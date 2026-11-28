@@ -1287,8 +1287,9 @@ create table if not exists onboarding_experiments (
 );
 alter table onboarding_experiments add column if not exists revision integer not null default 1;
 -- One running experiment per language, enforced by the INDEX, not by a read: two starts on two
--- connections both pass a not-exists check under read committed. The second one violates this and
--- startOnboardingExperiment answers false off the violation.
+-- connections both pass a not-exists check under read committed. Starts for one language serialise
+-- on an advisory lock so the loser answers false off the guard; this index is the backstop that
+-- keeps the invariant even off that path.
 create unique index if not exists onboarding_experiments_one_running
   on onboarding_experiments(lang) where status = 'running';
 
@@ -4301,32 +4302,33 @@ export async function postgresStore(
     },
 
     async startOnboardingExperiment(id) {
-      // ONE statement, because the "no other experiment runs for this language" check is a state
-      // condition and those live in the store's own guarded statements — an engine that read it
-      // first would be deciding on a snapshot two starts could share. A status predicate on the
-      // same row says only a draft may start, and the unique index on (lang) where running is what
-      // makes the answer true under two concurrent starts: the second violates it and answers
-      // false off the violation rather than off a snapshot it shared with the first.
-      try {
-        const rows = await sql`
-          update onboarding_experiments e
-          set status = 'running', started_at = ${new Date(now())}
-          where e.id = ${id} and e.status = 'draft'
-            and not exists (
-              select 1 from onboarding_experiments o
-              where o.lang = e.lang and o.status = 'running')
-            and exists (
-              select 1 from jsonb_array_elements(e.variants) v
-              where (v->>'weight')::int > 0)
-          returning e.id`;
-        return rows.length > 0;
-      } catch (e) {
-        // Bun wraps Postgres errors — the sqlstate is not exposed, the index name is.
-        if ((e as { constraint?: string }).constraint === "onboarding_experiments_one_running") {
-          return false;
-        }
-        throw e;
-      }
+      // The "no other experiment runs for this language" check is a state condition and those live
+      // in the store's own guarded statements — an engine that read it first would be deciding on
+      // a snapshot two starts could share. READ COMMITTED's answer to two concurrent starts is
+      // that shared snapshot: both read "nothing running". What decides used to be the partial
+      // unique index on (lang) where running — but the loser raising that violation inside the
+      // method's transaction aborts the WHOLE transaction, and the catch answering false cannot
+      // commit it (calodex_app#3743, #3746): Postgres rolls the commit back itself. So starts for
+      // one language are SERIALISED instead, on a transaction-scoped advisory lock keyed by the
+      // language: the loser's not-exists then reads the winner's row and answers false off the
+      // guard, no error is ever raised, and the commit stands. The lock key derives from the row
+      // itself, so a start of an id that does not exist takes no lock and needs none. A collision
+      // with another language's key costs a wait, never a wrong answer.
+      await sql`
+        select pg_advisory_xact_lock(hashtextextended(lang, 3743))
+        from onboarding_experiments where id = ${id}`;
+      const rows = await sql`
+        update onboarding_experiments e
+        set status = 'running', started_at = ${new Date(now())}
+        where e.id = ${id} and e.status = 'draft'
+          and not exists (
+            select 1 from onboarding_experiments o
+            where o.lang = e.lang and o.status = 'running')
+          and exists (
+            select 1 from jsonb_array_elements(e.variants) v
+            where (v->>'weight')::int > 0)
+        returning e.id`;
+      return rows.length > 0;
     },
 
     async stopOnboardingExperiment(id) {

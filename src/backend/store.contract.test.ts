@@ -4316,9 +4316,9 @@ function contract(name: string, make: () => Promise<Store>) {
 
       it("admits only one of two starts raced for the same language", async () => {
         // READ COMMITTED's answer to two concurrent starts is a shared snapshot: both read "nothing
-        // running". What decides is the partial unique index on (lang) where running — the loser
-        // violates it and answers false off the violation. The memory store is sequential, so
-        // there the loser simply sees the row the winner wrote.
+        // running". What decides is the per-language advisory lock the start takes first — the loser
+        // then reads the winner's committed row in its own not-exists guard and answers false. The
+        // memory store is sequential, so there the loser simply sees the row the winner wrote.
         const s = await open();
         const a = exp({ id: `race-a-${RUN}` });
         const b = exp({ id: `race-b-${RUN}` });
