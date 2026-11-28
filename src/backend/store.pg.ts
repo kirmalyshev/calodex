@@ -1287,8 +1287,9 @@ create table if not exists onboarding_experiments (
 );
 alter table onboarding_experiments add column if not exists revision integer not null default 1;
 -- One running experiment per language, enforced by the INDEX, not by a read: two starts on two
--- connections both pass a not-exists check under read committed. The second one violates this and
--- startOnboardingExperiment answers false off the violation.
+-- connections both pass a not-exists check under read committed. Starts for one language serialise
+-- on an advisory lock so the loser answers false off the guard; this index is the backstop that
+-- keeps the invariant even off that path.
 create unique index if not exists onboarding_experiments_one_running
   on onboarding_experiments(lang) where status = 'running';
 
