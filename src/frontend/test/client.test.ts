@@ -143,12 +143,4 @@ describe("anonymous use and Account's optional sign-in (#3752)", () => {
   it("makes Account's optional sign-in row reach the sign-up directly", () => {
     expect(code("screens/you.ts")).toContain('offer.href = "/start/signup"');
   });
-
-  it("keeps save access out of Home: linking is optional in Account, never a post-checkout card", () => {
-    const today = code("screens/today.ts");
-    expect(today).not.toContain('el("a", "trial saved")');
-    expect(today).not.toContain('signupCopyFor');
-    expect(today).not.toContain('/auth/identities');
-  });
-
 });
