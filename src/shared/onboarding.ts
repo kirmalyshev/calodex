@@ -123,10 +123,11 @@ export type OnboardingScreenId = (typeof ONBOARDING_SCREENS)[number];
  * run's path, with its result as the answer — without it the funnel's last screen after a decline
  * reads "plan". `signup` is legacy: builds before sign-in became optional counted the account
  * step between the plans and `country` (ieat-app#3203), so the place stays for their events and
- * the funnel's row, but no current walk emits it. `referral` is the optional friend's-link step after the
- * country (#899) — it stores nothing on the profile; a code is applied by its own route, and the
- * READER of this place is the admin's funnel table, which prices the step's drop-off on the app and
- * on the web alike. `health` is the post-plan Apple Health offer; on a surface
+ * the funnel's row, but no current walk emits it. `referral` is the designed optional friend's-link
+ * step after the country (#899, #3752) — it stores nothing on the profile; a code is applied by its
+ * own route. The web `/start` serves it. The phone has no referral screen yet: it applies a pending
+ * link at country (#3776). The READER of this place is the admin's funnel table, which prices the
+ * step's drop-off on the app and on the web alike. `health` is the post-plan Apple Health offer; on a surface
  * without it (the browser) the prompt is not emitted — see `promptsFor`.
  *
  * They are all places analytics counts, because the funnel's job is to price them. A beat that
