@@ -26,6 +26,7 @@ import {
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
+import { signupCopyFor } from "../../shared/app/signup-copy.ts";
 import { youCopyFor, youFacts } from "../../shared/app/you-copy.ts";
 import type {
   ActivityLevel, CountryCode, Goal, MedicalTag, OnboardingContent,
@@ -953,7 +954,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       // The row keeps the board's opt shape.
       const offer = el("a", "opt") as HTMLAnchorElement;
       offer.href = "/start/signup";
-      offer.append(el("span", "ot", you.web.signInOffer));
+      offer.append(el("span", "ot", signupCopyFor(lang).saveDiary));
       body.append(offer);
     } else {
       body.append(statRow(you.phone.signedInWith, listConjunction(lang, providers)));

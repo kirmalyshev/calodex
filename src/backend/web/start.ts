@@ -118,7 +118,6 @@ const CHAT_PAGE_LINES = 50;
  */
 const chatNotice = (copy: PageCopy): Record<string, string> => ({
   expired: copy.chatExpired,
-  "identity-required": copy.chatRefusalIdentity,
   "too-long": copy.chatTooLong,
   "cap-address": copy.chatRefusalNetwork,
   "cap-global": copy.chatRefusalGlobal,
