@@ -11164,19 +11164,20 @@
             "type": "string",
             "enum": [
               "free",
-              "discount"
+              "discount",
+              "trial"
             ]
           },
           "code": {
             "type": "string",
-            "description": "The normalised code — what `/start/checkout?code=` takes for a `discount`."
+            "description": "The normalised code — what `/start/checkout?code=` takes for a `discount` or `trial`."
           },
           "percent": {
             "type": [
               "number",
               "null"
             ],
-            "description": "Percent off, for a `discount`; null for a `free` code."
+            "description": "Percent off, for a `discount`; null otherwise."
           },
           "discountCode": {
             "type": [
@@ -11184,6 +11185,13 @@
               "null"
             ],
             "description": "For a `discount`: the RevenueCat Web Billing discount code, which the web app appends to its checkout link as `?discount_code=` (the server-rendered `/start` flow resolves `code` itself)."
+          },
+          "trialDays": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "The trial's length in days, for a `trial`; null otherwise."
           },
           "profile": {
             "$ref": "#/components/schemas/ProfileResponse"
@@ -11194,10 +11202,11 @@
           "code",
           "percent",
           "discountCode",
+          "trialDays",
           "profile"
         ],
         "additionalProperties": false,
-        "description": "The answer to a redeemed code: `free` already live in `profile`; `discount` is applied at checkout as `?code=`."
+        "description": "The answer to a redeemed code: `free` already live in `profile`; `discount` and `trial` are applied at checkout as `?code=`."
       },
       "PromoYearly": {
         "type": "object",

@@ -2516,7 +2516,7 @@ describe("POST /v1/meals/update/queue", () => {
 });
 
 describe("promo codes (S4, #3695)", () => {
-  const code = { days: null, discountCode: null, percent: null, expiresAt: null, maxRedemptions: null };
+  const code = { days: null, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null };
 
   it("a free code is redeemed once per account, the profile shows it live, and each refusal has its status", async () => {
     await store.putPromoCode({ ...code, code: "BLOG30", kind: "free", days: 30 });

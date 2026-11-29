@@ -569,7 +569,9 @@ export const ROUTES = {
   /**
    * POST {@link PromoRedeemRequest} — redeem a campaign code (S4, #3695). A FREE code grants its days
    * through `bonus_until`, once per account; a DISCOUNT code grants nothing and answers the percent
-   * and the RevenueCat discount code the web checkout carries as `?discount_code=`. Answers {@link PromoRedeemResponse};
+   * and the RevenueCat discount code the web checkout carries as `?discount_code=`; a TRIAL code writes
+   * the same once-per-account redemption but grants nothing, and the web checkout follows its own
+   * RevenueCat purchase link. Answers {@link PromoRedeemResponse};
    * `promo-unknown` 422, `promo-expired` 410, `promo-exhausted`/`promo-already` 409.
    */
   promoRedeem: "/v1/promo/redeem",
@@ -1030,18 +1032,20 @@ export interface PromoRedeemRequest {
   code: string;
 }
 
-/** The answer to a redeemed code: `free` already live in `profile`; `discount` is applied at checkout as `?code=`. */
+/** The answer to a redeemed code: `free` already live in `profile`; `discount` and `trial` are applied at checkout as `?code=`. */
 export interface PromoRedeemResponse {
-  kind: "free" | "discount";
-  /** The normalised code — what `/start/checkout?code=` takes for a `discount`. */
+  kind: "free" | "discount" | "trial";
+  /** The normalised code — what `/start/checkout?code=` takes for a `discount` or `trial`. */
   code: string;
-  /** Percent off, for a `discount`; null for a `free` code. */
+  /** Percent off, for a `discount`; null otherwise. */
   percent: number | null;
   /**
    * For a `discount`: the RevenueCat Web Billing discount code, which the web app appends to its
    * checkout link as `?discount_code=` (the server-rendered `/start` flow resolves `code` itself).
    */
   discountCode: string | null;
+  /** The trial's length in days, for a `trial`; null otherwise. */
+  trialDays: number | null;
   profile: ProfileResponse;
 }
 
