@@ -125,7 +125,8 @@ export const CHAT_PROMPTS: readonly ChatPrompt[] = [
   { id: "diet", place: "diet", field: "diet", kind: "choice", options: DIETS },
   { id: "medical", place: "medical", field: "medical", kind: "chips", options: [...MEDICAL_TAGS, "none"] },
   { id: "summary", place: "summary", kind: "auto" },
-  // The account step — the sign-in surface owns it (S8); this list holds its PLACE in the order.
+  // Legacy only: old builds counted the account step here. It stays addressable for their events,
+  // but `promptsFor` never emits it — sign-in is optional and is not a step in the walk.
   { id: "signup", place: "signup", kind: "auto" },
   // NO `options`, and it is the only choice prompt without them. The country list is sorted by the
   // reader's own alphabet — Austria files under Ö in German and А in Russian — so it cannot be a
@@ -134,7 +135,7 @@ export const CHAT_PROMPTS: readonly ChatPrompt[] = [
   // of the list, and it is what both surfaces actually rendered: growing `COUNTRY_CODES` changed
   // nothing on screen until it went.
   { id: "country", place: "country", field: "country", kind: "choice" },
-  // Apple Health is the LAST place now — a post-sign-up sync offer, not the body-facts shortcut it
+  // Apple Health is the LAST place now — a post-plan sync offer, not the body-facts shortcut it
   // was: onboarding v2 types the body on the rulers and Health only keeps them current.
   { id: "health", place: "health", kind: "health" },
   // The streak goal is the LAST place now — asked after the first verdict on the phone and after
@@ -167,8 +168,8 @@ export interface OnboardingSurface {
  *
  * `order` is an experiment arm's (`onboarding-order.ts`), as served. It goes through `servedOrder`
  * HERE, so an order this client cannot validate is the default rather than a broken walk, whoever
- * the caller is. A beat the order leaves out is not met; the tail past the sign-up keeps
- * `CHAT_PROMPTS` order.
+ * the caller is. A beat the order leaves out is not met; the tail past the plan keeps
+ * `CHAT_PROMPTS` order, minus the legacy `signup` place.
  */
 export function promptsFor(
   p: Profile,
@@ -183,6 +184,8 @@ export function promptsFor(
     return at === -1 ? order.length + CHAT_PROMPTS.indexOf(prompt) : at;
   };
   return CHAT_PROMPTS.filter((prompt) => {
+    // `signup` is a legacy funnel place, never a prompt in the current default or an arm's path.
+    if (prompt.place === "signup") return false;
     if (REMOVABLE_PLACES.includes(prompt.place) && !order.includes(prompt.place)) return false;
     if (prompt.id === "health") return surface.health;
     // The adult BMI ranges do not apply under eighteen, so the beat is not shown there — and
@@ -305,8 +308,8 @@ export function askLines(
     // fallback means the compiled-in default is what is on screen and something is very wrong.
     return [...(variant ?? ask?.lines ?? [])];
   }
-  // `baseline`, `prelim`, `summary` and `signup` ask nothing — they are cards the client
-  // draws — so an empty list is the right answer for them rather than a throw.
+  // `baseline`, `prelim` and `summary` ask nothing — they are cards the client draws — and neither
+  // does the legacy `signup` prompt, so an empty list is the right answer rather than a throw.
   return prompt.id === "health" ? [content.health.title, content.health.body] : [];
 }
 

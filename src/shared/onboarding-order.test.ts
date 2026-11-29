@@ -242,7 +242,7 @@ describe("the walk in an arm's order", () => {
     expect(ids(profile())).toEqual([
       "welcome", "goal", "counted_before", "sex", "birth_year", "height_cm", "weight_kg", "activity", "baseline",
       "target_weight_kg", "pace", "barriers", "situations",
-      "diet", "medical", "summary", "signup", "streak_goal_days",
+      "diet", "medical", "summary", "streak_goal_days",
     ]);
   });
 

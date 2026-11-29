@@ -121,13 +121,12 @@ export type OnboardingScreenId = (typeof ONBOARDING_SCREENS)[number];
  * `paywall` is the plans
  * sheet straight after the plan (ieat-app#3136): recorded by the app when the sheet stands in the
  * run's path, with its result as the answer — without it the funnel's last screen after a decline
- * reads "plan". `signup` is the account step between the plans and `country` (ieat-app#3203):
- * the purchase comes first, and a confirmed one offers the "Save your plan" sign-in in the same
- * flow, skippable — it belongs to the sign-in surface, and this list only holds its place in the
- * order. `referral` is the optional friend's-link step after the
+ * reads "plan". `signup` is legacy: builds before sign-in became optional counted the account
+ * step between the plans and `country` (ieat-app#3203), so the place stays for their events and
+ * the funnel's row, but no current walk emits it. `referral` is the optional friend's-link step after the
  * country (#899) — it stores nothing on the profile; a code is applied by its own route, and the
  * READER of this place is the admin's funnel table, which prices the step's drop-off on the app and
- * on the web alike. `health` is the post-sign-up Apple Health offer; on a surface
+ * on the web alike. `health` is the post-plan Apple Health offer; on a surface
  * without it (the browser) the prompt is not emitted — see `promptsFor`.
  *
  * They are all places analytics counts, because the funnel's job is to price them. A beat that
@@ -140,13 +139,14 @@ export const ONBOARDING_INTERSTITIALS = [
 export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
 
 /**
- * Everywhere a user can be during onboarding, in the DEFAULT order they meet them.
+ * Everywhere a user can be during onboarding, in the funnel's canonical row order.
  *
  * The analytics vocabulary, and the row order of the admin's funnel table — so a drop between two
  * rows reads as a drop. Fixed in code: the questions are asked in an order the replies depend on.
- * An experiment arm may reorder the span from the welcome to the plan only within `ORDER_AFTER`
- * (`onboarding-order.ts`), which names why each edge holds — and that arm's funnel reads in the
- * arm's order, not this one.
+ * `signup` remains at its historical position for old builds' events; it is not a step the current
+ * walk emits. An experiment arm may reorder the span from the welcome to the plan only within
+ * `ORDER_AFTER` (`onboarding-order.ts`), which names why each edge holds — and that arm's funnel
+ * reads in the arm's order, not this one.
  */
 export const ONBOARDING_PLACES = [
   "welcome", "goal", "sex", "age", "height", "weight", "activity", "baseline", "target",
@@ -581,7 +581,7 @@ export interface OnboardingPlanContent {
 }
 
 /**
- * The account step, the referral step, the Apple Health offer, the Live Activity step and the first
+ * The legacy account step, the referral step, the Apple Health offer, the Live Activity step and the first
  * meal's beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the
  * provider buttons, terms and consent lines and `phoneCopyFor.email` (legal, shared with the
  * standalone sign-in), the referral field's `eait.fit/r/…` placeholder, the referral's `sub` and `applied` (the
@@ -1074,7 +1074,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   // v15 IS ONBOARDING V2 (#82): the conversation becomes Cal AI-shaped plain screens, one question
   // each — twelve screens where seven used to be, the struggles eight became five stored picks,
   // the restrictions screen split into `diet` (seven single-choice) and `medical` (multi-select,
-  // "None of these" a drawn row), and the sign-up beat lands between the plan and the country.
+  // "None of these" a drawn row). The legacy sign-up beat stays between the plan and the country.
   // A stored v14 revision names screens and asks this shape cannot satisfy, so it falls back whole.
   // v16 (#1078): the activity question's three bands became four — 0 / 1–2 / 3–4 / 5+ — and `few`
   // moved from "0–2" to "1–2". A stored v15 labels the new `few` "0–2" and has no `none` at all,
