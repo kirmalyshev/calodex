@@ -41,9 +41,9 @@ export const API_VERSION = "v1";
 export const REFUSAL_STATUS = {
   "not-onboarded": 403,
   /**
-   * The account carries no Apple or Google identity — sign-up has not happened. An analysis,
-   * the free one included, is refused before anything is charged: the sample is never spent
-   * anonymously. 403 for the same reason `not-onboarded` is: the caller authenticated fine.
+   * Legacy refusal, kept for shipped clients and surfaces that still require an identity. The
+   * current engine judges an anonymous account by the paywall instead. 403 for the same reason
+   * `not-onboarded` is: the caller authenticated fine.
    */
   "identity-required": 403,
   "not-food": 422,
@@ -95,6 +95,14 @@ export const REFUSAL_STATUS = {
    * yet, so nothing is stored and nobody's week moves.
    */
   "referral-paid": 409,
+  /** A promo code (S4, #3695): the code matches nothing, or is not a code at all. Nothing stored. */
+  "promo-unknown": 422,
+  /** The code's end date has passed. Nothing stored. */
+  "promo-expired": 410,
+  /** The code's redemption cap is spent. Nothing stored. */
+  "promo-exhausted": 409,
+  /** This account already redeemed a free code: one per account, ever. Nothing stored. */
+  "promo-already": 409,
 } as const;
 export type RefusalKind = keyof typeof REFUSAL_STATUS;
 
@@ -156,11 +164,8 @@ export interface Limits {
    */
   subscriptionRequired: boolean;
   /**
-   * Whether this account still owes a sign-in while it pays: anonymous — the `device` identity is
-   * the only one that can put somebody into it — and carrying a live entitlement. Purchase-before-
-   * sign-up (ieat-app#3203) lets the plan be bought first, so this is the flag the app offers
-   * "Save your diary" against, in the diary and in Settings. The entitlement, not any client SDK
-   * state, is what it is computed from — the server remains the source of truth for both halves.
+   * Legacy sign-in flag, kept because shipped builds still read it. Sign-in is optional now, so
+   * the current server always sends false: no account owes an identity, whatever it has bought.
    */
   identityOwed: boolean;
   /**
@@ -585,6 +590,13 @@ export const ROUTES = {
    * webhook grants it, at the friend's first paid period.
    */
   referralRedeem: "/v1/referral/redeem",
+  /**
+   * POST {@link PromoRedeemRequest} — redeem a campaign code (S4, #3695). A FREE code grants its days
+   * through `bonus_until`, once per account; a DISCOUNT code grants nothing and answers the percent
+   * and the RevenueCat discount code the web checkout carries as `?discount_code=`. Answers {@link PromoRedeemResponse};
+   * `promo-unknown` 422, `promo-expired` 410, `promo-exhausted`/`promo-already` 409.
+   */
+  promoRedeem: "/v1/promo/redeem",
   /** POST {@link ReferralSharedRequest} — count one share of the caller's link. Answers 204. */
   referralShared: "/v1/referral/shared",
   account: "/v1/account",
@@ -1035,6 +1047,26 @@ export interface ReferralView {
 /** `POST /v1/referral/redeem`. `code` is the pasted link or the typed code — `normalizeReferralCode` reads either. */
 export interface ReferralRedeemRequest {
   code: string;
+}
+
+/** `POST /v1/promo/redeem`. `code` is what the person typed; the server trims and upper-cases it. */
+export interface PromoRedeemRequest {
+  code: string;
+}
+
+/** The answer to a redeemed code: `free` already live in `profile`; `discount` is applied at checkout as `?code=`. */
+export interface PromoRedeemResponse {
+  kind: "free" | "discount";
+  /** The normalised code — what `/start/checkout?code=` takes for a `discount`. */
+  code: string;
+  /** Percent off, for a `discount`; null for a `free` code. */
+  percent: number | null;
+  /**
+   * For a `discount`: the RevenueCat Web Billing discount code, which the web app appends to its
+   * checkout link as `?discount_code=` (the server-rendered `/start` flow resolves `code` itself).
+   */
+  discountCode: string | null;
+  profile: ProfileResponse;
 }
 
 /** `POST /v1/referral/shared`. `via` is the channel's short label — `messages`, `whatsapp`, `copy` — 1–32 of `a-z0-9_.-`. */

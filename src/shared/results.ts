@@ -50,9 +50,9 @@ export interface MealLogged {
 export type Refusal =
   | { kind: "not-onboarded" }
   /**
-   * The account has no Apple or Google identity — sign-up comes before the first meal, so a
-   * photo analysis, and the free one, are refused before anything is charged. The surface's
-   * answer is the sign-up screen, not an apology.
+   * Legacy refusal for surfaces that still require an Apple or Google identity before the first
+   * meal. The current engine does not produce it: sign-in is optional, and an unpaid anonymous
+   * account is `subscription-required` like any other unpaid account.
    */
   | { kind: "identity-required" }
   /** The model looked and there was no food. Not an error — an answer. */

@@ -51,15 +51,15 @@ describe("the order of the conversation", () => {
     expect(ids(profile())).toEqual([
       "welcome", "goal", "sex", "birth_year", "height_cm", "weight_kg", "activity", "baseline",
       "target_weight_kg", "pace", "prelim", "counted_before", "barriers", "situations",
-      "diet", "medical", "summary", "signup", "streak_goal_days",
+      "diet", "medical", "summary", "streak_goal_days",
     ]);
   });
 
-  it("puts the health sync after the sign-up, only on a surface that can read it", () => {
+  it("puts the health sync after the plan, only on a surface that can read it", () => {
     // v2 moved it out of the head: the body is typed on the rulers now, and Health only keeps the
-    // numbers current — a post-sign-up offer, not a shortcut. The streak is the one place later.
+    // numbers current. There is no sign-up step; the streak is the one place later.
     const withHealth = ids(profile(), ["country"], true);
-    expect(withHealth.indexOf("health")).toBeGreaterThan(withHealth.indexOf("signup"));
+    expect(withHealth.indexOf("health")).toBeGreaterThan(withHealth.indexOf("summary"));
     expect(withHealth.indexOf("health")).toBeLessThan(withHealth.indexOf("streak_goal_days"));
     // The browser passes { health: false } and never meets it.
     expect(ids(profile(), ["country"], false)).not.toContain("health");
