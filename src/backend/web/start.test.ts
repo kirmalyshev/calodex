@@ -2471,9 +2471,10 @@ describe("the soft offer after the plan", () => {
     // S4 (kirmalyshev-org/calodex_app#3695): Redeem code on web. Board you-subscription / pay-cal-a, the web line of
     // DIRECTION § the links: no Restore (a web purchase lands by webhook), `Redeem code` then `Terms · Privacy`.
     describe("redeem code", () => {
-      const spec = { days: null, discountCode: null, percent: null, expiresAt: null, maxRedemptions: null };
+      const spec = { days: null, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null };
       const freeCode = { ...spec, code: "BLOG30", kind: "free" as const, days: 30 };
       const tenOff = { ...spec, code: "TEN", kind: "discount" as const, discountCode: "RC_TEN", percent: 10 };
+      const trial = { ...spec, code: "VAS3K", kind: "trial" as const, days: 90, checkoutUrl: "https://pay.rev.cat/trial/{userId}" };
 
       it("every offer step carries the Redeem code link in its own group before Terms · Privacy, with no Restore", async () => {
         const { session } = await walk();
@@ -2537,6 +2538,41 @@ describe("the soft offer after the plan", () => {
           .toBe(`https://pay.rev.cat/eait/${userId}?discount_code=RC_TEN`);
         expect((await get("/start/checkout?plan=monthly&code=TEN", session)).headers.get("location"))
           .toBe(`https://pay.rev.cat/m/${userId}?discount_code=RC_TEN`);
+      });
+
+      it("a trial code redeems onto B with its own days, no bonus, and a checkout link carrying only the code", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode(trial);
+        const done = await post("/start/redeem", { code: "vas3k" }, session);
+        expect(done.status).toBe(303);
+        expect(done.headers.get("location")).toBe("/start/offer?code=VAS3K");
+        expect(await store.bonusUntil(userId)).toBeNull();
+        expect((await store.promoCode("VAS3K"))!.redeemed).toBe(1);
+
+        const b = await (await get("/start/offer?code=VAS3K", session)).text();
+        expect(b).toContain("We want you to try Calodex for free");
+        expect(b).toContain("Day 89");
+        expect(b).toContain("Day 90");
+        expect(b).toContain('href="/start/checkout?code=VAS3K"');
+        expect(b).not.toContain('value="monthly"');
+        expect(closeOf(b)).toBe("/start/offer?step=offer");
+      });
+
+      it("checkout with a live trial code ignores ?plan and follows the row link with the user id filled", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode(trial);
+        for (const plan of ["yearly", "monthly"]) {
+          expect((await get(`/start/checkout?plan=${plan}&code=vas3k`, session)).headers.get("location"), plan)
+            .toBe(`https://pay.rev.cat/trial/${userId}`);
+        }
+      });
+
+      it("an expired trial code falls back to the plain plan link", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode({ ...trial, expiresAt: "2020-01-01T00:00:00.000Z" });
+        expect((await get("/start/checkout?plan=yearly&code=VAS3K", session)).headers.get("location"))
+          .toBe(`https://pay.rev.cat/eait/${userId}`);
+        expect(await (await get("/start/offer?code=VAS3K", session)).text()).not.toContain("Day 90");
       });
 
       it("the checkout ignores a code that is unknown, free, or ended: the plain link, never an error", async () => {

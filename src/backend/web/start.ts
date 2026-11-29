@@ -50,7 +50,7 @@ import {
   type EngineDeps,
 } from "../engine/index.ts";
 import { analyticsRequestOf, track } from "../engine/analytics.ts";
-import { checkoutDiscount, normalizePromoCode, redeemPromo } from "../engine/promo-code.ts";
+import { checkoutPromo, normalizePromoCode, redeemPromo } from "../engine/promo-code.ts";
 import { clickParamsOf, isConsentChoice, sendWebVisit, type ConsentChoice } from "../engine/appsflyer-web.ts";
 import { observedAddress } from "../api/ratelimit.ts";
 import { blankProfile, type Store } from "../store.ts";
@@ -2017,18 +2017,22 @@ async function routeStart(
       // `newyear` exists only while the promotion is live (ieat-app#3604).
       : plan === "newyear" ? (promo === null ? "" : config.promoNewYear?.webCheckoutUrl ?? "")
       : "";
-    if (target === "") return notFound();
-    const link = target.replaceAll("{userId}", encodeURIComponent(userId));
-    // A live discount code (S4, #3695) becomes RevenueCat's own `discount_code`; anything else is the plain link.
-    // Asking is guessing, so the code is read only inside the sign-in allowance (over it: the plain link).
+    // A live TRIAL code (calodex#993) answers its own purchase link before the plan is even read:
+    // the row's product carries the trial, so `?plan=` means nothing against it. `{userId}` is filled
+    // here, from the session, exactly like the plan links.
+    // Asking is guessing, so the code is read only inside the sign-in allowance.
     const asked = url.searchParams.get("code");
     const wait = asked === null ? null : ctx.limitAuth();
     // Over the allowance the code is refused, never silently dropped: a page said "10% off" and a plain link would charge full price.
     if (wait !== null) return tooManyAttempts(wait, profile.lang);
-    const discount = asked === null ? null : await checkoutDiscount(ctx.deps, asked);
-    if (discount === null) return seeOther(link);
+    const held = asked === null ? null : await checkoutPromo(ctx.deps, asked);
+    if (held?.kind === "trial") return seeOther(held.checkoutUrl.replaceAll("{userId}", encodeURIComponent(userId)));
+    if (target === "") return notFound();
+    const link = target.replaceAll("{userId}", encodeURIComponent(userId));
+    // A live discount code (S4, #3695) becomes RevenueCat's own `discount_code`; anything else is the plain link.
+    if (held === null) return seeOther(link);
     const out = new URL(link);
-    out.searchParams.set("discount_code", discount.discountCode);
+    out.searchParams.set("discount_code", held.discountCode);
     return seeOther(out.toString());
   }
 
@@ -2060,6 +2064,10 @@ async function routeStart(
       if (out.kind === "discount") {
         return page(value, { ok: true, text: fill(words.redeemDiscount, { percent: paywallPercent(out.percent ?? 0, lang) }) }, `${START_PREFIX}/offer?code=${encodeURIComponent(out.code)}`);
       }
+      // A TRIAL code lands straight on B, the trial step, carrying nothing but the code (calodex#993).
+      if (out.kind === "trial") {
+        return seeOther(`${START_PREFIX}/offer?code=${encodeURIComponent(out.code)}`);
+      }
       return page(value, { ok: false, text: out.kind === "promo-already" ? words.redeemAlready
         : out.kind === "promo-unknown" ? words.redeemUnknown : words.redeemEnded });
     }
@@ -2086,17 +2094,27 @@ async function routeStart(
     const asCode = normalizePromoCode(url.searchParams.get("code"));
     const wait = asCode === null ? null : ctx.limitAuth();
     if (wait !== null) return tooManyAttempts(wait, profile.lang);
-    const held = asCode === null ? null : await checkoutDiscount(ctx.deps, asCode);
-    const code = held === null ? null : asCode;
+    const held = asCode === null ? null : await checkoutPromo(ctx.deps, asCode);
+    const discount = held?.kind === "discount" ? held : null;
+    const trial = held?.kind === "trial" ? held : null;
+    // Only a DISCOUNT rides the steps as `code` (S4, #3695). A TRIAL (calodex#993) lands on B and goes
+    // no further: its × is B's plain ×, so the code is not carried past it — a step past B sells the
+    // plain plans again, which is what the lead decided (the trial link is the only thing the code buys).
+    const code = discount === null ? null : asCode;
     const hasCode = code !== null;
-    const chain: OfferStep[] = ["plans", ...(wp.yearly !== null && wp.trialDays > 0 && !skipTry && !hasCode ? ["try" as const] : []),
-      ...(wp.exitOffer !== null ? ["offer" as const] : [])];
+    const trialSteps = trial !== null && wp.yearly !== null;
+    const chain: OfferStep[] = trialSteps
+      ? ["try" as const, ...(wp.exitOffer !== null ? ["offer" as const] : [])]
+      : ["plans", ...(wp.yearly !== null && wp.trialDays > 0 && !skipTry && !hasCode ? ["try" as const] : []),
+        ...(wp.exitOffer !== null ? ["offer" as const] : [])];
     const asked = url.searchParams.get("step");
-    const step = chain.find((s) => s === asked) ?? "plans";
+    const step = chain.find((s) => s === asked) ?? chain[0]!;
     const next = chain[chain.indexOf(step) + 1];
     const withCode = (href: string): string => (code === null ? href : `${href}${href.includes("?") ? "&" : "?"}code=${code}`);
     return html(offer({
-      step, paywall: wp, code, codePercent: held?.percent ?? null,
+      step, paywall: wp, code, codePercent: discount?.percent ?? null,
+      trialDays: trialSteps && step === "try" ? trial!.days : undefined,
+      tryCtaHref: trialSteps && step === "try" ? `${START_PREFIX}/checkout?code=${encodeURIComponent(asCode!)}` : undefined,
       checkoutUrl: `${START_PREFIX}/checkout`,
       privacyHref: legalUrls(config).privacy || null,
       termsHref: legalUrls(config).terms || null,
