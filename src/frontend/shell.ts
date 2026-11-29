@@ -227,19 +227,8 @@ function chrome(route: string | null, right?: HTMLElement): HTMLElement {
   return bar;
 }
 
-/** The front door for anybody this browser cannot prove is signed in. */
-function signInScreen(): HTMLElement {
-  const box = el("section", "card");
-  box.append(el("h1", "", currentBrand().name));
-  box.append(el("p", "muted", COPY.signedOutLead));
-  // A LINK, NOT A FETCH. `/start` is a server-rendered flow that ends by setting the session
-  // cookie, and it is the only thing on this origin that can authenticate anybody.
-  // The W1 primary button (#88): .cta.p — 16/600 on accent, radius 14, never uppercase.
-  const a = el("a", "cta p", COPY.signIn) as HTMLAnchorElement;
-  a.href = "/start";
-  box.append(a);
-  return box;
-}
+/** No session is not a sign-in wall: `/start` onboards anonymously, and its front door carries sign-in. */
+const toStart = (): void => { location.replace("/start"); };
 
 // Never grouped (ieat-app#1364) — "1724kcal" in every language — rounded, because a kcal from a photo is an
 // estimate, and with the language's own spelling of the unit beside it.
@@ -979,7 +968,7 @@ export async function render(): Promise<void> {
   // The column's content is the page's MAIN landmark — a screen reader jumps straight to it.
   const body = el("main", "wcol");
   wrap.append(body);
-  if (!signedIn()) { app.append(chrome(null), wrap); body.append(signInScreen()); return; }
+  if (!signedIn()) { app.append(chrome(null), wrap); body.textContent = COPY.loading; toStart(); return; }
 
   // The hash without its query — `#/chat?focus=<id>` is Chat (the meal-focus handoff W5 and W6
   // take, #93/#94).
@@ -991,7 +980,7 @@ export async function render(): Promise<void> {
     await profile();
   } catch (err) {
     if (mine !== drawing) return;
-    if (err instanceof Unauthenticated) { app.append(chrome(null), wrap); body.append(signInScreen()); return; }
+    if (err instanceof Unauthenticated) { app.append(chrome(null), wrap); body.textContent = COPY.loading; toStart(); return; }
   }
   if (mine !== drawing) return;
   // One `$screen` per drawn route, named by the ROUTE TABLE's key — the hash itself carries ids.

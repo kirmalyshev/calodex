@@ -22,8 +22,8 @@ test("so does the short link", async ({ inWebApp: page }) => {
   await expect(page.getByRole("link", { name: "Home" })).toBeVisible();
 });
 
-test("the plan offers no chat link — the sign-up is its one way on; the old address still opens the app's", async ({ inWebApp: page }) => {
-  // W3 (#90): the plan's Continue is the consent screen and nothing else links a conversation —
+test("the plan offers no chat link — the walk's next step is its one way on; the old address still opens the app's", async ({ inWebApp: page }) => {
+  // W3 (#90): the plan's Continue is the walk's next step and nothing else links a conversation —
   // the app's chat is reached through the handoff, not a button on the plan.
   await page.goto("/start/plan");
   await expect(page.getByRole("link", { name: "Open the chat" })).toHaveCount(0);

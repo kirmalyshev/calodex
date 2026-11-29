@@ -131,3 +131,16 @@ describe("the paywall's B and C steps reach the funnel (ieat-app#3719)", () => {
     expect(src.match(/postPaywallStep\("paywall_offer"/g)).toHaveLength(1);
   });
 });
+
+describe("anonymous use and Account's optional sign-in (#3752)", () => {
+  it("has no sign-in wall: a browser without a session is sent into anonymous /start onboarding", () => {
+    const shell = code("shell.ts");
+    expect(shell).not.toContain("function signInScreen");
+    expect(shell).toContain('location.replace("/start")');
+    expect(shell).not.toContain("COPY.signedOutLead");
+  });
+
+  it("makes Account's optional sign-in row reach the sign-up directly", () => {
+    expect(code("screens/you.ts")).toContain('offer.href = "/start/signup"');
+  });
+});

@@ -5,8 +5,8 @@ import { IMG_URL_DIR } from "./board.ts";
 import { escape, shell } from "./shell.ts";
 
 /**
- * The web offer before sign-up (ieat-app#3464), Cal AI's flow in three server-rendered steps:
- * A the plans → × → B try for free → × → C the special offer → × the sign-up. Same words and the
+ * The web offer after the plan (#3752), Cal AI's flow in three server-rendered steps:
+ * A the plans → × → B try for free → × → C the special offer → × the anonymous tail. Same words and the
  * same figures as the in-app `#/pay` (`frontend/screens/pay.ts`): every price arrives formatted
  * in `paywall` (the engine's `paywallOf`), the page computes none. No script — A's checked radio
  * rides the form's GET as `?plan=`, its title and note follow it through `:has`, and each × is

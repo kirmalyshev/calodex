@@ -940,7 +940,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
    * two sign-outs, and "Delete everything", whose confirm stacks over this panel. For an
    * ANONYMOUS account — a paired browser on an unsigned phone account, a /start flow nobody
    * finished — no provider names it and a sign-out orphans it, so the one row offers the way
-   * IN (to /start), the phone's own guard on the same screen.
+   * IN (to /start/signup), the phone's own guard on the same screen.
    */
   function openAccount(ids: IdentitiesResponse | null, providers: string[]): void {
     const anonymous = ids !== null && providers.length === 0;
@@ -948,10 +948,11 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const notice = panelNote("", "");
     notice.hidden = true;
     if (anonymous) {
-      // A LINK, not a fetch: /start is the server-rendered flow whose sign-in attaches to this
-      // account. The row keeps the board's opt shape.
+      // A LINK, not a fetch: the sign-up is the server-rendered flow whose provider attaches to
+      // this account. `/start` itself resumes the anonymous walk now, so the row must name it.
+      // The row keeps the board's opt shape.
       const offer = el("a", "opt") as HTMLAnchorElement;
-      offer.href = "/start";
+      offer.href = "/start/signup";
       offer.append(el("span", "ot", you.web.signInOffer));
       body.append(offer);
     } else {
