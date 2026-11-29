@@ -354,20 +354,20 @@ test("a Log it whose answer never arrived keeps the card, because pressing it ag
   await expect(page.locator(".notice")).toBeHidden();
 });
 
-test("a Log it after the session ended goes to the sign-in, not to 'press it again'", async ({ inWebApp: page }) => {
+test("a Log it after the session ended reaches the front door's sign-in, not 'press it again'", async ({ inWebApp: page }) => {
   await page.getByPlaceholder(ASK).fill("a banana");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
   // Signed out everywhere from another tab: every token revoked, and the cookie with them — so the
-  // API answers 401 and the re-mint finds no session.
+  // API answers 401 and the re-mint finds no session. The confirm itself is the 401 here; clearing
+  // the jar is what makes the re-mint's answer the real one rather than a state no server can have.
   await page.route("**/api/v1/meals/pending/*/confirm", (r) => r.fulfill({
     status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthenticated" }),
   }));
-  await page.route("**/start/session/token", (r) => r.fulfill({
-    status: 200, contentType: "application/json", body: JSON.stringify({ token: null }),
-  }));
+  await page.context().clearCookies();
   await page.getByRole("button", { name: "Log it" }).click();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole("link", { name: /already have an account/i })).toBeVisible();
 });
 
 test("#/chat?focus= opens the meal's correction — its card, her opener, the words as the answer", async ({ inWebApp: page }) => {

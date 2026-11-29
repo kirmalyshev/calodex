@@ -206,7 +206,8 @@ test("signing out takes the kept turns with it", async ({ inWebApp: page }) => {
   // Sign out lives on You since #52 — the kept turns are cleared wherever the control sits.
   await page.goto("/#/you/settings");
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page).toHaveURL(/\/start$/);
+  await expect(page.getByRole("link", { name: /already have an account/i })).toBeVisible();
   // A string, because this file is typechecked without the DOM: the browser is where it runs.
   const kept = await page.evaluate<number>(`new Promise((resolve, reject) => {
     const open = indexedDB.open("eait", 1);

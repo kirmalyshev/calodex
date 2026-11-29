@@ -162,6 +162,9 @@ button.hsc { cursor: pointer; }
 .trial b { display: block; font-size: 15px; font-weight: 600; }
 .trial small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .trial .ico { width: 18px; height: 18px; color: var(--muted); flex: 0 0 18px; margin-left: auto; }
+/* The save-diary row's person glyph (the board's inline svg), line-drawn like the chevron. */
+.trial.saved .person { width: 18px; height: 18px; color: var(--muted); flex: 0 0 18px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .trial:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hempty { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow);
   padding: 28px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;

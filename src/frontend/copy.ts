@@ -23,8 +23,6 @@ export interface WebCopy {
      draw from. `navAdmin` stays — the admin link is this client's alone. */
   navAdmin: string;
   signOut: string;
-  signedOutLead: string;
-  signIn: string;
   today: string;
   /** The day switcher's second relative label — the day before `today` (#71). */
   yesterday: string;
@@ -175,8 +173,6 @@ export interface WebCopy {
 const EN: WebCopy = {
   navAdmin: "Admin",
   signOut: "Sign out",
-  signedOutLead: "Photograph a meal, get the numbers. Sign in to pick up your diary.",
-  signIn: "Sign in",
   today: "Today",
   yesterday: "Yesterday", dayPrev: "Previous day", dayNext: "Next day",
   weekPrev: "Previous week", weekNext: "Next week",
@@ -273,8 +269,7 @@ const EN: WebCopy = {
 
 const FR: WebCopy = {
   navAdmin: "Admin", signOut: "Se déconnecter",
-  signedOutLead: "Photographie un repas, reçois les chiffres. Connecte-toi pour retrouver ton journal.",
-  signIn: "Se connecter", today: "Aujourd'hui",
+  today: "Aujourd'hui",
   yesterday: "Hier", dayPrev: "Jour précédent", dayNext: "Jour suivant",
   weekPrev: "Semaine précédente", weekNext: "Semaine suivante",
   budgetLeft: "restantes", budgetOver: "au-dessus", budgetUnder: "en dessous",
@@ -362,8 +357,7 @@ const FR: WebCopy = {
 
 const DE: WebCopy = {
   navAdmin: "Admin", signOut: "Abmelden",
-  signedOutLead: "Fotografier eine Mahlzeit, bekomm die Zahlen. Melde dich an, um dein Tagebuch weiterzuführen.",
-  signIn: "Anmelden", today: "Heute",
+  today: "Heute",
   yesterday: "Gestern", dayPrev: "Vorheriger Tag", dayNext: "Nächster Tag",
   weekPrev: "Vorherige Woche", weekNext: "Nächste Woche",
   budgetLeft: "übrig", budgetOver: "drüber", budgetUnder: "drunter",
@@ -451,8 +445,7 @@ const DE: WebCopy = {
 
 const IT: WebCopy = {
   navAdmin: "Admin", signOut: "Esci",
-  signedOutLead: "Fotografa un pasto, ricevi i numeri. Accedi per riprendere il tuo diario.",
-  signIn: "Accedi", today: "Oggi",
+  today: "Oggi",
   yesterday: "Ieri", dayPrev: "Giorno precedente", dayNext: "Giorno successivo",
   weekPrev: "Settimana precedente", weekNext: "Settimana successiva",
   budgetLeft: "rimaste", budgetOver: "in più", budgetUnder: "in meno",
@@ -540,8 +533,7 @@ const IT: WebCopy = {
 
 const ES: WebCopy = {
   navAdmin: "Admin", signOut: "Cerrar sesión",
-  signedOutLead: "Fotografía una comida, recibe los números. Entra para seguir con tu diario.",
-  signIn: "Entrar", today: "Hoy",
+  today: "Hoy",
   yesterday: "Ayer", dayPrev: "Día anterior", dayNext: "Día siguiente",
   weekPrev: "Semana anterior", weekNext: "Semana siguiente",
   budgetLeft: "restantes", budgetOver: "por encima", budgetUnder: "por debajo",
@@ -629,8 +621,7 @@ const ES: WebCopy = {
 
 const VI: WebCopy = {
   navAdmin: "Quản trị", signOut: "Đăng xuất",
-  signedOutLead: "Chụp một bữa ăn, nhận các con số. Đăng nhập để tiếp tục nhật ký của bạn.",
-  signIn: "Đăng nhập", today: "Hôm nay",
+  today: "Hôm nay",
   yesterday: "Hôm qua", dayPrev: "Ngày trước", dayNext: "Ngày sau",
   weekPrev: "Tuần trước", weekNext: "Tuần sau",
   budgetLeft: "còn lại", budgetOver: "vượt", budgetUnder: "thiếu",
@@ -718,8 +709,7 @@ const VI: WebCopy = {
 
 const ID: WebCopy = {
   navAdmin: "Admin", signOut: "Keluar",
-  signedOutLead: "Foto makananmu, dapatkan angkanya. Masuk untuk melanjutkan buku harianmu.",
-  signIn: "Masuk", today: "Hari ini",
+  today: "Hari ini",
   yesterday: "Kemarin", dayPrev: "Hari sebelumnya", dayNext: "Hari berikutnya",
   weekPrev: "Minggu sebelumnya", weekNext: "Minggu berikutnya",
   budgetLeft: "tersisa", budgetOver: "lebih", budgetUnder: "kurang",
@@ -807,8 +797,7 @@ const ID: WebCopy = {
 
 const RU: WebCopy = {
   navAdmin: "Админ-панель", signOut: "Выйти",
-  signedOutLead: "Сфотографируй еду — получи цифры. Войди, чтобы продолжить свой дневник.",
-  signIn: "Войти", today: "Сегодня",
+  today: "Сегодня",
   yesterday: "Вчера", dayPrev: "Предыдущий день", dayNext: "Следующий день",
   weekPrev: "Предыдущая неделя", weekNext: "Следующая неделя",
   budgetLeft: "осталось", budgetOver: "сверх", budgetUnder: "ниже",
@@ -897,8 +886,6 @@ const RU: WebCopy = {
 const SQ: WebCopy = {
   navAdmin: "Admin",
   signOut: "Dil",
-  signedOutLead: "Fotografo një vakt, merr numrat. Hyr për të vazhduar ditarin tënd.",
-  signIn: "Hyr",
   today: "Sot",
   yesterday: "Dje", dayPrev: "Dita e mëparshme", dayNext: "Dita e ardhshme",
   weekPrev: "Java e mëparshme", weekNext: "Java e ardhshme",
@@ -996,8 +983,6 @@ const SQ: WebCopy = {
 const BG: WebCopy = {
   navAdmin: "Админ",
   signOut: "Изход",
-  signedOutLead: "Снимай оброк — вземи цифрите. Влез, за да продължиш дневника си.",
-  signIn: "Вход",
   today: "Днес",
   yesterday: "Вчера", dayPrev: "Предишен ден", dayNext: "Следващ ден",
   weekPrev: "Предишна седмица", weekNext: "Следваща седмица",
@@ -1095,8 +1080,6 @@ const BG: WebCopy = {
 const TE: WebCopy = {
   navAdmin: "అడ్మిన్",
   signOut: "సైన్ అవుట్ చేయండి",
-  signedOutLead: "భోజనాన్ని ఫోటో తీయండి, సంఖ్యలు పొందండి. మీ డైరీని కొనసాగించడానికి సైన్ ఇన్ చేయండి.",
-  signIn: "సైన్ ఇన్ చేయండి",
   today: "ఈరోజు",
   yesterday: "నిన్న", dayPrev: "మునుపటి రోజు", dayNext: "తర్వాతి రోజు",
   weekPrev: "మునుపటి వారం", weekNext: "తర్వాతి వారం",
@@ -1194,8 +1177,6 @@ const TE: WebCopy = {
 const TA: WebCopy = {
   navAdmin: "நிர்வாகி",
   signOut: "வெளியேறு",
-  signedOutLead: "உணவைப் புகைப்படம் எடுங்கள், எண்களைப் பெறுங்கள். உங்கள் நாட்குறிப்பைத் தொடர உள்நுழையவும்.",
-  signIn: "உள்நுழை",
   today: "இன்று",
   yesterday: "நேற்று", dayPrev: "முந்தைய நாள்", dayNext: "அடுத்த நாள்",
   weekPrev: "முந்தைய வாரம்", weekNext: "அடுத்த வாரம்",
@@ -1293,8 +1274,6 @@ const TA: WebCopy = {
 const PA: WebCopy = {
   navAdmin: "ਐਡਮਿਨ",
   signOut: "ਸਾਈਨ ਆਊਟ ਕਰੋ",
-  signedOutLead: "ਖਾਣੇ ਦੀ ਫ਼ੋਟੋ ਲਓ, ਅੰਕੜੇ ਪਾਓ। ਆਪਣੀ ਡਾਇਰੀ ਜਾਰੀ ਰੱਖਣ ਲਈ ਸਾਈਨ ਇਨ ਕਰੋ।",
-  signIn: "ਸਾਈਨ ਇਨ ਕਰੋ",
   today: "ਅੱਜ",
   yesterday: "ਕੱਲ੍ਹ", dayPrev: "ਪਿਛਲਾ ਦਿਨ", dayNext: "ਅਗਲਾ ਦਿਨ",
   weekPrev: "ਪਿਛਲਾ ਹਫ਼ਤਾ", weekNext: "ਅਗਲਾ ਹਫ਼ਤਾ",
@@ -1392,8 +1371,6 @@ const PA: WebCopy = {
 const OR: WebCopy = {
   navAdmin: "ଆଡମିନ୍",
   signOut: "ସାଇନ୍ ଆଉଟ୍ କରନ୍ତୁ",
-  signedOutLead: "ଭୋଜନର ଫଟୋ ନିଅନ୍ତୁ, ସଂଖ୍ୟା ପାଆନ୍ତୁ। ଆପଣଙ୍କ ଡାଏରୀ ଜାରି ରଖିବାକୁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
-  signIn: "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
   today: "ଆଜି",
   yesterday: "ଗତକାଲି", dayPrev: "ପୂର୍ବ ଦିନ", dayNext: "ପର ଦିନ",
   weekPrev: "ପୂର୍ବ ସପ୍ତାହ", weekNext: "ପର ସପ୍ତାହ",
@@ -1491,8 +1468,6 @@ const OR: WebCopy = {
 const MR: WebCopy = {
   navAdmin: "ॲडमिन",
   signOut: "साइन आउट करा",
-  signedOutLead: "जेवणाचा फोटो काढा, आकडे मिळवा. तुमची डायरी पुढे चालू ठेवण्यासाठी साइन इन करा.",
-  signIn: "साइन इन करा",
   today: "आज",
   yesterday: "काल", dayPrev: "मागील दिवस", dayNext: "पुढील दिवस",
   weekPrev: "मागील आठवडा", weekNext: "पुढील आठवडा",
@@ -1590,8 +1565,6 @@ const MR: WebCopy = {
 const ML: WebCopy = {
   navAdmin: "അഡ്മിൻ",
   signOut: "സൈൻ ഔട്ട് ചെയ്യുക",
-  signedOutLead: "ഭക്ഷണത്തിന്റെ ഫോട്ടോ എടുക്കൂ, കണക്കുകൾ നേടൂ. നിങ്ങളുടെ ഡയറി തുടരാൻ സൈൻ ഇൻ ചെയ്യൂ.",
-  signIn: "സൈൻ ഇൻ ചെയ്യുക",
   today: "ഇന്ന്",
   yesterday: "ഇന്നലെ", dayPrev: "മുൻ ദിവസം", dayNext: "അടുത്ത ദിവസം",
   weekPrev: "മുൻ ആഴ്ച", weekNext: "അടുത്ത ആഴ്ച",
@@ -1689,8 +1662,6 @@ const ML: WebCopy = {
 const KN: WebCopy = {
   navAdmin: "ಅಡ್ಮಿನ್",
   signOut: "ಸೈನ್ ಔಟ್",
-  signedOutLead: "ಊಟದ ಫೋಟೋ ತೆಗೆಯಿರಿ, ಸಂಖ್ಯೆಗಳನ್ನು ಪಡೆಯಿರಿ. ನಿಮ್ಮ ಡೈರಿ ಮುಂದುವರಿಸಲು ಸೈನ್ ಇನ್ ಮಾಡಿ.",
-  signIn: "ಸೈನ್ ಇನ್",
   today: "ಇಂದು",
   yesterday: "ನಿನ್ನೆ", dayPrev: "ಹಿಂದಿನ ದಿನ", dayNext: "ಮುಂದಿನ ದಿನ",
   weekPrev: "ಹಿಂದಿನ ವಾರ", weekNext: "ಮುಂದಿನ ವಾರ",
@@ -1788,8 +1759,6 @@ const KN: WebCopy = {
 const GU: WebCopy = {
   navAdmin: "ઍડમિન",
   signOut: "સાઇન આઉટ કરો",
-  signedOutLead: "ભોજનનો ફોટો લો, આંકડા મેળવો. તમારી ડાયરી ચાલુ રાખવા માટે સાઇન ઇન કરો.",
-  signIn: "સાઇન ઇન કરો",
   today: "આજે",
   yesterday: "ગઈકાલે", dayPrev: "પાછલો દિવસ", dayNext: "આગલો દિવસ",
   weekPrev: "પાછલું અઠવાડિયું", weekNext: "આગલું અઠવાડિયું",
@@ -1887,8 +1856,6 @@ const GU: WebCopy = {
 const BN: WebCopy = {
   navAdmin: "অ্যাডমিন",
   signOut: "সাইন আউট করুন",
-  signedOutLead: "খাবারের ছবি তুলুন, হিসাব পান। আপনার ডায়েরিতে ফিরতে সাইন ইন করুন।",
-  signIn: "সাইন ইন করুন",
   today: "আজ",
   yesterday: "গতকাল", dayPrev: "আগের দিন", dayNext: "পরের দিন",
   weekPrev: "আগের সপ্তাহ", weekNext: "পরের সপ্তাহ",
@@ -1986,8 +1953,6 @@ const BN: WebCopy = {
 const PT_PT: WebCopy = {
   navAdmin: "Admin",
   signOut: "Terminar sessão",
-  signedOutLead: "Fotografa uma refeição e vê os números. Inicia sessão para continuar o teu diário.",
-  signIn: "Iniciar sessão",
   today: "Hoje",
   yesterday: "Ontem", dayPrev: "Dia anterior", dayNext: "Dia seguinte",
   weekPrev: "Semana anterior", weekNext: "Semana seguinte",
@@ -2085,8 +2050,6 @@ const PT_PT: WebCopy = {
 const MS: WebCopy = {
   navAdmin: "Admin",
   signOut: "Daftar keluar",
-  signedOutLead: "Ambil foto hidangan, dapatkan angkanya. Daftar masuk untuk menyambung diari anda.",
-  signIn: "Daftar masuk",
   today: "Hari ini",
   yesterday: "Semalam", dayPrev: "Hari sebelumnya", dayNext: "Hari seterusnya",
   weekPrev: "Minggu sebelumnya", weekNext: "Minggu seterusnya",
@@ -2184,8 +2147,6 @@ const MS: WebCopy = {
 const CA: WebCopy = {
   navAdmin: "Admin",
   signOut: "Tanca la sessió",
-  signedOutLead: "Fes una foto a un àpat i obtén les xifres. Inicia sessió per recuperar el teu diari.",
-  signIn: "Inicia sessió",
   today: "Avui",
   yesterday: "Ahir", dayPrev: "Dia anterior", dayNext: "Dia següent",
   weekPrev: "Setmana anterior", weekNext: "Setmana següent",
@@ -2283,8 +2244,6 @@ const CA: WebCopy = {
 const SL: WebCopy = {
   navAdmin: "Skrbnik",
   signOut: "Odjava",
-  signedOutLead: "Fotografiraj obrok in dobi številke. Prijavi se, da nadaljuješ svoj dnevnik.",
-  signIn: "Prijava",
   today: "Danes",
   yesterday: "Včeraj", dayPrev: "Prejšnji dan", dayNext: "Naslednji dan",
   weekPrev: "Prejšnji teden", weekNext: "Naslednji teden",
@@ -2382,8 +2341,6 @@ const SL: WebCopy = {
 const HR: WebCopy = {
   navAdmin: "Admin",
   signOut: "Odjava",
-  signedOutLead: "Fotografiraj obrok, dobij brojke. Prijavi se i nastavi svoj dnevnik.",
-  signIn: "Prijava",
   today: "Danas",
   yesterday: "Jučer", dayPrev: "Prethodni dan", dayNext: "Sljedeći dan",
   weekPrev: "Prethodni tjedan", weekNext: "Sljedeći tjedan",
@@ -2481,8 +2438,6 @@ const HR: WebCopy = {
 const SK: WebCopy = {
   navAdmin: "Admin",
   signOut: "Odhlásiť sa",
-  signedOutLead: "Odfoť jedlo a dostaneš čísla. Prihlás sa a pokračuj vo svojom denníku.",
-  signIn: "Prihlásiť sa",
   today: "Dnes",
   yesterday: "Včera", dayPrev: "Predchádzajúci deň", dayNext: "Nasledujúci deň",
   weekPrev: "Predchádzajúci týždeň", weekNext: "Nasledujúci týždeň",
@@ -2580,8 +2535,6 @@ const SK: WebCopy = {
 const NO: WebCopy = {
   navAdmin: "Admin",
   signOut: "Logg ut",
-  signedOutLead: "Ta bilde av et måltid, få tallene. Logg på for å fortsette med dagboken din.",
-  signIn: "Logg på",
   today: "I dag",
   yesterday: "I går", dayPrev: "Forrige dag", dayNext: "Neste dag",
   weekPrev: "Forrige uke", weekNext: "Neste uke",
@@ -2679,8 +2632,6 @@ const NO: WebCopy = {
 const FI: WebCopy = {
   navAdmin: "Ylläpito",
   signOut: "Kirjaudu ulos",
-  signedOutLead: "Kuvaa ateria, saat luvut. Kirjaudu jatkaaksesi päiväkirjaasi.",
-  signIn: "Kirjaudu",
   today: "Tänään",
   yesterday: "Eilen", dayPrev: "Edellinen päivä", dayNext: "Seuraava päivä",
   weekPrev: "Edellinen viikko", weekNext: "Seuraava viikko",
@@ -2778,8 +2729,6 @@ const FI: WebCopy = {
 const DA: WebCopy = {
   navAdmin: "Admin",
   signOut: "Log ud",
-  signedOutLead: "Tag et foto af et måltid, og få tallene. Log ind for at fortsætte din dagbog.",
-  signIn: "Log ind",
   today: "I dag",
   yesterday: "I går", dayPrev: "Forrige dag", dayNext: "Næste dag",
   weekPrev: "Forrige uge", weekNext: "Næste uge",
@@ -2879,8 +2828,6 @@ const HU: WebCopy = {
   analyseAsMeal: "Elemzés étkezésről készült fotóként",
   navAdmin: "Admin",
   signOut: "Kijelentkezés",
-  signedOutLead: "Fotózd le az étkezést, és megkapod a számokat. Jelentkezz be a naplód folytatásához.",
-  signIn: "Bejelentkezés",
   today: "Ma",
   yesterday: "Tegnap", dayPrev: "Előző nap", dayNext: "Következő nap",
   weekPrev: "Előző hét", weekNext: "Következő hét",
@@ -2978,8 +2925,6 @@ const EL: WebCopy = {
   analyseAsMeal: "Ανάλυση ως φωτογραφία γεύματος",
   navAdmin: "Διαχείριση",
   signOut: "Αποσύνδεση",
-  signedOutLead: "Φωτογράφισε ένα γεύμα, πάρε τους αριθμούς. Συνδέσου για να συνεχίσεις το ημερολόγιό σου.",
-  signIn: "Σύνδεση",
   today: "Σήμερα",
   yesterday: "Χθες", dayPrev: "Προηγούμενη μέρα", dayNext: "Επόμενη μέρα",
   weekPrev: "Προηγούμενη εβδομάδα", weekNext: "Επόμενη εβδομάδα",
@@ -3077,8 +3022,6 @@ const RO: WebCopy = {
   analyseAsMeal: "Analizează ca fotografie cu o masă",
   navAdmin: "Admin",
   signOut: "Deconectează-te",
-  signedOutLead: "Fotografiază o masă, primește cifrele. Conectează-te ca să-ți continui jurnalul.",
-  signIn: "Conectează-te",
   today: "Azi",
   yesterday: "Ieri", dayPrev: "Ziua anterioară", dayNext: "Ziua următoare",
   weekPrev: "Săptămâna anterioară", weekNext: "Săptămâna următoare",
@@ -3176,8 +3119,6 @@ const CS: WebCopy = {
   analyseAsMeal: "Analyzovat jako fotku jídla",
   navAdmin: "Administrace",
   signOut: "Odhlásit se",
-  signedOutLead: "Vyfoť jídlo a dostaneš čísla. Přihlas se a pokračuj ve svém deníku.",
-  signIn: "Přihlásit se",
   today: "Dnes",
   yesterday: "Včera", dayPrev: "Předchozí den", dayNext: "Další den",
   weekPrev: "Předchozí týden", weekNext: "Další týden",
@@ -3275,8 +3216,6 @@ const HI: WebCopy = {
   analyseAsMeal: "भोजन की फ़ोटो के रूप में विश्लेषण करें",
   navAdmin: "एडमिन",
   signOut: "साइन आउट करें",
-  signedOutLead: "भोजन की फ़ोटो लें, आँकड़े पाएँ। अपनी डायरी जारी रखने के लिए साइन इन करें।",
-  signIn: "साइन इन करें",
   today: "आज",
   yesterday: "कल", dayPrev: "पिछला दिन", dayNext: "अगला दिन",
   weekPrev: "पिछला हफ़्ता", weekNext: "अगला हफ़्ता",
@@ -3374,8 +3313,6 @@ const TH: WebCopy = {
   analyseAsMeal: "วิเคราะห์เป็นรูปมื้ออาหาร",
   navAdmin: "ผู้ดูแล",
   signOut: "ออกจากระบบ",
-  signedOutLead: "ถ่ายรูปมื้ออาหาร แล้วรับตัวเลข ลงชื่อเข้าใช้เพื่อเปิดไดอารี่ของคุณต่อ",
-  signIn: "ลงชื่อเข้าใช้",
   today: "วันนี้",
   yesterday: "เมื่อวาน", dayPrev: "วันก่อนหน้า", dayNext: "วันถัดไป",
   weekPrev: "สัปดาห์ก่อนหน้า", weekNext: "สัปดาห์ถัดไป",
@@ -3473,8 +3410,6 @@ const SV: WebCopy = {
   analyseAsMeal: "Analysera som måltidsfoto",
   navAdmin: "Admin",
   signOut: "Logga ut",
-  signedOutLead: "Fotografera en måltid, få siffrorna. Logga in för att fortsätta med din dagbok.",
-  signIn: "Logga in",
   today: "I dag",
   yesterday: "I går", dayPrev: "Föregående dag", dayNext: "Nästa dag",
   weekPrev: "Föregående vecka", weekNext: "Nästa vecka",
@@ -3572,8 +3507,6 @@ const UK: WebCopy = {
   analyseAsMeal: "Проаналізувати як фото їжі",
   navAdmin: "Адмінка",
   signOut: "Вийти",
-  signedOutLead: "Сфотографуй їжу — отримай цифри. Увійди, щоб продовжити свій щоденник.",
-  signIn: "Увійти",
   today: "Сьогодні",
   yesterday: "Учора", dayPrev: "Попередній день", dayNext: "Наступний день",
   weekPrev: "Попередній тиждень", weekNext: "Наступний тиждень",
@@ -3669,8 +3602,6 @@ const UK: WebCopy = {
 const NL: WebCopy = {
   navAdmin: "Admin",
   signOut: "Uitloggen",
-  signedOutLead: "Maak een foto van een maaltijd, krijg de cijfers. Log in om verder te gaan met je dagboek.",
-  signIn: "Inloggen",
   today: "Vandaag",
   yesterday: "Gisteren", dayPrev: "Vorige dag", dayNext: "Volgende dag",
   weekPrev: "Vorige week", weekNext: "Volgende week",
@@ -3768,8 +3699,6 @@ const NL: WebCopy = {
 const PL: WebCopy = {
   navAdmin: "Admin",
   signOut: "Wyloguj się",
-  signedOutLead: "Zrób zdjęcie posiłku, dostań liczby. Zaloguj się, aby wrócić do dziennika.",
-  signIn: "Zaloguj się",
   today: "Dziś",
   yesterday: "Wczoraj", dayPrev: "Poprzedni dzień", dayNext: "Następny dzień",
   weekPrev: "Poprzedni tydzień", weekNext: "Następny tydzień",
@@ -3867,8 +3796,6 @@ const PL: WebCopy = {
 const TR: WebCopy = {
   navAdmin: "Yönetici",
   signOut: "Çıkış yap",
-  signedOutLead: "Bir öğünün fotoğrafını çek, rakamları al. Günlüğüne devam etmek için giriş yap.",
-  signIn: "Giriş yap",
   today: "Bugün",
   yesterday: "Dün", dayPrev: "Önceki gün", dayNext: "Sonraki gün",
   weekPrev: "Önceki hafta", weekNext: "Sonraki hafta",
@@ -3966,8 +3893,6 @@ const TR: WebCopy = {
 const ZH_HANT: WebCopy = {
   navAdmin: "管理",
   signOut: "登出",
-  signedOutLead: "拍下一餐，取得數據。登入以繼續你的日記。",
-  signIn: "登入",
   today: "今天",
   yesterday: "昨天", dayPrev: "前一天", dayNext: "後一天",
   weekPrev: "上一週", weekNext: "下一週",
@@ -4065,8 +3990,6 @@ const ZH_HANT: WebCopy = {
 const ZH_HANS: WebCopy = {
   navAdmin: "管理",
   signOut: "退出登录",
-  signedOutLead: "拍一张餐食照片，就能得到数字。登录后继续你的日记。",
-  signIn: "登录",
   today: "今天",
   yesterday: "昨天", dayPrev: "前一天", dayNext: "后一天",
   weekPrev: "上一周", weekNext: "下一周",
@@ -4164,8 +4087,6 @@ const ZH_HANS: WebCopy = {
 const KO: WebCopy = {
   navAdmin: "관리자",
   signOut: "로그아웃",
-  signedOutLead: "식사를 찍으면 숫자가 나와요. 로그인하고 다이어리를 이어서 써 보세요.",
-  signIn: "로그인",
   today: "오늘",
   yesterday: "어제", dayPrev: "이전 날", dayNext: "다음 날",
   weekPrev: "이전 주", weekNext: "다음 주",
@@ -4263,8 +4184,6 @@ const KO: WebCopy = {
 const JA: WebCopy = {
   navAdmin: "管理",
   signOut: "サインアウト",
-  signedOutLead: "食事を撮影すれば、数値がわかります。サインインして日記の続きを始めましょう。",
-  signIn: "サインイン",
   today: "今日",
   yesterday: "昨日", dayPrev: "前の日", dayNext: "次の日",
   weekPrev: "前の週", weekNext: "次の週",
@@ -4362,8 +4281,6 @@ const JA: WebCopy = {
 const PT_BR: WebCopy = {
   navAdmin: "Admin",
   signOut: "Sair",
-  signedOutLead: "Fotografe uma refeição e veja os números. Entre para continuar seu diário.",
-  signIn: "Entrar",
   today: "Hoje",
   yesterday: "Ontem", dayPrev: "Dia anterior", dayNext: "Próximo dia",
   weekPrev: "Semana anterior", weekNext: "Próxima semana",

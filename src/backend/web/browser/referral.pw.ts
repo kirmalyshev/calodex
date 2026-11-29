@@ -6,7 +6,7 @@ import { expect, onboard, sessionToken, test } from "./fixtures.ts";
 // The fixture answers are metric; en-GB is the locale that draws them, as the other walks pin it.
 test.use({ locale: "en-GB" });
 
-test("a friend's link: invite page, the walk, the step prefilled, applied", async ({ page }) => {
+test("a friend's link: invite page, the anonymous walk, no step asked, applied", async ({ page }) => {
   // The referrer: any account holds a code.
   const auth = await page.request.post("/v1/auth/device", {
     data: { deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en" },
@@ -21,12 +21,9 @@ test("a friend's link: invite page, the walk, the step prefilled, applied", asyn
   await page.getByRole("link", { name: "Get started", exact: true }).click();
   await onboard(page);
   await page.getByRole("link", { name: "Continue", exact: true }).click();
-  // The streak goal sits between the plan and the sign-up, 14 already picked.
+  // The streak goal sits between the plan and the country, 14 already picked; no sign-up follows it.
   await expect(page).toHaveURL(/\/start\/streak/);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: /Continue with Google/i }).click();
-  await page.getByRole("textbox").fill(`pw-ref-${Date.now()}`);
-  await page.getByRole("button").click();
   await expect(page).toHaveURL(/\/start\/country/);
   await page.locator('label.opt:has(input[value="de"])').click();
   await page.locator('main button[type="submit"]').last().click();

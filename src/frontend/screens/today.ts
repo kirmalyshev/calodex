@@ -10,12 +10,14 @@
 // `verdictLabels`, and the score is the server's `dayHealthScore`, never recomputed here.
 
 import { dateMinus, isCalendarDate } from "../../shared/dates.ts";
+import { signsIn } from "../../shared/contract.ts";
 import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
 import { LANG_TAG, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
 import { badgeUnlocked } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
+import { signupCopyFor } from "../../shared/app/signup-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { enqueue, inPlace, queueEl, queueLength, queuedMealIds } from "../queue.ts";
 import { scoresAppCopy } from "../../shared/app/scores-copy.ts";
@@ -25,7 +27,7 @@ import { iconSvg, type IconName } from "../../shared/ui/icons.ts";
 import { ico, tagx, weekStrip, type WeekDayRow } from "../../shared/ui/kit.ts";
 import type { MealRecord } from "@eait/shared";
 import type {
-  DayResponse, DaysResponse, PendingMealsResponse, ProfileResponse,
+  DayResponse, DaysResponse, IdentitiesResponse, PendingMealsResponse, ProfileResponse,
 } from "@eait/shared/contract";
 import { ApiError, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
@@ -47,6 +49,12 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   // `draw()` re-appends it rather than rebuilding it.
   const flow = firstMeal !== null ? firstMealScreen(firstMeal) : null;
   const uid = me.profile.user_id;
+  // The save-access row's one extra read, started with the screen rather than inside every day
+  // redraw. It matters only while the account is entitled: unpaid there is no stranded purchase,
+  // and a refused read is not anonymity — it is no row, never a guess.
+  const identityRead = me.entitlement?.active === true
+    ? api<IdentitiesResponse>("/auth/identities").catch(() => null)
+    : Promise.resolve(null);
   const L = homeCopyFor(lang);
   const SC = scoresAppCopy(lang);
   const S = shellCopyFor(lang);
@@ -931,6 +939,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         .then((d) => ({ ok: true as const, d }))
         .catch(() => ({ ok: false as const })),
     ]);
+    const ids = await identityRead;
     if (mine !== dayDrawing) return;
 
     const day = dayR.ok ? dayR.d : null;
@@ -973,6 +982,23 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     // the ask where the diary's rows will be — a dropped photo's queue row still tops it.
     const first = flow !== null;
     const left: Element[] = (rich || (first && queued)) ? [el("span", "hsec", L.recentlyUploaded)] : [];
+    // Paid and still anonymous: the book's save-diary row (phone/save-diary.html), repeated on
+    // this surface rather than redrawn. A Web Billing purchase has no store receipt to restore,
+    // so the one line offers the optional sign-in that carries purchase, plan and diary to another
+    // browser. It is a row, never a gate; the account is usable exactly as it is.
+    if (me.entitlement?.active === true && ids !== null
+        && !ids.identities.some((i) => signsIn(i.provider) && i.provider !== "device")) {
+      const card = el("a", "trial saved") as HTMLAnchorElement;
+      card.href = "/start/signup";
+      const inner = el("div", "");
+      inner.append(el("b", "", signupCopyFor(lang).saveDiary));
+      card.append(
+        kitEl('<svg class="person" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.6-3.6 3.5-5.5 7-5.5s6.4 1.9 7 5.5"/></svg>'),
+        inner,
+        kitEl(ico("chevron-right")),
+      );
+      left.unshift(card);
+    }
     // The ends-tomorrow trial card heads the diary column on its one day (web-pay-reminder,
     // ieat-app#1591): the day before a LIVE trial's expiry — `trialReminder`, the same function
     // the phone schedules its local reminder off, so the card and the notification name the

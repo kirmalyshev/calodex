@@ -425,8 +425,8 @@ const failedCallback = (pathname: string): Response => seeOther(pathname);
 
 /**
  * WHERE A SESSION RESUMES — the flow's own order (S8): questions on the session account, then the
- * plan and its streak goal, then the offer and its checkout, then sign-up, then the one deferred
- * question, then the product. A cookie from any point
+ * plan and its streak goal, then the offer and its checkout, then the one deferred question,
+ * then the product. Sign-in is optional and outside the walk. A cookie from any point
  * in that lands wherever its account actually is, so closing a tab mid-walk is not a lost walk.
  *
  * The sign-in routes and the front door both call this; it is the single place the order lives.
@@ -435,30 +435,11 @@ const failedCallback = (pathname: string): Response => seeOther(pathname);
 const countryAnswered = (p: Profile): boolean =>
   p.country !== null && !(p.filled_fields ?? []).includes("country");
 
-/**
- * Whether this account has ever checked out, told by the webhook's record rather than the
- * entitlement's state (ieat-app#3205). A record `getEntitlement` answers is "has bought
- * something" — a lapse clears the live grant but not the row, and a paid account that lapsed
- * still needs the sign-in it skipped: without it nothing this browser bought can follow it
- * anywhere. NOT `store.memory.ts`'s `hasPaid`: that one excludes a trial that never converted,
- * for the caps' sake; this one counts it, because the trial still completed a receipt-less
- * checkout the same way.
- */
-const hasBought = async (ctx: StartContext, userId: string): Promise<boolean> =>
-  (await ctx.store.getEntitlement(userId)) !== null;
-
 async function resumeTo(ctx: StartContext, userId: string, profile: Profile): Promise<string> {
   if (profile.onboarded_at === null) return `${START_PREFIX}/q`;
-  if (await isAnonymous(ctx.deps, userId)) {
-    // Purchase before sign-up (#3205): the anonymous session may buy at the offer, but a Web
-    // Billing purchase carries no Apple receipt — nothing restores it on a phone, so once the
-    // account has paid the sign-in is REQUIRED, not offered, and this is where it happens.
-    if (await hasBought(ctx, userId)) return `${START_PREFIX}/signup`;
-    return `${START_PREFIX}/plan`;
-  }
   // Still in the funnel, not an account that finished without a goal: that one goes to the product.
   //
-  // PAST THE FIRST MEAL IT IS NOT THE FUNNEL. The app asks country right after sign-up and the
+  // PAST THE FIRST MEAL IT IS NOT THE FUNNEL. The app asks country near the end of onboarding and the
   // streak goal after the first verdict, and country can end up unanswered anyway (filled from the
   // device, #2676, or a sign-in that goes straight to the tabs). So an account that has logged a
   // meal and has no answered country is a finished app run, not a web walk in progress
@@ -1687,22 +1668,10 @@ async function routeStart(
     });
   }
 
-  // ── Paid, still anonymous: the sign-in is required, not offered (ieat-app#3205) ───────────
-  //
-  // The checkout link already names the session's account, so an anonymous session may buy —
-  // but a RevenueCat Web Billing purchase has no store receipt to restore, and the session
-  // cookie is the only credential the account will ever have. Once it has paid, every page
-  // past the questions routes back to the sign-up, which attaches Apple, Google or email to
-  // THAT account — purchase, plan and answers together. The sign-up screen itself sits before
-  // the session gate, so the rule can live in one place.
-  if (await isAnonymous(ctx.deps, userId) && await hasBought(ctx, userId)) {
-    return seeOther(`${START_PREFIX}/signup`);
-  }
-
-  // ── The country, asked AFTER sign-up (S8) ─────────────────────────────────────────────────
+  // ── The country, asked after the offer (#3752) ────────────────────────────────────────────
   //
   // It tunes the analyzer's cuisine and nothing else, so it is the one answer that was willing to
-  // wait: out of the walk entirely, and on a screen of its own once the account has an identity.
+  // wait: out of the questions, and on a screen of its own once the plans are behind the walk.
   // The browser's languages usually already answer it — the screen is still shown, with that
   // answer preselected, because a person confirming where they live is a better country than a
   // header guessing it.
@@ -1710,10 +1679,8 @@ async function routeStart(
     const { content } = await view();
     const lang = profile.lang;
     // Before the plan exists this screen means nothing; once the answer is stored it never means
-    // anything again. Both resume the session where its account actually is — and a session that
-    // has not signed up yet goes to the step this one comes after.
+    // anything again. Both resume the session where its account actually is.
     if (profile.onboarded_at === null) return seeOther(`${START_PREFIX}/q`);
-    if (await isAnonymous(ctx.deps, userId)) return seeOther(`${START_PREFIX}/signup`);
     if (countryAnswered(profile)) return seeOther(await resumeTo(ctx, userId, profile));
     // `enabled` is still the admin's switch, here as it was in the walk: a screen switched off is
     // a question this deployment does not put to anybody, and the step collapses to the handoff.
@@ -1797,8 +1764,8 @@ async function routeStart(
       const answer = answerFor(prompt, answers, profile, content, units);
       if (answer.kind !== "patch") return ask(pageCopyFor(profile.lang).answerRequired);
       await patchProfile(ctx.deps, userId, answer.patch);
-      // The offer is the next step — purchase before sign-up (#3205). For an anonymous session
-      // it is where the checkout happens; the sign-in it is followed by is the gate above.
+      // The offer is the next step — purchase before any optional sign-in (#3205). For an
+      // anonymous session it is where the checkout happens, and the walk stays anonymous past it.
       return seeOther(`${START_PREFIX}/offer`);
     }
     return notFound();
@@ -1814,7 +1781,6 @@ async function routeStart(
   if (pathname === REFERRAL_PATH) {
     const handoff = ctx.hasWebApp ? "/" : CHAT_PATH;
     if (profile.onboarded_at === null) return seeOther(`${START_PREFIX}/q`);
-    if (await isAnonymous(ctx.deps, userId)) return seeOther(`${START_PREFIX}/signup`);
     if (!countryAnswered(profile)) return seeOther(`${START_PREFIX}/country`);
     const lang = profile.lang;
     const copy = pageCopyFor(lang);
@@ -1918,10 +1884,8 @@ async function routeStart(
       // Several files are ANGLES OF ONE MEAL. Thunks, so nothing is read until the engine has
       // passed the caps — and the JPEG sniff inside it still runs before the charge, which is what
       // keeps a HEIC from spending somebody's sample. No streaming here: with no JavaScript on this
-      // page there is nothing to deliver progress to. The browser still requires an identity here —
-      // its session cookie is the only credential an anonymous web account has; the engine no longer
-      // does, because a phone's device account persists.
-      if (await isAnonymous(ctx.deps, userId)) return back("identity-required");
+      // page there is nothing to deliver progress to. The browser session is itself the anonymous
+      // account's credential, so no identity gate stands in front of the meal.
       const result = await logPhotoMeal(ctx.deps, userId, {
         images: files.map((f) => async () => new Uint8Array(await f.arrayBuffer())),
         ...(caption ? { caption } : {}),
@@ -1936,7 +1900,6 @@ async function routeStart(
       if (text === "") return back();
       if (text.length > MAX_USER_LINE) return back("too-long");
 
-      if (await isAnonymous(ctx.deps, userId)) return back("identity-required");
       const result = await handleText(ctx.deps, userId, { text });
       if (result.kind === "proposed") {
         return seeOther(`${CHAT_PATH}?pending=${encodeURIComponent(result.pendingId)}`);
@@ -2093,7 +2056,7 @@ async function routeStart(
       const value = typeof typed === "string" ? typed.slice(0, 40) : "";
       const out = await redeemPromo(ctx.deps, userId, value);
       if (out.kind === "free") {
-        return seeOther(await isAnonymous(ctx.deps, userId) ? `${START_PREFIX}/signup` : await resumeTo(ctx, userId, profile));
+        return seeOther(await resumeTo(ctx, userId, profile));
       }
       if (out.kind === "discount") {
         return page(value, { ok: true, text: fill(words.redeemDiscount, { percent: paywallPercent(out.percent ?? 0, lang) }) }, `${START_PREFIX}/offer?code=${encodeURIComponent(out.code)}`);
@@ -2106,22 +2069,16 @@ async function routeStart(
 
   if (req.method === "GET" && pathname === `${START_PREFIX}/offer`) {
     if (profile.onboarded_at === null) return seeOther(`${START_PREFIX}/q`);
-    // Where × goes is the flow's own next place (#3205). For a signed-in session that is
-    // `resumeTo`'s answer — the country question mid-funnel, the product past it — exactly as
-    // the streak's handoff to the sign-up resolved it. For an anonymous one it is the sign-up
-    // itself: a decline has nowhere anonymous to land, because the session cookie dies with
-    // the browser and the product's first meal answers `identity-required` — the sign-in is
-    // required to use the app here in a way the phone's device account never is.
-    const closeTo = await isAnonymous(ctx.deps, userId)
-      ? `${START_PREFIX}/signup`
-      : await resumeTo(ctx, userId, profile);
+    // Where × goes is the flow's own next place (#3205): `resumeTo`'s answer — the country
+    // question mid-funnel, the product past it. Sign-in is optional, so anonymity changes nothing.
+    const closeTo = await resumeTo(ctx, userId, profile);
     // Everything sellable, priced and linked by the one function the in-app pay screen reads
     // (`ProfileResponse.paywall`), so this page and `#/pay` cannot drift. C is `exitOffer`: null
     // while the admin's web switch is off or no offer is configured (ieat-app#3155).
     const promo = await promoOf(ctx.deps, new Date());
     const wp = paywallOf(ctx.deps, profile.lang, userId, (await exitOfferEnabledOf(ctx.deps, promo)).web, promo);
     if (wp.yearly === null && wp.monthly === null) return seeOther(closeTo);
-    // A → × → B → × → C → × the sign-up (ieat-app#3464): B only while the yearly trial is sold,
+    // A → × → B → × → C → × the anonymous tail (ieat-app#3464): B only while the yearly trial is sold,
     // C only while an offer is armed. A step that is not sold is A, never a page the checkout 404s.
     // While the promotion is drawn and `skipTrialStep` (ieat-app#3606), no B: × on its A closes.
     const skipTry = promo?.skipTrialStep === true && wp.promoYearly !== null;
