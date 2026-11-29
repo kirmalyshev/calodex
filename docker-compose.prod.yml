@@ -160,6 +160,8 @@ services:
       # influence.
       EAIT__BACKEND__PUBLIC_API_URL: ${EAIT__BACKEND__PUBLIC_API_URL:-}
       EAIT__BACKEND__PUBLIC_WEB_URL: ${EAIT__BACKEND__PUBLIC_WEB_URL:-}
+      # Other https origins the same web surface answers on (#995), comma-separated; empty is off.
+      EAIT__BACKEND__PUBLIC_WEB_ALIASES: ${EAIT__BACKEND__PUBLIC_WEB_ALIASES:-}
 
       # Empty lists mean that provider's route refuses rather than verifying without an audience
       # check, which is the correct default for an instance that has registered no OAuth client.
