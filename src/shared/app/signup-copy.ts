@@ -50,8 +50,8 @@ export interface SignupCopy {
    */
   notNow: string;
   /**
-   * The same ask, later, kept for shipped builds whose Settings and diary row key it off
-   * `limits.identityOwed`.
+   * The same ask, later: shipped builds whose Settings and diary row key it off
+   * `limits.identityOwed`, and the web's anonymous Account row.
    */
   saveDiary: string;
 }

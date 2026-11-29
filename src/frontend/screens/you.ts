@@ -952,7 +952,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       // A LINK, not a fetch: the sign-up is the server-rendered flow whose provider attaches to
       // this account. `/start` itself resumes the anonymous walk now, so the row must name it.
       // The row keeps the board's opt shape.
-      const offer = el("a", "opt") as HTMLAnchorElement;
+      const offer = el("a", "opt acc") as HTMLAnchorElement;
       offer.href = "/start/signup";
       offer.append(el("span", "ot", signupCopyFor(lang).saveDiary));
       body.append(offer);
