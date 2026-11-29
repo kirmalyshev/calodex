@@ -1,6 +1,7 @@
-// The W3 flow (#90), driven end to end in a real browser on the web application's origin:
-// the questions → the plan → the sign-up → the country → the first meal, and
-// back: a returning account's "I already have an account" lands on the app, not the questions.
+// The anonymous W3 flow (#3752), driven end to end in a real browser on the web application's
+// origin: `/` with no session goes into `/start`; the questions → the plan → the streak goal →
+// the country → the first meal never pass through sign-up. Sign-in stays optional in Account,
+// where it attaches an identity to the same account — and a returning browser lands on the app.
 //
 // This spec runs in the `app` project because the last leg IS the app: the country POST's 303
 // to `/` is the handoff, and the first-meal screen is what `/#/` draws for an account that has
@@ -8,10 +9,13 @@
 
 import { expect, onboard, sessionToken, test } from "./fixtures.ts";
 
-test("the whole W3 walk: plan, sign-up, country, first meal — and back", async ({ page, browser }) => {
+test("the whole anonymous walk, then optional sign-in in Account — and back", async ({ page, browser }) => {
   // The whole walk plus the 17 loader (5.5 s before the plan draws) outgrows the default 30 s.
   test.slow();
-  await page.goto("/start");
+
+  // A browser with no session is not a sign-in wall: the app sends it into anonymous onboarding.
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/start$/);
   await page.getByRole("link", { name: "Get started", exact: true }).click();
 
   // ── Answers → the plan ──────────────────────────────────────────────────────────────────
@@ -25,32 +29,13 @@ test("the whole W3 walk: plan, sign-up, country, first meal — and back", async
   await expect(page.locator(".pln .kcb")).toContainText("kcal");
   await expect(page.locator(".pln .pib")).toContainText("Saturated fat");
 
-  // ── The sign-up: the byline consents, marketing stays an opt-in ─────────────────────────
+  // ── The streak goal, then straight to the deferred country — never the sign-up ─────────
   await page.getByRole("link", { name: "Continue", exact: true }).click();
-  // The streak goal sits between the plan and the sign-up, 14 already picked.
   await expect(page).toHaveURL(/\/start\/streak/);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/start\/signup/);
-  await expect(page.getByRole("heading", { name: "Save your plan" })).toBeVisible();
-  // `terms` rides the submit hidden — continuing is the agreement — and the marketing box is
-  // drawn unticked: marketing consent is a choice, not a default.
-  await expect(page.locator('input[name="terms"]')).toHaveValue("yes");
-  await expect(page.locator('input[name="marketing"]')).not.toBeChecked();
-  // The marketing tick is what the engine stamps onto the account
-  // (identity.test.ts asserts `marketing_consent_at`; here the tick rides the real submit).
-  await page.locator('input[name="marketing"]').check();
-  // The tick is read back on the wire (#162): `form.get("marketing")` on the kickoff POST is what
-  // mints the consent cookie's "m" segment, and the callback turns it into `marketing_consent_at`
-  // — `identity.test.ts` owns the stamp; this proves the tick left the page.
-  const kickoff = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/start/auth/google"));
-  await page.getByRole("button", { name: /Continue with Google/i }).click();
-  expect((await kickoff).postData() ?? "").toContain("marketing");
-  const subject = `pw-w3-${Date.now()}`;
-  await page.getByRole("textbox").fill(subject);
-  await page.getByRole("button").click();
-
-  // ── The country, then the product ───────────────────────────────────────────────────────
   await expect(page).toHaveURL(/\/start\/country/);
+
+  // ── The country, then the product, still anonymous ──────────────────────────────────────
   await expect(page.locator(".cty .srch input")).toBeVisible();
   // The hint is drawn preselected, in place — one checked radio, and `other` last.
   await expect(page.locator('.cty .opt input[checked]')).toHaveCount(1);
@@ -71,7 +56,7 @@ test("the whole W3 walk: plan, sign-up, country, first meal — and back", async
   await page.locator('.cty .opt:has(input[value="de"])').click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-  // ── The first meal, in the app ──────────────────────────────────────────────────────────
+  // ── The first meal, in the app. No sign-up screen stood anywhere in the walk. ──────────
   await expect(page.getByRole("button", { name: "Upload a photo" })).toBeVisible();
 
   // The answers live on the account — the profile, read back over the session's own bearer.
@@ -83,6 +68,31 @@ test("the whole W3 walk: plan, sign-up, country, first meal — and back", async
   expect(body.profile.sex).toBe("male");
   expect(body.profile.country).toBe("de");
   expect(body.profile.onboarded_at).not.toBeNull();
+
+  // ── Sign-in is optional, and only offered from Account ─────────────────────────────────
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("link", { name: "Save your diary" }).click();
+  await expect(page).toHaveURL(/\/start\/signup/);
+  // `terms` rides the submit hidden — continuing is the agreement — and the marketing box is
+  // drawn unticked: marketing consent is a choice, not a default.
+  await expect(page.locator('input[name="terms"]')).toHaveValue("yes");
+  await expect(page.locator('input[name="marketing"]')).not.toBeChecked();
+  await page.locator('input[name="marketing"]').check();
+  const kickoff = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/start/auth/google"));
+  await page.getByRole("button", { name: /Continue with Google/i }).click();
+  expect((await kickoff).postData() ?? "").toContain("marketing");
+  const subject = `pw-anon-${Date.now()}`;
+  await page.getByRole("textbox").fill(subject);
+  await page.getByRole("button").click();
+
+  // The identity attached to the anonymous walk's own account, which returns to the product.
+  await page.waitForURL(/\/($|#)/);
+  await expect(page.getByRole("button", { name: "Upload a photo" })).toBeVisible();
+  const after = await page.request.get("/api/v1/profile", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  expect((await after.json()).profile.user_id).toBe(body.profile.user_id);
 
   // ── And back: a returning account signs in and lands on the app, no onboarding ──────────
   const other = await browser.newContext({ baseURL: new URL(page.url()).origin });

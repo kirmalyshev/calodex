@@ -18,7 +18,7 @@ import { join } from "node:path";
 import {
   AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, LANGS, LANG_LABEL, UNDER_AGE_CARD,
   UNDER_AGE_LINES, chatCopyFor, countryLabel, countryOptions, disabledScreens,
-  explainTargets, lintCopy, localDate, MAX_USER_LINE, onboardingContentFor, planCopyFor, planJourney, fill,
+  explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst,
   screenForStep, screenOptions,
   kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, type Profile,
@@ -1517,8 +1517,7 @@ describe("the plan", () => {
     // GROUPED THE READER'S WAY — "1,686" in English, "1.686" in German. Every figure this product
     // writes goes through `Intl` (`lang.ts`), and the plan card was the last one that did not.
     expect(html).toContain(kcalNumbers(profile.lang)(targets.kcal));
-    // The plan's one way on is the sign-up screen (S8): consent and the provider buttons live
-    // there, and the first meal is behind them.
+    // The plan's one way on is the anonymous tail: the streak goal, then the offer.
     expect(html).toContain('href="/start/streak"');
   });
 
@@ -1533,7 +1532,7 @@ describe("the plan", () => {
     const second = await signIn();
     await answerAll(second, ANSWERS);
     const userId = (await store.userIdForToken(second.split("=")[1]!))!;
-    // The plan page's only way on is the sign-up (W3): the offer keeps its own route.
+    // The plan page's only way on is the streak goal: the offer keeps its own route.
     const html = await (await get("/start/plan", second)).text();
     expect(html).not.toContain('href="/start/offer"');
     const offer = await (await get("/start/offer", second)).text();
@@ -1583,8 +1582,7 @@ describe("the plan", () => {
     // The declared cap is a column of its own — and ONLY because it was declared.
     expect(html).toContain(`≤ ${n(targets.satfat_g!)}g`);
 
-    // The primary is the sign-up screen (S8): the account needs an identity before a meal can
-    // be read, and `/start/signup`, one step on from the streak goal, is where the consent lives.
+    // The primary continues the anonymous walk: the streak goal is next, and sign-in stays optional.
     expect(html).toContain(pageCopyFor("en").continueLabel);
     expect(html).toContain('href="/start/streak"');
     expect(html).not.toContain('<select name="lang"');
@@ -2193,7 +2191,7 @@ describe("the streak goal", () => {
     expect(rows.filter((r) => /\schecked/.test(r)).map((r) => r.match(/value="(\d+)"/)?.[1])).toEqual(["14"]);
   });
 
-  it("writes the pick and goes on to the sign-up; a bad value writes nothing", async () => {
+  it("writes the pick and goes on to the offer; a bad value writes nothing", async () => {
     const session = await planned();
     const user = await webUser(session);
     expect((await post("/start/streak", { answer: "9" }, session)).status).toBe(200);
@@ -2333,7 +2331,7 @@ describe("the soft offer after the plan", () => {
     expect(html).not.toContain("$");
   });
 
-  // The Cal AI flow (ieat-app#3464): A → × → B → × → C → × → sign-up, every step a server-rendered page.
+  // The Cal AI flow (ieat-app#3464): A → × → B → × → C → × → the anonymous tail, every step a server-rendered page.
   describe("the A → × → B → × → C flow", () => {
     const FULL = { ...PAYWALL, monthlyCheckoutUrl: "https://pay.rev.cat/m/{userId}", monthlyPrice: 4.99,
       exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}", exitOfferPrice: 23.99 };
@@ -2383,7 +2381,7 @@ describe("the soft offer after the plan", () => {
     // and C is already suppressed — unless the operator kept the step.
     it("× on the promotion's A closes when skipTrialStep, and walks to B when it is off", async () => {
       const closeOf = (html: string): string => /<a class="x" href="([^"]+)"/.exec(html)![1]!.replaceAll("&amp;", "&");
-      expect(closeOf(await promoA(NY))).toBe("/start/signup");
+      expect(closeOf(await promoA(NY))).toBe("/start/country");
       expect(closeOf(await promoA({ ...NY, skipTrialStep: false }))).toBe("/start/offer?step=try");
       // Not drawn (no web price): today's A, today's B.
       expect(closeOf(await promoA({ ...NY, webPrice: 0 }))).toBe("/start/offer?step=try");
@@ -2444,7 +2442,7 @@ describe("the soft offer after the plan", () => {
       expect(closeOf(b)).toBe("/start/offer?step=offer");
     });
 
-    it("C is A with changed values: the offer on Yearly's row, twelve monthlies struck, Claim; its × is the sign-up", async () => {
+    it("C is A with changed values: the offer on Yearly's row, twelve monthlies struck, Claim; its × is the anonymous tail", async () => {
       // Kirill q90 = A (ieat-app#3617; boards pay-cal-c, pay-cal-c-notrial): no card, no title of its own.
       const { session, userId } = await walk();
       const c = await (await get("/start/offer?step=offer", session)).text();
@@ -2467,7 +2465,105 @@ describe("the soft offer after the plan", () => {
       expect(c).toContain('<form class="offer" action="/start/checkout" method="get">');
       expect(c).not.toContain(userId);
       expect((await get("/start/checkout?plan=exit", session)).headers.get("location")).toBe(`https://pay.rev.cat/u/${userId}`);
-      expect(closeOf(c)).toBe("/start/signup");
+      expect(closeOf(c)).toBe("/start/country");
+    });
+
+    // S4 (kirmalyshev-org/calodex_app#3695): Redeem code on web. Board you-subscription / pay-cal-a, the web line of
+    // DIRECTION § the links: no Restore (a web purchase lands by webhook), `Redeem code` then `Terms · Privacy`.
+    describe("redeem code", () => {
+      const spec = { days: null, discountCode: null, percent: null, expiresAt: null, maxRedemptions: null };
+      const freeCode = { ...spec, code: "BLOG30", kind: "free" as const, days: 30 };
+      const tenOff = { ...spec, code: "TEN", kind: "discount" as const, discountCode: "RC_TEN", percent: 10 };
+
+      it("every offer step carries the Redeem code link in its own group before Terms · Privacy, with no Restore", async () => {
+        const { session } = await walk();
+        for (const step of ["plans", "try", "offer"]) {
+          const page = await (await get(`/start/offer?step=${step}`, session)).text();
+          expect(page, step).toContain('<span class="g"><a href="/start/redeem">Redeem code</a></span>');
+          expect(page, step).not.toContain("Restore");
+        }
+      });
+
+      it("the redeem page is a field and a submit, and an unsigned-in visitor never reaches it", async () => {
+        const { session } = await walk();
+        const page = await (await get("/start/redeem", session)).text();
+        expect(page).toContain('<form class="offer" action="/start/redeem" method="post">');
+        expect(page).toContain('name="code"');
+        expect(page).toContain(">Redeem</button>");
+        expect((await get("/start/redeem")).status).not.toBe(200);
+      });
+
+      it("a free code unlocks the account and sends it on, once", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode(freeCode);
+        const done = await post("/start/redeem", { code: " blog30" }, session);
+        expect(done.status).toBe(303);
+        expect(done.headers.get("location")).not.toContain("/start/redeem");
+        expect(await store.bonusUntil(userId)).not.toBeNull();
+        const again = await post("/start/redeem", { code: "BLOG30" }, session);
+        expect(again.status).toBe(200);
+        expect(await again.text()).toContain("You&#39;ve already used a code.");
+      });
+
+      it("an unknown or an ended code redraws the field with its sentence and grants nothing", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode({ ...freeCode, code: "OLD", expiresAt: "2020-01-01T00:00:00.000Z" });
+        expect(await (await post("/start/redeem", { code: "nope" }, session)).text()).toContain("That code isn&#39;t valid.");
+        expect(await (await post("/start/redeem", { code: "old" }, session)).text()).toContain("This code has ended.");
+        expect(await store.bonusUntil(userId)).toBeNull();
+      });
+
+      it("a discount code names its percent on the redeem page, Continue returns to the plans carrying it, and the checkout appends the RevenueCat code", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode(tenOff);
+        const done = await post("/start/redeem", { code: "ten" }, session);
+        const doneHtml = await done.text();
+        expect(done.status).toBe(200);
+        expect(doneHtml).toContain("10% off, applied at checkout.");
+        expect(doneHtml).toContain('<a class="button primary" href="/start/offer?code=TEN">Continue</a>');
+        expect(await store.bonusUntil(userId)).toBeNull();
+        const a = await (await get("/start/offer?code=TEN", session)).text();
+        // A PROMO ADDS NO TEXT to the screen (DIRECTION § Rulings): the sentence lives on the redeem page only.
+        expect(a).not.toContain("applied at checkout");
+        expect(a).toContain('<input type="hidden" name="code" value="TEN">');
+        // A discount overrides the trial at checkout, so the sheet promises none: the percent in the band, no B.
+        expect(a).toContain('<div class="band">10% off</div>');
+        expect(a).toContain('<h1 class="t-y">Unlock Calodex to continue</h1>');
+        expect(a.slice(a.indexOf("<form class=\"offer\"")).replace(/<style[\s\S]*?<\/style>/g, "")).not.toMatch(/free trial|DAYS FREE|Try for/i);
+        expect(closeOf(a)).toBe("/start/offer?step=offer&code=TEN");
+        const b = await (await get("/start/offer?step=try&code=TEN", session)).text();
+        expect(b).not.toContain("We want you to try");
+        expect((await get("/start/checkout?plan=yearly&code=ten", session)).headers.get("location"))
+          .toBe(`https://pay.rev.cat/eait/${userId}?discount_code=RC_TEN`);
+        expect((await get("/start/checkout?plan=monthly&code=TEN", session)).headers.get("location"))
+          .toBe(`https://pay.rev.cat/m/${userId}?discount_code=RC_TEN`);
+      });
+
+      it("the checkout ignores a code that is unknown, free, or ended: the plain link, never an error", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode(freeCode);
+        await store.putPromoCode({ ...tenOff, code: "OLD", expiresAt: "2020-01-01T00:00:00.000Z" });
+        for (const code of ["NOPE", "BLOG30", "OLD", "x y"]) {
+          expect((await get(`/start/checkout?plan=yearly&code=${encodeURIComponent(code)}`, session)).headers.get("location"), code)
+            .toBe(`https://pay.rev.cat/eait/${userId}`);
+        }
+      });
+
+      it("over the sign-in allowance a code is refused with the too-many page, never dropped to a full-price link", async () => {
+        const { session } = await walk();
+        await store.putPromoCode(tenOff);
+        let last = 200;
+        for (let i = 0; i < 400 && last !== 429; i++) last = (await get("/start/checkout?plan=yearly&code=TEN", session)).status;
+        expect(last).toBe(429);
+        expect((await get("/start/offer?code=TEN", session)).status).toBe(429);
+      });
+
+      it("a page that names a code the server does not honour carries nothing", async () => {
+        const { session } = await walk();
+        const a = await (await get("/start/offer?code=NOPE", session)).text();
+        expect(a).not.toContain('name="code"');
+        expect(closeOf(a)).toBe("/start/offer?step=try");
+      });
     });
 
     it("an unknown ?step is A, and the trial rides yearly only: the monthly note has no trial words", async () => {
@@ -2493,14 +2589,14 @@ describe("the soft offer after the plan", () => {
       expect(c).not.toContain('value="monthly"');
     });
 
-    it("skips what is not sold: no trial → A closes to C; switch off → B closes to the sign-up", async () => {
+    it("skips what is not sold: no trial → A closes to C; switch off → B closes to the anonymous tail", async () => {
       const noTrial = await walk({ ...FULL, trialDays: 0 });
       const a = await (await get("/start/offer", noTrial.session)).text();
       expect(closeOf(a)).toBe("/start/offer?step=offer");
       expect(await (await get("/start/offer?step=try", noTrial.session)).text()).not.toContain("No payment due now");
       const off = await walk(FULL, false);
       const b = await (await get("/start/offer?step=try", off.session)).text();
-      expect(closeOf(b)).toBe("/start/signup");
+      expect(closeOf(b)).toBe("/start/country");
       // C asked for directly while the switch is off is A, never an offer the checkout would 404.
       const offOffer = await (await get("/start/offer?step=offer", off.session)).text();
       expect(offOffer).toContain('<input type="radio" name="plan" value="yearly" checked>');
@@ -2672,7 +2768,7 @@ describe("the soft offer after the plan", () => {
   });
 });
 
-describe("purchase before sign-up (ieat-app#3205)", () => {
+describe("purchase without sign-up (#3752)", () => {
   /** The full walk on the session account — questions, plan, streak — standing at the offer. */
   const atOffer = async (webApp = true) => {
     router({ ...CONFIG, webPaywall: PAYWALL }, undefined, undefined, webApp);
@@ -2699,48 +2795,43 @@ describe("purchase before sign-up (ieat-app#3205)", () => {
     expect(await isAnonymous(deps, userId)).toBe(true);
   });
 
-  it("points the offer's close at the sign-up for an anonymous session, not the product", async () => {
+  it("points the offer's close onward for an anonymous session, never at the sign-up", async () => {
     const { session } = await atOffer();
     const html = await (await get("/start/offer?step=try", session)).text();
-    // A decline on the web has nowhere anonymous to land: the session is a cookie that dies
-    // with the browser, and the product refuses the first meal `identity-required`. Required
-    // or not, the sign-in is the only honest way forward.
-    expect(html).toContain('href="/start/signup"');
-    expect(html).not.toContain('href="/start/chat"');
+    // Sign-in is optional. The decline continues the anonymous run: the streak is already
+    // answered here, so the next place is the deferred country question.
+    expect(html).toContain('href="/start/country"');
+    expect(html).not.toContain('href="/start/signup"');
   });
 
-  it("sends an anonymous decline of an unconfigured offer to the sign-up too", async () => {
+  it("sends an anonymous decline of an unconfigured offer onward too", async () => {
     router({ ...CONFIG }, undefined, undefined, true);
     const session = await answerAll(undefined, ANSWERS);
     const res = await get("/start/offer", session);
-    expect(res.headers.get("location")).toBe("/start/signup");
+    expect(res.headers.get("location")).toBe("/start/streak");
   });
 
-  it("requires the sign-in once an anonymous account has paid — every page past the questions", async () => {
+  it("never bounces an anonymous account that has paid back to the sign-up", async () => {
     const { session, userId } = await atOffer();
     await paid(userId);
     // The checkout return lands wherever RevenueCat's success redirect points — `/start`, the
-    // plan, the offer again. Each one sends a paid anonymous account to the sign-in, because
-    // nothing else on this surface can keep what was bought.
-    for (const path of ["/start", "/start/plan", "/start/offer", "/start/checkout", "/start/streak", "/start/country"]) {
-      expect((await get(path, session)).headers.get("location"), path).toBe("/start/signup");
+    // plan, the offer again. None of them is allowed to become a sign-up wall: the account is
+    // entitled exactly as it is, and sign-in stays optional.
+    expect((await get("/start", session)).headers.get("location")).toBe("/start/country");
+    for (const path of ["/start/plan", "/start/offer", "/start/streak", "/start/country"]) {
+      expect((await get(path, session)).status, path).toBe(200);
     }
-    // A POST is gated the same way — the rule is on the account, not the method.
-    expect((await post("/start/country", { answer: "de" }, session)).headers.get("location"))
-      .toBe("/start/signup");
-    // `/start/chat` is the alias, answered before the session gate: on a host with the web
-    // app it was never a /start page to begin with. On one without, the gate reaches it.
+    expect((await get("/start/checkout", session)).headers.get("location"))
+      .toBe(`https://pay.rev.cat/eait/${userId}`);
+    // A POST is ungated the same way — the country answer completes the anonymous walk into the product.
+    expect((await post("/start/country", { answer: "de" }, session)).headers.get("location")).toBe("/");
     expect((await get("/start/chat", session)).headers.get("location")).toBe("/#/chat");
-    // And the screen it lands on is "Save your plan" — the heading the onboarding content
-    // reserves for the session that already has one.
-    const html = await (await get("/start/signup", session)).text();
-    expect(html).toContain(escape(DEFAULT_ONBOARDING_CONTENT.signup.heading));
   });
 
-  it("gates even the chat for a paid anonymous account where there is no web app", async () => {
+  it("serves even the chat to a paid anonymous account where there is no web app", async () => {
     const { session, userId } = await atOffer(false);
     await paid(userId);
-    expect((await get("/start/chat", session)).headers.get("location")).toBe("/start/signup");
+    expect((await get("/start/chat", session)).status).toBe(200);
   });
 
   it("leaves a SIGNED-IN paid account alone — the gate is anonymity's, not the purchase's", async () => {
@@ -2761,13 +2852,13 @@ describe("purchase before sign-up (ieat-app#3205)", () => {
     expect((await get("/start/country", signed)).status).toBe(200);
   });
 
-  it("still asks for the sign-in when the paid account's plan has lapsed", async () => {
+  it("still leaves the sign-in optional when the paid account's plan has lapsed", async () => {
     const { session, userId } = await atOffer();
     await store.putEntitlement(userId, {
       expiresAt: new Date(Date.now() - 86_400_000).toISOString(),
       productId: "yearly", eventAt: new Date(Date.now() - 172_800_000).toISOString(), trial: false,
     });
-    expect((await get("/start/plan", session)).headers.get("location")).toBe("/start/signup");
+    expect((await get("/start/plan", session)).status).toBe(200);
   });
 });
 
@@ -2977,24 +3068,21 @@ const upload = (files: Uint8Array[], cookie: string, opts: { type?: string; capt
 };
 
 describe("the session account, before and after sign-up (S8)", () => {
-  it("refuses a photo on an account nobody has signed into — a notice, never an analysis", async () => {
-    // The plan was shown and the answers are all collected, but the account holds no Apple or
-    // Google identity: a photo is answered `identity-required` and the free sample is not spent.
+  it("lets an anonymous account log a photo, like any other account with a sample left", async () => {
+    // Anonymous use is the product shape now: the browser session is the account's credential,
+    // and sign-in is optional rather than a gate in front of the first meal.
     const session = await answerAll(undefined, ANSWERS);
     const res = await upload([jpegBytes(1)], session);
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/start/chat?notice=identity-required");
-    expect(await store.countUserAnalyses(await webUser(session))).toBe(0);
-    // And the notice is words the person can act on — the sign-up screen, one step back.
-    const page = await (await get("/start/chat?notice=identity-required", session)).text();
-    expect(page).toContain(PAGE_COPY.chatRefusalIdentity);
+    expect(res.headers.get("location")).toBe("/start/chat");
+    expect(await store.countUserAnalyses(await webUser(session))).toBe(1);
   });
 
-  it("lets a question be asked in chat on the same terms — refused until an identity attaches", async () => {
+  it("lets an anonymous account ask in chat on the same terms", async () => {
     const session = await answerAll(undefined, ANSWERS);
     const res = await post("/start/chat/say", { text: "two eggs and toast" }, session);
-    expect(res.headers.get("location")).toBe("/start/chat?notice=identity-required");
-    expect(await store.countUserAnalyses(await webUser(session))).toBe(0);
+    expect(res.headers.get("location")).toMatch(/^\/start\/chat\?pending=[0-9a-f-]{36}$/);
+    expect(await store.countUserAnalyses(await webUser(session))).toBe(1);
   });
 
   it("keeps every answer when the provider attaches to the session account", async () => {
@@ -3125,11 +3213,11 @@ describe("the session account, before and after sign-up (S8)", () => {
       expect((await get("/start", earlier)).headers.get("location")).toBe(PRODUCT);
     });
 
-    it("still sends an anonymous account with a meal to the plan, not the product", async () => {
+    it("sends an anonymous account with a meal to the product, like any other finished run", async () => {
       const session = await answerAll(undefined, ANSWERS);
       const userId = (await store.userIdForToken(session.split("=")[1]!))!;
       await meal(userId);
-      expect((await get("/start", session)).headers.get("location")).toBe("/start/plan");
+      expect((await get("/start", session)).headers.get("location")).toBe(PRODUCT);
     });
   });
 
@@ -3167,13 +3255,11 @@ describe("the session account, before and after sign-up (S8)", () => {
     expect((await store.getProfile(await webUser(signed)))!.country).toBeNull();
   });
 
-  it("sends an anonymous account at the country screen back to the sign-up, not ahead of it", async () => {
-    // The one order the whole redesign rests on: country follows the identity, so an account that
-    // has not signed up must never be handed the question.
+  it("serves the country screen to an anonymous account", async () => {
+    // Country follows the plans now, not an identity: the walk stays anonymous end to end.
     const session = await answerAll(undefined, ANSWERS);
     const res = await get("/start/country", session);
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("/start/signup");
+    expect(res.status).toBe(200);
   });
 
   it("draws the board: the ask, the search, the flags, the preselect, Somewhere else last", async () => {
@@ -3307,6 +3393,13 @@ describe("chat on the web: what a notice may say", () => {
       expect(res.status).toBe(200);
       expect(await res.text()).not.toContain('class="notice"');
     }
+  });
+
+  it("does not render the retired identity-required notice", async () => {
+    const { session } = await onboarded();
+    const res = await get("/start/chat?notice=identity-required", session);
+    expect(res.status).toBe(200);
+    expect(await res.text()).not.toContain('class="notice"');
   });
 
   it("says which allowance ran out, because the server distinguishes them", async () => {
@@ -3457,7 +3550,7 @@ describe("signing out of this browser", () => {
     );
     const cookie = res.headers.getSetCookie().find((c) => c.startsWith("eait_web="))!.split(";")[0]!;
     const userId = (await store.userIdForToken(decodeURIComponent(cookie.split("=")[1]!)))!;
-    // Country included: S8 asks it after sign-up, and a session resuming an account that never
+    // Country included: the walk asks it after the offer, and a session resuming an account that never
     // answered it lands back on that screen rather than past it.
     await store.patchProfile(userId, { onboarded_at: new Date().toISOString(), country: "de" });
     const bearer = (await (await post("/start/session/token", {}, cookie)).json() as { token: string }).token;
@@ -3572,14 +3665,14 @@ describe("the plan page hands over to the product", () => {
     return await (await get("/start/plan", cookie)).text();
   };
 
-  it("offers the sign-up first — the account needs an identity before a meal can be read", async () => {
-    // S8: the plan's one way on is the consent screen that attaches Apple or Google to the
-    // account the questions just made. There is no "get the app" and no meal link beside it.
+  it("offers the anonymous tail first — no identity stands before a meal", async () => {
+    // The plan's one way on is the streak goal. Sign-in is optional later, in Account; there is
+    // no "get the app" and no meal link beside it.
     const html = await planFor(true);
     expect(html).toContain('href="/start/streak"');
   });
 
-  it("links no chat from the plan — the sign-up is the only door (#499's routes still serve)", async () => {
+  it("links no chat from the plan — the walk's own next step is the only door (#499's routes still serve)", async () => {
     const withApp = await planFor(true);
     expect(withApp).not.toContain('href="/start/chat"');
     expect(withApp).not.toContain('href="/#/chat"');
@@ -3621,6 +3714,26 @@ describe("handing the browser's own JavaScript a bearer", () => {
     const res = await post("/start/session/token", {}, await signedIn());
     expect(res.headers.get("location")).toBeNull();
     expect(res.headers.get("content-type")).toContain("application/json");
+  });
+
+  it("mints an anonymous SPA bearer whose unpaid photo scan is subscription-required, never identity-required", async () => {
+    // The regression #3752 names: the bearer is minted before any identity exists, and the cap
+    // judge treats the anonymous account like any other unpaid account — the paywall, not a sign-in wall.
+    const cookie = await answerAll(undefined, ANSWERS);
+    const userId = await webUser(cookie);
+    await store.setFreeAnalyses(userId, 0);
+    const bearer = (await (await post("/start/session/token", {}, cookie)).json() as { token: string }).token;
+    const jpeg = new Uint8Array(64).fill(7);
+    jpeg[0] = 0xff; jpeg[1] = 0xd8;
+    const form = new FormData();
+    form.append("photo", new File([jpeg], "meal.jpg", { type: "image/jpeg" }));
+    const res = await handle(new Request(`https://api.eait.fit${ROUTES.photo}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}`, "content-length": "1024" },
+      body: form,
+    }));
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({ error: "subscription-required" });
   });
 
   it("gives nothing to a request with no session, and says so in JSON rather than a redirect (#457)", async () => {
@@ -4353,7 +4466,7 @@ describe("refer a friend", () => {
 
   it("is not reachable before the walk has got there", async () => {
     const session = await answerAll(undefined, ANSWERS);
-    expect((await get("/start/referral", session)).headers.get("location")).toBe("/start/signup");
+    expect((await get("/start/referral", session)).headers.get("location")).toBe("/start/country");
     const signed = await signIn("ref-early", "google", undefined, session);
     expect((await get("/start/referral", signed)).headers.get("location")).toBe("/start/country");
   });

@@ -1,9 +1,11 @@
 // Onboarding: the order an experiment arm may ask the questions in, and the rules that keep it valid.
 //
-// The DEFAULT order is `ONBOARDING_PLACES`, fixed in code. An experiment arm may carry its own order of
-// the span from the welcome to the plan; the tail (the plans sheet, the save-your-plan sign-in,
-// country, referral, Health, the streak goal — ieat-app#3203) is
-// routed separately on both surfaces and does not move. Every edge in `ORDER_AFTER` names why it holds:
+// The DEFAULT order is the reorderable span of `ONBOARDING_PLACES`, welcome through plan, fixed in
+// code. An experiment arm may carry its own order of that span; the tail (the plans sheet, country,
+// the designed referral step, Health, the streak goal — ieat-app#3203, #3752) is routed separately
+// on both surfaces and does not move. The phone has no referral screen yet: it applies a pending
+// link at country and continues straight to Health (#3776). Every edge in
+// `ORDER_AFTER` names why it holds:
 // a reader that quotes an earlier answer (a reply, an echo, a guard), or a stated rule. An order is
 // meant to be refused when it is SAVED; a client handed one it cannot validate walks the default
 // instead (`servedOrder`), because a refusal at runtime is an onboarding that does not start — and
@@ -99,7 +101,7 @@ export function validateOnboardingOrder(order: unknown): OrderRefusal[] {
     if (!seen.has(p) && !REMOVABLE_PLACES.includes(p)) out.push({ place: p, rule: "missing" });
   }
   if (order[0] !== "welcome") out.push({ place: "welcome", rule: "fixed" });
-  // The plan ends the reorderable walk; past it the tail — plans sheet, sign-in, country — is
+  // The plan ends the reorderable walk; past it the tail — plans sheet, country — is
   // routed, not ordered (ieat-app#3203). A v2 order, which named the sign-up, dies on "unknown" first.
   if (order.at(-1) !== "summary") out.push({ place: "summary", rule: "fixed" });
   for (const place of DEFAULT_ORDER) {

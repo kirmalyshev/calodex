@@ -124,7 +124,6 @@ describe("the first-meal screen's served words", () => {
   });
 });
 
-
 describe("the servings editor", () => {
   it("is its own panel on every meal, opened by the chip beside the title (#3677)", () => {
     const src = code("screens/meal.ts");
@@ -156,5 +155,39 @@ describe("the meal rename editor", () => {
     expect(code("screens/today.ts")).toContain("mealTitle(meal)");
     expect(code("screens/chat.ts")).toContain("mealTitle(meal)");
     expect(code("shell.ts")).toContain("mealDisplayName(meal)");
+  });
+});
+
+describe("the paywall's B and C steps reach the funnel (ieat-app#3719)", () => {
+  it("logs paywall_try on B and paywall_offer on C, each once per show", () => {
+    const src = code("screens/pay.ts");
+    expect(src.match(/postPaywallStep\("paywall_try"/g)).toHaveLength(1);
+    expect(src.match(/postPaywallStep\("paywall_offer"/g)).toHaveLength(1);
+  });
+});
+
+describe("anonymous use and Account's optional sign-in (#3752)", () => {
+  it("has no sign-in wall: a browser without a session is sent into anonymous /start onboarding", () => {
+    const shell = code("shell.ts");
+    expect(shell).not.toContain("function signInScreen");
+    expect(shell).toContain('location.replace("/start")');
+    expect(shell).not.toContain("COPY.signedOutLead");
+  });
+
+  it("makes Account's optional sign-in row reach the sign-up directly", () => {
+    expect(code("screens/you.ts")).toContain('offer.href = "/start/signup"');
+  });
+
+  it("words Account's optional sign-in row as saving the diary, from the shared sign-up table", () => {
+    const screen = code("screens/you.ts");
+    expect(screen).toContain("signupCopyFor(lang).saveDiary");
+    expect(screen).not.toContain("you.web.signInOffer");
+  });
+
+  it("draws that row as the board's accented 15px panel row", () => {
+    expect(code("screens/you.ts")).toContain('el("a", "opt acc")');
+    const css = code("shell.css.ts");
+    expect(css).toContain(".panel .opt { padding: 13px 0; font-size: 15px; }");
+    expect(css).toContain(".panel .opt.acc { color: var(--accent); font-weight: 600; }");
   });
 });

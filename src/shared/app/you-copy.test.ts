@@ -95,6 +95,7 @@ describe("YOU_COPY", () => {
     expect(en.subscriptionEndedNoDate).toBe("ended");
     expect(en.subscriptionFree).toBe("none");
     expect(en.account).toBe("Account");
+    expect("signInOffer" in en.web).toBe(false);
     // phone/you-weight.html
     expect(en.phone.weightTitle).toBe("Your weight");
     expect(en.phone.weightCheckKg).toBe("{source} says {w}kg. Is that right?");

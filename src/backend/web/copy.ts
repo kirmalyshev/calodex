@@ -9,14 +9,13 @@
 // the seven translations; what protects those is that they are translations OF copy that passed it.
 // `page.test.ts` says so out loud rather than quietly running the gate over all eight and passing.
 //
-// WHICH LANGUAGE: the ACCOUNT's, every time — `/start` has a signed-in user before it renders
-// anything past the front door, and the front door reads `Accept-Language`, which is the only
-// signal there is before an account exists.
+// WHICH LANGUAGE: the ACCOUNT's, every time — once `/start` holds even an anonymous session
+// account, its language wins. The front door reads `Accept-Language`, which is the only signal
+// there is before an account exists.
 
 import { t, type CountForms, type Lang, type Localized } from "@eait/shared";
 
 export interface PageCopy {
-  frontDoorLead: string;
   /**
    * The welcome demo's accessible name (00-welcome): the recorded loop is a video, so its
    * content is announced rather than read. Describes the final frame — the computed card.
@@ -121,16 +120,6 @@ export interface PageCopy {
    */
   tooManyAttempts: string;
 
-  // ── S8 ────────────────────────────────────────────────────────────────────────────────────
-  // The welcome's two doors and the sign-up screen's words moved to `SIGNUP_COPY` in
-  // `src/shared/app/signup-copy.ts` (#110): the phone's M3 draws the same screen. What stays is
-  // the chat surface's refusal.
-  /**
-   * `identity-required`: the engine's answer to analysis on an account with no Apple or Google
-   * identity and no live entitlement — the sign-up screen is the remedy, not an apology.
-   */
-  chatRefusalIdentity: string;
-
   // ── Email sign-in (#569) ─────────────────────────────────────────────────────────────────
   // The third provider beside Apple and Google — the boards `web/email-address.html`,
   // `web/email-code*.html` and `web/email-too-many.html`. The mail's own words live in
@@ -196,8 +185,6 @@ export interface PageCopy {
 }
 
 const EN: PageCopy = {
-  frontDoorLead:
-    "Set up your account here, then open the app already signed in. It takes about three minutes.",
   welcomeDemoAlt:
     "{app_name} in use: a photo of a grain bowl, three ingredients read with their kcal, and the macros: {kcal}kcal, calories on plan",
   chatHeading: "Your chat",
@@ -269,7 +256,6 @@ const EN: PageCopy = {
   languageLabel: "Language",
   languageSave: "Save",
   tooManyAttempts: "Too many attempts from this address. Try again shortly.\n",
-  chatRefusalIdentity: "Sign in with Apple or Google to keep going — the sign-up screen is one step back.",
   titleEmail: "Sign in with email",
   emailHeading: "Sign in with email",
   emailLead: "We'll email you a 6-digit code. No password.",
@@ -309,7 +295,6 @@ const EN: PageCopy = {
 };
 
 const FR: PageCopy = {
-  frontDoorLead: "Crée ton compte ici, puis ouvre l'app : la session sera déjà ouverte. Ça prend environ trois minutes.",
   welcomeDemoAlt:
     "{app_name} en action : la photo d'un bowl de céréales, trois ingrédients lus avec leurs kcal, et les macros : {kcal}kcal, calories dans le plan",
   chatHeading: "Ton chat",
@@ -369,7 +354,6 @@ const FR: PageCopy = {
   languageLabel: "Langue",
   languageSave: "Enregistrer",
   tooManyAttempts: "Trop de tentatives depuis cette adresse. Réessaie dans un moment.\n",
-  chatRefusalIdentity: "Connecte-toi avec Apple ou Google pour continuer — l'écran d'inscription est juste avant.",
   titleEmail: "Connexion par e-mail",
   emailHeading: "Connexion par e-mail",
   emailLead: "On t'envoie un code à 6 chiffres par e-mail. Pas de mot de passe.",
@@ -409,7 +393,6 @@ const FR: PageCopy = {
 };
 
 const DE: PageCopy = {
-  frontDoorLead: "Richte dein Konto hier ein und öffne die App dann bereits angemeldet. Dauert etwa drei Minuten.",
   welcomeDemoAlt:
     "{app_name} in Aktion: ein Foto einer Getreidebowl, drei Zutaten mit ihren kcal erkannt, und die Makros: {kcal}kcal, Kalorien im Plan",
   chatHeading: "Dein Chat",
@@ -469,7 +452,6 @@ const DE: PageCopy = {
   languageLabel: "Sprache",
   languageSave: "Speichern",
   tooManyAttempts: "Zu viele Versuche von dieser Adresse. Versuch es gleich noch einmal.\n",
-  chatRefusalIdentity: "Melde dich mit Apple oder Google an, um weiterzumachen — der Anmeldeschirm ist einen Schritt zurück.",
   titleEmail: "Anmeldung per E-Mail",
   emailHeading: "Anmeldung per E-Mail",
   emailLead: "Wir schicken dir einen 6-stelligen Code per E-Mail. Kein Passwort.",
@@ -509,7 +491,6 @@ const DE: PageCopy = {
 };
 
 const IT: PageCopy = {
-  frontDoorLead: "Prepara qui il tuo account, poi apri l'app: avrai già fatto l'accesso. Ci vogliono circa tre minuti.",
   welcomeDemoAlt:
     "{app_name} in uso: la foto di una bowl di cereali, tre ingredienti letti con le loro kcal e i macro: {kcal}kcal, calorie nel piano",
   chatHeading: "La tua chat",
@@ -569,7 +550,6 @@ const IT: PageCopy = {
   languageLabel: "Lingua",
   languageSave: "Salva",
   tooManyAttempts: "Troppi tentativi da questo indirizzo. Riprova tra poco.\n",
-  chatRefusalIdentity: "Accedi con Apple o Google per continuare — la schermata di registrazione è un passo indietro.",
   titleEmail: "Accesso con l'email",
   emailHeading: "Accedi con l'email",
   emailLead: "Ti mandiamo un codice a 6 cifre via email. Niente password.",
@@ -609,7 +589,6 @@ const IT: PageCopy = {
 };
 
 const ES: PageCopy = {
-  frontDoorLead: "Prepara tu cuenta aquí y luego abre la app ya con la sesión iniciada. Son unos tres minutos.",
   welcomeDemoAlt:
     "{app_name} en uso: la foto de un bowl de granos, tres ingredientes leídos con sus kcal y los macros: {kcal}kcal, calorías dentro del plan",
   chatHeading: "Tu chat",
@@ -669,7 +648,6 @@ const ES: PageCopy = {
   languageLabel: "Idioma",
   languageSave: "Guardar",
   tooManyAttempts: "Demasiados intentos desde esta dirección. Inténtalo dentro de un momento.\n",
-  chatRefusalIdentity: "Inicia sesión con Apple o Google para continuar — la pantalla de registro está a un paso.",
   titleEmail: "Acceso por correo",
   emailHeading: "Accede con tu correo",
   emailLead: "Te enviamos un código de 6 dígitos por correo. Sin contraseña.",
@@ -709,7 +687,6 @@ const ES: PageCopy = {
 };
 
 const VI: PageCopy = {
-  frontDoorLead: "Tạo tài khoản ở đây, rồi mở ứng dụng là đã đăng nhập sẵn. Mất khoảng ba phút.",
   welcomeDemoAlt:
     "{app_name} đang dùng: ảnh một bát ngũ cốc, ba nguyên liệu được đọc kèm kcal, và macro: {kcal}kcal, calo đúng kế hoạch",
   chatHeading: "Khung chat của bạn",
@@ -769,7 +746,6 @@ const VI: PageCopy = {
   languageLabel: "Ngôn ngữ",
   languageSave: "Lưu",
   tooManyAttempts: "Quá nhiều lần thử từ địa chỉ này. Thử lại sau một lát nhé.\n",
-  chatRefusalIdentity: "Đăng nhập bằng Apple hoặc Google để tiếp tục — màn hình đăng ký chỉ cách một bước.",
   titleEmail: "Đăng nhập bằng email",
   emailHeading: "Đăng nhập bằng email",
   emailLead: "Chúng tôi sẽ gửi mã 6 số qua email. Không cần mật khẩu.",
@@ -809,7 +785,6 @@ const VI: PageCopy = {
 };
 
 const ID: PageCopy = {
-  frontDoorLead: "Siapkan akunmu di sini, lalu buka aplikasinya dalam keadaan sudah masuk. Perlu sekitar tiga menit.",
   welcomeDemoAlt:
     "{app_name} sedang dipakai: foto semangkuk biji-bijian, tiga bahan terbaca dengan kcal-nya, dan makronya: {kcal}kcal, kalori sesuai rencana",
   chatHeading: "Chat-mu",
@@ -869,7 +844,6 @@ const ID: PageCopy = {
   languageLabel: "Bahasa",
   languageSave: "Simpan",
   tooManyAttempts: "Terlalu banyak percobaan dari alamat ini. Coba lagi sebentar.\n",
-  chatRefusalIdentity: "Masuk dengan Apple atau Google untuk lanjut — layar pendaftaran ada satu langkah sebelumnya.",
   titleEmail: "Masuk dengan email",
   emailHeading: "Masuk dengan email",
   emailLead: "Kami kirimkan kode 6 digit ke email-mu. Tanpa kata sandi.",
@@ -909,7 +883,6 @@ const ID: PageCopy = {
 };
 
 const RU: PageCopy = {
-  frontDoorLead: "Заведи аккаунт здесь, а потом открой приложение — вход уже будет выполнен. Займёт минуты три.",
   welcomeDemoAlt:
     "{app_name} в работе: фото боула, три ингредиента распознаны с ккал, и макросы: {kcal}ккал, калории в пределах плана",
   chatHeading: "Твой чат",
@@ -969,7 +942,6 @@ const RU: PageCopy = {
   languageLabel: "Язык",
   languageSave: "Сохранить",
   tooManyAttempts: "Слишком много попыток с этого адреса. Попробуй чуть позже.\n",
-  chatRefusalIdentity: "Войди через Apple или Google, чтобы продолжить — экран регистрации — на шаг назад.",
   titleEmail: "Вход по e-mail",
   emailHeading: "Вход по e-mail",
   emailLead: "Мы пришлём код из 6 цифр на почту. Без пароля.",
@@ -1009,8 +981,6 @@ const RU: PageCopy = {
 };
 
 const SQ: PageCopy = {
-  frontDoorLead:
-    "Rregullo llogarinë tënde këtu, pastaj hap aplikacionin dhe hyrja do të jetë bërë. Zgjat rreth tre minuta.",
   welcomeDemoAlt:
     "{app_name} në veprim: një foto e një tasu me drithëra, tre përbërës të lexuar me kcal-të e tyre, dhe makrot: {kcal}kcal, kalori brenda planit",
   chatHeading: "Biseda jote",
@@ -1082,7 +1052,6 @@ const SQ: PageCopy = {
   languageLabel: "Gjuha",
   languageSave: "Ruaj",
   tooManyAttempts: "Shumë përpjekje nga kjo adresë. Provo sërish pas pak.\n",
-  chatRefusalIdentity: "Hyr me Apple ose Google për të vazhduar — ekrani i regjistrimit është një hap mbrapa.",
   titleEmail: "Hyr me email",
   emailHeading: "Hyr me email",
   emailLead: "Do të të dërgojmë një kod 6-shifror me email. Pa fjalëkalim.",
@@ -1122,8 +1091,6 @@ const SQ: PageCopy = {
 };
 
 const BG: PageCopy = {
-  frontDoorLead:
-    "Настрой акаунта си тук, после отвори приложението — входът вече ще е направен. Отнема около три минути.",
   welcomeDemoAlt:
     "{app_name} в действие: снимка на купа със зърнени, три съставки, разпознати с калориите си, и макросите: {kcal}ккал, калории в рамките на плана",
   chatHeading: "Твоят чат",
@@ -1195,7 +1162,6 @@ const BG: PageCopy = {
   languageLabel: "Език",
   languageSave: "Запази",
   tooManyAttempts: "Твърде много опити от този адрес. Опитай отново след малко.\n",
-  chatRefusalIdentity: "Влез с Apple или Google, за да продължиш — екранът за регистрация е една стъпка назад.",
   titleEmail: "Вход с имейл",
   emailHeading: "Вход с имейл",
   emailLead: "Ще ти изпратим 6-цифрен код по имейл. Без парола.",
@@ -1235,8 +1201,6 @@ const BG: PageCopy = {
 };
 
 const TE: PageCopy = {
-  frontDoorLead:
-    "మీ ఖాతాను ఇక్కడ సెటప్ చేసి, తర్వాత యాప్‌ను తెరవండి — అప్పటికే సైన్ ఇన్ అయి ఉంటుంది. దీనికి దాదాపు మూడు నిమిషాలు పడుతుంది.",
   welcomeDemoAlt:
     "{app_name} వాడుకలో: గ్రెయిన్ బౌల్ ఫోటో, మూడు పదార్థాలు వాటి kcalతో గుర్తించబడ్డాయి, మాక్రోలు: {kcal}kcal, కేలరీలు ప్లాన్ ప్రకారం",
   chatHeading: "మీ చాట్",
@@ -1308,7 +1272,6 @@ const TE: PageCopy = {
   languageLabel: "భాష",
   languageSave: "సేవ్ చేయండి",
   tooManyAttempts: "ఈ అడ్రస్ నుండి చాలా ఎక్కువ ప్రయత్నాలు. కాసేపటి తర్వాత మళ్ళీ ప్రయత్నించండి.\n",
-  chatRefusalIdentity: "కొనసాగడానికి Apple లేదా Google ద్వారా సైన్ ఇన్ చేయండి — సైన్-అప్ స్క్రీన్ ఒక అడుగు వెనుక ఉంది.",
   titleEmail: "ఈమెయిల్‌తో సైన్ ఇన్ చేయండి",
   emailHeading: "ఈమెయిల్‌తో సైన్ ఇన్ చేయండి",
   emailLead: "మీకు 6 అంకెల కోడ్‌ను ఈమెయిల్ చేస్తాం. పాస్‌వర్డ్ అవసరం లేదు.",
@@ -1348,8 +1311,6 @@ const TE: PageCopy = {
 };
 
 const TA: PageCopy = {
-  frontDoorLead:
-    "உங்கள் கணக்கை இங்கே அமைத்து, ஏற்கெனவே உள்நுழைந்த நிலையில் ஆப்பைத் திறக்கவும். சுமார் மூன்று நிமிடங்கள் ஆகும்.",
   welcomeDemoAlt:
     "பயன்பாட்டில் {app_name}: ஒரு தானிய பவுலின் புகைப்படம், அவற்றின் kcal உடன் படிக்கப்பட்ட மூன்று பொருட்கள், மேக்ரோக்கள்: {kcal}kcal, கலோரிகள் திட்டப்படி",
   chatHeading: "உங்கள் அரட்டை",
@@ -1421,7 +1382,6 @@ const TA: PageCopy = {
   languageLabel: "மொழி",
   languageSave: "சேமி",
   tooManyAttempts: "இந்த முகவரியிலிருந்து அதிக முயற்சிகள். சிறிது நேரத்தில் மீண்டும் முயலவும்.\n",
-  chatRefusalIdentity: "தொடர Apple அல்லது Google மூலம் உள்நுழையவும் — கணக்கு உருவாக்கும் திரை ஒரு படி பின்னால் உள்ளது.",
   titleEmail: "மின்னஞ்சல் மூலம் உள்நுழைக",
   emailHeading: "மின்னஞ்சல் மூலம் உள்நுழைக",
   emailLead: "6 இலக்கக் குறியீட்டை மின்னஞ்சலில் அனுப்புவோம். கடவுச்சொல் தேவையில்லை.",
@@ -1461,8 +1421,6 @@ const TA: PageCopy = {
 };
 
 const PA: PageCopy = {
-  frontDoorLead:
-    "ਆਪਣਾ ਅਕਾਊਂਟ ਇੱਥੇ ਸੈੱਟ ਕਰੋ, ਫਿਰ ਐਪ ਖੋਲ੍ਹੋ — ਸਾਈਨ ਇਨ ਪਹਿਲਾਂ ਤੋਂ ਹੋਇਆ ਹੋਵੇਗਾ। ਇਸ ਵਿੱਚ ਲਗਭਗ ਤਿੰਨ ਮਿੰਟ ਲੱਗਦੇ ਹਨ।",
   welcomeDemoAlt:
     "{app_name} ਵਰਤੋਂ ਵਿੱਚ: ਇੱਕ ਗ੍ਰੇਨ ਬਾਊਲ ਦੀ ਫ਼ੋਟੋ, ਤਿੰਨ ਸਮੱਗਰੀਆਂ ਆਪਣੀਆਂ kcal ਨਾਲ ਪੜ੍ਹੀਆਂ ਗਈਆਂ, ਅਤੇ ਮੈਕਰੋ: {kcal}kcal, ਕੈਲੋਰੀਆਂ ਪਲਾਨ ਮੁਤਾਬਕ",
   chatHeading: "ਤੁਹਾਡੀ ਚੈਟ",
@@ -1534,7 +1492,6 @@ const PA: PageCopy = {
   languageLabel: "ਭਾਸ਼ਾ",
   languageSave: "ਸੇਵ ਕਰੋ",
   tooManyAttempts: "ਇਸ ਪਤੇ ਤੋਂ ਬਹੁਤ ਜ਼ਿਆਦਾ ਕੋਸ਼ਿਸ਼ਾਂ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।\n",
-  chatRefusalIdentity: "ਜਾਰੀ ਰੱਖਣ ਲਈ Apple ਜਾਂ Google ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ — ਸਾਈਨ-ਅੱਪ ਸਕ੍ਰੀਨ ਇੱਕ ਕਦਮ ਪਿੱਛੇ ਹੈ।",
   titleEmail: "ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ",
   emailHeading: "ਈਮੇਲ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ",
   emailLead: "ਅਸੀਂ ਤੁਹਾਨੂੰ 6 ਅੰਕਾਂ ਦਾ ਕੋਡ ਈਮੇਲ ਕਰਾਂਗੇ। ਕੋਈ ਪਾਸਵਰਡ ਨਹੀਂ।",
@@ -1574,8 +1531,6 @@ const PA: PageCopy = {
 };
 
 const OR: PageCopy = {
-  frontDoorLead:
-    "ଆପଣଙ୍କ ଆକାଉଣ୍ଟ ଏଠାରେ ସେଟ୍ ଅପ୍ କରନ୍ତୁ, ତାପରେ ଆପ୍ ଖୋଲନ୍ତୁ — ସାଇନ୍ ଇନ୍ ପୂର୍ବରୁ ହୋଇଥିବ। ପ୍ରାୟ ତିନି ମିନିଟ୍ ଲାଗେ।",
   welcomeDemoAlt:
     "{app_name} ବ୍ୟବହାରରେ: ଏକ ଗ୍ରେନ୍ ବୋଲ୍‌ର ଫଟୋ, ତିନୋଟି ଉପାଦାନ ସେମାନଙ୍କ kcal ସହ ପଢ଼ାଯାଇଛି, ଏବଂ ମାକ୍ରୋ: {kcal}kcal, କ୍ୟାଲୋରୀ ପ୍ଲାନ୍ ଅନୁସାରେ",
   chatHeading: "ଆପଣଙ୍କ ଚାଟ୍",
@@ -1647,7 +1602,6 @@ const OR: PageCopy = {
   languageLabel: "ଭାଷା",
   languageSave: "ସେଭ୍ କରନ୍ତୁ",
   tooManyAttempts: "ଏହି ଠିକଣାରୁ ଅତ୍ୟଧିକ ଚେଷ୍ଟା। ଟିକିଏ ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।\n",
-  chatRefusalIdentity: "ଜାରି ରଖିବାକୁ Apple କିମ୍ବା Google ସହ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ — ସାଇନ୍-ଅପ୍ ସ୍କ୍ରିନ୍ ଗୋଟିଏ ପାଦ ପଛରେ।",
   titleEmail: "ଇମେଲ୍ ସହ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
   emailHeading: "ଇମେଲ୍ ସହ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
   emailLead: "ଆମେ ଆପଣଙ୍କୁ 6 ଅଙ୍କର ଏକ କୋଡ୍ ଇମେଲ୍ କରିବୁ। କୌଣସି ପାସୱାର୍ଡ ନାହିଁ।",
@@ -1687,8 +1641,6 @@ const OR: PageCopy = {
 };
 
 const MR: PageCopy = {
-  frontDoorLead:
-    "तुमचे अकाउंट इथे सेट करा, मग ॲप उघडा — तुम्ही आधीच साइन इन असाल. याला सुमारे तीन मिनिटे लागतात.",
   welcomeDemoAlt:
     "{app_name} वापरात: ग्रेन बाऊलचा फोटो, kcal सह ओळखलेले तीन घटक, आणि मॅक्रो: {kcal}kcal, कॅलरी प्लॅननुसार",
   chatHeading: "तुमची चॅट",
@@ -1760,7 +1712,6 @@ const MR: PageCopy = {
   languageLabel: "भाषा",
   languageSave: "सेव्ह करा",
   tooManyAttempts: "या पत्त्यावरून खूप प्रयत्न झाले. थोड्या वेळाने पुन्हा प्रयत्न करा.\n",
-  chatRefusalIdentity: "पुढे चालू ठेवण्यासाठी Apple किंवा Google सह साइन इन करा — साइन-अप स्क्रीन एक पाऊल मागे आहे.",
   titleEmail: "ईमेलने साइन इन करा",
   emailHeading: "ईमेलने साइन इन करा",
   emailLead: "आम्ही तुम्हाला 6 अंकी कोड ईमेल करू. पासवर्ड नाही.",
@@ -1800,8 +1751,6 @@ const MR: PageCopy = {
 };
 
 const ML: PageCopy = {
-  frontDoorLead:
-    "ഇവിടെ അക്കൗണ്ട് സജ്ജമാക്കൂ, എന്നിട്ട് സൈൻ ഇൻ ചെയ്ത നിലയിൽ ആപ്പ് തുറക്കൂ. ഏകദേശം മൂന്ന് മിനിറ്റ് മതി.",
   welcomeDemoAlt:
     "{app_name} ഉപയോഗത്തിൽ: ഒരു ഗ്രെയിൻ ബൗളിന്റെ ഫോട്ടോ, kcal സഹിതം വായിച്ചെടുത്ത മൂന്ന് ചേരുവകൾ, മാക്രോകൾ: {kcal}kcal, കലോറി പ്ലാൻ അനുസരിച്ച്",
   chatHeading: "നിങ്ങളുടെ ചാറ്റ്",
@@ -1873,7 +1822,6 @@ const ML: PageCopy = {
   languageLabel: "ഭാഷ",
   languageSave: "സംരക്ഷിക്കുക",
   tooManyAttempts: "ഈ വിലാസത്തിൽ നിന്ന് ഒരുപാട് ശ്രമങ്ങൾ. അൽപ്പസമയത്തിന് ശേഷം വീണ്ടും ശ്രമിക്കൂ.\n",
-  chatRefusalIdentity: "തുടരാൻ Apple അല്ലെങ്കിൽ Google ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യൂ — സൈൻ അപ്പ് സ്ക്രീൻ ഒരു പടി പിന്നിലാണ്.",
   titleEmail: "ഇമെയിൽ ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക",
   emailHeading: "ഇമെയിൽ ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക",
   emailLead: "ഞങ്ങൾ നിങ്ങൾക്ക് 6 അക്ക കോഡ് ഇമെയിൽ ചെയ്യും. പാസ്‌വേഡ് വേണ്ട.",
@@ -1913,8 +1861,6 @@ const ML: PageCopy = {
 };
 
 const KN: PageCopy = {
-  frontDoorLead:
-    "ನಿಮ್ಮ ಖಾತೆಯನ್ನು ಇಲ್ಲಿ ಸೆಟ್ ಅಪ್ ಮಾಡಿ, ನಂತರ ಈಗಾಗಲೇ ಸೈನ್ ಇನ್ ಆಗಿರುವ ಆ್ಯಪ್ ತೆರೆಯಿರಿ. ಸುಮಾರು ಮೂರು ನಿಮಿಷ ಸಾಕು.",
   welcomeDemoAlt:
     "{app_name} ಬಳಕೆಯಲ್ಲಿ: ಧಾನ್ಯದ ಬೌಲ್‌ನ ಫೋಟೋ, kcal ಸಹಿತ ಓದಿದ ಮೂರು ಪದಾರ್ಥಗಳು, ಮತ್ತು ಮ್ಯಾಕ್ರೋಗಳು: {kcal}kcal, ಕ್ಯಾಲೊರಿ ಪ್ಲಾನ್‌ಗೆ ತಕ್ಕಂತೆ",
   chatHeading: "ನಿಮ್ಮ ಚಾಟ್",
@@ -1986,7 +1932,6 @@ const KN: PageCopy = {
   languageLabel: "ಭಾಷೆ",
   languageSave: "ಉಳಿಸಿ",
   tooManyAttempts: "ಈ ವಿಳಾಸದಿಂದ ತುಂಬಾ ಪ್ರಯತ್ನಗಳು. ಸ್ವಲ್ಪ ಸಮಯದಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.\n",
-  chatRefusalIdentity: "ಮುಂದುವರಿಯಲು Apple ಅಥವಾ Google ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ — ಸೈನ್ ಅಪ್ ಪರದೆ ಒಂದು ಹೆಜ್ಜೆ ಹಿಂದೆ ಇದೆ.",
   titleEmail: "ಇಮೇಲ್ ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ",
   emailHeading: "ಇಮೇಲ್ ಮೂಲಕ ಸೈನ್ ಇನ್ ಮಾಡಿ",
   emailLead: "ನಿಮಗೆ 6-ಅಂಕಿಯ ಕೋಡ್ ಇಮೇಲ್ ಮಾಡುತ್ತೇವೆ. ಪಾಸ್‌ವರ್ಡ್ ಬೇಡ.",
@@ -2026,8 +1971,6 @@ const KN: PageCopy = {
 };
 
 const GU: PageCopy = {
-  frontDoorLead:
-    "તમારું એકાઉન્ટ અહીં સેટ કરો, પછી ઍપ ખોલો — સાઇન ઇન પહેલેથી થયેલું હશે. તેમાં લગભગ ત્રણ મિનિટ લાગે છે.",
   welcomeDemoAlt:
     "{app_name} ઉપયોગમાં: ગ્રેન બાઉલનો ફોટો, ત્રણ સામગ્રીઓ તેમની kcal સાથે વાંચેલી, અને મૅક્રો: {kcal}kcal, કેલરી પ્લાન મુજબ",
   chatHeading: "તમારી ચેટ",
@@ -2099,7 +2042,6 @@ const GU: PageCopy = {
   languageLabel: "ભાષા",
   languageSave: "સેવ કરો",
   tooManyAttempts: "આ સરનામેથી ઘણા બધા પ્રયાસો. થોડી વારમાં ફરી પ્રયાસ કરો.\n",
-  chatRefusalIdentity: "આગળ વધવા માટે Apple અથવા Google વડે સાઇન ઇન કરો — સાઇન-અપ સ્ક્રીન એક પગલું પાછળ છે.",
   titleEmail: "ઇમેઇલ વડે સાઇન ઇન કરો",
   emailHeading: "ઇમેઇલ વડે સાઇન ઇન કરો",
   emailLead: "અમે તમને 6 અંકનો કોડ ઇમેઇલ કરીશું. કોઈ પાસવર્ડ નહીં.",
@@ -2139,8 +2081,6 @@ const GU: PageCopy = {
 };
 
 const BN: PageCopy = {
-  frontDoorLead:
-    "এখানে আপনার অ্যাকাউন্ট সেট আপ করুন, তারপর অ্যাপ খুলুন — সাইন ইন আগে থেকেই করা থাকবে। প্রায় তিন মিনিট লাগে।",
   welcomeDemoAlt:
     "{app_name} ব্যবহারে: একটি গ্রেইন বোলের ছবি, kcal সহ পড়া তিনটি উপাদান, আর ম্যাক্রো: {kcal}kcal, ক্যালরি প্ল্যান অনুযায়ী",
   chatHeading: "আপনার চ্যাট",
@@ -2212,7 +2152,6 @@ const BN: PageCopy = {
   languageLabel: "ভাষা",
   languageSave: "সেভ করুন",
   tooManyAttempts: "এই ঠিকানা থেকে অনেকবার চেষ্টা হয়েছে। একটু পরে আবার চেষ্টা করুন।\n",
-  chatRefusalIdentity: "চালিয়ে যেতে Apple বা Google দিয়ে সাইন ইন করুন — সাইন-আপ স্ক্রিন এক ধাপ পিছনে।",
   titleEmail: "ইমেইল দিয়ে সাইন ইন করুন",
   emailHeading: "ইমেইল দিয়ে সাইন ইন করুন",
   emailLead: "আমরা আপনাকে একটি 6-সংখ্যার কোড ইমেইল করব। কোনো পাসওয়ার্ড লাগবে না।",
@@ -2252,8 +2191,6 @@ const BN: PageCopy = {
 };
 
 const PT_PT: PageCopy = {
-  frontDoorLead:
-    "Cria a tua conta aqui e depois abre a app já com sessão iniciada. Demora cerca de três minutos.",
   welcomeDemoAlt:
     "{app_name} em uso: foto de uma taça de cereais, três ingredientes lidos com as respetivas kcal e os macros: {kcal}kcal, calorias dentro do plano",
   chatHeading: "O teu chat",
@@ -2325,7 +2262,6 @@ const PT_PT: PageCopy = {
   languageLabel: "Idioma",
   languageSave: "Guardar",
   tooManyAttempts: "Demasiadas tentativas deste endereço. Tenta novamente daqui a pouco.\n",
-  chatRefusalIdentity: "Inicia sessão com a Apple ou o Google para continuar — o ecrã de registo está um passo atrás.",
   titleEmail: "Iniciar sessão com e-mail",
   emailHeading: "Iniciar sessão com e-mail",
   emailLead: "Vamos enviar um código de 6 dígitos por e-mail. Sem palavra-passe.",
@@ -2365,8 +2301,6 @@ const PT_PT: PageCopy = {
 };
 
 const MS: PageCopy = {
-  frontDoorLead:
-    "Sediakan akaun anda di sini, kemudian buka aplikasi dalam keadaan sudah didaftar masuk. Ia mengambil kira-kira tiga minit.",
   welcomeDemoAlt:
     "{app_name} digunakan: foto semangkuk bijirin, tiga bahan dibaca bersama kcal masing-masing, dan makro: {kcal}kcal, kalori mengikut pelan",
   chatHeading: "Sembang anda",
@@ -2438,7 +2372,6 @@ const MS: PageCopy = {
   languageLabel: "Bahasa",
   languageSave: "Simpan",
   tooManyAttempts: "Terlalu banyak cubaan daripada alamat ini. Cuba lagi sebentar.\n",
-  chatRefusalIdentity: "Daftar masuk dengan Apple atau Google untuk teruskan — skrin pendaftaran berada satu langkah ke belakang.",
   titleEmail: "Daftar masuk dengan e-mel",
   emailHeading: "Daftar masuk dengan e-mel",
   emailLead: "Kami akan e-melkan kod 6 digit kepada anda. Tiada kata laluan.",
@@ -2478,8 +2411,6 @@ const MS: PageCopy = {
 };
 
 const CA: PageCopy = {
-  frontDoorLead:
-    "Configura el compte aquí i després obre l'app amb la sessió ja iniciada. Triga uns tres minuts.",
   welcomeDemoAlt:
     "{app_name} en acció: una foto d'un bol de cereals, tres ingredients llegits amb les seves kcal i els macros: {kcal}kcal, calories dins del pla",
   chatHeading: "El teu xat",
@@ -2551,7 +2482,6 @@ const CA: PageCopy = {
   languageLabel: "Idioma",
   languageSave: "Desa",
   tooManyAttempts: "Massa intents des d'aquesta adreça. Torna-ho a provar d'aquí a poc.\n",
-  chatRefusalIdentity: "Inicia sessió amb Apple o Google per continuar — la pantalla de registre és un pas enrere.",
   titleEmail: "Inicia sessió amb el correu",
   emailHeading: "Inicia sessió amb el correu",
   emailLead: "T'enviarem un codi de 6 xifres per correu. Sense contrasenya.",
@@ -2591,8 +2521,6 @@ const CA: PageCopy = {
 };
 
 const SL: PageCopy = {
-  frontDoorLead:
-    "Tukaj nastavi svoj račun, nato odpri aplikacijo — prijava bo že opravljena. Traja približno tri minute.",
   welcomeDemoAlt:
     "{app_name} v uporabi: fotografija sklede z žitaricami, tri prepoznane sestavine z njihovimi kcal in makrohranila: {kcal}kcal, kalorije v skladu z načrtom",
   chatHeading: "Tvoj klepet",
@@ -2664,7 +2592,6 @@ const SL: PageCopy = {
   languageLabel: "Jezik",
   languageSave: "Shrani",
   tooManyAttempts: "Preveč poskusov s tega naslova. Kmalu poskusi znova.\n",
-  chatRefusalIdentity: "Za nadaljevanje se prijavi z Apple ali Google — zaslon za registracijo je en korak nazaj.",
   titleEmail: "Prijava z e-pošto",
   emailHeading: "Prijava z e-pošto",
   emailLead: "Po e-pošti ti pošljemo 6-mestno kodo. Brez gesla.",
@@ -2704,8 +2631,6 @@ const SL: PageCopy = {
 };
 
 const HR: PageCopy = {
-  frontDoorLead:
-    "Postavi račun ovdje, a aplikacija će se otvoriti s već obavljenom prijavom. Traje oko tri minute.",
   welcomeDemoAlt:
     "{app_name} u radu: fotografija zdjelice sa žitaricama, tri prepoznata sastojka s kcal i makronutrijenti: {kcal}kcal, kalorije u planu",
   chatHeading: "Tvoj chat",
@@ -2777,7 +2702,6 @@ const HR: PageCopy = {
   languageLabel: "Jezik",
   languageSave: "Spremi",
   tooManyAttempts: "Previše pokušaja s ove adrese. Pokušaj ponovno uskoro.\n",
-  chatRefusalIdentity: "Prijavi se uz Apple ili Google za nastavak — zaslon za registraciju je korak unatrag.",
   titleEmail: "Prijava e-poštom",
   emailHeading: "Prijava e-poštom",
   emailLead: "Poslat ćemo ti šesteroznamenkasti kod e-poštom. Bez lozinke.",
@@ -2817,8 +2741,6 @@ const HR: PageCopy = {
 };
 
 const SK: PageCopy = {
-  frontDoorLead:
-    "Nastav si účet tu a potom otvor aplikáciu — prihlásenie už bude hotové. Trvá to asi tri minúty.",
   welcomeDemoAlt:
     "{app_name} v akcii: fotka misky s obilninami, tri rozpoznané ingrediencie s ich kcal a makrá: {kcal}kcal, kalórie v rámci plánu",
   chatHeading: "Tvoj chat",
@@ -2890,7 +2812,6 @@ const SK: PageCopy = {
   languageLabel: "Jazyk",
   languageSave: "Uložiť",
   tooManyAttempts: "Priveľa pokusov z tejto adresy. Skús to o chvíľu.\n",
-  chatRefusalIdentity: "Na pokračovanie sa prihlás cez Apple alebo Google — obrazovka registrácie je o krok späť.",
   titleEmail: "Prihlásenie e-mailom",
   emailHeading: "Prihlásenie e-mailom",
   emailLead: "Pošleme ti e-mailom 6-miestny kód. Bez hesla.",
@@ -2930,8 +2851,6 @@ const SK: PageCopy = {
 };
 
 const NO: PageCopy = {
-  frontDoorLead:
-    "Sett opp kontoen din her, og åpne appen allerede pålogget. Det tar rundt tre minutter.",
   welcomeDemoAlt:
     "{app_name} i bruk: et bilde av en kornbolle, tre ingredienser med kcal for hver, og makroene: {kcal}kcal, kalorier innenfor planen",
   chatHeading: "Chatten din",
@@ -3003,7 +2922,6 @@ const NO: PageCopy = {
   languageLabel: "Språk",
   languageSave: "Lagre",
   tooManyAttempts: "For mange forsøk fra denne adressen. Prøv igjen om litt.\n",
-  chatRefusalIdentity: "Logg på med Apple eller Google for å fortsette — registreringsskjermen er ett steg tilbake.",
   titleEmail: "Logg på med e-post",
   emailHeading: "Logg på med e-post",
   emailLead: "Vi sender deg en sekssifret kode på e-post. Ingen passord.",
@@ -3043,8 +2961,6 @@ const NO: PageCopy = {
 };
 
 const FI: PageCopy = {
-  frontDoorLead:
-    "Luo tilisi täällä ja avaa sitten sovellus valmiiksi kirjautuneena. Se vie noin kolme minuuttia.",
   welcomeDemoAlt:
     "{app_name} käytössä: kuva viljakulhosta, kolme tunnistettua ainesosaa kaloreineen ja makrot: {kcal}kcal, kalorit suunnitelman mukaiset",
   chatHeading: "Keskustelusi",
@@ -3116,7 +3032,6 @@ const FI: PageCopy = {
   languageLabel: "Kieli",
   languageSave: "Tallenna",
   tooManyAttempts: "Liian monta yritystä tästä osoitteesta. Yritä pian uudelleen.\n",
-  chatRefusalIdentity: "Kirjaudu Applella tai Googlella jatkaaksesi – rekisteröitymisnäkymä on askeleen taaksepäin.",
   titleEmail: "Kirjaudu sähköpostilla",
   emailHeading: "Kirjaudu sähköpostilla",
   emailLead: "Lähetämme sähköpostiisi 6-numeroisen koodin. Ei salasanaa.",
@@ -3156,8 +3071,6 @@ const FI: PageCopy = {
 };
 
 const DA: PageCopy = {
-  frontDoorLead:
-    "Opret din konto her, og åbn derefter appen, hvor du allerede er logget ind. Det tager omkring tre minutter.",
   welcomeDemoAlt:
     "{app_name} i brug: et foto af en kornbowl, tre ingredienser aflæst med deres kcal, og makroerne: {kcal}kcal, kalorier inden for planen",
   chatHeading: "Din chat",
@@ -3229,7 +3142,6 @@ const DA: PageCopy = {
   languageLabel: "Sprog",
   languageSave: "Gem",
   tooManyAttempts: "For mange forsøg fra denne adresse. Prøv igen om lidt.\n",
-  chatRefusalIdentity: "Log ind med Apple eller Google for at fortsætte — tilmeldingsskærmen er ét trin tilbage.",
   titleEmail: "Log ind med e-mail",
   emailHeading: "Log ind med e-mail",
   emailLead: "Vi sender dig en 6-cifret kode på e-mail. Ingen adgangskode.",
@@ -3269,8 +3181,6 @@ const DA: PageCopy = {
 };
 
 const HU: PageCopy = {
-  frontDoorLead:
-    "Itt hozd létre a fiókodat, aztán nyisd meg az appot már bejelentkezve. Nagyjából három perc.",
   welcomeDemoAlt:
     "{Az} {app_name} használat közben: egy gabonás tál fotója, három felismert hozzávaló a kcal-értékükkel, és a makrók: {kcal}kcal, a kalória a terven belül",
   chatHeading: "A csevegésed",
@@ -3342,7 +3252,6 @@ const HU: PageCopy = {
   languageLabel: "Nyelv",
   languageSave: "Mentés",
   tooManyAttempts: "Túl sok próbálkozás erről a címről. Próbáld újra kicsit később.\n",
-  chatRefusalIdentity: "A folytatáshoz jelentkezz be Apple-lel vagy Google-lel – a regisztrációs képernyő egy lépéssel korábban van.",
   titleEmail: "Bejelentkezés e-maillel",
   emailHeading: "Bejelentkezés e-maillel",
   emailLead: "Küldünk egy 6 jegyű kódot e-mailben. Jelszó nem kell.",
@@ -3382,8 +3291,6 @@ const HU: PageCopy = {
 };
 
 const EL: PageCopy = {
-  frontDoorLead:
-    "Φτιάξε τον λογαριασμό σου εδώ και μετά άνοιξε την εφαρμογή με τη σύνδεση ήδη έτοιμη. Θέλει περίπου τρία λεπτά.",
   welcomeDemoAlt:
     "Το {app_name} σε χρήση: φωτογραφία ενός μπολ με δημητριακά, τρία συστατικά αναγνωρισμένα με τις kcal τους και τα μακροθρεπτικά: {kcal}kcal, θερμίδες εντός πλάνου",
   chatHeading: "Η συνομιλία σου",
@@ -3455,7 +3362,6 @@ const EL: PageCopy = {
   languageLabel: "Γλώσσα",
   languageSave: "Αποθήκευση",
   tooManyAttempts: "Πάρα πολλές προσπάθειες από αυτή τη διεύθυνση. Δοκίμασε ξανά σε λίγο.\n",
-  chatRefusalIdentity: "Συνδέσου μέσω Apple ή Google για να συνεχίσεις — η οθόνη εγγραφής είναι ένα βήμα πίσω.",
   titleEmail: "Σύνδεση με email",
   emailHeading: "Σύνδεση με email",
   emailLead: "Θα σου στείλουμε με email έναν 6ψήφιο κωδικό. Χωρίς κωδικό πρόσβασης.",
@@ -3495,8 +3401,6 @@ const EL: PageCopy = {
 };
 
 const RO: PageCopy = {
-  frontDoorLead:
-    "Creează-ți contul aici, apoi deschide aplicația cu contul deja conectat. Durează cam trei minute.",
   welcomeDemoAlt:
     "{app_name} în acțiune: fotografia unui bol cu cereale, trei ingrediente citite cu kcal-urile lor și macronutrienții: {kcal}kcal, calorii în plan",
   chatHeading: "Chatul tău",
@@ -3568,7 +3472,6 @@ const RO: PageCopy = {
   languageLabel: "Limbă",
   languageSave: "Salvează",
   tooManyAttempts: "Prea multe încercări de la această adresă. Încearcă din nou în curând.\n",
-  chatRefusalIdentity: "Conectează-te cu Apple sau Google ca să continui — ecranul de înregistrare e cu un pas înapoi.",
   titleEmail: "Conectare cu e-mail",
   emailHeading: "Conectare cu e-mail",
   emailLead: "Îți trimitem pe e-mail un cod din 6 cifre. Fără parolă.",
@@ -3608,8 +3511,6 @@ const RO: PageCopy = {
 };
 
 const CS: PageCopy = {
-  frontDoorLead:
-    "Nastav si účet tady a pak otevři aplikaci — přihlášení už bude hotové. Zabere to asi tři minuty.",
   welcomeDemoAlt:
     "{app_name} v akci: fotka misky s obilovinami, tři rozpoznané ingredience s jejich kcal a makra: {kcal}kcal, kalorie v rámci plánu",
   chatHeading: "Tvůj chat",
@@ -3681,7 +3582,6 @@ const CS: PageCopy = {
   languageLabel: "Jazyk",
   languageSave: "Uložit",
   tooManyAttempts: "Příliš mnoho pokusů z této adresy. Zkus to za chvíli.\n",
-  chatRefusalIdentity: "Pro pokračování se přihlas přes Apple nebo Google — obrazovka registrace je o krok zpět.",
   titleEmail: "Přihlášení e-mailem",
   emailHeading: "Přihlášení e-mailem",
   emailLead: "Pošleme ti e-mailem šestimístný kód. Bez hesla.",
@@ -3721,8 +3621,6 @@ const CS: PageCopy = {
 };
 
 const HI: PageCopy = {
-  frontDoorLead:
-    "अपना अकाउंट यहाँ सेट करें, फिर ऐप खोलें — साइन इन पहले से हो चुका होगा। इसमें लगभग तीन मिनट लगते हैं।",
   welcomeDemoAlt:
     "{app_name} इस्तेमाल में: एक ग्रेन बाउल की फ़ोटो, तीन सामग्रियाँ अपनी kcal के साथ पढ़ी गईं, और मैक्रो: {kcal}kcal, कैलोरी प्लान के अनुसार",
   chatHeading: "आपकी चैट",
@@ -3794,7 +3692,6 @@ const HI: PageCopy = {
   languageLabel: "भाषा",
   languageSave: "सेव करें",
   tooManyAttempts: "इस पते से बहुत ज़्यादा कोशिशें। थोड़ी देर में फिर से कोशिश करें।\n",
-  chatRefusalIdentity: "जारी रखने के लिए Apple या Google से साइन इन करें — साइन-अप स्क्रीन एक कदम पीछे है।",
   titleEmail: "ईमेल से साइन इन करें",
   emailHeading: "ईमेल से साइन इन करें",
   emailLead: "हम आपको 6 अंकों का कोड ईमेल करेंगे। कोई पासवर्ड नहीं।",
@@ -3834,8 +3731,6 @@ const HI: PageCopy = {
 };
 
 const TH: PageCopy = {
-  frontDoorLead:
-    "ตั้งค่าบัญชีที่นี่ แล้วเปิดแอปโดยลงชื่อเข้าใช้ไว้แล้ว ใช้เวลาประมาณสามนาที",
   welcomeDemoAlt:
     "{app_name} ขณะใช้งาน: รูปชามธัญพืช อ่านส่วนผสมได้สามอย่างพร้อม kcal และมาโคร: {kcal}kcal แคลอรีตามแผน",
   chatHeading: "แชทของคุณ",
@@ -3907,7 +3802,6 @@ const TH: PageCopy = {
   languageLabel: "ภาษา",
   languageSave: "บันทึก",
   tooManyAttempts: "มีการลองจากที่อยู่นี้มากเกินไป ลองใหม่อีกสักครู่\n",
-  chatRefusalIdentity: "ลงชื่อเข้าใช้ด้วย Apple หรือ Google เพื่อใช้งานต่อ หน้าสมัครอยู่ย้อนกลับไปหนึ่งขั้น",
   titleEmail: "ลงชื่อเข้าใช้ด้วยอีเมล",
   emailHeading: "ลงชื่อเข้าใช้ด้วยอีเมล",
   emailLead: "เราจะส่งรหัส 6 หลักไปทางอีเมล ไม่ต้องใช้รหัสผ่าน",
@@ -3947,8 +3841,6 @@ const TH: PageCopy = {
 };
 
 const SV: PageCopy = {
-  frontDoorLead:
-    "Skapa ditt konto här och öppna sedan appen redan inloggad. Det tar ungefär tre minuter.",
   welcomeDemoAlt:
     "{app_name} i bruk: ett foto av en bowl med fullkorn, tre ingredienser avlästa med sina kcal, och makrona: {kcal}kcal, kalorier enligt plan",
   chatHeading: "Din chatt",
@@ -4020,7 +3912,6 @@ const SV: PageCopy = {
   languageLabel: "Språk",
   languageSave: "Spara",
   tooManyAttempts: "För många försök från den här adressen. Försök igen om en stund.\n",
-  chatRefusalIdentity: "Logga in med Apple eller Google för att fortsätta — registreringen ligger ett steg bakåt.",
   titleEmail: "Logga in med e-post",
   emailHeading: "Logga in med e-post",
   emailLead: "Vi mejlar dig en 6-siffrig kod. Inget lösenord.",
@@ -4060,8 +3951,6 @@ const SV: PageCopy = {
 };
 
 const UK: PageCopy = {
-  frontDoorLead:
-    "Створи акаунт тут, а потім відкрий програму — вхід уже буде виконано. Це займе близько трьох хвилин.",
   welcomeDemoAlt:
     "{app_name} у дії: фото боулу зі злаками, три інгредієнти розпізнано з їхніми ккал, і макроси: {kcal}ккал, калорії в межах плану",
   chatHeading: "Твій чат",
@@ -4133,7 +4022,6 @@ const UK: PageCopy = {
   languageLabel: "Мова",
   languageSave: "Зберегти",
   tooManyAttempts: "Забагато спроб із цієї адреси. Спробуй трохи згодом.\n",
-  chatRefusalIdentity: "Увійди через Apple або Google, щоб продовжити — екран реєстрації на крок назад.",
   titleEmail: "Вхід через е-пошту",
   emailHeading: "Вхід через е-пошту",
   emailLead: "Ми надішлемо тобі 6-значний код. Без пароля.",
@@ -4173,8 +4061,6 @@ const UK: PageCopy = {
 };
 
 const NL: PageCopy = {
-  frontDoorLead:
-    "Stel hier je account in en open daarna de app, al ingelogd. Het duurt zo'n drie minuten.",
   welcomeDemoAlt:
     "{app_name} in gebruik: een foto van een graanbowl, drie ingrediënten herkend met hun kcal, en de macro's: {kcal}kcal, calorieën binnen plan",
   chatHeading: "Je chat",
@@ -4246,7 +4132,6 @@ const NL: PageCopy = {
   languageLabel: "Taal",
   languageSave: "Bewaar",
   tooManyAttempts: "Te veel pogingen vanaf dit adres. Probeer het zo opnieuw.\n",
-  chatRefusalIdentity: "Log in met Apple of Google om door te gaan — het aanmeldscherm is één stap terug.",
   titleEmail: "Log in met e-mail",
   emailHeading: "Log in met e-mail",
   emailLead: "We mailen je een 6-cijferige code. Geen wachtwoord.",
@@ -4286,8 +4171,6 @@ const NL: PageCopy = {
 };
 
 const PL: PageCopy = {
-  frontDoorLead:
-    "Załóż konto tutaj, a potem otwórz aplikację już zalogowaną. Zajmie to około trzech minut.",
   welcomeDemoAlt:
     "{app_name} w użyciu: zdjęcie miski z kaszą, trzy rozpoznane składniki z kcal i makroskładniki: {kcal}kcal, kalorie zgodne z planem",
   chatHeading: "Twój czat",
@@ -4359,7 +4242,6 @@ const PL: PageCopy = {
   languageLabel: "Język",
   languageSave: "Zapisz",
   tooManyAttempts: "Zbyt wiele prób z tego adresu. Spróbuj ponownie za chwilę.\n",
-  chatRefusalIdentity: "Zaloguj się przez Apple lub Google, aby kontynuować — ekran rejestracji jest krok wstecz.",
   titleEmail: "Zaloguj się e-mailem",
   emailHeading: "Zaloguj się e-mailem",
   emailLead: "Wyślemy ci 6-cyfrowy kod e-mailem. Bez hasła.",
@@ -4399,8 +4281,6 @@ const PL: PageCopy = {
 };
 
 const TR: PageCopy = {
-  frontDoorLead:
-    "Hesabını burada kur, sonra uygulamayı giriş yapmış olarak aç. Yaklaşık üç dakika sürer.",
   welcomeDemoAlt:
     "{app_name} kullanımda: bir tahıl kâsesinin fotoğrafı, kcal değerleriyle okunan üç malzeme ve makrolar: {kcal}kcal, kaloriler planda",
   chatHeading: "Sohbetin",
@@ -4472,7 +4352,6 @@ const TR: PageCopy = {
   languageLabel: "Dil",
   languageSave: "Kaydet",
   tooManyAttempts: "Bu adresten çok fazla deneme yapıldı. Birazdan tekrar dene.\n",
-  chatRefusalIdentity: "Devam etmek için Apple veya Google ile giriş yap — kayıt ekranı bir adım geride.",
   titleEmail: "E-postayla giriş yap",
   emailHeading: "E-postayla giriş yap",
   emailLead: "Sana 6 haneli bir kod e-postalayacağız. Şifre yok.",
@@ -4512,8 +4391,6 @@ const TR: PageCopy = {
 };
 
 const ZH_HANT: PageCopy = {
-  frontDoorLead:
-    "在這裡設定好帳號，打開 App 時就已經登入了。大約需要三分鐘。",
   welcomeDemoAlt:
     "{app_name} 使用畫面：一張穀物碗的照片，辨識出三種食材及其熱量，以及營養素：{kcal}大卡，熱量符合計畫",
   chatHeading: "你的聊天",
@@ -4585,7 +4462,6 @@ const ZH_HANT: PageCopy = {
   languageLabel: "語言",
   languageSave: "儲存",
   tooManyAttempts: "這個位址的嘗試次數太多，請稍後再試。\n",
-  chatRefusalIdentity: "請使用 Apple 或 Google 登入以繼續——註冊畫面就在上一步。",
   titleEmail: "使用電子郵件登入",
   emailHeading: "使用電子郵件登入",
   emailLead: "我們會寄一組 6 位數驗證碼給你，不需要密碼。",
@@ -4625,8 +4501,6 @@ const ZH_HANT: PageCopy = {
 };
 
 const ZH_HANS: PageCopy = {
-  frontDoorLead:
-    "先在这里设置账户，然后打开 App 就已经登录好了。大约需要三分钟。",
   welcomeDemoAlt:
     "{app_name} 使用示例：一张谷物碗的照片，识别出三种食材及其千卡，以及宏量营养素：{kcal}千卡，热量在计划内",
   chatHeading: "你的聊天",
@@ -4698,7 +4572,6 @@ const ZH_HANS: PageCopy = {
   languageLabel: "语言",
   languageSave: "保存",
   tooManyAttempts: "来自这个地址的尝试次数太多。请稍后再试。\n",
-  chatRefusalIdentity: "通过 Apple 或 Google 登录即可继续——注册页面就在上一步。",
   titleEmail: "用邮箱登录",
   emailHeading: "用邮箱登录",
   emailLead: "我们会给你发一个 6 位验证码。无需密码。",
@@ -4738,8 +4611,6 @@ const ZH_HANS: PageCopy = {
 };
 
 const KO: PageCopy = {
-  frontDoorLead:
-    "여기서 계정을 만든 다음, 로그인된 상태로 앱을 열어 보세요. 3분 정도 걸려요.",
   welcomeDemoAlt:
     "사용 중인 {app_name}: 그레인 볼 사진, kcal와 함께 인식된 재료 세 가지, 그리고 매크로: {kcal}kcal, 칼로리는 플랜 범위 안",
   chatHeading: "내 채팅",
@@ -4811,7 +4682,6 @@ const KO: PageCopy = {
   languageLabel: "언어",
   languageSave: "저장",
   tooManyAttempts: "이 주소에서 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.\n",
-  chatRefusalIdentity: "계속하려면 Apple 또는 Google로 로그인해 주세요. 가입 화면은 한 단계 전에 있어요.",
   titleEmail: "이메일로 로그인",
   emailHeading: "이메일로 로그인",
   emailLead: "6자리 코드를 이메일로 보내 드려요. 비밀번호는 필요 없어요.",
@@ -4851,8 +4721,6 @@ const KO: PageCopy = {
 };
 
 const JA: PageCopy = {
-  frontDoorLead:
-    "ここでアカウントを設定すれば、アプリを開いたときにはサインイン済みです。所要時間は3分ほどです。",
   welcomeDemoAlt:
     "{app_name}の使用例：グレインボウルの写真、読み取った3つの食材とそれぞれのkcal、マクロ栄養素：{kcal}kcal、カロリーはプラン通り",
   chatHeading: "あなたのチャット",
@@ -4924,7 +4792,6 @@ const JA: PageCopy = {
   languageLabel: "言語",
   languageSave: "保存",
   tooManyAttempts: "このアドレスからの試行が多すぎます。少ししてからもう一度お試しください。\n",
-  chatRefusalIdentity: "続けるにはAppleまたはGoogleでサインインしてください。登録画面は1つ前のステップにあります。",
   titleEmail: "メールでサインイン",
   emailHeading: "メールでサインイン",
   emailLead: "6桁のコードをメールでお送りします。パスワードは不要です。",
@@ -4964,8 +4831,6 @@ const JA: PageCopy = {
 };
 
 const PT_BR: PageCopy = {
-  frontDoorLead:
-    "Crie sua conta aqui e depois abra o app já com login feito. Leva uns três minutos.",
   welcomeDemoAlt:
     "{app_name} em uso: foto de um bowl de grãos, três ingredientes lidos com suas kcal e os macros: {kcal}kcal, calorias dentro do plano",
   chatHeading: "Seu chat",
@@ -5037,7 +4902,6 @@ const PT_BR: PageCopy = {
   languageLabel: "Idioma",
   languageSave: "Salvar",
   tooManyAttempts: "Tentativas demais deste endereço. Tente de novo em instantes.\n",
-  chatRefusalIdentity: "Entre com Apple ou Google para continuar — a tela de cadastro está um passo atrás.",
   titleEmail: "Entrar com e-mail",
   emailHeading: "Entrar com e-mail",
   emailLead: "Vamos te mandar um código de 6 dígitos por e-mail. Sem senha.",

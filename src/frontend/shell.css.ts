@@ -277,7 +277,9 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .srow.planrow .pv { font-weight: 700; }
 /* The account board's action rows are .opt-shaped — the kit's row chrome, at the board's
    13px/15px (the flat card's own rhythm), no pill. */
-.panel button.opt { padding: 13px 0; font-size: 15px; }
+.panel .opt { padding: 13px 0; font-size: 15px; }
+/* The anonymous account's one way in is the board's accented action (phone/you-anon). */
+.panel .opt.acc { color: var(--accent); font-weight: 600; }
 /* The Basis floor marker — the boards' .est, muted. The class is panel-scoped because chat's
    own unscoped .est is the warn amber, a different register entirely. */
 .panel .pest { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--muted); }

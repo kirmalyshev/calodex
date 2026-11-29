@@ -8,7 +8,7 @@
 import { describe, expect, it } from "bun:test";
 import { branded } from "./brand.ts";
 import {
-  DEFAULT_ONBOARDING_CONTENT, ONBOARDING_INTERSTITIALS, ONBOARDING_PLACES, ONBOARDING_SCREENS,
+  DASH_PLACES, DEFAULT_ONBOARDING_CONTENT, ONBOARDING_INTERSTITIALS, ONBOARDING_PLACES, ONBOARDING_SCREENS,
   ONBOARDING_STEPS,
   KCAL_FLOOR, COUNTRY_CODES, countryFlag, countryFromRegion, countryLabel, countryOptions, resolveCountry,
   suggestionFirst, LANGS, type CountryCode,
@@ -802,9 +802,8 @@ describe("the interstitials", () => {
     expect(at("situation")).toBeLessThan(at("diet"));
     expect(at("diet")).toBeLessThan(at("medical"));
     expect(at("medical")).toBeLessThan(at("summary"));
-    // The plans sheet lands straight after the plan, and the account step between it and the
-    // country — purchase first, then the skippable "Save your plan" ask (ieat-app#3203, Kirill,
-    // 21 Nov): a decline still reads as the run's last screen, not as "left at sign-up".
+    // The plans sheet lands straight after the plan. `signup` keeps its historical funnel row
+    // between it and the country for old builds' events; no current walk emits it.
     expect(at("summary")).toBeLessThan(at("paywall"));
     expect(at("paywall")).toBeLessThan(at("signup"));
     expect(at("signup")).toBeLessThan(at("country"));
@@ -1070,5 +1069,16 @@ describe("the first-verdict arms (ieat-app#3165)", () => {
     expect(isFirstVerdictArm("own-meal")).toBe(true);
     expect(isFirstVerdictArm("free-week")).toBe(false);
     expect(isFirstVerdictArm(undefined)).toBe(false);
+  });
+});
+
+describe("the paywall's B and C steps are their own funnel places (ieat-app#3719)", () => {
+  it("sit right after `paywall`, are interstitials, and are not progress-dash segments", () => {
+    const i = ONBOARDING_PLACES.indexOf("paywall");
+    expect(ONBOARDING_PLACES.slice(i, i + 3)).toEqual(["paywall", "paywall_try", "paywall_offer"]);
+    for (const p of ["paywall_try", "paywall_offer"] as const) {
+      expect(ONBOARDING_INTERSTITIALS).toContain(p);
+      expect(DASH_PLACES).not.toContain(p);
+    }
   });
 });

@@ -2,8 +2,6 @@
 // screen's headline, consent boxes and error. Moved out of `PAGE_COPY` (S8 put them in
 // `src/backend/web/copy.ts`, which is backend-only) because the phone's sign-up — M3,
 // ieat-app#922 — draws the same screen and would otherwise write its own eight-language copy.
-// `chatRefusalIdentity` stays in `PAGE_COPY` — it is
-// the chat surface's `identity-required` refusal, not a word this screen owns.
 
 import { t, type Localized } from "../lang.ts";
 import type { Lang } from "../types.ts";
@@ -46,14 +44,14 @@ export interface SignupCopy {
   /** What a sign-up POST without the terms tick comes back to. */
   errorTerms: string;
   /**
-   * The skippable answer to the post-purchase "Save your plan" ask (ieat-app#3203): declining it
-   * keeps the plan on the anonymous device account and continues the run. The phone only; the
-   * web's sign-up is not skippable — there is no run to continue without it.
+   * The skippable answer to the legacy post-purchase "Save your plan" ask (ieat-app#3203), kept
+   * for shipped builds that still carry that step. The web's sign-up is not skippable — there is
+   * no run to continue without it.
    */
   notNow: string;
   /**
-   * The same ask, later: the Settings and diary row's label while `limits.identityOwed` —
-   * the anonymous-paying account, still able to name an identity for its plan.
+   * The same ask, later: shipped builds whose Settings and diary row key it off
+   * `limits.identityOwed`, and the web's anonymous Account row.
    */
   saveDiary: string;
 }

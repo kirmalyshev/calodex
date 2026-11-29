@@ -438,31 +438,27 @@ describe("photo logging", () => {
     expect(read).toBe(false); // thunks exist precisely for this
   });
 
-  it("refuses an account with no sign-in identity — before the charge (S8)", async () => {
-    // The session account is real — onboarding ran on it — but sign-up is where an identity
-    // attaches, and analysis before that is answered `identity-required` rather than charged.
-    // Photo AND text: a sentence must not be the free way around the ask, which is why the gate
-    // sits in `checkCaps` and not beside one of the two callers.
+  it("refuses an unpaid account with no sign-in identity for subscription, before the charge", async () => {
+    // Anonymous is judged like any other account: no live entitlement and no grant is
+    // `subscription-required`, photo AND text, with nothing charged.
     const userId = await onboardAnonymous();
+    await store.setFreeAnalyses(userId, null);
     expect(await store.countUserAnalyses(userId)).toBe(0);
-    expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "identity-required" });
-    expect((await handleText(deps, userId, { text: "two eggs and toast" })).kind).toBe("identity-required");
-    // Charged nothing — the refusal came first, so the free meal is still this account's to have.
+    expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "subscription-required" });
+    expect((await handleText(deps, userId, { text: "two eggs and toast" })).kind).toBe("subscription-required");
     expect(await store.countUserAnalyses(userId)).toBe(0);
   });
 
-  it("refuses a NON-PAYING anonymous account even on the admin's grant", async () => {
-    // The grant buys analyses, not an identity: minting device accounts must stay worthless,
-    // which is what the rule protects. T1's `own-meal` arm reads the same (#3165, not widened).
+  it("lets a NON-PAYING anonymous account spend the admin's grant like any other account", async () => {
     const userId = await onboardAnonymous();
-    await store.setFreeAnalyses(userId, 5);
-    expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "identity-required" });
+    await store.setFreeAnalyses(userId, 1);
+    expect((await logPhotoMeal(deps, userId, photo())).kind).toBe("logged");
+    expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "subscription-required" });
   });
 
-  it("lets a PAYING anonymous account analyse — purchase can come before sign-up (ieat-app#3202)", async () => {
-    // Order switched: questions → plans → payment → 'Save your plan', which can be skipped. A
-    // payer who skips it stays anonymous — and must not be refused what they just bought
-    // (App Review 3.1.2(a)). Photo and text alike, and the model-free logs (`checkFreeLog`).
+  it("lets a PAYING anonymous account analyse — purchase can come before sign-in (ieat-app#3202)", async () => {
+    // Sign-in is optional, so a payer may stay anonymous — and must not be refused what they just
+    // bought (App Review 3.1.2(a)). Photo and text alike, and the model-free logs (`checkFreeLog`).
     const userId = await onboardAnonymous();
     await entitle(userId);
     const d = makeDeps({ paidDailyPhotoCap: 2 });
@@ -474,17 +470,18 @@ describe("photo logging", () => {
     expect(await logPhotoMeal(d, userId, photo())).toEqual({ kind: "cap-exceeded", scope: "user" });
   });
 
-  it("refuses an anonymous account again once its subscription has LAPSED", async () => {
+  it("refuses an anonymous account for subscription again once its subscription has LAPSED", async () => {
     const userId = await onboardAnonymous();
+    await store.setFreeAnalyses(userId, null);
     await entitle(userId, -1000);
-    expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "identity-required" });
+    expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "subscription-required" });
     expect(await store.countUserAnalyses(userId)).toBe(0);
   });
 
   it("lets a REFERRAL week open the gate anonymously too — the week is the same live tier", async () => {
-    // `identityOwed` reads `entitlementFor`'s one answer, which covers the referral week beside
-    // the subscription: a friend who redeems a code before signing in gets the week they were
-    // given, at the paid tier the profile reports to them.
+    // `entitlementFor`'s one answer covers the referral week beside the subscription: a friend who
+    // redeems a code before signing in gets the week they were given, at the paid tier the profile
+    // reports to them.
     const referrer = await onboard();
     const userId = await onboardAnonymous();
     await redeemReferral(deps, userId, (await store.referralOf(referrer))!.code);
@@ -772,22 +769,21 @@ describe("the paywall", () => {
     expect(view.limits.dailyPhotoCap).toBe(paid.config.paidDailyPhotoCap);
   });
 
-  // ieat-app#3203: purchase before sign-up. `identityOwed` is exactly the anonymous-paying
-  // account — the one whose plan is saved but whose sign-in is still owed — computed off the
-  // server's entitlement, so the app reads "offer Save your diary" rather than guessing.
-  it("flags identityOwed on an anonymous account only while its entitlement lives", async () => {
+  // Sign-in is optional. `identityOwed` stays on the response for shipped builds, but no
+  // anonymous account is flagged into a sign-in ask anymore.
+  it("never flags identityOwed on an anonymous account, even while its entitlement lives", async () => {
     const { userId } = await store.upsertDeviceUser(crypto.randomUUID(), "en");
     await patchProfile(deps, userId, {
       goal: "lose", sex: "female", birth_year: 1990, height_cm: 165, weight_kg: 70,
       target_weight_kg: 65, activity: "some", pace: "steady", country: "de",
       restrictions: [], complete_onboarding: true,
     });
-    // Anonymous and unpaid: nothing is owed — it cannot log a meal yet.
+    // Anonymous and unpaid: nothing is owed, whatever the paywall would say about logging.
     expect((await profileView(paid, userId))!.limits.identityOwed).toBe(false);
-    // The purchase lands first.
+    // The purchase lands first; the flag stays false because sign-in is not owed.
     await entitle(userId);
-    expect((await profileView(paid, userId))!.limits.identityOwed).toBe(true);
-    // The sign-in follows: a linked identity discharges it.
+    expect((await profileView(paid, userId))!.limits.identityOwed).toBe(false);
+    // A linked identity changes nothing about the flag.
     await store.addIdentity(userId, "apple", "a-" + userId.slice(0, 8));
     expect((await profileView(paid, userId))!.limits.identityOwed).toBe(false);
   });

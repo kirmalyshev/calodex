@@ -446,7 +446,7 @@ export async function adminMetrics(
   };
 }
 
-/** The funnel, in the DEFAULT order the screens are shown in. */
+/** The funnel, in the canonical row order — including legacy rows no current walk emits. */
 export async function onboardingFunnel(
   deps: EngineDeps, range: AdminRange & { days?: number } | number, includeTesters = false, filters: FunnelFilters = {},
 ): Promise<OnboardingFunnel> {
@@ -461,9 +461,10 @@ export async function onboardingFunnel(
     DEFAULT_ONBOARDING_CONTENT.version,
     ...Object.values(set).map((c) => c?.version).filter((v): v is number => typeof v === "number"),
   );
-  // The DEFAULT order a person meets them in, which is what makes a drop between two rows readable
-  // as a drop. While an experiment with an ordered arm runs this mixes arms walked in other orders;
-  // each arm's own table (`onboardingExperiments`) reads in that arm's order (ieat-app#2788).
+  // The canonical row order, which is what makes a drop between two rows readable as a drop.
+  // `signup` is a legacy row in it: old builds' events still validate and read here. While an
+  // experiment with an ordered arm runs this mixes arms walked in other orders; each arm's own
+  // table (`onboardingExperiments`) reads in that arm's order (ieat-app#2788).
   const order = ONBOARDING_PLACES as readonly OnboardingPlace[];
   const byPlace = new Map(agg.rows.map((r) => [r.place, r]));
 
@@ -828,10 +829,11 @@ export interface OnboardingExperimentView {
              by_surface: OnboardingExperimentFunnelRow["by_surface"] };
     /**
      * This arm's place funnel, in THIS arm's order (ieat-app#2788): its span (`order`, else the
-     * default), then the fixed tail. Only runs that rendered this arm are counted — a run that fell
-     * back walked another order, and is the arm's `fell_back` instead — so a drop between two rows
-     * is a drop between two things those users met in that sequence. A beat the arm removed has no
-     * row rather than a zero.
+     * default), then the fixed tail. The tail's `signup` row is legacy — old builds' events still
+     * read there; no current walk emits it. Only runs that rendered this arm are counted — a run
+     * that fell back walked another order, and is the arm's `fell_back` instead — so a drop between
+     * two rows is a drop between two things those users met in that sequence. A beat the arm
+     * removed has no row rather than a zero.
      */
     places: FunnelRow[];
   }[];
@@ -839,7 +841,7 @@ export interface OnboardingExperimentView {
 
 const noRuns = () => ({ sessions: 0, completed: 0, completed_users: 0, fell_back: 0 });
 
-/** An arm's places in its order: the span it walks, then the tail no arm moves. */
+/** An arm's funnel rows in its order: the span it walks, then the tail no arm moves. */
 function armPlaces(variant: OnboardingVariant): OnboardingPlace[] {
   const tail = ONBOARDING_PLACES.slice(DEFAULT_ORDER.length);
   return [...(variant.order ?? DEFAULT_ORDER), ...tail];
@@ -1065,7 +1067,7 @@ export function orderRefusalText(r: OrderRefusal): string {
     case "unknown": return `${r.place} is not a place an arm can order`;
     case "duplicate": return `${r.place} is listed twice`;
     case "missing": return `${r.place} is a question and cannot be left out`;
-    case "fixed": return r.place === "welcome" ? "the welcome must come first" : "the sign-up must come straight after the plan";
+    case "fixed": return r.place === "welcome" ? "the welcome must come first" : "the plan must end the order";
   }
 }
 

@@ -4684,6 +4684,89 @@
         ]
       }
     },
+    "/v1/promo/redeem": {
+      "post": {
+        "operationId": "post_promoRedeem",
+        "summary": "Redeem a campaign code. A free code grants its days through `bonus_until`, once per account; a discount code answers its percent and is applied at web checkout.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoRedeemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoRedeemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Target gone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/referral/shared": {
       "post": {
         "operationId": "post_referralShared",
@@ -8061,7 +8144,7 @@
           },
           "identityOwed": {
             "type": "boolean",
-            "description": "Whether this account still owes a sign-in while it pays: anonymous — the `device` identity is the only one that can put somebody into it — and carrying a live entitlement. Purchase-before- sign-up (ieat-app#3203) lets the plan be bought first, so this is the flag the app offers \"Save your diary\" against, in the diary and in Settings. The entitlement, not any client SDK state, is what it is computed from — the server remains the source of truth for both halves."
+            "description": "Legacy sign-in flag, kept because shipped builds still read it. Sign-in is optional now, so the current server always sends false: no account owes an identity, whatever it has bought."
           },
           "diaryWindowDays": {
             "type": "number",
@@ -9779,6 +9862,8 @@
           "summary",
           "signup",
           "paywall",
+          "paywall_try",
+          "paywall_offer",
           "referral",
           "health"
         ]
@@ -10246,7 +10331,7 @@
           "line"
         ],
         "additionalProperties": false,
-        "description": "The account step, the referral step, the Apple Health offer, the Live Activity step and the first meal's beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the provider buttons, terms and consent lines and `phoneCopyFor.email` (legal, shared with the standalone sign-in), the referral field's `eait.fit/r/…` placeholder, the referral's `sub` and `applied` (the free-week lines — a paid-tier promise, like the cap and the floor) and the Profile referral card, the Health sync diagram's chips and the dimmed Today backdrop, the camera and the first verdict's sheet."
+        "description": "The legacy account step, the referral step, the Apple Health offer, the Live Activity step and the first meal's beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the provider buttons, terms and consent lines and `phoneCopyFor.email` (legal, shared with the standalone sign-in), the referral field's `eait.fit/r/…` placeholder, the referral's `sub` and `applied` (the free-week lines — a paid-tier promise, like the cap and the floor) and the Profile referral card, the Health sync diagram's chips and the dimmed Today backdrop, the camera and the first verdict's sheet."
       },
       "OnboardingSummaryContent": {
         "type": "object",
@@ -11602,6 +11687,61 @@
         ],
         "additionalProperties": false,
         "description": "Profile plus everything derived from it, so the app never recomputes targets locally."
+      },
+      "PromoRedeemRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false,
+        "description": "`POST /v1/promo/redeem`. `code` is what the person typed; the server trims and upper-cases it."
+      },
+      "PromoRedeemResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "free",
+              "discount"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "The normalised code — what `/start/checkout?code=` takes for a `discount`."
+          },
+          "percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Percent off, for a `discount`; null for a `free` code."
+          },
+          "discountCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a `discount`: the RevenueCat Web Billing discount code, which the web app appends to its checkout link as `?discount_code=` (the server-rendered `/start` flow resolves `code` itself)."
+          },
+          "profile": {
+            "$ref": "#/components/schemas/ProfileResponse"
+          }
+        },
+        "required": [
+          "kind",
+          "code",
+          "percent",
+          "discountCode",
+          "profile"
+        ],
+        "additionalProperties": false,
+        "description": "The answer to a redeemed code: `free` already live in `profile`; `discount` is applied at checkout as `?code=`."
       },
       "PromoYearly": {
         "type": "object",

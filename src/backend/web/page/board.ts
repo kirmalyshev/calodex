@@ -21,14 +21,15 @@ export function wtop(): string {
  * The top row: the back arrow (#53) and one continuous bar. A question you answered wrong is a
  * question you should reach again, so a re-askable page passes `back` — the previous question, the
  * front door for the first; the interstitials draw the bar alone. The bar fills from the place
- * before to this one, so the last place (`summary`) stops short of full: sign-up is the 100 %.
+ * before to this one, so the last place (`summary`) stops short of full: the tail past the walk
+ * is the 100 %.
  * `order` is the arm's as served (ieat-app#2788): the bar counts the places in the order this user
- * walks them, one segment fewer for a beat the arm removed. The pages past the walk (sign-up,
- * referral) pass none: their bar is full either way, a fraction of a percent apart at most.
+ * walks them, one segment fewer for a beat the arm removed. The pages past the walk (the offer,
+ * country, referral) pass none: their bar is full either way, a fraction of a percent apart at most.
  */
 export function dash(place: OnboardingPlace, lang: Lang, back?: { href: string; label: string }, order?: readonly string[]): string {
   const places = dashPlaces(servedOrder(order));
-  // A place past the count (the sign-up) is the bar full.
+  // A place past the count (the offer or country) is the bar full.
   const at = places.indexOf(place) === -1 ? places.length : places.indexOf(place);
   const pct = (n: number) => `${+(n / (places.length + 1) * 100).toFixed(2)}%`;
   const arrow = back

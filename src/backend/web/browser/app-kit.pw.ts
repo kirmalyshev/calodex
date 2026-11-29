@@ -199,14 +199,3 @@ test("reduced motion: the kit draws its end state and animates nothing", async (
   // End state visible: the ring's arc still says its share (dashoffset attribute, not animation).
   await expect(page.locator(".mring.w104 .fg")).toHaveAttribute("stroke-dashoffset", "70.8");
 });
-
-test("the signed-out screen draws the kit's primary button", async ({ page }) => {
-  await page.goto("/");
-  const signIn = page.locator("a.cta.p");
-  await expect(signIn).toBeVisible();
-  await expect(signIn).toHaveCSS("border-radius", "14px");
-  await expect(signIn).toHaveCSS("font-weight", "600");
-  await expect(signIn).toHaveCSS("background-color", "rgb(30, 107, 60)");
-  await expect(signIn).toHaveCSS("text-transform", "none");
-  await expect(signIn).toHaveAttribute("href", "/start");
-});
