@@ -29,7 +29,7 @@ const VARS = [
   "EAIT__BACKEND__SESSION_TTL_DAYS", "EAIT__BACKEND__ABANDONED_ACCOUNT_IDLE_DAYS", "EAIT__BACKEND__AUTH_RATE_LIMIT_PER_HOUR", "EAIT__BACKEND__ANALYSIS_RATE_LIMIT_PER_DAY",
   "EAIT__BACKEND__LINES_RATE_LIMIT_PER_HOUR",
   "EAIT__BACKEND__ADMIN_TOKEN", "EAIT__BACKEND__ADMIN_BOOTSTRAP_USER_ID",
-  "EAIT__BACKEND__PUBLIC_API_URL", "EAIT__BACKEND__PUBLIC_WEB_URL",
+  "EAIT__BACKEND__PUBLIC_API_URL", "EAIT__BACKEND__PUBLIC_WEB_URL", "EAIT__BACKEND__PUBLIC_WEB_ALIASES",
   "EAIT__BACKEND__LANDING_URL", "EAIT__BACKEND__TERMS_URL",
   "EAIT__BACKEND__PAID_DAILY_PHOTO_CAP", "EAIT__BACKEND__REVENUECAT_WEBHOOK_TOKEN", "EAIT__BACKEND__REVENUECAT_ACCEPT_SANDBOX",
   "EAIT__BACKEND__REVENUECAT_ENTITLEMENT_ID", "EAIT__BACKEND__USER_DAILY_PHOTO_CAP",
@@ -278,6 +278,23 @@ describe("loadConfig", () => {
     // Empty means the provider is OFF, and its route refuses rather than verifying without an
     // audience check. It must never become `[""]`, which would be an audience nothing matches.
     expect(c.googleAudiences).toEqual([]);
+  });
+
+  // The other hosts the SAME web surface answers on (#995): one name is the primary, the rest
+  // are aliases — a comma-separated list of https origins, because the redirect_uri a provider is
+  // told about is built from whichever of them served the request.
+  it("reads the web aliases, each an https origin, empty by default", () => {
+    withRequired();
+    expect(loadConfig().publicWebAliases).toEqual([]);
+    withRequired({ EAIT__BACKEND__PUBLIC_WEB_ALIASES: " https://app.calodex.app/ , https://calodex.example " });
+    expect(loadConfig().publicWebAliases).toEqual(["https://app.calodex.app", "https://calodex.example"]);
+  });
+
+  it("refuses an alias that is not an https origin, at boot rather than per request", () => {
+    for (const bad of ["http://app.calodex.app", "app.calodex.app", "https://app.calodex.app/start"]) {
+      withRequired({ EAIT__BACKEND__PUBLIC_WEB_ALIASES: bad });
+      expect(() => loadConfig()).toThrow(/EAIT__BACKEND__PUBLIC_WEB_ALIASES/);
+    }
   });
 });
 
