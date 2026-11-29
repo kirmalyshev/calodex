@@ -426,6 +426,16 @@ export interface Config {
   publicWebUrl: string;
 
   /**
+   * The OTHER origins the same browser surface answers on (#995), from
+   * `EAIT__BACKEND__PUBLIC_WEB_ALIASES` — a comma-separated list of https origins, e.g. a second
+   * brand's domain pointed at this deployment. A request arriving on one is served rather than
+   * bounced to `publicWebUrl`, and the OAuth `redirect_uri` is built from whichever of them the
+   * browser asked for. Everything that names the site with no request to read — mail, Telegram,
+   * referral links — still says `publicWebUrl`.
+   */
+  publicWebAliases: string[];
+
+  /**
    * The Telegram connector's bot token, from @BotFather. A secret: `redact()` masks it, and a
    * download URL built from it never reaches an error message (`telegram/bot.ts`).
    *
@@ -662,6 +672,18 @@ function httpsUrl(name: string, raw: string | undefined): string {
   return v;
 }
 
+/** A comma-separated list of https ORIGINS — no path, no query. A member that is not one is a startup error rather than a 500 a request at a time. The CANONICAL origin is kept, so `https://Host:443/` configures `https://host`. */
+function httpsOrigins(name: string): string[] {
+  return list(name).map((raw) => {
+    const v = raw.replace(/\/+$/, "");
+    try {
+      const at = new URL(v);
+      if (at.protocol === "https:" && at.pathname === "/" && at.search === "" && at.hash === "") return at.origin;
+    } catch { /* a value that does not parse is not an origin either */ }
+    throw new Error(`[eait] ${name} takes a comma-separated list of https origins, not "${raw}"`);
+  });
+}
+
 /** `productId=days` pairs. A pair that does not read is a startup error, not a reward of nothing. */
 function referralRewardDaysFromEnv(pairs: string[]): Record<string, number> {
   return Object.fromEntries(pairs.map((pair) => {
@@ -831,6 +853,7 @@ export function configDefaults(): Config {
     appStoreUrl: "",
     publicApiUrl: "",
     publicWebUrl: "",
+    publicWebAliases: [],
     telegramBotToken: "",
     fooddbReadKey: "",
     fooddbUrl: "https://food-api.eait.fit",
@@ -1124,6 +1147,7 @@ export function loadConfig(): Config {
     appStoreUrl: httpsUrl("EAIT__BACKEND__APP_STORE_URL", process.env.EAIT__BACKEND__APP_STORE_URL),
     publicApiUrl: (process.env.EAIT__BACKEND__PUBLIC_API_URL ?? d.publicApiUrl).replace(/\/$/, ""),
     publicWebUrl: (process.env.EAIT__BACKEND__PUBLIC_WEB_URL ?? d.publicWebUrl).replace(/\/$/, ""),
+    publicWebAliases: httpsOrigins("EAIT__BACKEND__PUBLIC_WEB_ALIASES"),
     telegramBotToken: telegramBotTokenFromEnv(),
     fooddbReadKey: (process.env.EAIT__BACKEND__FOODDB_READ_KEY ?? "").trim(),
     fooddbUrl: (process.env.EAIT__BACKEND__FOODDB_URL ?? "").trim() || d.fooddbUrl,
@@ -1356,6 +1380,8 @@ export function demoConfig(): Config {
     // offers the diary at all. `./dev up --demo --web` had a web application answering on the very
     // next port and a demo that could not tell it apart from itself, so it did neither.
     publicWebUrl: (process.env.EAIT__BACKEND__PUBLIC_WEB_URL ?? "").replace(/\/$/, ""),
+    // And the same origins it may be KNOWN under (#995), for the same argument.
+    publicWebAliases: httpsOrigins("EAIT__BACKEND__PUBLIC_WEB_ALIASES"),
     googleWebClientId: process.env.EAIT__BACKEND__GOOGLE_WEB_CLIENT_ID ?? "",
     googleWebClientSecret: process.env.EAIT__BACKEND__GOOGLE_WEB_CLIENT_SECRET ?? "",
     appleServiceId: process.env.EAIT__BACKEND__APPLE_SERVICE_ID ?? "",

@@ -325,18 +325,35 @@ export function createRouter(
   };
 
   /**
+   * The CONFIGURED web origins this surface answers on, keyed by host and built ONCE: the primary
+   * (`EAIT__BACKEND__PUBLIC_WEB_URL`) plus its aliases
+   * (`EAIT__BACKEND__PUBLIC_WEB_ALIASES`, #995 — a second domain pointing at the same deployment,
+   * served in place rather than bounced to the canonical name). A configured value that does not
+   * parse is a boot error here, not a 500 a request at a time. Configuration, never the header:
+   * a host nobody listed maps to nothing.
+   */
+  const webOrigins = new Map<string, string>(
+    [deps.config.publicWebUrl, ...deps.config.publicWebAliases]
+      .filter((origin) => origin !== "")
+      .map((origin) => [new URL(origin).host, origin] as const),
+  );
+  const webOriginFor = (host: string): string | undefined => webOrigins.get(host);
+
+  /**
    * The origin a PERSON is on, which is not the same question (#406).
    *
    * `publicOrigin` above answers "where is this API".
    * This answers "where is the browser", and it is what an OAuth `redirect_uri` is built from —
    * because that is where the provider sends the person back to. The two were one value until
    * `app.eait.fit` existed, and flipping that one value would have moved the confirmation links
-   * with the sign-in.
+   * with the sign-in. On a listed alias it is the ALIAS (#995): the provider returns the person
+   * to the host they left from, and the consent check accepts what that host's page posts.
    *
    * Falls back to the API's origin, so a host that never sets `EAIT__BACKEND__PUBLIC_WEB_URL`
    * behaves exactly as it did before the split.
    */
-  const webOrigin = (req: Request): string => deps.config.publicWebUrl || publicOrigin(req);
+  const webOrigin = (req: Request): string =>
+    webOriginFor(new URL(req.url).host) ?? (deps.config.publicWebUrl || publicOrigin(req));
 
   /** The ONLY path from a request to a userId. */
   async function resolveUserId(req: Request): Promise<string | null> {
@@ -452,10 +469,11 @@ export function createRouter(
       // keeps handling its own callback, and only navigations move.
       //
       // Inert until `EAIT__BACKEND__PUBLIC_WEB_URL` names a different host, which is every
-      // deployment that has not moved its browser surface.
+      // deployment that has not moved its browser surface. A LISTED ALIAS is served, not moved
+      // (#995): `webOriginFor` names every host this surface is configured to answer on.
       if ((req.method === "GET" || req.method === "HEAD") && isStartPath(pathname)) {
         const web = deps.config.publicWebUrl;
-        if (web && new URL(web).host !== url.host) {
+        if (web && !webOriginFor(url.host)) {
           return Response.redirect(`${web}${pathname}${url.search}`, 301);
         }
       }

@@ -306,8 +306,9 @@ export interface StartContext {
    */
   hasWebApp: boolean;
   /**
-   * This server's public origin — `EAIT__BACKEND__PUBLIC_API_URL` where it is set, which is what
-   * every deployed host does (`iac/.../env.prod.j2`). The redirect URI is built from it.
+   * The WEB origin this request was served on: the configured `publicWebUrl` or one of its
+   * `publicWebAliases` whose host it arrived on (#995), else the API's own origin. The OAuth
+   * redirect URI, the consent check and the `secure` cookie flag are built from it.
    */
   origin: string;
   /** The socket peer's address, or null: the AppsFlyer visit's address when no proxy named one. */

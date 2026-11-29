@@ -3971,6 +3971,76 @@ describe("the origin the browser is sent back to", () => {
   });
 });
 
+describe("the web surface's other hosts (#995)", () => {
+  // A second domain pointed at the same deployment: `PUBLIC_WEB_URL` stays the canonical origin
+  // every link names, but a browser arriving on a listed alias is SERVED there — its kickoff, its
+  // callback and its consent answer all belong to the host it asked for.
+  const ALIAS = "https://app.calodex.app";
+  const ALIASED: Config = {
+    ...CONFIG,
+    publicWebUrl: "https://app.eait.fit",
+    publicWebAliases: [ALIAS, "https://calodex.example"],
+  };
+
+  /** The `post` helper on a host that is not `api.eait.fit`. */
+  const postAt = (origin: string, path: string, form: Record<string, string>, headers: Record<string, string> = {}) => {
+    const body = new URLSearchParams(form).toString();
+    return handle(new Request(`${origin}${path}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        "content-length": String(new TextEncoder().encode(body).length),
+        ...headers,
+      },
+      body,
+    }));
+  };
+
+  it("serves /start on a listed alias, and still 301s a host nobody configured", async () => {
+    router(ALIASED);
+    for (const host of [ALIAS, "https://calodex.example", "https://app.eait.fit"]) {
+      // And under it: the guard is `isStartPath`, so a page mid-flow answers the same way.
+      for (const path of ["/start", "/start/signup"]) {
+        expect((await handle(new Request(`${host}${path}`, { redirect: "manual" }))).status).toBe(200);
+      }
+    }
+    const res = await handle(new Request("https://squatter.example/start?ref=abc", { redirect: "manual" }));
+    expect(res.status).toBe(301);
+    expect(res.headers.get("location")).toBe("https://app.eait.fit/start?ref=abc");
+    expect((await handle(new Request("https://squatter.example/start/signup", { redirect: "manual" }))).status).toBe(301);
+  });
+
+  it("still names the primary when the request lands on neither it nor an alias", async () => {
+    // POSTs are never bounced (the provider callbacks are POSTs), so a kickoff arriving on the API
+    // host is SERVED there — and `webOrigin` must then answer `publicWebUrl`, not the request's
+    // own host, or the redirect_uri the provider is sent fails against the one registered.
+    router(ALIASED);
+    const res = await postAt("https://api.eait.fit", "/start/auth/google", { terms: "yes" });
+    expect(res.status).toBe(303);
+    const to = new URL(res.headers.get("location")!);
+    expect(to.searchParams.get("redirect_uri")).toBe("https://app.eait.fit/start/auth/google/callback");
+  });
+
+  it.each(["apple", "google"] as const)(
+    "builds %s's redirect_uri from the alias the browser asked for",
+    async (name) => {
+      router(ALIASED);
+      const res = await postAt(ALIAS, `/start/auth/${name}`, { terms: "yes" });
+      expect(res.status).toBe(303);
+      const to = new URL(res.headers.get("location")!);
+      expect(to.searchParams.get("redirect_uri")).toBe(`${ALIAS}/start/auth/${name}/callback`);
+    },
+  );
+
+  it("takes the consent banner's answer on an alias, and refuses a foreign origin there", async () => {
+    router(ALIASED);
+    const ok = await postAt(ALIAS, "/start/consent", { choice: "accept", back: "/start" }, { origin: ALIAS });
+    expect(ok.headers.getSetCookie().filter((c) => c.startsWith("eait_consent=accept"))).toHaveLength(1);
+    const refused = await postAt(ALIAS, "/start/consent", { choice: "accept", back: "/start" }, { origin: "https://evil.example" });
+    expect(refused.headers.getSetCookie().filter((c) => c.startsWith("eait_consent="))).toEqual([]);
+  });
+});
+
 describe("a sign-in button is only drawn where it can complete", () => {
   /** No `publicApiUrl`, so the origin is the request's own — which is how a laptop runs. */
   const atOrigin = (origin: string, path: string) =>
