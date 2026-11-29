@@ -144,12 +144,11 @@ describe("anonymous use and Account's optional sign-in (#3752)", () => {
     expect(code("screens/you.ts")).toContain('offer.href = "/start/signup"');
   });
 
-  it("offers the book's save-diary row only to an entitled anonymous account on Home", () => {
+  it("keeps save access out of Home: linking is optional in Account, never a post-checkout card", () => {
     const today = code("screens/today.ts");
-    expect(today).toContain("me.entitlement?.active === true");
-    expect(today).toContain('signsIn(i.provider) && i.provider !== "device"');
-    expect(today).toContain('card.href = "/start/signup"');
-    expect(today).toContain('el("a", "trial saved")');
+    expect(today).not.toContain('el("a", "trial saved")');
+    expect(today).not.toContain('signupCopyFor');
+    expect(today).not.toContain('/auth/identities');
   });
 
 });
