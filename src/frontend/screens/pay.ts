@@ -140,6 +140,9 @@ export function payScreen(frame: Frame): HTMLElement {
 
   // A redeemed DISCOUNT code (S4, #3695): RevenueCat's own code, appended to every checkout link below.
   let discount: { code: string; rc: string | null } | null = null;
+  // A redeemed TRIAL code (calodex#993): B draws its own days, and its CTA is `/start/checkout`
+  // carrying only the code — the server follows the row's purchase link, which no client URL-names.
+  let trialCode: { code: string; days: number } | null = null;
   // A link through `/start/checkout` (the promotion and the no-config fallback) names OUR code and the server maps it;
   // a direct RevenueCat link takes RevenueCat's own `discount_code`.
   const buy = (href: string): string => {
@@ -247,6 +250,20 @@ export function payScreen(frame: Frame): HTMLElement {
           location.reload();
           return;
         }
+        if (out.kind === "trial") {
+          // Straight onto B with the row's days, exactly as `/start/redeem` lands there: no discount
+          // state, no percent sentence — the timeline and the zero CTA are the confirmation.
+          discount = null;
+          trialCode = { code: out.code, days: out.trialDays ?? 0 };
+          if (w?.yearly != null) {
+            step = "try";
+            showTry(w.yearly, trialCode.days);
+          } else {
+            // Nothing priced to draw B with: the checkout resolves the row's link on its own.
+            location.assign(`/start/checkout?code=${encodeURIComponent(out.code)}`);
+          }
+          return;
+        }
         discount = { code: out.code, rc: out.discountCode };
         status.textContent = lastStatus = fill(redeemWords.redeemDiscount, { percent: paywallPercent(out.percent ?? 0, lang) });
         // B and C promise a trial or a fixed offer a discount overrides: back to A, which draws the code's values.
@@ -346,7 +363,9 @@ export function payScreen(frame: Frame): HTMLElement {
     }
     const zero = zeroLike(yearly.price);
     const cta = el("a", "cta p", zero === null ? pay.continueCta : fill(pay.tryCta, { price: zero })) as HTMLAnchorElement;
-    cta.href = buy(yearly.checkoutUrl);
+    cta.href = trialCode !== null
+      ? `/start/checkout?code=${encodeURIComponent(trialCode.code)}`
+      : buy(yearly.checkoutUrl);
     cta.addEventListener("click", () => analytics.capture("paywall_purchase_started", { plan: "yearly", trial_shown: true, storefront: null }));
     const nopay = el("p", "nopay");
     nopay.append(kitEl(ico("check")), pay.noPaymentDue);

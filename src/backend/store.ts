@@ -383,15 +383,17 @@ export type RedeemOutcome = "ok" | "unknown" | "own" | "already" | "paid";
 /**
  * A campaign code (S4, #3695), made server-side — by `eait-promo` later, by `putPromoCode` now. `free`
  * grants `days` through `bonus_until`; `discount` names the RevenueCat Web Billing discount code
- * (`discountCode`) the checkout URL carries and the `percent` it is worth. `expiresAt`/`maxRedemptions`
- * null = no end / no cap. `redeemed` counts free redemptions only: a discount is applied at checkout, not here.
+ * (`discountCode`) the checkout URL carries and the `percent` it is worth; `trial` names the RevenueCat
+ * Web Billing purchase link (`checkoutUrl`) whose own trial is `days` long. `expiresAt`/`maxRedemptions`
+ * null = no end / no cap. `redeemed` counts free and trial redemptions only: a discount is applied at checkout, not here.
  */
 export interface PromoCode {
   code: string;
-  kind: "free" | "discount";
+  kind: "free" | "discount" | "trial";
   days: number | null;
   discountCode: string | null;
   percent: number | null;
+  checkoutUrl: string | null;
   expiresAt: string | null;
   maxRedemptions: number | null;
   redeemed: number;
@@ -1753,11 +1755,19 @@ export interface Store {
   /** Create or replace a campaign code; `redeemed` is kept on a replace. */
   putPromoCode(c: Omit<PromoCode, "redeemed">): Promise<void>;
   /**
-   * Redeem a FREE code for this account: one guarded write that checks the end date and the cap,
-   * records the redemption (one per account, ever — the primary key) and moves `bonus_until` to
-   * `greatest(now, bonus_until) + days`, together. Racing redemptions of the last slot apply one.
+   * Redeem a FREE or TRIAL code for this account: one guarded write that checks the end date and the cap,
+   * records the redemption (one campaign redemption per account, ever — the primary key) and, only for
+   * FREE, moves `bonus_until` to `greatest(now, bonus_until) + days`, together. Racing redemptions of the
+   * last slot apply one. A TRIAL redeems the account for its checkout link but grants nothing here.
    */
-  redeemPromoFree(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
+  redeemPromoCampaign(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
+  /**
+   * Whether THIS account holds the redemption of `code` (calodex#993). A trial code's checkout link
+   * is honoured only for an account that redeemed it — otherwise the cap in `promo_redemptions`
+   * counted nothing, and anybody guessing the code could bypass it. At most one row exists per
+   * account ever, so user and code together name it exactly.
+   */
+  hasPromoRedemption(userId: string, code: string): Promise<boolean>;
   /**
    * The referrer's reward for `referredId`'s first paid period: record the grant (once per friend,
    * ever — the insert is `on conflict do nothing`; only a payment at or after `referred_at`, compared

@@ -24,24 +24,24 @@ import { defineConfig, devices } from "@playwright/test";
 // a subprocess: playwright loads this config as CommonJS, and `require` of `dev-env.ts` dies on
 // its `import.meta.main`. `EAIT_WEB_E2E_PORT` stays the explicit override and keeps its old +1/+2
 // layout; a checkout with no answer still gets 8899.
-function suitePorts(): { start: number; app: number; appBackend: number } {
+function suitePorts(): { start: number; app: number; appBackend: number; promo: number } {
   const override = process.env.EAIT_WEB_E2E_PORT;
   if (override !== undefined && override !== "") {
     const p = Number(override);
-    return { start: p, app: p + 1, appBackend: p + 2 };
+    return { start: p, app: p + 1, appBackend: p + 2, promo: p + 3 };
   }
   try {
     // `__dirname`, not the caller's cwd: the slot asked for is THIS worktree's, which the config's
     // own location names wherever `playwright test` happens to be run from.
     const out = execFileSync("bun", [join(__dirname, "src/scripts/dev-env.ts"), "e2e-ports"], { encoding: "utf8" });
-    const [start, app, appBackend] = out.trim().split(/\s+/).map(Number);
-    if ([start, app, appBackend].every((p) => Number.isInteger(p) && p > 0)) {
-      return { start: start!, app: app!, appBackend: appBackend! };
+    const [start, app, appBackend, promo] = out.trim().split(/\s+/).map(Number);
+    if ([start, app, appBackend, promo].every((p) => Number.isInteger(p) && p > 0)) {
+      return { start: start!, app: app!, appBackend: appBackend!, promo: promo! };
     }
   } catch {
     // No bun, no git, no worktree — a plain checkout still runs on the old default.
   }
-  return { start: 8899, app: 8900, appBackend: 8901 };
+  return { start: 8899, app: 8900, appBackend: 8901, promo: 8902 };
 }
 
 const PORTS = suitePorts();
@@ -57,6 +57,13 @@ const APP = `http://localhost:${APP_PORT}`;
 // what production is and what the one above deliberately is not: `/start/chat` sends people to the
 // web application's chat there (#499), and keeps its own page here, where `chat.pw.ts` drives it.
 const APP_BACKEND_PORT = PORTS.appBackend;
+// A FOURTH backend, the only one that SELLS anything (calodex#993): the shared pair is told no
+// paywall, because a selling `/start` is not what the other specs walk — and a paywall is
+// process config, so the redeem → checkout path gets a server of its own rather than changing
+// what every other spec's server answers. Its origin reaches the specs through this variable.
+const PROMO_PORT = PORTS.promo;
+const PROMO = `http://127.0.0.1:${PROMO_PORT}`;
+process.env.EAIT_PROMO_E2E_SERVER = PROMO;
 
 export default defineConfig({
   testDir: "./src/backend/web/browser",
@@ -126,6 +133,24 @@ export default defineConfig({
       EAIT__BACKEND__PORT: String(APP_BACKEND_PORT),
       EAIT__BACKEND__HOST: "127.0.0.1",
       EAIT__BACKEND__PUBLIC_WEB_URL: APP,
+    },
+  }, {
+    // The selling backend the trial promo spec drives. A yearly plan at a price, a 7-day global
+    // trial — the values the row's own 90 days must REPLACE — and nothing else: monthly stays
+    // unconfigured because the spec never needs it. `pay.example` is a reservation, not a host:
+    // the spec reads the redirect off the 303 and never follows it.
+    command: `bun src/backend/index.ts --demo --llm ${MODE}`,
+    url: `${PROMO}/health`,
+    reuseExistingServer: false,
+    timeout: 60_000,
+    env: {
+      EAIT__BACKEND__PORT: String(PROMO_PORT),
+      EAIT__BACKEND__HOST: "127.0.0.1",
+      EAIT__BACKEND__PUBLIC_WEB_URL: "",
+      EAIT__BACKEND__WEB_CHECKOUT_YEARLY_URL: "https://pay.example/y/{userId}",
+      EAIT__BACKEND__WEB_PRICE_YEARLY: "39.99",
+      EAIT__BACKEND__WEB_TRIAL_DAYS: "7",
+      EAIT__BACKEND__WEB_CURRENCY: "EUR",
     },
   }, {
     // BUILT FIRST: with no bundle on disk the shell answers 404, by design (`server/index.ts`).

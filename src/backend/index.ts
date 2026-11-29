@@ -556,6 +556,27 @@ const handle: typeof router = demo
         return Response.json(fault);
       }
 
+      // The campaign-code seed (calodex#993). POST writes one row, exactly where the operator's
+      // insert would put it — a browser flow cannot reach the store any other way, and the redeem →
+      // checkout path is only real with a row in it. Same shape as the fault hook: composed here,
+      // under `--demo`, so a production process does not route the path at all.
+      if (url.pathname === "/demo/promo-code") {
+        if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+        const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+        const kind = body?.kind;
+        if (typeof body?.code !== "string" || (kind !== "free" && kind !== "discount" && kind !== "trial")) {
+          return Response.json({ error: "code and kind (free|discount|trial) are required" }, { status: 400 });
+        }
+        const str = (v: unknown): string | null => typeof v === "string" && v !== "" ? v : null;
+        const numOrNull = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
+        await store.putPromoCode({
+          code: body.code.toUpperCase(), kind,
+          days: numOrNull(body.days), discountCode: str(body.discountCode), percent: numOrNull(body.percent),
+          checkoutUrl: str(body.checkoutUrl), expiresAt: str(body.expiresAt), maxRedemptions: numOrNull(body.maxRedemptions),
+        });
+        return Response.json({ code: body.code.toUpperCase() });
+      }
+
       // The ordered experiment one e2e flow walks (ieat-app#2788): POST starts it (idempotent),
       // DELETE stops it. `dev/seed.ts` says why it is on demand rather than seeded at boot.
       if (url.pathname === "/demo/order-experiment") {

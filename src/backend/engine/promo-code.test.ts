@@ -6,7 +6,7 @@ import { fakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { EngineDeps } from "./deps.ts";
 import { entitlementFor } from "./entitlement.ts";
-import { checkoutDiscount, normalizePromoCode, redeemPromo } from "./promo-code.ts";
+import { checkoutPromo, normalizePromoCode, redeemPromo } from "./promo-code.ts";
 
 const setup = async () => {
   const store = memoryStore();
@@ -14,9 +14,10 @@ const setup = async () => {
     store, llm: demoPorts(), push: fakePush(), mail: logMail(),
     config: { ...configDefaults(), port: 0, databaseUrl: "memory://test", llmProvider: "demo", llmModel: "demo", llmApiKey: "unused" },
   };
-  const free = { kind: "free" as const, days: 30, discountCode: null, percent: null, expiresAt: null, maxRedemptions: null };
-  const off = { kind: "discount" as const, days: null, discountCode: "RC_TEN", percent: 10, expiresAt: null, maxRedemptions: null };
-  return { store, deps, free, off, userId: await store.createUser("en") };
+  const free = { kind: "free" as const, days: 30, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null };
+  const off = { kind: "discount" as const, days: null, discountCode: "RC_TEN", percent: 10, checkoutUrl: null, expiresAt: null, maxRedemptions: null };
+  const trial = { kind: "trial" as const, days: 90, discountCode: null, percent: null, checkoutUrl: "https://pay.rev.cat/trial/{userId}", expiresAt: null, maxRedemptions: null };
+  return { store, deps, free, off, trial, userId: await store.createUser("en") };
 };
 const kindOf = (o: object): string => ("kind" in o ? (o as { kind: string }).kind : "");
 
@@ -73,6 +74,25 @@ describe("redeemPromo (S4, #3695)", () => {
     expect(await store.bonusUntil(userId)).toBeNull();
   });
 
+  it("a trial code writes its redemption and answers its days, but grants no bonus", async () => {
+    const { store, deps, trial, userId } = await setup();
+    await store.putPromoCode({ code: "VAS3K", ...trial });
+    const out = await redeemPromo(deps, userId, "vas3k");
+    expect(out).toMatchObject({ kind: "trial", code: "VAS3K", percent: null, discountCode: null, trialDays: 90 });
+    expect(await store.bonusUntil(userId)).toBeNull();
+    expect((await entitlementFor(deps, userId)).active).toBe(false);
+    expect((await store.promoCode("VAS3K"))!.redeemed).toBe(1);
+  });
+
+  it("a trial code is once per account and a spent one is refused", async () => {
+    const { store, deps, trial, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.putPromoCode({ code: "VAS3K", ...trial, maxRedemptions: 1 });
+    expect(kindOf(await redeemPromo(deps, userId, "VAS3K"))).toBe("trial");
+    expect(await redeemPromo(deps, userId, "VAS3K")).toEqual({ kind: "promo-already" });
+    expect(await redeemPromo(deps, other, "VAS3K")).toEqual({ kind: "promo-exhausted" });
+  });
+
   it("an expired discount is refused too", async () => {
     const { store, deps, off, userId } = await setup();
     await store.putPromoCode({ code: "TEN", ...off, expiresAt: new Date(Date.now() - 1000).toISOString() });
@@ -80,13 +100,28 @@ describe("redeemPromo (S4, #3695)", () => {
   });
 });
 
-describe("checkoutDiscount", () => {
+describe("checkoutPromo", () => {
   it("resolves a live discount code to the RevenueCat code, and nothing for a free, expired or unknown one", async () => {
     const { store, deps, free, off } = await setup();
     await store.putPromoCode({ code: "TEN", ...off });
     await store.putPromoCode({ code: "FREE", ...free });
     await store.putPromoCode({ code: "OLD", ...off, expiresAt: new Date(Date.now() - 1000).toISOString() });
-    expect(await checkoutDiscount(deps, "ten")).toEqual({ discountCode: "RC_TEN", percent: 10 });
-    for (const c of ["FREE", "OLD", "NOPE", null, "x y"]) expect(await checkoutDiscount(deps, c)).toBeNull();
+    expect(await checkoutPromo(deps, "ten")).toEqual({ kind: "discount", discountCode: "RC_TEN", percent: 10 });
+    for (const c of ["FREE", "OLD", "NOPE", null, "x y"]) expect(await checkoutPromo(deps, c)).toBeNull();
+  });
+
+  it("resolves a live trial code to its checkout link and days — only for the account that redeemed it", async () => {
+    const { store, deps, trial, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.putPromoCode({ code: "VAS3K", ...trial });
+    await store.putPromoCode({ code: "OLDTRIAL", ...trial, expiresAt: new Date(Date.now() - 1000).toISOString() });
+    // Unredeemed: the cap in promo_redemptions would count nothing, so the link is not honoured.
+    expect(await checkoutPromo(deps, "vas3k", userId)).toBeNull();
+    expect(await checkoutPromo(deps, "vas3k")).toBeNull();
+    await redeemPromo(deps, userId, "VAS3K");
+    expect(await checkoutPromo(deps, "vas3k", userId)).toEqual({ kind: "trial", checkoutUrl: trial.checkoutUrl, days: 90 });
+    // Another account, same code: no redemption of its own, no trial link.
+    expect(await checkoutPromo(deps, "VAS3K", other)).toBeNull();
+    expect(await checkoutPromo(deps, "OLDTRIAL", userId)).toBeNull();
   });
 });

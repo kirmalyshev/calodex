@@ -1352,15 +1352,19 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       promoCodes.set(c.code, c);
     },
 
-    async redeemPromoFree(userId, code, nowMs) {
+    async redeemPromoCampaign(userId, code, nowMs) {
       const c = promoCodes.get(code);
-      if (c === undefined || c.kind !== "free" || !users.has(userId)) return "already";
+      if (c === undefined || (c.kind !== "free" && c.kind !== "trial") || !users.has(userId)) return "already";
       if (c.expiresAt !== null && Date.parse(c.expiresAt) <= nowMs) return "expired";
       if (promoRedemptions.has(userId)) return "already";
       if (c.maxRedemptions !== null && [...promoRedemptions.values()].filter((r) => r === code).length >= c.maxRedemptions) return "exhausted";
       promoRedemptions.set(userId, code);
-      bonusUntil.set(userId, extend(c.days ?? 0, bonusUntil.get(userId)));
+      if (c.kind === "free") bonusUntil.set(userId, extend(c.days ?? 0, bonusUntil.get(userId)));
       return "ok";
+    },
+
+    async hasPromoRedemption(userId, code) {
+      return promoRedemptions.get(userId) === code;
     },
 
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {

@@ -185,7 +185,7 @@ export interface WorktreePlan {
    * 7 and 9 here, and 0 and 1 are this slot's own dev services. 2, 5, 6 and 8 are the only offsets
    * left that can never meet any of those at any slot, and the suite takes three of them.
    */
-  e2ePorts: { start: number; app: number; appBackend: number };
+  e2ePorts: { start: number; app: number; appBackend: number; promo: number };
   dbName: string;
   databaseUrl: string;
   /**
@@ -220,7 +220,7 @@ export function planFor(slot: number, branch: string, o: PlanOverrides = {}): Wo
     backendPort,
     webPort,
     webUrl: `http://${apiHost}:${webPort}`,
-    e2ePorts: { start: backendPort + 2, app: backendPort + 5, appBackend: backendPort + 6 },
+    e2ePorts: { start: backendPort + 2, app: backendPort + 5, appBackend: backendPort + 6, promo: backendPort + 8 },
     dbName,
     databaseUrl: `${pgBase}/${dbName}`,
     testDbName,
@@ -594,7 +594,7 @@ if (import.meta.main) {
     else if (cmd === "e2e-ports") {
       const { res, plan } = resolveHere(root);
       if (res.persist) writeFileSync(join(root, SLOT_FILE), `${plan.slot}\n`);
-      console.log(`${plan.e2ePorts.start} ${plan.e2ePorts.app} ${plan.e2ePorts.appBackend}`);
+      console.log(`${plan.e2ePorts.start} ${plan.e2ePorts.app} ${plan.e2ePorts.appBackend} ${plan.e2ePorts.promo}`);
     }
     else {
       console.error(`dev-env: unknown command "${cmd}" — setup | show | branch-check | clean | derived-keys | e2e-ports`);

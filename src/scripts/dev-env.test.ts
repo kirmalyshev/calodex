@@ -26,11 +26,12 @@ describe("ports", () => {
     }
   });
 
-  // The browser suite needs THREE servers (#138), and three consecutive ports cannot be had
-  // inside a slot's ten: offsets 3, 4, 7 and 9 land on the last digits the monorepo's ladder owns
-  // (7, 8, 1, 3) and 0/1 are this slot's dev services. The derivation takes 2, 5 and 6.
+  // The browser suite needs its servers inside a slot's ten: offsets 3, 4, 7 and 9 land on the
+  // last digits the monorepo's ladder owns (7, 8, 1, 3) and 0/1 are this slot's dev services.
+  // The derivation takes 2, 5 and 6 (#138), and 8 — digit 2, the one digit no ladder owns — for
+  // the paywall-configured server the trial promo spec drives (calodex#993).
   test("the browser suite's ports sit inside the slot, off the dev pair", () => {
-    expect(planFor(0, "main").e2ePorts).toEqual({ start: 8486, app: 8489, appBackend: 8490 });
+    expect(planFor(0, "main").e2ePorts).toEqual({ start: 8486, app: 8489, appBackend: 8490, promo: 8492 });
     for (let slot = 0; slot < 20; slot++) {
       const p = planFor(slot, "x");
       for (const port of Object.values(p.e2ePorts)) {
@@ -107,7 +108,7 @@ describe("the playwright subprocess", () => {
       env: { ...process.env, EAIT_WORKTREE_SLOT: "7" },
     });
     const e = planFor(7, "x").e2ePorts;
-    expect(new TextDecoder().decode(out.stdout).trim()).toBe(`${e.start} ${e.app} ${e.appBackend}`);
+    expect(new TextDecoder().decode(out.stdout).trim()).toBe(`${e.start} ${e.app} ${e.appBackend} ${e.promo}`);
   });
 });
 

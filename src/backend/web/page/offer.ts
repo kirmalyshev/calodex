@@ -30,6 +30,10 @@ export interface OfferView {
   codePercent?: number | null;
   /** Where × goes: the next step, or after the last one the flow's own next place. */
   closeHref: string;
+  /** A TRIAL code's own length replacing the plan's trial on B (calodex#993); undefined = the plan's. */
+  trialDays?: number | undefined;
+  /** B's CTA while a trial code is held: checkout carrying the code and no plan. Undefined = the plain yearly checkout. */
+  tryCtaHref?: string | undefined;
   /** The host's zone, for the day billing starts. */
   timezone: string;
   now: Date;
@@ -55,7 +59,7 @@ ${fine}
 `, v.lang);
 
   if (v.step === "try" && w.yearly !== null) {
-    const days = w.trialDays;
+    const days = v.trialDays ?? w.trialDays;
     const renewal = fill(pay.pricePerYear, { price: w.yearly.price });
     const zero = zeroLike(w.yearly.price);
     const li = (when: string, what: string, cls = ""): string => `<li${cls === "" ? "" : ` class="${cls}"`}><b>${escape(when)}</b><span>${escape(what)}</span></li>`;
@@ -66,7 +70,7 @@ ${li(fill(pay.tryDay, { day: String(Math.max(1, days - 1)) }), pay.tryRemind)}
 ${li(fill(pay.tryDay, { day: String(days) }), trialBillLine(pay, v.lang, v.timezone, v.now, days, renewal), "bill")}
 </ol>
 <p class="nopay">${escape(pay.noPaymentDue)}</p>
-${cta(withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? pay.continueCta : fill(pay.tryCta, { price: zero }))}
+${cta(v.tryCtaHref ?? withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? pay.continueCta : fill(pay.tryCta, { price: zero }))}
 <p class="note">${escape(pay.renewsPlain)}</p>`);
   }
 
