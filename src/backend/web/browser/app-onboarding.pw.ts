@@ -72,7 +72,7 @@ test("the whole anonymous walk, then optional sign-in in Account — and back", 
   // ── Sign-in is optional, and only offered from Account ─────────────────────────────────
   await page.goto("/#/you/settings");
   await page.getByRole("button", { name: "Account" }).click();
-  await page.getByRole("link", { name: "Sign in with Apple or Google" }).click();
+  await page.getByRole("link", { name: "Save your diary" }).click();
   await expect(page).toHaveURL(/\/start\/signup/);
   // `terms` rides the submit hidden — continuing is the agreement — and the marketing box is
   // drawn unticked: marketing consent is a choice, not a default.

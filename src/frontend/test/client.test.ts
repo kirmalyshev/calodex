@@ -143,4 +143,17 @@ describe("anonymous use and Account's optional sign-in (#3752)", () => {
   it("makes Account's optional sign-in row reach the sign-up directly", () => {
     expect(code("screens/you.ts")).toContain('offer.href = "/start/signup"');
   });
+
+  it("words Account's optional sign-in row as saving the diary, from the shared sign-up table", () => {
+    const screen = code("screens/you.ts");
+    expect(screen).toContain("signupCopyFor(lang).saveDiary");
+    expect(screen).not.toContain("you.web.signInOffer");
+  });
+
+  it("draws that row as the board's accented 15px panel row", () => {
+    expect(code("screens/you.ts")).toContain('el("a", "opt acc")');
+    const css = code("shell.css.ts");
+    expect(css).toContain(".panel .opt { padding: 13px 0; font-size: 15px; }");
+    expect(css).toContain(".panel .opt.acc { color: var(--accent); font-weight: 600; }");
+  });
 });
