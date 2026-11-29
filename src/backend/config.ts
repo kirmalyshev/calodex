@@ -672,13 +672,13 @@ function httpsUrl(name: string, raw: string | undefined): string {
   return v;
 }
 
-/** A comma-separated list of https ORIGINS — no path, no query. A member that is not one is a startup error rather than a 500 a request at a time. */
+/** A comma-separated list of https ORIGINS — no path, no query. A member that is not one is a startup error rather than a 500 a request at a time. The CANONICAL origin is kept, so `https://Host:443/` configures `https://host`. */
 function httpsOrigins(name: string): string[] {
   return list(name).map((raw) => {
     const v = raw.replace(/\/+$/, "");
     try {
       const at = new URL(v);
-      if (at.protocol === "https:" && at.pathname === "/" && at.search === "" && at.hash === "") return v;
+      if (at.protocol === "https:" && at.pathname === "/" && at.search === "" && at.hash === "") return at.origin;
     } catch { /* a value that does not parse is not an origin either */ }
     throw new Error(`[eait] ${name} takes a comma-separated list of https origins, not "${raw}"`);
   });

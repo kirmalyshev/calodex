@@ -39,11 +39,12 @@ const CADDYFILE = "src/iac/Caddyfile";
  *
  * A name-anywhere scrape would be wrong in both directions: half the names in that file appear only
  * inside an error message, and `EAIT__BACKEND__USER_DAILY_PHOTO_CAP` below is READ precisely so it
- * can be refused. Two shapes reach the environment there and only two: `process.env.NAME`, and a
- * literal passed to `int`/`list`/`required`.
+ * can be refused. Three shapes reach the environment there and only three: `process.env.NAME`, a
+ * literal passed to `int`/`list`/`required`, and a literal passed to a name-taking reader like
+ * `httpsOrigins`.
  */
 const configReads = (): string[] => [...read(CONFIG).matchAll(
-  /process\.env\.(EAIT__[A-Z0-9_]+)|(?:\bint|\blist|\brequired)\(\s*"(EAIT__[A-Z0-9_]+)"/g,
+  /process\.env\.(EAIT__[A-Z0-9_]+)|(?:\bint|\blist|\brequired|\bhttpsOrigins)\(\s*"(EAIT__[A-Z0-9_]+)"/g,
 )].map((m) => m[1] ?? m[2]!);
 
 /** Every `NAME=` assigned at the start of a line. A commented-out example never matches. */

@@ -286,12 +286,14 @@ describe("loadConfig", () => {
   it("reads the web aliases, each an https origin, empty by default", () => {
     withRequired();
     expect(loadConfig().publicWebAliases).toEqual([]);
-    withRequired({ EAIT__BACKEND__PUBLIC_WEB_ALIASES: " https://app.calodex.app/ , https://calodex.example " });
+    // Canonical origins come back: the consent check string-compares this value against a request's
+    // Origin header, which a browser always sends normalized.
+    withRequired({ EAIT__BACKEND__PUBLIC_WEB_ALIASES: " https://APP.calodex.app:443/ , https://calodex.example " });
     expect(loadConfig().publicWebAliases).toEqual(["https://app.calodex.app", "https://calodex.example"]);
   });
 
   it("refuses an alias that is not an https origin, at boot rather than per request", () => {
-    for (const bad of ["http://app.calodex.app", "app.calodex.app", "https://app.calodex.app/start"]) {
+    for (const bad of ["http://app.calodex.app", "app.calodex.app", "https://app.calodex.app/start", "https://a.example/?x=1", "https://a.example/#f"]) {
       withRequired({ EAIT__BACKEND__PUBLIC_WEB_ALIASES: bad });
       expect(() => loadConfig()).toThrow(/EAIT__BACKEND__PUBLIC_WEB_ALIASES/);
     }
@@ -904,6 +906,11 @@ describe("demo mode", () => {
       expect(demoConfig().publicWebUrl).toBe("http://127.0.0.1:8798");
       delete process.env.EAIT__BACKEND__PUBLIC_WEB_URL;
       expect(demoConfig().publicWebUrl).toBe("");
+      // And the aliases with it (#995): a demo drops the read and `--demo` silently loses them.
+      process.env.EAIT__BACKEND__PUBLIC_WEB_ALIASES = "https://app.calodex.app";
+      expect(demoConfig().publicWebAliases).toEqual(["https://app.calodex.app"]);
+      delete process.env.EAIT__BACKEND__PUBLIC_WEB_ALIASES;
+      expect(demoConfig().publicWebAliases).toEqual([]);
     } finally {
       if (before === undefined) delete process.env.EAIT__BACKEND__PUBLIC_WEB_URL;
       else process.env.EAIT__BACKEND__PUBLIC_WEB_URL = before;

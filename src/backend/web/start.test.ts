@@ -3999,11 +3999,26 @@ describe("the web surface's other hosts (#995)", () => {
   it("serves /start on a listed alias, and still 301s a host nobody configured", async () => {
     router(ALIASED);
     for (const host of [ALIAS, "https://calodex.example", "https://app.eait.fit"]) {
-      expect((await handle(new Request(`${host}/start`, { redirect: "manual" }))).status).toBe(200);
+      // And under it: the guard is `isStartPath`, so a page mid-flow answers the same way.
+      for (const path of ["/start", "/start/signup"]) {
+        expect((await handle(new Request(`${host}${path}`, { redirect: "manual" }))).status).toBe(200);
+      }
     }
     const res = await handle(new Request("https://squatter.example/start?ref=abc", { redirect: "manual" }));
     expect(res.status).toBe(301);
     expect(res.headers.get("location")).toBe("https://app.eait.fit/start?ref=abc");
+    expect((await handle(new Request("https://squatter.example/start/signup", { redirect: "manual" }))).status).toBe(301);
+  });
+
+  it("still names the primary when the request lands on neither it nor an alias", async () => {
+    // POSTs are never bounced (the provider callbacks are POSTs), so a kickoff arriving on the API
+    // host is SERVED there — and `webOrigin` must then answer `publicWebUrl`, not the request's
+    // own host, or the redirect_uri the provider is sent fails against the one registered.
+    router(ALIASED);
+    const res = await postAt("https://api.eait.fit", "/start/auth/google", { terms: "yes" });
+    expect(res.status).toBe(303);
+    const to = new URL(res.headers.get("location")!);
+    expect(to.searchParams.get("redirect_uri")).toBe("https://app.eait.fit/start/auth/google/callback");
   });
 
   it.each(["apple", "google"] as const)(

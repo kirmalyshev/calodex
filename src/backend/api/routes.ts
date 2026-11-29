@@ -325,15 +325,19 @@ export function createRouter(
   };
 
   /**
-   * The CONFIGURED web origin answering on `host`, if there is one: the primary
-   * (`EAIT__BACKEND__PUBLIC_WEB_URL`) or one of its aliases
+   * The CONFIGURED web origins this surface answers on, keyed by host and built ONCE: the primary
+   * (`EAIT__BACKEND__PUBLIC_WEB_URL`) plus its aliases
    * (`EAIT__BACKEND__PUBLIC_WEB_ALIASES`, #995 — a second domain pointing at the same deployment,
-   * served in place rather than bounced to the canonical name). Configuration, never the header:
-   * a host nobody listed matches nothing.
+   * served in place rather than bounced to the canonical name). A configured value that does not
+   * parse is a boot error here, not a 500 a request at a time. Configuration, never the header:
+   * a host nobody listed maps to nothing.
    */
-  const webOriginFor = (host: string): string | undefined =>
+  const webOrigins = new Map<string, string>(
     [deps.config.publicWebUrl, ...deps.config.publicWebAliases]
-      .find((origin) => origin !== "" && new URL(origin).host === host);
+      .filter((origin) => origin !== "")
+      .map((origin) => [new URL(origin).host, origin] as const),
+  );
+  const webOriginFor = (host: string): string | undefined => webOrigins.get(host);
 
   /**
    * The origin a PERSON is on, which is not the same question (#406).
