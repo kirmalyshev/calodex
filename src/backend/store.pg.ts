@@ -609,17 +609,35 @@ create table if not exists referral_grants (
 );
 -- Campaign codes (S4, #3695): made by the operator, never by an account, so nobody's rows. A free code
 -- grants days through users.bonus_until; a discount names the RevenueCat Web Billing discount code
--- the web checkout carries. The code is stored upper-case.
+-- the web checkout carries; a trial names the purchase link carrying its own trial. The code is stored upper-case.
 create table if not exists promo_codes (
   code          text primary key,
-  kind          text not null check (kind in ('free', 'discount')),
+  kind          text not null check (kind in ('free', 'discount', 'trial')),
   days          integer check (days > 0),
   discount_code text,
   percent       integer check (percent between 1 and 100),
+  checkout_url  text,
   expires_at    timestamptz,
   max_redemptions integer check (max_redemptions > 0),
-  check (kind <> 'free' or days is not null)
+  check (kind <> 'free' or days is not null),
+  constraint promo_codes_trial_shape_check check (kind <> 'trial' or (days is not null and checkout_url is not null))
 );
+-- A table made before TRIAL codes lacks the link and carries the narrower kind check. Widening the
+-- check is expand-only: the previous build never writes a trial row, and existing rows satisfy it.
+alter table promo_codes add column if not exists checkout_url text;
+do $do$
+begin
+  if exists (select 1 from pg_constraint where conrelid = 'promo_codes'::regclass and conname = 'promo_codes_kind_check'
+             and pg_get_constraintdef(oid) not like '%trial%') then
+    alter table promo_codes drop constraint promo_codes_kind_check;
+    alter table promo_codes add constraint promo_codes_kind_check check (kind in ('free', 'discount', 'trial'));
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'promo_codes'::regclass and conname = 'promo_codes_trial_shape_check') then
+    alter table promo_codes add constraint promo_codes_trial_shape_check
+      check (kind <> 'trial' or (days is not null and checkout_url is not null));
+  end if;
+end
+$do$;
 -- One FREE redemption per account, ever: the primary key. Deleted with the account.
 create table if not exists promo_redemptions (
   user_id     uuid primary key references users(id) on delete cascade,
@@ -2172,7 +2190,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   // `bonus_until` in the same statement, so both are unscoped and each names the account it acts for.
   promoCode: "unscoped",
   putPromoCode: "unscoped",
-  redeemPromoFree: "unscoped",
+  redeemPromoCampaign: "unscoped",
   grantReferralWeek: "unscoped",
   // Its refund, from the same webhook: the referrer's row again.
   revokeReferralWeek: "unscoped",
@@ -3535,9 +3553,9 @@ export async function postgresStore(
       const r = rows[0] as Record<string, unknown> | undefined;
       if (r === undefined) return null;
       return {
-        code: String(r.code), kind: r.kind as "free" | "discount",
+        code: String(r.code), kind: r.kind as "free" | "discount" | "trial",
         days: r.days === null ? null : num(r.days), discountCode: r.discount_code === null ? null : String(r.discount_code),
-        percent: r.percent === null ? null : num(r.percent),
+        percent: r.percent === null ? null : num(r.percent), checkoutUrl: r.checkout_url === null ? null : String(r.checkout_url),
         expiresAt: r.expires_at === null ? null : new Date(r.expires_at as string).toISOString(),
         maxRedemptions: r.max_redemptions === null ? null : num(r.max_redemptions), redeemed: num(r.redeemed),
       };
@@ -3545,19 +3563,19 @@ export async function postgresStore(
 
     async putPromoCode(c) {
       await sql`
-        insert into promo_codes (code, kind, days, discount_code, percent, expires_at, max_redemptions)
-        values (${c.code}, ${c.kind}, ${c.days}, ${c.discountCode}, ${c.percent}, ${c.expiresAt}::timestamptz, ${c.maxRedemptions})
+        insert into promo_codes (code, kind, days, discount_code, percent, checkout_url, expires_at, max_redemptions)
+        values (${c.code}, ${c.kind}, ${c.days}, ${c.discountCode}, ${c.percent}, ${c.checkoutUrl}, ${c.expiresAt}::timestamptz, ${c.maxRedemptions})
         on conflict (code) do update set kind = excluded.kind, days = excluded.days, discount_code = excluded.discount_code,
-          percent = excluded.percent, expires_at = excluded.expires_at, max_redemptions = excluded.max_redemptions`;
+          percent = excluded.percent, checkout_url = excluded.checkout_url, expires_at = excluded.expires_at, max_redemptions = excluded.max_redemptions`;
     },
 
-    async redeemPromoFree(userId, code, nowMs) {
+    async redeemPromoCampaign(userId, code, nowMs) {
       const at = new Date(nowMs);
       // The code row is locked for the rest of the statement's transaction so the cap is counted
       // against a stable table: two redemptions of the last slot serialise, and one applies.
       const rows = await sql`select kind, days, expires_at, max_redemptions from promo_codes where code = ${code} for update`;
       const c = rows[0] as { kind: string; days: unknown; expires_at: unknown; max_redemptions: unknown } | undefined;
-      if (c === undefined || c.kind !== "free") return "already";
+      if (c === undefined || (c.kind !== "free" && c.kind !== "trial")) return "already";
       if (c.expires_at !== null && new Date(c.expires_at as string).getTime() <= nowMs) return "expired";
       const done = await sql`select 1 from promo_redemptions where user_id = ${userId}`;
       if (done.length > 0) return "already";
@@ -3569,9 +3587,11 @@ export async function postgresStore(
         insert into promo_redemptions (user_id, code, redeemed_at) values (${userId}, ${code}, ${at}::timestamptz)
         on conflict do nothing returning user_id`;
       if (ins.length === 0) return "already";
-      await sql`
-        update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num(c.days)}::int)
-        where id = ${userId}`;
+      if (c.kind === "free") {
+        await sql`
+          update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num(c.days)}::int)
+          where id = ${userId}`;
+      }
       return "ok";
     },
 
