@@ -43,6 +43,12 @@ describe("what /start says for itself, in eight languages", () => {
     }
   });
 
+  it("carries no account-setup lead on the front door (#3758)", () => {
+    for (const lang of LANGS) {
+      expect("frontDoorLead" in pageCopyFor(lang), lang).toBe(false);
+    }
+  });
+
   it("keeps every placeholder code fills, and introduces none", () => {
     for (const lang of LANGS) {
       const copy = pageCopyFor(lang);
