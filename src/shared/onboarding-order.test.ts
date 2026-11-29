@@ -1,9 +1,12 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   DASH_PLACES, DEFAULT_ORDER, ONBOARDING_ORDER_VERSION, ONBOARDING_PLACES, ORDER_AFTER, REMOVABLE_PLACES,
   dashPlaces, orderFellBack, promptsFor, resumeAt, servedOrder, validateOnboardingOrder,
   type OnboardingPlace, type Profile,
 } from "./index.ts";
+
+const prose = (s: string) => s.replace(/^\s*(?:\/\/|\*) ?/gm, "").replace(/\s+/g, " ");
 
 function profile(over: Partial<Profile> = {}): Profile {
   return {
@@ -266,5 +269,18 @@ describe("the walk in an arm's order", () => {
     expect(dashPlaces(order)).not.toContain("prelim");
     expect(dashPlaces(order)[0]).toBe("goal");
     expect(dashPlaces(order).at(-1)).toBe("summary");
+  });
+});
+
+describe("the referral funnel comments (#3773)", () => {
+  it("keeps the designed order and the phone gap distinct", () => {
+    const order = readFileSync(new URL("./onboarding-order.ts", import.meta.url), "utf8");
+    const contract = readFileSync(new URL("./onboarding.ts", import.meta.url), "utf8");
+    expect(order).toContain("the designed referral step");
+    expect(order).toContain("The phone has no referral screen yet");
+    expect(prose(order)).toContain("applies a pending link at country");
+    expect(contract).toContain("designed optional friend's-link");
+    expect(contract).toContain("web `/start` serves it");
+    expect(prose(contract)).toContain("The phone has no referral screen yet");
   });
 });
