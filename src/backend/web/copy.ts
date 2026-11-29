@@ -9,14 +9,13 @@
 // the seven translations; what protects those is that they are translations OF copy that passed it.
 // `page.test.ts` says so out loud rather than quietly running the gate over all eight and passing.
 //
-// WHICH LANGUAGE: the ACCOUNT's, every time — `/start` has a signed-in user before it renders
-// anything past the front door, and the front door reads `Accept-Language`, which is the only
-// signal there is before an account exists.
+// WHICH LANGUAGE: the ACCOUNT's, every time — once `/start` holds even an anonymous session
+// account, its language wins. The front door reads `Accept-Language`, which is the only signal
+// there is before an account exists.
 
 import { t, type CountForms, type Lang, type Localized } from "@eait/shared";
 
 export interface PageCopy {
-  frontDoorLead: string;
   /**
    * The welcome demo's accessible name (00-welcome): the recorded loop is a video, so its
    * content is announced rather than read. Describes the final frame — the computed card.
@@ -196,8 +195,6 @@ export interface PageCopy {
 }
 
 const EN: PageCopy = {
-  frontDoorLead:
-    "Set up your account here, then open the app already signed in. It takes about three minutes.",
   welcomeDemoAlt:
     "{app_name} in use: a photo of a grain bowl, three ingredients read with their kcal, and the macros: {kcal}kcal, calories on plan",
   chatHeading: "Your chat",
@@ -309,7 +306,6 @@ const EN: PageCopy = {
 };
 
 const FR: PageCopy = {
-  frontDoorLead: "Crée ton compte ici, puis ouvre l'app : la session sera déjà ouverte. Ça prend environ trois minutes.",
   welcomeDemoAlt:
     "{app_name} en action : la photo d'un bowl de céréales, trois ingrédients lus avec leurs kcal, et les macros : {kcal}kcal, calories dans le plan",
   chatHeading: "Ton chat",
@@ -409,7 +405,6 @@ const FR: PageCopy = {
 };
 
 const DE: PageCopy = {
-  frontDoorLead: "Richte dein Konto hier ein und öffne die App dann bereits angemeldet. Dauert etwa drei Minuten.",
   welcomeDemoAlt:
     "{app_name} in Aktion: ein Foto einer Getreidebowl, drei Zutaten mit ihren kcal erkannt, und die Makros: {kcal}kcal, Kalorien im Plan",
   chatHeading: "Dein Chat",
@@ -509,7 +504,6 @@ const DE: PageCopy = {
 };
 
 const IT: PageCopy = {
-  frontDoorLead: "Prepara qui il tuo account, poi apri l'app: avrai già fatto l'accesso. Ci vogliono circa tre minuti.",
   welcomeDemoAlt:
     "{app_name} in uso: la foto di una bowl di cereali, tre ingredienti letti con le loro kcal e i macro: {kcal}kcal, calorie nel piano",
   chatHeading: "La tua chat",
@@ -609,7 +603,6 @@ const IT: PageCopy = {
 };
 
 const ES: PageCopy = {
-  frontDoorLead: "Prepara tu cuenta aquí y luego abre la app ya con la sesión iniciada. Son unos tres minutos.",
   welcomeDemoAlt:
     "{app_name} en uso: la foto de un bowl de granos, tres ingredientes leídos con sus kcal y los macros: {kcal}kcal, calorías dentro del plan",
   chatHeading: "Tu chat",
@@ -709,7 +702,6 @@ const ES: PageCopy = {
 };
 
 const VI: PageCopy = {
-  frontDoorLead: "Tạo tài khoản ở đây, rồi mở ứng dụng là đã đăng nhập sẵn. Mất khoảng ba phút.",
   welcomeDemoAlt:
     "{app_name} đang dùng: ảnh một bát ngũ cốc, ba nguyên liệu được đọc kèm kcal, và macro: {kcal}kcal, calo đúng kế hoạch",
   chatHeading: "Khung chat của bạn",
@@ -809,7 +801,6 @@ const VI: PageCopy = {
 };
 
 const ID: PageCopy = {
-  frontDoorLead: "Siapkan akunmu di sini, lalu buka aplikasinya dalam keadaan sudah masuk. Perlu sekitar tiga menit.",
   welcomeDemoAlt:
     "{app_name} sedang dipakai: foto semangkuk biji-bijian, tiga bahan terbaca dengan kcal-nya, dan makronya: {kcal}kcal, kalori sesuai rencana",
   chatHeading: "Chat-mu",
@@ -909,7 +900,6 @@ const ID: PageCopy = {
 };
 
 const RU: PageCopy = {
-  frontDoorLead: "Заведи аккаунт здесь, а потом открой приложение — вход уже будет выполнен. Займёт минуты три.",
   welcomeDemoAlt:
     "{app_name} в работе: фото боула, три ингредиента распознаны с ккал, и макросы: {kcal}ккал, калории в пределах плана",
   chatHeading: "Твой чат",
@@ -1009,8 +999,6 @@ const RU: PageCopy = {
 };
 
 const SQ: PageCopy = {
-  frontDoorLead:
-    "Rregullo llogarinë tënde këtu, pastaj hap aplikacionin dhe hyrja do të jetë bërë. Zgjat rreth tre minuta.",
   welcomeDemoAlt:
     "{app_name} në veprim: një foto e një tasu me drithëra, tre përbërës të lexuar me kcal-të e tyre, dhe makrot: {kcal}kcal, kalori brenda planit",
   chatHeading: "Biseda jote",
@@ -1122,8 +1110,6 @@ const SQ: PageCopy = {
 };
 
 const BG: PageCopy = {
-  frontDoorLead:
-    "Настрой акаунта си тук, после отвори приложението — входът вече ще е направен. Отнема около три минути.",
   welcomeDemoAlt:
     "{app_name} в действие: снимка на купа със зърнени, три съставки, разпознати с калориите си, и макросите: {kcal}ккал, калории в рамките на плана",
   chatHeading: "Твоят чат",
@@ -1235,8 +1221,6 @@ const BG: PageCopy = {
 };
 
 const TE: PageCopy = {
-  frontDoorLead:
-    "మీ ఖాతాను ఇక్కడ సెటప్ చేసి, తర్వాత యాప్‌ను తెరవండి — అప్పటికే సైన్ ఇన్ అయి ఉంటుంది. దీనికి దాదాపు మూడు నిమిషాలు పడుతుంది.",
   welcomeDemoAlt:
     "{app_name} వాడుకలో: గ్రెయిన్ బౌల్ ఫోటో, మూడు పదార్థాలు వాటి kcalతో గుర్తించబడ్డాయి, మాక్రోలు: {kcal}kcal, కేలరీలు ప్లాన్ ప్రకారం",
   chatHeading: "మీ చాట్",
@@ -1348,8 +1332,6 @@ const TE: PageCopy = {
 };
 
 const TA: PageCopy = {
-  frontDoorLead:
-    "உங்கள் கணக்கை இங்கே அமைத்து, ஏற்கெனவே உள்நுழைந்த நிலையில் ஆப்பைத் திறக்கவும். சுமார் மூன்று நிமிடங்கள் ஆகும்.",
   welcomeDemoAlt:
     "பயன்பாட்டில் {app_name}: ஒரு தானிய பவுலின் புகைப்படம், அவற்றின் kcal உடன் படிக்கப்பட்ட மூன்று பொருட்கள், மேக்ரோக்கள்: {kcal}kcal, கலோரிகள் திட்டப்படி",
   chatHeading: "உங்கள் அரட்டை",
@@ -1461,8 +1443,6 @@ const TA: PageCopy = {
 };
 
 const PA: PageCopy = {
-  frontDoorLead:
-    "ਆਪਣਾ ਅਕਾਊਂਟ ਇੱਥੇ ਸੈੱਟ ਕਰੋ, ਫਿਰ ਐਪ ਖੋਲ੍ਹੋ — ਸਾਈਨ ਇਨ ਪਹਿਲਾਂ ਤੋਂ ਹੋਇਆ ਹੋਵੇਗਾ। ਇਸ ਵਿੱਚ ਲਗਭਗ ਤਿੰਨ ਮਿੰਟ ਲੱਗਦੇ ਹਨ।",
   welcomeDemoAlt:
     "{app_name} ਵਰਤੋਂ ਵਿੱਚ: ਇੱਕ ਗ੍ਰੇਨ ਬਾਊਲ ਦੀ ਫ਼ੋਟੋ, ਤਿੰਨ ਸਮੱਗਰੀਆਂ ਆਪਣੀਆਂ kcal ਨਾਲ ਪੜ੍ਹੀਆਂ ਗਈਆਂ, ਅਤੇ ਮੈਕਰੋ: {kcal}kcal, ਕੈਲੋਰੀਆਂ ਪਲਾਨ ਮੁਤਾਬਕ",
   chatHeading: "ਤੁਹਾਡੀ ਚੈਟ",
@@ -1574,8 +1554,6 @@ const PA: PageCopy = {
 };
 
 const OR: PageCopy = {
-  frontDoorLead:
-    "ଆପଣଙ୍କ ଆକାଉଣ୍ଟ ଏଠାରେ ସେଟ୍ ଅପ୍ କରନ୍ତୁ, ତାପରେ ଆପ୍ ଖୋଲନ୍ତୁ — ସାଇନ୍ ଇନ୍ ପୂର୍ବରୁ ହୋଇଥିବ। ପ୍ରାୟ ତିନି ମିନିଟ୍ ଲାଗେ।",
   welcomeDemoAlt:
     "{app_name} ବ୍ୟବହାରରେ: ଏକ ଗ୍ରେନ୍ ବୋଲ୍‌ର ଫଟୋ, ତିନୋଟି ଉପାଦାନ ସେମାନଙ୍କ kcal ସହ ପଢ଼ାଯାଇଛି, ଏବଂ ମାକ୍ରୋ: {kcal}kcal, କ୍ୟାଲୋରୀ ପ୍ଲାନ୍ ଅନୁସାରେ",
   chatHeading: "ଆପଣଙ୍କ ଚାଟ୍",
@@ -1687,8 +1665,6 @@ const OR: PageCopy = {
 };
 
 const MR: PageCopy = {
-  frontDoorLead:
-    "तुमचे अकाउंट इथे सेट करा, मग ॲप उघडा — तुम्ही आधीच साइन इन असाल. याला सुमारे तीन मिनिटे लागतात.",
   welcomeDemoAlt:
     "{app_name} वापरात: ग्रेन बाऊलचा फोटो, kcal सह ओळखलेले तीन घटक, आणि मॅक्रो: {kcal}kcal, कॅलरी प्लॅननुसार",
   chatHeading: "तुमची चॅट",
@@ -1800,8 +1776,6 @@ const MR: PageCopy = {
 };
 
 const ML: PageCopy = {
-  frontDoorLead:
-    "ഇവിടെ അക്കൗണ്ട് സജ്ജമാക്കൂ, എന്നിട്ട് സൈൻ ഇൻ ചെയ്ത നിലയിൽ ആപ്പ് തുറക്കൂ. ഏകദേശം മൂന്ന് മിനിറ്റ് മതി.",
   welcomeDemoAlt:
     "{app_name} ഉപയോഗത്തിൽ: ഒരു ഗ്രെയിൻ ബൗളിന്റെ ഫോട്ടോ, kcal സഹിതം വായിച്ചെടുത്ത മൂന്ന് ചേരുവകൾ, മാക്രോകൾ: {kcal}kcal, കലോറി പ്ലാൻ അനുസരിച്ച്",
   chatHeading: "നിങ്ങളുടെ ചാറ്റ്",
@@ -1913,8 +1887,6 @@ const ML: PageCopy = {
 };
 
 const KN: PageCopy = {
-  frontDoorLead:
-    "ನಿಮ್ಮ ಖಾತೆಯನ್ನು ಇಲ್ಲಿ ಸೆಟ್ ಅಪ್ ಮಾಡಿ, ನಂತರ ಈಗಾಗಲೇ ಸೈನ್ ಇನ್ ಆಗಿರುವ ಆ್ಯಪ್ ತೆರೆಯಿರಿ. ಸುಮಾರು ಮೂರು ನಿಮಿಷ ಸಾಕು.",
   welcomeDemoAlt:
     "{app_name} ಬಳಕೆಯಲ್ಲಿ: ಧಾನ್ಯದ ಬೌಲ್‌ನ ಫೋಟೋ, kcal ಸಹಿತ ಓದಿದ ಮೂರು ಪದಾರ್ಥಗಳು, ಮತ್ತು ಮ್ಯಾಕ್ರೋಗಳು: {kcal}kcal, ಕ್ಯಾಲೊರಿ ಪ್ಲಾನ್‌ಗೆ ತಕ್ಕಂತೆ",
   chatHeading: "ನಿಮ್ಮ ಚಾಟ್",
@@ -2026,8 +1998,6 @@ const KN: PageCopy = {
 };
 
 const GU: PageCopy = {
-  frontDoorLead:
-    "તમારું એકાઉન્ટ અહીં સેટ કરો, પછી ઍપ ખોલો — સાઇન ઇન પહેલેથી થયેલું હશે. તેમાં લગભગ ત્રણ મિનિટ લાગે છે.",
   welcomeDemoAlt:
     "{app_name} ઉપયોગમાં: ગ્રેન બાઉલનો ફોટો, ત્રણ સામગ્રીઓ તેમની kcal સાથે વાંચેલી, અને મૅક્રો: {kcal}kcal, કેલરી પ્લાન મુજબ",
   chatHeading: "તમારી ચેટ",
@@ -2139,8 +2109,6 @@ const GU: PageCopy = {
 };
 
 const BN: PageCopy = {
-  frontDoorLead:
-    "এখানে আপনার অ্যাকাউন্ট সেট আপ করুন, তারপর অ্যাপ খুলুন — সাইন ইন আগে থেকেই করা থাকবে। প্রায় তিন মিনিট লাগে।",
   welcomeDemoAlt:
     "{app_name} ব্যবহারে: একটি গ্রেইন বোলের ছবি, kcal সহ পড়া তিনটি উপাদান, আর ম্যাক্রো: {kcal}kcal, ক্যালরি প্ল্যান অনুযায়ী",
   chatHeading: "আপনার চ্যাট",
@@ -2252,8 +2220,6 @@ const BN: PageCopy = {
 };
 
 const PT_PT: PageCopy = {
-  frontDoorLead:
-    "Cria a tua conta aqui e depois abre a app já com sessão iniciada. Demora cerca de três minutos.",
   welcomeDemoAlt:
     "{app_name} em uso: foto de uma taça de cereais, três ingredientes lidos com as respetivas kcal e os macros: {kcal}kcal, calorias dentro do plano",
   chatHeading: "O teu chat",
@@ -2365,8 +2331,6 @@ const PT_PT: PageCopy = {
 };
 
 const MS: PageCopy = {
-  frontDoorLead:
-    "Sediakan akaun anda di sini, kemudian buka aplikasi dalam keadaan sudah didaftar masuk. Ia mengambil kira-kira tiga minit.",
   welcomeDemoAlt:
     "{app_name} digunakan: foto semangkuk bijirin, tiga bahan dibaca bersama kcal masing-masing, dan makro: {kcal}kcal, kalori mengikut pelan",
   chatHeading: "Sembang anda",
@@ -2478,8 +2442,6 @@ const MS: PageCopy = {
 };
 
 const CA: PageCopy = {
-  frontDoorLead:
-    "Configura el compte aquí i després obre l'app amb la sessió ja iniciada. Triga uns tres minuts.",
   welcomeDemoAlt:
     "{app_name} en acció: una foto d'un bol de cereals, tres ingredients llegits amb les seves kcal i els macros: {kcal}kcal, calories dins del pla",
   chatHeading: "El teu xat",
@@ -2591,8 +2553,6 @@ const CA: PageCopy = {
 };
 
 const SL: PageCopy = {
-  frontDoorLead:
-    "Tukaj nastavi svoj račun, nato odpri aplikacijo — prijava bo že opravljena. Traja približno tri minute.",
   welcomeDemoAlt:
     "{app_name} v uporabi: fotografija sklede z žitaricami, tri prepoznane sestavine z njihovimi kcal in makrohranila: {kcal}kcal, kalorije v skladu z načrtom",
   chatHeading: "Tvoj klepet",
@@ -2704,8 +2664,6 @@ const SL: PageCopy = {
 };
 
 const HR: PageCopy = {
-  frontDoorLead:
-    "Postavi račun ovdje, a aplikacija će se otvoriti s već obavljenom prijavom. Traje oko tri minute.",
   welcomeDemoAlt:
     "{app_name} u radu: fotografija zdjelice sa žitaricama, tri prepoznata sastojka s kcal i makronutrijenti: {kcal}kcal, kalorije u planu",
   chatHeading: "Tvoj chat",
@@ -2817,8 +2775,6 @@ const HR: PageCopy = {
 };
 
 const SK: PageCopy = {
-  frontDoorLead:
-    "Nastav si účet tu a potom otvor aplikáciu — prihlásenie už bude hotové. Trvá to asi tri minúty.",
   welcomeDemoAlt:
     "{app_name} v akcii: fotka misky s obilninami, tri rozpoznané ingrediencie s ich kcal a makrá: {kcal}kcal, kalórie v rámci plánu",
   chatHeading: "Tvoj chat",
@@ -2930,8 +2886,6 @@ const SK: PageCopy = {
 };
 
 const NO: PageCopy = {
-  frontDoorLead:
-    "Sett opp kontoen din her, og åpne appen allerede pålogget. Det tar rundt tre minutter.",
   welcomeDemoAlt:
     "{app_name} i bruk: et bilde av en kornbolle, tre ingredienser med kcal for hver, og makroene: {kcal}kcal, kalorier innenfor planen",
   chatHeading: "Chatten din",
@@ -3043,8 +2997,6 @@ const NO: PageCopy = {
 };
 
 const FI: PageCopy = {
-  frontDoorLead:
-    "Luo tilisi täällä ja avaa sitten sovellus valmiiksi kirjautuneena. Se vie noin kolme minuuttia.",
   welcomeDemoAlt:
     "{app_name} käytössä: kuva viljakulhosta, kolme tunnistettua ainesosaa kaloreineen ja makrot: {kcal}kcal, kalorit suunnitelman mukaiset",
   chatHeading: "Keskustelusi",
@@ -3156,8 +3108,6 @@ const FI: PageCopy = {
 };
 
 const DA: PageCopy = {
-  frontDoorLead:
-    "Opret din konto her, og åbn derefter appen, hvor du allerede er logget ind. Det tager omkring tre minutter.",
   welcomeDemoAlt:
     "{app_name} i brug: et foto af en kornbowl, tre ingredienser aflæst med deres kcal, og makroerne: {kcal}kcal, kalorier inden for planen",
   chatHeading: "Din chat",
@@ -3269,8 +3219,6 @@ const DA: PageCopy = {
 };
 
 const HU: PageCopy = {
-  frontDoorLead:
-    "Itt hozd létre a fiókodat, aztán nyisd meg az appot már bejelentkezve. Nagyjából három perc.",
   welcomeDemoAlt:
     "{Az} {app_name} használat közben: egy gabonás tál fotója, három felismert hozzávaló a kcal-értékükkel, és a makrók: {kcal}kcal, a kalória a terven belül",
   chatHeading: "A csevegésed",
@@ -3382,8 +3330,6 @@ const HU: PageCopy = {
 };
 
 const EL: PageCopy = {
-  frontDoorLead:
-    "Φτιάξε τον λογαριασμό σου εδώ και μετά άνοιξε την εφαρμογή με τη σύνδεση ήδη έτοιμη. Θέλει περίπου τρία λεπτά.",
   welcomeDemoAlt:
     "Το {app_name} σε χρήση: φωτογραφία ενός μπολ με δημητριακά, τρία συστατικά αναγνωρισμένα με τις kcal τους και τα μακροθρεπτικά: {kcal}kcal, θερμίδες εντός πλάνου",
   chatHeading: "Η συνομιλία σου",
@@ -3495,8 +3441,6 @@ const EL: PageCopy = {
 };
 
 const RO: PageCopy = {
-  frontDoorLead:
-    "Creează-ți contul aici, apoi deschide aplicația cu contul deja conectat. Durează cam trei minute.",
   welcomeDemoAlt:
     "{app_name} în acțiune: fotografia unui bol cu cereale, trei ingrediente citite cu kcal-urile lor și macronutrienții: {kcal}kcal, calorii în plan",
   chatHeading: "Chatul tău",
@@ -3608,8 +3552,6 @@ const RO: PageCopy = {
 };
 
 const CS: PageCopy = {
-  frontDoorLead:
-    "Nastav si účet tady a pak otevři aplikaci — přihlášení už bude hotové. Zabere to asi tři minuty.",
   welcomeDemoAlt:
     "{app_name} v akci: fotka misky s obilovinami, tři rozpoznané ingredience s jejich kcal a makra: {kcal}kcal, kalorie v rámci plánu",
   chatHeading: "Tvůj chat",
@@ -3721,8 +3663,6 @@ const CS: PageCopy = {
 };
 
 const HI: PageCopy = {
-  frontDoorLead:
-    "अपना अकाउंट यहाँ सेट करें, फिर ऐप खोलें — साइन इन पहले से हो चुका होगा। इसमें लगभग तीन मिनट लगते हैं।",
   welcomeDemoAlt:
     "{app_name} इस्तेमाल में: एक ग्रेन बाउल की फ़ोटो, तीन सामग्रियाँ अपनी kcal के साथ पढ़ी गईं, और मैक्रो: {kcal}kcal, कैलोरी प्लान के अनुसार",
   chatHeading: "आपकी चैट",
@@ -3834,8 +3774,6 @@ const HI: PageCopy = {
 };
 
 const TH: PageCopy = {
-  frontDoorLead:
-    "ตั้งค่าบัญชีที่นี่ แล้วเปิดแอปโดยลงชื่อเข้าใช้ไว้แล้ว ใช้เวลาประมาณสามนาที",
   welcomeDemoAlt:
     "{app_name} ขณะใช้งาน: รูปชามธัญพืช อ่านส่วนผสมได้สามอย่างพร้อม kcal และมาโคร: {kcal}kcal แคลอรีตามแผน",
   chatHeading: "แชทของคุณ",
@@ -3947,8 +3885,6 @@ const TH: PageCopy = {
 };
 
 const SV: PageCopy = {
-  frontDoorLead:
-    "Skapa ditt konto här och öppna sedan appen redan inloggad. Det tar ungefär tre minuter.",
   welcomeDemoAlt:
     "{app_name} i bruk: ett foto av en bowl med fullkorn, tre ingredienser avlästa med sina kcal, och makrona: {kcal}kcal, kalorier enligt plan",
   chatHeading: "Din chatt",
@@ -4060,8 +3996,6 @@ const SV: PageCopy = {
 };
 
 const UK: PageCopy = {
-  frontDoorLead:
-    "Створи акаунт тут, а потім відкрий програму — вхід уже буде виконано. Це займе близько трьох хвилин.",
   welcomeDemoAlt:
     "{app_name} у дії: фото боулу зі злаками, три інгредієнти розпізнано з їхніми ккал, і макроси: {kcal}ккал, калорії в межах плану",
   chatHeading: "Твій чат",
@@ -4173,8 +4107,6 @@ const UK: PageCopy = {
 };
 
 const NL: PageCopy = {
-  frontDoorLead:
-    "Stel hier je account in en open daarna de app, al ingelogd. Het duurt zo'n drie minuten.",
   welcomeDemoAlt:
     "{app_name} in gebruik: een foto van een graanbowl, drie ingrediënten herkend met hun kcal, en de macro's: {kcal}kcal, calorieën binnen plan",
   chatHeading: "Je chat",
@@ -4286,8 +4218,6 @@ const NL: PageCopy = {
 };
 
 const PL: PageCopy = {
-  frontDoorLead:
-    "Załóż konto tutaj, a potem otwórz aplikację już zalogowaną. Zajmie to około trzech minut.",
   welcomeDemoAlt:
     "{app_name} w użyciu: zdjęcie miski z kaszą, trzy rozpoznane składniki z kcal i makroskładniki: {kcal}kcal, kalorie zgodne z planem",
   chatHeading: "Twój czat",
@@ -4399,8 +4329,6 @@ const PL: PageCopy = {
 };
 
 const TR: PageCopy = {
-  frontDoorLead:
-    "Hesabını burada kur, sonra uygulamayı giriş yapmış olarak aç. Yaklaşık üç dakika sürer.",
   welcomeDemoAlt:
     "{app_name} kullanımda: bir tahıl kâsesinin fotoğrafı, kcal değerleriyle okunan üç malzeme ve makrolar: {kcal}kcal, kaloriler planda",
   chatHeading: "Sohbetin",
@@ -4512,8 +4440,6 @@ const TR: PageCopy = {
 };
 
 const ZH_HANT: PageCopy = {
-  frontDoorLead:
-    "在這裡設定好帳號，打開 App 時就已經登入了。大約需要三分鐘。",
   welcomeDemoAlt:
     "{app_name} 使用畫面：一張穀物碗的照片，辨識出三種食材及其熱量，以及營養素：{kcal}大卡，熱量符合計畫",
   chatHeading: "你的聊天",
@@ -4625,8 +4551,6 @@ const ZH_HANT: PageCopy = {
 };
 
 const ZH_HANS: PageCopy = {
-  frontDoorLead:
-    "先在这里设置账户，然后打开 App 就已经登录好了。大约需要三分钟。",
   welcomeDemoAlt:
     "{app_name} 使用示例：一张谷物碗的照片，识别出三种食材及其千卡，以及宏量营养素：{kcal}千卡，热量在计划内",
   chatHeading: "你的聊天",
@@ -4738,8 +4662,6 @@ const ZH_HANS: PageCopy = {
 };
 
 const KO: PageCopy = {
-  frontDoorLead:
-    "여기서 계정을 만든 다음, 로그인된 상태로 앱을 열어 보세요. 3분 정도 걸려요.",
   welcomeDemoAlt:
     "사용 중인 {app_name}: 그레인 볼 사진, kcal와 함께 인식된 재료 세 가지, 그리고 매크로: {kcal}kcal, 칼로리는 플랜 범위 안",
   chatHeading: "내 채팅",
@@ -4851,8 +4773,6 @@ const KO: PageCopy = {
 };
 
 const JA: PageCopy = {
-  frontDoorLead:
-    "ここでアカウントを設定すれば、アプリを開いたときにはサインイン済みです。所要時間は3分ほどです。",
   welcomeDemoAlt:
     "{app_name}の使用例：グレインボウルの写真、読み取った3つの食材とそれぞれのkcal、マクロ栄養素：{kcal}kcal、カロリーはプラン通り",
   chatHeading: "あなたのチャット",
@@ -4964,8 +4884,6 @@ const JA: PageCopy = {
 };
 
 const PT_BR: PageCopy = {
-  frontDoorLead:
-    "Crie sua conta aqui e depois abra o app já com login feito. Leva uns três minutos.",
   welcomeDemoAlt:
     "{app_name} em uso: foto de um bowl de grãos, três ingredientes lidos com suas kcal e os macros: {kcal}kcal, calorias dentro do plano",
   chatHeading: "Seu chat",

@@ -223,13 +223,13 @@ naming it too.
 
 - **Onboarding also happens in a browser, at `/start`.** `src/backend/web/`, served by the backend,
   server-rendered, no JavaScript and no build step — so the page and the form handler are the same
-  origin and there is no CORS to add to an API that deliberately has none. Sign in with Apple or
-  Google, answer the same questions `shared` defines, read the plan, and subscribe through a
-  checkout link that carries the user id. **It offers the SAME PAIR the app does, and that is the
-  point rather than symmetry**: the app shows two buttons, and pressing the other one lands in a
-  different account — it attaches to the anonymous one the install already has, so onboarding runs
-  again and the web-made plan, plus anything bought from it, stays on an account
-  `engine/identity.ts` will never merge. The plan page names the button they used. **`webProviders`
+  origin and there is no CORS to add to an API that deliberately has none. Answer the same
+  questions `shared` defines, read the plan, subscribe through a checkout link that carries the
+  user id, and scan on the anonymous session. Sign-in is optional and never a gate: it is how the
+  person saves access to that account or returns to it elsewhere. **It must attach to the anonymous
+  account the browser session already has**, or the web-made plan — and anything bought from it —
+  stays on an account `engine/identity.ts` will never merge. The plan page names the button they used.
+  **`webProviders`
   in `auth/web-oauth.ts` decides what exists**: no provider configured and every path answers 404,
   the shape `/admin` and the purchase webhook use; one configured is a supported host and the
   other's routes 404. Apple's client secret is not a stored string — it is a five-minute ES256 JWT
