@@ -1918,7 +1918,10 @@ async function routeStart(
       // Several files are ANGLES OF ONE MEAL. Thunks, so nothing is read until the engine has
       // passed the caps — and the JPEG sniff inside it still runs before the charge, which is what
       // keeps a HEIC from spending somebody's sample. No streaming here: with no JavaScript on this
-      // page there is nothing to deliver progress to.
+      // page there is nothing to deliver progress to. The browser still requires an identity here —
+      // its session cookie is the only credential an anonymous web account has; the engine no longer
+      // does, because a phone's device account persists.
+      if (await isAnonymous(ctx.deps, userId)) return back("identity-required");
       const result = await logPhotoMeal(ctx.deps, userId, {
         images: files.map((f) => async () => new Uint8Array(await f.arrayBuffer())),
         ...(caption ? { caption } : {}),
@@ -1933,6 +1936,7 @@ async function routeStart(
       if (text === "") return back();
       if (text.length > MAX_USER_LINE) return back("too-long");
 
+      if (await isAnonymous(ctx.deps, userId)) return back("identity-required");
       const result = await handleText(ctx.deps, userId, { text });
       if (result.kind === "proposed") {
         return seeOther(`${CHAT_PATH}?pending=${encodeURIComponent(result.pendingId)}`);

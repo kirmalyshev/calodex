@@ -126,8 +126,8 @@ export interface PageCopy {
   // `src/shared/app/signup-copy.ts` (#110): the phone's M3 draws the same screen. What stays is
   // the chat surface's refusal.
   /**
-   * `identity-required`: the engine's answer to analysis on an account with no Apple or Google
-   * identity and no live entitlement — the sign-up screen is the remedy, not an apology.
+   * `identity-required`: this surface's answer to analysis before an Apple, Google or email
+   * identity attaches — the sign-up screen is the remedy, not an apology.
    */
   chatRefusalIdentity: string;
 

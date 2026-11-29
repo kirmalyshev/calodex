@@ -802,9 +802,8 @@ describe("the interstitials", () => {
     expect(at("situation")).toBeLessThan(at("diet"));
     expect(at("diet")).toBeLessThan(at("medical"));
     expect(at("medical")).toBeLessThan(at("summary"));
-    // The plans sheet lands straight after the plan, and the account step between it and the
-    // country — purchase first, then the skippable "Save your plan" ask (ieat-app#3203, Kirill,
-    // 21 Nov): a decline still reads as the run's last screen, not as "left at sign-up".
+    // The plans sheet lands straight after the plan. `signup` keeps its historical funnel row
+    // between it and the country for old builds' events; no current walk emits it.
     expect(at("summary")).toBeLessThan(at("paywall"));
     expect(at("paywall")).toBeLessThan(at("signup"));
     expect(at("signup")).toBeLessThan(at("country"));
