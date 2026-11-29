@@ -11,7 +11,6 @@ import type { SpendLimit } from "../store.ts";
 import { CREDIT_CLASS, GatewayRefusal, type OnCall, type OnCost } from "../llm/port.ts";
 import { alertProviderCredit } from "./alert.ts";
 import { dailyPhotoCap, entitlementFor, firstVerdictAllowance, freeAnalysesFor } from "./entitlement.ts";
-import { isAnonymous } from "./identity.ts";
 
 export type CapScope = "photo" | "text";
 
@@ -37,25 +36,10 @@ async function paywall(deps: EngineDeps, userId: string): Promise<Refusal | null
 }
 
 /**
- * Sign-in is still owed: the account is anonymous AND `entitlementFor` reports nothing live
- * (ieat-app#3202). Purchase can come before sign-up now — the 'Save your plan' sheet is skippable —
- * so a payer who skipped it is still anonymous but must not be refused what they bought (App
- * Review 3.1.2(a)). "Live" is the one function's answer — subscription, lifetime or referral week,
- * the same tier the profile reports — so a friend who redeemed a code anonymously gets the week
- * they were given too. Every other cap and rate limit applies to them unchanged, and minting
- * device accounts stays worthless: an anonymous account with no live entitlement — a grant or an
- * experiment arm included — owes the identity exactly as before.
- */
-async function identityOwed(deps: EngineDeps, userId: string): Promise<boolean> {
-  return (await isAnonymous(deps, userId)) && !(await entitlementFor(deps, userId)).active;
-}
-
-/**
  * The gate for a log that costs no model call (a catalog food): behind the paywall like a photo.
- * Same identity rule and the same refusal as `checkCaps`.
+ * An anonymous account is judged by the same paywall rule as any other.
  */
 export async function checkFreeLog(deps: EngineDeps, userId: string): Promise<Refusal | null> {
-  if (await identityOwed(deps, userId)) return { kind: "identity-required" };
   const gate = await paywall(deps, userId);
   return gate === "entitled" ? null : gate;
 }
@@ -76,19 +60,16 @@ export async function checkCaps(
   scope: CapScope,
   /**
    * A queued job whose charge a dead attempt already stamped (#2679): the spend gates do not
-   * apply — its charge exists and `chargeAnalysis` reuses it — while the identity rule still does.
-   * Set from the job record's own `analysisId`; a pointer whose row was given back reads the same,
+   * apply — its charge exists and `chargeAnalysis` reuses it. Set from the job record's own
+   * `analysisId`; a pointer whose row was given back reads the same,
    * and the guarded write charges it fresh under the limit then.
    */
   charged = false,
 ): Promise<Refusal | null> {
   const { store, config } = deps;
 
-  // Sign-in is owed before the first analysis (S8) — ahead of every cap and therefore ahead of
-  // the charge — UNLESS the account already pays: an entitled anonymous account paid for this
-  // before it was ever asked who it is (ieat-app#3202). `charge` writes
+  // A queued job whose charge already exists skips only the spend gates. `charge` writes
   // `chargeAnalysis` below this, so a refusal returned now has spent nothing.
-  if (await identityOwed(deps, userId)) return { kind: "identity-required" };
   if (charged) return null;
 
   // Read from the store on every request rather than carried in the session, and that is the

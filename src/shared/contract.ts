@@ -40,9 +40,9 @@ export const API_VERSION = "v1";
 export const REFUSAL_STATUS = {
   "not-onboarded": 403,
   /**
-   * The account carries no Apple or Google identity — sign-up has not happened. An analysis,
-   * the free one included, is refused before anything is charged: the sample is never spent
-   * anonymously. 403 for the same reason `not-onboarded` is: the caller authenticated fine.
+   * Legacy refusal, kept for shipped clients and surfaces that still require an identity. The
+   * current engine judges an anonymous account by the paywall instead. 403 for the same reason
+   * `not-onboarded` is: the caller authenticated fine.
    */
   "identity-required": 403,
   "not-food": 422,
@@ -163,11 +163,8 @@ export interface Limits {
    */
   subscriptionRequired: boolean;
   /**
-   * Whether this account still owes a sign-in while it pays: anonymous — the `device` identity is
-   * the only one that can put somebody into it — and carrying a live entitlement. Purchase-before-
-   * sign-up (ieat-app#3203) lets the plan be bought first, so this is the flag the app offers
-   * "Save your diary" against, in the diary and in Settings. The entitlement, not any client SDK
-   * state, is what it is computed from — the server remains the source of truth for both halves.
+   * Legacy sign-in flag, kept because shipped builds still read it. Sign-in is optional now, so
+   * the current server always sends false: no account owes an identity, whatever it has bought.
    */
   identityOwed: boolean;
   /**
