@@ -3385,6 +3385,13 @@ describe("chat on the web: what a notice may say", () => {
     }
   });
 
+  it("does not render the retired identity-required notice", async () => {
+    const { session } = await onboarded();
+    const res = await get("/start/chat?notice=identity-required", session);
+    expect(res.status).toBe(200);
+    expect(await res.text()).not.toContain('class="notice"');
+  });
+
   it("says which allowance ran out, because the server distinguishes them", async () => {
     router({ ...CONFIG, analysisRateLimitPerDay: 1 });
     const first = await onboarded();

@@ -80,6 +80,12 @@ describe("one number per thing, and the floor as a status line", () => {
 // #44/#46 (monorepo #818): the sample is a SETTING — one meal by default, and whatever an admin
 // gives one account — so the sentence that says it is spent may not count it. And the web has its
 // own checkout now, so the browser's refusal may not send people to the phone to pay.
+describe("the retired identity refusal", () => {
+  it("carries no identity-required words the anonymous web client cannot reach", () => {
+    for (const lang of LANGS) expect(webCopyFor(lang).refusals).not.toHaveProperty("identity-required");
+  });
+});
+
 describe("the spent-sample refusal", () => {
   it("counts nothing, in English", () => {
     expect(webCopyFor("en").refusals["subscription-required"]).not.toMatch(/\banalyses\b/i);

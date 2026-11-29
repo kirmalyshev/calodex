@@ -143,4 +143,10 @@ describe("anonymous use and Account's optional sign-in (#3752)", () => {
   it("makes Account's optional sign-in row reach the sign-up directly", () => {
     expect(code("screens/you.ts")).toContain('offer.href = "/start/signup"');
   });
+
+  it("words Account's optional sign-in row as saving the diary, from the shared sign-up table", () => {
+    const screen = code("screens/you.ts");
+    expect(screen).toContain("signupCopyFor(lang).saveDiary");
+    expect(screen).not.toContain("you.web.signInOffer");
+  });
 });
