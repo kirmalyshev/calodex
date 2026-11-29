@@ -2191,6 +2191,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   promoCode: "unscoped",
   putPromoCode: "unscoped",
   redeemPromoCampaign: "unscoped",
+  hasPromoRedemption: 0,
   grantReferralWeek: "unscoped",
   // Its refund, from the same webhook: the referrer's row again.
   revokeReferralWeek: "unscoped",
@@ -3593,6 +3594,11 @@ export async function postgresStore(
           where id = ${userId}`;
       }
       return "ok";
+    },
+
+    async hasPromoRedemption(userId, code) {
+      const rows = await sql`select 1 from promo_redemptions where user_id = ${userId} and code = ${code}`;
+      return rows.length > 0;
     },
 
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {

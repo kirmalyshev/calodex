@@ -360,6 +360,25 @@ const redeemTen = async (page: Page): Promise<void> => {
   await expect(page.locator(".pay .redeem p")).toHaveText("10% off, applied at checkout.");
 };
 
+test("Redeem code · a trial code lands on B with its own days and a checkout carrying only the code (calodex#993)", async ({ page }) => {
+  await selling(page, "paywall-redeem-trial");
+  await page.route("**/v1/promo/redeem", (route) => route.fulfill({ status: 200,
+    json: { kind: "trial", code: "VAS3K", percent: null, discountCode: null, trialDays: 90, profile: {} } }));
+  await page.locator(".pay .paylinks a", { hasText: "Redeem code" }).click();
+  await page.locator(".pay .redeem input").fill("vas3k");
+  await page.locator(".pay .redeem button").click();
+
+  // B with the row's 90 days in place of the plan's 3 — never the discount sentence or a 0% band.
+  await expect(page.locator(".pay h1")).toHaveText("We want you to try Calodex for free");
+  await expect(page.locator(".pay .tl li").nth(1)).toContainText("Day 89");
+  await expect(page.locator(".pay .tl li").nth(2)).toContainText("Day 90");
+  await expect(page.locator(".pay")).not.toContainText("% off");
+  // The CTA is the server's checkout with the code alone: the row's purchase link is never the client's to name.
+  await expect(page.locator(".pay .cta.p").first()).toHaveAttribute("href", "/start/checkout?code=VAS3K");
+  // No monthly toggle: the link is yearly-only, so no plan rows draw at all.
+  await expect(page.locator(".pay input[value=monthly]")).toHaveCount(0);
+});
+
 test("Redeem code · a link through /start/checkout names our code, the server maps it (#3695)", async ({ page }) => {
   await selling(page, "paywall-redeem-ny", NEWYEAR);
   await redeemTen(page);

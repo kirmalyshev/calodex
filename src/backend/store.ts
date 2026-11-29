@@ -1762,6 +1762,13 @@ export interface Store {
    */
   redeemPromoCampaign(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
   /**
+   * Whether THIS account holds the redemption of `code` (calodex#993). A trial code's checkout link
+   * is honoured only for an account that redeemed it — otherwise the cap in `promo_redemptions`
+   * counted nothing, and anybody guessing the code could bypass it. At most one row exists per
+   * account ever, so user and code together name it exactly.
+   */
+  hasPromoRedemption(userId: string, code: string): Promise<boolean>;
+  /**
    * The referrer's reward for `referredId`'s first paid period: record the grant (once per friend,
    * ever — the insert is `on conflict do nothing`; only a payment at or after `referred_at`, compared
    * inside that insert) and, only if it inserted, move the REFERRER's

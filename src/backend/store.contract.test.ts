@@ -138,7 +138,11 @@ function contract(name: string, make: () => Promise<Store>) {
         const first = await account(s);
         const second = await account(s);
         const at = Date.now();
+        expect(await s.hasPromoRedemption(first, c)).toBe(false);
         expect(await s.redeemPromoCampaign(first, c, at)).toBe("ok");
+        expect(await s.hasPromoRedemption(first, c)).toBe(true);
+        expect(await s.hasPromoRedemption(second, c)).toBe(false);
+        expect(await s.hasPromoRedemption(first, "NOPE")).toBe(false);
         expect(await s.bonusUntil(first)).toBeNull();
         expect((await s.promoCode(c))!.redeemed).toBe(1);
         expect(await s.redeemPromoCampaign(first, c, at)).toBe("already");

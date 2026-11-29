@@ -2561,10 +2561,21 @@ describe("the soft offer after the plan", () => {
       it("checkout with a live trial code ignores ?plan and follows the row link with the user id filled", async () => {
         const { session, userId } = await walk();
         await store.putPromoCode(trial);
+        await post("/start/redeem", { code: "VAS3K" }, session);
         for (const plan of ["yearly", "monthly"]) {
           expect((await get(`/start/checkout?plan=${plan}&code=vas3k`, session)).headers.get("location"), plan)
             .toBe(`https://pay.rev.cat/trial/${userId}`);
         }
+      });
+
+      it("a trial code the account never redeemed buys nothing: the plain link, and no trial step", async () => {
+        const { session, userId } = await walk();
+        await store.putPromoCode(trial);
+        expect((await get("/start/checkout?plan=yearly&code=VAS3K", session)).headers.get("location"))
+          .toBe(`https://pay.rev.cat/eait/${userId}`);
+        const offer = await (await get("/start/offer?code=VAS3K", session)).text();
+        expect(offer).not.toContain("Day 90");
+        expect(offer).not.toContain("/start/checkout?code=VAS3K");
       });
 
       it("an expired trial code falls back to the plain plan link", async () => {

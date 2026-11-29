@@ -1363,6 +1363,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return "ok";
     },
 
+    async hasPromoRedemption(userId, code) {
+      return promoRedemptions.get(userId) === code;
+    },
+
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {
       const referrerId = referredBy.get(referredId);
       if (referrerId === undefined) return false;

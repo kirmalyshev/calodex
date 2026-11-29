@@ -49,11 +49,16 @@ export type CheckoutPromo =
  * the trial purchase link and its length. Unknown, malformed, expired, FREE and shape-broken rows are
  * nothing — checkout then falls back to the plan's plain link.
  */
-export async function checkoutPromo(deps: EngineDeps, input: unknown): Promise<CheckoutPromo | null> {
+export async function checkoutPromo(deps: EngineDeps, input: unknown, userId?: string): Promise<CheckoutPromo | null> {
   const code = normalizePromoCode(input);
   const c = code === null ? null : await deps.store.promoCode(code);
   if (c === null || !live(c, Date.now())) return null;
   if (c.kind === "discount" && c.discountCode !== null && c.percent !== null) return { kind: "discount", discountCode: c.discountCode, percent: c.percent };
-  if (c.kind === "trial" && c.checkoutUrl !== null && c.checkoutUrl !== "" && c.days !== null) return { kind: "trial", checkoutUrl: c.checkoutUrl, days: c.days };
+  // A TRIAL is honoured only for the account that redeemed it: the cap and the once-per-account rule
+  // live in `promo_redemptions`, and a checkout that skipped the read would make both decorative.
+  if (c.kind === "trial" && c.checkoutUrl !== null && c.checkoutUrl !== "" && c.days !== null
+      && userId !== undefined && await deps.store.hasPromoRedemption(userId, c.code)) {
+    return { kind: "trial", checkoutUrl: c.checkoutUrl, days: c.days };
+  }
   return null;
 }

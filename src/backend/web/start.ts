@@ -2025,7 +2025,7 @@ async function routeStart(
     const wait = asked === null ? null : ctx.limitAuth();
     // Over the allowance the code is refused, never silently dropped: a page said "10% off" and a plain link would charge full price.
     if (wait !== null) return tooManyAttempts(wait, profile.lang);
-    const held = asked === null ? null : await checkoutPromo(ctx.deps, asked);
+    const held = asked === null ? null : await checkoutPromo(ctx.deps, asked, userId);
     if (held?.kind === "trial") return seeOther(held.checkoutUrl.replaceAll("{userId}", encodeURIComponent(userId)));
     if (target === "") return notFound();
     const link = target.replaceAll("{userId}", encodeURIComponent(userId));
@@ -2094,7 +2094,7 @@ async function routeStart(
     const asCode = normalizePromoCode(url.searchParams.get("code"));
     const wait = asCode === null ? null : ctx.limitAuth();
     if (wait !== null) return tooManyAttempts(wait, profile.lang);
-    const held = asCode === null ? null : await checkoutPromo(ctx.deps, asCode);
+    const held = asCode === null ? null : await checkoutPromo(ctx.deps, asCode, userId);
     const discount = held?.kind === "discount" ? held : null;
     const trial = held?.kind === "trial" ? held : null;
     // Only a DISCOUNT rides the steps as `code` (S4, #3695). A TRIAL (calodex#993) lands on B and goes

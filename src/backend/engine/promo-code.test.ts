@@ -110,11 +110,18 @@ describe("checkoutPromo", () => {
     for (const c of ["FREE", "OLD", "NOPE", null, "x y"]) expect(await checkoutPromo(deps, c)).toBeNull();
   });
 
-  it("resolves a live trial code to its checkout link and days, and nothing once expired", async () => {
-    const { store, deps, trial } = await setup();
+  it("resolves a live trial code to its checkout link and days — only for the account that redeemed it", async () => {
+    const { store, deps, trial, userId } = await setup();
+    const other = await store.createUser("en");
     await store.putPromoCode({ code: "VAS3K", ...trial });
     await store.putPromoCode({ code: "OLDTRIAL", ...trial, expiresAt: new Date(Date.now() - 1000).toISOString() });
-    expect(await checkoutPromo(deps, "vas3k")).toEqual({ kind: "trial", checkoutUrl: trial.checkoutUrl, days: 90 });
-    expect(await checkoutPromo(deps, "OLDTRIAL")).toBeNull();
+    // Unredeemed: the cap in promo_redemptions would count nothing, so the link is not honoured.
+    expect(await checkoutPromo(deps, "vas3k", userId)).toBeNull();
+    expect(await checkoutPromo(deps, "vas3k")).toBeNull();
+    await redeemPromo(deps, userId, "VAS3K");
+    expect(await checkoutPromo(deps, "vas3k", userId)).toEqual({ kind: "trial", checkoutUrl: trial.checkoutUrl, days: 90 });
+    // Another account, same code: no redemption of its own, no trial link.
+    expect(await checkoutPromo(deps, "VAS3K", other)).toBeNull();
+    expect(await checkoutPromo(deps, "OLDTRIAL", userId)).toBeNull();
   });
 });
