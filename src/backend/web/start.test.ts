@@ -4479,6 +4479,17 @@ describe("refer a friend", () => {
     expect(await opens()).toBe(1);
   });
 
+  // #998: prod's listing already carries `pt` and `ct=landing` — the link SETS `ct` to `referral`
+  // rather than appending a second one, and every other param survives.
+  it("replaces a listing's own ct with referral, keeping its other params", async () => {
+    router({ ...CONFIG, appStoreUrl: "https://apps.apple.com/app/id0000000000?pt=129345617&ct=landing", landingUrl: "https://eait.fit" });
+    const code = await codeOf(await store.createUser("en"));
+    const page = await (await get(`/r/${code}`, undefined, SAFARI)).text();
+    const href = new URL(/href="([^"]*apps\.apple\.com[^"]*)"/.exec(page)![1]!.replaceAll("&amp;", "&"));
+    expect(href.searchParams.getAll("ct")).toEqual(["referral"]);
+    expect(href.searchParams.get("pt")).toBe("129345617");
+  });
+
   // #600 review: the page needs no login, so what it WRITES is bounded per address — past the
   // allowance it still renders and counts nothing.
   it("counts opens only within the per-address allowance, and still serves the page past it", async () => {
