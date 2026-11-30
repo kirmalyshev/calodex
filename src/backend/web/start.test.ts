@@ -4499,6 +4499,16 @@ describe("refer a friend", () => {
     expect(await opens()).toBe(2);
   });
 
+  // #998: a hand-built Config never went through `loadConfig`'s `httpsUrl`, so a value that does
+  // not parse reaches the route — the page still renders, with no app button, rather than a 500.
+  it("draws no app button, and does not 500, on a listing that does not parse", async () => {
+    router({ ...CONFIG, appStoreUrl: "https://x:99999", landingUrl: "https://eait.fit" });
+    const code = await codeOf(await store.createUser("en"));
+    const res = await get(`/r/${code}`, undefined, SAFARI);
+    expect(res.status).toBe(200);
+    expect(await res.text()).not.toContain("apps.apple.com");
+  });
+
   it("draws no app button where the host names no listing, and 404s a path that holds no code", async () => {
     const page = await (await get("/r/K7M2QD", undefined, SAFARI)).text();
     expect(page).not.toContain("ct=referral");

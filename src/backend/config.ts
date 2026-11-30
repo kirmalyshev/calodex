@@ -665,10 +665,14 @@ function list(name: string): string[] {
   return (process.env[name] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-/** Empty, or an https URL. Anything else is a startup error rather than a dead button. */
+/** Empty, or an https URL that PARSES. Anything else is a startup error rather than a dead button — or, for `APP_STORE_URL`, a 500 on every `/r/<code>` (#998): `https://x:99999` passes the prefix check and still is not a URL. */
 function httpsUrl(name: string, raw: string | undefined): string {
   const v = (raw ?? "").trim();
-  if (v !== "" && !/^https:\/\/\S+$/.test(v)) throw new Error(`[eait] ${name} must be an https URL, not "${v}"`);
+  let ok = v === "";
+  try {
+    ok = ok || (/^https:\/\/\S+$/.test(v) && new URL(v).protocol === "https:");
+  } catch { /* not a URL */ }
+  if (!ok) throw new Error(`[eait] ${name} must be an https URL, not "${v}"`);
   return v;
 }
 

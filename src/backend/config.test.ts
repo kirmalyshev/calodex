@@ -765,6 +765,12 @@ describe("the paid tier", () => {
     expect(loadConfig().appStoreUrl).toBe("https://apps.apple.com/app/id0000000000");
     withRequired({ EAIT__BACKEND__APP_STORE_URL: "javascript:alert(1)" });
     expect(() => loadConfig()).toThrow(/EAIT__BACKEND__APP_STORE_URL/);
+    // #998: the invite page parses this URL per request — a value that passes the prefix check but
+    // does not parse is a startup error, not a 500 a request at a time.
+    withRequired({ EAIT__BACKEND__APP_STORE_URL: "https://x:99999" });
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__APP_STORE_URL/);
+    withRequired({ EAIT__BACKEND__APP_STORE_URL: "https://#" });
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__APP_STORE_URL/);
   });
 
   // The old per-day free cap described a tier that no longer exists. Setting it must be a startup

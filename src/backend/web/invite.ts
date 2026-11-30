@@ -28,9 +28,13 @@ export async function inviteRoute(
   // A HEAD is a checker, not a person.
   if (req.method === "GET" && mayCount()) await openInvite(deps, raw, req.headers.get("user-agent"));
   // `set`, not append: the listing itself may carry a `ct` (prod's is `ct=landing`), and two `ct`s
-  // leaves which one App Store Connect attributes undefined. `httpsUrl` in config already refuses
-  // anything that is not a parseable https URL, so `new URL` cannot throw here.
-  const app = deps.config.appStoreUrl === "" ? null : new URL(deps.config.appStoreUrl);
+  // leaves which one App Store Connect attributes undefined. `httpsUrl` in config refuses a value
+  // that does not parse — and a Config that never went through it still cannot 500 this public
+  // route: unparseable reads as absent, the same as empty.
+  let app: URL | null = null;
+  try {
+    app = deps.config.appStoreUrl === "" ? null : new URL(deps.config.appStoreUrl);
+  } catch { /* not a URL: no button */ }
   app?.searchParams.set("ct", "referral");
   return html(invite({
     appStore: app === null ? null : app.toString(),
