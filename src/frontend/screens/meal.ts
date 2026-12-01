@@ -5,11 +5,11 @@
 // three macro tiles, the computed health-score row, the ingredients with their own kcal, the
 // verdict dots, and the one fix. From web/meal-delete.html (design-pro, on the issue) the card
 // takes its header row: X on the left, the meal's day and time in the middle, the "…" menu on the
-// right; X or Esc returns to the diary (`#/`), and the menu is the phone's (meal-menu.html): Edit,
-// Re-read the photo, Move to yesterday, Copy To, Report Food, Delete — which asks first, over the master-detail.
+// right; X or Esc returns to the diary (`#/`), and the menu is the phone's (meal-menu.html): Save,
+// Add Photo, Re-read the photo, Move to yesterday, Copy To, Report Food, Delete — which asks first, over the master-detail.
 //
-// THE EDIT IS CAL AI'S LAYOUT, not a chat (#188, Kirill 21:58). "Correct this meal" and the
-// menu's Edit open `web/meal-fix.html` — a PANEL over this detail: one field, an example, Update,
+// THE EDIT IS CAL AI'S LAYOUT, not a chat (#188, Kirill 21:58). "Correct this meal" opens
+// `web/meal-fix.html` — a PANEL over this detail: one field, an example, Update,
 // which sends the sentence as the correction turn (the contract's `focusMealId`, unchanged) and
 // returns here recomputed (ieat-app#1374 — no change line).
 // An ingredient row opens `web/meal-ingredient.html` — grams, the item's and the meal's kcal live, a bin that
@@ -1268,8 +1268,6 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     // While the meal updates the one action left is Delete, which stops it (#1347).
     if (updateFor(meal.id) !== undefined) popup.append(del, el("div", "mnote", updateCopyFor(lang).deleteStops));
     else popup.append(
-      // "Correct" is the one fix verb (#1546) — a panel over this detail, not the chat.
-      item("pencil", mc.phoneCorrect, () => openPanel(fixPanel(meal))),
       ...(saveAvailable ? [save] : []),
       // Stored on the meal without analysis or charge (calodex_app#3684); hidden once full.
       ...(leftSlots > 0 ? [addPhoto] : []),

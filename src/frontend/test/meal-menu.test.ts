@@ -28,6 +28,6 @@ describe("the web meal menu", () => {
       "del,",
     ].map((needle) => menu.indexOf(needle));
     for (const at of rows) expect(at).toBeGreaterThan(-1);
-    for (let i = 1; i < rows.length; i += 1) expect(rows[i - 1]).toBeLessThan(rows[i]);
+    for (let i = 1; i < rows.length; i += 1) expect(rows[i - 1]!).toBeLessThan(rows[i]!);
   });
 });
