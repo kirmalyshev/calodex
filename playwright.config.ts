@@ -65,6 +65,24 @@ const PROMO_PORT = PORTS.promo;
 const PROMO = `http://127.0.0.1:${PROMO_PORT}`;
 process.env.EAIT_PROMO_E2E_SERVER = PROMO;
 
+// The shared backends sell nothing even when this worktree's `.env` does: bun reads that file
+// into the server process, and an inherited checkout URL would otherwise insert `/start/offer`
+// into every walk the suite says runs without a paywall. Empty is unset to `webPaywallFromEnv`.
+const NO_WEB_SALES = {
+  EAIT__BACKEND__WEB_CHECKOUT_YEARLY_URL: "",
+  EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL: "",
+  EAIT__BACKEND__WEB_CHECKOUT_URL: "",
+  EAIT__BACKEND__WEB_PRICE_YEARLY: "",
+  EAIT__BACKEND__WEB_PRICE_MONTHLY: "",
+  EAIT__BACKEND__WEB_CURRENCY: "",
+  EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY: "",
+  EAIT__BACKEND__WEB_TRIAL_DAYS_MONTHLY: "",
+  EAIT__BACKEND__WEB_TRIAL_DAYS: "",
+  EAIT__BACKEND__WEB_EXIT_OFFER_URL: "",
+  EAIT__BACKEND__WEB_EXIT_OFFER_PRICE: "",
+  EAIT__BACKEND__WEB_EXIT_OFFER_REGULAR_PRICE: "",
+};
+
 export default defineConfig({
   testDir: "./src/backend/web/browser",
   // NOT `*.spec.ts` or `*.test.ts`: bun's own runner claims both, and `bun test ./backend`
@@ -122,6 +140,7 @@ export default defineConfig({
       // where nothing this suite started is listening. Empty means "the browser's origin is my own",
       // which is what a single server on this slot's `start` port is.
       EAIT__BACKEND__PUBLIC_WEB_URL: "",
+      ...NO_WEB_SALES,
     },
   }, {
     // The `app` project's backend: the same demo server, told the web application is its browser origin.
@@ -133,6 +152,7 @@ export default defineConfig({
       EAIT__BACKEND__PORT: String(APP_BACKEND_PORT),
       EAIT__BACKEND__HOST: "127.0.0.1",
       EAIT__BACKEND__PUBLIC_WEB_URL: APP,
+      ...NO_WEB_SALES,
     },
   }, {
     // The selling backend the trial promo spec drives. A yearly plan at a price, a 7-day global
