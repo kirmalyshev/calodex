@@ -38,13 +38,12 @@ test("meal ⋯ menu saves and unsaves a meal, persists across reload, and leaves
   await page.goto(`/#/meal/${id}`);
   await expect(page.locator(".hsr")).toBeVisible();
 
-  // Save meal sits second in the ⋯ menu, right after Correct.
+  // Save meal is the ⋯ menu's first row.
   await page.locator(".mdetail .ib").last().click();
   const menu = page.locator(".mpopup");
   await expect(menu).toBeVisible();
-  await expect(menu.locator(".mi").nth(0)).toHaveText("Correct");
-  await expect(menu.locator(".mi").nth(1)).toHaveText("Save meal");
-  await expect(menu.locator(".mi").nth(1)).toBeEnabled();
+  await expect(menu.locator(".mi").nth(0)).toHaveText("Save meal");
+  await expect(menu.locator(".mi").nth(0)).toBeEnabled();
 
   const savedRes = page.waitForResponse((r) => r.url().endsWith("/v1/saved-meals") && r.request().method() === "POST" && r.ok());
   await menu.getByText("Save meal").click();
@@ -55,11 +54,11 @@ test("meal ⋯ menu saves and unsaves a meal, persists across reload, and leaves
 
   // Re-opening the menu shows "Remove from saved", and reloading keeps that state.
   await page.locator(".mdetail .ib").last().click();
-  await expect(menu.locator(".mi").nth(1)).toHaveText("Remove from saved");
+  await expect(menu.locator(".mi").nth(0)).toHaveText("Remove from saved");
   await page.reload();
   await expect(page.locator(".hsr")).toBeVisible();
   await page.locator(".mdetail .ib").last().click();
-  await expect(menu.locator(".mi").nth(1)).toHaveText("Remove from saved");
+  await expect(menu.locator(".mi").nth(0)).toHaveText("Remove from saved");
 
   // Unsaving deletes the saved row and leaves the logged meal untouched.
   const delRes = page.waitForResponse((r) => r.url().includes("/v1/saved-meals/") && r.request().method() === "DELETE" && r.ok());
@@ -70,7 +69,7 @@ test("meal ⋯ menu saves and unsaves a meal, persists across reload, and leaves
   expect((await day(page)).meals).toHaveLength(1);
 
   await page.locator(".mdetail .ib").last().click();
-  await expect(menu.locator(".mi").nth(1)).toHaveText("Save meal");
+  await expect(menu.locator(".mi").nth(0)).toHaveText("Save meal");
 });
 
 test("empty food search shows saved meals, one-tap + re-logs onto today, and desktop hover removes without deleting logged meals", async ({ inWebApp: page }) => {
