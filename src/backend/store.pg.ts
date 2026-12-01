@@ -4904,7 +4904,7 @@ export async function postgresStore(
                  min(e.at) as started_at,
                  count(distinct e.session_id)::int as sessions,
                  bool_or(e.action = 'complete') as completed,
-                 min(e.at) filter (where e.action = 'view' and e.place in ('summary','health')) as paywall_at,
+                 min(e.at) filter (where e.action = 'view' and e.place in ('summary','health','paywall')) as paywall_at,
                  (array_agg(e.value order by e.at desc, e.received_at desc, e.id desc)
                     filter (where e.place = 'paywall' and e.value is not null))[1] as paywall_result,
                  coalesce(bool_or(e.place = 'paywall_offer'
@@ -4960,7 +4960,7 @@ export async function postgresStore(
                min(e.at) as started_at,
                count(distinct e.session_id)::int as sessions,
                bool_or(e.action = 'complete') as completed,
-               min(e.at) filter (where e.action = 'view' and e.place in ('summary','health')) as paywall_at,
+               min(e.at) filter (where e.action = 'view' and e.place in ('summary','health','paywall')) as paywall_at,
                (array_agg(e.value order by e.at desc, e.received_at desc, e.id desc)
                   filter (where e.place = 'paywall' and e.value is not null))[1] as paywall_result,
                coalesce(bool_or(e.place = 'paywall_offer'

@@ -3961,13 +3961,18 @@ function contract(name: string, make: () => Promise<Store>) {
       ] as never);
       // The newer shape names the interstitial itself.
       await s.recordOnboardingEvents(explicit, [
-        ev("explicit", 1, { place: "paywall_offer" }),
+        ev("explicit", 1, {}),
+        ev("explicit", 2, { place: "paywall_offer" }),
       ] as never);
 
       const row = async (u: string) => (await s.adminOnboardingFlow({ userId: u, range: { from: null, to: null } })).rows[0]!;
       expect((await row(legacy)).exitOfferSeen).toBe(true);
       expect((await row(legacy)).exitOfferBoughtAt).toBeNull();
+      // A build that names the paywall view itself is evidence it stood in the run's path —
+      // the web surface's rows are these, never a summary/health view.
+      expect((await row(legacy)).sawPaywallAt).toBe(isoAt(1000));
       expect((await row(explicit)).exitOfferSeen).toBe(true);
+      expect((await row(explicit)).sawPaywallAt).toBe(isoAt(1000));
       expect((await row(none)).exitOfferSeen).toBe(false);
       expect((await row(none)).exitOfferBoughtAt).toBeNull();
 

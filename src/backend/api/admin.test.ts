@@ -855,9 +855,9 @@ describe("the per-account funnel", () => {
       { id: `${u}-p2`, sessionId: `${u}-s`, place: "paywall", action: "answer", field: "paywall", value: "declined", contentVersion: 1, at: at(2000), paywallOffering: "exit_offer" },
     ] as never);
 
-    type Row = { userId: string; exitOfferSeen: boolean; exitOfferResult: "declined" | "bought" | null };
+    type Row = { userId: string; paywall: boolean; exitOfferSeen: boolean; exitOfferResult: "declined" | "bought" | null };
     const rows = async () => ((await (await admin("GET", "/admin/api/funnel/users")).json()) as { accounts: Row[] }).accounts;
-    expect((await rows()).find((a) => a.userId === u)).toMatchObject({ exitOfferSeen: true, exitOfferResult: "declined" });
+    expect((await rows()).find((a) => a.userId === u)).toMatchObject({ paywall: true, exitOfferSeen: true, exitOfferResult: "declined" });
 
     const rc: RevenueCatEventRow = {
       id: `rc-${crypto.randomUUID()}`, userId: u, type: "INITIAL_PURCHASE", productId: "yearly_offer_2399",

@@ -2869,7 +2869,7 @@ details.how p { margin-top: 8px; }
       if (!s) { s = { id: e.sessionId, events: [] }; byId[e.sessionId] = s; sessions.push(s); }
       s.events.push(e);
     });
-    if (!sessions.length) { host.appendChild(el("p", "muted", "No onboarding events. Accounts that onboarded on the web (/start) send none.")); return; }
+    if (!sessions.length) { host.appendChild(el("p", "muted", "No onboarding events.")); return; }
     // ieat-app#3194: each run as it was served — arm, language, surface, templates, copy. A run the
     // server has no record of says "not recorded" rather than a guess.
     var runs = {};

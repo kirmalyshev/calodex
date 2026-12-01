@@ -531,9 +531,9 @@ export interface AdminOnboardingUserRow {
   sessions: number;
   completed: boolean;
   /**
-   * The paywall stood in this run's path: a screen that presents it (`summary`, `health`) was
-   * seen and no recorded grant predates that view — an already-entitled account is walked past
-   * it instead. The store records no paywall event of its own; this is the honest read of one.
+   * The paywall stood in this run's path: a screen that presents it (`summary`, `health`) or
+   * the sheet itself (`paywall`) was seen and no recorded grant predates that view — an
+   * already-entitled account is walked past it instead.
    * The caveat `paid.medianMs` carries applies here too: each grant clock keeps its LATEST
    * event, so a renewal after the run reads "entitled after the view" for an account that was
    * already paying when it saw the screen.

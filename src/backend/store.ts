@@ -839,7 +839,7 @@ export interface AdminOnboardingAccount {
   sessions: number;
   /** A `complete` action exists inside `range` — onboarding finished. */
   completed: boolean;
-  /** The earliest view's stamp inside `range` of a screen that presents the paywall (`summary`, `health`), or null. */
+  /** The earliest view's stamp inside `range` of a screen that presents the paywall (`summary`, `health`) or the sheet itself (`paywall`), or null. */
   sawPaywallAt: string | null;
   /**
    * The sheet's own answer (ieat-app#3136): the value of the newest `paywall` event that carries
