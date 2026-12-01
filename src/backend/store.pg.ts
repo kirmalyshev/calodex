@@ -4844,7 +4844,7 @@ export async function postgresStore(
     },
 
     async adminOnboardingFlow(query) {
-      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false } = query;
+      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false, filters = {} } = query;
       const { from: lo, to: hi } = range;
       const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
       const toAccount = (r: Record<string, unknown>, exitOfferBoughtAt: unknown = null, events?: AdminOnboardingEvent[]): AdminOnboardingAccount => {
@@ -4891,6 +4891,18 @@ export async function postgresStore(
            group by user_id`;
         return new Map(rows.map((r: Record<string, unknown>) => [String(r.user_id), r.at]));
       };
+
+      const eq = (v: string | undefined) => v ?? null;
+      const effectiveAcq = sql`(case when u.acq_source is not null and u.acq_source <> 'organic' then u.acq_source
+        when u.referred_by is not null then 'referral' else u.acq_source end)`;
+      const narrow = sql`
+        and (${eq(filters.surface) === null} or coalesce(e.surface, 'app') = ${eq(filters.surface)})
+        and (${eq(filters.app_version) === null} or e.app_version = ${eq(filters.app_version)})
+        and (${eq(filters.lang) === null} or e.lang = ${eq(filters.lang)})
+        and (${eq(filters.country) === null} or e.country = ${eq(filters.country)})
+        and (${eq(filters.experiment_id) === null} or e.experiment_id = ${eq(filters.experiment_id)})
+        and (${eq(filters.arm) === null} or e.arm = ${eq(filters.arm)})
+        and (${eq(filters.acq_source) === null} or ${effectiveAcq} = ${eq(filters.acq_source)})`;
 
       if (userId !== undefined) {
         // ONE account, scoped by the argument — a staff account named outright is answered too.
@@ -4975,6 +4987,7 @@ export async function postgresStore(
          where (${lo === null} or e.received_at >= ${lo}) and (${hi === null} or e.received_at <= ${hi})
            and not u.staff and (${includeTesters} or not u.tester)
            and e.user_id <> all(${configStaff}::uuid[])
+           ${narrow}
            and (${lo === null} or not exists (select 1 from onboarding_events p
                  where p.user_id = e.user_id and p.session_id = e.session_id and p.received_at < ${lo}))
          group by e.user_id, u.id

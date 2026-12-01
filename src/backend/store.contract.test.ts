@@ -33,7 +33,7 @@
 
 import { afterAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
-import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type MealRecord, type OffProduct } from "@eait/shared";
+import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { hashToken } from "./auth/tokens.ts";
 import { memoryStore } from "./store.memory.ts";
@@ -3939,6 +3939,26 @@ function contract(name: string, make: () => Promise<Store>) {
       ] as never);
       const after = (await s.adminOnboardingFlow({ userId: u, range: { from: null, to: null } })).rows;
       expect(after[0]!.paywallResult).toBe("purchased");
+    });
+
+    it("adminOnboardingFlow's list narrows by the funnel dimensions", async () => {
+      const s = await open();
+      const app = (await s.upsertDeviceUser(device(), "en")).userId;
+      const web = (await s.upsertDeviceUser(device(), "en")).userId;
+      const t0 = Date.now();
+      const ev = (userId: string, surface: string) => s.recordOnboardingEvents(userId, [{
+        id: `${RUN}-${surface}`, sessionId: `${RUN}-${surface}`, place: "goal", action: "view",
+        contentVersion: 1, at: new Date(t0).toISOString(),
+      } as never], { surface, app_version: "3.1", lang: "en", country: "DE", experiment_id: "x1", arm: "7" } as never);
+      await ev(app, "app");
+      await ev(web, "web");
+      const ids = async (filters: FunnelFilters) => (await s.adminOnboardingFlow({
+        range: { from: null, to: null }, includeTesters: true, filters,
+      })).rows.map((r) => r.userId);
+      expect(await ids({ surface: "web" })).toContain(web);
+      expect(await ids({ surface: "web" })).not.toContain(app);
+      expect(await ids({ app_version: "3.1", experiment_id: "x1", arm: "7" })).toEqual(expect.arrayContaining([app, web]));
+      expect(await ids({ lang: "de" })).not.toContain(web);
     });
 
     it("adminOnboardingFlow carries exit-offer evidence and the server's exit-offer purchase", async () => {

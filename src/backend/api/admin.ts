@@ -42,7 +42,7 @@
 
 import {
   CAMPAIGN_STATUSES, CAMPAIGN_VARIANTS, DEFAULT_ORDER, ENTITLEMENT_STATES, REMOVABLE_PLACES, SINCE_LOG_BANDS, STREAK_BANDS, LANGS, LANG_LABEL, NOTIFICATION_IDS, NOTIFICATION_PLACEHOLDERS, ONBOARDING_SCREENS, SCREEN_FIELDS,
-  SCREEN_OPTIONS, ROUTES, isCalendarDate, narrowLang, optionLabelIsData, parseChannel, screenIsOptional, type Lang,
+  SCREEN_OPTIONS, ROUTES, isCalendarDate, narrowLang, optionLabelIsData, parseChannel, screenIsOptional, type FunnelFilters, type Lang,
 } from "@eait/shared";
 import {
   adminMetrics, adminRangeOf, adminSwitches, adminUserChat, adminUserDiary, adminUsers, adminUserSummary, adminWindowEcho, livePrompts, promoStats,
@@ -73,6 +73,18 @@ const notFound = () => json({ error: "not found" }, 404);
  * so a string that is not a date is a comparison against arbitrary input.
  */
 const isDate = (v: string | null): v is string => v !== null && isCalendarDate(v);
+
+/** The funnel page's dimension selects. Empty means unfiltered; an arm without its experiment is a client error. */
+const funnelFilterParams = (url: URL): { filters: FunnelFilters } | { error: Response } => {
+  const param = (k: string) => url.searchParams.get(k) || undefined;
+  if (param("arm") !== undefined && param("experiment") === undefined) return { error: json({ errors: ["arm needs experiment"] }, 400) };
+  return {
+    filters: Object.fromEntries(Object.entries({
+      surface: param("surface"), app_version: param("app_version"), lang: param("lang"), country: param("country"),
+      acq_source: param("acq_source"), experiment_id: param("experiment"), arm: param("arm"),
+    }).filter(([, v]) => v !== undefined)),
+  };
+};
 
 /**
  * The window a time-based admin endpoint was asked for (ieat-app#2776).
@@ -513,13 +525,9 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
   if (req.method === "GET" && pathname === "/admin/api/funnel") {
     const ask = rangeParam(url, { defaultDays: 30, maxDays: 365 });
     // `testers=1` keeps TestFlight, dev and sandbox accounts in (ieat-app#2899); out by default.
-    const param = (k: string) => url.searchParams.get(k) || undefined;
-    if (param("arm") !== undefined && param("experiment") === undefined) return json({ errors: ["arm needs experiment"] }, 400);
-    const filters = Object.fromEntries(Object.entries({
-      surface: param("surface"), app_version: param("app_version"), lang: param("lang"), country: param("country"),
-      acq_source: param("acq_source"), experiment_id: param("experiment"), arm: param("arm"),
-    }).filter(([, v]) => v !== undefined));
-    return json(await onboardingFunnel(deps, "days" in ask ? ask.days : ask, url.searchParams.get("testers") === "1", filters));
+    const narrowed = funnelFilterParams(url);
+    if ("error" in narrowed) return narrowed.error;
+    return json(await onboardingFunnel(deps, "days" in ask ? ask.days : ask, url.searchParams.get("testers") === "1", narrowed.filters));
   }
 
   // The per-account funnel (kirmalyshev/calodex#812): the same range control and the same
@@ -527,12 +535,15 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
   if (req.method === "GET" && pathname === "/admin/api/funnel/users") {
     const ask = rangeParam(url, { defaultDays: 30, maxDays: 365 });
     const limit = Number(url.searchParams.get("limit") ?? 50);
+    const narrowed = funnelFilterParams(url);
+    if ("error" in narrowed) return narrowed.error;
     return json(await adminOnboardingUsers(deps, {
       range: "days" in ask ? ask.days : ask,
       ...(url.searchParams.get("cursor") !== null ? { cursor: url.searchParams.get("cursor")! } : {}),
       ...(url.searchParams.get("leftAt") !== null ? { leftAt: url.searchParams.get("leftAt")! } : {}),
       ...(Number.isSafeInteger(limit) && limit > 0 ? { limit } : {}),
       ...(url.searchParams.get("testers") === "1" ? { includeTesters: true } : {}),
+      filters: narrowed.filters,
     }));
   }
 

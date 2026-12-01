@@ -869,6 +869,25 @@ describe("the per-account funnel", () => {
     expect((await rows()).find((a) => a.userId === u)).toMatchObject({ exitOfferSeen: true, exitOfferResult: "bought" });
   });
 
+  it("narrows the account list by the funnel's surface filter", async () => {
+    const app = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const web = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const ev = (u: string, surface: string) => store.recordOnboardingEvents(u, [{
+      id: `${u}-e`, sessionId: `${u}-s`, place: "goal", action: "view", contentVersion: 1, at: new Date().toISOString(),
+    } as never], { surface, app_version: "3.1", lang: "en", country: "DE", experiment_id: "x1", arm: "7" } as never);
+    await ev(app, "app");
+    await ev(web, "web");
+
+    const rows = async (q: string) => ((await (await admin("GET", `/admin/api/funnel/users${q}`)).json()) as {
+      accounts: { userId: string }[];
+    }).accounts.map((a) => a.userId);
+    expect(await rows("")).toEqual(expect.arrayContaining([app, web]));
+    expect(await rows("?surface=web")).toContain(web);
+    expect(await rows("?surface=web")).not.toContain(app);
+    expect(await rows("?app_version=3.1&experiment=x1&arm=7")).toEqual(expect.arrayContaining([app, web]));
+    expect((await admin("GET", "/admin/api/funnel/users?arm=7")).status).toBe(400);
+  });
+
   it("does not hang a purchase that preceded the exposure on that exposure", async () => {
     const u = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
     const t0 = Date.now();

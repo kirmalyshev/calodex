@@ -2089,7 +2089,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async adminOnboardingFlow(query) {
-      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false } = query;
+      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false, filters = {} } = query;
       const lo = range.from?.getTime() ?? -Infinity;
       const hi = range.to?.getTime() ?? Infinity;
       const inRange = (e: StoredEvent) => e.receivedAt >= lo && e.receivedAt <= hi;
@@ -2149,9 +2149,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const byUser = new Map<string, StoredEvent[]>();
       // The same COHORT as the funnel (ieat-app#3326): a run with an event before the window is out.
       const before = new Set([...onboardingEvents.values()].filter((e) => e.receivedAt < lo).map((e) => `${e.userId}|${e.sessionId}`));
+      const valueOf = (e: StoredEvent, k: keyof FunnelFilters) =>
+        k === "acq_source" ? effectiveAcqSource(acquisitions.get(e.userId)?.source ?? null, referredBy.has(e.userId))
+          : k === "surface" ? e.context.surface ?? "app" : e.context[k];
+      const narrowed = (e: StoredEvent) =>
+        (Object.keys(filters) as (keyof FunnelFilters)[]).every((k) => filters[k] === undefined || valueOf(e, k) === filters[k]);
       for (const e of onboardingEvents.values()) {
         if (before.has(`${e.userId}|${e.sessionId}`)) continue;
-        if (!inRange(e) || staffSet.has(e.userId) || staffIds.includes(e.userId) || (!includeTesters && tester(e.userId))) continue;
+        if (!inRange(e) || staffSet.has(e.userId) || staffIds.includes(e.userId) || (!includeTesters && tester(e.userId)) || !narrowed(e)) continue;
         const l = byUser.get(e.userId);
         if (l) l.push(e); else byUser.set(e.userId, [e]);
       }

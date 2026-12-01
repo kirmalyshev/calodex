@@ -608,7 +608,7 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
  */
 export async function adminOnboardingUsers(
   deps: EngineDeps,
-  query: { range?: AdminRange & { days?: number } | number; cursor?: string; limit?: number; leftAt?: string; includeTesters?: boolean },
+  query: { range?: AdminRange & { days?: number } | number; cursor?: string; limit?: number; leftAt?: string; includeTesters?: boolean; filters?: FunnelFilters },
 ): Promise<{ accounts: AdminOnboardingUserRow[]; nextCursor: string | null; range: AdminWindowEcho }> {
   const ask = adminRangeOf(query.range ?? 30, 30, 365);
   const page = await deps.store.adminOnboardingFlow({
@@ -617,6 +617,7 @@ export async function adminOnboardingUsers(
     ...(query.limit !== undefined ? { limit: query.limit } : {}),
     ...(query.leftAt !== undefined ? { leftAt: query.leftAt } : {}),
     ...(query.includeTesters === true ? { includeTesters: true } : {}),
+    ...(query.filters !== undefined ? { filters: query.filters } : {}),
   });
   const now = Date.now();
   return { accounts: page.rows.map((a) => flowRow(a, now)), nextCursor: page.nextCursor, range: adminWindowEcho(ask) };

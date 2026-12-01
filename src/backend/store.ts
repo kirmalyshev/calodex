@@ -901,6 +901,8 @@ export interface AdminOnboardingFlowQuery {
   leftAt?: string;
   /** List mode only: keep TESTERS (`isTester`) in. Absent or false leaves them out, beside staff. */
   includeTesters?: boolean;
+  /** List mode only: the funnel page's dimension narrowing, applied to the events before they aggregate. */
+  filters?: FunnelFilters;
 }
 
 export interface AdminOnboardingPage {
