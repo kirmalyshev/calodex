@@ -85,6 +85,29 @@ test("a second photo draws the logged card, and Agree goes Home", async ({ inWeb
   expect((await server<DayResponse>(page, "/diary/day")).meals).toHaveLength(2);
 });
 
+test("an Analyse tap made while the picked photo is still being prepared is not lost", async ({ inWebApp: page }) => {
+  // createImageBitmap is async browser work. Hold its first answer so the tap lands in the same
+  // window a loaded CPU makes wide: after the pick event, before `picked` has the prepared file.
+  await page.evaluate(`(() => {
+    const real = window.createImageBitmap.bind(window);
+    window.__eaitBitmapOpen = false;
+    window.__eaitReleaseBitmap = () => { window.__eaitBitmapOpen = true; };
+    window.createImageBitmap = (...args) => new Promise((resolve, reject) => {
+      const wait = () => {
+        if (!window.__eaitBitmapOpen) { setTimeout(wait, 10); return; }
+        real(...args).then(resolve, reject);
+      };
+      wait();
+    });
+  })()`);
+  await uploadView(page);
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await page.evaluate("window.__eaitReleaseBitmap()");
+
+  await expect(page.getByText("Your first macros")).toBeVisible();
+});
+
 test("a photo dropped onto the zone is analysed like a picked one", async ({ inWebApp: page }) => {
   await logMeal(page);
   await uploadView(page);

@@ -108,6 +108,8 @@ export function logScreen(frame: Frame): HTMLElement {
   let pickedEdge: number | undefined;
   // Picks race each other — a slow first shrink must not overwrite a newer, faster one.
   let pickSeq = 0;
+  /** The pick currently being decoded/resized; a tap inside that window waits for it rather than being lost. */
+  let picking: Promise<void> | null = null;
   let photoUrl = "";
   let captured = new Date();
   let notice: HTMLElement | null = null;
@@ -162,7 +164,7 @@ export function logScreen(frame: Frame): HTMLElement {
   // own `maxPhotosPerMeal`, the same bound the chat picker and the first-meal screen pick under.
   file.multiple = true;
   file.addEventListener("change", () => {
-    void takeFiles([...file.files ?? []]);
+    void chooseFiles([...file.files ?? []]);
     file.value = "";
   });
 
@@ -192,7 +194,12 @@ export function logScreen(frame: Frame): HTMLElement {
     pickedEdge = appliedAt(files, shrunk, me.limits.photoMaxEdge);
     dropLead.textContent = picked.map((f) => f.name).join(", ") || L.web.dropHint;
   };
-  void takeFiles([]);
+  const chooseFiles = (files: File[]): Promise<void> => {
+    const work = takeFiles(files);
+    picking = work;
+    return work.finally(() => { if (picking === work) picking = null; });
+  };
+  void chooseFiles([]);
 
   drop.addEventListener("click", () => file.click());
   drop.addEventListener("keydown", (e) => {
@@ -203,7 +210,7 @@ export function logScreen(frame: Frame): HTMLElement {
   drop.addEventListener("drop", (e) => {
     e.preventDefault();
     drop.classList.remove("over");
-    void takeFiles([...e.dataTransfer?.files ?? []]);
+    void chooseFiles([...e.dataTransfer?.files ?? []]);
   });
 
   const note = el("input", "lognote") as HTMLInputElement;
@@ -440,8 +447,13 @@ export function logScreen(frame: Frame): HTMLElement {
   // ── The send ─────────────────────────────────────────────────────────────────────────────────
 
   const send = async (plate = false): Promise<void> => {
-    if (busy || picked.length === 0) return;
+    if (busy) return;
     busy = true;
+    // Picking is async browser work (`createImageBitmap`/canvas), while this tap is the person's
+    // intent already expressed. Wait for the preparation that was in flight when they tapped; the
+    // old early return read a valid tap as "no photo" on a loaded machine and silently dropped it.
+    try { await picking; } catch { busy = false; return; }
+    if (picked.length === 0) { busy = false; return; }
     captured = new Date();
     // The ONE first-meal answer, read FRESH — the profile on screen was fetched at mount and a
     // meal since logged flips `hasLoggedMeal` without the cache knowing. The cached
