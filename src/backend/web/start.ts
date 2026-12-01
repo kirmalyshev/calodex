@@ -2112,6 +2112,14 @@ async function routeStart(
     const step = chain.find((s) => s === asked) ?? chain[0]!;
     const next = chain[chain.indexOf(step) + 1];
     const withCode = (href: string): string => (code === null ? href : `${href}${href.includes("?") ? "&" : "?"}code=${code}`);
+    // The server-rendered paywall is the same funnel the phone reports (ieat-app#3832). A is the
+    // `paywall` place; B and C are their own interstitials, so only the step actually rendered is
+    // written. These are server-side rows: the web funnel does not wait for a client event that
+    // this surface has no client to send.
+    const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
+    if (step === "plans") void funnel(ctx.deps, req, userId, content, "paywall", "view");
+    if (step === "try") void funnel(ctx.deps, req, userId, content, "paywall_try", "view");
+    if (step === "offer") void funnel(ctx.deps, req, userId, content, "paywall_offer", "view");
     return html(offer({
       step, paywall: wp, code, codePercent: discount?.percent ?? null,
       trialDays: trialSteps && step === "try" ? trial!.days : undefined,

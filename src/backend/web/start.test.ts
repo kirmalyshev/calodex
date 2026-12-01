@@ -2396,6 +2396,23 @@ describe("the soft offer after the plan", () => {
       }
     });
 
+    it("writes the paywall chain into the server funnel as the steps are rendered", async () => {
+      const { session, userId } = await walk();
+      await get("/start/offer", session);
+      await get("/start/offer?step=try", session);
+      await get("/start/offer?step=offer", session);
+      const read = async () => (await store.adminOnboardingFlow({ userId, range: { from: null, to: null } })).rows[0]?.events ?? [];
+      let events = await read();
+      for (let i = 0; i < 200 && !events.some((e) => e.place === "paywall_offer"); i++, await Bun.sleep(10)) events = await read();
+      const views = events.filter((e) => e.action === "view").map((e) => e.place);
+      expect(views).toEqual(expect.arrayContaining(["paywall", "paywall_try", "paywall_offer"]));
+      for (const place of ["paywall", "paywall_try", "paywall_offer"] as const) {
+        const rows = events.filter((e) => e.place === place);
+        expect(rows).toMatchObject([{ action: "view" }]);
+        expect(rows.map((e) => e.context.surface)).toEqual(["web"]);
+      }
+    });
+
     it("× on A goes to B, not to the sign-up", async () => {
       const { session } = await walk();
       const a = await (await get("/start/offer", session)).text();

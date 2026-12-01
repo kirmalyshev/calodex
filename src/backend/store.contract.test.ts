@@ -3941,6 +3941,51 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(after[0]!.paywallResult).toBe("purchased");
     });
 
+    it("adminOnboardingFlow carries exit-offer evidence and the server's exit-offer purchase", async () => {
+      const s = await open();
+      const legacy = (await s.upsertDeviceUser(device(), "en")).userId;
+      const explicit = (await s.upsertDeviceUser(device(), "en")).userId;
+      const none = (await s.upsertDeviceUser(device(), "en")).userId;
+      const t0 = Date.now();
+      const isoAt = (ms: number) => new Date(t0 + ms).toISOString();
+      const sid = `exit-offer-${RUN}`;
+      const ev = (userRun: string, n: number, over: Record<string, unknown>) => ({
+        id: `${sid}-${userRun}-${n}`, sessionId: `${sid}-${userRun}`, place: "paywall" as const,
+        action: "view" as const, contentVersion: 1, at: isoAt(n * 1000), ...over,
+      });
+      // The 1.1.52 shape: no paywall_offer place yet, but the sheet's result row carries the
+      // offering the device had actually drawn when it closed.
+      await s.recordOnboardingEvents(legacy, [
+        ev("legacy", 1, {}),
+        ev("legacy", 2, { action: "answer", field: "paywall", value: "declined", paywallOffering: "exit_offer" }),
+      ] as never);
+      // The newer shape names the interstitial itself.
+      await s.recordOnboardingEvents(explicit, [
+        ev("explicit", 1, { place: "paywall_offer" }),
+      ] as never);
+
+      const row = async (u: string) => (await s.adminOnboardingFlow({ userId: u, range: { from: null, to: null } })).rows[0]!;
+      expect((await row(legacy)).exitOfferSeen).toBe(true);
+      expect((await row(legacy)).exitOfferBoughtAt).toBeNull();
+      expect((await row(explicit)).exitOfferSeen).toBe(true);
+      expect((await row(none)).exitOfferSeen).toBe(false);
+      expect((await row(none)).exitOfferBoughtAt).toBeNull();
+
+      const boughtAt = isoAt(10_000);
+      await s.recordRevenueCatEvent(rcEvent(legacy, {
+        presentedOfferingId: "exit_offer", eventAt: boughtAt, acquisition: null, offerCode: null,
+      }));
+      expect((await row(legacy)).exitOfferBoughtAt).toBe(boughtAt);
+      // A purchase of the ordinary plans is not the exit offer's outcome.
+      await s.recordRevenueCatEvent(rcEvent(explicit, {
+        presentedOfferingId: "default", eventAt: boughtAt, acquisition: null, offerCode: null,
+      }));
+      expect((await row(explicit)).exitOfferBoughtAt).toBeNull();
+      // List mode carries the same fields, not only the single-account journal read.
+      const page = await s.adminOnboardingFlow({ range: { from: null, to: null }, includeTesters: true });
+      expect(page.rows.find((r) => r.userId === legacy)).toMatchObject({ exitOfferSeen: true, exitOfferBoughtAt: boughtAt });
+    });
+
     it("adminOnboardingFlow's leftAt keeps only accounts whose run's last screen it is (#814)", async () => {
       const s = await open();
       const t0 = Date.now();

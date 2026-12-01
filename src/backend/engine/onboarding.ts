@@ -545,6 +545,12 @@ export interface AdminOnboardingUserRow {
    * place (ieat-app#3136). Rendered beside `lastPlace`, so a decline reads "paywall · declined".
    */
   paywallResult: string | null;
+  /** Whether the exit offer was shown, off the stored funnel evidence (the `paywall_offer` place,
+   *  or 1.1.52's `paywall` row stamped `exit_offer`). */
+  exitOfferSeen: boolean;
+  /** What the offer came to in this run: bought when RevenueCat logged an `exit_offer` purchase at
+   *  or after the run's start; declined otherwise. Null when the offer never showed. */
+  exitOfferResult: "declined" | "bought" | null;
   /**
    * The account's conversion state off its server-side record, or null — `trial` when the
    * current period is one, else the plan the product id names (the exclusive kind; the
@@ -579,6 +585,8 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
       ? Date.parse(a.entitledAt) - Date.parse(a.startedAt) : null;
     paid = { kind, live, productId: e.lifetimeProductId ?? e.productId, msFromStart: delta !== null && delta >= 0 ? delta : null };
   }
+  const exitBought = a.exitOfferBoughtAt !== null && a.startedAt !== null
+    && Date.parse(a.exitOfferBoughtAt) >= Date.parse(a.startedAt);
   return {
     userId: a.userId, lang: a.lang, country: a.country,
     startedAt: a.startedAt, lastPlace: a.lastPlace,
@@ -586,6 +594,8 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
     paywall: a.sawPaywallAt !== null && (a.entitlement === null
       || (a.entitledAt !== null && Date.parse(a.entitledAt) > Date.parse(a.sawPaywallAt))),
     paywallResult: a.paywallResult,
+    exitOfferSeen: a.exitOfferSeen,
+    exitOfferResult: !a.exitOfferSeen ? null : exitBought ? "bought" : "declined",
     paid,
     channel: a.channel,
     sandbox: a.entitlement?.sandbox === true,

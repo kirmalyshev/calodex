@@ -848,6 +848,18 @@ export interface AdminOnboardingAccount {
    */
   paywallResult: string | null;
   /**
+   * Whether the exit offer was shown in this window, read off two generations of evidence:
+   * a `paywall_offer` event where the client names the interstitial, or a `paywall` row stamped
+   * `paywall_offering = exit_offer` — what 1.1.52 already sends when the sheet closes there.
+   */
+  exitOfferSeen: boolean;
+  /**
+   * The earliest RevenueCat INITIAL/NON_RENEWING purchase whose presented offering is `exit_offer`,
+   * or null. RAW like `entitledAt`: whether it belongs to this run (it must not precede the run)
+   * is the engine's comparison, not the store's.
+   */
+  exitOfferBoughtAt: string | null;
+  /**
    * `least(expires_event_at, lifetime_event_at)`: the earliest instant either grant clock
    * holds, carried so the engine can order it against `startedAt` and `sawPaywallAt` — the
    * same comparison `aggregateFunnel` makes for `paid.converted`; a change to the conversion

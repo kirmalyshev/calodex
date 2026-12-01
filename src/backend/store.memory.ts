@@ -2115,6 +2115,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           sawPaywallAt: sorted.find((e) => e.action === "view" && (e.place === "summary" || e.place === "health"))?.at ?? null,
           // The sheet's own answer — Postgres' `paywall_result`, the newest paywall event's value.
           paywallResult: sorted.findLast((e) => e.place === "paywall" && e.value != null)?.value ?? null,
+          exitOfferSeen: evs.some((e) => e.place === "paywall_offer"
+            || (e.place === "paywall" && e.context.paywall_offering === "exit_offer")),
+          exitOfferBoughtAt: [...rcEvents.values()]
+            .filter((r) => r.userId === uid && r.presentedOfferingId === "exit_offer"
+              && (r.type === "INITIAL_PURCHASE" || r.type === "NON_RENEWING_PURCHASE"))
+            .map((r) => r.eventAt).sort()[0] ?? null,
           entitledAt: g === null ? null : g.firstGrantAt,
           entitlement: g === null ? null : storedEntitlement(uid),
           bonusUntil: bonusUntil.get(uid) ?? null,
