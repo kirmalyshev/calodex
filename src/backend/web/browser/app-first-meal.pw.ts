@@ -63,7 +63,7 @@ test("a photo reaches the first verdict, a manual edit the recheck, and Keep goi
 
   // Keep going → the offer that holds: named plans, no invented price, and the way out is the
   // server's own checkout page. The trial timeline renders only while the host grants one — this
-  // demo sets no `WEB_TRIAL_DAYS`, so no "free for {days} days" is promised (ieat-app#1591).
+  // demo sets no `WEB_TRIAL_DAYS_YEARLY`, so no "free for {days} days" is promised.
   await page.getByRole("button", { name: "Keep going" }).click();
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
   // The plan is a REAL choice now (#52): a radiogroup, keyboard-operable, one selected. There is

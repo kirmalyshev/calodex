@@ -220,15 +220,14 @@ export function payPlansEl(w: WebPaywall, label: string): {
   const rows: PayPlanRow[] = [];
   if (w.yearly !== null) rows.push({
     value: "yearly", name: pay.planYearly,
-    badge: w.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.trialDays) }) : null,
+    badge: w.yearly.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.yearly.trialDays) }) : null,
     line: fill(pay.pricePerYear, { price: w.yearly.price }),
     price: fill(pay.pricePerMonth, { price: w.yearly.pricePerMonth }),
     checked: true,
   });
   if (w.monthly !== null) rows.push({
     value: "monthly", name: pay.planMonthly,
-    // ieat-app#1591: one length everywhere — the trial badge rides the monthly row too.
-    badge: w.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.trialDays) }) : null,
+    badge: w.monthly.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.monthly.trialDays) }) : null,
     price: fill(pay.pricePerMonth, { price: w.monthly.price }),
   });
   if (rows.length === 0) return null;

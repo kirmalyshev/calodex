@@ -279,7 +279,8 @@ describe("profile", () => {
       monthlyCheckoutUrl: "https://pay.rev.cat/m/{userId}",
       yearlyPrice: 39.99,
       monthlyPrice: 4.99,
-      trialDays: 7,
+      yearlyTrialDays: 7,
+      monthlyTrialDays: 0,
       exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}",
       exitOfferPrice: 23.99,
       exitOfferRegularPrice: 39.99,
@@ -315,7 +316,9 @@ describe("profile", () => {
       // The offer needs the admin's web switch on top of its configuration (#3155).
       const view = await viewFor(SELLING, "en-GB", { "paywall.exit-offer.web": true });
       const userId = view.profile.user_id;
-      expect(view.paywall.trialDays).toBe(7);
+      expect(view.paywall.trialDays).toBe(7); // the one-release compatibility mirror of Yearly's
+      expect(view.paywall.yearly?.trialDays).toBe(7);
+      expect(view.paywall.monthly?.trialDays).toBe(0);
       // Every checkout already carries this account's id — `{userId}` is filled here, never by a
       // client, because the webhook grants the purchase to app_user_id and nothing else.
       expect(view.paywall.yearly).toEqual({
@@ -327,10 +330,12 @@ describe("profile", () => {
         perMonthSave: "€3.33/month · save 33%",
         // ieat-app#3465 — the tag the Yearly row's name carries, the phone's `planSave`.
         save: "save 33%",
+        trialDays: 7,
       });
       expect(view.paywall.monthly).toEqual({
         checkoutUrl: `https://pay.rev.cat/m/${userId}`,
         price: "€4.99",
+        trialDays: 0,
       });
       expect(view.paywall.exitOffer).toEqual({
         checkoutUrl: `https://pay.rev.cat/u/${userId}`,
@@ -340,6 +345,7 @@ describe("profile", () => {
         regularPrice: "€59.88",
         percentOff: 59,
         perMonth: "€2.00",
+        trialDays: 0,
       });
     });
 
@@ -366,7 +372,7 @@ describe("profile", () => {
       expect(web.exitOfferEnabled).toEqual({ ios: false, web: true });
       expect(web.paywall.exitOffer).toEqual({
         checkoutUrl: `https://pay.rev.cat/u/${userId}`,
-        price: "€23.99", regularPrice: "€59.88", percentOff: 59, perMonth: "€2.00",
+        price: "€23.99", regularPrice: "€59.88", percentOff: 59, perMonth: "€2.00", trialDays: 0,
       });
     });
 

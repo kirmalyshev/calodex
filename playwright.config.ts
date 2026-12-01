@@ -136,7 +136,7 @@ export default defineConfig({
     },
   }, {
     // The selling backend the trial promo spec drives. A yearly plan at a price, a 7-day global
-    // trial — the values the row's own 90 days must REPLACE — and nothing else: monthly stays
+    // trial on Yearly — the values the row's own 90 days must REPLACE — and nothing else: monthly stays
     // unconfigured because the spec never needs it. `pay.example` is a reservation, not a host:
     // the spec reads the redirect off the 303 and never follows it.
     command: `bun src/backend/index.ts --demo --llm ${MODE}`,
@@ -149,7 +149,8 @@ export default defineConfig({
       EAIT__BACKEND__PUBLIC_WEB_URL: "",
       EAIT__BACKEND__WEB_CHECKOUT_YEARLY_URL: "https://pay.example/y/{userId}",
       EAIT__BACKEND__WEB_PRICE_YEARLY: "39.99",
-      EAIT__BACKEND__WEB_TRIAL_DAYS: "7",
+      EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY: "7",
+      EAIT__BACKEND__WEB_TRIAL_DAYS_MONTHLY: "0",
       EAIT__BACKEND__WEB_CURRENCY: "EUR",
     },
   }, {

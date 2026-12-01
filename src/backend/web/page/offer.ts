@@ -59,7 +59,7 @@ ${fine}
 `, v.lang);
 
   if (v.step === "try" && w.yearly !== null) {
-    const days = v.trialDays ?? w.trialDays;
+    const days = v.trialDays ?? w.yearly.trialDays;
     const renewal = fill(pay.pricePerYear, { price: w.yearly.price });
     const zero = zeroLike(w.yearly.price);
     const li = (when: string, what: string, cls = ""): string => `<li${cls === "" ? "" : ` class="${cls}"`}><b>${escape(when)}</b><span>${escape(what)}</span></li>`;
@@ -86,7 +86,7 @@ ${cta(v.tryCtaHref ?? withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? 
     // The New Year promotion (ieat-app#3606, pay-cal-a-newyear) swaps values only: no trial, its
     // band, the regular yearly price struck before its own, its footer, and yearly buys plan=newyear.
     const ny = o === null && w.yearly !== null ? w.promoYearly : null;
-    const days = o === null && w.yearly !== null && ny === null && code === null ? w.trialDays : 0;
+    const days = o === null && w.yearly !== null && ny === null && code === null ? w.yearly.trialDays : 0;
     const band = o !== null ? fill(pay.offerOff, { percent: paywallPercent(o.percentOff, v.lang) })
       : ny !== null ? fill(pay.promoBand, { percent: paywallPercent(ny.percent, v.lang) })
       : code !== null && v.codePercent != null ? fill(pay.offerOff, { percent: paywallPercent(v.codePercent, v.lang) })

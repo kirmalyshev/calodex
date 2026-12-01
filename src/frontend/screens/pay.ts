@@ -56,7 +56,7 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
   const ny = offer === null && w.yearly !== null ? w.promoYearly : null;
   const band = offer !== null ? fill(pay.offerOff, { percent: paywallPercent(offer.percentOff, lang) })
     : ny !== null ? fill(pay.promoBand, { percent: paywallPercent(ny.percent, lang) })
-    : w.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.trialDays) }) : null;
+    : w.yearly !== null && w.yearly.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.yearly.trialDays) }) : null;
   const row = (value: PlanPick["value"], name: string, billed: (string | HTMLElement)[] | null, perMonth: string,
       trial: string | null, checked: boolean): HTMLElement => {
     const lab = el("label", "plan2");
@@ -91,7 +91,7 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
       fill(pay.perMonthShort, { price: offer.perMonth }), band, true));
   } else if (w.yearly !== null && ny !== null) {
     const [before, after] = billedAround(pay);
-    cards.push({ value: "newyear", plan: { checkoutUrl: "/start/checkout?plan=newyear", price: ny.price } });
+    cards.push({ value: "newyear", plan: { checkoutUrl: "/start/checkout?plan=newyear", price: ny.price, trialDays: 0 } });
     group.append(row("newyear", pay.planYearly,
       [before, el("s", "", w.yearly.price), " ", el("b", "", ny.price), after],
       fill(pay.perMonthShort, { price: ny.pricePerMonth }), band, true));
@@ -104,8 +104,9 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
   }
   if (w.monthly !== null) {
     cards.push({ value: "monthly", plan: w.monthly });
+    const monthlyTrial = w.monthly.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.monthly.trialDays) }) : null;
     group.append(row("monthly", pay.planMonthly, null,
-      fill(pay.perMonthShort, { price: w.monthly.price }), null, offer === null && w.yearly === null));
+      fill(pay.perMonthShort, { price: w.monthly.price }), monthlyTrial, offer === null && w.yearly === null));
   }
   if (cards.length === 0) return null;
   const picked = (): PlanPick | null => {
@@ -135,7 +136,7 @@ export function payScreen(frame: Frame): HTMLElement {
   analytics.capture("paywall_opened", { blocked, source: blocked ? "blocked" : "settings" });
   const sold = () => {
     const sel = plans?.picked() ?? null;
-    return { plan: sel?.value ?? "monthly", trial_shown: sel?.value === "yearly" && (w?.trialDays ?? 0) > 0 && discount === null, storefront: null };
+    return { plan: sel?.value ?? "monthly", trial_shown: (sel?.plan.trialDays ?? 0) > 0 && discount === null, storefront: null };
   };
 
   // A redeemed DISCOUNT code (S4, #3695): RevenueCat's own code, appended to every checkout link below.
@@ -195,7 +196,7 @@ export function payScreen(frame: Frame): HTMLElement {
       // sells no trial takes the store's own Subscribe (the phone's subscribePhone). The New Year
       // promotion is the board's Continue, no trial, and its own footer (pay-cal-a-newyear).
       // A discount overrides the trial at checkout (RevenueCat), so the sheet stops promising one.
-      const days = sel.value === "yearly" && discount === null ? w.trialDays : 0;
+      const days = discount === null ? sel.plan.trialDays : 0;
       const ny = sel.value === "newyear" && w.yearly !== null ? w.promoYearly : null;
       title.textContent = days > 0 ? fill(pay.plansTrialTitle, { days: String(days) }) : fill(pay.plansUnlockTitle, {});
       go.textContent = days > 0 || ny !== null ? pay.continueCta : pay.subscribePhone;
@@ -424,11 +425,11 @@ export function payScreen(frame: Frame): HTMLElement {
     const uid = frame.me?.profile.user_id;
     // While the promotion is drawn and `skipTrialStep` (ieat-app#3606), no B: × on its A closes.
     const skipTry = discount !== null || (frame.me?.promo?.skipTrialStep === true && w?.promoYearly != null);
-    if (step === "plans" && w?.yearly != null && w.trialDays > 0 && !skipTry) {
+    if (step === "plans" && w?.yearly != null && w.yearly.trialDays > 0 && !skipTry) {
       ev.preventDefault();
       step = "try";
       if (frame.me) postPaywallStep("paywall_try", frame.me.profile.user_id);
-      showTry(w.yearly, w.trialDays);
+      showTry(w.yearly, w.yearly.trialDays);
       return;
     }
     if (step === "offer" || offer === null || uid === undefined || offerSeen(uid)) {

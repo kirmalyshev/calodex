@@ -18,6 +18,8 @@ export interface PaywallPlan {
   checkoutUrl: string;
   /** The period's price as the card says it: "a year" for yearly, "a month" for monthly. */
   price: string;
+  /** Free days THIS plan's CTA may promise (ieat-app#3834). 0 = no trial line is drawn. */
+  trialDays: number;
 }
 
 /** The yearly plan's second figure: what a year of it costs per month. */
@@ -57,7 +59,12 @@ export interface ExitOffer extends PaywallPlan {
  * at all — whatever `entitlement` and `limits` say about the account.
  */
 export interface WebPaywall {
-  /** Free days the plan's CTA may promise. 0 = no trial line is drawn. */
+  /**
+   * Yearly's trial length, kept for one migration so a client built before per-plan trials still
+   * reads the trial it expects. New clients read `yearly.trialDays`; Monthly's is its own field
+   * and is never this one (ieat-app#3834).
+   * @deprecated
+   */
   trialDays: number;
   /** Yearly, the preselected plan — null when no yearly checkout is configured. */
   yearly: YearlyPlan | null;

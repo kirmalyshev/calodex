@@ -86,7 +86,8 @@ const PAYWALL: Config["webPaywall"] = {
   monthlyCheckoutUrl: "",
   yearlyPrice: 39.99,
   monthlyPrice: 0,
-  trialDays: 7,
+  yearlyTrialDays: 7,
+  monthlyTrialDays: 0,
   exitOfferCheckoutUrl: "",
   exitOfferPrice: 0,
   exitOfferRegularPrice: 0,
@@ -2654,7 +2655,7 @@ describe("the soft offer after the plan", () => {
     });
 
     it("skips what is not sold: no trial → A closes to C; switch off → B closes to the anonymous tail", async () => {
-      const noTrial = await walk({ ...FULL, trialDays: 0 });
+      const noTrial = await walk({ ...FULL, yearlyTrialDays: 0 });
       const a = await (await get("/start/offer", noTrial.session)).text();
       expect(closeOf(a)).toBe("/start/offer?step=offer");
       expect(await (await get("/start/offer?step=try", noTrial.session)).text()).not.toContain("No payment due now");

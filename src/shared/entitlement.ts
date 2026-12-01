@@ -63,7 +63,7 @@ export interface Entitlement {
   /**
    * How many calendar days are left on the trial — the "day {n}" of "free trial · day {n}" the
    * Subscription row shows is `len − daysLeft`, with `len` read where the truth lives (the store's
-   * own intro period on the phone, `paywall.trialDays` on the web) — or null when the account is
+   * own intro period on the phone, the plan's `trialDays` on the web) — or null when the account is
    * not on one. Counted off the EXPIRY (`trialDaysLeft` below), never the start: the expiry is
    * what the webhook delivers and what the store can move, so this one number is length-agnostic —
    * a 3-day trial and a 7-day one need nothing but their own end.
@@ -119,11 +119,11 @@ export const subscriptionState = (e: Entitlement): SubscriptionState => {
 };
 
 /**
- * The trial's canonical length in days — the "one length everywhere" ruling (ieat-app#1591):
- * App Store introductory offers AND the web's `WEB_TRIAL_DAYS` are configured to the same number.
+ * The trial's canonical length in days — the Yearly trial's length (ieat-app#3834):
+ * App Store's introductory offer on Yearly AND the web's `WEB_TRIAL_DAYS_YEARLY` are configured to the same number.
  *
  * It is the FALLBACK, never the claim: the phone reads the intro period off the store's own
- * product (`freeTrialDays`), the web reads the operator's `trialDays`, and this constant answers
+ * product (`freeTrialDays`), the web reads the plan's `trialDays`, and this constant answers
  * only when neither can — an intro absent from the store payload, a paywall the host never
  * configured.
  */
@@ -179,7 +179,7 @@ export function trialReminder(
  * expiry is what the store can move (a billing retry extends it) and what the client is told.
  * The trial's LENGTH is never needed — "the day before it ends" is a reminder both a 3-day and a
  * 7-day trial get the same way, and "day {n}" is `len − daysLeft` where `len` is the client's own
- * reading of the length (the store's intro period on the phone, `paywall.trialDays` on the web).
+ * reading of the length (the store's intro period on the phone, the plan's `trialDays` on the web).
  * A start-counted day would need the trial's length the store never sends (RevenueCat reports no
  * duration).
  *

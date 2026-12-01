@@ -23,14 +23,16 @@ const PAYWALL = {
     pricePerMonth: "€3.33",
     perMonthSave: "€3.33/month · save 33%",
     save: "save 33%",
+    trialDays: 3,
   },
-  monthly: { checkoutUrl: "https://pay.example/m/{userId}", price: "€4.99" },
+  monthly: { checkoutUrl: "https://pay.example/m/{userId}", price: "€4.99", trialDays: 0 },
   exitOffer: {
     checkoutUrl: "https://pay.example/u/{userId}",
     price: "€19.99",
     regularPrice: "€59.88",
     percentOff: 66,
     perMonth: "€1.67",
+    trialDays: 0,
   },
   promoCheckoutUrl: null,
   promoYearly: null,
@@ -45,7 +47,14 @@ async function selling(page: Page, subject: string, patch: Partial<typeof PAYWAL
     const res = await route.fetch();
     const body = await res.json();
     const uid = body.profile.user_id as string;
-    body.paywall = JSON.parse(JSON.stringify({ ...PAYWALL, ...patch }).replaceAll("{userId}", uid));
+    // A patch may still say `trialDays` as shorthand for Yearly's — the only plan that sells one.
+    const { trialDays, ...rest } = patch as Record<string, unknown>;
+    const merged = { ...PAYWALL, ...rest } as typeof PAYWALL;
+    if (typeof trialDays === "number") {
+      merged.trialDays = trialDays;
+      merged.yearly = { ...merged.yearly, trialDays };
+    }
+    body.paywall = JSON.parse(JSON.stringify(merged).replaceAll("{userId}", uid));
     if (promo !== undefined) body.promo = promo;
     await route.fulfill({ response: res, json: body });
   });

@@ -10,7 +10,7 @@
 // `YearlyPlan.pricePerMonth` and `ExitOffer.regularPrice`/`percentOff`/`perMonth` (#77), and the
 // phone prices the same cards from StoreKit through `offerMath`. The offer's €23.99 is the
 // operator's `WEB_PRICE_OFFER`, not a string this file may carry; the boards' `[price]` is what
-// the templates hold. `{days}` is `WebPaywall.trialDays` (the store's intro period on the phone),
+// the templates hold. `{days}` is the picked plan's `trialDays` (the store's intro period on the phone),
 // and `{renewal}` is the SAME `pricePerYear`/`pricePerMonth` template the plan cards carry,
 // already priced — so "Then €39.99 a year" never becomes a second way to write that figure.
 //
@@ -55,8 +55,8 @@ export interface PayCopy {
    */
   yearlySub: string;
   /**
-   * pay-paywall (phone): the monthly card's sub-line, the same shape as `yearlySub` — the trial
-   * is on BOTH plans (ieat-app#1591), so the monthly card names its badge and its price too.
+   * pay-paywall (phone): the monthly card's sub-line, the same shape as `yearlySub`. A monthly trial is
+   * absent in production (ieat-app#3834); the template stays the shape of one that is sold.
    */
   monthlySub: string;
   /**
@@ -73,7 +73,7 @@ export interface PayCopy {
   benefitChat: string;
   /** pay-blocked (phone): the label over the meal the sample already bought. */
   /** pay-plans: the one CTA. `{days}` is the trial's length, from the store or the host's
-      `trialDays` — the words never carry a number the store did not say (ieat-app#1591). */
+      per-plan `trialDays` — the words never carry a number the store did not say (ieat-app#1591). */
   startTrial: string;
   /**
    * pay-plans (web + the server-rendered offer): the line under the CTA while a trial is

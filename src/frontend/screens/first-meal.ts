@@ -411,22 +411,25 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
     const card = el("div", "card");
     card.append(el("b", "d d22", COPY.offerAsk));
     const pay = payCopyFor(lang);
-    // The honest timeline rides the configured trial — `trialDays` is the host's one length
-    // (ieat-app#1591). A host that grants no trial draws no "free for {days} days" claim at all.
-    const trialDays = me.paywall?.trialDays ?? 0;
-    if (trialDays > 0) {
-      const tl = el("div", "card");
+    // The honest timeline rides the PICKED plan's trial (ieat-app#3834: Yearly only in
+    // production). A plan that grants no trial draws no "free for {days} days" claim at all.
+    const timeline = el("div", "card");
+    timeline.style.display = "none";
+    const drawTimeline = (days: number): void => {
+      timeline.replaceChildren();
+      timeline.style.display = days > 0 ? "" : "none";
+      if (days <= 0) return;
       for (const [when, words] of [
-        [COPY.offerToday, fill(pay.trialBadge, { days: String(trialDays) })],
+        [COPY.offerToday, fill(pay.trialBadge, { days: String(days) })],
         [COPY.offerBeforeEnd, COPY.offerBeforeText],
-        [fill(COPY.offerDayAfter, { n: String(trialDays + 1) }), COPY.offerDay8Text],
+        [fill(COPY.offerDayAfter, { n: String(days + 1) }), COPY.offerDay8Text],
       ] as const) {
         const row = el("div", "rowline");
         row.append(el("span", "when", when), el("span", "muted", words));
-        tl.append(row);
+        timeline.append(row);
       }
-      card.append(tl);
-    }
+    };
+    card.append(timeline);
     // THE PLANS, PRICED (#263): the kit's one builder — the same rows `/start`'s offer and `#/pay`
     // draw, priced off `paywall` in the profile, so the radio picked is the plan the link buys.
     const plans = me.paywall === undefined ? null : payPlansEl(me.paywall, COPY.offerPlans);
@@ -450,9 +453,11 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
         // The plan's own `checkoutUrl` — the server already filled this account's id into it, so
         // the page shown is the page bought and no client ever carries an id it was not issued.
         go.href = sel.plan.checkoutUrl;
-        if (trialDays > 0) {
-          go.textContent = fill(pay.startTrial, { days: String(trialDays) });
-          hint.textContent = fill(COPY.offerCheckoutHint, { days: String(trialDays) });
+        const days = sel.plan.trialDays;
+        drawTimeline(days);
+        if (days > 0) {
+          go.textContent = fill(pay.startTrial, { days: String(days) });
+          hint.textContent = fill(COPY.offerCheckoutHint, { days: String(days) });
         } else {
           go.textContent = pay.continueCta;
           hint.textContent = fill(
@@ -466,7 +471,10 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
     card.append(go, hint);
     box.append(card);
     // No storefront on the web: the checkout link is the store.
-    const sold = () => ({ plan: plans?.picked()?.value ?? "monthly", trial_shown: trialDays > 0, storefront: null });
+    const sold = () => {
+      const picked = plans?.picked() ?? null;
+      return { plan: picked?.value ?? "monthly", trial_shown: (picked?.plan.trialDays ?? 0) > 0, storefront: null };
+    };
     analytics.capture("paywall_opened", { blocked: false, source: "first_verdict" });
     plans?.group.addEventListener("change", () => analytics.capture("paywall_plan_selected", sold()));
     go.addEventListener("click", () => analytics.capture("paywall_purchase_started", sold()));
