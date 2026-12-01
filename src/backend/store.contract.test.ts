@@ -4187,26 +4187,39 @@ function contract(name: string, make: () => Promise<Store>) {
 
       it("filters the accounts list by latest channel, `unknown` being none reported", async () => {
         const s = await open();
+        const since = new Date();
         const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;
-        const app = await mk(), tf = await mk(), dv = await mk(), none = await mk(), moved = await mk();
-        await s.setChannel(app, "appstore");
-        await s.setChannel(tf, "testflight");
-        await s.setChannel(dv, "dev");
-        await s.setChannel(moved, "testflight");
-        await s.setChannel(moved, "appstore");
-        const where = async (id: string) => {
-          const hits: string[] = [];
-          for (const c of ["appstore", "testflight", "dev", "unknown"] as const) if (await row(s, id, c)) hits.push(c);
-          return hits;
-        };
-        expect(await where(app)).toEqual(["appstore"]);
-        expect(await where(tf)).toEqual(["testflight"]);
-        expect(await where(dv)).toEqual(["dev"]);
-        expect(await where(none)).toEqual(["unknown"]);
-        // The LATEST channel decides, not the first.
-        expect(await where(moved)).toEqual(["appstore"]);
+        // These five accounts and the independent list reads below are parallel on purpose: they
+        // share no state, and serialising every round trip made the test itself a loaded-host
+        // timeout rather than a check of the filter.
+        const [app, tf, dv, none, moved] = await Promise.all([mk(), mk(), mk(), mk(), mk()]);
+        await Promise.all([
+          s.setChannel(app, "appstore"),
+          s.setChannel(tf, "testflight"),
+          s.setChannel(dv, "dev"),
+          (async () => { await s.setChannel(moved, "testflight"); await s.setChannel(moved, "appstore"); })(),
+        ]);
+        const listed = async (channel?: "appstore" | "testflight" | "dev" | "unknown") => new Set(
+          (await s.adminListUsers({ limit: 10, today: "2026-11-15", from: since, ...(channel ? { channel } : {}) })).rows
+            .map((r) => r.userId),
+        );
+        const [appstore, testflight, dev, unknown, all] = await Promise.all([
+          listed("appstore"), listed("testflight"), listed("dev"), listed("unknown"), listed(),
+        ]);
+        const where = (id: string) => [
+          appstore.has(id) ? "appstore" : null,
+          testflight.has(id) ? "testflight" : null,
+          dev.has(id) ? "dev" : null,
+          unknown.has(id) ? "unknown" : null,
+        ].filter((c) => c !== null);
+        const ids = [app, tf, dv, none, moved];
+        expect(ids.map(where)).toEqual([
+          ["appstore"], ["testflight"], ["dev"], ["unknown"],
+          // The LATEST channel decides, not the first.
+          ["appstore"],
+        ]);
         // No filter: every one of them.
-        for (const id of [app, tf, dv, none, moved]) expect(await row(s, id)).toBeDefined();
+        expect(ids.every((id) => all.has(id))).toBe(true);
       });
 
       it("stores a sandbox grant as `sandbox: true` and a production one as no key, per grant", async () => {
