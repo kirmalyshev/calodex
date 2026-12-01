@@ -3022,9 +3022,10 @@ export async function postgresStore(
       // A `q` that is neither shape matches NOTHING. Falling through to an unfiltered list would
       // turn a typo in a support ticket into a dump of the user table.
       const needle = (q ?? "").trim();
-      const isPrefix = needle !== "" && /^[0-9a-f-]{4,36}$/i.test(needle);
+      const isId = UUID.test(needle);
+      const isPrefix = needle !== "" && !isId && /^[0-9a-f-]{4,36}$/i.test(needle);
       const filtered = needle !== "";
-      if (filtered && !isPrefix && !needle.includes("@")) return { rows: [], nextCursor: null };
+      if (filtered && !isId && !isPrefix && !needle.includes("@")) return { rows: [], nextCursor: null };
 
       // The cursor is `(created_at, id)` — a KEYSET, never an offset. An offset pages wrong the
       // moment a row is inserted mid-walk, and on this table that is somebody signing up.
@@ -3033,6 +3034,17 @@ export async function postgresStore(
       if (cursor !== undefined && (at === "" || afterId === "" || !UUID.test(afterId!))) {
         return { rows: [], nextCursor: null };
       }
+
+      // The search predicate is COMPOSED before the statement rather than sent as one permanent
+      // OR: in a single static OR Postgres could not use the users primary key for an exact id,
+      // because the same parse tree also carried the prefix and email shapes. An exact id is the
+      // support lookup this method serves most often; it must be one primary-key seek, not a scan
+      // of every account on a host whose other work is already competing for CPU.
+      const match = !filtered ? sql`true`
+        : isId ? sql`u.id = ${needle}::uuid`
+          : isPrefix ? sql`u.id::text like ${needle.toLowerCase() + "%"}`
+            : sql`exists (select 1 from identities i
+                          where i.user_id = u.id and lower(i.email) = ${needle.toLowerCase()})`;
 
       // One statement and one round trip. The five sub-selects are each an index seek on a column
       // that already has an index (`identities_user_idx`, `analyses_user_date_idx`, the tokens
@@ -3053,10 +3065,7 @@ export async function postgresStore(
                (select count(*) from analyses a
                  where a.user_id = u.id and a.date = ${today}) as today
           from users u
-         where (${!filtered}
-                or (${isPrefix} and u.id::text like ${needle.toLowerCase() + "%"})
-                or exists (select 1 from identities i
-                            where i.user_id = u.id and lower(i.email) = ${needle.toLowerCase()}))
+         where (${match})
            and (${from == null} or u.created_at >= ${from ?? null})
            and (${to == null} or u.created_at <= ${to ?? null})
            and (${channel === undefined} or u.channel is not distinct from ${channel === "unknown" ? null : channel ?? null})
