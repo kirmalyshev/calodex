@@ -869,7 +869,7 @@ describe("the per-account funnel", () => {
     expect((await rows()).find((a) => a.userId === u)).toMatchObject({ exitOfferSeen: true, exitOfferResult: "bought" });
   });
 
-  it("does not hang an earlier exit-offer purchase on the next run", async () => {
+  it("does not hang a purchase that preceded the exposure on that exposure", async () => {
     const u = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
     const t0 = Date.now();
     const at = (ms: number) => new Date(t0 + ms).toISOString();
@@ -877,7 +877,7 @@ describe("the per-account funnel", () => {
       id: `rc-${crypto.randomUUID()}`, userId: u, type: "INITIAL_PURCHASE", productId: "yearly_offer_2399",
       periodType: "TRIAL", presentedOfferingId: "exit_offer", price: 0, currency: "EUR",
       priceInPurchasedCurrency: 0, store: "APP_STORE", countryCode: "DE", environment: "PRODUCTION",
-      eventAt: at(1000), offerCode: null, acquisition: null,
+      eventAt: at(10_500), offerCode: null, acquisition: null,
     });
     await store.recordOnboardingEvents(u, [
       { id: `${u}-p1`, sessionId: `${u}-s`, place: "paywall", action: "view", contentVersion: 1, at: at(10_000) },

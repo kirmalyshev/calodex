@@ -3971,8 +3971,10 @@ function contract(name: string, make: () => Promise<Store>) {
       // A build that names the paywall view itself is evidence it stood in the run's path —
       // the web surface's rows are these, never a summary/health view.
       expect((await row(legacy)).sawPaywallAt).toBe(isoAt(1000));
+      expect((await row(legacy)).exitOfferSeenAt).toBe(isoAt(2000));
       expect((await row(explicit)).exitOfferSeen).toBe(true);
       expect((await row(explicit)).sawPaywallAt).toBe(isoAt(1000));
+      expect((await row(explicit)).exitOfferSeenAt).toBe(isoAt(2000));
       expect((await row(none)).exitOfferSeen).toBe(false);
       expect((await row(none)).exitOfferBoughtAt).toBeNull();
 

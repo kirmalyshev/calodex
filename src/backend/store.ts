@@ -853,10 +853,12 @@ export interface AdminOnboardingAccount {
    * `paywall_offering = exit_offer` — what 1.1.52 already sends when the sheet closes there.
    */
   exitOfferSeen: boolean;
+  /** The earliest stamp of either evidence shape above — the first exposure the purchase is ordered against. */
+  exitOfferSeenAt: string | null;
   /**
    * The earliest RevenueCat INITIAL/NON_RENEWING purchase whose presented offering is `exit_offer`,
-   * or null. RAW like `entitledAt`: whether it belongs to this run (it must not precede the run)
-   * is the engine's comparison, not the store's.
+   * or null. RAW like `entitledAt`: whether it answers the exposure (it must not precede it) is
+   * the engine's comparison, not the store's.
    */
   exitOfferBoughtAt: string | null;
   /**

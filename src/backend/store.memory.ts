@@ -2117,6 +2117,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           paywallResult: sorted.findLast((e) => e.place === "paywall" && e.value != null)?.value ?? null,
           exitOfferSeen: evs.some((e) => e.place === "paywall_offer"
             || (e.place === "paywall" && e.context.paywall_offering === "exit_offer")),
+          exitOfferSeenAt: sorted.find((e) => e.place === "paywall_offer"
+            || (e.place === "paywall" && e.context.paywall_offering === "exit_offer"))?.at ?? null,
           exitOfferBoughtAt: [...rcEvents.values()]
             .filter((r) => r.userId === uid && r.presentedOfferingId === "exit_offer"
               && (r.type === "INITIAL_PURCHASE" || r.type === "NON_RENEWING_PURCHASE"))

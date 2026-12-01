@@ -4860,6 +4860,7 @@ export async function postgresStore(
           sawPaywallAt: iso(r.paywall_at),
           paywallResult: (r.paywall_result as string | null) ?? null,
           exitOfferSeen: r.exit_offer_seen === true,
+          exitOfferSeenAt: iso(r.exit_offer_seen_at),
           exitOfferBoughtAt: iso(exitOfferBoughtAt),
           entitledAt: hasRecord ? iso(r.first_grant) : null,
           entitlement: !hasRecord ? null : {
@@ -4909,6 +4910,8 @@ export async function postgresStore(
                     filter (where e.place = 'paywall' and e.value is not null))[1] as paywall_result,
                  coalesce(bool_or(e.place = 'paywall_offer'
                     or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')), false) as exit_offer_seen,
+                 min(e.at) filter (where e.place = 'paywall_offer'
+                    or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')) as exit_offer_seen_at,
                  (array_agg(e.place order by e.at desc, e.received_at desc, e.id desc))[1] as last_place
             from users u left join onboarding_events e
               on e.user_id = u.id
@@ -4965,6 +4968,8 @@ export async function postgresStore(
                   filter (where e.place = 'paywall' and e.value is not null))[1] as paywall_result,
                coalesce(bool_or(e.place = 'paywall_offer'
                   or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')), false) as exit_offer_seen,
+               min(e.at) filter (where e.place = 'paywall_offer'
+                  or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')) as exit_offer_seen_at,
                (array_agg(e.place order by e.at desc, e.received_at desc, e.id desc))[1] as last_place
           from onboarding_events e join users u on u.id = e.user_id
          where (${lo === null} or e.received_at >= ${lo}) and (${hi === null} or e.received_at <= ${hi})

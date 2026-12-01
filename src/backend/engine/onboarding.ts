@@ -548,8 +548,8 @@ export interface AdminOnboardingUserRow {
   /** Whether the exit offer was shown, off the stored funnel evidence (the `paywall_offer` place,
    *  or 1.1.52's `paywall` row stamped `exit_offer`). */
   exitOfferSeen: boolean;
-  /** What the offer came to in this run: bought when RevenueCat logged an `exit_offer` purchase at
-   *  or after the run's start; declined otherwise. Null when the offer never showed. */
+  /** What the offer came to: bought when RevenueCat logged an `exit_offer` purchase at or after
+   *  the exposure itself; declined otherwise. Null when the offer never showed. */
   exitOfferResult: "declined" | "bought" | null;
   /**
    * The account's conversion state off its server-side record, or null — `trial` when the
@@ -585,8 +585,8 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
       ? Date.parse(a.entitledAt) - Date.parse(a.startedAt) : null;
     paid = { kind, live, productId: e.lifetimeProductId ?? e.productId, msFromStart: delta !== null && delta >= 0 ? delta : null };
   }
-  const exitBought = a.exitOfferBoughtAt !== null && a.startedAt !== null
-    && Date.parse(a.exitOfferBoughtAt) >= Date.parse(a.startedAt);
+  const exitBought = a.exitOfferBoughtAt !== null && a.exitOfferSeenAt !== null
+    && Date.parse(a.exitOfferBoughtAt) >= Date.parse(a.exitOfferSeenAt);
   return {
     userId: a.userId, lang: a.lang, country: a.country,
     startedAt: a.startedAt, lastPlace: a.lastPlace,
