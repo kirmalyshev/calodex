@@ -912,6 +912,10 @@ create index if not exists identities_user_idx on identities(user_id);
 -- was requested has none and never will. Goes with the account, because the row does.
 alter table identities add column if not exists email text;
 
+-- Exact-address admin searches are equality lookups on the normalized address; the partial index
+-- keeps the usually-null Apple rows out of it.
+create index if not exists identities_email_lower_idx on identities(lower(email)) where email is not null;
+
 -- device_id predates the identities table. Kept nullable so a user who signs in with Apple on a
 -- fresh install has an account without a fabricated device id.
 -- (No backticks anywhere in this string: it is a template literal, and one would end it.)

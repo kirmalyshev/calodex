@@ -604,10 +604,12 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(found.rows.map((r) => r.userId)).toEqual([userId]);
     });
 
-    it("finds one account by an id prefix, and NEVER by a substring of one", async () => {
+    it("finds one account by its exact id or an id prefix, and NEVER by a substring of one", async () => {
       const s = await open();
       const { userId } = await s.upsertDeviceUser(device(), "en");
 
+      expect((await s.adminListUsers({ q: userId, limit: 50, today: RUN_DATE }))
+        .rows.map((r) => r.userId)).toEqual([userId]);
       expect((await s.adminListUsers({ q: userId.slice(0, 8), limit: 50, today: RUN_DATE }))
         .rows.map((r) => r.userId)).toEqual([userId]);
       // A prefix is an index seek; a substring is a scan of every account in the table, and it is
@@ -5159,6 +5161,19 @@ if (PG_URL) {
       // The column and the JSON agree on the last one — they are written in the same statement.
       const row = await stores[0]!.getOnboardingContent();
       expect(row?.en?.version).toBe(Math.max(...versions));
+    });
+  });
+
+  describe("admin account lookup indexes", () => {
+    it("carries a partial lower(email) index for exact-address searches", async () => {
+      const store = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      await store.close();
+      const sql = await rawSql();
+      const rows = await sql`select indexdef from pg_indexes where tablename = 'identities' and indexname = 'identities_email_lower_idx'`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0].indexdef).toContain("lower(email)");
+      expect(rows[0].indexdef).toContain("email IS NOT NULL");
+      await sql.end();
     });
   });
 
