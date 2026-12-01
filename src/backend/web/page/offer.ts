@@ -82,11 +82,12 @@ ${cta(v.tryCtaHref ?? withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? 
 
   function plans(o: ExitOffer | null): string {
     // A · the plans: Yearly over Monthly, each a real radio — the plan checked is the plan checkout
-    // sends. The trial rides yearly only (pay.ts): its title, band and note follow the pick.
+    // sends. The trial rides the picked plan (pay.ts): its title, band and note follow the pick.
     // The New Year promotion (ieat-app#3606, pay-cal-a-newyear) swaps values only: no trial, its
     // band, the regular yearly price struck before its own, its footer, and yearly buys plan=newyear.
     const ny = o === null && w.yearly !== null ? w.promoYearly : null;
     const days = o === null && w.yearly !== null && ny === null && code === null ? w.yearly.trialDays : 0;
+    const monthlyDays = o === null && w.monthly !== null && ny === null && code === null ? w.monthly.trialDays : 0;
     const band = o !== null ? fill(pay.offerOff, { percent: paywallPercent(o.percentOff, v.lang) })
       : ny !== null ? fill(pay.promoBand, { percent: paywallPercent(ny.percent, v.lang) })
       : code !== null && v.codePercent != null ? fill(pay.offerOff, { percent: paywallPercent(v.codePercent, v.lang) })
@@ -111,7 +112,9 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
           escape(fill(pay.billedYearly, { price: w.yearly.price })),
           fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true),
       w.monthly === null ? "" : row("monthly", pay.planMonthly, null,
-        fill(pay.perMonthShort, { price: w.monthly.price }), null, o === null && w.yearly === null),
+        fill(pay.perMonthShort, { price: w.monthly.price }),
+        monthlyDays > 0 ? fill(pay.trialBadge, { days: String(monthlyDays) }) : null,
+        o === null && w.yearly === null),
     ].join("\n");
     // The footer follows the pick like the title: the offer's renewal or the promotion's terms while
     // yearly is checked, A's price-free line while Monthly is.
@@ -125,11 +128,12 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
 ${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${IMG_URL_DIR}/frenchtoast.webp" alt="${escape(welcomePlateAlt(WELCOME_PLATES["french-toast"], v.lang))}">
 ${x}
 <h1 class="t-y">${escape(fill(days > 0 ? pay.plansTrialTitle : pay.plansUnlockTitle, { days: String(days) }))}</h1>
-<h1 class="t-m">${escape(fill(pay.plansUnlockTitle, {}))}</h1>
+<h1 class="t-m">${escape(fill(monthlyDays > 0 ? pay.plansTrialTitle : pay.plansUnlockTitle, { days: String(monthlyDays) }))}</h1>
 <div class="pwp2" role="radiogroup" aria-label="${escape(PAGE_COPY.titlePlan)}">
 ${rows}
 </div>
-<button class="button primary" type="submit">${escape(o === null ? pay.continueCta : pay.offerClaim)}</button>
+${o !== null ? `<button class="button primary" type="submit">${escape(pay.offerClaim)}</button>` : `<button class="button primary t-y" type="submit">${escape(days > 0 || ny !== null ? pay.continueCta : pay.subscribePhone)}</button>
+<button class="button primary t-m" type="submit">${escape(monthlyDays > 0 ? pay.continueCta : pay.subscribePhone)}</button>`}
 ${note}
 ${fine}
 </form>

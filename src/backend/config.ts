@@ -1444,7 +1444,8 @@ export function demoConfig(): Config {
  *
  * `EAIT__BACKEND__WEB_CHECKOUT_URL` still answers for the yearly plan — the alias shipped before
  * plans existed and is kept for one release so a deploy mid-upgrade loses no checkout. The named
- * key wins when both are set.
+ * key wins when both are set. `EAIT__BACKEND__WEB_TRIAL_DAYS` answers the same way for Yearly —
+ * the one length shipped before the lengths went per plan.
  *
  * A CHECKOUT WITHOUT ITS PRICE IS REFUSED, and so is any sale without a currency: the boards draw
  * a figure on every plan, so a link that cannot be priced is a paywall with a hole in it, and a
@@ -1482,7 +1483,7 @@ export function webPaywallFromEnv(): WebPaywallConfig {
     monthlyCheckoutUrl: url("EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL", process.env.EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL),
     yearlyPrice,
     monthlyPrice: price("EAIT__BACKEND__WEB_PRICE_MONTHLY", process.env.EAIT__BACKEND__WEB_PRICE_MONTHLY),
-    yearlyTrialDays: int("EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY", 0),
+    yearlyTrialDays: int("EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY", int("EAIT__BACKEND__WEB_TRIAL_DAYS", 0)),
     monthlyTrialDays: int("EAIT__BACKEND__WEB_TRIAL_DAYS_MONTHLY", 0),
     exitOfferCheckoutUrl: url("EAIT__BACKEND__WEB_EXIT_OFFER_URL", process.env.EAIT__BACKEND__WEB_EXIT_OFFER_URL),
     exitOfferPrice: price("EAIT__BACKEND__WEB_EXIT_OFFER_PRICE", process.env.EAIT__BACKEND__WEB_EXIT_OFFER_PRICE),

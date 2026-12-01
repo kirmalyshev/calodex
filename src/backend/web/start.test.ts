@@ -2435,7 +2435,7 @@ describe("the soft offer after the plan", () => {
       expect(c).not.toContain('class="sub"');
       // The price-free renewsPlain under the CTA on A and B, the offer's priced renewal on C —
       // the same lines `#/pay` and the phone carry at the same steps (#3465).
-      expect(a).toMatch(/<button class="button primary" type="submit">Continue<\/button>\s*<p class="note">Renews automatically\. Cancel any time\.<\/p>/);
+      expect(a).toMatch(/<button class="button primary t-y" type="submit">Continue<\/button>\s*<button class="button primary t-m" type="submit">Subscribe<\/button>\s*<p class="note">Renews automatically\. Cancel any time\.<\/p>/);
       expect(b).toMatch(/<a class="button primary" href="[^"]*">Try for €0\.00<\/a>\s*<p class="note">Renews automatically\. Cancel any time\.<\/p>/);
       // C is A (ieat-app#3617): its one note is the offer's priced renewal while Yearly (the offer) is
       // picked, and A's price-free line while Monthly is — `:has` shows one of the two.
@@ -2638,6 +2638,18 @@ describe("the soft offer after the plan", () => {
       expect(closeOf(a)).toBe("/start/offer?step=try");
       // Simple like Cal AI: no top bar, and the billed amount only on the yearly card.
       expectSimple(a, "39.99");
+      // The plan pick carries the promise: Yearly continues into its trial, Monthly subscribes.
+      expect(a).toContain('<button class="button primary t-y" type="submit">Continue</button>');
+      expect(a).toContain('<button class="button primary t-m" type="submit">Subscribe</button>');
+    });
+
+    it("a monthly trial configured on the contract is drawn on Monthly too: band, title and CTA follow that pick", async () => {
+      const { session } = await walk({ ...FULL, monthlyTrialDays: 5 });
+      const a = await (await get("/start/offer", session)).text();
+      expect(a).toContain('<input type="radio" name="plan" value="monthly">');
+      expect(a).toContain('<div class="band">5 days free</div>');
+      expect(a).toContain('<h1 class="t-m">Start your 5-day free trial to continue</h1>');
+      expect(a).toContain('<button class="button primary t-m" type="submit">Continue</button>');
     });
 
     it("a monthly-only host is A alone, monthly checked; a yearly-only host's C names the per-month price", async () => {

@@ -192,8 +192,8 @@ export function payScreen(frame: Frame): HTMLElement {
       const sel = plans.picked();
       if (sel === null) return;
       go.href = buy(sel.plan.checkoutUrl);
-      // The trial is on yearly only: the trial words ride while yearly is picked; a plan that
-      // sells no trial takes the store's own Subscribe (the phone's subscribePhone). The New Year
+      // The trial words ride the picked plan's own days; a plan that sells no trial takes
+      // the store's own Subscribe (the phone's subscribePhone). The New Year
       // promotion is the board's Continue, no trial, and its own footer (pay-cal-a-newyear).
       // A discount overrides the trial at checkout (RevenueCat), so the sheet stops promising one.
       const days = discount === null ? sel.plan.trialDays : 0;
