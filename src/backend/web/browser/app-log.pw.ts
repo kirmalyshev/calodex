@@ -108,6 +108,65 @@ test("an Analyse tap made while the picked photo is still being prepared is not 
   await expect(page.getByText("Your first macros")).toBeVisible();
 });
 
+test("a rejected re-pick does not hide the preparation a tap is waiting for", async ({ inWebApp: page }) => {
+  await uploadView(page);
+  await page.evaluate(`(() => {
+    const real = window.createImageBitmap.bind(window);
+    window.__eaitBitmapOpen = false;
+    window.__eaitReleaseBitmap = () => { window.__eaitBitmapOpen = true; };
+    window.createImageBitmap = (...args) => new Promise((resolve, reject) => {
+      const wait = () => {
+        if (!window.__eaitBitmapOpen) { setTimeout(wait, 10); return; }
+        real(...args).then(resolve, reject);
+      };
+      wait();
+    });
+  })()`);
+  await page.locator('input[type="file"]').setInputFiles({ name: "valid.png", mimeType: "image/png", buffer: readFileSync(FIXTURE) });
+  await page.locator('input[type="file"]').setInputFiles(
+    Array.from({ length: 5 }, (_, i) => ({ name: `too-many-${i}.png`, mimeType: "image/png", buffer: readFileSync(FIXTURE) })),
+  );
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await page.evaluate("window.__eaitReleaseBitmap()");
+
+  await expect(page.getByText("Your first macros")).toBeVisible();
+});
+
+test("a re-pick after the Analyse tap does not replace the photo being sent", async ({ inWebApp: page }) => {
+  await uploadView(page);
+  await page.evaluate(`(() => {
+    const real = window.createImageBitmap.bind(window);
+    window.__eaitBitmapWaiting = [];
+    window.__eaitBitmapDone = 0;
+    window.__eaitReleaseBitmap = () => {
+      const release = window.__eaitBitmapWaiting.shift();
+      if (release) release();
+    };
+    window.createImageBitmap = (...args) => new Promise((resolve, reject) => {
+      window.__eaitBitmapWaiting.push(() => {
+        real(...args).then((bitmap) => { window.__eaitBitmapDone += 1; resolve(bitmap); }, reject);
+      });
+    });
+  })()`);
+  let uploaded = "";
+  await page.route("**/api/v1/meals/photo", async (route) => {
+    uploaded = route.request().postData() ?? "";
+    await route.continue();
+  });
+  const bytes = readFileSync(FIXTURE);
+  await page.locator('input[type="file"]').setInputFiles({ name: "first.png", mimeType: "image/png", buffer: bytes });
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "second.png", mimeType: "image/png", buffer: bytes });
+  await page.evaluate("window.__eaitReleaseBitmap()");
+  await page.waitForFunction("() => window.__eaitBitmapDone >= 1");
+  await page.evaluate("() => new Promise((resolve) => setTimeout(resolve, 0))");
+  await page.evaluate("window.__eaitReleaseBitmap()");
+
+  await expect(page.getByText("Your first macros")).toBeVisible();
+  expect(uploaded).toContain('filename="first.png"');
+  expect(uploaded).not.toContain('filename="second.png"');
+});
+
 test("a photo dropped onto the zone is analysed like a picked one", async ({ inWebApp: page }) => {
   await logMeal(page);
   await uploadView(page);
