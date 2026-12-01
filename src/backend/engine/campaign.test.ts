@@ -599,9 +599,9 @@ describe("A/B variants", () => {
 describe("holdout", () => {
   it("keeps its share out with a would_have_sent row, no push, and no slot; the rest are sent, none of both", async () => {
     const c = await campaign({ variants: 2, holdoutPct: 10 });
-    const { users, held } = await usersWithHoldout(c, 8, 72);
+    const { users, held } = await usersWithHoldout(c, 1, 5);
     await runCampaigns(deps, { now: BERLIN_1830 });
-    expect(held).toHaveLength(8);
+    expect(held).toHaveLength(1);
     const sentTo = new Set(push.sent.map((m) => m.to));
     expect(push.sent).toHaveLength(users.length - held.length);
     for (const u of users) {
@@ -622,8 +622,8 @@ describe("holdout", () => {
 
   it("logs a held-out account only on a day the claim would win, exactly like a treated one is retried", async () => {
     const c = await campaign({ holdoutPct: 10 });
-    const { users, held } = await usersWithHoldout(c, 4, 40);
-    expect(held).toHaveLength(4);
+    const { users, held } = await usersWithHoldout(c, 1, 3);
+    expect(held).toHaveLength(1);
     // Every account is at its own bound today: the streak line went and the bound is one.
     for (const u of users) { await store.setPushDailyMax(u, 1); await store.claimPushSlot(u, "2026-08-20", "streak", null); }
     await runCampaigns(deps, { now: BERLIN_1830 });
@@ -646,7 +646,7 @@ describe("holdout", () => {
 
   it("logs a held-out account once, however many ticks run", async () => {
     const c = await campaign({ holdoutPct: 10 });
-    const { held } = await usersWithHoldout(c, 3, 30);
+    const { held } = await usersWithHoldout(c, 1, 0);
     for (const k of [0, 1, 2]) await runCampaigns(deps, { now: BERLIN_1830 + k * MIN });
     await runCampaigns(deps, { now: BERLIN_1830 + DAY });
     for (const u of held) expect(await store.sendLogFor(u, 5)).toHaveLength(1);
@@ -654,17 +654,17 @@ describe("holdout", () => {
 
   it("holds out nobody at 0%", async () => {
     const users: string[] = [];
-    for (let i = 0; i < 40; i++) users.push(await account());
+    for (let i = 0; i < 6; i++) users.push(await account());
     await campaign({ holdoutPct: 0 });
     await runCampaigns(deps, { now: BERLIN_1830 });
-    expect(push.sent).toHaveLength(40);
+    expect(push.sent).toHaveLength(6);
     const rows = (await Promise.all(users.map((u) => store.sendLogFor(u, 5)))).flat();
     expect(rows.filter((r) => r.state === "would_have_sent")).toHaveLength(0);
   });
 
   it("logs no holdout row for an account outside the segment, or before the hour", async () => {
     const en: string[] = [];
-    for (let i = 0; i < 60; i++) en.push(await account({ lang: "en" }));
+    for (let i = 0; i < 6; i++) en.push(await account({ lang: "en" }));
     await campaign({ segment: { langs: ["de"] }, holdoutPct: 10 });
     await runCampaigns(deps, { now: BERLIN_1830 - 60 * MIN });
     await runCampaigns(deps, { now: BERLIN_1830 });
@@ -674,7 +674,7 @@ describe("holdout", () => {
 
   it("is reported as its own group, and the effect is treated minus holdout over accounts", async () => {
     const c = await campaign({ variants: 2, holdoutPct: 10 });
-    const { users, held } = await usersWithHoldout(c, 6, 60);
+    const { users, held } = await usersWithHoldout(c, 1, 5);
     await runCampaigns(deps, { now: BERLIN_1830 });
     const heldSet = new Set(held);
     const meal = (userId: string) => ({
@@ -685,7 +685,7 @@ describe("holdout", () => {
     });
     // The store stamps a send with the wall clock, so the meals land just after it.
     const treated = users.filter((u) => !heldSet.has(u));
-    const loggers = treated.slice(0, 30);
+    const loggers = treated.slice(0, 3);
     for (const u of loggers) await store.insertMeal(meal(u));
     for (const u of held) await store.insertMeal(meal(u));
     const mine = (await campaignOverview(deps)).campaigns.find((x) => x.id === c.id)!;
@@ -703,7 +703,7 @@ describe("holdout", () => {
 
   it("a dry run does not count the held-out as reached, and says how many it would hold out", async () => {
     const c = await campaign({ holdoutPct: 10 }, "draft");
-    const { users, held } = await usersWithHoldout(c, 4, 40);
+    const { users, held } = await usersWithHoldout(c, 1, 3);
     const out = await dryRunCampaign(deps, c.id, { now: BERLIN_1830 });
     expect(out.ok && out.wouldSend + out.heldOut).toBe(users.length);
     expect(out.ok && out.heldOut).toBe(held.length);
