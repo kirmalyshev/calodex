@@ -4844,10 +4844,10 @@ export async function postgresStore(
     },
 
     async adminOnboardingFlow(query) {
-      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false } = query;
+      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false, filters = {} } = query;
       const { from: lo, to: hi } = range;
       const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
-      const toAccount = (r: Record<string, unknown>, events?: AdminOnboardingEvent[]): AdminOnboardingAccount => {
+      const toAccount = (r: Record<string, unknown>, exitOfferBoughtAt: unknown = null, events?: AdminOnboardingEvent[]): AdminOnboardingAccount => {
         const hasRecord = r.entitlement_event_at !== null && r.entitlement_event_at !== undefined;
         return {
           userId: String(r.user_id),
@@ -4859,6 +4859,9 @@ export async function postgresStore(
           completed: r.completed === true,
           sawPaywallAt: iso(r.paywall_at),
           paywallResult: (r.paywall_result as string | null) ?? null,
+          exitOfferSeen: r.exit_offer_seen === true,
+          exitOfferSeenAt: iso(r.exit_offer_seen_at),
+          exitOfferBoughtAt: iso(exitOfferBoughtAt),
           entitledAt: hasRecord ? iso(r.first_grant) : null,
           entitlement: !hasRecord ? null : {
             expiresAt: iso(r.entitlement_expires_at),
@@ -4875,6 +4878,32 @@ export async function postgresStore(
         };
       };
 
+      // The purchase half is RevenueCat's own log, not a client answer: a web checkout has no
+      // client left to report success, and an iOS client event is evidence rather than proof.
+      const exitPurchaseTimes = async (ids: string[]): Promise<Map<string, unknown>> => {
+        if (ids.length === 0) return new Map();
+        const rows = await sql`
+          select user_id, min(event_at) as at
+            from revenuecat_events
+           where user_id = any(${uuidArray(ids)}::uuid[])
+             and presented_offering_id = 'exit_offer'
+             and type in ('INITIAL_PURCHASE', 'NON_RENEWING_PURCHASE')
+           group by user_id`;
+        return new Map(rows.map((r: Record<string, unknown>) => [String(r.user_id), r.at]));
+      };
+
+      const eq = (v: string | undefined) => v ?? null;
+      const effectiveAcq = sql`(case when u.acq_source is not null and u.acq_source <> 'organic' then u.acq_source
+        when u.referred_by is not null then 'referral' else u.acq_source end)`;
+      const narrow = sql`
+        and (${eq(filters.surface) === null} or coalesce(e.surface, 'app') = ${eq(filters.surface)})
+        and (${eq(filters.app_version) === null} or e.app_version = ${eq(filters.app_version)})
+        and (${eq(filters.lang) === null} or e.lang = ${eq(filters.lang)})
+        and (${eq(filters.country) === null} or e.country = ${eq(filters.country)})
+        and (${eq(filters.experiment_id) === null} or e.experiment_id = ${eq(filters.experiment_id)})
+        and (${eq(filters.arm) === null} or e.arm = ${eq(filters.arm)})
+        and (${eq(filters.acq_source) === null} or ${effectiveAcq} = ${eq(filters.acq_source)})`;
+
       if (userId !== undefined) {
         // ONE account, scoped by the argument — a staff account named outright is answered too.
         // A client-supplied id: absent, not a type error at the column (the memory store says empty).
@@ -4888,9 +4917,13 @@ export async function postgresStore(
                  min(e.at) as started_at,
                  count(distinct e.session_id)::int as sessions,
                  bool_or(e.action = 'complete') as completed,
-                 min(e.at) filter (where e.action = 'view' and e.place in ('summary','health')) as paywall_at,
+                 min(e.at) filter (where e.action = 'view' and e.place in ('summary','health','paywall')) as paywall_at,
                  (array_agg(e.value order by e.at desc, e.received_at desc, e.id desc)
                     filter (where e.place = 'paywall' and e.value is not null))[1] as paywall_result,
+                 coalesce(bool_or(e.place = 'paywall_offer'
+                    or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')), false) as exit_offer_seen,
+                 min(e.at) filter (where e.place = 'paywall_offer'
+                    or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')) as exit_offer_seen_at,
                  (array_agg(e.place order by e.at desc, e.received_at desc, e.id desc))[1] as last_place
             from users u left join onboarding_events e
               on e.user_id = u.id
@@ -4907,8 +4940,9 @@ export async function postgresStore(
            where user_id = ${userId}
              and (${lo === null} or received_at >= ${lo}) and (${hi === null} or received_at <= ${hi})
            order by at asc, received_at asc, id asc`;
+        const exitBuys = await exitPurchaseTimes([userId]);
         return {
-          rows: [toAccount(summary[0] as Record<string, unknown>, events.map((r: Record<string, unknown>) => ({
+          rows: [toAccount(summary[0] as Record<string, unknown>, exitBuys.get(userId) ?? null, events.map((r: Record<string, unknown>) => ({
             sessionId: String(r.session_id), place: String(r.place), action: String(r.action),
             ms: r.ms === null || r.ms === undefined ? null : num(r.ms),
             field: (r.field as string | null) ?? null, value: (r.value as string | null) ?? null,
@@ -4941,14 +4975,19 @@ export async function postgresStore(
                min(e.at) as started_at,
                count(distinct e.session_id)::int as sessions,
                bool_or(e.action = 'complete') as completed,
-               min(e.at) filter (where e.action = 'view' and e.place in ('summary','health')) as paywall_at,
+               min(e.at) filter (where e.action = 'view' and e.place in ('summary','health','paywall')) as paywall_at,
                (array_agg(e.value order by e.at desc, e.received_at desc, e.id desc)
                   filter (where e.place = 'paywall' and e.value is not null))[1] as paywall_result,
+               coalesce(bool_or(e.place = 'paywall_offer'
+                  or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')), false) as exit_offer_seen,
+               min(e.at) filter (where e.place = 'paywall_offer'
+                  or (e.place = 'paywall' and e.paywall_offering = 'exit_offer')) as exit_offer_seen_at,
                (array_agg(e.place order by e.at desc, e.received_at desc, e.id desc))[1] as last_place
           from onboarding_events e join users u on u.id = e.user_id
          where (${lo === null} or e.received_at >= ${lo}) and (${hi === null} or e.received_at <= ${hi})
            and not u.staff and (${includeTesters} or not u.tester)
            and e.user_id <> all(${configStaff}::uuid[])
+           ${narrow}
            and (${lo === null} or not exists (select 1 from onboarding_events p
                  where p.user_id = e.user_id and p.session_id = e.session_id and p.received_at < ${lo}))
          group by e.user_id, u.id
@@ -4961,8 +5000,9 @@ export async function postgresStore(
 
       const page = rows.slice(0, bounded);
       const last = page[page.length - 1] as Record<string, unknown> | undefined;
+      const exitBuys = await exitPurchaseTimes(page.map((r: Record<string, unknown>) => String(r.user_id)));
       return {
-        rows: page.map((r: Record<string, unknown>) => toAccount(r)),
+        rows: page.map((r: Record<string, unknown>) => toAccount(r, exitBuys.get(String(r.user_id)) ?? null)),
         nextCursor: rows.length > bounded && last ? `${iso(last.started_at)}~${last.user_id}` : null,
       };
     },

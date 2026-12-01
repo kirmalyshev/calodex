@@ -846,6 +846,69 @@ describe("the per-account funnel", () => {
     expect(rows[after]!.paid).toMatchObject({ kind: "yearly", productId: "yearly_2999", msFromStart: 20000, live: true });
   });
 
+  it("reads the exit offer per account: seen, declined unpurchased, bought off the server record", async () => {
+    const u = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const t0 = Date.now();
+    const at = (ms: number) => new Date(t0 + ms).toISOString();
+    await store.recordOnboardingEvents(u, [
+      { id: `${u}-p1`, sessionId: `${u}-s`, place: "paywall", action: "view", contentVersion: 1, at: at(1000) },
+      { id: `${u}-p2`, sessionId: `${u}-s`, place: "paywall", action: "answer", field: "paywall", value: "declined", contentVersion: 1, at: at(2000), paywallOffering: "exit_offer" },
+    ] as never);
+
+    type Row = { userId: string; paywall: boolean; exitOfferSeen: boolean; exitOfferResult: "declined" | "bought" | null };
+    const rows = async () => ((await (await admin("GET", "/admin/api/funnel/users")).json()) as { accounts: Row[] }).accounts;
+    expect((await rows()).find((a) => a.userId === u)).toMatchObject({ paywall: true, exitOfferSeen: true, exitOfferResult: "declined" });
+
+    const rc: RevenueCatEventRow = {
+      id: `rc-${crypto.randomUUID()}`, userId: u, type: "INITIAL_PURCHASE", productId: "yearly_offer_2399",
+      periodType: "TRIAL", presentedOfferingId: "exit_offer", price: 0, currency: "EUR",
+      priceInPurchasedCurrency: 0, store: "APP_STORE", countryCode: "DE", environment: "PRODUCTION",
+      eventAt: at(3000), offerCode: null, acquisition: null,
+    };
+    await store.recordRevenueCatEvent(rc);
+    expect((await rows()).find((a) => a.userId === u)).toMatchObject({ exitOfferSeen: true, exitOfferResult: "bought" });
+  });
+
+  it("narrows the account list by the funnel's surface filter", async () => {
+    const app = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const web = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const ev = (u: string, surface: string) => store.recordOnboardingEvents(u, [{
+      id: `${u}-e`, sessionId: `${u}-s`, place: "goal", action: "view", contentVersion: 1, at: new Date().toISOString(),
+    } as never], { surface, app_version: "3.1", lang: "en", country: "DE", experiment_id: "x1", arm: "7" } as never);
+    await ev(app, "app");
+    await ev(web, "web");
+
+    const rows = async (q: string) => ((await (await admin("GET", `/admin/api/funnel/users${q}`)).json()) as {
+      accounts: { userId: string }[];
+    }).accounts.map((a) => a.userId);
+    expect(await rows("")).toEqual(expect.arrayContaining([app, web]));
+    expect(await rows("?surface=web")).toContain(web);
+    expect(await rows("?surface=web")).not.toContain(app);
+    expect(await rows("?app_version=3.1&experiment=x1&arm=7")).toEqual(expect.arrayContaining([app, web]));
+    expect((await admin("GET", "/admin/api/funnel/users?arm=7")).status).toBe(400);
+  });
+
+  it("does not hang a purchase that preceded the exposure on that exposure", async () => {
+    const u = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const t0 = Date.now();
+    const at = (ms: number) => new Date(t0 + ms).toISOString();
+    await store.recordRevenueCatEvent({
+      id: `rc-${crypto.randomUUID()}`, userId: u, type: "INITIAL_PURCHASE", productId: "yearly_offer_2399",
+      periodType: "TRIAL", presentedOfferingId: "exit_offer", price: 0, currency: "EUR",
+      priceInPurchasedCurrency: 0, store: "APP_STORE", countryCode: "DE", environment: "PRODUCTION",
+      eventAt: at(10_500), offerCode: null, acquisition: null,
+    });
+    await store.recordOnboardingEvents(u, [
+      { id: `${u}-p1`, sessionId: `${u}-s`, place: "paywall", action: "view", contentVersion: 1, at: at(10_000) },
+      { id: `${u}-p2`, sessionId: `${u}-s`, place: "paywall_offer", action: "view", contentVersion: 1, at: at(11_000) },
+    ] as never);
+
+    const body = await (await admin("GET", "/admin/api/funnel/users")).json() as {
+      accounts: { userId: string; exitOfferSeen: boolean; exitOfferResult: "declined" | "bought" | null }[];
+    };
+    expect(body.accounts.find((a) => a.userId === u)).toMatchObject({ exitOfferSeen: true, exitOfferResult: "declined" });
+  });
+
   it("names a record that lapsed rather than reading it as live", async () => {
     const churned = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
     const expired = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;

@@ -641,7 +641,7 @@ details.how p { margin-top: 8px; }
     <label class="muted"><input type="checkbox" id="funnel-testers"> Include testers (TestFlight, dev, sandbox)</label>
     <p class="muted" id="funnel-dims"></p>
     <div class="card" id="funnel-path"></div>
-    <p class="muted">Between steps: people who reached the step above and never reached the next. Red marks the three biggest drops.</p>
+    <p class="muted">Between ordinary steps: people who reached the step above and never reached the next. Red marks the three biggest drops.</p>
     <div class="card fa" id="funnel-users"></div>
     <p class="muted" id="funnel-users-cap">Each row is one account that started onboarding in this window. Click a row for the screens it saw, in order — the last column is the server&#39;s own payment record, not a client event.</p>
   </div></div>
@@ -2441,7 +2441,8 @@ details.how p { margin-top: 8px; }
     activity: "Described their activity", target: "Set a target weight", possible: "Read \u201cthis is possible\u201d",
     pace: "Picked a pace", struggles: "Named their struggles", streak: "Chose a streak", diet: "Gave their diet",
     medical: "Answered the medical question", ontrack: "Saw the on-track note", how: "Saw how it works",
-    summary: "Saw their plan", signup: "Saw the sign-up screen", paywall: "Saw the plans sheet", country: "Chose a country",
+    summary: "Saw their plan", signup: "Saw the sign-up screen", paywall: "Saw the plans sheet",
+    paywall_try: "Saw the trial offer", paywall_offer: "Saw the exit offer", country: "Chose a country",
     referral: "Gave a referral code", health: "Saw the health connect screen"
   };
 
@@ -2454,8 +2455,8 @@ details.how p { margin-top: 8px; }
     target: "Target weight", possible: "Possible", pace: "Pace", prelim: "Early plan",
     counted: "Counted before", barrier: "Barriers", situation: "Situations", struggles: "Struggles",
     diet: "Diet", medical: "Medical", ontrack: "On track", how: "How it works",
-    summary: "Plan", signup: "Sign up", paywall: "Paywall", country: "Country", referral: "Referral",
-    health: "Health", streak: "Streak"
+    summary: "Plan", signup: "Sign up", paywall: "Paywall", paywall_try: "Trial offer", paywall_offer: "Exit offer",
+    country: "Country", referral: "Referral", health: "Health", streak: "Streak"
   };
   var ACTION_WORDS = { view: "viewed", answer: "answered", back: "went back", reject: "declined", complete: "answered the questions", leave: "left" };
 
@@ -2526,7 +2527,7 @@ details.how p { margin-top: 8px; }
       kpi(kp, "Completion", pct1(f.completed, f.sessions), "", f.completed + " finished the questions");
       $("funnel-scope").textContent = echoLabel(f.range) + " \u00b7 every account that started onboarding, staff" +
         ($("funnel-testers").checked ? "" : " and known testers") + " excluded \u00b7 runs that started in the window \u00b7 app content v" +
-        f.contentVersion + " \u00b7 counted by people who reached each step";
+        f.contentVersion + " \u00b7 ordinary steps count people who reached them \u00b7 trial/exit offers count people actually shown";
       var host = $("funnel-path");
       host.textContent = "";
       host.className = "card fp";
@@ -2537,7 +2538,13 @@ details.how p { margin-top: 8px; }
         return;
       }
       // A step counts the people who got to it or past it (ieat-app#3339), so no row can hold more than the one before.
-      var steps = f.rows.map(function (r) { return { name: STEP_NAMES[r.place] || r.place, id: r.place, n: r.reached === undefined ? r.people : r.reached }; });
+      // The paywall's two interstitials are optional branches: reached counts every run that
+      // passed them to a later screen, which is exactly what "shown" must not mean. Their step
+      // counts the people whose own view row exists; the ordinary steps keep the lost-outbox rule.
+      var steps = f.rows.map(function (r) {
+        var optional = r.place === "paywall_try" || r.place === "paywall_offer";
+        return { name: STEP_NAMES[r.place] || r.place, id: r.place, n: optional ? r.people : (r.reached === undefined ? r.people : r.reached) };
+      });
       // The questions are answered BEFORE the paywall, so the step sits there (ieat-app#3326).
       var atPay = steps.findIndex(function (s) { return s.id === "paywall"; });
       // A run whose complete event was lost is still past the questions, and one that never saw the summary is not
@@ -2776,6 +2783,9 @@ details.how p { margin-top: 8px; }
    * decline reads "Paywall · declined" rather than "Saw the sign-up screen". */
   function lastPlaceLabel(a) {
     if (!a.lastPlace) return null;
+    // The exit offer is the sharper paywall outcome (ieat-app#3832): a run that continued to the
+    // country screen still reads as what the offer came to, rather than as a later incidental screen.
+    if (a.exitOfferResult) return "Exit offer · " + a.exitOfferResult;
     // A decline followed by a purchase reads as paid (ieat-app#3326): the entitlement outranks the last answer.
     if (a.lastPlace === "paywall" && a.paywallResult) return "Paywall · " + (a.paid && a.paid.msFromStart != null ? "paid" : a.paywallResult);
     return STEP_NAMES[a.lastPlace] || a.lastPlace;
@@ -2802,6 +2812,8 @@ details.how p { margin-top: 8px; }
     row.appendChild(el("span", "s", lastPlaceLabel(a) || "—"));
     var flags = el("span", "fa-flags");
     outcomeChip(a, flags);
+    if (a.exitOfferResult === "bought") flags.appendChild(el("span", "chip g", "bought exit offer"));
+    else if (a.exitOfferSeen) flags.appendChild(el("span", "chip n", "saw exit offer"));
     if (a.paywall) flags.appendChild(el("span", "chip n", "reached the plan unpaid"));
     flags.appendChild(el("span", "chip " + (a.paid ? (a.paid.live ? (a.paid.kind === "trial" ? "w" : "g") : "n") : ""), paidLabel(a.paid)));
     channelChips(flags, a.channel, a.sandbox);
@@ -2857,7 +2869,7 @@ details.how p { margin-top: 8px; }
       if (!s) { s = { id: e.sessionId, events: [] }; byId[e.sessionId] = s; sessions.push(s); }
       s.events.push(e);
     });
-    if (!sessions.length) { host.appendChild(el("p", "muted", "No onboarding events. Accounts that onboarded on the web (/start) send none.")); return; }
+    if (!sessions.length) { host.appendChild(el("p", "muted", "No onboarding events.")); return; }
     // ieat-app#3194: each run as it was served — arm, language, surface, templates, copy. A run the
     // server has no record of says "not recorded" rather than a guess.
     var runs = {};

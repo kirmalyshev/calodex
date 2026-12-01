@@ -531,9 +531,9 @@ export interface AdminOnboardingUserRow {
   sessions: number;
   completed: boolean;
   /**
-   * The paywall stood in this run's path: a screen that presents it (`summary`, `health`) was
-   * seen and no recorded grant predates that view — an already-entitled account is walked past
-   * it instead. The store records no paywall event of its own; this is the honest read of one.
+   * The paywall stood in this run's path: a screen that presents it (`summary`, `health`) or
+   * the sheet itself (`paywall`) was seen and no recorded grant predates that view — an
+   * already-entitled account is walked past it instead.
    * The caveat `paid.medianMs` carries applies here too: each grant clock keeps its LATEST
    * event, so a renewal after the run reads "entitled after the view" for an account that was
    * already paying when it saw the screen.
@@ -545,6 +545,12 @@ export interface AdminOnboardingUserRow {
    * place (ieat-app#3136). Rendered beside `lastPlace`, so a decline reads "paywall · declined".
    */
   paywallResult: string | null;
+  /** Whether the exit offer was shown, off the stored funnel evidence (the `paywall_offer` place,
+   *  or 1.1.52's `paywall` row stamped `exit_offer`). */
+  exitOfferSeen: boolean;
+  /** What the offer came to: bought when RevenueCat logged an `exit_offer` purchase at or after
+   *  the exposure itself; declined otherwise. Null when the offer never showed. */
+  exitOfferResult: "declined" | "bought" | null;
   /**
    * The account's conversion state off its server-side record, or null — `trial` when the
    * current period is one, else the plan the product id names (the exclusive kind; the
@@ -579,6 +585,8 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
       ? Date.parse(a.entitledAt) - Date.parse(a.startedAt) : null;
     paid = { kind, live, productId: e.lifetimeProductId ?? e.productId, msFromStart: delta !== null && delta >= 0 ? delta : null };
   }
+  const exitBought = a.exitOfferBoughtAt !== null && a.exitOfferSeenAt !== null
+    && Date.parse(a.exitOfferBoughtAt) >= Date.parse(a.exitOfferSeenAt);
   return {
     userId: a.userId, lang: a.lang, country: a.country,
     startedAt: a.startedAt, lastPlace: a.lastPlace,
@@ -586,6 +594,8 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
     paywall: a.sawPaywallAt !== null && (a.entitlement === null
       || (a.entitledAt !== null && Date.parse(a.entitledAt) > Date.parse(a.sawPaywallAt))),
     paywallResult: a.paywallResult,
+    exitOfferSeen: a.exitOfferSeen,
+    exitOfferResult: !a.exitOfferSeen ? null : exitBought ? "bought" : "declined",
     paid,
     channel: a.channel,
     sandbox: a.entitlement?.sandbox === true,
@@ -598,7 +608,7 @@ function flowRow(a: AdminOnboardingAccount, now: number): AdminOnboardingUserRow
  */
 export async function adminOnboardingUsers(
   deps: EngineDeps,
-  query: { range?: AdminRange & { days?: number } | number; cursor?: string; limit?: number; leftAt?: string; includeTesters?: boolean },
+  query: { range?: AdminRange & { days?: number } | number; cursor?: string; limit?: number; leftAt?: string; includeTesters?: boolean; filters?: FunnelFilters },
 ): Promise<{ accounts: AdminOnboardingUserRow[]; nextCursor: string | null; range: AdminWindowEcho }> {
   const ask = adminRangeOf(query.range ?? 30, 30, 365);
   const page = await deps.store.adminOnboardingFlow({
@@ -607,6 +617,7 @@ export async function adminOnboardingUsers(
     ...(query.limit !== undefined ? { limit: query.limit } : {}),
     ...(query.leftAt !== undefined ? { leftAt: query.leftAt } : {}),
     ...(query.includeTesters === true ? { includeTesters: true } : {}),
+    ...(query.filters !== undefined ? { filters: query.filters } : {}),
   });
   const now = Date.now();
   return { accounts: page.rows.map((a) => flowRow(a, now)), nextCursor: page.nextCursor, range: adminWindowEcho(ask) };

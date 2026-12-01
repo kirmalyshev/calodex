@@ -33,7 +33,7 @@
 
 import { afterAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
-import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type MealRecord, type OffProduct } from "@eait/shared";
+import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { hashToken } from "./auth/tokens.ts";
 import { memoryStore } from "./store.memory.ts";
@@ -3939,6 +3939,78 @@ function contract(name: string, make: () => Promise<Store>) {
       ] as never);
       const after = (await s.adminOnboardingFlow({ userId: u, range: { from: null, to: null } })).rows;
       expect(after[0]!.paywallResult).toBe("purchased");
+    });
+
+    it("adminOnboardingFlow's list narrows by the funnel dimensions", async () => {
+      const s = await open();
+      const app = (await s.upsertDeviceUser(device(), "en")).userId;
+      const web = (await s.upsertDeviceUser(device(), "en")).userId;
+      const t0 = Date.now();
+      const ev = (userId: string, surface: string) => s.recordOnboardingEvents(userId, [{
+        id: `${RUN}-${surface}`, sessionId: `${RUN}-${surface}`, place: "goal", action: "view",
+        contentVersion: 1, at: new Date(t0).toISOString(),
+      } as never], { surface, app_version: "3.1", lang: "en", country: "DE", experiment_id: "x1", arm: "7" } as never);
+      await ev(app, "app");
+      await ev(web, "web");
+      const ids = async (filters: FunnelFilters) => (await s.adminOnboardingFlow({
+        range: { from: null, to: null }, includeTesters: true, filters,
+      })).rows.map((r) => r.userId);
+      expect(await ids({ surface: "web" })).toContain(web);
+      expect(await ids({ surface: "web" })).not.toContain(app);
+      expect(await ids({ app_version: "3.1", experiment_id: "x1", arm: "7" })).toEqual(expect.arrayContaining([app, web]));
+      expect(await ids({ lang: "de" })).not.toContain(web);
+    });
+
+    it("adminOnboardingFlow carries exit-offer evidence and the server's exit-offer purchase", async () => {
+      const s = await open();
+      const legacy = (await s.upsertDeviceUser(device(), "en")).userId;
+      const explicit = (await s.upsertDeviceUser(device(), "en")).userId;
+      const none = (await s.upsertDeviceUser(device(), "en")).userId;
+      const t0 = Date.now();
+      const isoAt = (ms: number) => new Date(t0 + ms).toISOString();
+      const sid = `exit-offer-${RUN}`;
+      const ev = (userRun: string, n: number, over: Record<string, unknown>) => ({
+        id: `${sid}-${userRun}-${n}`, sessionId: `${sid}-${userRun}`, place: "paywall" as const,
+        action: "view" as const, contentVersion: 1, at: isoAt(n * 1000), ...over,
+      });
+      // The 1.1.52 shape: no paywall_offer place yet, but the sheet's result row carries the
+      // offering the device had actually drawn when it closed.
+      await s.recordOnboardingEvents(legacy, [
+        ev("legacy", 1, {}),
+        ev("legacy", 2, { action: "answer", field: "paywall", value: "declined", paywallOffering: "exit_offer" }),
+      ] as never);
+      // The newer shape names the interstitial itself.
+      await s.recordOnboardingEvents(explicit, [
+        ev("explicit", 1, {}),
+        ev("explicit", 2, { place: "paywall_offer" }),
+      ] as never);
+
+      const row = async (u: string) => (await s.adminOnboardingFlow({ userId: u, range: { from: null, to: null } })).rows[0]!;
+      expect((await row(legacy)).exitOfferSeen).toBe(true);
+      expect((await row(legacy)).exitOfferBoughtAt).toBeNull();
+      // A build that names the paywall view itself is evidence it stood in the run's path —
+      // the web surface's rows are these, never a summary/health view.
+      expect((await row(legacy)).sawPaywallAt).toBe(isoAt(1000));
+      expect((await row(legacy)).exitOfferSeenAt).toBe(isoAt(2000));
+      expect((await row(explicit)).exitOfferSeen).toBe(true);
+      expect((await row(explicit)).sawPaywallAt).toBe(isoAt(1000));
+      expect((await row(explicit)).exitOfferSeenAt).toBe(isoAt(2000));
+      expect((await row(none)).exitOfferSeen).toBe(false);
+      expect((await row(none)).exitOfferBoughtAt).toBeNull();
+
+      const boughtAt = isoAt(10_000);
+      await s.recordRevenueCatEvent(rcEvent(legacy, {
+        presentedOfferingId: "exit_offer", eventAt: boughtAt, acquisition: null, offerCode: null,
+      }));
+      expect((await row(legacy)).exitOfferBoughtAt).toBe(boughtAt);
+      // A purchase of the ordinary plans is not the exit offer's outcome.
+      await s.recordRevenueCatEvent(rcEvent(explicit, {
+        presentedOfferingId: "default", eventAt: boughtAt, acquisition: null, offerCode: null,
+      }));
+      expect((await row(explicit)).exitOfferBoughtAt).toBeNull();
+      // List mode carries the same fields, not only the single-account journal read.
+      const page = await s.adminOnboardingFlow({ range: { from: null, to: null }, includeTesters: true });
+      expect(page.rows.find((r) => r.userId === legacy)).toMatchObject({ exitOfferSeen: true, exitOfferBoughtAt: boughtAt });
     });
 
     it("adminOnboardingFlow's leftAt keeps only accounts whose run's last screen it is (#814)", async () => {

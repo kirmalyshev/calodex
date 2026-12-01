@@ -2089,7 +2089,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async adminOnboardingFlow(query) {
-      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false } = query;
+      const { userId, range, staffIds = [], cursor, limit, leftAt, includeTesters = false, filters = {} } = query;
       const lo = range.from?.getTime() ?? -Infinity;
       const hi = range.to?.getTime() ?? Infinity;
       const inRange = (e: StoredEvent) => e.receivedAt >= lo && e.receivedAt <= hi;
@@ -2112,9 +2112,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           lastPlace: sorted[sorted.length - 1]?.place ?? null,
           sessions: new Set(evs.map((e) => e.sessionId)).size,
           completed: evs.some((e) => e.action === "complete"),
-          sawPaywallAt: sorted.find((e) => e.action === "view" && (e.place === "summary" || e.place === "health"))?.at ?? null,
+          sawPaywallAt: sorted.find((e) => e.action === "view" && (e.place === "summary" || e.place === "health" || e.place === "paywall"))?.at ?? null,
           // The sheet's own answer — Postgres' `paywall_result`, the newest paywall event's value.
           paywallResult: sorted.findLast((e) => e.place === "paywall" && e.value != null)?.value ?? null,
+          exitOfferSeen: evs.some((e) => e.place === "paywall_offer"
+            || (e.place === "paywall" && e.context.paywall_offering === "exit_offer")),
+          exitOfferSeenAt: sorted.find((e) => e.place === "paywall_offer"
+            || (e.place === "paywall" && e.context.paywall_offering === "exit_offer"))?.at ?? null,
+          exitOfferBoughtAt: [...rcEvents.values()]
+            .filter((r) => r.userId === uid && r.presentedOfferingId === "exit_offer"
+              && (r.type === "INITIAL_PURCHASE" || r.type === "NON_RENEWING_PURCHASE"))
+            .map((r) => r.eventAt).sort()[0] ?? null,
           entitledAt: g === null ? null : g.firstGrantAt,
           entitlement: g === null ? null : storedEntitlement(uid),
           bonusUntil: bonusUntil.get(uid) ?? null,
@@ -2141,9 +2149,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const byUser = new Map<string, StoredEvent[]>();
       // The same COHORT as the funnel (ieat-app#3326): a run with an event before the window is out.
       const before = new Set([...onboardingEvents.values()].filter((e) => e.receivedAt < lo).map((e) => `${e.userId}|${e.sessionId}`));
+      const valueOf = (e: StoredEvent, k: keyof FunnelFilters) =>
+        k === "acq_source" ? effectiveAcqSource(acquisitions.get(e.userId)?.source ?? null, referredBy.has(e.userId))
+          : k === "surface" ? e.context.surface ?? "app" : e.context[k];
+      const narrowed = (e: StoredEvent) =>
+        (Object.keys(filters) as (keyof FunnelFilters)[]).every((k) => filters[k] === undefined || valueOf(e, k) === filters[k]);
       for (const e of onboardingEvents.values()) {
         if (before.has(`${e.userId}|${e.sessionId}`)) continue;
-        if (!inRange(e) || staffSet.has(e.userId) || staffIds.includes(e.userId) || (!includeTesters && tester(e.userId))) continue;
+        if (!inRange(e) || staffSet.has(e.userId) || staffIds.includes(e.userId) || (!includeTesters && tester(e.userId)) || !narrowed(e)) continue;
         const l = byUser.get(e.userId);
         if (l) l.push(e); else byUser.set(e.userId, [e]);
       }

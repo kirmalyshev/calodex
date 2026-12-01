@@ -60,6 +60,18 @@ const ACCOUNTS = {
     startedAt: "2026-11-03T07:00:00.000Z", lastPlace: "paywall", sessions: 1,
     completed: true, paywall: true, paywallResult: "declined",
     paid: { kind: "monthly", productId: "monthly_499", msFromStart: null, live: true },
+  }, {
+    // ieat-app#3832: the exit offer is its own outcome even when the run continued afterwards.
+    userId: "66666666-5555-4444-3333-222222222222", lang: "en", country: "us",
+    startedAt: "2026-11-02T07:00:00.000Z", lastPlace: "country", sessions: 1,
+    completed: true, paywall: true, paywallResult: "declined",
+    exitOfferSeen: true, exitOfferResult: "declined", paid: null,
+  }, {
+    userId: "22222222-1111-0000-9999-888888888888", lang: "en", country: "us",
+    startedAt: "2026-11-01T07:00:00.000Z", lastPlace: "country", sessions: 1,
+    completed: true, paywall: true, paywallResult: "purchased",
+    exitOfferSeen: true, exitOfferResult: "bought",
+    paid: { kind: "yearly", productId: "yearly_offer_2399", msFromStart: 180000, live: true },
   }],
 };
 
@@ -156,6 +168,32 @@ test("a purchase that never met the paywall cannot push the funnel past 100% (ie
   expect(gaps[0]).toBe(true);
 });
 
+test("the paywall interstitial steps count people actually shown, not everybody who passed them", async ({ page }) => {
+  await stub(page);
+  const row = (place: string, people: number, reached: number) =>
+    ({ place, views: people, people, reached, answers: 0, backs: 0, rejects: 0, medianMs: null });
+  await page.route((u) => u.pathname === "/admin/api/funnel", (r) => r.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({
+      ...FUNNEL,
+      rows: [
+        row("welcome", 10, 10), row("summary", 9, 10), row("paywall", 8, 10),
+        row("paywall_try", 5, 10), row("paywall_offer", 3, 10), row("country", 7, 10),
+      ],
+    }),
+  }));
+  await page.goto("/admin#funnel");
+  const step = async (name: string) => page.locator("#funnel-path .fp-st", { hasText: name }).locator(".fp-cnt").textContent();
+  // The plans sheet keeps the lost-outbox count (10 reached it or passed it); only the optional
+  // interstitials count their own viewers, because passing them is what the next step already says.
+  expect(await step("Saw the plans sheet")).toBe("10");
+  expect(await step("Saw the trial offer")).toBe("5");
+  expect(await step("Saw the exit offer")).toBe("3");
+  await expect(page.locator("#funnel-path")).toContainText("joined here");
+  await expect(page.locator("#funnel-scope")).toContainText("trial/exit offers count people actually shown");
+  await expect(page.getByText(/Between ordinary steps/)).toBeVisible();
+});
+
 test("the funnel shows conversion to paid, the account rows, and an expanded journal", async ({ page }) => {
   const errors = watchConsole(page);
   await stub(page);
@@ -207,6 +245,14 @@ test("the funnel shows conversion to paid, the account rows, and an expanded jou
   await expect(page.locator("#funnel-users .fa-row", { hasText: "44444444" })).not.toContainText("declined");
 
   await expect(page.locator("#funnel-users .fa-row", { hasText: "33333333" })).toContainText("Paywall · declined");
+
+  // ieat-app#3832: the exit offer outranks the ordinary paywall wording and carries its own chips.
+  const offerDeclined = page.locator("#funnel-users .fa-row", { hasText: "66666666" });
+  await expect(offerDeclined).toContainText("Exit offer · declined");
+  await expect(offerDeclined).toContainText("saw exit offer");
+  const offerBought = page.locator("#funnel-users .fa-row", { hasText: "22222222" });
+  await expect(offerBought).toContainText("Exit offer · bought");
+  await expect(offerBought).toContainText("bought exit offer");
 
   // A record that lapsed is named, not read as still paying.
   await expect(page.locator("#funnel-users .fa-row", { hasText: "77777777" })).toContainText("trial ended");

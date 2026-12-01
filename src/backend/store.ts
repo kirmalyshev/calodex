@@ -839,7 +839,7 @@ export interface AdminOnboardingAccount {
   sessions: number;
   /** A `complete` action exists inside `range` — onboarding finished. */
   completed: boolean;
-  /** The earliest view's stamp inside `range` of a screen that presents the paywall (`summary`, `health`), or null. */
+  /** The earliest view's stamp inside `range` of a screen that presents the paywall (`summary`, `health`) or the sheet itself (`paywall`), or null. */
   sawPaywallAt: string | null;
   /**
    * The sheet's own answer (ieat-app#3136): the value of the newest `paywall` event that carries
@@ -847,6 +847,20 @@ export interface AdminOnboardingAccount {
    * the row's last screen read "paywall · declined", not just "paywall".
    */
   paywallResult: string | null;
+  /**
+   * Whether the exit offer was shown in this window, read off two generations of evidence:
+   * a `paywall_offer` event where the client names the interstitial, or a `paywall` row stamped
+   * `paywall_offering = exit_offer` — what 1.1.52 already sends when the sheet closes there.
+   */
+  exitOfferSeen: boolean;
+  /** The earliest stamp of either evidence shape above — the first exposure the purchase is ordered against. */
+  exitOfferSeenAt: string | null;
+  /**
+   * The earliest RevenueCat INITIAL/NON_RENEWING purchase whose presented offering is `exit_offer`,
+   * or null. RAW like `entitledAt`: whether it answers the exposure (it must not precede it) is
+   * the engine's comparison, not the store's.
+   */
+  exitOfferBoughtAt: string | null;
   /**
    * `least(expires_event_at, lifetime_event_at)`: the earliest instant either grant clock
    * holds, carried so the engine can order it against `startedAt` and `sawPaywallAt` — the
@@ -887,6 +901,8 @@ export interface AdminOnboardingFlowQuery {
   leftAt?: string;
   /** List mode only: keep TESTERS (`isTester`) in. Absent or false leaves them out, beside staff. */
   includeTesters?: boolean;
+  /** List mode only: the funnel page's dimension narrowing, applied to the events before they aggregate. */
+  filters?: FunnelFilters;
 }
 
 export interface AdminOnboardingPage {
