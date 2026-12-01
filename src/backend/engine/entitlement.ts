@@ -237,7 +237,7 @@ export async function entitlementFor(deps: EngineDeps, userId: string): Promise<
   return {
     ...entitlement,
     // The trial's "day n" is `len − daysLeft`, `len` read where the truth lives (the store's intro
-    // period on the phone, `paywall.trialDays` on the web) — the server sends the days LEFT off the
+    // period on the phone, the plan's `trialDays` on the web) — the server sends the days LEFT off the
     // same expiry the ends-tomorrow reminder counts from, so the row and the reminder agree.
     trialDaysLeft: trialDaysLeft(entitlement, deps.config.timezone, now),
     // The subscription's product id, while a subscription grant is live — the ends-tomorrow card

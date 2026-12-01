@@ -2106,7 +2106,7 @@ async function routeStart(
     const trialSteps = trial !== null && wp.yearly !== null;
     const chain: OfferStep[] = trialSteps
       ? ["try" as const, ...(wp.exitOffer !== null ? ["offer" as const] : [])]
-      : ["plans", ...(wp.yearly !== null && wp.trialDays > 0 && !skipTry && !hasCode ? ["try" as const] : []),
+      : ["plans", ...(wp.yearly !== null && wp.yearly.trialDays > 0 && !skipTry && !hasCode ? ["try" as const] : []),
         ...(wp.exitOffer !== null ? ["offer" as const] : [])];
     const asked = url.searchParams.get("step");
     const step = chain.find((s) => s === asked) ?? chain[0]!;

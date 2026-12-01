@@ -258,7 +258,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     // the web's one surface that can change it (ended included — resubscribing IS its panel).
     const sub = subscriptionState(me!.entitlement);
     const subValue =
-      sub.kind === "trial" ? fill(you.freeTrialDay, { n: nWhole(Math.max(1, (me!.paywall?.trialDays || TRIAL_DAYS) - sub.daysLeft)) })
+      sub.kind === "trial" ? fill(you.freeTrialDay, { n: nWhole(Math.max(1, trialLength() - sub.daysLeft)) })
       : sub.kind === "until" ? fill(you.subscriptionUntil, { date: subDate(sub.date) })
       : sub.kind === "lifetime" ? you.subscriptionLifetime
       : sub.kind === "ended"
@@ -857,16 +857,24 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
    * The subscription panel (web/you-subscription.html) — STATUS ONLY, and the closing line says
    * where the subscription lives: with Apple, managed in the App Store on the iPhone. The trial
    * card is the trial state — the day off the server's `trialDaysLeft`, the length off the
-   * host's `paywall.trialDays` (`TRIAL_DAYS` the fallback) — then the what-happens rows, "Then"
+   * host's plan (`TRIAL_DAYS` the fallback) — then the what-happens rows, "Then"
    * priced off the plan the trial rides on (`productId`), a plan the host never configured
    * drawing no row. "free"/"ended" never reach this — their row goes to #/pay.
    */
+  /** The active trial's length off the plan its product id names, `TRIAL_DAYS` the fallback —
+      a monthly trial already sold stays honest while it runs even though new trials are Yearly-only. */
+  const trialLength = (): number => {
+    const e = me!.entitlement;
+    const yearly = !e.productId || /year/i.test(e.productId);
+    return (yearly ? me!.paywall?.yearly?.trialDays : me!.paywall?.monthly?.trialDays) || TRIAL_DAYS;
+  };
+
   function openSubscription(): void {
     const e = me!.entitlement;
     const sub = subscriptionState(e);
     const { body } = openPanel(you.subscription);
     if (sub.kind === "trial") {
-      const trialLen = me!.paywall?.trialDays || TRIAL_DAYS;
+      const trialLen = trialLength();
       const trialDay = Math.max(1, trialLen - sub.daysLeft);
       const ends = e.expiresAt !== null ? weekdayDayMonthAt(lang, zone, new Date(e.expiresAt)) : null;
       const card = el("div", "card flat");

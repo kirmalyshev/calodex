@@ -108,10 +108,11 @@ export function paywallOf(
   const regular = w.monthlyCheckoutUrl !== "" && w.monthlyPrice > 0 ? w.monthlyPrice * 12 : w.exitOfferRegularPrice;
   const math = offerMath(regular, w.exitOfferPrice);
   return {
-    trialDays: w.trialDays,
+    trialDays: w.yearlyTrialDays,
     yearly: w.yearlyCheckoutUrl === "" ? null : {
       checkoutUrl: url(w.yearlyCheckoutUrl),
       price: price(w.yearlyPrice),
+      trialDays: w.yearlyTrialDays,
       pricePerMonth: price(perMonth(w.yearlyPrice)),
       perMonthSave: yearlySaveLine(payCopyFor(lang), lang, w.currency,
         w.monthlyCheckoutUrl === "" ? null : w.monthlyPrice, w.yearlyPrice),
@@ -121,6 +122,7 @@ export function paywallOf(
     monthly: w.monthlyCheckoutUrl === "" ? null : {
       checkoutUrl: url(w.monthlyCheckoutUrl),
       price: price(w.monthlyPrice),
+      trialDays: w.monthlyTrialDays,
     },
     exitOffer: !exitOfferArmed || w.exitOfferCheckoutUrl === "" || math === null ? null : {
       checkoutUrl: url(w.exitOfferCheckoutUrl),
@@ -128,6 +130,7 @@ export function paywallOf(
       regularPrice: price(regular),
       percentOff: math.percentOff,
       perMonth: price(math.perMonth),
+      trialDays: 0,
     },
     promoCheckoutUrl: promo === null || !deps.config.promoNewYear?.webCheckoutUrl
       ? null : url(deps.config.promoNewYear.webCheckoutUrl),

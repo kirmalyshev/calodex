@@ -26,8 +26,10 @@ export interface WebPaywallConfig {
   monthlyCheckoutUrl: string;
   yearlyPrice: number;
   monthlyPrice: number;
-  /** Free days the plan's CTA may promise; 0 = no trial line. */
-  trialDays: number;
+  /** Free days Yearly's CTA may promise; 0 = no trial line (ieat-app#3834). */
+  yearlyTrialDays: number;
+  /** Free days Monthly's CTA may promise; production is 0 — the trial is Yearly-only. */
+  monthlyTrialDays: number;
   /** The declined-plans offer's checkout template; "" = a decline goes straight to the app. */
   exitOfferCheckoutUrl: string;
   exitOfferPrice: number;
@@ -838,7 +840,8 @@ export function configDefaults(): Config {
       monthlyCheckoutUrl: "",
       yearlyPrice: 0,
       monthlyPrice: 0,
-      trialDays: 0,
+      yearlyTrialDays: 0,
+      monthlyTrialDays: 0,
       exitOfferCheckoutUrl: "",
       exitOfferPrice: 0,
       exitOfferRegularPrice: 0,
@@ -1441,7 +1444,8 @@ export function demoConfig(): Config {
  *
  * `EAIT__BACKEND__WEB_CHECKOUT_URL` still answers for the yearly plan — the alias shipped before
  * plans existed and is kept for one release so a deploy mid-upgrade loses no checkout. The named
- * key wins when both are set.
+ * key wins when both are set. `EAIT__BACKEND__WEB_TRIAL_DAYS` answers the same way for Yearly —
+ * the one length shipped before the lengths went per plan.
  *
  * A CHECKOUT WITHOUT ITS PRICE IS REFUSED, and so is any sale without a currency: the boards draw
  * a figure on every plan, so a link that cannot be priced is a paywall with a hole in it, and a
@@ -1479,7 +1483,8 @@ export function webPaywallFromEnv(): WebPaywallConfig {
     monthlyCheckoutUrl: url("EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL", process.env.EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL),
     yearlyPrice,
     monthlyPrice: price("EAIT__BACKEND__WEB_PRICE_MONTHLY", process.env.EAIT__BACKEND__WEB_PRICE_MONTHLY),
-    trialDays: int("EAIT__BACKEND__WEB_TRIAL_DAYS", 0),
+    yearlyTrialDays: int("EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY", int("EAIT__BACKEND__WEB_TRIAL_DAYS", 0)),
+    monthlyTrialDays: int("EAIT__BACKEND__WEB_TRIAL_DAYS_MONTHLY", 0),
     exitOfferCheckoutUrl: url("EAIT__BACKEND__WEB_EXIT_OFFER_URL", process.env.EAIT__BACKEND__WEB_EXIT_OFFER_URL),
     exitOfferPrice: price("EAIT__BACKEND__WEB_EXIT_OFFER_PRICE", process.env.EAIT__BACKEND__WEB_EXIT_OFFER_PRICE),
     // The anchor the offer is struck against defaults to the regular yearly price: an operator

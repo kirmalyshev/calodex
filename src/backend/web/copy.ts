@@ -99,8 +99,8 @@ export interface PageCopy {
   offerWhenToday: string;
   offerWhenEnding: string;
   offerReminder: string;
-  /** The day billing starts: "Day {n}", `n` the host's `trialDays` + 1 — never a literal, because
-      the trial's length is configured, not fixed (ieat-app#1591). */
+  /** The day billing starts: "Day {n}", `n` the trial plan's `trialDays` + 1 — never a literal,
+      because the trial's length is configured, not fixed (ieat-app#1591). */
   offerWhenAfter: string;
   /** The "then" row's line — cadence-neutral: the plans below are the Monthly/Yearly pair (#263),
       so the timeline may not name one. */

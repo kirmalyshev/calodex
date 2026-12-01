@@ -39,7 +39,8 @@ const VARS = [
   "EAIT__BACKEND__EVENING_LINE_TIME",
   "EAIT__BACKEND__GOOGLE_WEB_CLIENT_ID", "EAIT__BACKEND__GOOGLE_WEB_CLIENT_SECRET", "EAIT__BACKEND__WEB_CHECKOUT_URL",
   "EAIT__BACKEND__WEB_CHECKOUT_YEARLY_URL", "EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL",
-  "EAIT__BACKEND__WEB_PRICE_YEARLY", "EAIT__BACKEND__WEB_PRICE_MONTHLY", "EAIT__BACKEND__WEB_TRIAL_DAYS",
+  "EAIT__BACKEND__WEB_PRICE_YEARLY", "EAIT__BACKEND__WEB_PRICE_MONTHLY",
+  "EAIT__BACKEND__WEB_TRIAL_DAYS", "EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY", "EAIT__BACKEND__WEB_TRIAL_DAYS_MONTHLY",
   "EAIT__BACKEND__WEB_EXIT_OFFER_URL", "EAIT__BACKEND__WEB_EXIT_OFFER_PRICE",
   "EAIT__BACKEND__WEB_EXIT_OFFER_REGULAR_PRICE", "EAIT__BACKEND__WEB_CURRENCY",
   "EAIT__BACKEND__PROMO_NEWYEAR_FROM", "EAIT__BACKEND__PROMO_NEWYEAR_UNTIL", "EAIT__BACKEND__PROMO_NEWYEAR_PERCENT",
@@ -438,7 +439,7 @@ describe("the web onboarding", () => {
       const w = loadConfig().webPaywall;
       expect(w).toEqual({
         yearlyCheckoutUrl: "", monthlyCheckoutUrl: "",
-        yearlyPrice: 0, monthlyPrice: 0, trialDays: 0,
+        yearlyPrice: 0, monthlyPrice: 0, yearlyTrialDays: 0, monthlyTrialDays: 0,
         exitOfferCheckoutUrl: "", exitOfferPrice: 0, exitOfferRegularPrice: 0,
         currency: "",
       });
@@ -449,7 +450,8 @@ describe("the web onboarding", () => {
         ...SELLS,
         EAIT__BACKEND__WEB_CHECKOUT_MONTHLY_URL: "https://pay.rev.cat/m/{userId}",
         EAIT__BACKEND__WEB_PRICE_MONTHLY: "4.99",
-        EAIT__BACKEND__WEB_TRIAL_DAYS: "7",
+        EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY: "7",
+        EAIT__BACKEND__WEB_TRIAL_DAYS_MONTHLY: "0",
         EAIT__BACKEND__WEB_EXIT_OFFER_URL: "https://pay.rev.cat/u/{userId}",
         EAIT__BACKEND__WEB_EXIT_OFFER_PRICE: "23.99",
       });
@@ -458,13 +460,22 @@ describe("the web onboarding", () => {
         monthlyCheckoutUrl: "https://pay.rev.cat/m/{userId}",
         yearlyPrice: 39.99,
         monthlyPrice: 4.99,
-        trialDays: 7,
+        yearlyTrialDays: 7,
+        monthlyTrialDays: 0,
         exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}",
         exitOfferPrice: 23.99,
         // The struck-through anchor defaults to the regular yearly price.
         exitOfferRegularPrice: 39.99,
         currency: "EUR",
       });
+    });
+
+    it("keeps the retired one-plan trial variable as Yearly's fallback for one release, with the named key winning", () => {
+      withRequired({ ...SELLS, EAIT__BACKEND__WEB_TRIAL_DAYS: "7" });
+      expect(loadConfig().webPaywall.yearlyTrialDays).toBe(7);
+      expect(loadConfig().webPaywall.monthlyTrialDays).toBe(0);
+      withRequired({ ...SELLS, EAIT__BACKEND__WEB_TRIAL_DAYS: "7", EAIT__BACKEND__WEB_TRIAL_DAYS_YEARLY: "3" });
+      expect(loadConfig().webPaywall.yearlyTrialDays).toBe(3);
     });
 
     it("refuses an exit offer that does not undercut the regular price — there is no offer to show", () => {

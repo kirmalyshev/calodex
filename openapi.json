@@ -6598,7 +6598,7 @@
               "number",
               "null"
             ],
-            "description": "How many calendar days are left on the trial — the \"day {n}\" of \"free trial · day {n}\" the Subscription row shows is `len − daysLeft`, with `len` read where the truth lives (the store's own intro period on the phone, `paywall.trialDays` on the web) — or null when the account is not on one. Counted off the EXPIRY (`trialDaysLeft` below), never the start: the expiry is what the webhook delivers and what the store can move, so this one number is length-agnostic — a 3-day trial and a 7-day one need nothing but their own end.\n\nOPTIONAL for the reason `lapsed` is — a server older than the field sends none."
+            "description": "How many calendar days are left on the trial — the \"day {n}\" of \"free trial · day {n}\" the Subscription row shows is `len − daysLeft`, with `len` read where the truth lives (the store's own intro period on the phone, the plan's `trialDays` on the web) — or null when the account is not on one. Counted off the EXPIRY (`trialDaysLeft` below), never the start: the expiry is what the webhook delivers and what the store can move, so this one number is length-agnostic — a 3-day trial and a 7-day one need nothing but their own end.\n\nOPTIONAL for the reason `lapsed` is — a server older than the field sends none."
           },
           "productId": {
             "type": [
@@ -6646,6 +6646,10 @@
             "type": "string",
             "description": "The period's price as the card says it: \"a year\" for yearly, \"a month\" for monthly."
           },
+          "trialDays": {
+            "type": "number",
+            "description": "Free days THIS plan's CTA may promise (ieat-app#3834). 0 = no trial line is drawn."
+          },
           "regularPrice": {
             "type": "string",
             "description": "The regular price struck through: twelve monthlies while a monthly plan is sold, else the regular yearly price."
@@ -6664,7 +6668,8 @@
           "perMonth",
           "percentOff",
           "price",
-          "regularPrice"
+          "regularPrice",
+          "trialDays"
         ],
         "additionalProperties": false,
         "description": "The one offer a decline leads to: the cheaper yearly plan, its regular price struck through."
@@ -10318,11 +10323,16 @@
           "price": {
             "type": "string",
             "description": "The period's price as the card says it: \"a year\" for yearly, \"a month\" for monthly."
+          },
+          "trialDays": {
+            "type": "number",
+            "description": "Free days THIS plan's CTA may promise (ieat-app#3834). 0 = no trial line is drawn."
           }
         },
         "required": [
           "checkoutUrl",
-          "price"
+          "price",
+          "trialDays"
         ],
         "additionalProperties": false,
         "description": "One purchasable plan on the web paywall, ready to render: the checkout link with the account's own id already filled into `{userId}` — navigate to it, never template it — and the prices formatted in the account's language and the operator's currency."
@@ -12098,7 +12108,8 @@
         "properties": {
           "trialDays": {
             "type": "number",
-            "description": "Free days the plan's CTA may promise. 0 = no trial line is drawn."
+            "description": "Yearly's trial length, kept for one migration so a client built before per-plan trials still reads the trial it expects. New clients read `yearly.trialDays`; Monthly's is its own field and is never this one (ieat-app#3834).",
+            "deprecated": true
           },
           "yearly": {
             "anyOf": [
@@ -12368,6 +12379,10 @@
             "type": "string",
             "description": "The period's price as the card says it: \"a year\" for yearly, \"a month\" for monthly."
           },
+          "trialDays": {
+            "type": "number",
+            "description": "Free days THIS plan's CTA may promise (ieat-app#3834). 0 = no trial line is drawn."
+          },
           "pricePerMonth": {
             "type": "string"
           },
@@ -12391,7 +12406,8 @@
           "perMonthSave",
           "price",
           "pricePerMonth",
-          "save"
+          "save",
+          "trialDays"
         ],
         "additionalProperties": false,
         "description": "The yearly plan's second figure: what a year of it costs per month."

@@ -144,7 +144,7 @@ export interface WebCopy {
   offerPerkSpud: string;
   offerToday: string;
   offerBeforeEnd: string;
-  /** The billing row's label: "Day {n}", `n` the host's `trialDays` + 1 — never a literal
+  /** The billing row's label: "Day {n}", `n` the picked plan's `trialDays` + 1 — never a literal
       (ieat-app#1591). The "Free for {days} days" row's words are `PAY_COPY.trialBadge`. */
   offerDayAfter: string;
   offerBeforeText: string;
@@ -152,7 +152,7 @@ export interface WebCopy {
   offerDay8Text: string;
   /** The radiogroup's name on the offer — the Monthly/Yearly pair (#263). */
   offerPlans: string;
-  /** The fine print under the CTA while a trial is picked — `{days}` is `paywall.trialDays`. */
+  /** The fine print under the CTA while a trial is picked — `{days}` is the picked plan's `trialDays`. */
   offerCheckoutHint: string;
   offerLater: string;
   /** `{n}` — the photo bound off `ProfileResponse.limits`. */
