@@ -44,6 +44,7 @@ import {
  * drawn without them.
  */
 type LoggedMeal = Pick<MealLogged, "mealId" | "analysis" | "totals" | "date" | "verdictLabels">;
+type PreparedPick = { photos: File[]; compress: number | undefined; edge: number | undefined };
 
 /** The picked photo as a data URL — `img-src 'self' data:` covers it; a blob URL would not. */
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -108,6 +109,8 @@ export function logScreen(frame: Frame): HTMLElement {
   let pickedEdge: number | undefined;
   // Picks race each other — a slow first shrink must not overwrite a newer, faster one.
   let pickSeq = 0;
+  /** The pick currently being decoded/resized; a tap inside that window waits for it rather than being lost. */
+  let picking: Promise<PreparedPick | null> | null = null;
   let photoUrl = "";
   let captured = new Date();
   let notice: HTMLElement | null = null;
@@ -162,8 +165,9 @@ export function logScreen(frame: Frame): HTMLElement {
   // own `maxPhotosPerMeal`, the same bound the chat picker and the first-meal screen pick under.
   file.multiple = true;
   file.addEventListener("change", () => {
-    void takeFiles([...file.files ?? []]);
+    const files = [...file.files ?? []];
     file.value = "";
+    if (!busy) chooseFiles(files);
   });
 
   const dropLead = el("span", "drop-lead", "");
@@ -172,38 +176,51 @@ export function logScreen(frame: Frame): HTMLElement {
   drop.setAttribute("role", "button");
   drop.append(kitEl(icoMarkup("upload")), dropLead, el("small", "", L.web.chooseFile), file);
 
-  const takeFiles = async (files: File[]): Promise<void> => {
+  const takeFiles = async (files: File[]): Promise<PreparedPick | null> => {
+    // Resized BEFORE the byte check: the cap weighs what goes up, not what was picked.
+    const shrunk = await shrinkPhotos(files, me.limits.photoCompression, me.limits.photoMaxEdge);
+    if (shrunk.reduce((sum, f) => sum + f.size, 0) > me.limits.maxUploadBytes) {
+      tell(COPY.photoTooLarge);
+      return null;
+    }
+    return {
+      photos: shrunk,
+      compress: appliedAt(files, shrunk, me.limits.photoCompression),
+      edge: appliedAt(files, shrunk, me.limits.photoMaxEdge),
+    };
+  };
+  const chooseFiles = (files: File[]): void => {
     notice?.remove();
-    // The server's own limits, sent on the profile — a client-side default would guess.
+    // The server's own limits, sent on the profile — a client-side default would guess. A count
+    // refusal is not a replacement pick: it must not hide a valid preparation already in flight.
     if (files.length > me.limits.maxPhotosPerMeal) {
       tell(fill(COPY.photosMax, { n: n(me.limits.maxPhotosPerMeal) }));
       return;
     }
     const mine = ++pickSeq;
-    // Resized BEFORE the byte check: the cap weighs what goes up, not what was picked.
-    const shrunk = await shrinkPhotos(files, me.limits.photoCompression, me.limits.photoMaxEdge);
-    if (mine !== pickSeq) return;
-    if (shrunk.reduce((sum, f) => sum + f.size, 0) > me.limits.maxUploadBytes) {
-      tell(COPY.photoTooLarge);
-      return;
-    }
-    picked = shrunk;
-    pickedCompress = appliedAt(files, shrunk, me.limits.photoCompression);
-    pickedEdge = appliedAt(files, shrunk, me.limits.photoMaxEdge);
-    dropLead.textContent = picked.map((f) => f.name).join(", ") || L.web.dropHint;
+    const work = takeFiles(files).catch(() => null);
+    picking = work;
+    void work.then((prepared) => {
+      if (mine !== pickSeq || prepared === null) return;
+      picked = prepared.photos;
+      pickedCompress = prepared.compress;
+      pickedEdge = prepared.edge;
+      dropLead.textContent = picked.map((f) => f.name).join(", ") || L.web.dropHint;
+    });
+    void work.finally(() => { if (picking === work) picking = null; });
   };
-  void takeFiles([]);
+  void chooseFiles([]);
 
-  drop.addEventListener("click", () => file.click());
+  drop.addEventListener("click", () => { if (!busy) file.click(); });
   drop.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); file.click(); }
+    if (!busy && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); file.click(); }
   });
-  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); if (!busy) drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => {
     e.preventDefault();
     drop.classList.remove("over");
-    void takeFiles([...e.dataTransfer?.files ?? []]);
+    if (!busy) chooseFiles([...e.dataTransfer?.files ?? []]);
   });
 
   const note = el("input", "lognote") as HTMLInputElement;
@@ -440,19 +457,28 @@ export function logScreen(frame: Frame): HTMLElement {
   // ── The send ─────────────────────────────────────────────────────────────────────────────────
 
   const send = async (plate = false): Promise<void> => {
-    if (busy || picked.length === 0) return;
+    if (busy) return;
     busy = true;
+    // Picking is async browser work (`createImageBitmap`/canvas), while this tap is the person's
+    // intent already expressed. Wait for the preparation that was in flight when they tapped; the
+    // old early return read a valid tap as "no photo" on a loaded machine and silently dropped it.
+    const preparing = picking;
+    const prepared = preparing === null ? null : await preparing;
+    const photos = prepared !== null && prepared.photos.length > 0 ? prepared.photos : picked;
+    const compress = prepared !== null && prepared.photos.length > 0 ? prepared.compress : pickedCompress;
+    const maxEdge = prepared !== null && prepared.photos.length > 0 ? prepared.edge : pickedEdge;
+    if (photos.length === 0) { busy = false; return; }
     captured = new Date();
     // The ONE first-meal answer, read FRESH — the profile on screen was fetched at mount and a
     // meal since logged flips `hasLoggedMeal` without the cache knowing. The cached
     // profile is the fallback when the refresh itself fails.
     const now = await api<ProfileResponse>("/profile").catch(() => me);
     const first = firstMealDue(now);
-    photoUrl = await dataUrl(picked[0]!);
+    photoUrl = await dataUrl(photos[0]!);
     const entry: WebQueued = {
       id: crypto.randomUUID(), userId: me.profile.user_id, kind: "photo",
       text: note.value.trim() === "" ? null : note.value.trim(),
-      photos: [...picked], compress: pickedCompress, maxEdge: pickedEdge, capturedAt: captured.toISOString(),
+      photos: [...photos], compress, maxEdge, capturedAt: captured.toISOString(),
       // "Analyse it as a meal photo" after an unreadable label: same file, label reading off.
       ...(plate ? { plate: true } : {}),
     };
