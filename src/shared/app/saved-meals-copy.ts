@@ -9,7 +9,7 @@ import { t, type Localized } from "../lang.ts";
 import type { Lang } from "../types.ts";
 
 export interface SavedMealsCopy {
-  /** The meal ⋯ menu's item, second after Correct. */
+  /** The meal ⋯ menu's first item. */
   menuSave: string;
   /** The same item once the meal is saved. */
   menuRemove: string;

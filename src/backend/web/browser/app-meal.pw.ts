@@ -3,7 +3,7 @@
 // The board is master-detail: the day's meals stay in a column on the left while the card on the
 // right carries the photo, the kcal, the three macro tiles, the ingredients with their own kcal,
 // the computed score row, the verdict dots and the one fix — "Correct this meal", which opens the
-// conversation. The "…" menu holds Edit, Re-read the photo, Move to yesterday, Report Food and Delete, which
+// conversation. The "…" menu holds Save meal, Re-read the photo, Move to yesterday, Report Food and Delete, which
 // asks first. A deleted, moved-away or FOREIGN id reads as gone, never as somebody else's meal.
 
 import { execSync } from "node:child_process";
