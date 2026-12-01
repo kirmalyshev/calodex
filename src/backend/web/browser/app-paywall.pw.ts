@@ -204,7 +204,7 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await page.locator(".plan2").nth(1).click();
   await expect(page.locator(".note:visible")).toHaveText("Renews automatically. Cancel any time.");
   await yearly.click();
-  await page.locator("button[type=submit]").click();
+  await page.locator("button[type=submit]:visible").click();
   await expect(page).toHaveURL(/\/start\/checkout\?plan=newyear$/);
 
   await startOffer(page, { promoCheckoutUrl: "https://pay.example/ny/x" });
