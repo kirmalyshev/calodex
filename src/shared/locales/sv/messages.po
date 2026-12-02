@@ -414,6 +414,11 @@ msgstr "Skicka ett foto av en måltid, berätta vad du åt, eller ställ en frå
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Delningskort är inte tillgängliga på detta språk ännu — dela måltiden som text."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Logga in"
 

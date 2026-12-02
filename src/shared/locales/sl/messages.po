@@ -414,6 +414,11 @@ msgstr "Pošlji fotografijo obroka, povej mi, kaj je bilo na krožniku, ali post
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Kartice za deljenje v tem jeziku še niso na voljo — obrok delite kot besedilo."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Prijava"
 

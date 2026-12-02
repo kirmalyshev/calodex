@@ -414,6 +414,11 @@ msgstr "식사 사진을 보내거나, 먹은 걸 알려 주거나, {coach}에�
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "이 언어에서는 공유 카드를 아직 사용할 수 없습니다 — 식사를 텍스트로 공유하세요."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "로그인"
 

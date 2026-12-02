@@ -420,6 +420,11 @@ msgstr "Schick ein Foto einer Mahlzeit, sag mir, was du gegessen hast, oder stel
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Teilen-Karten sind in dieser Sprache noch nicht verfügbar — teile die Mahlzeit stattdessen als Text."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Anmelden"
 

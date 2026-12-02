@@ -414,6 +414,11 @@ msgstr "Trimite o fotografie cu o masă, spune-mi ce ai mâncat sau pune-i o în
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Cardurile de partajare nu sunt încă disponibile în această limbă — partajează masa ca text."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Conectează-te"
 

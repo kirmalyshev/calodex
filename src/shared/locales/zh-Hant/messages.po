@@ -414,6 +414,11 @@ msgstr "傳一張餐點照片、告訴我你吃了什麼，或問 {coach} 一個
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "此語言暫不支援分享卡片 — 請改用文字分享這一餐。"
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "登入"
 

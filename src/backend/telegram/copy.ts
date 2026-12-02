@@ -118,6 +118,8 @@ const COPY = (i18n: I18n): TelegramCopy => ({
     // say needs the route's own words, and `REFUSAL_STATUS` is one list for every transport.
     "code-wrong": i18n._("tg.refusal.code-wrong", brandValues(), { message: "That code isn't right. Check the newest email from {app_name}." }),
     "code-dead": i18n._("tg.refusal.code-dead", undefined, { message: "That code has expired. Ask for a new one on the web or in the app." }),
+    // The card route's refusal (#3876): the bot never serves cards, but the kinds table is shared.
+    "card-language-unsupported": i18n._("tg.refusal.card-language-unsupported", undefined, { message: "Share cards are not available in this language yet — share the meal as text instead." }),
     // Refer a friend (#899) — the same: the bot never redeems a code, the list is shared.
     "referral-unknown": i18n._("tg.refusal.referral-unknown", undefined, { message: "That invite link doesn't match anyone. Check it, or skip." }),
     "referral-own": i18n._("tg.refusal.referral-own", undefined, { message: "That's your own invite link. A friend's link goes here." }),

@@ -414,6 +414,11 @@ msgstr "Wyślij zdjęcie posiłku, opisz mi, co jesz, albo zapytaj o coś — {c
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Karty do udostępniania nie są jeszcze dostępne w tym języku — udostępnij posiłek jako tekst."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Zaloguj się"
 

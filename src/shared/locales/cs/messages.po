@@ -414,6 +414,11 @@ msgstr "Pošli fotku jídla, řekni mi, co bylo k jídlu, nebo se zeptej {coach}
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Karty ke sdílení zatím nejsou v tomto jazyce dostupné — sdílejte jídlo jako text."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Přihlásit se"
 

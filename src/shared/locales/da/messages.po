@@ -414,6 +414,11 @@ msgstr "Send et foto af et måltid, fortæl mig, hvad du spiste, eller stil {coa
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Delingskort er ikke tilgængelige på dette sprog endnu — del måltidet som tekst."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Log ind"
 

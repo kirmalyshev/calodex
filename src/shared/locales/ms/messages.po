@@ -414,6 +414,11 @@ msgstr "Hantar foto hidangan, beritahu saya apa yang anda makan, atau tanya {coa
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Kad kongsi belum tersedia dalam bahasa ini — kongsi hidangan sebagai teks."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Daftar masuk"
 

@@ -420,6 +420,11 @@ msgstr "Kirim foto makanan, ceritakan apa yang kamu makan, atau tanya {coach} se
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Kartu berbagi belum tersedia dalam bahasa ini — bagikan makanan sebagai teks."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Masuk"
 
