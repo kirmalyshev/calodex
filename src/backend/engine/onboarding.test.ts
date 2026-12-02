@@ -125,13 +125,11 @@ describe("events", () => {
     expect(goal.medianMs).toBe(2400);
   });
 
-  // #899: the friend's-link step reports its own drop-off, on the app and on the web alike.
-  it("counts the friend's-link step as a place of its own", async () => {
-    expect(await recordOnboardingEvents(deps, userId, [
-      event({ place: "referral", action: "view" }), event({ place: "referral", action: "answer" }),
-    ], APP_REQUEST)).toBe(2);
+  // #3878: no current walk asks for a friend's link, so the funnel prices no referral step.
+  it("counts no referral step between the country and health", async () => {
     const rows = (await onboardingFunnel(deps, 30)).rows.map((r) => r.place);
-    expect(rows.indexOf("referral")).toBeGreaterThan(rows.indexOf("country"));
+    expect(rows).not.toContain("referral");
+    expect(rows.indexOf("country")).toBeLessThan(rows.indexOf("health"));
   });
 
   it("is idempotent on the event id", async () => {
@@ -888,7 +886,7 @@ describe("experiments (ieat-app#2669)", () => {
       const places = arm.places.map((r) => r.place);
       expect(places).not.toContain("prelim");
       expect(places.indexOf("medical")).toBeLessThan(places.indexOf("diet"));
-      expect(places.slice(-4)).toEqual(["country", "referral", "health", "streak"]);
+      expect(places.slice(-3)).toEqual(["country", "health", "streak"]);
       expect(arm.places.find((r) => r.place === "medical")?.views).toBe(1);
       expect(arm.stats.fell_back).toBe(1);
       expect(arm.places.find((r) => r.place === "diet")?.answers).toBe(1);

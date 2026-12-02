@@ -2,9 +2,8 @@
 //
 // The DEFAULT order is the reorderable span of `ONBOARDING_PLACES`, welcome through plan, fixed in
 // code. An experiment arm may carry its own order of that span; the tail (the plans sheet, country,
-// the designed referral step, Health, the streak goal — ieat-app#3203, #3752) is routed separately
-// on both surfaces and does not move. The phone has no referral screen yet: it applies a pending
-// link at country and continues straight to Health (#3776). Every edge in
+// Health, the streak goal — ieat-app#3203, #3752) is routed separately on both surfaces and does not
+// move. A friend's link is applied silently at the country (#3878). Every edge in
 // `ORDER_AFTER` names why it holds:
 // a reader that quotes an earlier answer (a reply, an echo, a guard), or a stated rule. An order is
 // meant to be refused when it is SAVED; a client handed one it cannot validate walks the default

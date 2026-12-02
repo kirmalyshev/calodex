@@ -916,7 +916,7 @@ details.how p { margin-top: 8px; }
         <details class="how">
           <summary>How saving works</summary>
           <p class="muted">
-            Every word Calodex says to POSE a question, plus the option labels, the front door, the plan, the sign-up, the referral, Apple Health, the Live Activity and the first meal.
+            Every word Calodex says to POSE a question, plus the option labels, the front door, the plan, the sign-up, Apple Health, the Live Activity and the first meal.
             The <em>questions</em> are fixed in code — they feed the calorie target — and so is their default
             order (an experiment arm may reorder them, in Experiments), and so are Calodex's replies and the support cards, which carry citations. Saving bumps the content
             version, which is what the funnel is grouped by.
@@ -1000,11 +1000,6 @@ details.how p { margin-top: 8px; }
         <div id="ob-signup" data-sec="signup">
           <p class="muted">The save-your-plan sign-up.</p>
           <div id="signup"></div>
-        </div>
-
-        <div id="ob-referral" data-sec="referral">
-          <p class="muted">The referral screen.</p>
-          <div id="referral"></div>
         </div>
 
         <div id="ob-health" data-sec="health">
@@ -1493,7 +1488,7 @@ details.how p { margin-top: 8px; }
     return card;
   }
 
-  // Area (d): the account step, the referral step, Apple Health, the Live Activity, the first meal.
+  // Area (d): the account step, Apple Health, the Live Activity, the first meal.
   function blockCard(key, title, rows) {
     var t = content[key];
     var card = document.createElement("div");
@@ -1504,13 +1499,6 @@ details.how p { margin-top: 8px; }
   }
   function signupCard() {
     return blockCard("signup", "Sign-up", [["heading", "Save-your-plan heading"], ["line", "Save-your-plan line", true]]);
-  }
-  function referralCard() {
-    return blockCard("referral", "Referral", [
-      ["ask", "Question"], ["field", "Field label"],
-      ["unknown", "Unknown link", true], ["own", "Own link", true], ["already", "Already joined", true],
-      ["paid", "Already paid", true], ["tryAgain", "Try again"], ["skip", "Skip"],
-    ]);
   }
   function healthCard() {
     return blockCard("health", "Apple Health offer", [["title", "Title"], ["body", "Body", true]]);
@@ -1552,7 +1540,7 @@ details.how p { margin-top: 8px; }
 
   // The sections take turns beside a sub-nav; the save bar below them is for all of them.
   var obSec = "welcome";
-  var OB_SECS = [["welcome", "Welcome screen"], ["screens", "Screens"], ["building", "Working out the number"], ["summary", "Plan screen"], ["ui", "Around the questions"], ["beats", "The beats"], ["target", "The target"], ["pace", "The pace"], ["plan", "The plan"], ["signup", "Sign-up"], ["referral", "Referral"], ["health", "Apple Health"], ["liveActivity", "Live Activity"], ["firstMeal", "First meal"], ["refusals", "Refusals"]];
+  var OB_SECS = [["welcome", "Welcome screen"], ["screens", "Screens"], ["building", "Working out the number"], ["summary", "Plan screen"], ["ui", "Around the questions"], ["beats", "The beats"], ["target", "The target"], ["pace", "The pace"], ["plan", "The plan"], ["signup", "Sign-up"], ["health", "Apple Health"], ["liveActivity", "Live Activity"], ["firstMeal", "First meal"], ["refusals", "Refusals"]];
 
   function renderObNav() {
     var nav = $("ob-nav");
@@ -1615,7 +1603,6 @@ details.how p { margin-top: 8px; }
     one("pace", paceCard);
     one("plan", planCard);
     one("signup", signupCard);
-    one("referral", referralCard);
     one("health", healthCard);
     one("liveActivity", liveActivityCard);
     one("firstMeal", firstMealCard);
@@ -2443,7 +2430,7 @@ details.how p { margin-top: 8px; }
     medical: "Answered the medical question", ontrack: "Saw the on-track note", how: "Saw how it works",
     summary: "Saw their plan", signup: "Saw the sign-up screen", paywall: "Saw the plans sheet",
     paywall_try: "Saw the trial offer", paywall_offer: "Saw the exit offer", country: "Chose a country",
-    referral: "Gave a referral code", health: "Saw the health connect screen"
+    health: "Saw the health connect screen"
   };
 
   // The journal names the screen, not what reaching it meant (#814): "Goal · viewed" — a
@@ -2456,7 +2443,7 @@ details.how p { margin-top: 8px; }
     counted: "Counted before", barrier: "Barriers", situation: "Situations", struggles: "Struggles",
     diet: "Diet", medical: "Medical", ontrack: "On track", how: "How it works",
     summary: "Plan", signup: "Sign up", paywall: "Paywall", paywall_try: "Trial offer", paywall_offer: "Exit offer",
-    country: "Country", referral: "Referral", health: "Health", streak: "Streak"
+    country: "Country", health: "Health", streak: "Streak"
   };
   var ACTION_WORDS = { view: "viewed", answer: "answered", back: "went back", reject: "declined", complete: "answered the questions", leave: "left" };
 
@@ -2620,7 +2607,7 @@ details.how p { margin-top: 8px; }
           // A drop drills into the list below (#814): who has this screen as their last.
           // The "complete"/"paid" rows name outcomes, not screens — nothing to filter on.
           // The list below holds runs that never completed; from the plans on, nearly everyone has, so those gaps are not drill-downs.
-          var pastPlans = ["paywall", "signup", "country", "referral", "health", "streak"].indexOf(lv2.from) !== -1;
+          var pastPlans = ["paywall", "signup", "country", "health", "streak"].indexOf(lv2.from) !== -1;
           if ((!s.fin || s.id === "paid") && d >= 0 && next.id !== "paid" && !pastPlans) {
             g.classList.add("fp-jump");
             g.setAttribute("role", "button");

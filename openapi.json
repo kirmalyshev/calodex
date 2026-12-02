@@ -9084,9 +9084,6 @@
           "signup": {
             "$ref": "#/components/schemas/OnboardingSignupContent"
           },
-          "referral": {
-            "$ref": "#/components/schemas/OnboardingReferralContent"
-          },
           "health": {
             "$ref": "#/components/schemas/OnboardingHealthContent"
           },
@@ -9112,7 +9109,6 @@
           "pace",
           "plan",
           "signup",
-          "referral",
           "health",
           "liveActivity",
           "firstMeal",
@@ -9325,7 +9321,6 @@
           "paywall",
           "paywall_try",
           "paywall_offer",
-          "referral",
           "health"
         ]
       },
@@ -9588,46 +9583,6 @@
         "additionalProperties": false,
         "description": "The plan screen's words (ieat-app#2757) — the card titles, the goal headline in its four shapes, the answers card's rows, the sat-fat declaration, the first-step card, the loader's caption and the journey chart's aria name. `changeAnytime` may be empty and renders nothing (ieat-app#2756). The waterfall's own words (`howCalc`, the bar names, `method`/`methodSource`) stay code — shared with the You screen and bound to `explainTargets`. `planCopyFor.goalLine` is dead copy and did not move."
       },
-      "OnboardingReferralContent": {
-        "type": "object",
-        "properties": {
-          "ask": {
-            "type": "string"
-          },
-          "field": {
-            "type": "string"
-          },
-          "unknown": {
-            "type": "string"
-          },
-          "own": {
-            "type": "string"
-          },
-          "already": {
-            "type": "string"
-          },
-          "paid": {
-            "type": "string"
-          },
-          "tryAgain": {
-            "type": "string"
-          },
-          "skip": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "ask",
-          "field",
-          "unknown",
-          "own",
-          "already",
-          "paid",
-          "tryAgain",
-          "skip"
-        ],
-        "additionalProperties": false
-      },
       "OnboardingRefusalsContent": {
         "type": "object",
         "properties": {
@@ -9792,7 +9747,7 @@
           "line"
         ],
         "additionalProperties": false,
-        "description": "The legacy account step, the referral step, the Apple Health offer, the Live Activity step and the first meal's beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the provider buttons, terms and consent lines and `phoneCopyFor.email` (legal, shared with the standalone sign-in), the referral field's `eait.fit/r/…` placeholder, the referral's `sub` and `applied` (the free-week lines — a paid-tier promise, like the cap and the floor) and the Profile referral card, the Health sync diagram's chips and the dimmed Today backdrop, the camera and the first verdict's sheet."
+        "description": "The legacy account step, the Apple Health offer, the Live Activity step and the first meal's beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the provider buttons, terms and consent lines and `phoneCopyFor.email` (legal, shared with the standalone sign-in), the Profile referral card, the Health sync diagram's chips and the dimmed Today backdrop, the camera and the first verdict's sheet."
       },
       "OnboardingSummaryContent": {
         "type": "object",

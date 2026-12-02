@@ -61,7 +61,7 @@ import {
   // day somebody writes `PAGE_COPY.foo` outside one of those scopes. Unimported, that is a
   // compile error instead.
   chat, country, emailAddress, emailCode, frontDoor, html, interstitial, offer, pageCopyFor, plan, question, redeem,
-  referralStep, signUp, stopped,
+  signUp, stopped,
   FONT_FILES, FONT_URL_DIR, IMG_FILES, IMG_URL_DIR,
   type PageCopy,
   type ChatLine, type ChatProposal, type OfferStep,
@@ -177,9 +177,8 @@ const LANG_MAX_AGE = 30 * 24 * 60 * 60;
 const SESSION_COOKIE = "eait_web";
 /**
  * A friend's code from `/start?ref=` (#899), carried across the walk and the provider round trip
- * to the friend's-link step, which fills its field from it. The code alone — a code is public by
- * design, so this holds nothing a person could be identified by. Applied nowhere until they press
- * Continue on that step.
+ * to the country answer, which applies it silently (#3878). The code alone — a code is public by
+ * design, so this holds nothing a person could be identified by.
  */
 const REF_COOKIE = "eait_ref";
 /**
@@ -797,7 +796,7 @@ async function routeStart(
 
   // ── The front door ────────────────────────────────────────────────────────────────────────
   if (req.method === "GET" && (pathname === START_PREFIX || pathname === `${START_PREFIX}/`)) {
-    // A friend's link (`/r/<code>` → `/start?ref=<code>`): kept for the friend's-link step, set on
+    // A friend's link (`/r/<code>` → `/start?ref=<code>`): kept for the country answer, set on
     // whichever answer this is. A `ref` that is not a code is ignored, never stored.
     const ref = normalizeReferralCode(url.searchParams.get("ref") ?? "");
     const refCookie = ref === null ? [] : [setCookie(REF_COOKIE, ref, { secure, maxAge: REF_MAX_AGE })];
@@ -1745,10 +1744,13 @@ async function routeStart(
       }
       await patchProfile(ctx.deps, userId, { country: chosen });
       // The stored profile read above still says country=null. Onboarded, signed in, country just
-      // written: the friend's-link step is no longer asked (#3195). A link the walk arrived with
+      // written: no friend's-link step is asked (#3878). A link the walk arrived with
       // (`?ref=`) is applied silently; a refusal (own, already, paid) is not worth a screen.
       const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
-      if (ref !== null) await redeemReferral(ctx.deps, userId, ref);
+      // Silent or not, redeeming is a credential guessed against every account: it spends the same
+      // per-address allowance the sign-in routes and the API's redeem route take. A refusal to spend
+      // skips the redemption rather than the country answer — nothing about the step is user-visible.
+      if (ref !== null && ctx.limitAuth() === null) await redeemReferral(ctx.deps, userId, ref);
       return seeOther(ctx.hasWebApp ? "/" : CHAT_PATH, ref === null ? [] : [clearCookie(REF_COOKIE, secure)]);
     }
     return notFound();
@@ -1782,43 +1784,16 @@ async function routeStart(
     return notFound();
   }
 
-  // ── The friend's link, after the country (#899) ───────────────────────────────────────────
+  // ── An old link to the friend's-link step (#3878) ─────────────────────────────────────────
   //
-  // OPTIONAL, and the last step: Skip is a link to the product and stores nothing. Reached from
-  // the country's POST only; a session that left here resumes at the product, because a step that
-  // can be skipped is not one a returning tab must be sent back to. The field is filled from the
-  // `?ref=` the walk started with. Applying it is the engine's — once per account, the friend's
-  // week at once, the referrer's never from here — and its three refusals are words on this page.
+  // The step is gone: a `/r/` code the walk carries is applied silently at the country. The route
+  // stays only so a bookmark, an old build's handoff or a shared screenshot's URL lands somewhere
+  // sensible — at the country while it is still owed, and in the product after it.
   if (pathname === REFERRAL_PATH) {
     const handoff = ctx.hasWebApp ? "/" : CHAT_PATH;
     if (profile.onboarded_at === null) return seeOther(`${START_PREFIX}/q`);
     if (!countryAnswered(profile)) return seeOther(`${START_PREFIX}/country`);
-    const lang = profile.lang;
-    const copy = pageCopyFor(lang);
-    const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
-    const page = (value: string, notice: { ok: boolean; text: string } | null, done: boolean, set: string[] = []) =>
-      html(referralStep({ value, notice, done, action: REFERRAL_PATH, next: handoff, lang }), 200, { cookies: set });
-
-    if (req.method === "GET") {
-      // Already joined with one — in the app, or on an earlier pass: nothing to ask.
-      if ((await profileView(ctx.deps, userId))?.referral.applied) return seeOther(handoff);
-      return page(ref === null ? "" : referralLink(ctx.deps.config, ref).replace(/^https?:\/\//, ""), null, false);
-    }
-    if (req.method === "POST") {
-      // A code is guessed against every account, so it takes the sign-in allowance per address.
-      const wait = ctx.limitAuth();
-      if (wait !== null) return tooManyAttempts(wait, lang);
-      const form = await req.formData().catch(() => null);
-      const typed = form?.get("code");
-      const value = typeof typed === "string" ? typed.slice(0, 200) : "";
-      const out = await redeemReferral(ctx.deps, userId, value);
-      const gone = [clearCookie(REF_COOKIE, secure)];
-      if (!("kind" in out)) return page(value, { ok: true, text: copy.referralApplied }, true, gone);
-      if (out.kind === "referral-already") return page(value, { ok: false, text: copy.referralAlready }, true, gone);
-      if (out.kind === "referral-paid") return page(value, { ok: false, text: copy.referralPaid }, true, gone);
-      return page(value, { ok: false, text: out.kind === "referral-own" ? copy.referralOwn : copy.referralUnknown }, false);
-    }
-    return notFound();
+    return seeOther(handoff);
   }
 
   // ── The thread ────────────────────────────────────────────────────────────────────────────
