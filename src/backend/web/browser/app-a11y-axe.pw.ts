@@ -3,7 +3,7 @@
 // pages are the same check in a11y-axe.pw.ts, fixme'd until the /start half lands.
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, streakUnasked, test } from "./fixtures.ts";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
@@ -35,21 +35,24 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
 
     // The offer is the first-meal flow's last step, reached the way app-first-meal.pw.ts reaches
     // it — and reaching it LOGS the meal that turns `/#/` into the diary for the last check.
+    await streakUnasked(page);
     await page.goto("/#/");
     await page.getByRole("button", { name: "Upload a photo" }).click();
     await page.locator('input[type="file"]').setInputFiles(FIXTURE);
     await page.getByRole("button", { name: "Analyse my meal" }).click();
     await expect(page.getByText("Your first macros")).toBeVisible();
     await page.getByRole("button", { name: "Keep going" }).click();
-    await expect(page.getByRole("dialog", { name: "Pick a streak to aim for" })).toBeVisible();
-    expect(await axeFindings(page), "streak").toEqual([]);
-    await page.getByRole("button", { name: /^14 days/ }).click();
-    // The click leaves the pointer where the streak row was, which at 390 is over a diary macro
-    // row once Home draws: its `:hover` fill is a contrast finding of its own (#1018),
-    // not this walk's subject. The pointer goes to the corner, as it was before the ask existed.
-    await page.mouse.move(0, 0);
     await expect(page.getByText("Every meal, like that one")).toBeVisible();
     expect(await axeFindings(page), "offer").toEqual([]);
+    // Not now lands on Home, which asks the streak goal (#3906); Escape dismisses it for this
+    // page load, so the diary at the end is reached without it.
+    await page.getByRole("button", { name: "Not now" }).click();
+    const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
+    await expect(streak).toBeVisible();
+    await settle(page);
+    expect(await axeFindings(page), "streak").toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(streak).toHaveCount(0);
 
     await page.goto("/#/chat");
     await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
@@ -67,6 +70,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await page.goto("/#/");
     await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
     await expect(page.locator(".dayc .hk")).toBeVisible();
+    await expect(streak).toHaveCount(0);
     await settle(page);
     expect(await axeFindings(page), "diary").toEqual([]);
   });

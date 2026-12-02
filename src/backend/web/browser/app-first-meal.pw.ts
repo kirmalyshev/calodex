@@ -5,12 +5,13 @@
 //
 // Driven against the demo model like the rest of the `app` project: the verdicts asserted are the
 // server's, read off the responses, never recomputed in the test.
-import type { DayResponse, EditMealRequest } from "@eait/shared/contract";
-import { expect, sessionToken, test } from "./fixtures.ts";
+import type { DayResponse, EditMealRequest, ProfileResponse } from "@eait/shared/contract";
+import { expect, sessionToken, streakUnasked, test } from "./fixtures.ts";
 
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 
-test("a photo reaches the first verdict, a manual edit the recheck, and Keep going the streak goal and the offer", async ({ inWebApp: page }) => {
+test("a photo reaches the first verdict, a manual edit the recheck, Keep going the offer, and Not now Home's streak ask", async ({ inWebApp: page }) => {
+  await streakUnasked(page);
   // The gate: nothing logged yet, so `/#/` is the ask rather than the diary.
   await page.goto("/#/");
   await expect(page.getByText("One meal on me. Photo, or just tell me?")).toBeVisible();
@@ -65,14 +66,6 @@ test("a photo reaches the first verdict, a manual edit the recheck, and Keep goi
   // server's own checkout page. The trial timeline renders only while the host grants one — this
   // demo sets no `WEB_TRIAL_DAYS_YEARLY`, so no "free for {days} days" is promised.
   await page.getByRole("button", { name: "Keep going" }).click();
-  // #3906: the app's order — the streak goal, asked once after the first verdict while unset: the
-  // four goals, 14 preselected, each with its kg on this plan; a row is the answer.
-  const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
-  await expect(streak).toBeVisible();
-  await expect(streak.locator(".opt")).toHaveCount(4);
-  await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
-  await expect(streak.locator(".opt .end").first()).toHaveText(/−\d/);
-  await streak.getByRole("button", { name: /^30 days/ }).click();
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
   // The plan is a REAL choice now (#52): a radiogroup, keyboard-operable, one selected. There is
   // exactly one — `/start/checkout` carries no plan, so a second radio would choose nothing.
@@ -86,6 +79,27 @@ test("a photo reaches the first verdict, a manual edit the recheck, and Keep goi
   await expect(page.locator(".step")).not.toContainText(/\$\s*\d|€\s*\d|£\s*\d|\d\s*(?:USD|EUR|GBP)/);
   const cta = page.getByRole("link", { name: "Continue" });
   await expect(cta).toHaveAttribute("href", "/start/checkout");
+
+  // #3906: the app's order — verdict, paywall, then the streak goal. Not now lands on Home, which
+  // asks it once: the four goals, 14 preselected, each with its kg on this plan; a row is the answer.
+  await page.getByRole("button", { name: "Not now" }).click();
+  const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
+  await expect(streak).toBeVisible();
+  await expect(streak.locator(".opt")).toHaveCount(4);
+  await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
+  await expect(streak.locator(".opt .end").first()).toHaveText(/−\d/);
+  await streak.getByRole("button", { name: /^30 days/ }).click();
+  await expect(streak).toHaveCount(0);
+  const me = await page.request.get("/v1/profile", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  }).then((r) => r.json()) as ProfileResponse;
+  expect(me.profile.streak_goal_days).toBe(30);
+  // Answered, it is not asked again.
+  await page.goto("/#/");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  await expect(page.locator(".dayc .hk")).toBeVisible();
+  await expect(streak).toHaveCount(0);
 });
 
 test("a meal told in words reaches the same first verdict", async ({ inWebApp: page }) => {
