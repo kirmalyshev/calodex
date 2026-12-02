@@ -7,6 +7,69 @@
 import { expect, onboard, sessionToken, signIn, test } from "./fixtures.ts";
 
 test.describe("the welcome", () => {
+  // kirmalyshev-org/calodex_app#3898: the picker belongs to the web page's header where the demo
+  // phone frame is shown; on the frameless phone layout it stays over the photo.
+  test("puts the language picker in the header at desktop width, and over the photo at phone width", async ({ browser }) => {
+    const geom = async (width: number, height: number) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      await page.goto("/start");
+      const box = async (sel: string) => {
+        const b = await page.locator(sel).boundingBox();
+        expect(b, sel).not.toBeNull();
+        return b!;
+      };
+      const out = { lang: await box(".wlang"), hero: await box(".whero"), top: await box(".wtop") };
+      await ctx.close();
+      return out;
+    };
+
+    const wide = await geom(1440, 900);
+    expect(wide.lang.y + wide.lang.height).toBeLessThanOrEqual(wide.top.height);
+    expect(wide.lang.x).toBeGreaterThan(wide.hero.x + wide.hero.width);
+
+    const tablet = await geom(800, 900);
+    expect(tablet.lang.y - tablet.hero.y).toBeGreaterThanOrEqual(16);
+
+    const narrow = await geom(390, 844);
+    expect(narrow.lang.y - narrow.hero.y).toBeGreaterThanOrEqual(16);
+    expect(narrow.lang.y).toBeLessThan(narrow.hero.y + 32);
+    expect(narrow.lang.x + narrow.lang.width).toBeLessThanOrEqual(narrow.hero.x + narrow.hero.width);
+  });
+
+  // kirmalyshev-org/calodex_app#3898: on a wide viewport the welcome is the phone sheet's own
+  // composition, centred — the phone whole inside the viewport under the header, the doors under it
+  // and no wider than it. Prod at 1440 and 2000 floated the doors to the right of the phone, and the
+  // book board pushed the phone down until its bottom was cut off.
+  // The phone keeps its shape at every height (9:19.5, ~2.17): a short viewport gets a smaller
+  // phone, never a squatter one.
+  for (const [width, height] of [[1280, 720], [1440, 900], [2000, 1300]] as const) {
+    test(`is one centred phone composition, whole in a ${width}x${height} viewport`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      await page.goto("/start");
+      const box = async (sel: string) => {
+        const b = await page.locator(sel).first().boundingBox();
+        expect(b, sel).not.toBeNull();
+        return b!;
+      };
+      const top = await box(".wtop");
+      const hero = await box(".whero");
+      const ctas = await box(".wctas");
+      // The cookie banner docks over the page's foot; the doors must clear it, not sit under it.
+      const banner = await page.locator(".cbn").boundingBox();
+      await ctx.close();
+
+      expect(hero.y).toBeGreaterThanOrEqual(top.y + top.height);
+      expect(hero.height / hero.width).toBeGreaterThanOrEqual(2.1);
+      expect(ctas.y + ctas.height).toBeLessThanOrEqual(banner ? banner.y : height);
+      expect(Math.abs(hero.x + hero.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+      expect(ctas.y).toBeGreaterThanOrEqual(hero.y + hero.height);
+      expect(Math.abs(ctas.x + ctas.width / 2 - (hero.x + hero.width / 2))).toBeLessThanOrEqual(2);
+      expect(ctas.width).toBeLessThanOrEqual(300);
+    });
+  }
+
   // Under Reduce Motion the welcome is its last frame: the photo with its four estimate chips.
   test("is the photo with its four estimate chips, served from this origin", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
