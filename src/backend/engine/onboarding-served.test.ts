@@ -313,11 +313,11 @@ describe("adminUserOnboarding: each run as it was served (ieat-app#3194)", () =>
   // ── Round 5 ──
   it("gives no copy for a block the phone would not have used, and still names the arm by its version alone", async () => {
     const arm = content(77);
-    delete (arm.referral as Partial<typeof arm.referral>).skip;
+    delete (arm.health as Partial<typeof arm.health>).body;
     const e = armOf("en", 76, 0, { status: "stopped", stopped_at: new Date(Date.now() - 3_600_000).toISOString(), variants: [{ control: true, weight: 0, content: content(76) }, { weight: 1, content: arm }] });
     await store.putOnboardingExperiment(e as never);
     await served(77);
-    await store.recordOnboardingEvents(userId, [event("r", "welcome", "view", 77), event("r", "referral", "view", 77)] as never);
+    await store.recordOnboardingEvents(userId, [event("r", "welcome", "view", 77), event("r", "health", "view", 77)] as never);
     const [run] = await runs();
     // Never assigned, and stopped long ago — yet v77 IS that arm's words.
     expect(run!.copy!.welcome).toContain(DEFAULT_ONBOARDING_CONTENT.welcome.cta);

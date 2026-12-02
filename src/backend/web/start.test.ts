@@ -3231,6 +3231,8 @@ describe("the session account, before and after sign-up (S8)", () => {
     expect((await post("/start/country", { answer: "de" }, earlier)).status).toBe(303);
     expect((await store.getProfile(real))!.filled_fields).toEqual([]);
     expect((await get("/start/country", earlier)).status).toBe(303);
+    // #3878: an old link to the step itself lands in the product once the country is answered.
+    expect((await get("/start/referral", earlier)).headers.get("location")).toBe("/start/chat");
   });
 
   describe("past the first meal it is not the funnel (ieat-app#2696 hole 9)", () => {
@@ -4560,7 +4562,6 @@ describe("refer a friend", () => {
     const signed = await signIn("brand-walk", "google", undefined, session);
     pages.push(await (await get("/start/country", signed)).text());
     await post("/start/country", { answer: "de" }, signed);
-    pages.push(await (await get("/start/referral", signed)).text());
     expect(pages.length).toBeGreaterThan(6);
     const left = pages.map(readable).flatMap((t) => t.match(/.{0,40}\beait\b.{0,40}/gi) ?? []);
     expect(left).toEqual([]);
@@ -4592,41 +4593,17 @@ describe("refer a friend", () => {
     expect((await store.referralOf(await webUser(signed)))!.applied).toBe(false);
   });
 
-  it("answers each refusal in words, keeping what was typed, and Skip stores nothing", async () => {
-    const { session, userId } = await signedUp("ref-refusals");
-    const empty = await (await get("/start/referral", session)).text();
-    expect(empty).toContain(`value=""`);
-    expect(empty).toContain(`href="/start/chat">${escape(PAGE_COPY.referralSkip)}`);
-
-    const unknown = await (await post("/start/referral", { code: "K7M2QB" }, session)).text();
-    expect(unknown).toContain(escape(PAGE_COPY.referralUnknown));
-    expect(unknown).toContain(`value="K7M2QB"`);
-    const own = await (await post("/start/referral", { code: await codeOf(userId) }, session)).text();
-    expect(own).toContain(escape(PAGE_COPY.referralOwn));
-    expect((await store.referralOf(userId))!.applied).toBe(false);
-
-    const first = await store.createUser("en");
-    await store.redeemReferral(userId, await codeOf(first), 7);
-    const already = await (await post("/start/referral", { code: await codeOf(await store.createUser("en")) }, session)).text();
-    expect(already).toContain(escape(PAGE_COPY.referralAlready));
-    expect((await store.referralStats({ from: null, to: null }, CONFIG.timezone)).refusals).toEqual({ unknown: 1, own: 1, already: 1, paid: 0 });
-  });
 
   // #597 refuses an account that has already bought eait; the step says so and moves on.
-  it("words the refusal for an account that has already paid, and asks nothing more", async () => {
-    const { session, userId } = await signedUp("ref-paid");
-    await store.putEntitlement(userId, { expiresAt: new Date(Date.now() + 86_400_000).toISOString(), productId: "monthly", eventAt: new Date().toISOString(), trial: false });
-    const page = await (await post("/start/referral", { code: await codeOf(await store.createUser("en")) }, session)).text();
-    expect(page).toContain(escape(PAGE_COPY.referralPaid));
-    expect(page).toContain(`href="/start/chat">${escape(PAGE_COPY.continueLabel)}`);
-    expect((await store.referralStats({ from: null, to: null }, CONFIG.timezone)).refusals.paid).toBe(1);
-  });
 
-  it("is not reachable before the walk has got there", async () => {
+  it("only redirects old links to it: before the country, onward; after it, into the product", async () => {
     const session = await answerAll(undefined, ANSWERS);
     expect((await get("/start/referral", session)).headers.get("location")).toBe("/start/country");
     const signed = await signIn("ref-early", "google", undefined, session);
     expect((await get("/start/referral", signed)).headers.get("location")).toBe("/start/country");
+    await post("/start/country", { answer: "de" }, signed);
+    expect((await get("/start/referral", signed)).headers.get("location")).toBe("/start/chat");
+    expect((await post("/start/referral", { code: "K7M2QD" }, signed)).headers.get("location")).toBe("/start/chat");
   });
 });
 
