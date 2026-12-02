@@ -2498,7 +2498,7 @@ describe("GET /v1/meals/:id/card", () => {
     const token = await session();
     await patch(ROUTES.profile, { lang: "ja" }, token);
     const form = new FormData();
-    form.append("photo", new File([readFileSync("src/backend/web/browser/fixture-meal.png")], "meal.png", { type: "image/png" }));
+    form.append("photo", new File([readFileSync(new URL("../web/browser/fixture-meal.png", import.meta.url))], "meal.png", { type: "image/png" }));
     const upload = await handle(new Request(url(ROUTES.photo), {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: form,
     }));
