@@ -11,7 +11,7 @@ import { iconCss } from "@eait/shared/ui/icons";
 
 export const BOARD_CSS = `
 .ob {
-  position: relative;
+  --wtop: 64px;
   ${lightVars}
   --r-card: 12px; --r-ctl: 10px; --r-cta: 28px;
   --shadow: 0 1px 2px rgb(23 25 28 / .04), 0 8px 24px rgb(23 25 28 / .06);
@@ -37,7 +37,7 @@ export const BOARD_CSS = `
 /* ── the frame ── */
 /* The top bar is the app shell's (main.css .wtop): a white bar on the hairline, the app icon
    as the brand mark (DIRECTION §6). */
-.ob .wtop { display: flex; align-items: center; gap: 28px; height: 64px; padding: 0 40px;
+.ob .wtop { position: relative; display: flex; align-items: center; gap: 28px; height: var(--wtop); padding: 0 40px;
             background: var(--surface); border-bottom: 1px solid var(--hair); }
 .ob .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; letter-spacing: -.02em; }
 .ob .appicon { display: block; flex: 0 0 auto; }
@@ -400,7 +400,7 @@ export const BOARD_CSS = `
   .ob .wcenter { padding: 0; align-items: flex-start; }
   .ob .wdemo { flex-direction: column; gap: 24px; padding: 0 0 32px !important; width: 100%; }
   .ob .wherobox { width: 100%; }
-  .ob .wlang { position: absolute; right: 16px; top: calc(56px + 16px); }
+  .ob .wlang { position: absolute; right: 16px; top: calc(var(--wtop) + 16px); }
   .ob .whero { width: 100%; height: min(560px, calc(66.4svh - var(--cbn))); aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none;
     -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
   .ob .whead { padding: 0 24px; align-items: stretch; text-align: center; max-width: none; }
@@ -413,7 +413,8 @@ export const BOARD_CSS = `
 .ob .stopcard { max-width: 460px; margin: 0 auto; }
 
 @media (max-width: 720px) {
-  .ob .wtop { padding: 0 20px; height: 56px; }
+  .ob { --wtop: 56px; }
+  .ob .wtop { padding: 0 20px; }
   .ob .wcol { padding: 4px 20px 28px; }
   .ob .wheelbox { margin: 0 -20px; }
   .ob .wdemo { padding: 0 20px; }
