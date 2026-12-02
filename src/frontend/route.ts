@@ -8,6 +8,9 @@
  */
 export const routeBase = (route: string): string => route.split("?")[0]!;
 
+/** Whether a hash is Home's own route — `#/`, with or without a query, or no hash at all. */
+export const isHome = (hash: string): boolean => ["", "#", "#/"].includes(routeBase(hash));
+
 /**
  * A page URL as an analytics event may carry it: origin and path only. The hash is the route and
  * names a meal by its id (`#/meal/<id>`), and the query carries ids too (`?focus=<id>`).

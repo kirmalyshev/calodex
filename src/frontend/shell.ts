@@ -144,6 +144,15 @@ export async function patchProfile(body: Record<string, unknown>): Promise<Profi
 export const forgetProfile = (): void => { profileCache = null; };
 
 /**
+ * A turn's answer that LOGGED a meal: the cached profile's `hasLoggedMeal` is true from here on,
+ * as the server's next read would say. Without it a paid or refused account that saw Home before
+ * its first meal kept "no meal" until a reload, and Home's streak ask (#3906) never came.
+ */
+export const noteLogged = (r: { kind: string }): void => {
+  if (r.kind === "logged" && profileCache !== null) profileCache.hasLoggedMeal = true;
+};
+
+/**
  * The JPEG quality a photo leaves at (ieat-app#3421): the running server's `Limits.photoCompression`
  * once a profile has landed, the shared default before — the same fallback rule as
  * `setModelCallTimeout`. What `enqueue` encodes at, and what its form field then reports.
@@ -447,6 +456,7 @@ export function proposalCard(
         if (verb === "confirm") { wrap.remove(); throw err; }
         return;
       }
+      noteLogged(r);
       // The card goes with its offer, not only when the redraw after it succeeds (#529): a failed
       // thread fetch left COPY.sent under a card still offering Log it.
       setHeldProposal(null);
@@ -806,6 +816,7 @@ export const redrawScreen = (): void => { void redraw?.().catch(() => {}); };
  * (`sendOrKeep`) — except a held turn she sends again, which is her explicit tap and answers last.
  */
 export function answered(r: { kind: string }): void {
+  noteLogged(r);
   if (r.kind !== "proposed") return;
   const p = r as MealProposed;
   // One live estimate, as on the phone (`oneLiveProposal`): the previous one is cancelled for real.
