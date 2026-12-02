@@ -21,9 +21,7 @@ test("a friend's link: invite page, the anonymous walk, no step asked, applied",
   await page.getByRole("link", { name: "Get started", exact: true }).click();
   await onboard(page);
   await page.getByRole("link", { name: "Continue", exact: true }).click();
-  // The streak goal sits between the plan and the country, 14 already picked; no sign-up follows it.
-  await expect(page).toHaveURL(/\/start\/streak/);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  // The plan leads to the offer, which this host does not sell, so the country is next (#3906); no sign-up.
   await expect(page).toHaveURL(/\/start\/country/);
   await page.locator('label.opt:has(input[value="de"])').click();
   await page.locator('main button[type="submit"]').last().click();

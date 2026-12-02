@@ -414,6 +414,11 @@ msgstr "Pošalji fotografiju obroka, opiši obrok ili postavi pitanje — {coach
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Kartice za dijeljenje još nisu dostupne na ovom jeziku — podijelite obrok kao tekst."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Prijavi se"
 

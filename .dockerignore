@@ -15,6 +15,7 @@ node_modules
 .dev
 .eait-slot
 src/frontend/dist
+src/shared/assets/fonts/card
 
 # Nothing the running server reads.
 .github

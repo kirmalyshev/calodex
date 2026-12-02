@@ -1,0 +1,233 @@
+// Creator 2/3 (ieat-app#3876): the server-rendered share card — both sizes, the dish-only rule,
+// per-user scoping, and the no-photo fallback.
+
+import { beforeEach, describe, expect, it } from "bun:test";
+import { grantEveryAccount } from "../dev/grant.ts";
+import { light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
+import { configDefaults, type Config } from "../config.ts";
+import { demoPorts } from "../llm/demo.ts";
+import { memoryStore } from "../store.memory.ts";
+import type { Store } from "../store.ts";
+import { fakePush } from "../push/fake.ts";
+import { logMail } from "../mail/log.ts";
+import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
+import { fallbackFontFiles, missingFallbackCoverage } from "./meal-card-fonts.ts";
+import { MealCardRenderBusyError } from "./meal-card-render.ts";
+import { shareCardSupported } from "@eait/shared";
+import { LANGS } from "@eait/shared";
+import type { EngineDeps } from "./index.ts";
+
+const CONFIG: Config = {
+  ...configDefaults(),
+  port: 0, databaseUrl: "memory://test",
+  llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
+  publicApiUrl: "https://api.test",
+  landingUrl: "https://calodex.test",
+};
+
+let store: Store;
+const makeDeps = (): EngineDeps => ({ store, config: CONFIG, llm: demoPorts(), push: fakePush(), mail: logMail() });
+
+const png1x1 = (): Uint8Array => Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+const dimensions = (png: Uint8Array): { width: number; height: number } => {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+};
+
+const input = (photo?: MealCardInput["photo"]): MealCardInput => ({
+  name: "Salmon, rice, greens",
+  kcal: 540,
+  protein_g: 34,
+  carbs_g: 48,
+  fat_g: 23,
+  lang: "en",
+  basis: "meal as logged",
+  link: "https://calodex.test/r/K7M2QD",
+  ...(photo ? { photo } : {}),
+});
+
+async function onboard(): Promise<string> {
+  const { userId } = await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+  return userId;
+}
+
+const seedMeal = async (userId: string, withPhoto = true): Promise<string> => {
+  const id = crypto.randomUUID();
+  await store.insertMeal({
+    id, user_id: userId, ts: new Date().toISOString(), date: localDate("Europe/Berlin"),
+    isFood: true, items: [{ name: "Salmon", grams: 140 }, { name: "Rice", grams: 150 }, { name: "Greens", grams: 90 }],
+    kcal: 540, protein_g: 34, carbs_g: 48, fat_g: 23, satfat_g: 4, fiber_g: 5, sugar_g: 2,
+    sodium_mg: 400, verdicts: { weight: "bad", ldl: "bad", kidneys: "warn" }, healthScore: null, confidence: "high", notes: "", corrected: false,
+    model: "test",
+  });
+  if (withPhoto) await store.putPhotos(userId, id, [{ mime: "image/png", bytes: png1x1() }]);
+  return id;
+};
+
+beforeEach(() => { store = grantEveryAccount(memoryStore(), 1_000_000); });
+
+describe("the server-rendered meal share card (#3876)", () => {
+  it("draws the dish, kcal, macros, mark and link — never verdicts, health score or goal", () => {
+    const svg = mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "story");
+    expect(svg).toContain("<image");
+    for (const wanted of ["Salmon, rice, greens", "540", "34 g", "48 g", "23 g", "protein", "carbs", "fat", "calodex", "calodex.test/r/K7M2QD", "meal as logged"]) {
+      expect(svg).toContain(wanted);
+    }
+    const renderedText = [...svg.matchAll(/>([^<>]+)</g)].map((m) => m[1]).join(" ");
+    for (const forbidden of ["verdict", "health score", "Health score", "goal", "42", "high", "Calories high"]) {
+      expect(renderedText).not.toContain(forbidden);
+    }
+  });
+
+
+
+  it("shrinks a long localised basis instead of letting it run off the card", () => {
+    const en = mealCardSvg(input(), "post");
+    const ro = mealCardSvg({ ...input(), lang: "ro", basis: "masa așa cum a fost înregistrată" }, "post");
+    const size = (svg: string): number => Number(/kcal · [^<]+/.exec(svg)![0].length && /font-size="(\d+)" font-weight="400" letter-spacing="0"[^>]*>kcal/.exec(svg)![1]);
+    expect(size(ro)).toBeLessThan(size(en));
+  });
+
+  it("covers and renders CJK, Indic and Thai card text without tofu", async () => {
+    const cases = [
+      { lang: "ja", name: "親子丼と味噌汁" },
+      { lang: "zh-Hans", name: "宫保鸡丁配米饭" },
+      { lang: "th", name: "ข้าวผัดไข่" },
+    ] as const;
+    for (const c of cases) {
+      const mc = mealCopyFor(c.lang);
+      const copy = mealCardCopyFor(c.lang);
+      const text = [c.name, copy.basisMeal, mc.macroProtein, mc.macroCarbs, mc.macroFat].join(" ");
+      expect(missingFallbackCoverage(text, c.lang)).toEqual([]);
+      const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post");
+      expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
+      // The raster itself, not metadata: without the fallback files the same card must render
+      // differently (tofu boxes or nothing), so a resvg/font-loading regression fails here even
+      // though the coverage check above still passes. FONT_FILES alone carries no CJK or Thai.
+      const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post", FONT_FILES);
+      expect(Buffer.from(png).equals(Buffer.from(bare))).toBe(false);
+    }
+  });
+
+  it("resolves warm Japanese fallback fonts without scanning every character again", async () => {
+    const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
+    const scan = mealCardSvg(ja, "post").replace(/href="data:[^"]*"/g, 'href=""');
+    await fallbackFontFiles(scan, "ja");
+    let fastest = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now();
+      await fallbackFontFiles(scan, "ja");
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    expect(fastest).toBeLessThan(50);
+  });
+
+  it("offers no card in the locales the renderer cannot shape, and one in every other script", () => {
+    for (const lang of ["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"] as const) {
+      expect(shareCardSupported(lang)).toBe(false);
+    }
+    for (const lang of LANGS) {
+      expect(shareCardSupported(lang)).toBe(!["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"].includes(lang));
+    }
+  });
+
+  it("keeps the event loop responsive while Japanese fallback fonts resolve", async () => {
+    const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
+    await renderMealCardPng(ja, "post");
+    const renders = [...Array(4)].map(() => renderMealCardPng(ja, "post"));
+    const started = performance.now();
+    await Bun.sleep(25);
+    const elapsed = performance.now() - started;
+    expect(elapsed).toBeLessThan(75);
+    await Promise.all(renders);
+  });
+
+  it("renders Story at 1080×1920 and Post at 1080×1350 as PNG", async () => {
+    const story = await renderMealCardPng(input({ mime: "image/png", bytes: png1x1() }), "story");
+    const post = await renderMealCardPng(input({ mime: "image/png", bytes: png1x1() }), "post");
+    expect(Array.from(story.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(dimensions(story)).toEqual({ width: 1080, height: 1920 });
+    expect(dimensions(post)).toEqual({ width: 1080, height: 1350 });
+  });
+
+  it("renders without a photo rather than embedding a broken image", async () => {
+    const svg = mealCardSvg(input(), "post");
+    expect(svg).not.toContain("<image");
+    const png = await renderMealCardPng(input(), "post");
+    expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
+  });
+
+  it("falls back to the no-photo card for a WebP photo resvg cannot rasterise", () => {
+    const svg = mealCardSvg(input({ mime: "image/webp", bytes: Uint8Array.from([82, 73, 70, 70]) }), "post");
+    expect(svg).not.toContain("<image");
+    expect(svg).toContain(light.accentTint);
+  });
+
+  it("reads only the caller's meal and photo, and another user's meal id is absent", async () => {
+    const deps = makeDeps();
+    const owner = await onboard();
+    const stranger = await onboard();
+    const id = await seedMeal(owner);
+    expect(await mealCard(deps, stranger, id, "story")).toBeNull();
+    const card = await mealCard(deps, owner, id, "story");
+    expect(card && "mime" in card ? card.mime : null).toBe("image/png");
+    expect(card && "bytes" in card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1920 });
+  });
+
+  it("uses the meal as logged until portions land, and still renders a photo-less meal", async () => {
+    const deps = makeDeps();
+    const owner = await onboard();
+    const id = await seedMeal(owner, false);
+    const card = await mealCard(deps, owner, id, "post");
+    expect(card && "bytes" in card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1350 });
+  });
+
+  it("reads the raster header before embedding and refuses an image bomb the no-photo way", () => {
+    const hugePng = png1x1();
+    const view = new DataView(hugePng.buffer, hugePng.byteOffset, hugePng.byteLength);
+    view.setUint32(16, 4097);
+    view.setUint32(20, 2);
+    expect(mealCardSvg(input({ mime: "image/png", bytes: hugePng }), "post")).not.toContain("<image");
+
+    // A minimal JPEG SOF0 header: two tiny bytes of entropy after it, never enough to decode —
+    // exactly the point. The guard decides from the header rather than asking resvg to allocate.
+    const hugeJpeg = Uint8Array.from([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x10, 0x00, 0x10, 0x00, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+    ]);
+    expect(mealCardSvg(input({ mime: "image/jpeg", bytes: hugeJpeg }), "post")).not.toContain("<image");
+    expect(mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "post")).toContain("<image");
+  });
+
+  it("times a stuck render out, replaces its worker, and bounds the waiting queue", async () => {
+    await expect(renderMealCardPng(input(), "post", undefined, { timeoutMs: 1, queueMax: 8 }))
+      .rejects.toThrow("timed out");
+    // The replacement worker, not a wedged pool: the next ordinary render still produces a card.
+    expect(dimensions(await renderMealCardPng(input(), "post", undefined, { timeoutMs: 10_000, queueMax: 8 })))
+      .toEqual({ width: 1080, height: 1350 });
+
+    const limits = { timeoutMs: 10_000, queueMax: 0 };
+    const first = renderMealCardPng(input(), "post", undefined, limits);
+    const second = renderMealCardPng(input(), "post", undefined, limits);
+    const third = renderMealCardPng(input(), "post", undefined, limits);
+    await expect(third).rejects.toBeInstanceOf(MealCardRenderBusyError);
+    await Promise.all([first, second]);
+  });
+
+  it("checks language before reading the photo or the referral", async () => {
+    const deps = makeDeps();
+    const owner = await onboard();
+    await deps.store.patchProfile(owner, { lang: "hi" });
+    const id = await seedMeal(owner);
+    let photoReads = 0;
+    const inner = deps.store;
+    deps.store = {
+      ...inner,
+      getPhoto: (...args: Parameters<typeof inner.getPhoto>) => {
+        photoReads++;
+        return inner.getPhoto(...args);
+      },
+    };
+    expect(await mealCard(deps, owner, id, "post")).toEqual({ kind: "card-language-unsupported" });
+    expect(photoReads).toBe(0);
+  });
+});

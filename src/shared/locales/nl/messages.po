@@ -414,6 +414,11 @@ msgstr "Stuur een foto van een maaltijd, vertel me wat je hebt gegeten, of stel 
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Deelkaarten zijn in deze taal nog niet beschikbaar — deel de maaltijd als tekst."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Inloggen"
 

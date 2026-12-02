@@ -414,6 +414,11 @@ msgstr "Envia la foto d'un àpat, explica'm què has menjat o fes una pregunta a
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Les targetes per compartir encara no estan disponibles en aquest idioma: comparteix el menjar com a text."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Inicia sessió"
 

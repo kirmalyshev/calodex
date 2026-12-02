@@ -342,6 +342,17 @@ export interface Config {
   healthSyncRateLimitPerHour: number;
   /** `POST /v1/messages/lines` and `PATCH /v1/meals/:id` per address per hour — one allowance, two counters. Unbilled and unmetered otherwise; same argument as the health sync. Zero disables it. */
   linesRateLimitPerHour: number;
+  /**
+   * Longest one share-card rasterisation may hold a worker before the worker is terminated and
+   * replaced. A render is CPU-bound inside native code, so cancellation cannot be cooperative:
+   * the process boundary is the only place the bound can actually bite.
+   */
+  mealCardRenderTimeoutMs: number;
+  /**
+   * Share-card renders waiting behind the two workers (not counting the two in flight). Beyond
+   * this the route refuses `card-render-busy` instead of letting memory grow with a burst.
+   */
+  mealCardRenderQueueMax: number;
 
   /**
    * The shared secret RevenueCat presents on its webhook, in the `Authorization` header.
@@ -828,6 +839,8 @@ export function configDefaults(): Config {
     analysisRateLimitPerDay: 60,
     healthSyncRateLimitPerHour: 120,
     linesRateLimitPerHour: 120,
+    mealCardRenderTimeoutMs: 10_000,
+    mealCardRenderQueueMax: 8,
     appleAudiences: [],
     googleAudiences: [],
     androidAppSchemes: ["eait"],
@@ -1131,6 +1144,8 @@ export function loadConfig(): Config {
     analysisRateLimitPerDay: int("EAIT__BACKEND__ANALYSIS_RATE_LIMIT_PER_DAY", d.analysisRateLimitPerDay),
     healthSyncRateLimitPerHour: int("EAIT__BACKEND__HEALTH_SYNC_RATE_LIMIT_PER_HOUR", d.healthSyncRateLimitPerHour),
     linesRateLimitPerHour: int("EAIT__BACKEND__LINES_RATE_LIMIT_PER_HOUR", d.linesRateLimitPerHour),
+    mealCardRenderTimeoutMs: int("EAIT__BACKEND__MEAL_CARD_RENDER_TIMEOUT_MS", d.mealCardRenderTimeoutMs),
+    mealCardRenderQueueMax: int("EAIT__BACKEND__MEAL_CARD_RENDER_QUEUE_MAX", d.mealCardRenderQueueMax),
     appleAudiences: list("EAIT__BACKEND__APPLE_AUDIENCES"),
     googleAudiences,
     androidAppSchemes,
@@ -1360,6 +1375,8 @@ export function demoConfig(): Config {
     analysisRateLimitPerDay: 1_000_000,
     healthSyncRateLimitPerHour: 1_000_000,
     linesRateLimitPerHour: 1_000_000,
+    mealCardRenderTimeoutMs: 10_000,
+    mealCardRenderQueueMax: 8,
     timezone: process.env.EAIT__BACKEND__TZ_NAME ?? "Europe/Berlin",
     // The same override `loadConfig` honours, read the same way (ieat-app#1178): a proposal lives
     // thirty minutes by default and a walk does not wait thirty minutes, so a demo that cannot age

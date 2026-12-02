@@ -414,6 +414,11 @@ msgstr "Bir öğün fotoğrafı gönder, ne yediğini anlat ya da {coach} için 
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Paylaşım kartları bu dilde henüz mevcut değil — öğünü metin olarak paylaşın."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Giriş yap"
 

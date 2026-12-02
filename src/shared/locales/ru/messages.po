@@ -420,6 +420,11 @@ msgstr "Пришли фото еды, расскажи, что было на т�
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Карточки для публикации пока недоступны на этом языке — поделитесь приёмом пищи текстом."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Войти"
 

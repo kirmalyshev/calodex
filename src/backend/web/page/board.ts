@@ -3,7 +3,7 @@
 // `board-css.ts` carries the matching styles; both stay under `main.ob` so the pages W3 still owns
 // (plan, sign-up, the offer) are untouched.
 //
-// The boards are `product/design/pro/onboarding/web/00-welcome.html … 14b-medical.html`; the
+// The boards are `product/design/onboarding/web/00-welcome-wide.html … 14b-medical.html`; the
 // markup names are theirs (`.wtop`, `.dash`, `.say`, `.opt`…) so the two cannot quietly drift.
 
 import { currentBrand, dashPlaces, servedOrder, type Lang, type OnboardingPlace } from "@eait/shared";
@@ -12,9 +12,9 @@ import { escape } from "./shell.ts";
 
 /** The wordmark bar — the app icon, not the Spud mascot (DIRECTION §6). No navigation: onboarding is the
  * product here, nothing links out (§9). */
-export function wtop(): string {
+export function wtop(trail = ""): string {
   return `<div class="wtop"><span class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}` +
-    `${escape(currentBrand().name)}</span><span class="sp"></span></div>`;
+    `${escape(currentBrand().name)}</span><span class="sp"></span>${trail}</div>`;
 }
 
 /**
@@ -76,8 +76,6 @@ export interface OptSpec {
   icon?: string | undefined;
   /** A badge before the name — activity's "1–2". */
   badge?: string | undefined;
-  /** A figure at the row's end — the streak's "−0.9kg". */
-  end?: string | null | undefined;
   multi?: boolean;
   checked?: boolean;
 }
@@ -90,8 +88,7 @@ export function optRow(o: OptSpec): string {
   const lead = o.badge ? `<span class="n num">${escape(o.badge)}</span>`
     : o.icon ? `<i class="ico i-${escape(o.icon)}"></i>` : "";
   const sub = o.sub ? `<small>${escape(o.sub)}</small>` : "";
-  const end = o.end ? `<span class="end num">${escape(o.end)}</span>` : "";
-  return `<label class="opt">${input}${lead}<span class="ol">${escape(o.label)}${sub}</span>${end}` +
+  return `<label class="opt">${input}${lead}<span class="ol">${escape(o.label)}${sub}</span>` +
     `${o.multi ? `<span class="box" aria-hidden="true"></span>` : ""}</label>`;
 }
 

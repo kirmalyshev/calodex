@@ -414,6 +414,11 @@ msgstr "Küldj fotót egy étkezésről, mondd el, mit ettél, vagy kérdezz val
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "A megosztási kártyák ezen a nyelven még nem érhetők el — oszd meg az étkezést szövegként."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Bejelentkezés"
 
