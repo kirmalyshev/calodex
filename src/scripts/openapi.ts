@@ -40,8 +40,9 @@ function operation(e: Endpoint) {
     ...[...e.path.matchAll(/\{(\w+)\}/g)].map((m) => ({
       name: m[1]!, in: "path", required: true, schema: { type: m[1] === "n" ? "integer" : "string" },
     })),
-    ...Object.entries(e.query ?? {}).map(([name, description]) => ({
-      name, in: "query", required: false, description, schema: { type: "string" },
+    ...Object.entries(e.query ?? {}).map(([name, raw]) => ({
+      name, in: "query", required: raw.startsWith("required: "),
+      description: raw.replace(/^required: /, ""), schema: { type: "string" },
     })),
   ];
   if (e.stream) {

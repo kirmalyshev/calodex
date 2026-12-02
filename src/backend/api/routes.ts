@@ -1164,6 +1164,10 @@ export function createRouter(
 
       const cardMatch = CARD_PATH.exec(pathname);
       if (req.method === "GET" && cardMatch) {
+        // Rasterising is the most expensive thing a GET can do here, so the route holds its own
+        // counter like the editor's, per address, before any rendering happens.
+        const wait = limit(req, peer, "meal-card", deps.config.linesRateLimitPerHour, HOUR);
+        if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const format = url.searchParams.get("format");
         if (!isMealCardFormat(format)) return json({ error: "bad-format" }, 400);
         const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format);

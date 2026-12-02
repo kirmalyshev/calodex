@@ -7,7 +7,7 @@
 
 import { join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
-import {
+import { UNIT_KCAL,
   kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardFormat, type MealRecord,
 } from "@eait/shared";
@@ -36,7 +36,7 @@ export interface MealCardImage {
 
 const WIDTH = 1080;
 const FONT_DIR = join(import.meta.dir, "..", "..", "shared", "assets", "fonts");
-const FONT_FILES = ["montserrat-400.ttf", "montserrat-500.ttf", "montserrat-600.ttf", "montserrat-700.ttf"]
+export const FONT_FILES = ["montserrat-400.ttf", "montserrat-500.ttf", "montserrat-600.ttf", "montserrat-700.ttf"]
   .map((f) => join(FONT_DIR, f));
 
 const esc = (s: string): string => s
@@ -95,7 +95,7 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   const basis = clipped(input.basis, 42);
   const link = clipped(input.link.replace(/^https?:\/\//, ""), 42);
   const kcalText = kcal(input.kcal);
-  const basisText = `kcal · ${basis}`;
+  const basisText = `${UNIT_KCAL[input.lang]} · ${basis}`;
   // The board puts the basis on the kcal baseline. English fits at the board's 44 px; longer
   // translations step down rather than running past the right margin, with a floor so the line
   // stays legible. The estimate is conservative — digits and wide scripts count wide.
@@ -118,7 +118,7 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   ${photo}
   <g font-family="Montserrat" fill="${light.ink}">
     <text x="64" y="${contentY + 52}" font-size="${nameSize}" font-weight="600">${esc(name)}</text>
-    <text x="64" y="${contentY + 208}" font-size="176" font-weight="700" letter-spacing="-3">${esc(kcalText)}<tspan dx="24" font-size="${basisSize}" font-weight="400" letter-spacing="0" fill="${light.muted}">kcal · ${esc(basis)}</tspan></text>
+    <text x="64" y="${contentY + 208}" font-size="176" font-weight="700" letter-spacing="-3">${esc(kcalText)}<tspan dx="24" font-size="${basisSize}" font-weight="400" letter-spacing="0" fill="${light.muted}">${esc(UNIT_KCAL[input.lang])} · ${esc(basis)}</tspan></text>
     ${tile(64, contentY + 288, `${whole(input.protein_g)} ${g}`, mc.macroProtein, tones.protein)}
     ${tile(392, contentY + 288, `${whole(input.carbs_g)} ${g}`, mc.macroCarbs, tones.carbs)}
     ${tile(720, contentY + 288, `${whole(input.fat_g)} ${g}`, mc.macroFat, tones.fat)}
@@ -135,9 +135,13 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
  * only plain font files. The fallback scan runs over the SVG itself, so any glyph in the copy or
  * the dish name is covered; markup characters are all Latin.
  */
-export async function renderMealCardPng(input: MealCardInput, format: MealCardFormat): Promise<Uint8Array> {
+export async function renderMealCardPng(input: MealCardInput, format: MealCardFormat, extraFonts?: string[]): Promise<Uint8Array> {
   const svg = mealCardSvg(input, format);
-  const fontFiles = [...FONT_FILES, ...(await fallbackFontFiles(svg, input.lang))];
+  // Scan the TEXT, never the raster: the embedded photo is millions of base64 characters and the
+  // subset matcher walks every one of them synchronously — a CJK share of a photo meal blocked the
+  // event loop for over a minute. Embedded data URLs carry no renderable text.
+  const scan = svg.replace(/data:[^"]+/g, "");
+  const fontFiles = extraFonts ?? [...FONT_FILES, ...(await fallbackFontFiles(scan, input.lang))];
   const rendered = new Resvg(svg, {
     fitTo: { mode: "original" },
     font: {

@@ -1595,7 +1595,7 @@
           {
             "name": "format",
             "in": "query",
-            "required": false,
+            "required": true,
             "description": "story (1080×1920) or post (1080×1350).",
             "schema": {
               "type": "string"
@@ -1636,6 +1636,26 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
             "content": {
               "application/json": {
                 "schema": {

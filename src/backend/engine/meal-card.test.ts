@@ -10,7 +10,7 @@ import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
+import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
 import { missingFallbackCoverage } from "./meal-card-fonts.ts";
 import { shareCardSupported } from "@eait/shared";
 import { LANGS } from "@eait/shared";
@@ -68,6 +68,7 @@ beforeEach(() => { store = grantEveryAccount(memoryStore(), 1_000_000); });
 describe("the server-rendered meal share card (#3876)", () => {
   it("draws the dish, kcal, macros, mark and link — never verdicts, health score or goal", () => {
     const svg = mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "story");
+    expect(svg).toContain("<image");
     for (const wanted of ["Salmon, rice, greens", "540", "34 g", "48 g", "23 g", "protein", "carbs", "fat", "calodex", "calodex.test/r/K7M2QD", "meal as logged"]) {
       expect(svg).toContain(wanted);
     }
@@ -99,6 +100,11 @@ describe("the server-rendered meal share card (#3876)", () => {
       expect(missingFallbackCoverage(text, c.lang)).toEqual([]);
       const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post");
       expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
+      // The raster itself, not metadata: without the fallback files the same card must render
+      // differently (tofu boxes or nothing), so a resvg/font-loading regression fails here even
+      // though the coverage check above still passes. FONT_FILES alone carries no CJK or Thai.
+      const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post", FONT_FILES);
+      expect(Buffer.from(png).equals(Buffer.from(bare))).toBe(false);
     }
   });
 
