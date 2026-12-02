@@ -2736,6 +2736,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return "ok";
     },
 
+    async unsendEmailCode(email, codeHash) {
+      const row = [...emailCodes.entries()]
+        .find(([, c]) => c.email === email && c.codeHash === codeHash && c.usedAt === null);
+      if (row === undefined) return;
+      emailCodes.delete(row[0]);
+      // The supersede stamped its victims with the send's own instant, as Postgres's now() does.
+      for (const c of emailCodes.values()) {
+        if (c.email === email && c.usedAt === row[1].createdAt && c.expiresAt > now()) c.usedAt = null;
+      }
+    },
+
     async restoreEmailCode(email, codeHash) {
       const row = [...emailCodes.values()]
         .filter((c) => c.email === email && c.codeHash === codeHash && c.usedAt !== null && c.expiresAt > now())

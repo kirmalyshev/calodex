@@ -1571,6 +1571,14 @@ export interface Store {
    * store cannot tell a spent code from one burnt by wrong guesses, and would revive either.
    */
   restoreEmailCode(email: string, codeHash: string): Promise<void>;
+  /**
+   * Take back the send `putEmailCode` just admitted, because its mail never left (calodex_app#3917).
+   * The row goes, so it holds neither the resend window nor one of the hour's or the day's sends,
+   * and the codes that send superseded come back: a code already delivered stays spendable. Only
+   * the address's LIVE row with this hash is taken; a code spent, burnt or superseded since is not.
+   * Deleting is safe here where it is not on supersede, because nothing reached the mailbox.
+   */
+  unsendEmailCode(email: string, codeHash: string): Promise<void>;
 
   // ── The role ───────────────────────────────────────────────────────────────────────────────
   //

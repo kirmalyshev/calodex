@@ -116,14 +116,25 @@ export async function sendEmailCode(
   const email = normalizeEmail(rawEmail);
   if (isStoreReviewer(deps.config, email)) return null;
   const code = newEmailCode();
+  const codeHash = await hashToken(code);
   const wait = await deps.store.putEmailCode(
     email,
-    await hashToken(code),
+    codeHash,
     Date.now() + EMAIL_CODE_TTL_MS,
     { perHour: deps.config.emailCodesPerHour, perDay: deps.config.emailCodesPerDay, resendSec: EMAIL_RESEND_SEC },
   );
   if (wait !== null) return wait;
-  await deps.mail.sendSignInCode(email, code, lang);
+  try {
+    await deps.mail.sendSignInCode(email, code, lang);
+  } catch (e) {
+    // The mail never left, so the send costs nothing (calodex_app#3917): kept, its row held the
+    // resend window and an hourly send, and every retry was a 429 for a code nobody received.
+    // The route still answers the failure; a retry now sends at once.
+    await deps.store.unsendEmailCode(email, codeHash).catch((err: unknown) => {
+      console.error("[eait] email code unsend failed:", err);
+    });
+    throw e;
+  }
   return null;
 }
 

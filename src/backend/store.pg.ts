@@ -2080,6 +2080,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   putEmailCode: "unscoped",
   spendEmailCode: "unscoped",
   restoreEmailCode: "unscoped",
+  unsendEmailCode: "unscoped",
   // A token is revoked by the token. The holder of a session is signing it out and the row is the
   // only thing naming the account.
   revokeToken: "unscoped",
@@ -5485,6 +5486,20 @@ export async function postgresStore(
       const consumed = await sql`update email_codes set used_at = now()
         where id = ${row.id} and used_at is null returning id`;
       return consumed.length > 0 ? "ok" : "dead";
+    },
+
+    async unsendEmailCode(email, codeHash) {
+      // One statement: the row goes, and the rows its own `sup` burnt come back. `putEmailCode`
+      // stamps both with its statement's now(), so a superseded row's used_at IS the deleted row's
+      // created_at; a code verified or burnt since carries a later instant and stays spent.
+      await sql`
+        with gone as (
+          delete from email_codes
+           where email = ${email} and code_hash = ${codeHash} and used_at is null
+          returning created_at
+        )
+        update email_codes set used_at = null
+         where email = ${email} and used_at in (select created_at from gone) and expires_at > now()`;
     },
 
     async restoreEmailCode(email, codeHash) {
