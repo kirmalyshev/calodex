@@ -10,7 +10,7 @@ import { expect, sessionToken, test } from "./fixtures.ts";
 
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 
-test("a photo reaches the first verdict, a manual edit the recheck, and Keep going the offer", async ({ inWebApp: page }) => {
+test("a photo reaches the first verdict, a manual edit the recheck, and Keep going the streak goal and the offer", async ({ inWebApp: page }) => {
   // The gate: nothing logged yet, so `/#/` is the ask rather than the diary.
   await page.goto("/#/");
   await expect(page.getByText("One meal on me. Photo, or just tell me?")).toBeVisible();
@@ -65,6 +65,14 @@ test("a photo reaches the first verdict, a manual edit the recheck, and Keep goi
   // server's own checkout page. The trial timeline renders only while the host grants one — this
   // demo sets no `WEB_TRIAL_DAYS_YEARLY`, so no "free for {days} days" is promised.
   await page.getByRole("button", { name: "Keep going" }).click();
+  // #3906: the app's order — the streak goal, asked once after the first verdict while unset: the
+  // four goals, 14 preselected, each with its kg on this plan; a row is the answer.
+  const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
+  await expect(streak).toBeVisible();
+  await expect(streak.locator(".opt")).toHaveCount(4);
+  await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
+  await expect(streak.locator(".opt .end").first()).toHaveText(/−\d/);
+  await streak.getByRole("button", { name: /^30 days/ }).click();
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
   // The plan is a REAL choice now (#52): a radiogroup, keyboard-operable, one selected. There is
   // exactly one — `/start/checkout` carries no plan, so a second radio would choose nothing.

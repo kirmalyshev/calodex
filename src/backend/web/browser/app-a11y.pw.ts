@@ -92,6 +92,8 @@ test("the offer: one h1, and Correct meal / Not now at 44px", async ({ inWebApp:
   await expect(page.getByText("Your first macros")).toBeVisible();
   await tapTarget(page.getByRole("button", { name: "Correct meal" }));
   await page.getByRole("button", { name: "Keep going" }).click();
+  await tapTarget(page.getByRole("button", { name: /^14 days/ }));
+  await page.getByRole("button", { name: /^14 days/ }).click();
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
   await landmark(page);
   await tapTarget(page.getByRole("button", { name: "Not now" }));

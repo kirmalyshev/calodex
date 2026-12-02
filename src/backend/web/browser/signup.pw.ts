@@ -24,10 +24,8 @@ test("answers before an account, the walk without sign-up, and an optional sign-
   await onboard(page);
   await expect(page.locator(".pln .hd")).toContainText("Goal:");
 
-  // The plan's way on is the streak goal; after it the deferred country is next, not sign-up.
+  // The plan's way on is the offer, unsold here, so the deferred country is next (#3906), not sign-up.
   await page.getByRole("link", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/start\/streak/);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/start\/country/);
   // A country is a card: the label carries the radio, Continue posts it.
   await page.locator('label.opt:has(input[value="de"])').click();

@@ -41,6 +41,13 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await page.getByRole("button", { name: "Analyse my meal" }).click();
     await expect(page.getByText("Your first macros")).toBeVisible();
     await page.getByRole("button", { name: "Keep going" }).click();
+    await expect(page.getByRole("dialog", { name: "Pick a streak to aim for" })).toBeVisible();
+    expect(await axeFindings(page), "streak").toEqual([]);
+    await page.getByRole("button", { name: /^14 days/ }).click();
+    // The click leaves the pointer where the streak row was, which at 390 is over a diary macro
+    // row once Home draws: its `:hover` fill is a contrast finding of its own (#1018),
+    // not this walk's subject. The pointer goes to the corner, as it was before the ask existed.
+    await page.mouse.move(0, 0);
     await expect(page.getByText("Every meal, like that one")).toBeVisible();
     expect(await axeFindings(page), "offer").toEqual([]);
 

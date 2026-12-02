@@ -1,5 +1,5 @@
 // The anonymous W3 flow (#3752), driven end to end in a real browser on the web application's
-// origin: `/` with no session goes into `/start`; the questions → the plan → the streak goal →
+// origin: `/` with no session goes into `/start`; the questions → the plan → the offer →
 // the country → the first meal never pass through sign-up. Sign-in stays optional in Account,
 // where it attaches an identity to the same account — and a returning browser lands on the app.
 //
@@ -29,10 +29,8 @@ test("the whole anonymous walk, then optional sign-in in Account — and back", 
   await expect(page.locator(".pln .kcb")).toContainText("kcal");
   await expect(page.locator(".pln .pib")).toContainText("Saturated fat");
 
-  // ── The streak goal, then straight to the deferred country — never the sign-up ─────────
+  // ── The offer (unsold here), then straight to the deferred country — never a streak or a sign-up ─
   await page.getByRole("link", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/start\/streak/);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/start\/country/);
 
   // ── The country, then the product, still anonymous ──────────────────────────────────────
