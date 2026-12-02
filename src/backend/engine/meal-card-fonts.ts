@@ -26,6 +26,7 @@ interface PackSpec {
 interface PackInfo extends PackSpec {
   subsets: { id: string; ranges: Range[] }[];
   buffers: Map<string, Uint8Array>;
+  ttfPaths: Map<string, string>;
 }
 
 const PACKS: Record<PackKey, PackSpec> = {
@@ -62,6 +63,7 @@ const packInfo = (key: PackKey): PackInfo => {
       ranges: parseRanges(encoded),
     })),
     buffers: new Map(),
+    ttfPaths: new Map(),
   };
   infos.set(key, info);
   return info;
@@ -78,17 +80,21 @@ const FONT_CACHE_DIR = join(tmpdir(), "calodex-card-fonts");
  * racing second replica's write a no-op rather than a torn file.
  */
 const fontTtfPath = async (info: PackInfo, subset: string): Promise<string> => {
+  const known = info.ttfPaths.get(subset);
+  if (known && existsSync(known)) return known;
   const cached = info.buffers.get(subset);
   const woff2 = cached ?? new Uint8Array(readFileSync(fontPath(info, subset)));
   if (!cached) info.buffers.set(subset, woff2);
   const key = createHash("sha256").update(woff2).digest("hex").slice(0, 16);
   const out = join(FONT_CACHE_DIR, `${info.prefix}-${subset}-${key}.ttf`);
-  if (existsSync(out)) return out;
-  mkdirSync(FONT_CACHE_DIR, { recursive: true });
-  const ttf = Buffer.from(await wawoff2.decompress(woff2));
-  const staging = `${out}.${process.pid}`;
-  writeFileSync(staging, ttf);
-  renameSync(staging, out);
+  if (!existsSync(out)) {
+    mkdirSync(FONT_CACHE_DIR, { recursive: true });
+    const ttf = Buffer.from(await wawoff2.decompress(woff2));
+    const staging = `${out}.${process.pid}`;
+    writeFileSync(staging, ttf);
+    renameSync(staging, out);
+  }
+  info.ttfPaths.set(subset, out);
   return out;
 };
 
@@ -97,11 +103,18 @@ const inRanges = (ranges: Range[], cp: number): boolean =>
 
 const subsetsForText = (info: PackInfo, text: string): string[] => {
   const needed = new Set<string>();
+  const byCodePoint = new Map<number, string[]>();
   for (const ch of text) {
     const cp = ch.codePointAt(0)!;
-    for (const subset of info.subsets) {
-      if (inRanges(subset.ranges, cp)) needed.add(subset.id);
+    let matches = byCodePoint.get(cp);
+    if (!matches) {
+      matches = [];
+      for (const subset of info.subsets) {
+        if (!needed.has(subset.id) && inRanges(subset.ranges, cp)) matches.push(subset.id);
+      }
+      byCodePoint.set(cp, matches);
     }
+    for (const id of matches) needed.add(id);
   }
   return [...needed];
 };

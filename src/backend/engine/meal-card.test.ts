@@ -11,7 +11,7 @@ import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
-import { missingFallbackCoverage } from "./meal-card-fonts.ts";
+import { fallbackFontFiles, missingFallbackCoverage } from "./meal-card-fonts.ts";
 import { shareCardSupported } from "@eait/shared";
 import { LANGS } from "@eait/shared";
 import type { EngineDeps } from "./index.ts";
@@ -106,6 +106,19 @@ describe("the server-rendered meal share card (#3876)", () => {
       const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post", FONT_FILES);
       expect(Buffer.from(png).equals(Buffer.from(bare))).toBe(false);
     }
+  });
+
+  it("resolves warm Japanese fallback fonts without scanning every character again", async () => {
+    const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
+    const scan = mealCardSvg(ja, "post").replace(/href="data:[^"]*"/g, 'href=""');
+    await fallbackFontFiles(scan, "ja");
+    let fastest = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now();
+      await fallbackFontFiles(scan, "ja");
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    expect(fastest).toBeLessThan(50);
   });
 
   it("offers no card in the locales the renderer cannot shape, and one in every other script", () => {
