@@ -2482,6 +2482,7 @@ describe("GET /v1/meals/:id/card", () => {
     const res = await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, token);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     expect(pngSize(bytes)).toEqual({ width: 1080, height: 1920 });

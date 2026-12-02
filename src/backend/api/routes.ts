@@ -1177,7 +1177,7 @@ export function createRouter(
           headers: {
             "content-type": card.mime,
             "content-length": String(card.bytes.byteLength),
-            "cache-control": "private, max-age=300",
+            "cache-control": "private, no-store",
           },
         });
       }
