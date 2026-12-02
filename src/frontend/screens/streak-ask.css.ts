@@ -18,9 +18,8 @@ export const streakAskCss = `
   font-size: 17px; font-weight: 600; }
 .sask .opts.fstreak > .opt.sel { background: var(--accent-tint); box-shadow: 0 0 0 2px var(--accent);
   color: var(--accent); }
-/* .m with margin-left:auto: the kg at the row's end, muted. ONE departure from the board: on the
-   picked row the board's muted (#6A6F76) on the tint (#E6F1EA) is 4.4:1, under AA for 17px text,
-   so that row's kg takes the row's accent (5.6:1) — the axe walk runs over this sheet. */
+/* The kg at the row's end: \`.m\` (muted) on an unpicked row; on the picked one the board leaves
+   it unclassed, so it takes the row's accent (muted on the tint would be 4.4:1, under AA). */
 .sask .fstreak .opt .end { margin-left: auto; color: var(--muted); }
 .sask .fstreak .opt.sel .end { color: var(--accent); }
 `;

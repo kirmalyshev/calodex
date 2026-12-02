@@ -11,7 +11,8 @@ import { screenOptions, type OnboardingContent } from "../../shared/onboarding.t
 import { streakDelta } from "../../shared/onboarding-chat.ts";
 import { DEFAULT_STREAK_GOAL, STREAK_GOALS } from "../../shared/types.ts";
 import { api } from "../api.ts";
-import { el, forgetProfile, lang, patchProfile, refusalWords, render } from "../shell.ts";
+import { youCopyFor } from "../../shared/app/you-copy.ts";
+import { el, forgetProfile, keptWords, lang, patchProfile, render } from "../shell.ts";
 import { isHome } from "../route.ts";
 
 /** Asked while the account is onboarded, has logged a meal, and has no goal. Entitlement and
@@ -70,7 +71,7 @@ export function openStreakAsk(me: ProfileResponse): boolean {
       const row = el("button", `opt${picked ? " sel" : ""}`) as HTMLButtonElement;
       row.type = "button";
       row.setAttribute("aria-pressed", String(picked));
-      row.append(el("span", "ol", w.labels[days] ?? String(days)));
+      row.append(el("span", "ol", w.labels[days]!));
       const kg = streakDelta(me.profile, days, lang);
       if (kg !== null) row.append(el("span", "end num", kg));
       row.addEventListener("click", () => {
@@ -84,7 +85,7 @@ export function openStreakAsk(me: ProfileResponse): boolean {
           console.warn("[eait] streak goal not saved", err);
           noticed = true;
           notice.className = "notice";
-          notice.textContent = refusalWords(err);
+          notice.textContent = keptWords(err, youCopyFor(lang).web.saveFailedBody);
         }).finally(() => { busy = false; });
       });
       rows.append(row);
