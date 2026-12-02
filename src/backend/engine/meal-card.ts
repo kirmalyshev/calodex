@@ -13,7 +13,7 @@ import {
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
-import { fallbackFontBuffers } from "./meal-card-fonts.ts";
+import { fallbackFontFiles } from "./meal-card-fonts.ts";
 
 export interface MealCardInput {
   name: string;
@@ -130,28 +130,26 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
 
 /**
  * Rasterise at exactly the route's dimensions. No system font is required: Montserrat is bundled,
- * and the Noto woff2 subsets the card's exact text needs (CJK, Indic, Thai, Greek edge) ride as
- * in-memory buffers — resvg falls back to them per glyph. The fallback scan runs over the SVG
- * itself, so any glyph in the copy or the dish name is covered; markup characters are all Latin.
+ * and the Noto subsets the card's exact text needs (CJK, Thai, Greek edge) ride as plain TTF paths
+ * decoded from the bundled woff2 — resvg falls back to them per glyph, and its musl build reads
+ * only plain font files. The fallback scan runs over the SVG itself, so any glyph in the copy or
+ * the dish name is covered; markup characters are all Latin.
  */
 export async function renderMealCardPng(input: MealCardInput, format: MealCardFormat): Promise<Uint8Array> {
   const svg = mealCardSvg(input, format);
-  const fontBuffers = fallbackFontBuffers(svg, input.lang);
-  const options = {
+  const fontFiles = [...FONT_FILES, ...(await fallbackFontFiles(svg, input.lang))];
+  const rendered = new Resvg(svg, {
     fitTo: { mode: "original" },
     font: {
       loadSystemFonts: false,
-      fontFiles: FONT_FILES,
-      // resvg-js accepts woff2 as buffers; its types only declare fontFiles (read as ttf/otf).
-      fontBuffers,
+      fontFiles,
       defaultFontFamily: "Montserrat",
       defaultFontSize: 44,
     },
     imageRendering: 0,
     textRendering: 1,
     logLevel: "off",
-  } as ConstructorParameters<typeof Resvg>[1];
-  const rendered = new Resvg(svg, options).render();
+  }).render();
   return new Uint8Array(rendered.asPng());
 }
 

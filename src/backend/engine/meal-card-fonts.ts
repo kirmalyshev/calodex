@@ -1,10 +1,16 @@
 // Font fallback for the share card (#3876). Montserrat is the card's face; the Noto variable
 // fonts below exist only for the scripts Montserrat does not cover. They are the wght axis alone —
 // no width axis, no italics — and the unicode-range metadata is used to load only the subset files
-// the card's own words need. Nothing is fetched: the woff2 bytes ship in the backend's dependencies
-// and are handed to resvg as buffers, because resvg's fontFiles filter does not read woff2.
+// the card's own words need. Nothing is fetched: the woff2 bytes ship in the backend's dependencies.
+// resvg's musl build reads neither woff2 nor fontBuffers (proven in the alpine proof: blank renders
+// for both, valid output for plain TTF files), so each needed subset is decompressed once with
+// wawoff2 into a tmpdir cache and handed to resvg as a plain TTF path.
 
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import wawoff2 from "wawoff2";
 import { createRequire } from "node:module";
 import type { Lang } from "@eait/shared";
 
@@ -64,12 +70,26 @@ const packInfo = (key: PackKey): PackInfo => {
 const fontPath = (info: PackInfo, subset: string): string =>
   require.resolve(`${info.pkg}/files/${info.prefix}-${subset}-wght-normal.woff2`);
 
-const fontBuffer = (info: PackInfo, subset: string): Uint8Array => {
+const FONT_CACHE_DIR = join(tmpdir(), "calodex-card-fonts");
+
+/**
+ * The subset as a plain TTF on disk, decoded once per host. The cache key is the woff2's own hash,
+ * so a package upgrade writes a new file and a stale one is simply never read; rename makes a
+ * racing second replica's write a no-op rather than a torn file.
+ */
+const fontTtfPath = async (info: PackInfo, subset: string): Promise<string> => {
   const cached = info.buffers.get(subset);
-  if (cached) return cached;
-  const bytes = new Uint8Array(readFileSync(fontPath(info, subset)));
-  info.buffers.set(subset, bytes);
-  return bytes;
+  const woff2 = cached ?? new Uint8Array(readFileSync(fontPath(info, subset)));
+  if (!cached) info.buffers.set(subset, woff2);
+  const key = createHash("sha256").update(woff2).digest("hex").slice(0, 16);
+  const out = join(FONT_CACHE_DIR, `${info.prefix}-${subset}-${key}.ttf`);
+  if (existsSync(out)) return out;
+  mkdirSync(FONT_CACHE_DIR, { recursive: true });
+  const ttf = Buffer.from(await wawoff2.decompress(woff2));
+  const staging = `${out}.${process.pid}`;
+  writeFileSync(staging, ttf);
+  renameSync(staging, out);
+  return out;
 };
 
 const inRanges = (ranges: Range[], cp: number): boolean =>
@@ -126,12 +146,12 @@ export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
   return [...packs];
 };
 
-/** Compressed font bytes for the subsets covering this card's exact text, cached compressed in memory. */
-export const fallbackFontBuffers = (text: string, lang: Lang): Uint8Array[] => {
-  const out: Uint8Array[] = [];
+/** Plain-TTF paths for the subsets covering this card's exact text, decoded once per host. */
+export const fallbackFontFiles = async (text: string, lang: Lang): Promise<string[]> => {
+  const out: string[] = [];
   for (const key of fallbackPacksForText(text, lang)) {
     const info = packInfo(key);
-    for (const subset of subsetsForText(info, text)) out.push(fontBuffer(info, subset));
+    for (const subset of subsetsForText(info, text)) out.push(await fontTtfPath(info, subset));
   }
   return out;
 };
