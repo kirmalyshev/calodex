@@ -84,6 +84,8 @@ export const DAYS: Under<typeof ROUTES.days> = "/diary/days";
 export const MEAL: (id: string) => `/meals/${string}` = (id) => `/meals/${encodeURIComponent(id)}`;
 // `POST /v1/meals/:id/photos` — another angle of a logged meal, stored not charged (#304).
 export const MEAL_PHOTOS: (id: string) => `/meals/${string}/photos` = (id) => `${MEAL(id)}/photos`;
+// `GET /v1/meals/:id/card?format=` — the server-rendered share card (#3876).
+export const MEAL_CARD: (id: string, format: "story" | "post") => `/meals/${string}/card?format=${string}` = (id, format) => `${MEAL(id)}/card?format=${format}`;
 export const CONFIRM: (id: string) => `/meals/pending/${string}/confirm` = (id) => `${PENDING}/${encodeURIComponent(id)}/confirm`;
 
 export const root = (): HTMLElement => document.getElementById("app")!;
