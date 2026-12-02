@@ -318,6 +318,31 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.spendEmailCode(counted, "wrong", 5)).toBe("wrong");
         expect(await s.spendEmailCode(counted, "hash-c", 5)).toBe("dead");
       });
+
+      // calodex_app#3917: a send whose mail never left is taken back whole — no window, no count,
+      // and the code it superseded is live again.
+      it("unsends an email code: the resend window and the count go, the superseded code comes back", async () => {
+        const s = await open();
+        const email = `unsend-${crypto.randomUUID()}@example.com`;
+        const limits = { perHour: 2, perDay: 100, resendSec: 0 };
+        expect(await s.putEmailCode(email, "hash-1", Date.now() + 600_000, limits)).toBeNull();
+        expect(await s.putEmailCode(email, "hash-2", Date.now() + 600_000, limits)).toBeNull();
+        await s.unsendEmailCode(email, "hash-2");
+        // Two sends were admitted against a cap of two; the third is, because the second is gone.
+        expect(await s.putEmailCode(email, "hash-3", Date.now() + 600_000, limits)).toBeNull();
+        await s.unsendEmailCode(email, "hash-3");
+        expect(await s.spendEmailCode(email, "hash-1", 5)).toBe("ok");
+
+        const windowed = `window-${crypto.randomUUID()}@example.com`;
+        const slow = { perHour: 100, perDay: 100, resendSec: 60 };
+        expect(await s.putEmailCode(windowed, "hash-w", Date.now() + 600_000, slow)).toBeNull();
+        await s.unsendEmailCode(windowed, "hash-w");
+        expect(await s.putEmailCode(windowed, "hash-x", Date.now() + 600_000, slow)).toBeNull();
+        // A spent code is not live, so an unsend cannot take it.
+        expect(await s.spendEmailCode(windowed, "hash-x", 5)).toBe("ok");
+        await s.unsendEmailCode(windowed, "hash-x");
+        expect(await s.putEmailCode(windowed, "hash-y", Date.now() + 600_000, slow)).not.toBeNull();
+      });
     });
     // Set once a test below flips a switch: the table is global and persists, so they go back ON.
     let touchedSwitches = false;
@@ -7453,7 +7478,7 @@ if (PG_URL) {
         "putOffProducts", "putOnboardingContent", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "referralOf", "referralStats",
         // #615: rebuilds the food index over `food_ref`, a table belonging to nobody.
         "refreshFoodIndex",
-        "releaseJobs", "restoreEmailCode", "revokeReferralWeek",
+        "releaseJobs", "restoreEmailCode", "revokeReferralWeek", "unsendEmailCode",
         "revokeToken", "runningOnboardingExperiment", "screenTemplate", "searchFoods", "seedPushTemplates", "sendsAwaitingReceipt",
         "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset", "updateCampaign",
         "upsertDeviceUser", "userIdForIdentity", "userIdForToken",

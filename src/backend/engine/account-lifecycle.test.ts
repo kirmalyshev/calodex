@@ -200,4 +200,44 @@ describe("the email code", () => {
     const again = await verifyEmailCode(depsFor(store), email, codes[0]!, anon, "en", CONSENT);
     expect(again).toMatchObject({ userId: real, outcome: "merged", mergedMeals: 0 });
   });
+
+  // calodex_app#3917: a send whose mail never left held the resend window and an hourly send, so
+  // every retry was a 429 for a code nobody received — new users looped sign-in ↔ email and left.
+  it("a send whose mail failed costs nothing: the retry sends at once", async () => {
+    const down: MailPort = { async sendSignInCode() { throw new Error("resend answered 500"); }, async sendAlert() {} };
+    const deps = depsFor(store);
+    await expect(sendEmailCode({ ...deps, mail: down }, "c@example.com", "fr")).rejects.toThrow();
+    expect(await sendEmailCode(deps, "c@example.com", "fr")).toBeNull();
+    expect(codes.length).toBe(1);
+    const signedIn = await verifyEmailCode(deps, "c@example.com", codes[0]!, null, "fr", CONSENT);
+    expect("token" in signedIn).toBe(true);
+  });
+
+  it("failed sends never use up the hour's allowance", async () => {
+    const down: MailPort = { async sendSignInCode() { throw new Error("resend answered 500"); }, async sendAlert() {} };
+    const deps = depsFor(store);
+    for (let i = 0; i < CONFIG.emailCodesPerHour + 1; i++) {
+      await expect(sendEmailCode({ ...deps, mail: down }, "d@example.com", "cs")).rejects.toThrow();
+    }
+    expect(await sendEmailCode(deps, "d@example.com", "cs")).toBeNull();
+  });
+
+  it("a failed resend leaves the code already delivered usable", async () => {
+    const deps = depsFor(store);
+    await sendEmailCode(deps, "e@example.com", "en");
+    const down: MailPort = { async sendSignInCode() { throw new Error("resend answered 500"); }, async sendAlert() {} };
+    // Past the resend window, so the second send is admitted and then fails in the mailer.
+    const later: Store = new Proxy(store, {
+      get(t, p, r) {
+        const v = Reflect.get(t, p, r);
+        return p === "putEmailCode"
+          ? (email: string, hash: string, exp: number, limits: { perHour: number; perDay: number; resendSec: number }) =>
+            t.putEmailCode(email, hash, exp, { ...limits, resendSec: 0 })
+          : v;
+      },
+    });
+    await expect(sendEmailCode({ ...deps, store: later, mail: down }, "e@example.com", "en")).rejects.toThrow();
+    const signedIn = await verifyEmailCode(deps, "e@example.com", codes[0]!, null, "en", CONSENT);
+    expect("token" in signedIn).toBe(true);
+  });
 });
