@@ -11,6 +11,7 @@ import { iconCss } from "@eait/shared/ui/icons";
 
 export const BOARD_CSS = `
 .ob {
+  --wtop: 64px;
   ${lightVars}
   --r-card: 12px; --r-ctl: 10px; --r-cta: 28px;
   --shadow: 0 1px 2px rgb(23 25 28 / .04), 0 8px 24px rgb(23 25 28 / .06);
@@ -36,7 +37,7 @@ export const BOARD_CSS = `
 /* ── the frame ── */
 /* The top bar is the app shell's (main.css .wtop): a white bar on the hairline, the app icon
    as the brand mark (DIRECTION §6). */
-.ob .wtop { display: flex; align-items: center; gap: 28px; height: 64px; padding: 0 40px;
+.ob .wtop { position: relative; display: flex; align-items: center; gap: 28px; height: var(--wtop); padding: 0 40px;
             background: var(--surface); border-bottom: 1px solid var(--hair); }
 .ob .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; letter-spacing: -.02em; }
 .ob .appicon { display: block; flex: 0 0 auto; }
@@ -329,10 +330,17 @@ export const BOARD_CSS = `
 .ob .pacesel { display: none; }
 
 /* ── the welcome (00) ── */
-.ob .wcenter { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 80px 60px; }
-.ob .wdemo { display: flex; align-items: center; justify-content: center; gap: 88px; }
+/* On a wide viewport the welcome is the phone sheet's own composition, centred
+   (kirmalyshev-org/calodex_app#3898): the phone, the copy, the doors under it at the phone's width,
+   the phone's height taken from what the viewport has left so nothing is cut off. */
+.ob .wcenter { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 0; }
+.ob .wdemo { display: flex; flex-direction: column; align-items: center; gap: 24px; width: 300px; }
 /* 01 (ieat-app#2050): the photo, the viewfinder, the shutter and scan once, then the four chips */
-.ob .whero { position: relative; width: 290px; aspect-ratio: 9 / 19.5; flex: none; border: 10px solid #111; border-radius: 49px; overflow: hidden;
+/* The phone is drawn at 290px and zoomed to what the viewport leaves under the header, the cookie banner and
+   the doors (222px), so a short viewport gets a smaller phone, never a squatter one: tan(atan2(a, b)) is a/b as a
+   plain number. A browser without it draws the phone at full size and the page scrolls. */
+.ob .whero { position: relative; width: 290px; aspect-ratio: 9 / 19.5; flex: none;
+  zoom: clamp(.45, tan(atan2(100svh - var(--wtop) - var(--cbn, 0px) - 222px, 629px)), 1); border: 10px solid #111; border-radius: 49px; overflow: hidden;
   background: #111; box-shadow: 0 18px 40px -18px rgba(23,25,28,.45); }
 .ob .whero .ph { position: absolute; inset: 0; background: url("/start/assets/img/hero.webp") center 48%/cover; animation: k-wzoom 1.1s cubic-bezier(.25,.8,.25,1) both; }
 @keyframes k-wzoom { from { transform: scale(1.1); } }
@@ -363,10 +371,12 @@ export const BOARD_CSS = `
 .ob .wchip span { display: block; font-size: 12px; color: var(--muted); line-height: 1.2; }
 .ob .wchip b { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; color: var(--ink); }
 .ob .wchip b small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
-.ob .whead { max-width: 440px; display: flex; flex-direction: column; gap: 26px; }
-/* the language chip (ieat-app#2050): a white pill top-right over the photo, its list a card under it */
-.ob .wherobox { position: relative; flex: none; }
-.ob .wlang { position: absolute; right: 16px; top: 16px; z-index: 3; }
+.ob .whead { align-self: stretch; display: flex; flex-direction: column; gap: 26px; text-align: center; }
+/* the language chip (ieat-app#2050): in the page's top bar where the demo phone frame is shown
+   (kirmalyshev-org/calodex_app#3898); on the frameless phone layout it is absolutely positioned
+   back over the photo below. Its list is a card under it either way. */
+.ob .wherobox { flex: none; }
+.ob .wlang { position: relative; z-index: 3; }
 .ob .wlang summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 7px 12px;
   border-radius: 18px; background: rgba(255,255,255,.82); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   font-size: 14px; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
@@ -381,10 +391,9 @@ export const BOARD_CSS = `
 .ob .wlangs button[aria-current] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
 .ob .wsub { margin-top: 8px; font-size: 17px; color: var(--muted); }
 .ob .whead h1 { font-size: 48px; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; margin: 0; }
-/* The two doors sit side by side, the secondary an outlined button — the board's .row
-   of .cta p + .cta s; on a narrow screen they stack, and .wdemo keeps the side gutter
-   .wtop and .wcol use at the same widths. */
-.ob .wctas { display: flex; gap: 12px; flex-wrap: wrap; }
+/* The two doors stack under the phone, the secondary an outlined button on a wide viewport
+   (#747) and a text link on the phone. */
+.ob .wctas { display: flex; flex-direction: column; gap: 12px; }
 .ob .wctas .cta { width: auto; padding: 0 28px; }
 .ob .wctas .cta.s { padding: 0 22px; height: 56px; background: var(--surface); color: var(--ink);
                     box-shadow: 0 0 0 1px var(--line); }
@@ -397,7 +406,8 @@ export const BOARD_CSS = `
   .ob .wcenter { padding: 0; align-items: flex-start; }
   .ob .wdemo { flex-direction: column; gap: 24px; padding: 0 0 32px !important; width: 100%; }
   .ob .wherobox { width: 100%; }
-  .ob .whero { width: 100%; height: min(560px, calc(66.4svh - var(--cbn))); aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none;
+  .ob .wlang { position: absolute; right: 16px; top: calc(var(--wtop) + 16px); }
+  .ob .whero { width: 100%; height: min(560px, calc(66.4svh - var(--cbn, 0px))); aspect-ratio: auto; zoom: 1; border: 0; border-radius: 0; box-shadow: none;
     -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
   .ob .whead { padding: 0 24px; align-items: stretch; text-align: center; max-width: none; }
   .ob .whead h1 { font-size: 30px; }
@@ -409,7 +419,8 @@ export const BOARD_CSS = `
 .ob .stopcard { max-width: 460px; margin: 0 auto; }
 
 @media (max-width: 720px) {
-  .ob .wtop { padding: 0 20px; height: 56px; }
+  .ob { --wtop: 56px; }
+  .ob .wtop { padding: 0 20px; }
   .ob .wcol { padding: 4px 20px 28px; }
   .ob .wheelbox { margin: 0 -20px; }
   .ob .wdemo { padding: 0 20px; }
