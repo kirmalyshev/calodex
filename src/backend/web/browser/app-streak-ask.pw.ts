@@ -1,4 +1,4 @@
-// The streak goal on Home (#3906): asked of EVERY account once it has a meal and no goal — the
+// The streak goal on Home (#3933): asked of EVERY account once it has a meal and no goal — the
 // unpaid one whose first meal went through the log's first verdict and its paywall, the entitled
 // one whose first meal the log simply logged, and the refused one — once per page load while it
 // is unanswered, and never again once answered. app-first-meal.pw.ts drives the same ask after
@@ -125,4 +125,37 @@ test("an account whose goal is set is not asked, meal or not", async ({ inWebApp
   await expect(page.locator(".dayc .hk")).toBeVisible();
   await expect(askDialog(page)).toHaveCount(0);
   expect(await goal(page)).toBe(14);
+});
+
+test("a meal logged outside this tab (another tab, Chat's food search): Home reads the profile afresh and asks", async ({ inWebApp: page }) => {
+  await asAccount(page, (b) => { b.entitlement = { ...b.entitlement, active: true }; });
+  await streakUnasked(page);
+  await homeWithNoMeal(page);
+  // Logged behind the page's back: the cached profile still says "no meal".
+  await logMeal(page);
+  await page.goto("/#/chat");
+  await page.goto("/#/");
+  await expect(askDialog(page)).toBeVisible();
+});
+
+test("the ask waits under another dialog, uncounted, and comes when that dialog closes", async ({ inWebApp: page }) => {
+  await streakUnasked(page);
+  await logMeal(page);
+  // A dialog already up when Home draws, as a badge popup or a panel would be. Synthetic, so the
+  // spec does not depend on which badge a first meal unlocks; the ask reads only `aria-modal`.
+  await page.evaluate(() => {
+    const d = document.createElement("div");
+    d.id = "other-dialog";
+    d.setAttribute("role", "dialog");
+    d.setAttribute("aria-modal", "true");
+    d.setAttribute("aria-label", "Another dialog");
+    document.body.append(d);
+  });
+  await page.goto("/#/");
+  await expect(page.locator(".dayc .hk")).toBeVisible();
+  await expect(askDialog(page)).toHaveCount(0);
+  // No render follows: the dialog going is what brings the ask.
+  await page.evaluate(() => document.getElementById("other-dialog")?.remove());
+  await expect(askDialog(page)).toBeVisible();
+  await expect(askDialog(page)).toHaveCount(1);
 });
