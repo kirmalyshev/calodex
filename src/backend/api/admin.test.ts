@@ -1560,6 +1560,7 @@ describe("campaign promo codes (kirmalyshev-org/calodex_app#3895)", () => {
       [{ kind: "discount", discountCode: "RCSAVE25", percent: 0 }, "percent"],
       [{ kind: "trial", days: 90 }, "checkoutUrl"],
       [{ kind: "trial", checkoutUrl: "http://pay.rev.cat/x", days: 90 }, "https"],
+      [{ kind: "trial", checkoutUrl: "https://pay.rev.cat/x", days: 90 }, "{userId}"],
       [{ kind: "free", checkoutUrl: "https://pay.rev.cat/x", days: 30 }, "checkoutUrl"],
     ] as const) {
       const res = await create({ code: `BAD${crypto.randomUUID().slice(0, 4).toUpperCase()}`, ...(body as object) });
@@ -2313,6 +2314,7 @@ it("the admin page carries the promo-codes section", () => {
   expect(page).toContain('data-nav="promo-codes"');
   expect(page).toContain('id="view-promo-codes"');
   expect(page).toContain('id="promo-create"');
+  expect(page).toContain('<th class="r">Expires</th><th class="r">Status</th>');
 });
 
 // ieat-app#3154: the admin names the product by the brand table, not the old literal.

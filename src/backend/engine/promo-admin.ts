@@ -101,6 +101,7 @@ function validateCreate(input: unknown, nowMs: number): { row: Omit<PromoCode, "
         const u = new URL(raw.trim());
         if (u.protocol !== "https:") errors.push("checkoutUrl must use https");
         else if (raw.trim().length > 2048) errors.push("checkoutUrl must be at most 2048 characters");
+        else if (!raw.trim().includes("{userId}")) errors.push("checkoutUrl must carry {userId}, or the purchase cannot reach the account");
         else checkoutUrl = raw.trim();
       } catch {
         errors.push("checkoutUrl must be a valid https URL");

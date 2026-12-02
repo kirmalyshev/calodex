@@ -769,7 +769,7 @@ details.how p { margin-top: 8px; }
     <div class="card flush">
       <div class="ph"><b>Codes</b><span class="grow"></span><span class="hint">newest terms, current status</span></div>
       <div class="scrollx"><table id="promo-list">
-        <thead><tr><th>Code</th><th>Kind</th><th>Terms</th><th class="r">Redeemed</th><th class="r">Cap</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Code</th><th>Kind</th><th>Terms</th><th class="r">Redeemed</th><th class="r">Cap</th><th class="r">Expires</th><th class="r">Status</th><th class="r"></th></tr></thead>
         <tbody></tbody>
       </table></div>
     </div>
@@ -2499,14 +2499,16 @@ details.how p { margin-top: 8px; }
       terms.title = r.checkoutUrl || r.discountCode || "";
       td(tr, r.redeemed, 3, 3);
       td(tr, r.maxRedemptions == null ? "—" : r.maxRedemptions, 4, 4);
-      td(tr, r.expiresAt ? r.expiresAt.slice(0, 16).replace("T", " ") : "never", 0, 99);
+      td(tr, r.expiresAt ? r.expiresAt.slice(0, 16).replace("T", " ") : "never", 3, 3);
       var st = document.createElement("td");
+      st.className = "r";
       var chip = document.createElement("span");
       chip.className = "chip " + (r.status === "live" ? "g" : r.status === "exhausted" ? "w" : "b");
       chip.textContent = r.status;
       st.appendChild(chip);
       tr.appendChild(st);
       var action = document.createElement("td");
+      action.className = "r";
       if (r.status === "live") {
         var stop = document.createElement("button");
         stop.className = "small danger";
