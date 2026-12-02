@@ -491,7 +491,7 @@ export const ROUTES = {
    * GET — the share card of one of the caller's meals as a PNG. `format` is REQUIRED because the
    * two aspect ratios are different crops, not a default and a variant; another account's meal is 404.
    */
-  mealCard: (id: string, format: MealCardFormat) => `/v1/meals/${encodeURIComponent(id)}/card?format=${format}`,
+  mealCard: (id: string) => `/v1/meals/${encodeURIComponent(id)}/card`,
   /**
    * POST — another angle of a meal already logged (#304). Multipart, `photo` fields, like
    * `ROUTES.photo`. STORED, NOT ANALYZED, and therefore not charged and behind no cap: the meal's

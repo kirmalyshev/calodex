@@ -2478,16 +2478,16 @@ describe("GET /v1/meals/:id/card", () => {
   it("returns the caller's rendered Story or Post, and no one else's meal", async () => {
     const token = await session();
     const logged = await (await handle(photoRequest(token))).json() as { mealId: string };
-    const res = await get(ROUTES.mealCard(logged.mealId, "story"), token);
+    const res = await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, token);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     expect(pngSize(bytes)).toEqual({ width: 1080, height: 1920 });
 
-    expect((await get(ROUTES.mealCard(logged.mealId, "post"), token)).status).toBe(200);
-    expect((await get(ROUTES.mealCard(logged.mealId, "story"), await session())).status).toBe(404);
-    expect((await get(ROUTES.mealCard(logged.mealId, "story"))).status).toBe(401);
+    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token)).status).toBe(200);
+    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, await session())).status).toBe(404);
+    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`)).status).toBe(401);
     expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
     expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
   });
