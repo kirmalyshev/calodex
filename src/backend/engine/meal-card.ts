@@ -5,7 +5,8 @@
 // and the eater's numbers are medical data. The renderer is one SVG template plus resvg; fonts are
 // the repository's bundled Montserrat files, never fetched.
 
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderMealCardOffThread } from "./meal-card-render.ts";
 import { UNIT_KCAL,
   kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
@@ -34,7 +35,7 @@ export interface MealCardImage {
 }
 
 const WIDTH = 1080;
-const FONT_DIR = join(import.meta.dir, "..", "..", "shared", "assets", "fonts");
+const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "shared", "assets", "fonts");
 export const FONT_FILES = ["montserrat-400.ttf", "montserrat-500.ttf", "montserrat-600.ttf", "montserrat-700.ttf"]
   .map((f) => join(FONT_DIR, f));
 
