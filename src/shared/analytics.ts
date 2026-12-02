@@ -177,7 +177,8 @@ export const ANALYTICS_EVENTS = {
   paywall_opened: { surfaces: BOTH, props: ["blocked", "source"] },
   paywall_plan_selected: { surfaces: BOTH, props: ["plan", "trial_shown", "storefront"] },
   paywall_purchase_started: { surfaces: BOTH, props: ["plan", "trial_shown", "storefront"] },
-  paywall_offer_step: { surfaces: BOTH, props: ["step"] },
+  // `reason` rides only `step: "skipped"`, the iOS sheet's decline that drew no offer (calodex_app#3911).
+  paywall_offer_step: { surfaces: BOTH, props: ["step", "reason"] },
   paywall_dismissed: { surfaces: BOTH, props: ["result", "blocked"] },
   subscription_purchase_completed: { surfaces: APP, props: ["plan_type"] },
   subscription_purchase_failed: { surfaces: APP, props: ["reason", "code", "readable_code"] },
