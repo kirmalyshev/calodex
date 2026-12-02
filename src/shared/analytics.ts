@@ -199,6 +199,7 @@ export const ANALYTICS_EVENTS = {
   notification_permission_result: { surfaces: BOTH, props: ["granted", "can_ask_again"] },
   push_opened: { surfaces: BOTH, props: ["reply"] },
   milestone_shared: { surfaces: BOTH, props: [] },
+  meal_shared: { surfaces: BOTH, props: [] },
   referral_shared: { surfaces: BOTH, props: ["via"] },
   review_prompt: { surfaces: APP, props: ["result"] },
 } as const satisfies Record<string, AnalyticsEventSpec>;
