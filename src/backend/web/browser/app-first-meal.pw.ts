@@ -29,7 +29,7 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   // off the server's own diary, so what is asserted is what was stored.
   await expect(page.getByText("Your first macros")).toBeVisible();
   // Home redraws under the verdict (the meal is logged), and its streak ask must not take the
-  // verdict's place: no other sheet is drawn while one is open (#3906).
+  // verdict's place: no other sheet is drawn while one is open (#3933).
   const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
   await expect(streak).toHaveCount(0);
   const kcal = Number(await page.locator(".hero").innerText());
@@ -87,7 +87,7 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   const cta = page.getByRole("link", { name: "Continue" });
   await expect(cta).toHaveAttribute("href", "/start/checkout");
 
-  // #3906: the app's order — verdict, paywall, then the streak goal. Not now lands on Home, which
+  // #3933: the app's order — verdict, paywall, then the streak goal. Not now lands on Home, which
   // asks it once: the four goals, 14 preselected, each with its kg on this plan; a row is the answer.
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(streak).toBeVisible();

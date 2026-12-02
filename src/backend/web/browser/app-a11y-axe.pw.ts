@@ -44,7 +44,7 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await page.getByRole("button", { name: "Keep going" }).click();
     await expect(page.getByText("Every meal, like that one")).toBeVisible();
     expect(await axeFindings(page), "offer").toEqual([]);
-    // Not now lands on Home, which asks the streak goal (#3906); Escape dismisses it for this
+    // Not now lands on Home, which asks the streak goal (#3933); Escape dismisses it for this
     // page load, so the diary at the end is reached without it.
     await page.getByRole("button", { name: "Not now" }).click();
     const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });

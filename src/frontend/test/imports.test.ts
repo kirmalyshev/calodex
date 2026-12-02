@@ -48,7 +48,7 @@ const WEB_MODULES = new Set([
                        // Localized table, reads health.ts + lang.ts only
   "onboarding.ts",     // the profile editor's option vocabulary and CLDR country names (#474)
   "onboarding-content.ts", // the compiled fallback when /onboarding's labels have not landed
-  "onboarding-chat.ts",    // the streak ask's kg per goal, `streakDelta` (#3906) — pure, but not
+  "onboarding-chat.ts",    // the streak ask's kg per goal, `streakDelta` (#3933) — pure, but not
                            // small: it pulls in projection/targets/lang, plan-copy, onboarding-order
                            // and every language's chat copy (onboarding-chat-copy.ts)
   "milestones.ts",     // the 36 badges: ids, names, criteria — pure, reads dates.ts only

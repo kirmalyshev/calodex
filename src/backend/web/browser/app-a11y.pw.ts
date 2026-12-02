@@ -96,7 +96,7 @@ test("the offer: one h1, and Correct meal / Not now at 44px; then the streak ask
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
   await landmark(page);
   await tapTarget(page.getByRole("button", { name: "Not now" }));
-  // Not now lands on Home, which asks the streak goal (#3906): four rows, each a 44px target.
+  // Not now lands on Home, which asks the streak goal (#3933): four rows, each a 44px target.
   await page.getByRole("button", { name: "Not now" }).click();
   const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
   await expect(streak).toBeVisible();

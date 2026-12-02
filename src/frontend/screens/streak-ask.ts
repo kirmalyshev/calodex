@@ -4,7 +4,8 @@
 // their kg on THIS plan, 14 preselected; a row is the answer. It is asked while the goal is
 // unanswered, once per page load — every account type, paid or not, because every path after the
 // first verdict (the first-meal offer, the log's `#/pay?blocked`) ends on Home. The app's screen
-// has no way out, so the person picks; the web's Escape only puts it off until the next page load.
+// has no way out, so the person picks; the web's Escape, or leaving Home, puts it off until the
+// next page load.
 import type { ProfileResponse, OnboardingContentResponse } from "@eait/shared/contract";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import { screenOptions, type OnboardingContent } from "../../shared/onboarding.ts";
@@ -44,10 +45,13 @@ export function openStreakAsk(me: ProfileResponse): boolean {
   let sheet: HTMLElement | null = null;
   let busy = false;
   let noticed = false;
+  // Focus goes back where it was when the sheet closes, as panel.ts does.
+  const before = document.activeElement as HTMLElement | null;
 
   const close = (): void => {
     sheet?.remove();
     sheet = null;
+    if (before?.isConnected) before.focus();
     document.removeEventListener("keydown", onKey);
     removeEventListener("hashchange", onHash);
   };

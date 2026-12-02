@@ -42,6 +42,8 @@ const logThroughLog = async (page: Page): Promise<void> => {
 
 test("unpaid: the log's first verdict, Continue to the plans, then Home asks once; Escape writes nothing", async ({ inWebApp: page }) => {
   await streakUnasked(page);
+  // The page booted with the answered goal cached; the goal was cleared behind its back.
+  await page.reload();
   await logThroughLog(page);
   await expect(page.getByText("Your first macros")).toBeVisible();
   // The log's own first verdict has no ask on it: Continue is the paywall, as on the phone.
@@ -143,19 +145,20 @@ test("the ask waits under another dialog, uncounted, and comes when that dialog 
   await logMeal(page);
   // A dialog already up when Home draws, as a badge popup or a panel would be. Synthetic, so the
   // spec does not depend on which badge a first meal unlocks; the ask reads only `aria-modal`.
-  await page.evaluate(() => {
+  // A string, because this file is typechecked without the DOM library.
+  await page.evaluate(`(() => {
     const d = document.createElement("div");
     d.id = "other-dialog";
     d.setAttribute("role", "dialog");
     d.setAttribute("aria-modal", "true");
     d.setAttribute("aria-label", "Another dialog");
     document.body.append(d);
-  });
+  })()`);
   await page.goto("/#/");
   await expect(page.locator(".dayc .hk")).toBeVisible();
   await expect(askDialog(page)).toHaveCount(0);
   // No render follows: the dialog going is what brings the ask.
-  await page.evaluate(() => document.getElementById("other-dialog")?.remove());
+  await page.evaluate(`document.getElementById("other-dialog")?.remove()`);
   await expect(askDialog(page)).toBeVisible();
   await expect(askDialog(page)).toHaveCount(1);
 });

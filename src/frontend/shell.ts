@@ -140,13 +140,24 @@ export async function patchProfile(body: Record<string, unknown>): Promise<Profi
   return res;
 }
 
+/**
+ * Read the profile afresh. The cache is replaced only when the read SUCCEEDS: a failed read leaves
+ * the cached profile in place, so a screen built on it still draws (Home's diary, its composer
+ * and its outbox) instead of the error a cleared cache would have made the next `profile()` throw.
+ */
+export const refreshProfile = async (): Promise<ProfileResponse> => {
+  const fresh = await api<ProfileResponse>("/profile");
+  profileCache = fresh;
+  return fresh;
+};
+
 /** Forget the profile — the sign-out in `youScreen` calls it before re-rendering. */
 export const forgetProfile = (): void => { profileCache = null; };
 
 /**
  * A turn's answer that LOGGED a meal: the cached profile's `hasLoggedMeal` is true from here on,
  * as the server's next read would say. Without it a paid or refused account that saw Home before
- * its first meal kept "no meal" until a reload, and Home's streak ask (#3906) never came.
+ * its first meal kept "no meal" until a reload, and Home's streak ask (#3933) never came.
  */
 export const noteLogged = (r: { kind: string }): void => {
   if (r.kind === "logged" && profileCache !== null) profileCache.hasLoggedMeal = true;
