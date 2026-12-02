@@ -80,7 +80,9 @@ export function branded<T>(v: T, b: Brand = source()): T {
   const hit = cache.get(obj)?.get(b.app);
   if (hit !== undefined) return hit as T;
   let out: unknown;
-  if (typeof v === "function") out = (...a: unknown[]) => branded((v as (...x: unknown[]) => unknown)(...a), b);
+  // A function leaf is invoked as a FUNCTION, never looked up or dispatched as a method: no
+  // receiver travels with it, and the `typeof` branch above is the callable check.
+  if (typeof v === "function") out = (...a: unknown[]) => branded(Reflect.apply(v as (...x: unknown[]) => unknown, undefined, a), b);
   else if (Array.isArray(v)) {
     const m = v.map((x) => branded(x, b));
     out = m.every((x, i) => x === v[i]) ? v : m;
