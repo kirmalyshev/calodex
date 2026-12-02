@@ -34,10 +34,9 @@ export function frontDoor(
   const [title = "", ...rest] = welcome.lines;
   const subs = rest.filter((l) => l.trim() !== "");
   return shell(PAGE_COPY.titleStart, `
-${wtop()}
+${wtop(langChip(lang, PAGE_COPY.languageLabel))}
 <div class="wcenter"><div class="wdemo">
   <div class="wherobox">
-  ${langChip(lang, PAGE_COPY.languageLabel)}
   <div class="whero" role="img" aria-label="${alt}">
     <div class="ph"></div><div class="vf"><i></i><i></i><i></i><i></i></div>
     <div class="sh"></div><div class="fl"></div><div class="sw"></div>

@@ -11,6 +11,7 @@ import { iconCss } from "@eait/shared/ui/icons";
 
 export const BOARD_CSS = `
 .ob {
+  position: relative;
   ${lightVars}
   --r-card: 12px; --r-ctl: 10px; --r-cta: 28px;
   --shadow: 0 1px 2px rgb(23 25 28 / .04), 0 8px 24px rgb(23 25 28 / .06);
@@ -364,9 +365,11 @@ export const BOARD_CSS = `
 .ob .wchip b { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; color: var(--ink); }
 .ob .wchip b small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
 .ob .whead { max-width: 440px; display: flex; flex-direction: column; gap: 26px; }
-/* the language chip (ieat-app#2050): a white pill top-right over the photo, its list a card under it */
+/* the language chip (ieat-app#2050): in the page's top bar where the demo phone frame is shown
+   (kirmalyshev-org/calodex_app#3898); on the frameless phone layout it is absolutely positioned
+   back over the photo below. Its list is a card under it either way. */
 .ob .wherobox { position: relative; flex: none; }
-.ob .wlang { position: absolute; right: 16px; top: 16px; z-index: 3; }
+.ob .wlang { position: relative; z-index: 3; }
 .ob .wlang summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 7px 12px;
   border-radius: 18px; background: rgba(255,255,255,.82); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   font-size: 14px; font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
@@ -397,6 +400,7 @@ export const BOARD_CSS = `
   .ob .wcenter { padding: 0; align-items: flex-start; }
   .ob .wdemo { flex-direction: column; gap: 24px; padding: 0 0 32px !important; width: 100%; }
   .ob .wherobox { width: 100%; }
+  .ob .wlang { position: absolute; right: 16px; top: calc(56px + 16px); }
   .ob .whero { width: 100%; height: min(560px, calc(66.4svh - var(--cbn))); aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none;
     -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
   .ob .whead { padding: 0 24px; align-items: stretch; text-align: center; max-width: none; }

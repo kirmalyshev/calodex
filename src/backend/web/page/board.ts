@@ -12,9 +12,9 @@ import { escape } from "./shell.ts";
 
 /** The wordmark bar — the app icon, not the Spud mascot (DIRECTION §6). No navigation: onboarding is the
  * product here, nothing links out (§9). */
-export function wtop(): string {
+export function wtop(trail = ""): string {
   return `<div class="wtop"><span class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}` +
-    `${escape(currentBrand().name)}</span><span class="sp"></span></div>`;
+    `${escape(currentBrand().name)}</span><span class="sp"></span>${trail}</div>`;
 }
 
 /**
