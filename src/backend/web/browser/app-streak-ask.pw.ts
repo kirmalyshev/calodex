@@ -1,7 +1,8 @@
 // The streak goal on Home (#3906): asked of EVERY account once it has a meal and no goal — the
-// unpaid one whose first meal went through the log's first verdict and its paywall, and the
-// entitled one whose first meal the log simply logged — once per page load, and never again once
-// answered. app-first-meal.pw.ts drives the same ask after the first-meal flow's offer.
+// unpaid one whose first meal went through the log's first verdict and its paywall, the entitled
+// one whose first meal the log simply logged, and the refused one — once per page load while it
+// is unanswered, and never again once answered. app-first-meal.pw.ts drives the same ask after
+// the first-meal flow's offer.
 import type { Page } from "@playwright/test";
 import type { ProfileResponse } from "@eait/shared/contract";
 import { expect, logMeal, sessionToken, streakUnasked, test } from "./fixtures.ts";
@@ -15,6 +16,21 @@ const goal = async (page: Page): Promise<number | null> =>
   (await page.request.get("/v1/profile", {
     headers: { authorization: `Bearer ${await sessionToken(page)}` },
   }).then((r) => r.json()) as ProfileResponse).profile.streak_goal_days ?? null;
+
+/**
+ * The profile answer edited in the browser. The demo server has no route that grants an
+ * entitlement (only the purchase webhook does) or refuses an account, so the account type is the
+ * profile answer such an account gets; the meal, the PATCH and the read-back are the server's own.
+ */
+const asAccount = async (page: Page, edit: (body: ProfileResponse) => void): Promise<void> => {
+  await page.route("**/v1/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    const body = await res.json() as ProfileResponse;
+    edit(body);
+    await route.fulfill({ response: res, json: body });
+  });
+};
 
 /** One photo through `#/log`, the way app-log.pw.ts sends it. */
 const logThroughLog = async (page: Page): Promise<void> => {
@@ -48,16 +64,7 @@ test("unpaid: the log's first verdict, Continue to the plans, then Home asks onc
 });
 
 test("entitled: the log logs the first meal, Agree goes Home, and Home asks once", async ({ inWebApp: page }) => {
-  // The demo server has no route that grants an entitlement (only the purchase webhook does), so
-  // the profile answer is the one a paying account gets: `entitlement.active`. The meal, the PATCH
-  // and the read-back are the server's own.
-  await page.route("**/v1/profile", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    const body = await res.json() as ProfileResponse;
-    body.entitlement = { ...body.entitlement, active: true };
-    await route.fulfill({ response: res, json: body });
-  });
+  await asAccount(page, (b) => { b.entitlement = { ...b.entitlement, active: true }; });
   await streakUnasked(page);
   await logThroughLog(page);
   // Entitled, the first meal is an ordinary logged card — no first verdict, no paywall.
@@ -77,12 +84,23 @@ test("entitled: the log logs the first meal, Agree goes Home, and Home asks once
   await expect(streak).toHaveCount(0);
 });
 
+test("refused (a host that sells no free meal): asked while unanswered, not once answered", async ({ inWebApp: page }) => {
+  await asAccount(page, (b) => { b.limits = { ...b.limits, subscriptionRequired: true }; });
+  await streakUnasked(page);
+  await logMeal(page);
+  await page.goto("/#/");
+  const streak = askDialog(page);
+  await expect(streak).toBeVisible();
+  await streak.getByRole("button", { name: /^50 days/ }).click();
+  await expect(streak).toHaveCount(0);
+  expect(await goal(page)).toBe(50);
+  await page.reload();
+  await expect(page.locator(".dayc .hk")).toBeVisible();
+  await expect(streak).toHaveCount(0);
+});
+
 test("an account whose goal is set is not asked, meal or not", async ({ inWebApp: page }) => {
-  const res = await page.request.patch("/v1/profile", {
-    headers: { authorization: `Bearer ${await sessionToken(page)}`, "content-type": "application/json" },
-    data: { streak_goal_days: 14 },
-  });
-  expect(res.status()).toBe(200);
+  // `onboardFast` answers the goal (14), as a returning account has.
   await logMeal(page);
   await page.goto("/#/");
   await page.reload();
