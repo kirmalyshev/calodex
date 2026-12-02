@@ -140,7 +140,7 @@ export async function renderMealCardPng(input: MealCardInput, format: MealCardFo
   // Scan the TEXT, never the raster: the embedded photo is millions of base64 characters and the
   // subset matcher walks every one of them synchronously — a CJK share of a photo meal blocked the
   // event loop for over a minute. Embedded data URLs carry no renderable text.
-  const scan = svg.replace(/data:[^"]+/g, "");
+  const scan = svg.replace(/href="data:[^"]*"/g, 'href=""');
   const fontFiles = extraFonts ?? [...FONT_FILES, ...(await fallbackFontFiles(scan, input.lang))];
   const rendered = new Resvg(svg, {
     fitTo: { mode: "original" },
