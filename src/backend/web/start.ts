@@ -1736,7 +1736,10 @@ async function routeStart(
       // written: no friend's-link step is asked (#3878). A link the walk arrived with
       // (`?ref=`) is applied silently; a refusal (own, already, paid) is not worth a screen.
       const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
-      if (ref !== null) await redeemReferral(ctx.deps, userId, ref);
+      // Silent or not, redeeming is a credential guessed against every account: it spends the same
+      // per-address allowance the sign-in routes and the API's redeem route take. A refusal to spend
+      // skips the redemption rather than the country answer — nothing about the step is user-visible.
+      if (ref !== null && ctx.limitAuth() === null) await redeemReferral(ctx.deps, userId, ref);
       return seeOther(ctx.hasWebApp ? "/" : CHAT_PATH, ref === null ? [] : [clearCookie(REF_COOKIE, secure)]);
     }
     return notFound();

@@ -4594,6 +4594,26 @@ describe("refer a friend", () => {
   });
 
 
+  it("spends the sign-in allowance on a silent redemption, because the code is a guessed credential", async () => {
+    router({ ...CONFIG, authRateLimitPerHour: 1 });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    const onboardedSession = async () => {
+      const userId = await store.createUser("en");
+      await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+      return `eait_web=${await store.issueToken(userId)}`;
+    };
+    const first = await onboardedSession();
+    const second = await onboardedSession();
+
+    await post("/start/country", { answer: "de" }, `${first}; eait_ref=${code}`);
+    await post("/start/country", { answer: "de" }, `${second}; eait_ref=${code}`);
+
+    expect((await store.referralOf(await webUser(first)))!.applied).toBe(true);
+    expect((await store.referralOf(await webUser(second)))!.applied).toBe(false);
+  });
+
+
   it("only redirects old links to it: before the country, onward; after it, into the product", async () => {
     const session = await answerAll(undefined, ANSWERS);
     expect((await get("/start/referral", session)).headers.get("location")).toBe("/start/country");
