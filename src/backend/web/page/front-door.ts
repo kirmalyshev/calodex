@@ -58,7 +58,7 @@ ${wtop(langChip(lang, PAGE_COPY.languageLabel))}
 }
 
 /**
- * The language chip over the photo (ieat-app#2050): "🇺🇸 EN", and a tap opens the list of the
+ * The language chip (ieat-app#2050), in the top bar on a wide viewport and over the photo on a phone (kirmalyshev-org/calodex_app#3898): "🇺🇸 EN", and a tap opens the list of the
  * languages this surface can render, each in its own name (`LANG_LABEL`, the picker's list). A
  * `<details>`, so it opens with no script; each name is a POST to `/start/language`, which keeps
  * the pick for the account the first answer creates.

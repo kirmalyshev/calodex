@@ -3,7 +3,7 @@
 // `board-css.ts` carries the matching styles; both stay under `main.ob` so the pages W3 still owns
 // (plan, sign-up, the offer) are untouched.
 //
-// The boards are `product/design/pro/onboarding/web/00-welcome.html … 14b-medical.html`; the
+// The boards are `product/design/onboarding/web/00-welcome-wide.html … 14b-medical.html`; the
 // markup names are theirs (`.wtop`, `.dash`, `.say`, `.opt`…) so the two cannot quietly drift.
 
 import { currentBrand, dashPlaces, servedOrder, type Lang, type OnboardingPlace } from "@eait/shared";
