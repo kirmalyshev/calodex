@@ -42,6 +42,7 @@ export { profileView, patchProfile, paywallOf, exitOfferEnabledOf, hasLoggedMeal
 export { promoOf, promoWindow } from "./promo.ts";
 export { checkoutPromo, normalizePromoCode, redeemPromo, type CheckoutPromo, type PromoRefusal } from "./promo-code.ts";
 export { promoStats } from "./promo-stats.ts";
+export { createAdminPromoCode, disableAdminPromoCode, listAdminPromoCodes } from "./promo-admin.ts";
 export {
   isLinkPreview, openInvite, redeemReferral, referralAdminView, referralLink, referralRewardDays, referralView, shareReferral,
   type RedeemRefusal, type ReferralAdminView,

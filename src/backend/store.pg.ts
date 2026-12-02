@@ -2194,6 +2194,9 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   // `bonus_until` in the same statement, so both are unscoped and each names the account it acts for.
   promoCode: "unscoped",
   putPromoCode: "unscoped",
+  createPromoCode: "unscoped",
+  promoCodes: "unscoped",
+  disablePromoCode: "unscoped",
   redeemPromoCampaign: "unscoped",
   hasPromoRedemption: 0,
   grantReferralWeek: "unscoped",
@@ -3581,6 +3584,45 @@ export async function postgresStore(
         values (${c.code}, ${c.kind}, ${c.days}, ${c.discountCode}, ${c.percent}, ${c.checkoutUrl}, ${c.expiresAt}::timestamptz, ${c.maxRedemptions})
         on conflict (code) do update set kind = excluded.kind, days = excluded.days, discount_code = excluded.discount_code,
           percent = excluded.percent, checkout_url = excluded.checkout_url, expires_at = excluded.expires_at, max_redemptions = excluded.max_redemptions`;
+    },
+
+    async createPromoCode(c) {
+      const rows = await sql`
+        insert into promo_codes (code, kind, days, discount_code, percent, checkout_url, expires_at, max_redemptions)
+        values (${c.code}, ${c.kind}, ${c.days}, ${c.discountCode}, ${c.percent}, ${c.checkoutUrl}, ${c.expiresAt}::timestamptz, ${c.maxRedemptions})
+        on conflict (code) do nothing returning code`;
+      return rows.length > 0;
+    },
+
+    async promoCodes() {
+      const rows = await sql`
+        select c.*, (select count(*)::int from promo_redemptions r where r.code = c.code) as redeemed
+        from promo_codes c order by c.code`;
+      return rows.map((r: Record<string, unknown>) => ({
+        code: String(r.code), kind: r.kind as "free" | "discount" | "trial",
+        days: r.days === null ? null : num(r.days), discountCode: r.discount_code === null ? null : String(r.discount_code),
+        percent: r.percent === null ? null : num(r.percent), checkoutUrl: r.checkout_url === null ? null : String(r.checkout_url),
+        expiresAt: r.expires_at === null ? null : new Date(r.expires_at as string).toISOString(),
+        maxRedemptions: r.max_redemptions === null ? null : num(r.max_redemptions), redeemed: num(r.redeemed),
+      }));
+    },
+
+    async disablePromoCode(code, nowMs) {
+      const at = new Date(nowMs);
+      const changed = await sql`update promo_codes set expires_at = ${at}::timestamptz where code = ${code} returning code`;
+      if (changed.length === 0) return null;
+      const rows = await sql`
+        select c.*, (select count(*)::int from promo_redemptions r where r.code = c.code) as redeemed
+        from promo_codes c where c.code = ${code}`;
+      const r = rows[0] as Record<string, unknown> | undefined;
+      if (r === undefined) return null;
+      return {
+        code: String(r.code), kind: r.kind as "free" | "discount" | "trial",
+        days: r.days === null ? null : num(r.days), discountCode: r.discount_code === null ? null : String(r.discount_code),
+        percent: r.percent === null ? null : num(r.percent), checkoutUrl: r.checkout_url === null ? null : String(r.checkout_url),
+        expiresAt: r.expires_at === null ? null : new Date(r.expires_at as string).toISOString(),
+        maxRedemptions: r.max_redemptions === null ? null : num(r.max_redemptions), redeemed: num(r.redeemed),
+      };
     },
 
     async redeemPromoCampaign(userId, code, nowMs) {
