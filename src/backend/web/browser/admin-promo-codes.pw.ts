@@ -123,3 +123,15 @@ test("disable confirms, posts to the row route and reloads the table", async ({ 
   await expect(page.locator("#promo-list")).toContainText("expired");
   expect(calls.some((c) => c.method === "POST" && c.path === "/admin/api/promo-codes/STOPME/disable")).toBe(true);
 });
+
+test("at phone width the create form stacks rather than truncating the kind picker", async ({ page }) => {
+  await stub(page, []);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/admin#promo-codes");
+  const code = await page.locator("#promo-code").boundingBox();
+  const kind = await page.locator("#promo-kind").boundingBox();
+  expect(code).not.toBeNull();
+  expect(kind).not.toBeNull();
+  expect(Math.abs(code!.x - kind!.x)).toBeLessThan(2);
+  expect(kind!.y).toBeGreaterThan(code!.y + code!.height);
+});

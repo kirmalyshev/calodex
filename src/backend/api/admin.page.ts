@@ -430,7 +430,7 @@ tr.tot td { font-weight: 600; background: var(--bg); }
 .srow .t > span { font-size: 12px; color: var(--muted); }
 .nv.food { max-width: 720px; }
 .pb.flips { gap: 6px; }
-@media (max-width: 760px) { #head-window { order: 3; width: 100%; margin-left: 0; } #range-zone, #range-note { white-space: normal; } .abar.wide { width: 72px; flex-basis: 72px; } #view-numbers .ph b, #view-pushes .ph b, #view-funnel .ph b { white-space: nowrap; } #pushes-zone { display: none; } }
+@media (max-width: 760px) { #head-window { order: 3; width: 100%; margin-left: 0; } #range-zone, #range-note { white-space: normal; } .abar.wide { width: 72px; flex-basis: 72px; } #view-numbers .ph b, #view-pushes .ph b, #view-funnel .ph b { white-space: nowrap; } #pushes-zone { display: none; } #view-promo-codes .row.flexwrap > * { flex: 1 1 100%; } }
 @media (max-width: 600px) {
   .fp .fp-st.fp-hd { display: none; }
   .fp .fp-st { grid-template-columns: 28px 1fr auto; grid-template-areas: "n nm cnt" ". bar bar" ". pc pc"; row-gap: 6px; }
