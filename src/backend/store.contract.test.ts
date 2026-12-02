@@ -7478,9 +7478,11 @@ if (PG_URL) {
         "putOffProducts", "putOnboardingContent", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "referralOf", "referralStats",
         // #615: rebuilds the food index over `food_ref`, a table belonging to nobody.
         "refreshFoodIndex",
-        "releaseJobs", "restoreEmailCode", "revokeReferralWeek", "unsendEmailCode",
+        "releaseJobs", "restoreEmailCode", "revokeReferralWeek",
         "revokeToken", "runningOnboardingExperiment", "screenTemplate", "searchFoods", "seedPushTemplates", "sendsAwaitingReceipt",
-        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset", "updateCampaign",
+        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
+        // calodex_app#3917: takes back an email send whose mail failed — email_codes, like putEmailCode.
+        "unsendEmailCode", "updateCampaign",
         "upsertDeviceUser", "userIdForIdentity", "userIdForToken",
       ]);
     });
