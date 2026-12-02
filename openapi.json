@@ -1609,8 +1609,7 @@
               "image/png": {
                 "schema": {
                   "type": "string",
-                  "format": "binary",
-                  "mime": "image/png"
+                  "format": "binary"
                 }
               }
             }
