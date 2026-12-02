@@ -1519,8 +1519,8 @@ describe("the plan", () => {
     // GROUPED THE READER'S WAY — "1,686" in English, "1.686" in German. Every figure this product
     // writes goes through `Intl` (`lang.ts`), and the plan card was the last one that did not.
     expect(html).toContain(kcalNumbers(profile.lang)(targets.kcal));
-    // The plan's one way on is the anonymous tail: the streak goal, then the offer.
-    expect(html).toContain('href="/start/streak"');
+    // The plan's one way on is the anonymous tail: the offer, as the app's summary leads to its paywall.
+    expect(html).toContain('href="/start/offer"');
   });
 
   it("serves the offer to the route that asks for it, only when one is configured", async () => {
@@ -1534,9 +1534,9 @@ describe("the plan", () => {
     const second = await signIn();
     await answerAll(second, ANSWERS);
     const userId = (await store.userIdForToken(second.split("=")[1]!))!;
-    // The plan page's only way on is the streak goal: the offer keeps its own route.
+    // The plan page's one way on is the offer (#3906).
     const html = await (await get("/start/plan", second)).text();
-    expect(html).not.toContain('href="/start/offer"');
+    expect(html).toContain('href="/start/offer"');
     const offer = await (await get("/start/offer", second)).text();
     expect(offer).toContain('action="/start/checkout"');
     expect((await get("/start/checkout", second)).headers.get("location")).toBe(`https://pay.rev.cat/eait/${userId}`);
@@ -1584,9 +1584,9 @@ describe("the plan", () => {
     // The declared cap is a column of its own — and ONLY because it was declared.
     expect(html).toContain(`≤ ${n(targets.satfat_g!)}g`);
 
-    // The primary continues the anonymous walk: the streak goal is next, and sign-in stays optional.
+    // The primary continues the anonymous walk: the offer is next, and sign-in stays optional.
     expect(html).toContain(pageCopyFor("en").continueLabel);
-    expect(html).toContain('href="/start/streak"');
+    expect(html).toContain('href="/start/offer"');
     expect(html).not.toContain('<select name="lang"');
   });
 
@@ -2098,7 +2098,6 @@ describe("the option grids", () => {
     for (const id of ["situations", "diet", "medical"]) {
       expect(await walkTo(await signIn(), id), id).toContain(`<div class="opts c2">`);
     }
-    expect(await walkTo(await signIn(), "streak_goal_days")).toContain(`<div class="opts">`);
   });
 });
 
@@ -2175,7 +2174,7 @@ describe("the unit toggle", () => {
   });
 });
 
-describe("the streak goal", () => {
+describe("the streak goal is not the web walk's (#3906)", () => {
   /** A finished walk, standing on the plan. */
   const planned = async () => {
     const session = await signIn();
@@ -2183,43 +2182,43 @@ describe("the streak goal", () => {
     return session;
   };
 
-  it("comes right after the plan, past the bar: 7 to 50, 14 preselected", async () => {
-    const session = await planned();
-    expect(await (await get("/start/plan", session)).text()).toContain(`href="/start/streak"`);
-    const html = await (await get("/start/streak", session)).text();
-    expect(html).not.toContain(`class="dash"`);
-    const rows = [...html.matchAll(/<input[^>]*name="answer"[^>]*>/g)].map((m) => m[0]);
-    expect(rows.map((r) => r.match(/value="(\d+)"/)?.[1])).toEqual(["7", "14", "30", "50"]);
-    expect(rows.filter((r) => /\schecked/.test(r)).map((r) => r.match(/value="(\d+)"/)?.[1])).toEqual(["14"]);
+  it("the plan leads straight to the offer, as the app's summary leads to its paywall", async () => {
+    const html = await (await get("/start/plan", await planned())).text();
+    expect(html).toContain(`href="/start/offer"`);
+    expect(html).not.toContain("/start/streak");
   });
 
-  it("writes the pick and goes on to the offer; a bad value writes nothing", async () => {
+  it("a completed walk goes plan → offer → country, and never through a streak question", async () => {
     const session = await planned();
-    const user = await webUser(session);
-    expect((await post("/start/streak", { answer: "9" }, session)).status).toBe(200);
-    expect((await store.getProfile(user))!.streak_goal_days).toBeNull();
-    const res = await post("/start/streak", { answer: "30" }, session);
-    expect(res.headers.get("location")).toBe("/start/offer");
-    expect((await store.getProfile(user))!.streak_goal_days).toBe(30);
-    // Reopened, it shows the pick rather than the default.
-    expect(await (await get("/start/streak", session)).text()).toMatch(/value="30"[^>]*checked/);
+    const html = await (await get("/start/plan", session)).text();
+    let at = html.match(/href="(\/start\/offer)"/)?.[1];
+    const visited: string[] = [];
+    for (let hop = 0; at && hop < 5; hop++) {
+      visited.push(at);
+      const res = await get(at, session);
+      at = res.status === 303 ? (res.headers.get("location") ?? undefined) : undefined;
+    }
+    // Nothing is sold in this suite, so the offer passes the session on, as its × would.
+    expect(visited).toEqual(["/start/offer", "/start/country"]);
   });
 
-  it("a signed-in session that left here resumes here, and only until it answers", async () => {
+  it("a session that left after the plan resumes at the country, never at a streak question", async () => {
     const session = await planned();
-    expect((await get("/start", session)).headers.get("location")).toBe("/start/streak");
-    const res = await post("/start/streak", { answer: "14" }, session);
-    expect(res.headers.get("location")).toBe("/start/offer");
     expect((await get("/start", session)).headers.get("location")).toBe("/start/country");
   });
 
-  it("opens 24 under the top bar, as the board does", async () => {
-    const html = await (await get("/start/streak", await planned())).text();
-    expect(html).toContain(`class="wmain one q pastbar"`);
-    expect(html).toMatch(/\.ob \.wmain\.pastbar \.wcol \{ padding-top: 24px; \}/);
+  it("an old /start/streak link renders nothing and writes nothing: it goes where the walk is", async () => {
+    const session = await planned();
+    const user = await webUser(session);
+    const res = await get("/start/streak", session);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/start/country");
+    const posted = await post("/start/streak", { answer: "30" }, session);
+    expect(posted.headers.get("location")).toBe("/start/country");
+    expect((await store.getProfile(user))!.streak_goal_days).toBeNull();
   });
 
-  it("waits for the plan: before the walk ends it resumes the walk", async () => {
+  it("an old link before the walk ends resumes the walk", async () => {
     const session = await signIn();
     await post("/start/q", { prompt: "goal", answer: "lose" }, session);
     expect((await get("/start/streak", session)).headers.get("location")).toBe("/start/q");
@@ -2341,7 +2340,6 @@ describe("the soft offer after the plan", () => {
       router({ ...CONFIG, webPaywall }, undefined, undefined, true);
       if (armed) await store.setSwitch("paywall.exit-offer.web", true, crypto.randomUUID());
       const session = await answerAll(undefined, ANSWERS);
-      await post("/start/streak", { answer: "14" }, session);
       return { session, userId: await webUser(session) };
     };
     /** Simple like Cal AI: no top bar, and the billed figure once. */
@@ -2360,7 +2358,6 @@ describe("the soft offer after the plan", () => {
       router({ ...CONFIG, webPaywall: FULL, promoNewYear }, undefined, undefined, true);
       if (armed) await store.setSwitch("paywall.promo.newyear", true, crypto.randomUUID());
       const session = await answerAll(undefined, ANSWERS);
-      await post("/start/streak", { answer: "14" }, session);
       return (await get("/start/offer", session)).text();
     };
 
@@ -2692,7 +2689,6 @@ describe("the soft offer after the plan", () => {
         iosCode: "", webCheckoutUrl: "https://pay.promo.example/ny/{userId}", webPrice: 23.99, skipTrialStep: true },
     }, undefined, undefined, true);
     const session = await answerAll(undefined, ANSWERS);
-    await post("/start/streak", { answer: "14" }, session);
 
     const csp = (await get("/start/offer", session)).headers.get("content-security-policy")!;
     expect(/(?:^|;)\s*form-action ([^;]+)/.exec(csp)?.[1])
@@ -2832,15 +2828,17 @@ describe("the soft offer after the plan", () => {
     // A's × walks to B (ieat-app#3464); B's × is the last step, so it is the flow's next place.
     const html = await (await get("/start/offer?step=try", session)).text();
     // The close is `resumeTo`'s answer, not a hard-coded exit: this signed-in session is still
-    // mid-funnel with the streak goal unasked — so the next place is that question, not out.
+    // mid-funnel with the country unasked — so the next place is that question, not out, and never
+    // a streak question whose Continue would post back to this offer (#3906).
     expect(html).toMatch(/aria-label="[^"]*"[^>]*>×<\/a>/);
-    expect(html).toContain('href="/start/streak"');
+    expect(html).toContain('href="/start/country"');
+    expect(html).not.toContain('/start/streak');
   });
 
-  it("keeps the offer behind its own route — the plan leads to it through the streak goal", async () => {
+  it("keeps the offer behind its own route — the plan leads straight to it (#3906)", async () => {
     const session = await toPlan();
     const html = await (await get("/start/plan", session)).text();
-    expect(html).not.toContain('href="/start/offer"');
+    expect(html).toContain('href="/start/offer"');
     const offer = await get("/start/offer", session);
     expect(offer.status).toBe(200);
   });
@@ -2853,23 +2851,21 @@ describe("the soft offer after the plan", () => {
     expect(early.headers.get("location")).toBe("/start/q");
 
     // No checkout configured is nothing to offer: straight to where × would have gone —
-    // `resumeTo`'s answer for this signed-in, still-onboarding session, the streak question.
+    // `resumeTo`'s answer for this signed-in, still-onboarding session, the country question.
     router({ ...CONFIG }, undefined, undefined, false);
     const session2 = await signIn();
     await answerAll(session2, ANSWERS);
     const noCheckout = await get("/start/offer", session2);
     expect(noCheckout.status).toBe(303);
-    expect(noCheckout.headers.get("location")).toBe("/start/streak");
+    expect(noCheckout.headers.get("location")).toBe("/start/country");
   });
 });
 
 describe("purchase without sign-up (#3752)", () => {
-  /** The full walk on the session account — questions, plan, streak — standing at the offer. */
+  /** The full walk on the session account — questions, plan — standing at the offer. */
   const atOffer = async (webApp = true) => {
     router({ ...CONFIG, webPaywall: PAYWALL }, undefined, undefined, webApp);
     const session = await answerAll(undefined, ANSWERS);
-    expect((await post("/start/streak", { answer: "14" }, session)).headers.get("location"))
-      .toBe("/start/offer");
     return { session, userId: await webUser(session) };
   };
   const paid = (userId: string) => store.putEntitlement(userId, {
@@ -2893,8 +2889,8 @@ describe("purchase without sign-up (#3752)", () => {
   it("points the offer's close onward for an anonymous session, never at the sign-up", async () => {
     const { session } = await atOffer();
     const html = await (await get("/start/offer?step=try", session)).text();
-    // Sign-in is optional. The decline continues the anonymous run: the streak is already
-    // answered here, so the next place is the deferred country question.
+    // Sign-in is optional. The decline continues the anonymous run: the next place is the
+    // deferred country question.
     expect(html).toContain('href="/start/country"');
     expect(html).not.toContain('href="/start/signup"');
   });
@@ -2903,7 +2899,7 @@ describe("purchase without sign-up (#3752)", () => {
     router({ ...CONFIG }, undefined, undefined, true);
     const session = await answerAll(undefined, ANSWERS);
     const res = await get("/start/offer", session);
-    expect(res.headers.get("location")).toBe("/start/streak");
+    expect(res.headers.get("location")).toBe("/start/country");
   });
 
   it("never bounces an anonymous account that has paid back to the sign-up", async () => {
@@ -2913,7 +2909,7 @@ describe("purchase without sign-up (#3752)", () => {
     // plan, the offer again. None of them is allowed to become a sign-up wall: the account is
     // entitled exactly as it is, and sign-in stays optional.
     expect((await get("/start", session)).headers.get("location")).toBe("/start/country");
-    for (const path of ["/start/plan", "/start/offer", "/start/streak", "/start/country"]) {
+    for (const path of ["/start/plan", "/start/offer", "/start/country"]) {
       expect((await get(path, session)).status, path).toBe(200);
     }
     expect((await get("/start/checkout", session)).headers.get("location"))
@@ -3291,11 +3287,11 @@ describe("the session account, before and after sign-up (S8)", () => {
       expect((await get("/start/country", earlier)).status).toBe(200);
     });
 
-    it("does not send a meal-logger with the streak goal unanswered back to /start/streak", async () => {
+    it("never sends an account with the streak goal unanswered to /start/streak (#3906)", async () => {
       const earlier = await signIn("meal-no-streak", "apple");
       const real = await webUser(earlier);
       await store.patchProfile(real, { onboarded_at: new Date().toISOString(), goal: "lose" });
-      expect((await get("/start", earlier)).headers.get("location")).toBe("/start/streak");
+      expect((await get("/start", earlier)).headers.get("location")).toBe("/start/country");
       await meal(real);
       expect((await get("/start", earlier)).headers.get("location")).toBe(PRODUCT);
     });
@@ -3753,10 +3749,10 @@ describe("the plan page hands over to the product", () => {
   };
 
   it("offers the anonymous tail first — no identity stands before a meal", async () => {
-    // The plan's one way on is the streak goal. Sign-in is optional later, in Account; there is
+    // The plan's one way on is the offer. Sign-in is optional later, in Account; there is
     // no "get the app" and no meal link beside it.
     const html = await planFor(true);
-    expect(html).toContain('href="/start/streak"');
+    expect(html).toContain('href="/start/offer"');
   });
 
   it("links no chat from the plan — the walk's own next step is the only door (#499's routes still serve)", async () => {

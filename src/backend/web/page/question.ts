@@ -9,9 +9,9 @@
 
 import {
   currentBrand,
-  basalMetabolicRate, BANDS, capNote, chatCopyFor, cmToFtIn, countText, DEFAULT_STREAK_GOAL, fill, heightDisplayValue, kcalNumbers, MIN_AGE,
+  basalMetabolicRate, BANDS, capNote, chatCopyFor, cmToFtIn, countText, fill, heightDisplayValue, kcalNumbers, MIN_AGE,
   minHealthyWeightKg, numbers, ONBOARDING_NEUTRAL, paceEcho, paceHeading, pacePreview, PACES, rulerLabels, RULER_TICKS,
-  LB_PER_KG, lbToKg, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, streakDelta, suggestedTargetKg, targetGoalLine,
+  LB_PER_KG, lbToKg, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, suggestedTargetKg, targetGoalLine,
   targetRange,
   weightDisplay, weightDisplayValue,
 } from "@eait/shared";
@@ -69,8 +69,8 @@ function page(v: QuestionView, opts: { seg?: string; control: string; foot?: str
     `<button class="cta s" type="submit" name="${escape(a.name)}" value="${escape(a.value)}">${escape(a.label)}</button>`,
   ).join("");
   const body = `${wtop()}
-<div class="wmain one q${v.prompt.place === "streak" ? " pastbar" : ""}"><div class="wcol">
-${v.prompt.place === "streak" ? "" : dash(v.prompt.place, v.lang, { href: v.back, label: pageCopyFor(v.lang).back }, v.order)}
+<div class="wmain one q"><div class="wcol">
+${dash(v.prompt.place, v.lang, { href: v.back, label: pageCopyFor(v.lang).back }, v.order)}
 ${say(v.lines, opts.sub)}
 ${opts.echo ? `<p class="qecho">${escape(opts.echo)}</p>` : ""}
 ${error}
@@ -101,7 +101,7 @@ const OPT_GRID: Partial<Record<string, string>> = { activity: " c4", barrier: " 
 /**
  * Every option screen is the board's list (ieat-app#2050): one full-width row per answer, the
  * picked one in the accent. Goal and sex carry the words alone, struggles and diet an icon, the
- * multi-selects a checkbox, activity its count as a badge, the streak its kg on this plan.
+ * multi-selects a checkbox, activity its count as a badge.
  */
 function optionControl(v: QuestionView): string {
   const place = v.prompt.place;
@@ -125,11 +125,9 @@ function optionControl(v: QuestionView): string {
       label,
       multi,
       icon: TILE_ICON[place]?.[o],
-      end: place === "streak" ? streakDelta(v.profile, Number(o), v.lang) : null,
       // A diet answers "no restriction" as `balanced` — the board draws it selected, and storing
       // it and storing nothing mean the same thing to the analyzer.
-      checked: chosen.has(o) || (place === "diet" && chosen.size === 0 && o === "balanced")
-        || (place === "streak" && chosen.size === 0 && o === String(DEFAULT_STREAK_GOAL)),
+      checked: chosen.has(o) || (place === "diet" && chosen.size === 0 && o === "balanced"),
     });
   }).join("") + `</div>`;
 }
@@ -478,7 +476,6 @@ export function question(v: QuestionView): string {
     case "diet":
     case "counted":
     case "situation":
-    case "streak":
     case "medical":
       return page(v, { control: optionControl(v) });
     case "activity": {

@@ -20,7 +20,7 @@
 
 import {
   ageFrom, type OnboardingPlace,
-  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, MEDICAL_TAGS, SITUATIONS, STREAK_GOALS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
+  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, MEDICAL_TAGS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
   countryOptions, fill, paywallPercent, redeemCopyFor,
   chatCopyFor as CHAT,
   askPlaceholder, checkDirection, checkNumber, defaultUnits, dietOf, disabledScreens, ftInToCm,
@@ -34,7 +34,7 @@ import {
   ONBOARDING_ORDER_VERSION, orderFellBack,
   type ChatEntry, type ChatPrompt, type ChatPromptId, type CountryCode, type Diet, type Goal, type Lang,
   type Barrier, type CountedBefore, type MedicalTag, type NumberField, type OnboardingContent, type PatchProfileRequest,
-  type Profile, type Situation, type StreakGoal, type UnitSystem,
+  type Profile, type Situation, type UnitSystem,
 } from "@eait/shared";
 import { chatScreenCopyFor } from "../../shared/app/chat-copy.ts";
 import { AuthError, type IdentityVerifier } from "../auth/verify.ts";
@@ -425,11 +425,15 @@ const failedCallback = (pathname: string): Response => seeOther(pathname);
 
 /**
  * WHERE A SESSION RESUMES — the flow's own order (S8): questions on the session account, then the
- * plan and its streak goal, then the offer and its checkout, then the one deferred question,
- * then the product. Sign-in is optional and outside the walk. A cookie from any point
- * in that lands wherever its account actually is, so closing a tab mid-walk is not a lost walk.
+ * plan, then the offer and its checkout, then the one deferred question (country), then the
+ * product. Sign-in is optional and outside the walk. A cookie from any point in that lands wherever
+ * its account actually is, so closing a tab mid-walk is not a lost walk.
  *
- * The sign-in routes and the front door both call this; it is the single place the order lives.
+ * The offer is never a place this returns: it is also where the offer's × goes (`closeTo`), so a
+ * session that left on the plan or the offer resumes at the country, and past it at the product.
+ *
+ * The sign-in routes, the front door and the offer all call this; it is the single place the order
+ * lives.
  */
 /** A country the app filled from the device is not an answer (ieat-app#2676). */
 const countryAnswered = (p: Profile): boolean =>
@@ -437,7 +441,8 @@ const countryAnswered = (p: Profile): boolean =>
 
 async function resumeTo(ctx: StartContext, userId: string, profile: Profile): Promise<string> {
   if (profile.onboarded_at === null) return `${START_PREFIX}/q`;
-  // Still in the funnel, not an account that finished without a goal: that one goes to the product.
+  // Still in the funnel: onboarded, the country unanswered and no meal yet. Anything else goes to
+  // the product.
   //
   // PAST THE FIRST MEAL IT IS NOT THE FUNNEL. The app asks country near the end of onboarding and the
   // streak goal after the first verdict, and country can end up unanswered anyway (filled from the
@@ -448,7 +453,7 @@ async function resumeTo(ctx: StartContext, userId: string, profile: Profile): Pr
   // renders it. The assumption is that the web walk cannot log a meal before country: if it ever
   // can, this skips the question for that account.
   if (!countryAnswered(profile) && !(await hasLoggedMeal(ctx.deps, userId))) {
-    return profile.streak_goal_days === null ? STREAK_PATH : `${START_PREFIX}/country`;
+    return `${START_PREFIX}/country`;
   }
   return ctx.hasWebApp ? "/" : CHAT_PATH;
 }
@@ -499,8 +504,9 @@ async function trackSignIn(
  * The W2 walk — the field questions PLUS the interstitials among them, in the SERVED order: an
  * experiment arm may move `baseline` and remove `prelim` (ieat-app#2788), and `promptsFor` applies
  * it; this only filters. The `welcome`, `summary`, `signup`, `country` and `streak` places are out:
- * the front door renders its own, the rest are the steps after this walk ends (the plan, the streak
- * goal, the offer, sign-up — W3).
+ * the front door renders its own, the rest are the steps after this walk ends (the plan, the offer,
+ * sign-up — W3) or past the walk entirely (the streak goal, which the phone asks after the first verdict and
+ * the web walk does not ask at all).
  */
 export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
@@ -615,11 +621,6 @@ function answerFor(
         situations: answers.filter((a): a is Situation => (SITUATIONS as readonly string[]).includes(a)),
       },
     };
-  }
-  if (field === "streak_goal_days") {
-    const days = Number(answers[0]);
-    if (!(STREAK_GOALS as readonly number[]).includes(days)) return { kind: "missing" };
-    return { kind: "patch", patch: { streak_goal_days: days as StreakGoal } };
   }
   if (field === "medical") {
     // "None of these" is exclusive BY MEANING: a browser with no script can tick it beside a real
@@ -1582,9 +1583,10 @@ async function routeStart(
             }]
           : [], undefined, shown);
       }
-      // COMPLETION RIDES THE LAST QUESTION'S PATCH, whichever one it is — country and the streak
-      // goal are screens of their own after the plan and never in this walk. It goes on the patch
-      // rather than a second POST so a partial write can never mark a run complete.
+      // COMPLETION RIDES THE LAST QUESTION'S PATCH, whichever one it is — country is a screen of its
+      // own after the offer, and the web walk does not ask the streak goal; neither is in this
+      // walk. It goes on the patch rather than a second POST so a partial write can never mark a run
+      // complete.
       const lastField = walk.length - 1 - [...walk].reverse().findIndex((p) => p.field !== undefined);
       const patch: PatchProfileRequest = {
         ...(editIndex === -1 && at === lastField
@@ -1756,33 +1758,14 @@ async function routeStart(
     return notFound();
   }
 
-  // ── The streak goal, right after the plan (#2516) ─────────────────────────────────────────
+  // ── An old link to the streak goal (#3906) ─────────────────────────────────────────────
   //
-  // The phone asks it after the first verdict, which the web does not have at this point; the plan
-  // is the nearest moment the goal means something. A session that leaves comes back here until it
-  // answers, passes the country or logs a meal (`resumeTo`); past that a null goal stays null, because the phone's ask
-  // follows a first verdict only its own onboarding owes. Past the bar, so no dash.
-  if (pathname === STREAK_PATH) {
-    if (profile.onboarded_at === null) return seeOther(`${START_PREFIX}/q`);
-    const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
-    const prompt = promptById("streak_goal_days")!;
-    const units = profile.units ?? "metric";
-    const ask = (error: string | null) => html(renderQuestion(
-      [prompt], 0, profile, content, error, [], undefined, currentAnswer(prompt, profile), STREAK_PATH, units,
-    ));
-    if (req.method === "GET") return ask(null);
-    if (req.method === "POST") {
-      const form = await req.formData().catch(() => null);
-      const answers = form?.getAll("answer").filter((v): v is string => typeof v === "string") ?? [];
-      const answer = answerFor(prompt, answers, profile, content, units);
-      if (answer.kind !== "patch") return ask(pageCopyFor(profile.lang).answerRequired);
-      await patchProfile(ctx.deps, userId, answer.patch);
-      // The offer is the next step — purchase before any optional sign-in (#3205). For an
-      // anonymous session it is where the checkout happens, and the walk stays anonymous past it.
-      return seeOther(`${START_PREFIX}/offer`);
-    }
-    return notFound();
-  }
+  // The walk no longer asks it: the app's tail is summary → paywall → country → health, and the
+  // streak goal comes after the first verdict and its paywall (the phone's `onboarding/streak`;
+  // the web app does not ask it yet, calodex_app#3933). Asked here, between the plan and the
+  // paywall, a goal with kg per option read as a pace question asked too late. The route stays only so a bookmark or an old build's
+  // link lands wherever the walk actually is; it renders nothing and writes nothing.
+  if (pathname === STREAK_PATH) return seeOther(await resumeTo(ctx, userId, profile));
 
   // ── An old link to the friend's-link step (#3878) ─────────────────────────────────────────
   //
@@ -1969,7 +1952,7 @@ async function routeStart(
       basis: full.basis,
       projection: projectGoal(full.profile, full.basis),
       content,
-      next: STREAK_PATH,
+      next: `${START_PREFIX}/offer`,
       back: backBefore(walkFor(full.profile, content, order), Infinity),
       order,
       hasWebApp: ctx.hasWebApp,
@@ -2192,7 +2175,6 @@ function currentAnswer(prompt: ChatPrompt, p: Profile): string[] {
   }
   if (prompt.field === "barriers") return p.barriers ?? [];
   if (prompt.field === "situations") return p.situations ?? [];
-  if (prompt.field === "streak_goal_days") return p.streak_goal_days === null ? [] : [String(p.streak_goal_days)];
   // The two write views read back through the shared readers — `medical` ticks "none" for the
   // empty set, and `diet` reads balanced when no diet tag survives.
   if (prompt.field === "diet") return [dietOf(p.restrictions)];
