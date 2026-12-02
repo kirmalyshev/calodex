@@ -560,6 +560,7 @@ case "${1:-}" in
     sh src/scripts/db.sh up >/dev/null
     [ $# -gt 0 ] || set -- ./src
     echo "TEST_DATABASE_URL=$EAIT_TEST_DATABASE_URL"
+    bun run card-fonts >/dev/null
     TEST_DATABASE_URL="$EAIT_TEST_DATABASE_URL" exec bun test "$@"
     ;;
   env)     shift; exec bun src/scripts/dev-env.ts "${1:-show}" ;;
