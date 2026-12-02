@@ -505,7 +505,8 @@ async function trackSignIn(
  * experiment arm may move `baseline` and remove `prelim` (ieat-app#2788), and `promptsFor` applies
  * it; this only filters. The `welcome`, `summary`, `signup`, `country` and `streak` places are out:
  * the front door renders its own, the rest are the steps after this walk ends (the plan, the offer,
- * sign-up — W3) or past the walk entirely (the streak goal, on the web app's Home once a meal is logged).
+ * sign-up — W3) or past the walk entirely (the streak goal, which the phone asks after the first verdict and
+ * the web walk does not ask at all).
  */
 export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
@@ -1583,7 +1584,7 @@ async function routeStart(
           : [], undefined, shown);
       }
       // COMPLETION RIDES THE LAST QUESTION'S PATCH, whichever one it is — country is a screen of its
-      // own after the offer, and the streak goal is asked on the web app's Home; neither is in this
+      // own after the offer, and the web walk does not ask the streak goal; neither is in this
       // walk. It goes on the patch rather than a second POST so a partial write can never mark a run
       // complete.
       const lastField = walk.length - 1 - [...walk].reverse().findIndex((p) => p.field !== undefined);
@@ -1760,9 +1761,9 @@ async function routeStart(
   // ── An old link to the streak goal (#3906) ─────────────────────────────────────────────
   //
   // The walk no longer asks it: the app's tail is summary → paywall → country → health, and the
-  // streak goal comes after the first verdict and its paywall (the phone's `onboarding/streak`; the
-  // web app's own ask is a separate change, #3906). Asked here, between the plan and the paywall, a goal with kg per option
-  // read as a pace question asked too late. The route stays only so a bookmark or an old build's
+  // streak goal comes after the first verdict and its paywall (the phone's `onboarding/streak`;
+  // the web app does not ask it yet, calodex_app#3933). Asked here, between the plan and the
+  // paywall, a goal with kg per option read as a pace question asked too late. The route stays only so a bookmark or an old build's
   // link lands wherever the walk actually is; it renders nothing and writes nothing.
   if (pathname === STREAK_PATH) return seeOther(await resumeTo(ctx, userId, profile));
 

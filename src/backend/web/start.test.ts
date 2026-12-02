@@ -2099,10 +2099,6 @@ describe("the option grids", () => {
       expect(await walkTo(await signIn(), id), id).toContain(`<div class="opts c2">`);
     }
   });
-
-  it("a completed walk never renders the streak goal: past the plan it is the offer's (#3906)", async () => {
-    await expect(walkTo(await signIn(), "streak_goal_days")).rejects.toThrow("walk ended before streak_goal_days");
-  });
 });
 
 describe("the question heading's type", () => {
@@ -2190,6 +2186,20 @@ describe("the streak goal is not the web walk's (#3906)", () => {
     const html = await (await get("/start/plan", await planned())).text();
     expect(html).toContain(`href="/start/offer"`);
     expect(html).not.toContain("/start/streak");
+  });
+
+  it("a completed walk goes plan → offer → country, and never through a streak question", async () => {
+    const session = await planned();
+    const html = await (await get("/start/plan", session)).text();
+    let at = html.match(/href="(\/start\/offer)"/)?.[1];
+    const visited: string[] = [];
+    for (let hop = 0; at && hop < 5; hop++) {
+      visited.push(at);
+      const res = await get(at, session);
+      at = res.status === 303 ? (res.headers.get("location") ?? undefined) : undefined;
+    }
+    // Nothing is sold in this suite, so the offer passes the session on, as its × would.
+    expect(visited).toEqual(["/start/offer", "/start/country"]);
   });
 
   it("a session that left after the plan resumes at the country, never at a streak question", async () => {

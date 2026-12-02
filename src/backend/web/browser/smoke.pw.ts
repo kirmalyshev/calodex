@@ -1,4 +1,4 @@
-// The walk in one pass: sign in, ten questions, the reveal, the plan, the sign-up.
+// The walk in one pass: sign in, ten questions, the reveal, the plan, the offer (unsold here), the country.
 import { explainTargets, projectGoal, projectionMonth, wholeNumbers, type Profile } from "@eait/shared";
 import { expect, onboard, signIn, test } from "./fixtures.ts";
 
@@ -21,8 +21,7 @@ test("a person signs in, answers the questions, and reaches their plan", async (
   await expect(page.locator(".pln .hd")).toContainText(projectionMonth(new Date(), projection.weeks, "en"));
   await expect(page.locator(".pln")).toContainText(`≤ ${wholeNumbers("en")(targets.satfat_g!)}g`);
 
-  // The plan's one way on is the sign-up (S8): the consent screen, not a meal and not a chat —
-  // and THIS account already signed in, so the sign-up bounces it straight to the next step.
+  // The plan's one way on is the offer, not a meal and not a chat.
   await page.getByRole("link", { name: "Continue", exact: true }).click();
   // No streak goal after the plan (#3906): the offer, unsold here, hands on to the country.
   await expect(page).toHaveURL(/\/start\/country/);
