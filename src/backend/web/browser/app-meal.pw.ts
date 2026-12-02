@@ -109,6 +109,7 @@ test("the menu: re-read recomputes in place, and delete asks first", async ({ in
   const menu = page.locator(".mpopup");
   await shot(page, "menu");
   await expect(menu.getByText("Correct")).toBeVisible();
+  await expect(menu.getByText("Share", { exact: true })).toBeVisible();
   await expect(menu.getByText("Re-read the photo")).toBeVisible();
   await expect(menu.getByText("Move to yesterday")).toBeVisible();
   await expect(menu.getByText("Delete this meal")).toBeVisible();
@@ -205,4 +206,54 @@ test("reduced motion: the detail is at its end state with nothing running", asyn
     .map((e) => getComputedStyle(e).opacity + ":" + getComputedStyle(e).transform)`);
   expect(states.length).toBeGreaterThan(0);
   for (const s of states) expect(s).toBe("1:none");
+});
+
+test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navigator.share, else clipboard", async ({ inWebApp: page }) => {
+  await openMeal(page);
+  const token = await sessionToken(page);
+  const meRes = await page.request.get("/v1/profile", { headers: { authorization: `Bearer ${token}` } });
+  expect(meRes.status()).toBe(200);
+  const me = (await meRes.json()) as { referral: { link: string } };
+  expect(me.referral.link).toMatch(/\/r\/[A-HJ-NP-Z2-9]{6}$/);
+
+  const meal = (await day(page)).meals[0]!;
+  await page.locator(".mdetail .ib").last().click();
+  const menu = page.locator(".mpopup");
+  await expect(menu).toBeVisible();
+  const labels = await menu.locator(".mi").allTextContents();
+  expect(labels[0]).toBe("Correct");
+  expect(labels[1]).toBe("Share");
+  expect(labels).not.toContain("Share card");
+
+  // Path 1: browser has navigator.share — hands the single line there.
+  await page.evaluate(() => {
+    const shared: string[] = [];
+    (globalThis as unknown as { __shared: string[] }).__shared = shared;
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: { text?: string }) => { shared.push(data.text ?? ""); },
+    });
+  });
+  await menu.getByText("Share", { exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __shared: string[] }).__shared.length)).toBe(1);
+  const [sharedLine] = await page.evaluate(() => (globalThis as unknown as { __shared: string[] }).__shared);
+  expect(sharedLine).toContain(`— ${Math.round(meal.kcal)}kcal · P ${Math.round(meal.protein_g)} · F ${Math.round(meal.fat_g)} · C ${Math.round(meal.carbs_g)} · ${me.referral.link}`);
+  expect(sharedLine).not.toContain("\n");
+  expect(sharedLine).not.toMatch(/health score|on plan|high for one meal/i);
+
+  // Path 2: no navigator.share — falls back to clipboard and shows the Copied toast.
+  await page.evaluate(() => {
+    const copied: string[] = [];
+    (globalThis as unknown as { __copied: string[] }).__copied = copied;
+    Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => { copied.push(text); } },
+    });
+  });
+  await page.locator(".mdetail .ib").last().click();
+  await menu.getByText("Share", { exact: true }).click();
+  await expect(page.locator(".toast")).toHaveText("Copied");
+  const copied = await page.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied);
+  expect(copied).toEqual([sharedLine]);
 });

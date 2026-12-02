@@ -33,6 +33,7 @@ const WEB_MODULES = new Set([
   "budget.ts",
   "meal-edit.ts",      // the grams→kcal rescale and the PATCH body (#188) — pure, contract+types
   "meal-names.ts",     // what a meal is called on one line — pure
+  "meal-share.ts",     // one-line dish + kcal + macros + link share text (#3875) — pure, reads lang + meal-copy
   "stream.ts",         // the NDJSON path only — its Lingui-fed readers live in chat-copy.ts
   "outbox.ts",
   "results.ts",

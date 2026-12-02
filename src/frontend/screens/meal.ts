@@ -23,6 +23,7 @@ import type { FoodSearchResponse } from "@eait/shared/contract";
 import { dateMinus, isCalendarDate, localDate, localTime, weekStart } from "../../shared/dates.ts";
 import { UNIT_KCAL, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../shared/lang.ts";
 import { mealEditParams, mealEditRequest, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
+import { formatMealShareText } from "../../shared/meal-share.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { ingredientSourceCard } from "../../shared/app/ingredient-source.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
@@ -50,6 +51,7 @@ import {
   setRedraw, takeTurn, type Frame,
 } from "../shell.ts";
 import * as analytics from "../analytics.ts";
+import { toast } from "../panel.ts";
 
 // The screen the meal was opened from — Update closes back to it, where the row carries the progress.
 let cameFrom = "#/";
@@ -585,6 +587,25 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     else popup.append(
       // "Correct" is the one fix verb (#1546) — a panel over this detail, not the chat.
       item("pencil", mc.phoneCorrect, () => openPanel(fixPanel(meal))),
+      // Creator 1/3 (ieat-app#3875): dish + kcal + macros + own /r/ link on one line.
+      item("share", mc.phoneMenuShare, () => {
+        const text = formatMealShareText({
+          name: names(meal.items),
+          kcal: meal.kcal,
+          protein_g: meal.protein_g,
+          fat_g: meal.fat_g,
+          carbs_g: meal.carbs_g,
+          link: me?.referral?.link,
+        }, lang);
+        if (typeof navigator.share === "function") {
+          void navigator.share({ text }).then(() => analytics.capture("meal_shared"), () => {});
+          return;
+        }
+        void navigator.clipboard?.writeText(text).then(() => {
+          toast(mc.shareCopied);
+          analytics.capture("meal_shared");
+        }, () => {});
+      }),
       // Nothing to re-read without a photo, so a typed meal is not offered it (ieat-app#1225).
       ...((meal.photos ?? 0) > 0 ? [reread] : []),
       item("calendar-back", mc.phoneMenuMoveYesterday, () =>
