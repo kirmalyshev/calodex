@@ -102,6 +102,19 @@ export const REFUSAL_STATUS = {
   "promo-exhausted": 409,
   /** This account already redeemed a free code: one per account, ever. Nothing stored. */
   "promo-already": 409,
+  /**
+   * The share card (ieat-app#3876) in a locale whose script the renderer cannot shape — the Indic
+   * scripts and Arabic. The card simply does not exist for them (text share is theirs), so 422 in
+   * the shape of every other "this input cannot be processed" refusal. Shaping is ieat-app#3884.
+   */
+  "card-language-unsupported": 422,
+  /**
+   * The share card's bounded render queue is full. 429 like every other transient service
+   * allowance: nothing about the meal is wrong, nothing was stored or charged, and a retry later
+   * is the honest answer. This is a refusal rather than `rate-limited` because the bound is the
+   * renderer's concurrency budget, not the caller's address allowance.
+   */
+  "card-render-busy": 429,
 } as const;
 export type RefusalKind = keyof typeof REFUSAL_STATUS;
 
@@ -296,6 +309,12 @@ export interface LivenessResponse {
   demo: boolean;
 }
 
+/** `GET /v1/meals/:id/card?format=` — the two rendered card shapes (ieat-app#3876). */
+export const MEAL_CARD_FORMATS = ["story", "post"] as const;
+export type MealCardFormat = (typeof MEAL_CARD_FORMATS)[number];
+export const isMealCardFormat = (v: unknown): v is MealCardFormat =>
+  typeof v === "string" && (MEAL_CARD_FORMATS as readonly string[]).includes(v);
+
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
   health: "/health",
@@ -465,6 +484,14 @@ export const ROUTES = {
    */
   adminPromoStats: "/admin/api/promo-stats",
   /**
+   * GET/POST, admin bearer — list and create the server-side campaign promo codes
+   * ({@link AdminPromoCodesResponse}, {@link AdminPromoCreateRequest}). Web-checkout codes only:
+   * iOS offer codes live in App Store Connect, not here.
+   */
+  adminPromoCodes: "/admin/api/promo-codes",
+  /** POST, admin bearer — disable one campaign promo code in place. */
+  adminPromoCodeDisable: (code: string) => `/admin/api/promo-codes/${encodeURIComponent(code)}/disable`,
+  /**
    * GET — the tips-and-offers consent (`PushConsentResponse`); POST — set it (`PushConsentRequest`).
    * Offers default OFF; `notifications` (default ON) silences every push for the account.
    */
@@ -481,6 +508,11 @@ export const ROUTES = {
   meal: (id: string) => `/v1/meals/${encodeURIComponent(id)}`,
   /** One stored photo of one of the caller's meals, by position. Bytes with their mime; 404 otherwise. */
   mealPhoto: (id: string, n: number) => `/v1/meals/${encodeURIComponent(id)}/photos/${n}`,
+  /**
+   * GET — the share card of one of the caller's meals as a PNG. `format` is REQUIRED because the
+   * two aspect ratios are different crops, not a default and a variant; another account's meal is 404.
+   */
+  mealCard: (id: string) => `/v1/meals/${encodeURIComponent(id)}/card`,
   /**
    * POST — another angle of a meal already logged (#304). Multipart, `photo` fields, like
    * `ROUTES.photo`. STORED, NOT ANALYZED, and therefore not charged and behind no cap: the meal's
@@ -2427,3 +2459,33 @@ export interface PromoStatsResponse {
   days: number;
   codes: PromoCodeStats[];
 }
+
+/** The operator-facing state of one server-side campaign promo code (FREE, DISCOUNT or TRIAL). */
+export type AdminPromoStatus = "live" | "expired" | "exhausted";
+export interface AdminPromoCode {
+  code: string;
+  kind: "free" | "discount" | "trial";
+  days: number | null;
+  discountCode: string | null;
+  percent: number | null;
+  checkoutUrl: string | null;
+  expiresAt: string | null;
+  maxRedemptions: number | null;
+  /** FREE/TRIAL redemptions written in `promo_redemptions`; always 0 for DISCOUNT, which writes none. */
+  redeemed: number;
+  status: AdminPromoStatus;
+}
+
+/** `POST /admin/api/promo-codes`. The kind decides which of the optional fields may be present. */
+export interface AdminPromoCreateRequest {
+  code: string;
+  kind: "free" | "discount" | "trial";
+  days?: number | null;
+  discountCode?: string | null;
+  percent?: number | null;
+  checkoutUrl?: string | null;
+  expiresAt?: string | null;
+  maxRedemptions?: number | null;
+}
+export interface AdminPromoResponse { promo: AdminPromoCode }
+export interface AdminPromoCodesResponse { promos: AdminPromoCode[] }

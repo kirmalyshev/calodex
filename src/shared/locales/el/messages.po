@@ -414,6 +414,11 @@ msgstr "Στείλε φωτογραφία γεύματος, πες μου τι �
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Οι κάρτες κοινοποίησης δεν είναι ακόμη διαθέσιμες σε αυτή τη γλώσσα — κοινοποιήστε το γεύμα ως κείμενο."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Σύνδεση"
 

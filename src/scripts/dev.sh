@@ -109,9 +109,9 @@ svc_cmd() {
   case "$1" in
     backend)
       if [ "${BACKEND_MODE:-real}" = demo ]; then
-        echo 'exec bun src/backend/index.ts --demo'
+        echo 'bun run card-fonts >/dev/null && exec bun src/backend/index.ts --demo'
       else
-        echo 'exec bun src/backend/index.ts'
+        echo 'bun run card-fonts >/dev/null && exec bun src/backend/index.ts'
       fi ;;
     web) echo 'bun run web:build && exec bun src/frontend/server/index.ts' ;;
   esac
@@ -560,6 +560,7 @@ case "${1:-}" in
     sh src/scripts/db.sh up >/dev/null
     [ $# -gt 0 ] || set -- ./src
     echo "TEST_DATABASE_URL=$EAIT_TEST_DATABASE_URL"
+    bun run card-fonts >/dev/null
     TEST_DATABASE_URL="$EAIT_TEST_DATABASE_URL" exec bun test "$@"
     ;;
   env)     shift; exec bun src/scripts/dev-env.ts "${1:-show}" ;;

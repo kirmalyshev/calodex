@@ -451,7 +451,7 @@ export function moodFor(entry: ThreadEntry): MascotMood {
       case "answered": return "idle";
       case "expired": case "target-gone": case "not-onboarded": case "identity-required": case "not-food":
       case "cap-exceeded": case "subscription-required": case "analysis-failed": case "provider-down":
-      case "unsupported-image": case "unreadable-label": case "no-photo": case "meal-changed": return "care";
+      case "unsupported-image": case "unreadable-label": case "no-photo": case "meal-changed": case "card-render-busy": return "care";
       default: { const k: never = entry.result; return k; }
     }
   }

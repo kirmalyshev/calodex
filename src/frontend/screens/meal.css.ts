@@ -76,6 +76,21 @@ export const mealCss = `
 .mdel .cta.danger{background:var(--bad);color:var(--accent-ink);white-space:nowrap}
 .mdel .cta.danger:hover{filter:none}
 
+/* The share-card preview (#3876) — the boards' phone sheet, centred on the web: title/close,
+   the format switch, the server-rendered image, one Share button. */
+.msharecard{width:390px;max-width:calc(100vw - 28px);max-height:calc(100vh - 32px);padding:18px 20px 20px;margin:0;
+  display:flex;flex-direction:column;gap:14px;overflow:auto}
+.msharehead{align-items:center}
+.mshareclose{border:0;background:none;padding:6px 0 6px 12px;font:inherit;font-size:15px;color:var(--muted);cursor:pointer}
+.mshareseg{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--hair)}
+.mshareseg button{flex:1;border:0;background:none;border-radius:9px;padding:7px 4px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+.mshareseg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(23,25,28,.18);font-weight:600;color:var(--ink)}
+.msharestage{min-height:280px;display:flex;align-items:center;justify-content:center}
+.mshareimg{display:block;max-width:236px;max-height:min(52vh,420px);border-radius:18px;box-shadow:0 0 0 1px var(--hair),0 18px 40px -18px rgba(23,25,28,.45)}
+.msharestage.ispost .mshareimg{max-width:300px;max-height:min(48vh,375px)}
+.msharetext{width:100%;padding:14px 16px;border-radius:12px;background:var(--hair);font-size:14px;line-height:1.45}
+.msharetext[hidden],.mshareimg[hidden]{display:none}
+
 /* The gone state — a deleted, moved or foreign meal id reads the same way. */
 .mgone{padding:36px 24px;text-align:center;display:flex;flex-direction:column;align-items:center}
 .mgone p{margin:8px 0 18px}

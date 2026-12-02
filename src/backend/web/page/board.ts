@@ -3,7 +3,7 @@
 // `board-css.ts` carries the matching styles; both stay under `main.ob` so the pages W3 still owns
 // (plan, sign-up, the offer) are untouched.
 //
-// The boards are `product/design/pro/onboarding/web/00-welcome.html … 14b-medical.html`; the
+// The boards are `product/design/onboarding/web/00-welcome-wide.html … 14b-medical.html`; the
 // markup names are theirs (`.wtop`, `.dash`, `.say`, `.opt`…) so the two cannot quietly drift.
 
 import { currentBrand, dashPlaces, servedOrder, type Lang, type OnboardingPlace } from "@eait/shared";
@@ -12,9 +12,9 @@ import { escape } from "./shell.ts";
 
 /** The wordmark bar — the app icon, not the Spud mascot (DIRECTION §6). No navigation: onboarding is the
  * product here, nothing links out (§9). */
-export function wtop(): string {
+export function wtop(trail = ""): string {
   return `<div class="wtop"><span class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}` +
-    `${escape(currentBrand().name)}</span><span class="sp"></span></div>`;
+    `${escape(currentBrand().name)}</span><span class="sp"></span>${trail}</div>`;
 }
 
 /**

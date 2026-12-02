@@ -414,6 +414,11 @@ msgstr "ભોજનનો ફોટો મોકલો, કહો કે તમ
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "આ ભાષામાં શેર કાર્ડ હજી ઉપલબ્ધ નથી — ભોજનને ટેક્સ્ટ તરીકે શેર કરો."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "સાઇન ઇન કરો"
 

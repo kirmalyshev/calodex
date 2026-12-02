@@ -16,6 +16,7 @@ export {
   toAnalysis, type LogPhotoInput,
 } from "./meals.ts";
 export { handleText, type HandleTextInput } from "./text.ts";
+export { mealCard, mealCardSvg, renderMealCardPng, type MealCardImage, type MealCardInput } from "./meal-card.ts";
 export { drainJobs, startJobs, followPhotoJob, listJobs, photoJob, queuePhoto, queueMealUpdate, removePhotoJob } from "./photo-queue.ts";
 export { deleteLine, deleteMealById, editLine, type EditLineInput } from "./lines.ts";
 export { coachTurn, coachTools, recentLines, COACH_HISTORY_LINES } from "./coach.ts";
@@ -41,6 +42,7 @@ export { profileView, patchProfile, paywallOf, exitOfferEnabledOf, hasLoggedMeal
 export { promoOf, promoWindow } from "./promo.ts";
 export { checkoutPromo, normalizePromoCode, redeemPromo, type CheckoutPromo, type PromoRefusal } from "./promo-code.ts";
 export { promoStats } from "./promo-stats.ts";
+export { createAdminPromoCode, disableAdminPromoCode, listAdminPromoCodes } from "./promo-admin.ts";
 export {
   isLinkPreview, openInvite, redeemReferral, referralAdminView, referralLink, referralRewardDays, referralView, shareReferral,
   type RedeemRefusal, type ReferralAdminView,

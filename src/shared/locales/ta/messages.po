@@ -414,6 +414,11 @@ msgstr "உணவின் புகைப்படத்தை அனுப்�
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "இந்த மொழியில் பகிர்வு அட்டைகள் இன்னும் கிடைக்கவில்லை — உணவை உரையாகப் பகிரவும்."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "உள்நுழை"
 

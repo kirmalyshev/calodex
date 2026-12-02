@@ -414,6 +414,11 @@ msgstr "Изпрати снимка на оброк, опиши какво е и
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Картите за споделяне все още не са налични на този език — споделете храненето като текст."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Вход"
 

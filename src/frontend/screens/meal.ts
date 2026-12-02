@@ -25,6 +25,9 @@ import { UNIT_KCAL, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../
 import { mealEditParams, mealEditRequest, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
 import { formatMealShareText } from "../../shared/meal-share.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
+import { mealCardCopyFor, shareCardSupported } from "../../shared/app/meal-card-copy.ts";
+import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
+import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { ingredientSourceCard } from "../../shared/app/ingredient-source.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { chatScreenCopyFor } from "../../shared/app/chat-copy.ts";
@@ -47,7 +50,7 @@ import {
   verdictListEl,
 } from "../kit.ts";
 import {
-  COPY, DAYS, MEAL, clear, dayPickerButton, dayText, el, findMeal, lang, names, profile,
+  COPY, DAYS, MEAL, MEAL_CARD, clear, dayPickerButton, dayText, el, findMeal, lang, names, profile,
   setRedraw, takeTurn, type Frame,
 } from "../shell.ts";
 import * as analytics from "../analytics.ts";
@@ -560,6 +563,110 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     return { node: scrim, focus: grams };
   };
 
+  /** The share card preview (#3876): Story/Post image the server renders, Text the #3875 line. */
+  const cardOverlay = (meal: MealRecord): { node: HTMLElement; focus: HTMLElement } => {
+    const cardCopy = mealCardCopyFor(lang);
+    const scrim = el("div", "mscrim");
+    scrim.addEventListener("click", (e) => { if (e.target === scrim) closeOverlay(); });
+    const dlg = el("div", "card msharecard rise");
+    dlg.setAttribute("role", "dialog");
+    dlg.setAttribute("aria-modal", "true");
+    dlg.setAttribute("aria-label", cardCopy.shareCard);
+
+    const close = el("button", "mshareclose", milestonesCopyFor(lang).unlock.close) as HTMLButtonElement;
+    close.type = "button";
+    close.addEventListener("click", closeOverlay);
+    const head = el("div", "row between msharehead");
+    head.append(el("b", "d d22", cardCopy.shareCard), close);
+
+    type Mode = "story" | "post" | "text";
+    let mode: Mode = "story";
+    const seg = el("div", "mshareseg");
+    const stage = el("div", "msharestage");
+    const img = el("img", "mshareimg") as HTMLImageElement;
+    img.alt = cardCopy.shareCard;
+    const textCard = el("div", "msharetext");
+    const shareText = formatMealShareText({
+      name: names(meal.items), kcal: meal.kcal, protein_g: meal.protein_g,
+      fat_g: meal.fat_g, carbs_g: meal.carbs_g, link: me?.referral?.link,
+    }, lang);
+    textCard.textContent = shareText;
+    const blobs = new Map<"story" | "post", Blob>();
+
+    const cardBlob = async (format: "story" | "post"): Promise<Blob> => {
+      const cached = blobs.get(format);
+      if (cached) return cached;
+      const blob = await apiBlob(MEAL_CARD(meal.id, format));
+      blobs.set(format, blob);
+      return blob;
+    };
+    const draw = (): void => {
+      for (const b of [...seg.querySelectorAll("button")] as HTMLButtonElement[]) {
+        b.classList.toggle("on", b.dataset.mode === mode);
+      }
+      img.hidden = mode === "text";
+      textCard.hidden = mode !== "text";
+      stage.classList.toggle("istext", mode === "text");
+      stage.classList.toggle("ispost", mode === "post");
+      if (mode !== "text") {
+        const format = mode;
+        void cardBlob(format).then(async (blob) => {
+          if (!img.isConnected || mode !== format) return;
+          img.src = await blobSrc(blob);
+        }).catch(() => { closeOverlay(); toast(COPY.somethingWrong); });
+      }
+    };
+    const choice = (m: Mode, label: string): HTMLButtonElement => {
+      const b = el("button", "", label) as HTMLButtonElement;
+      b.type = "button";
+      b.dataset.mode = m;
+      b.addEventListener("click", () => { mode = m; draw(); });
+      return b;
+    };
+    // Story/Post are platform format names, not sentences; Text is the composer's own translated word.
+    seg.append(choice("story", "Story 9:16"), choice("post", "Post 4:5"), choice("text", shellCopyFor(lang).plusText));
+
+    const share = el("button", "cta p", mc.phoneMenuShare) as HTMLButtonElement;
+    share.type = "button";
+    share.addEventListener("click", () => {
+      share.disabled = true;
+      const done = (): void => { share.disabled = false; };
+      const finish = (): void => { analytics.capture("meal_shared"); done(); closeOverlay(); };
+      const fail = (): void => { done(); toast(COPY.somethingWrong); };
+      if (mode === "text") {
+        if (typeof navigator.share === "function") {
+          void navigator.share({ text: shareText }).then(finish, () => done());
+        } else {
+          void navigator.clipboard?.writeText(shareText).then(() => { toast(mc.shareCopied); finish(); }, fail);
+        }
+        return;
+      }
+      void cardBlob(mode).then(async (blob) => {
+        const file = new File([blob], `calodex-meal-${mode}.png`, { type: "image/png" });
+        if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text: shareText }).then(finish, () => done());
+          return;
+        }
+        // Desktop browsers without file sharing: the image as a download, the caption on the clipboard.
+        const href = URL.createObjectURL(blob);
+        const a = el("a", "") as HTMLAnchorElement;
+        a.href = href;
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(href), 1_000);
+        await navigator.clipboard?.writeText(shareText);
+        toast(mc.shareCopied);
+        finish();
+      }).catch(fail);
+    });
+
+    dlg.append(head, seg, stage, share);
+    stage.append(img, textCard);
+    scrim.append(dlg);
+    draw();
+    return { node: scrim, focus: share };
+  };
+
   const menuButton = (meal: MealRecord): HTMLElement => {
     const box = el("div", "mwrap");
     const btn = iconButton("dots", mc.menuButton);
@@ -606,6 +713,8 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
           analytics.capture("meal_shared");
         }, () => {});
       }),
+      // No card where the renderer cannot shape the locale's script (#3884): the text row above stays.
+      ...(shareCardSupported(lang) ? [item("share", mealCardCopyFor(lang).shareCard, () => openPanel(cardOverlay(meal)))] : []),
       // Nothing to re-read without a photo, so a typed meal is not offered it (ieat-app#1225).
       ...((meal.photos ?? 0) > 0 ? [reread] : []),
       item("calendar-back", mc.phoneMenuMoveYesterday, () =>

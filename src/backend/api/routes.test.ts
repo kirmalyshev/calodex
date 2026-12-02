@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
@@ -2466,6 +2467,74 @@ describe("GET /v1/meals/:id/photos/:n", () => {
     expect((await get(ROUTES.mealPhoto(logged.mealId, 2), token)).status).toBe(404);
     expect((await get(ROUTES.mealPhoto(logged.mealId, 0), await session())).status).toBe(404);
     expect((await get(ROUTES.mealPhoto(logged.mealId, 0))).status).toBe(401);
+  });
+});
+
+describe("GET /v1/meals/:id/card", () => {
+  const pngSize = (bytes: Uint8Array) => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  };
+
+  it("returns the caller's rendered Story or Post, and no one else's meal", async () => {
+    const token = await session();
+    const logged = await (await handle(photoRequest(token))).json() as { mealId: string };
+    const res = await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, token);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(pngSize(bytes)).toEqual({ width: 1080, height: 1920 });
+
+    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token)).status).toBe(200);
+    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, await session())).status).toBe(404);
+    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`)).status).toBe(401);
+    expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
+    expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
+  });
+
+  it("keeps /health under 200 ms while Japanese photo cards render", async () => {
+    const token = await session();
+    await patch(ROUTES.profile, { lang: "ja" }, token);
+    const form = new FormData();
+    form.append("photo", new File([readFileSync("src/backend/web/browser/fixture-meal.png")], "meal.png", { type: "image/png" }));
+    const upload = await handle(new Request(url(ROUTES.photo), {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: form,
+    }));
+    const logged = await upload.json() as { mealId: string };
+    const cardPath = `${ROUTES.mealCard(logged.mealId)}?format=post`;
+    // Warm the worker pool, so the timed renders reach rasterisation immediately.
+    expect((await get(cardPath, token)).status).toBe(200);
+
+    const cards = Promise.all([...Array(4)].map(() => get(cardPath, token)));
+    const probes = [...Array(4)].map((_, i) => {
+      const started = performance.now();
+      return Bun.sleep(25 * (i + 1)).then(async () => {
+        const res = await get(ROUTES.health);
+        return { elapsed: performance.now() - started, status: res.status };
+      });
+    });
+    for (const card of await cards) expect(card.status).toBe(200);
+    for (const probe of await Promise.all(probes)) {
+      expect(probe.status).toBe(200);
+      expect(probe.elapsed).toBeLessThan(200);
+    }
+  });
+
+  it("refuses Indic and Arabic locales, whose scripts the renderer cannot shape (ieat-app#3884)", async () => {
+    const token = await session();
+    const logged = await (await handle(photoRequest(token))).json() as { mealId: string };
+    for (const lang of ["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"]) {
+      await patch(ROUTES.profile, { lang }, token);
+      const res = await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token);
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { error: string }).error).toBe("card-language-unsupported");
+    }
+    for (const lang of ["en", "ja", "th"]) {
+      await patch(ROUTES.profile, { lang }, token);
+      expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token)).status).toBe(200);
+    }
   });
 });
 

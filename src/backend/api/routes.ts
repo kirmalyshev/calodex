@@ -15,7 +15,7 @@
 //    encoder cannot drift.
 
 import {
-  IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, NDJSON, OUTCOME_UNKNOWN, PHOTO_COMPRESSION_MAX, PHOTO_COMPRESSION_MIN, PHOTO_MAX_EDGE_MAX, PHOTO_MAX_EDGE_MIN, RATE_LIMITED, REFUSAL_STATUS, ROUTES, type JobsFilter, isEditMealRequest, isFocusMealRequest, isMealUpdateRequest, isRedateMealRequest, isSaveMealRequest, parseNumbersLogRequest,
+  IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, NDJSON, OUTCOME_UNKNOWN, isMealCardFormat, PHOTO_COMPRESSION_MAX, PHOTO_COMPRESSION_MIN, PHOTO_MAX_EDGE_MAX, PHOTO_MAX_EDGE_MIN, RATE_LIMITED, REFUSAL_STATUS, ROUTES, type JobsFilter, isEditMealRequest, isFocusMealRequest, isMealUpdateRequest, isRedateMealRequest, isSaveMealRequest, parseNumbersLogRequest,
   type AuthDeviceRequest, type AuthDeviceResponse, type AuthEmailCodeRequest, type AuthEmailVerifyRequest, type AuthProviderRequest,
   type AppendLinesRequest, type AppendLinesResponse, type AuthProviderResponse, type IdentitiesResponse, type Lang, type RedateMealResponse, type SaveMealResponse, type SavedMealsResponse,
   type UnlinkResponse,
@@ -42,7 +42,7 @@ import {
   EMAIL_ADDRESS, normalizeEmail,
   changeWeighIn, recordHealthDays, recordOnboardingEvents, signInWithProvider, week, weights, milestones, markSeen, type EngineDeps,
   attachPhotos, attributeInstall, recordPushOpen, recordPushDelivered, pushConsent, setPushConsent,
-  reanalyzeMeal, redateMeal, focusMeal, logSavedMeal, saveMealFromLog, followPhotoJob, listJobs, photoJob, queuePhoto, queueMealUpdate, removePhotoJob,
+  mealCard, reanalyzeMeal, redateMeal, focusMeal, logSavedMeal, saveMealFromLog, followPhotoJob, listJobs, photoJob, queuePhoto, queueMealUpdate, removePhotoJob,
   foodSearch, productByBarcode, redeemPromo, redeemReferral, shareReferral,
 } from "../engine/index.ts";
 import { analyticsRequestOf } from "../engine/analytics.ts";
@@ -114,6 +114,7 @@ export interface RouterOptions {
  */
 export const STREAM_KEEPALIVE_MS = 5_000;
 
+const CARD_PATH = /^\/v1\/meals\/([^/]+)\/card$/;
 const REANALYZE_PATH = /^\/v1\/meals\/([^/]+)\/reanalyze$/;
 const REDATE_PATH = /^\/v1\/meals\/([^/]+)\/redate$/;
 const FOCUS_PATH = /^\/v1\/meals\/([^/]+)\/focus$/;
@@ -1159,6 +1160,26 @@ export function createRouter(
         if (result.kind === "too-many") return json({ error: "too-many-photos", limit: result.limit }, 400);
         if (isRefusal(result)) return refusal(result);
         return json({ mealId: result.mealId, photos: result.photos } satisfies AttachPhotosResponse);
+      }
+
+      const cardMatch = CARD_PATH.exec(pathname);
+      if (req.method === "GET" && cardMatch) {
+        // Rasterising is the most expensive thing a GET can do here, so the route holds its own
+        // counter like the editor's, per address, before any rendering happens.
+        const wait = limit(req, peer, "meal-card", deps.config.linesRateLimitPerHour, HOUR);
+        if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
+        const format = url.searchParams.get("format");
+        if (!isMealCardFormat(format)) return json({ error: "bad-format" }, 400);
+        const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format);
+        if (!card) return json({ error: "not found" }, 404);
+        if ("kind" in card) return refusal(card);
+        return new Response(Buffer.from(card.bytes), {
+          headers: {
+            "content-type": card.mime,
+            "content-length": String(card.bytes.byteLength),
+            "cache-control": "private, no-store",
+          },
+        });
       }
 
       const reanalyzeMatch = REANALYZE_PATH.exec(pathname);

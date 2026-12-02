@@ -1,0 +1,144 @@
+// Font fallback for the share card (#3876). Montserrat is the card's face; these Noto TTF subsets
+// exist only for the scripts Montserrat does not cover. They are materialised at BUILD time by
+// card-fonts-build.ts — unicode-range glyph subsets, wght axis only — and copied into the image.
+// Runtime reads the manifest and hands resvg plain TTF paths; it never decodes a font and never
+// writes a cache into the small tmpfs production mounts at /tmp.
+
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Lang } from "@eait/shared";
+
+type Range = readonly [number, number];
+type PackKey = "base" | "jp" | "sc" | "tc" | "kr" | "thai";
+
+interface PackInfo {
+  prefix: string;
+  subsets: { id: string; ranges: Range[] }[];
+}
+interface Manifest {
+  packs: Record<PackKey, { prefix: string; subsets: Record<string, { ranges: string }> }>;
+}
+
+const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "shared", "assets", "fonts", "card");
+
+const parseRanges = (encoded: string): Range[] => {
+  const out: Range[] = [];
+  for (const part of encoded.split(",")) {
+    const m = /^\s*U\+([0-9a-f]+)(?:-([0-9a-f]+))?\s*$/i.exec(part);
+    if (!m) continue;
+    const start = parseInt(m[1]!, 16);
+    out.push([start, m[2] ? parseInt(m[2], 16) : start]);
+  }
+  return out;
+};
+
+const manifest = JSON.parse(readFileSync(join(FONT_DIR, "manifest.json"), "utf8")) as Manifest;
+const infos = new Map<PackKey, PackInfo>();
+
+const packInfo = (key: PackKey): PackInfo => {
+  const cached = infos.get(key);
+  if (cached) return cached;
+  const pack = manifest.packs[key];
+  const info: PackInfo = {
+    prefix: pack.prefix,
+    subsets: Object.entries(pack.subsets).map(([id, subset]) => ({ id, ranges: parseRanges(subset.ranges) })),
+  };
+  infos.set(key, info);
+  return info;
+};
+
+const fontTtfPath = (key: PackKey, subset: string): string => join(FONT_DIR, key, `${subset}.ttf`);
+
+const inRanges = (ranges: Range[], cp: number): boolean =>
+  ranges.some(([start, end]) => cp >= start && cp <= end);
+
+const subsetsForText = (info: PackInfo, text: string): string[] => {
+  const needed = new Set<string>();
+  const byCodePoint = new Map<number, string[]>();
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    let matches = byCodePoint.get(cp);
+    if (!matches) {
+      matches = [];
+      for (const subset of info.subsets) {
+        if (!needed.has(subset.id) && inRanges(subset.ranges, cp)) matches.push(subset.id);
+      }
+      byCodePoint.set(cp, matches);
+    }
+    for (const id of matches) needed.add(id);
+  }
+  return [...needed];
+};
+
+const has = (text: string, start: number, end: number): boolean => {
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    if (cp >= start && cp <= end) return true;
+  }
+  return false;
+};
+
+const hasAny = (text: string, ranges: Range[]): boolean => ranges.some(([s, e]) => has(text, s, e));
+
+/** The regional CJK face: script evidence first, then the profile's language for shared Han glyphs. */
+const cjkPack = (text: string, lang: Lang): PackKey => {
+  if (hasAny(text, [[0x3040, 0x30ff]])) return "jp";
+  if (hasAny(text, [[0xac00, 0xd7af], [0x1100, 0x11ff], [0x3130, 0x318f]])) return "kr";
+  if (lang === "ja") return "jp";
+  if (lang === "ko") return "kr";
+  if (lang === "zh-Hant") return "tc";
+  return "sc";
+};
+
+// Only scripts the renderer can actually draw get a fallback: the Indic blocks are deliberately
+// absent — those locales are refused the card entirely (`shareCardSupported`, ieat-app#3884).
+const SCRIPT_PACKS: [PackKey, Range[]][] = [
+  ["thai", [[0x0e00, 0x0e7f]]],
+];
+
+const CJK_RANGES: Range[] = [
+  [0x2e80, 0x2eff], [0x3000, 0x30ff], [0x3130, 0x318f], [0x3400, 0x4dbf],
+  [0x4e00, 0x9fff], [0xac00, 0xd7af], [0xf900, 0xfaff], [0xff00, 0xffef],
+  [0x1100, 0x11ff], [0x20000, 0x2a6df], [0x2a700, 0x2ebef], [0x2f800, 0x2fa1f],
+];
+
+/** The packs this exact card text needs. `base` rides along for Greek and Latin-edge fallback. */
+export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
+  const packs = new Set<PackKey>(["base"]);
+  if (hasAny(text, CJK_RANGES)) packs.add(cjkPack(text, lang));
+  for (const [key, ranges] of SCRIPT_PACKS) if (hasAny(text, ranges)) packs.add(key);
+  return [...packs];
+};
+
+/** Plain-TTF paths for the subsets covering this card's exact text, generated at build time. */
+export const fallbackFontFiles = async (text: string, lang: Lang): Promise<string[]> => {
+  const out: string[] = [];
+  for (const key of fallbackPacksForText(text, lang)) {
+    const info = packInfo(key);
+    for (const subset of subsetsForText(info, text)) out.push(fontTtfPath(key, subset));
+  }
+  return out;
+};
+
+const MONTSERRAT_RANGES: Range[] = [
+  [0x0000, 0x00ff], [0x0100, 0x017f], [0x0180, 0x024f], [0x1e00, 0x1eff],
+  [0x0400, 0x052f], [0x2000, 0x206f], [0x20a0, 0x20bf], [0x2100, 0x214f],
+];
+
+/**
+ * Characters neither Montserrat nor the selected fallback metadata covers, deduplicated. The test
+ * uses this as the no-tofu gate; the renderer itself still gets every byte it needs as a buffer.
+ */
+export const missingFallbackCoverage = (text: string, lang: Lang): string[] => {
+  const missing = new Set<string>();
+  const infosForText = fallbackPacksForText(text, lang).map(packInfo);
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    if (cp < 0x20 || cp === 0x7f) continue;
+    if (inRanges(MONTSERRAT_RANGES, cp)) continue;
+    if (infosForText.some((info) => info.subsets.some((s) => inRanges(s.ranges, cp)))) continue;
+    missing.add(ch);
+  }
+  return [...missing];
+};

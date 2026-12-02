@@ -129,6 +129,27 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.promoCode(d)).toMatchObject({ kind: "discount", discountCode: "RC_X", percent: 25, days: null });
       });
 
+      it("creates without overwriting, lists every code with its redemption count, and disables in place", async () => {
+        const s = await open();
+        const [a, b] = [code(), code()];
+        expect(await s.createPromoCode({ ...spec, code: a, kind: "free", days: 30, maxRedemptions: 2 })).toBe(true);
+        expect(await s.createPromoCode({ ...spec, code: a, kind: "trial", days: 90, checkoutUrl: "https://pay.rev.cat/x/{userId}" })).toBe(false);
+        expect(await s.promoCode(a)).toMatchObject({ kind: "free", days: 30, checkoutUrl: null });
+        expect(await s.createPromoCode({ ...spec, code: b, kind: "discount", discountCode: "RC_X", percent: 25 })).toBe(true);
+        const u = await account(s);
+        expect(await s.redeemPromoCampaign(u, a, Date.now())).toBe("ok");
+
+        const rows = await s.promoCodes();
+        expect(Object.fromEntries(rows.filter((r) => [a, b].includes(r.code)).map((r) => [r.code, r.redeemed]))).toEqual({ [a]: 1, [b]: 0 });
+
+        const before = Date.now();
+        const disabled = await s.disablePromoCode(a, before);
+        expect(disabled).toMatchObject({ code: a, redeemed: 1 });
+        expect(Date.parse(disabled!.expiresAt!)).toBeLessThanOrEqual(before);
+        expect(await s.redeemPromoCampaign(await account(s), a, Date.now())).toBe("expired");
+        expect(await s.disablePromoCode("NOPE", before)).toBeNull();
+      });
+
       it("round-trips a trial code and redeems it with no bonus, once per account and under the cap", async () => {
         const s = await open();
         const c = code();
@@ -7401,7 +7422,7 @@ if (PG_URL) {
         // beside it; the writer is the resolved admin's id, never a scope.
         "adminValue", "adminValueHistory",
         "bumpOnboardingContentVersion", "campaignReport", "campaignsKilled", "claimJob", "claimPairingCode",
-        "countOnboardedSince", "createCampaign", "createUser", "expireJobs", "foodById",
+        "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs", "foodById",
         "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent",
         "getPrompts",
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —
@@ -7419,7 +7440,7 @@ if (PG_URL) {
         "onboardingExperimentPlaces", "onboardingFunnel",
         // S4 (#3695): campaign codes belong to no account, and a free redemption also writes the
         // redeeming account's bonus_until in the same statement, like redeemReferral.
-        "promoCode",
+        "promoCode", "promoCodes",
         // ieat-app#3693: promo stats are the admin's cross-account cohort read. Its rows are
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",

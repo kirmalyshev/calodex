@@ -98,7 +98,9 @@ export type Refusal =
   /** A re-analysis of a meal that has no stored photo. */
   | { kind: "no-photo" }
   /** The meal's numbers changed under a write computed from an older read (ieat-app#2695). */
-  | { kind: "meal-changed" };
+  | { kind: "meal-changed" }
+  /** The share card exists for this language, but its bounded render queue is full. */
+  | { kind: "card-render-busy" };
 
 export type LogPhotoResult = MealLogged | Refusal;
 

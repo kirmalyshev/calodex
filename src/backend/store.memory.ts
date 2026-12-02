@@ -1352,6 +1352,25 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       promoCodes.set(c.code, c);
     },
 
+    async createPromoCode(c) {
+      if (promoCodes.has(c.code)) return false;
+      promoCodes.set(c.code, c);
+      return true;
+    },
+
+    async promoCodes() {
+      return [...promoCodes.values()]
+        .sort((a, b) => a.code.localeCompare(b.code))
+        .map((c) => ({ ...c, redeemed: [...promoRedemptions.values()].filter((r) => r === c.code).length }));
+    },
+
+    async disablePromoCode(code, nowMs) {
+      const c = promoCodes.get(code);
+      if (c === undefined) return null;
+      promoCodes.set(code, { ...c, expiresAt: new Date(nowMs).toISOString() });
+      return { ...promoCodes.get(code)!, redeemed: [...promoRedemptions.values()].filter((r) => r === code).length };
+    },
+
     async redeemPromoCampaign(userId, code, nowMs) {
       const c = promoCodes.get(code);
       if (c === undefined || (c.kind !== "free" && c.kind !== "trial") || !users.has(userId)) return "already";

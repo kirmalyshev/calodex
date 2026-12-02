@@ -30,6 +30,20 @@ COPY src/frontend/package.json src/frontend/
 RUN bun install --frozen-lockfile --production --filter=@eait/backend
 
 
+# Font materialisation is a BUILD step, not runtime work: the full workspace install carries the
+# fontsource woff2 subsets and wawoff2 as dev dependencies, the script decodes exactly the
+# unicode-range/wght-normal TTFs, and only those generated files cross into the runtime image.
+FROM oven/bun:1.4.2-alpine AS fonts
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY src/shared/package.json src/shared/
+COPY src/backend/package.json src/backend/
+COPY src/frontend/package.json src/frontend/
+RUN bun install --frozen-lockfile --filter=@eait/backend
+COPY src/backend/engine/card-fonts-build.ts src/backend/engine/card-fonts-build.ts
+RUN bun src/backend/engine/card-fonts-build.ts
+
+
 FROM oven/bun:1.4.2-alpine AS runtime
 WORKDIR /app
 
@@ -61,6 +75,7 @@ COPY src/backend ./src/backend
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/src/backend/node_modules ./src/backend/node_modules
 COPY --from=deps /app/src/shared/node_modules ./src/shared/node_modules
+COPY --from=fonts /app/src/shared/assets/fonts/card ./src/shared/assets/fonts/card
 
 # `bun` is a non-root user the base image already provides. A container that runs as root is one
 # container escape away from being root on the box, and nothing here needs the privilege.

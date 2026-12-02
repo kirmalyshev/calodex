@@ -414,6 +414,11 @@ msgstr "ଏକ ଭୋଜନର ଫଟୋ ପଠାନ୍ତୁ, କ'ଣ ଖା�
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "ଏହି ଭାଷାରେ ସେୟାର କାର୍ଡ ଏପର୍ଯ୍ୟନ୍ତ ଉପલବ୍ଧ ନାହିଁ — ଖାଦ୍ୟକୁ ଟେକ୍ସଟ ଭାବରେ ସେୟାର କରନ୍ତୁ।"
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ"
 

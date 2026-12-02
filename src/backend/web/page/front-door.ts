@@ -34,10 +34,9 @@ export function frontDoor(
   const [title = "", ...rest] = welcome.lines;
   const subs = rest.filter((l) => l.trim() !== "");
   return shell(PAGE_COPY.titleStart, `
-${wtop()}
+${wtop(langChip(lang, PAGE_COPY.languageLabel))}
 <div class="wcenter"><div class="wdemo">
   <div class="wherobox">
-  ${langChip(lang, PAGE_COPY.languageLabel)}
   <div class="whero" role="img" aria-label="${alt}">
     <div class="ph"></div><div class="vf"><i></i><i></i><i></i><i></i></div>
     <div class="sh"></div><div class="fl"></div><div class="sw"></div>
@@ -59,7 +58,7 @@ ${wtop()}
 }
 
 /**
- * The language chip over the photo (ieat-app#2050): "🇺🇸 EN", and a tap opens the list of the
+ * The language chip (ieat-app#2050), in the top bar on a wide viewport and over the photo on a phone (kirmalyshev-org/calodex_app#3898): "🇺🇸 EN", and a tap opens the list of the
  * languages this surface can render, each in its own name (`LANG_LABEL`, the picker's list). A
  * `<details>`, so it opens with no script; each name is a POST to `/start/language`, which keeps
  * the pick for the account the first answer creates.

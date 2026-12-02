@@ -414,6 +414,11 @@ msgstr "Dërgo një foto vakti, trego çfarë kishte në pjatë, ose bej {coach}
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Kartat e ndarjes nuk janë ende të disponueshme në këtë gjuhë — ndajeni vaktin si tekst."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Hyr"
 

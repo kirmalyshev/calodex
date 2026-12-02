@@ -420,6 +420,11 @@ msgstr "Envoie la photo d'un repas, dis-moi ce que tu as mangé, ou pose une que
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Les cartes de partage ne sont pas encore disponibles dans cette langue — partagez le repas en texte."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Se connecter"
 

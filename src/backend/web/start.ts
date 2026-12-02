@@ -507,7 +507,7 @@ async function trackSignIn(
  * the front door renders its own, the rest are the steps after this walk ends (the plan, the offer,
  * sign-up — W3) or past the walk entirely (the streak goal, on the web app's Home once a meal is logged).
  */
-function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
+export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
   return promptsFor(profile, [...off, "country", "streak"], { health: false }, order)
     .filter((p) => p.field !== undefined || BEAT_PLACES.includes(p.place));
