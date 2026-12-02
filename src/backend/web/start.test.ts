@@ -2681,6 +2681,23 @@ describe("the soft offer after the plan", () => {
     });
   });
 
+  it("lets the offer form follow checkout to each configured checkout origin, never a wildcard", async () => {
+    router({ ...CONFIG,
+      webPaywall: { ...PAYWALL,
+        monthlyCheckoutUrl: "https://checkout.stripe.com/m/{userId}", monthlyPrice: 4.99,
+        exitOfferCheckoutUrl: "https://pay.exit.example/x/{userId}", exitOfferPrice: 23.99, exitOfferRegularPrice: 39.99,
+      },
+      promoNewYear: { from: "2026-12-26T00:00:00Z", until: "2027-01-02T00:00:00Z", percent: 40, trialDays: 0,
+        iosCode: "", webCheckoutUrl: "https://pay.promo.example/ny/{userId}", webPrice: 23.99, skipTrialStep: true },
+    }, undefined, undefined, true);
+    const session = await answerAll(undefined, ANSWERS);
+    await post("/start/streak", { answer: "14" }, session);
+
+    const csp = (await get("/start/offer", session)).headers.get("content-security-policy")!;
+    expect(csp).toContain("form-action 'self' https://t.me https://pay.rev.cat https://checkout.stripe.com https://pay.exit.example https://pay.promo.example");
+    expect(csp).not.toMatch(/form-action[^;]*\*/);
+  });
+
   it("makes the trial CTA the checkout route, which sends THIS account to the checkout", async () => {
     const session = await toPlan();
     const userId = await webUser(session);
