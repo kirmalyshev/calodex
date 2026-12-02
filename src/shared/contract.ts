@@ -102,6 +102,12 @@ export const REFUSAL_STATUS = {
   "promo-exhausted": 409,
   /** This account already redeemed a free code: one per account, ever. Nothing stored. */
   "promo-already": 409,
+  /**
+   * The share card (ieat-app#3876) in a locale whose script the renderer cannot shape — the Indic
+   * scripts and Arabic. The card simply does not exist for them (text share is theirs), so 422 in
+   * the shape of every other "this input cannot be processed" refusal. Shaping is ieat-app#3884.
+   */
+  "card-language-unsupported": 422,
 } as const;
 export type RefusalKind = keyof typeof REFUSAL_STATUS;
 

@@ -25,7 +25,7 @@ import { UNIT_KCAL, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../
 import { mealEditParams, mealEditRequest, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
 import { formatMealShareText } from "../../shared/meal-share.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
-import { mealCardCopyFor } from "../../shared/app/meal-card-copy.ts";
+import { mealCardCopyFor, shareCardSupported } from "../../shared/app/meal-card-copy.ts";
 import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { ingredientSourceCard } from "../../shared/app/ingredient-source.ts";
@@ -713,7 +713,8 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
           analytics.capture("meal_shared");
         }, () => {});
       }),
-      item("share", mealCardCopyFor(lang).shareCard, () => openPanel(cardOverlay(meal))),
+      // No card where the renderer cannot shape the locale's script (#3884): the text row above stays.
+      ...(shareCardSupported(lang) ? [item("share", mealCardCopyFor(lang).shareCard, () => openPanel(cardOverlay(meal)))] : []),
       // Nothing to re-read without a photo, so a typed meal is not offered it (ieat-app#1225).
       ...((meal.photos ?? 0) > 0 ? [reread] : []),
       item("calendar-back", mc.phoneMenuMoveYesterday, () =>

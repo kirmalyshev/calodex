@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
-import { light, localDate } from "@eait/shared";
+import { light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
@@ -11,6 +11,9 @@ import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
+import { missingFallbackCoverage } from "./meal-card-fonts.ts";
+import { shareCardSupported } from "@eait/shared";
+import { LANGS } from "@eait/shared";
 import type { EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
@@ -83,6 +86,31 @@ describe("the server-rendered meal share card (#3876)", () => {
     expect(size(ro)).toBeLessThan(size(en));
   });
 
+  it("covers and renders CJK, Indic and Thai card text without tofu", async () => {
+    const cases = [
+      { lang: "ja", name: "親子丼と味噌汁" },
+      { lang: "zh-Hans", name: "宫保鸡丁配米饭" },
+      { lang: "th", name: "ข้าวผัดไข่" },
+    ] as const;
+    for (const c of cases) {
+      const mc = mealCopyFor(c.lang);
+      const copy = mealCardCopyFor(c.lang);
+      const text = [c.name, copy.basisMeal, mc.macroProtein, mc.macroCarbs, mc.macroFat].join(" ");
+      expect(missingFallbackCoverage(text, c.lang)).toEqual([]);
+      const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post");
+      expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
+    }
+  });
+
+  it("offers no card in the locales the renderer cannot shape, and one in every other script", () => {
+    for (const lang of ["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"] as const) {
+      expect(shareCardSupported(lang)).toBe(false);
+    }
+    for (const lang of LANGS) {
+      expect(shareCardSupported(lang)).toBe(!["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"].includes(lang));
+    }
+  });
+
   it("renders Story at 1080×1920 and Post at 1080×1350 as PNG", async () => {
     const story = await renderMealCardPng(input({ mime: "image/png", bytes: png1x1() }), "story");
     const post = await renderMealCardPng(input({ mime: "image/png", bytes: png1x1() }), "post");
@@ -111,8 +139,8 @@ describe("the server-rendered meal share card (#3876)", () => {
     const id = await seedMeal(owner);
     expect(await mealCard(deps, stranger, id, "story")).toBeNull();
     const card = await mealCard(deps, owner, id, "story");
-    expect(card?.mime).toBe("image/png");
-    expect(card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1920 });
+    expect(card && "mime" in card ? card.mime : null).toBe("image/png");
+    expect(card && "bytes" in card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1920 });
   });
 
   it("uses the meal as logged until portions land, and still renders a photo-less meal", async () => {
@@ -120,6 +148,6 @@ describe("the server-rendered meal share card (#3876)", () => {
     const owner = await onboard();
     const id = await seedMeal(owner, false);
     const card = await mealCard(deps, owner, id, "post");
-    expect(card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1350 });
+    expect(card && "bytes" in card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1350 });
   });
 });

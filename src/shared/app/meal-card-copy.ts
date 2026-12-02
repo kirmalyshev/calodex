@@ -59,3 +59,14 @@ export const MEAL_CARD_COPY: Localized<MealCardCopy> = {
 };
 
 export const mealCardCopyFor = (lang: Lang): MealCardCopy => t(lang)(MEAL_CARD_COPY);
+
+/**
+ * The scripts the card renderer can actually draw. resvg shapes NO complex script (proven at the
+ * font work for #3876: no Indic reordering, no Arabic joining, not even a Latin ligature), so the
+ * Indic locales and `ar` get no card — their Share is the text line (#3875), which renders in the
+ * client itself. Indic shaping is ieat-app#3884. Cyrillic, Greek, CJK and Thai need no reordering
+ * and render correctly; a dish name typed in an unsupported script under a SUPPORTED locale is the
+ * known, accepted edge — the row stays because the locale's own copy renders.
+ */
+export const shareCardSupported = (lang: Lang): boolean =>
+  !(["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"] as readonly Lang[]).includes(lang);

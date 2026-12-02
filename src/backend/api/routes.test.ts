@@ -2491,6 +2491,21 @@ describe("GET /v1/meals/:id/card", () => {
     expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
     expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
   });
+
+  it("refuses Indic and Arabic locales, whose scripts the renderer cannot shape (ieat-app#3884)", async () => {
+    const token = await session();
+    const logged = await (await handle(photoRequest(token))).json() as { mealId: string };
+    for (const lang of ["hi", "mr", "bn", "gu", "kn", "ml", "or", "pa", "ta", "te", "ar"]) {
+      await patch(ROUTES.profile, { lang }, token);
+      const res = await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token);
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { error: string }).error).toBe("card-language-unsupported");
+    }
+    for (const lang of ["en", "ja", "th"]) {
+      await patch(ROUTES.profile, { lang }, token);
+      expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token)).status).toBe(200);
+    }
+  });
 });
 
 describe("POST /v1/meals/:id/reanalyze", () => {

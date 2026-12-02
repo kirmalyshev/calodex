@@ -1168,6 +1168,7 @@ export function createRouter(
         if (!isMealCardFormat(format)) return json({ error: "bad-format" }, 400);
         const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format);
         if (!card) return json({ error: "not found" }, 404);
+        if ("kind" in card) return refusal(card);
         return new Response(Buffer.from(card.bytes), {
           headers: {
             "content-type": card.mime,

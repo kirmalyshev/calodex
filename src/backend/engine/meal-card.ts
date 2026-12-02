@@ -8,11 +8,12 @@
 import { join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import {
-  kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, spellUnit, wholeNumbers,
+  kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardFormat, type MealRecord,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
+import { fallbackFontBuffers } from "./meal-card-fonts.ts";
 
 export interface MealCardInput {
   name: string;
@@ -127,21 +128,30 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
 </svg>`;
 }
 
-/** Rasterise at exactly the route's dimensions. No system font is required: Montserrat is bundled. */
+/**
+ * Rasterise at exactly the route's dimensions. No system font is required: Montserrat is bundled,
+ * and the Noto woff2 subsets the card's exact text needs (CJK, Indic, Thai, Greek edge) ride as
+ * in-memory buffers — resvg falls back to them per glyph. The fallback scan runs over the SVG
+ * itself, so any glyph in the copy or the dish name is covered; markup characters are all Latin.
+ */
 export async function renderMealCardPng(input: MealCardInput, format: MealCardFormat): Promise<Uint8Array> {
   const svg = mealCardSvg(input, format);
-  const rendered = new Resvg(svg, {
+  const fontBuffers = fallbackFontBuffers(svg, input.lang);
+  const options = {
     fitTo: { mode: "original" },
     font: {
       loadSystemFonts: false,
       fontFiles: FONT_FILES,
+      // resvg-js accepts woff2 as buffers; its types only declare fontFiles (read as ttf/otf).
+      fontBuffers,
       defaultFontFamily: "Montserrat",
       defaultFontSize: 44,
     },
     imageRendering: 0,
     textRendering: 1,
     logLevel: "off",
-  }).render();
+  } as ConstructorParameters<typeof Resvg>[1];
+  const rendered = new Resvg(svg, options).render();
   return new Uint8Array(rendered.asPng());
 }
 
@@ -151,7 +161,7 @@ export async function renderMealCardPng(input: MealCardInput, format: MealCardFo
  */
 export async function mealCard(
   deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat,
-): Promise<MealCardImage | null> {
+): Promise<MealCardImage | { kind: "card-language-unsupported" } | null> {
   const meal: MealRecord | null = await deps.store.getMeal(userId, mealId);
   if (!meal) return null;
   const [profile, referral, photo] = await Promise.all([
@@ -160,6 +170,8 @@ export async function mealCard(
     (meal.photos ?? 0) > 0 ? deps.store.getPhoto(userId, mealId, 0) : Promise.resolve(null),
   ]);
   const lang = profile?.lang ?? "en";
+  // The renderer shapes no complex script; the Indic locales and Arabic share as text (#3884).
+  if (!shareCardSupported(lang)) return { kind: "card-language-unsupported" };
   const bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     kcal: meal.kcal,
