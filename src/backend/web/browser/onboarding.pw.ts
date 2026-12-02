@@ -7,6 +7,33 @@
 import { expect, onboard, sessionToken, signIn, test } from "./fixtures.ts";
 
 test.describe("the welcome", () => {
+  // kirmalyshev-org/calodex_app#3898: the picker belongs to the web page's header where the demo
+  // phone frame is shown; on the frameless phone layout it stays over the photo.
+  test("puts the language picker in the header at desktop width, and over the photo at phone width", async ({ browser }) => {
+    const geom = async (width: number, height: number) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      await page.goto("/start");
+      const box = async (sel: string) => {
+        const b = await page.locator(sel).boundingBox();
+        expect(b, sel).not.toBeNull();
+        return b!;
+      };
+      const out = { lang: await box(".wlang"), hero: await box(".whero"), top: await box(".wtop") };
+      await ctx.close();
+      return out;
+    };
+
+    const wide = await geom(1440, 900);
+    expect(wide.lang.y + wide.lang.height).toBeLessThanOrEqual(wide.top.height);
+    expect(wide.lang.x).toBeGreaterThan(wide.hero.x + wide.hero.width);
+
+    const narrow = await geom(390, 844);
+    expect(narrow.lang.y).toBeGreaterThanOrEqual(narrow.hero.y);
+    expect(narrow.lang.y).toBeLessThan(narrow.hero.y + 32);
+    expect(narrow.lang.x + narrow.lang.width).toBeLessThanOrEqual(narrow.hero.x + narrow.hero.width);
+  });
+
   // Under Reduce Motion the welcome is its last frame: the photo with its four estimate chips.
   test("is the photo with its four estimate chips, served from this origin", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });

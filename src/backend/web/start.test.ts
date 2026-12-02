@@ -4642,6 +4642,20 @@ describe("refer a friend", () => {
   });
 });
 
+describe("the welcome language picker (kirmalyshev-org/calodex_app#3898)", () => {
+  const hrefs = { q: "/start/q", signup: "/start/signup" };
+
+  it("is markup in the page top bar, never inside the demo phone", () => {
+    const html = frontDoor(DEFAULT_ONBOARDING_CONTENT, hrefs, "en");
+    const top = html.indexOf('<div class="wtop">');
+    const chip = html.indexOf('<details class="wlang">');
+    const center = html.indexOf('<div class="wcenter">');
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(chip).toBeGreaterThan(top);
+    expect(chip).toBeLessThan(center);
+  });
+});
+
 describe("a welcome that hides its lines (ieat-app#2756)", () => {
   const hrefs = { q: "/start/q", signup: "/start/signup" };
 
