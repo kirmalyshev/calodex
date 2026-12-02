@@ -139,7 +139,8 @@ export const CHAT_PROMPTS: readonly ChatPrompt[] = [
   // was: onboarding v2 types the body on the rulers and Health only keeps them current.
   { id: "health", place: "health", kind: "health" },
   // The streak goal is the LAST place now — asked after the first verdict on the phone and on the
-  // web (#3906), near its reader (Home's streak chip), not between the questions.
+  // web's Home once a meal is logged (#3906), near its reader (Home's streak chip), not between
+  // the questions.
   { id: "streak_goal_days", place: "streak", field: "streak_goal_days", kind: "choice", options: STREAK_GOALS.map(String) },
 ] as const;
 

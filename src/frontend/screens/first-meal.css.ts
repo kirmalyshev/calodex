@@ -37,11 +37,6 @@ export const firstMealCss = `
 .fsheet { width: 520px; max-width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 10px;
   margin: auto; }
 .fsheet.fnarrow { width: 460px; }
-/* The streak ask (#3906): /start's rows (board-css \`.ob .opt .end\`) — the kg at the row's end, muted,
-   the accent on the picked one; a gap under the ask. */
-.fstreak { margin-top: 16px; }
-.fstreak .opt .end { margin-left: auto; font-weight: 500; color: var(--muted); }
-.fstreak .opt.sel .end { color: var(--accent); }
 .fsheet .fhrow { flex-direction: row; }
 .fsheet .fhrow .cta { flex: 1; }
 .fixtitle { gap: 8px; }

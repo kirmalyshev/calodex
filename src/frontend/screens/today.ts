@@ -30,10 +30,12 @@ import type {
 import { ApiError, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { firstMealScreen } from "./first-meal.ts";
+import { openStreakAsk, streakDue } from "./streak-ask.ts";
+import { routeBase } from "../route.ts";
 import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
-  DAYS, PENDING, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
+  DAYS, PENDING, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, forgetProfile, heldProposal, kcal, kept,
   keptLineEl, keptNotice, lang, names, profile, proposalCard, refusalWords, sendOrKeep, setHeldProposal, setRedraw,
   takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
@@ -1188,6 +1190,36 @@ export async function homeScreen(frame: Frame): Promise<HTMLElement> {
     // The flow rides INSIDE the diary now (web/today-first-meal.html), not in its place — Home
     // draws its own columns around it and the verdict sheet lands over them.
     if (firstMealDue(fresh)) return diaryScreen(frame, fresh);
+    const home = await diaryScreen(frame);
+    void askStreak(fresh);
+    return home;
   }
-  return diaryScreen(frame);
+  const home = await diaryScreen(frame);
+  void askStreak(frame.me);
+  return home;
+}
+
+/**
+ * The streak goal (#3906), asked on Home once per page load while `streakDue`.
+ *
+ * The order is the app's. app/first-verdict.tsx proceed: the paywall while not entitled, then the
+ * streak goal, then Home; on the web the paywall (first-meal offer / #/pay) ends on Home, so Home
+ * asks it — for every account type, the paid one whose first meal went through the log included.
+ */
+let streakAsked = false;
+const onHome = (): boolean => ["", "#", "#/"].includes(routeBase(location.hash));
+async function askStreak(cached: ProfileResponse | null): Promise<void> {
+  if (streakAsked || cached === null || !onHome()) return;
+  let me = cached;
+  // A meal logged this session leaves the cached `hasLoggedMeal` false, so an account that is
+  // otherwise due is read again — the same re-check `firstMealDue` gets above.
+  if (!streakDue(me) && me.onboarded && !me.hasLoggedMeal && (me.profile.streak_goal_days ?? null) === null) {
+    forgetProfile();
+    const fresh = await profile().catch(() => null);
+    if (fresh === null) return;
+    me = fresh;
+  }
+  if (streakAsked || !streakDue(me) || !onHome()) return;
+  streakAsked = true;
+  openStreakAsk(me);
 }
