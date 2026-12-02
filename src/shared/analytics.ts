@@ -148,6 +148,11 @@ export const ANALYTICS_EVENTS = {
   // Accounts
   signup_completed: { surfaces: BOTH, props: ["provider", "after_onboarding"] },
   signin_completed: { surfaces: BOTH, props: ["provider", "outcome"] },
+  // The email screen's Send, answered (calodex_app#3943): sent, or why not — the HTTP status
+  // (0 = no answer), and the wait a 429 named. No address. A user who leaves without either is
+  // the `$screen` trail with neither between `email` and the next screen.
+  email_code_sent: { surfaces: APP, props: [] },
+  email_code_failed: { surfaces: APP, props: ["status", "retry_after_s"] },
   signed_out: { surfaces: BOTH, props: ["everywhere"] },
   account_deleted: { surfaces: BOTH, props: [] },
   profile_edited: { surfaces: BOTH, props: ["fields", "units", "lang_set"] },
