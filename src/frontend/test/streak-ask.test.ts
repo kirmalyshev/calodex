@@ -12,6 +12,14 @@ const me = (onboarded: boolean, hasLoggedMeal: boolean, streak: number | null, p
     onboarded, hasLoggedMeal, profile: { streak_goal_days: streak },
     entitlement: { active: paid }, limits: { subscriptionRequired: refused },
   }) as unknown as ProfileResponse;
+/** The source from a marker to the next `end` after it; a renamed marker fails here, not on "". */
+const between = (text: string, from: string, end: string): string => {
+  const a = text.indexOf(from);
+  expect(a, `marker ${from}`).toBeGreaterThan(-1);
+  const b = text.indexOf(end, a);
+  expect(b, `end of ${from}`).toBeGreaterThan(a);
+  return text.slice(a, b);
+};
 const src = (f: string) => Bun.file(new URL(`../screens/${f}`, import.meta.url)).text();
 
 describe("the streak ask on Home (#3906)", () => {
@@ -28,10 +36,28 @@ describe("the streak ask on Home (#3906)", () => {
     expect(streakDue(me(true, true, 14, true))).toBe(false);
   });
 
-  test("Home asks it; the first-meal flow does not", async () => {
+  test("Home asks after every diary draw, and never in the first-meal flow's place", async () => {
     const today = await src("today.ts");
-    expect(today).toContain("streakDue(");
-    expect(today).toContain("openStreakAsk(");
-    expect((await src("first-meal.ts")).toLowerCase()).not.toContain("streak");
+    const home = between(today, "export async function homeScreen", "\n}\n");
+    // Every return but the first-meal flow's hands back a diary drawn BEFORE the ask is tried.
+    const returns = home.match(/return [^;]+;/g) ?? [];
+    expect(returns).toEqual(["return diaryScreen(frame, fresh);", "return home;", "return home;"]);
+    expect(home.match(/askStreak\(/g)?.length).toBe(2);
+    expect((await src("first-meal.ts"))).not.toContain("streak_goal_days");
+  });
+
+  test("another sheet over Home (the verdict, its correction, the offer) defers the ask without spending it", async () => {
+    const ask = between(await src("today.ts"), "async function askStreak", "\n}\n");
+    const guard = ask.indexOf('.fscrim:not(.sask)');
+    expect(guard).toBeGreaterThan(-1);
+    // The once-flag is set only after the guard, and only from a sheet that actually opened.
+    expect(ask.indexOf("streakAsked = openStreakAsk(")).toBeGreaterThan(guard);
+    expect(ask.match(/streakAsked = /g)?.length).toBe(1);
+  });
+
+  test("the ask removes only its own sheet, never another .fscrim", async () => {
+    const sheet = await src("streak-ask.ts");
+    expect(sheet).toContain('el("div", "fscrim sask")');
+    expect(sheet).not.toMatch(/querySelector[A-Za-z]*\(\s*"\.fscrim"/);
   });
 });

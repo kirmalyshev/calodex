@@ -31,7 +31,7 @@ import { ApiError, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { firstMealScreen } from "./first-meal.ts";
 import { openStreakAsk, streakDue } from "./streak-ask.ts";
-import { routeBase } from "../route.ts";
+import { isHome } from "../route.ts";
 import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
@@ -1191,35 +1191,38 @@ export async function homeScreen(frame: Frame): Promise<HTMLElement> {
     // draws its own columns around it and the verdict sheet lands over them.
     if (firstMealDue(fresh)) return diaryScreen(frame, fresh);
     const home = await diaryScreen(frame);
-    void askStreak(fresh);
+    void askStreak(fresh).catch((err: unknown) => console.warn("[eait] streak ask skipped", err));
     return home;
   }
   const home = await diaryScreen(frame);
-  void askStreak(frame.me);
+  void askStreak(frame.me).catch((err: unknown) => console.warn("[eait] streak ask skipped", err));
   return home;
 }
 
 /**
- * The streak goal (#3906), asked on Home once per page load while `streakDue`.
+ * The streak goal (#3906), asked on Home while it is unanswered, once per page load
+ * (`streakDue`: onboarded, a meal, no goal — paid or not).
  *
  * The order is the app's. app/first-verdict.tsx proceed: the paywall while not entitled, then the
  * streak goal, then Home; on the web the paywall (first-meal offer / #/pay) ends on Home, so Home
  * asks it — for every account type, the paid one whose first meal went through the log included.
  */
 let streakAsked = false;
-const onHome = (): boolean => ["", "#", "#/"].includes(routeBase(location.hash));
+let streakReread = false;
 async function askStreak(cached: ProfileResponse | null): Promise<void> {
-  if (streakAsked || cached === null || !onHome()) return;
+  if (streakAsked || cached === null || !isHome(location.hash)) return;
   let me = cached;
   // A meal logged this session leaves the cached `hasLoggedMeal` false, so an account that is
-  // otherwise due is read again — the same re-check `firstMealDue` gets above.
-  if (!streakDue(me) && me.onboarded && !me.hasLoggedMeal && (me.profile.streak_goal_days ?? null) === null) {
+  // otherwise due is read again — once per page load, not on every Home draw.
+  if (!streakReread && me.onboarded && !me.hasLoggedMeal && (me.profile.streak_goal_days ?? null) === null) {
+    streakReread = true;
     forgetProfile();
-    const fresh = await profile().catch(() => null);
-    if (fresh === null) return;
-    me = fresh;
+    me = await profile();
   }
-  if (streakAsked || !streakDue(me) || !onHome()) return;
-  streakAsked = true;
-  openStreakAsk(me);
+  if (streakAsked || !streakDue(me) || !isHome(location.hash)) return;
+  // Another sheet over Home — the first verdict, its correction, the offer — is the step the
+  // person is on, and Home redraws under it. Not now, and not counted as asked: the render after
+  // that sheet closes asks.
+  if (document.querySelector(".fscrim:not(.sask)") !== null) return;
+  streakAsked = openStreakAsk(me);
 }

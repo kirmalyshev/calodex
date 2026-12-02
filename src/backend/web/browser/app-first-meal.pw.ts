@@ -28,6 +28,10 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   // The verdict: the meal's card, its kcal, and the verdict pills the SERVER computed — read back
   // off the server's own diary, so what is asserted is what was stored.
   await expect(page.getByText("Your first macros")).toBeVisible();
+  // Home redraws under the verdict (the meal is logged), and its streak ask must not take the
+  // verdict's place: no other sheet is drawn while one is open (#3906).
+  const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
+  await expect(streak).toHaveCount(0);
   const kcal = Number(await page.locator(".hero").innerText());
   const diary = await page.request.get("/api/v1/diary/day", {
     headers: { authorization: `Bearer ${await sessionToken(page)}` },
@@ -57,6 +61,7 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   // The recheck is a new card drawn from what the PATCH returned — including its recomputed verdicts.
   await expect(page.getByText("Your first macros")).toBeVisible();
   await expect(page.locator(".hero")).toHaveText(`${Math.round(kcal * 1.25)}`);
+  await expect(streak).toHaveCount(0);
   await expect(page.locator(".pill").first()).toBeVisible();
   // The WHOLE card is the new one: the old figure is nowhere on the page (#49).
   await expect(page.getByText(new RegExp(`\\b${kcal}\\b`))).toHaveCount(0);
@@ -67,6 +72,8 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   // demo sets no `WEB_TRIAL_DAYS_YEARLY`, so no "free for {days} days" is promised.
   await page.getByRole("button", { name: "Keep going" }).click();
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
+  // Keep going is the offer, never the streak ask.
+  await expect(streak).toHaveCount(0);
   // The plan is a REAL choice now (#52): a radiogroup, keyboard-operable, one selected. There is
   // exactly one — `/start/checkout` carries no plan, so a second radio would choose nothing.
   const plan = page.getByRole("radiogroup").getByRole("radio");
@@ -83,7 +90,6 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   // #3906: the app's order — verdict, paywall, then the streak goal. Not now lands on Home, which
   // asks it once: the four goals, 14 preselected, each with its kg on this plan; a row is the answer.
   await page.getByRole("button", { name: "Not now" }).click();
-  const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
   await expect(streak).toBeVisible();
   await expect(streak.locator(".opt")).toHaveCount(4);
   await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
