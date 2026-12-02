@@ -108,6 +108,13 @@ export const REFUSAL_STATUS = {
    * the shape of every other "this input cannot be processed" refusal. Shaping is ieat-app#3884.
    */
   "card-language-unsupported": 422,
+  /**
+   * The share card's bounded render queue is full. 429 like every other transient service
+   * allowance: nothing about the meal is wrong, nothing was stored or charged, and a retry later
+   * is the honest answer. This is a refusal rather than `rate-limited` because the bound is the
+   * renderer's concurrency budget, not the caller's address allowance.
+   */
+  "card-render-busy": 429,
 } as const;
 export type RefusalKind = keyof typeof REFUSAL_STATUS;
 

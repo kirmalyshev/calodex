@@ -11,22 +11,22 @@
   },
   "dependencies": {
     "@eait/shared": "workspace:*",
+    "@grammyjs/runner": "^2.0.3",
+    "@resvg/resvg-js": "2.6.2",
+    "grammy": "^1.46.0",
+    "jose": "^6.2.12",
+    "pg-boss": "12.36.0",
+    "web-push": "^3.6.7",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
     "@fontsource-variable/noto-sans": "5.3.0",
     "@fontsource-variable/noto-sans-jp": "5.3.1",
     "@fontsource-variable/noto-sans-kr": "5.3.1",
     "@fontsource-variable/noto-sans-sc": "5.3.1",
     "@fontsource-variable/noto-sans-tc": "5.3.1",
     "@fontsource-variable/noto-sans-thai": "5.3.0",
-    "@grammyjs/runner": "^2.0.3",
-    "@resvg/resvg-js": "2.6.2",
-    "grammy": "^1.46.0",
-    "jose": "^6.2.12",
-    "pg-boss": "12.36.0",
-    "wawoff2": "2.0.1",
-    "web-push": "^3.6.7",
-    "zod": "^4.6.5"
-  },
-  "devDependencies": {
-    "@types/web-push": "^3.6.4"
+    "@types/web-push": "^3.6.4",
+    "wawoff2": "2.0.1"
   }
 }

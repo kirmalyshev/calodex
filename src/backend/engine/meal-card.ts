@@ -7,7 +7,7 @@
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { renderMealCardOffThread } from "./meal-card-render.ts";
+import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-render.ts";
 import { UNIT_KCAL,
   kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardFormat, type MealRecord,
@@ -38,6 +38,71 @@ const WIDTH = 1080;
 const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "shared", "assets", "fonts");
 export const FONT_FILES = ["montserrat-400.ttf", "montserrat-500.ttf", "montserrat-600.ttf", "montserrat-700.ttf"]
   .map((f) => join(FONT_DIR, f));
+
+/** A stored photo is user-controlled input. resvg decodes whatever dimensions its header claims, so
+ * the dimensions are read before embedding: beyond either bound the card falls back to no-photo. */
+export const CARD_PHOTO_MAX_EDGE = 4096;
+export const CARD_PHOTO_MAX_PIXELS = 16_000_000;
+
+interface RasterDimensions { width: number; height: number }
+
+const pngDimensions = (bytes: Uint8Array): RasterDimensions | null => {
+  if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+};
+
+const jpegDimensions = (bytes: Uint8Array): RasterDimensions | null => {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = 2;
+  while (at + 9 < bytes.length) {
+    if (bytes[at] !== 0xff) { at++; continue; }
+    const marker = bytes[at + 1]!;
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { at += 2; continue; }
+    if (marker === 0xda) return null;
+    const length = view.getUint16(at + 2);
+    if (length < 2 || at + 2 + length > bytes.length) return null;
+    // Start-of-frame frames, excluding the arithmetic/differential variants nobody's camera emits.
+    if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+      return { height: view.getUint16(at + 5), width: view.getUint16(at + 7) };
+    }
+    at += 2 + length;
+  }
+  return null;
+};
+
+const u24le = (bytes: Uint8Array, at: number): number => bytes[at]! | (bytes[at + 1]! << 8) | (bytes[at + 2]! << 16);
+const webpDimensions = (bytes: Uint8Array): RasterDimensions | null => {
+  const ascii = (at: number, length: number) => String.fromCharCode(...bytes.slice(at, at + length));
+  if (bytes.length < 30 || ascii(0, 4) !== "RIFF" || ascii(8, 4) !== "WEBP") return null;
+  const chunk = ascii(12, 4);
+  if (chunk === "VP8X") return { width: 1 + u24le(bytes, 24), height: 1 + u24le(bytes, 27) };
+  if (chunk === "VP8 " && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff };
+  }
+  if (chunk === "VP8L" && bytes[20] === 0x2f) {
+    const bits = bytes[21]! | (bytes[22]! << 8) | (bytes[23]! << 16) | (bytes[24]! << 24);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  return null;
+};
+
+/** Width/height claimed by the raster header, without decoding one pixel. Null means unparseable. */
+export const rasterDimensions = (mime: string, bytes: Uint8Array): RasterDimensions | null =>
+  mime === "image/png" ? pngDimensions(bytes)
+  : mime === "image/jpeg" ? jpegDimensions(bytes)
+  : mime === "image/webp" ? webpDimensions(bytes)
+  : null;
+
+const rasterWithinCardLimits = (mime: string, bytes: Uint8Array): boolean => {
+  const dimensions = rasterDimensions(mime, bytes);
+  return dimensions !== null
+    && dimensions.width > 0 && dimensions.height > 0
+    && dimensions.width <= CARD_PHOTO_MAX_EDGE && dimensions.height <= CARD_PHOTO_MAX_EDGE
+    && dimensions.width * dimensions.height <= CARD_PHOTO_MAX_PIXELS;
+};
 
 const esc = (s: string): string => s
   .replaceAll("&", "&amp;")
@@ -107,7 +172,10 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   // resvg rasterises JPEG and PNG; WebP is accepted by the upload route but unsupported here,
   // and embedding it produces a silent blank rather than an error. The board's no-photo panel is
   // the honest fallback until the renderer can decode it.
-  const raster = input.photo && (input.photo.mime === "image/jpeg" || input.photo.mime === "image/png") ? input.photo : undefined;
+  const raster = input.photo
+    && (input.photo.mime === "image/jpeg" || input.photo.mime === "image/png")
+    && rasterWithinCardLimits(input.photo.mime, input.photo.bytes)
+    ? input.photo : undefined;
   const photo = raster
     ? `<image href="data:${raster.mime};base64,${Buffer.from(raster.bytes).toString("base64")}" x="0" y="0" width="${WIDTH}" height="${photoH}" preserveAspectRatio="xMidYMid slice"/>`
     : `<rect width="${WIDTH}" height="${photoH}" fill="${light.accentTint}"/>`;
@@ -131,12 +199,15 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
 /**
  * Rasterise at exactly the route's dimensions. No system font is required: Montserrat is bundled,
  * and the Noto subsets the card's exact text needs (CJK, Thai, Greek edge) ride as plain TTF paths
- * decoded from the bundled woff2 — resvg falls back to them per glyph, and its musl build reads
+ * generated at build time — resvg falls back to them per glyph, and its musl build reads
  * only plain font files. The worker scans the SVG itself, so any glyph in the copy or the dish
  * name is covered; markup characters are all Latin.
  */
-export function renderMealCardPng(input: MealCardInput, format: MealCardFormat, extraFonts?: string[]): Promise<Uint8Array> {
-  return renderMealCardOffThread(input, format, extraFonts);
+export function renderMealCardPng(
+  input: MealCardInput, format: MealCardFormat, extraFonts?: string[],
+  limits = { timeoutMs: 10_000, queueMax: 8 },
+): Promise<Uint8Array> {
+  return renderMealCardOffThread(input, format, extraFonts, limits);
 }
 
 /**
@@ -145,18 +216,21 @@ export function renderMealCardPng(input: MealCardInput, format: MealCardFormat, 
  */
 export async function mealCard(
   deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat,
-): Promise<MealCardImage | { kind: "card-language-unsupported" } | null> {
+): Promise<MealCardImage | { kind: "card-language-unsupported" | "card-render-busy" } | null> {
   const meal: MealRecord | null = await deps.store.getMeal(userId, mealId);
   if (!meal) return null;
-  const [profile, referral, photo] = await Promise.all([
-    deps.store.getProfile(userId),
+  const profile = await deps.store.getProfile(userId);
+  const lang = profile?.lang ?? "en";
+  // The renderer shapes no complex script; the Indic locales and Arabic share as text (#3884).
+  // Judge that before the referral and photo reads: an unsupported language needs neither.
+  if (!shareCardSupported(lang)) return { kind: "card-language-unsupported" };
+  const [referral, photo] = await Promise.all([
     referralView(deps, userId),
     (meal.photos ?? 0) > 0 ? deps.store.getPhoto(userId, mealId, 0) : Promise.resolve(null),
   ]);
-  const lang = profile?.lang ?? "en";
-  // The renderer shapes no complex script; the Indic locales and Arabic share as text (#3884).
-  if (!shareCardSupported(lang)) return { kind: "card-language-unsupported" };
-  const bytes = await renderMealCardPng({
+  let bytes: Uint8Array;
+  try {
+    bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     kcal: meal.kcal,
     protein_g: meal.protein_g,
@@ -166,6 +240,10 @@ export async function mealCard(
     basis: mealCardCopyFor(lang).basisMeal,
     link: referral.link,
     ...(photo ? { photo: { mime: photo.mime, bytes: photo.bytes } } : {}),
-  }, format);
+    }, format, undefined, { timeoutMs: deps.config.mealCardRenderTimeoutMs, queueMax: deps.config.mealCardRenderQueueMax });
+  } catch (error) {
+    if (error instanceof MealCardRenderBusyError) return { kind: "card-render-busy" };
+    throw error;
+  }
   return { bytes, mime: "image/png", width: WIDTH, height: format === "story" ? 1920 : 1350 };
 }

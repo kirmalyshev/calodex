@@ -2504,7 +2504,7 @@ describe("GET /v1/meals/:id/card", () => {
     }));
     const logged = await upload.json() as { mealId: string };
     const cardPath = `${ROUTES.mealCard(logged.mealId)}?format=post`;
-    // Warm the decoded-font cache, so the timed renders reach rasterisation immediately.
+    // Warm the worker pool, so the timed renders reach rasterisation immediately.
     expect((await get(cardPath, token)).status).toBe(200);
 
     const cards = Promise.all([...Array(4)].map(() => get(cardPath, token)));

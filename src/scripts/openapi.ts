@@ -70,7 +70,8 @@ function operation(e: Endpoint) {
   const add = (status: number, body: string | Record<string, unknown>) => {
     if (responses[status]) return;
     const content = Object.keys(body).length === 0 && typeof body !== "string" ? undefined
-      : status === 200 && typeof body !== "string" && body.format === "binary" ? { "image/*": { schema: body } }
+      : status === 200 && typeof body !== "string" && body.format === "binary"
+        ? { [typeof body.mime === "string" ? body.mime : "image/*"]: { schema: body } }
       : e.stream && status === 200 ? { ...jsonContent(schemaOf(body)), [NDJSON]: { schema: ref(e.stream) } }
       : jsonContent(schemaOf(body));
     responses[status] = { description: describe(status), ...(content ? { content } : {}) };

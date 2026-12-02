@@ -1606,10 +1606,11 @@
           "200": {
             "description": "OK",
             "content": {
-              "image/*": {
+              "image/png": {
                 "schema": {
                   "type": "string",
-                  "format": "binary"
+                  "format": "binary",
+                  "mime": "image/png"
                 }
               }
             }
@@ -11671,6 +11672,19 @@
               "kind": {
                 "type": "string",
                 "const": "meal-changed"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "card-render-busy"
               }
             },
             "required": [

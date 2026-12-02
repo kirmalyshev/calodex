@@ -1,44 +1,26 @@
-// Font fallback for the share card (#3876). Montserrat is the card's face; the Noto variable
-// fonts below exist only for the scripts Montserrat does not cover. They are the wght axis alone —
-// no width axis, no italics — and the unicode-range metadata is used to load only the subset files
-// the card's own words need. Nothing is fetched: the woff2 bytes ship in the backend's dependencies.
-// resvg's musl build reads neither woff2 nor fontBuffers (proven in the alpine proof: blank renders
-// for both, valid output for plain TTF files), so each needed subset is decompressed once with
-// wawoff2 into a tmpdir cache and handed to resvg as a plain TTF path.
+// Font fallback for the share card (#3876). Montserrat is the card's face; these Noto TTF subsets
+// exist only for the scripts Montserrat does not cover. They are materialised at BUILD time by
+// card-fonts-build.ts — unicode-range glyph subsets, wght axis only — and copied into the image.
+// Runtime reads the manifest and hands resvg plain TTF paths; it never decodes a font and never
+// writes a cache into the small tmpfs production mounts at /tmp.
 
-import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import wawoff2 from "wawoff2";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Lang } from "@eait/shared";
-
-const require = createRequire(import.meta.url);
 
 type Range = readonly [number, number];
 type PackKey = "base" | "jp" | "sc" | "tc" | "kr" | "thai";
 
-interface PackSpec {
-  pkg: string;
+interface PackInfo {
   prefix: string;
-}
-interface PackInfo extends PackSpec {
   subsets: { id: string; ranges: Range[] }[];
-  buffers: Map<string, Uint8Array>;
-  ttfPaths: Map<string, string>;
+}
+interface Manifest {
+  packs: Record<PackKey, { prefix: string; subsets: Record<string, { ranges: string }> }>;
 }
 
-const PACKS: Record<PackKey, PackSpec> = {
-  base: { pkg: "@fontsource-variable/noto-sans", prefix: "noto-sans" },
-  jp: { pkg: "@fontsource-variable/noto-sans-jp", prefix: "noto-sans-jp" },
-  sc: { pkg: "@fontsource-variable/noto-sans-sc", prefix: "noto-sans-sc" },
-  tc: { pkg: "@fontsource-variable/noto-sans-tc", prefix: "noto-sans-tc" },
-  kr: { pkg: "@fontsource-variable/noto-sans-kr", prefix: "noto-sans-kr" },
-  thai: { pkg: "@fontsource-variable/noto-sans-thai", prefix: "noto-sans-thai" },
-};
-
-const infos = new Map<PackKey, PackInfo>();
+const FONT_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "shared", "assets", "fonts", "card");
 
 const parseRanges = (encoded: string): Range[] => {
   const out: Range[] = [];
@@ -51,52 +33,22 @@ const parseRanges = (encoded: string): Range[] => {
   return out;
 };
 
+const manifest = JSON.parse(readFileSync(join(FONT_DIR, "manifest.json"), "utf8")) as Manifest;
+const infos = new Map<PackKey, PackInfo>();
+
 const packInfo = (key: PackKey): PackInfo => {
   const cached = infos.get(key);
   if (cached) return cached;
-  const spec = PACKS[key];
-  const unicode = require(`${spec.pkg}/unicode.json`) as Record<string, string>;
+  const pack = manifest.packs[key];
   const info: PackInfo = {
-    ...spec,
-    subsets: Object.entries(unicode).map(([raw, encoded]) => ({
-      id: raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw,
-      ranges: parseRanges(encoded),
-    })),
-    buffers: new Map(),
-    ttfPaths: new Map(),
+    prefix: pack.prefix,
+    subsets: Object.entries(pack.subsets).map(([id, subset]) => ({ id, ranges: parseRanges(subset.ranges) })),
   };
   infos.set(key, info);
   return info;
 };
 
-const fontPath = (info: PackInfo, subset: string): string =>
-  require.resolve(`${info.pkg}/files/${info.prefix}-${subset}-wght-normal.woff2`);
-
-const FONT_CACHE_DIR = join(tmpdir(), "calodex-card-fonts");
-
-/**
- * The subset as a plain TTF on disk, decoded once per host. The cache key is the woff2's own hash,
- * so a package upgrade writes a new file and a stale one is simply never read; uniquely named
- * staging files plus rename make a racing worker or replica's write a no-op rather than a torn file.
- */
-const fontTtfPath = async (info: PackInfo, subset: string): Promise<string> => {
-  const known = info.ttfPaths.get(subset);
-  if (known && existsSync(known)) return known;
-  const cached = info.buffers.get(subset);
-  const woff2 = cached ?? new Uint8Array(readFileSync(fontPath(info, subset)));
-  if (!cached) info.buffers.set(subset, woff2);
-  const key = createHash("sha256").update(woff2).digest("hex").slice(0, 16);
-  const out = join(FONT_CACHE_DIR, `${info.prefix}-${subset}-${key}.ttf`);
-  if (!existsSync(out)) {
-    mkdirSync(FONT_CACHE_DIR, { recursive: true });
-    const ttf = Buffer.from(await wawoff2.decompress(woff2));
-    const staging = `${out}.${process.pid}-${randomUUID()}`;
-    writeFileSync(staging, ttf);
-    renameSync(staging, out);
-  }
-  info.ttfPaths.set(subset, out);
-  return out;
-};
+const fontTtfPath = (key: PackKey, subset: string): string => join(FONT_DIR, key, `${subset}.ttf`);
 
 const inRanges = (ranges: Range[], cp: number): boolean =>
   ranges.some(([start, end]) => cp >= start && cp <= end);
@@ -159,12 +111,12 @@ export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
   return [...packs];
 };
 
-/** Plain-TTF paths for the subsets covering this card's exact text, decoded once per host. */
+/** Plain-TTF paths for the subsets covering this card's exact text, generated at build time. */
 export const fallbackFontFiles = async (text: string, lang: Lang): Promise<string[]> => {
   const out: string[] = [];
   for (const key of fallbackPacksForText(text, lang)) {
     const info = packInfo(key);
-    for (const subset of subsetsForText(info, text)) out.push(await fontTtfPath(info, subset));
+    for (const subset of subsetsForText(info, text)) out.push(fontTtfPath(key, subset));
   }
   return out;
 };

@@ -12,6 +12,7 @@ import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
 import { fallbackFontFiles, missingFallbackCoverage } from "./meal-card-fonts.ts";
+import { MealCardRenderBusyError } from "./meal-card-render.ts";
 import { shareCardSupported } from "@eait/shared";
 import { LANGS } from "@eait/shared";
 import type { EngineDeps } from "./index.ts";
@@ -179,5 +180,54 @@ describe("the server-rendered meal share card (#3876)", () => {
     const id = await seedMeal(owner, false);
     const card = await mealCard(deps, owner, id, "post");
     expect(card && "bytes" in card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1350 });
+  });
+
+  it("reads the raster header before embedding and refuses an image bomb the no-photo way", () => {
+    const hugePng = png1x1();
+    const view = new DataView(hugePng.buffer, hugePng.byteOffset, hugePng.byteLength);
+    view.setUint32(16, 4097);
+    view.setUint32(20, 2);
+    expect(mealCardSvg(input({ mime: "image/png", bytes: hugePng }), "post")).not.toContain("<image");
+
+    // A minimal JPEG SOF0 header: two tiny bytes of entropy after it, never enough to decode —
+    // exactly the point. The guard decides from the header rather than asking resvg to allocate.
+    const hugeJpeg = Uint8Array.from([
+      0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x10, 0x00, 0x10, 0x00, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+    ]);
+    expect(mealCardSvg(input({ mime: "image/jpeg", bytes: hugeJpeg }), "post")).not.toContain("<image");
+    expect(mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "post")).toContain("<image");
+  });
+
+  it("times a stuck render out, replaces its worker, and bounds the waiting queue", async () => {
+    await expect(renderMealCardPng(input(), "post", undefined, { timeoutMs: 1, queueMax: 8 }))
+      .rejects.toThrow("timed out");
+    // The replacement worker, not a wedged pool: the next ordinary render still produces a card.
+    expect(dimensions(await renderMealCardPng(input(), "post", undefined, { timeoutMs: 10_000, queueMax: 8 })))
+      .toEqual({ width: 1080, height: 1350 });
+
+    const limits = { timeoutMs: 10_000, queueMax: 0 };
+    const first = renderMealCardPng(input(), "post", undefined, limits);
+    const second = renderMealCardPng(input(), "post", undefined, limits);
+    const third = renderMealCardPng(input(), "post", undefined, limits);
+    await expect(third).rejects.toBeInstanceOf(MealCardRenderBusyError);
+    await Promise.all([first, second]);
+  });
+
+  it("checks language before reading the photo or the referral", async () => {
+    const deps = makeDeps();
+    const owner = await onboard();
+    await deps.store.patchProfile(owner, { lang: "hi" });
+    const id = await seedMeal(owner);
+    let photoReads = 0;
+    const inner = deps.store;
+    deps.store = {
+      ...inner,
+      getPhoto: (...args: Parameters<typeof inner.getPhoto>) => {
+        photoReads++;
+        return inner.getPhoto(...args);
+      },
+    };
+    expect(await mealCard(deps, owner, id, "post")).toEqual({ kind: "card-language-unsupported" });
+    expect(photoReads).toBe(0);
   });
 });

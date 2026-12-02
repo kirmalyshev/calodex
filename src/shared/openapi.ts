@@ -19,7 +19,9 @@ export type RequestBody =
   | { multipart: Record<string, "file[]" | "string"> }
   | { form: Record<string, string> };
 
-/** A response body: the name of an exported type, or an inline schema for the few with no type. */
+/** A response body: the name of an exported type, or an inline schema for the few with no type.
+ * A binary inline schema may carry `mime`; absent it is documented as `image/*`.
+ */
 export type ResponseBody = string | Record<string, unknown>;
 
 export interface Endpoint {
@@ -142,7 +144,7 @@ export const API: readonly Endpoint[] = [
   { route: "mealCard", method: "GET", path: "/v1/meals/{id}/card", auth: "bearer",
     summary: "The server-rendered share card of one of the caller's meals, as a PNG. No verdicts, score or goal.",
     query: { format: "required: story (1080×1920) or post (1080×1350)." },
-    responses: { 200: { type: "string", format: "binary" }, 400: ERROR, 404: ERROR, 422: ERROR, 429: ERROR } },
+    responses: { 200: { type: "string", format: "binary", mime: "image/png" }, 400: ERROR, 404: ERROR, 422: ERROR, 429: ERROR } },
   { route: "mealPhotos", method: "POST", path: "/v1/meals/{id}/photos", auth: "bearer",
     summary: "Another angle of a logged meal. Stored, not analyzed, not charged.",
     request: { multipart: { photo: "file[]", compression: "string", maxEdge: "string" } },
