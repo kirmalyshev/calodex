@@ -158,8 +158,7 @@ export type OnboardingPlace = OnboardingScreenId | OnboardingInterstitial;
  * order (`onboarding/*` boards, fourteen `<i>` each). An arm's dash is `dashPlaces(order)`.
  *
  * The welcome is before the count; `signup`, `paywall`, `paywall_try`, `paywall_offer`, `country`, `health` and
- * `streak` sit past it (the phone asks the streak goal after the first verdict, the web after
- * the plan). So the bar is `ONBOARDING_PLACES` minus those nine, and
+ * `streak` sit past it (both clients ask the streak goal after the first verdict). So the bar is `ONBOARDING_PLACES` minus those nine, and
  * `summary` — the plan — is the last segment lit.
  */
 export const DASH_PLACES: readonly OnboardingPlace[] = ONBOARDING_PLACES.filter(
