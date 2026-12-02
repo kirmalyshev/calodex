@@ -296,6 +296,12 @@ export interface LivenessResponse {
   demo: boolean;
 }
 
+/** `GET /v1/meals/:id/card?format=` — the two rendered card shapes (ieat-app#3876). */
+export const MEAL_CARD_FORMATS = ["story", "post"] as const;
+export type MealCardFormat = (typeof MEAL_CARD_FORMATS)[number];
+export const isMealCardFormat = (v: unknown): v is MealCardFormat =>
+  typeof v === "string" && (MEAL_CARD_FORMATS as readonly string[]).includes(v);
+
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
   health: "/health",
@@ -481,6 +487,11 @@ export const ROUTES = {
   meal: (id: string) => `/v1/meals/${encodeURIComponent(id)}`,
   /** One stored photo of one of the caller's meals, by position. Bytes with their mime; 404 otherwise. */
   mealPhoto: (id: string, n: number) => `/v1/meals/${encodeURIComponent(id)}/photos/${n}`,
+  /**
+   * GET — the share card of one of the caller's meals as a PNG. `format` is REQUIRED because the
+   * two aspect ratios are different crops, not a default and a variant; another account's meal is 404.
+   */
+  mealCard: (id: string, format: MealCardFormat) => `/v1/meals/${encodeURIComponent(id)}/card?format=${format}`,
   /**
    * POST — another angle of a meal already logged (#304). Multipart, `photo` fields, like
    * `ROUTES.photo`. STORED, NOT ANALYZED, and therefore not charged and behind no cap: the meal's
