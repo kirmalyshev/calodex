@@ -1733,7 +1733,7 @@ async function routeStart(
       }
       await patchProfile(ctx.deps, userId, { country: chosen });
       // The stored profile read above still says country=null. Onboarded, signed in, country just
-      // written: the friend's-link step is no longer asked (#3195). A link the walk arrived with
+      // written: no friend's-link step is asked (#3878). A link the walk arrived with
       // (`?ref=`) is applied silently; a refusal (own, already, paid) is not worth a screen.
       const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
       if (ref !== null) await redeemReferral(ctx.deps, userId, ref);

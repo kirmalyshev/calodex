@@ -402,7 +402,7 @@ export interface PromoCode {
 /** What redeeming a free code did. Only `ok` wrote anything. */
 export type PromoRedeemOutcome = "ok" | "expired" | "exhausted" | "already";
 
-/** Why the friend's-link step refused a code — every refusal, counted for the admin. */
+/** Why redeeming a friend's link refused — every refusal, counted for the admin. */
 export type ReferralRefusal = Exclude<RedeemOutcome, "ok">;
 
 /**
@@ -1820,7 +1820,7 @@ export interface Store {
   recordReferralShare(userId: string, via: string): Promise<void>;
   /** Count one open of the invite page for `code`. False when no account holds it — nothing counted. */
   recordReferralOpen(code: string): Promise<boolean>;
-  /** Count one refusal at the friend's-link step. Names no account: the reason and the instant. */
+  /** Count one referral redemption refusal. Names no account: the reason and the instant. */
   recordReferralRefusal(reason: ReferralRefusal): Promise<void>;
   /** The admin's view inside `range` (#2776). Global, so unscoped; counts only. */
   referralStats(range: AdminRange, timezone: string): Promise<ReferralStats>;

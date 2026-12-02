@@ -723,7 +723,7 @@ begin
 end
 $do$;
 create index if not exists referral_events_at_idx on referral_events (at);
--- The friend's-link step's refusals, for the admin. No account at all: an unknown code belongs
+-- Referral redemption refusals, for the admin. No account at all: an unknown code belongs
 -- to nobody, and the others would name the person who typed it.
 create table if not exists referral_refusals (
   id     bigserial primary key,
