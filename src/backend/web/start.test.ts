@@ -4594,8 +4594,6 @@ describe("refer a friend", () => {
   });
 
 
-  // #597 refuses an account that has already bought eait; the step says so and moves on.
-
   it("only redirects old links to it: before the country, onward; after it, into the product", async () => {
     const session = await answerAll(undefined, ANSWERS);
     expect((await get("/start/referral", session)).headers.get("location")).toBe("/start/country");
