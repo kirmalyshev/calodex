@@ -425,11 +425,15 @@ const failedCallback = (pathname: string): Response => seeOther(pathname);
 
 /**
  * WHERE A SESSION RESUMES — the flow's own order (S8): questions on the session account, then the
- * plan, then the offer and its checkout, then the one deferred question,
- * then the product. Sign-in is optional and outside the walk. A cookie from any point
- * in that lands wherever its account actually is, so closing a tab mid-walk is not a lost walk.
+ * plan, then the offer and its checkout, then the one deferred question (country), then the
+ * product. Sign-in is optional and outside the walk. A cookie from any point in that lands wherever
+ * its account actually is, so closing a tab mid-walk is not a lost walk.
  *
- * The sign-in routes and the front door both call this; it is the single place the order lives.
+ * The offer is never a place this returns: it is also where the offer's × goes (`closeTo`), so a
+ * session that left on the plan or the offer resumes at the country, and past it at the product.
+ *
+ * The sign-in routes, the front door and the offer all call this; it is the single place the order
+ * lives.
  */
 /** A country the app filled from the device is not an answer (ieat-app#2676). */
 const countryAnswered = (p: Profile): boolean =>
