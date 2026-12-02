@@ -1,6 +1,4 @@
-// Refer a friend's two pages (#899): the invite page a friend's link opens, and the optional
-// friend's-link step after the country. Boards: `web/ob-referral-invite.html` and
-// `web/ob-referral{,-applied,-invalid,-own,-used}.html`.
+// Refer a friend's invite page (#899): what a friend's link opens. Board: `web/ob-referral-invite.html`.
 
 import type { Lang } from "@eait/shared";
 import { brandSvg } from "@eait/shared/ui/icons";
@@ -24,7 +22,7 @@ export function invite(v: InviteView): string {
     : ctaLink(v.appStore, c.inviteApp, "p");
   const web = v.start === null ? "" : ctaLink(v.start, c.inviteWeb, v.appStore === null ? "p" : "s");
   return shell(c.inviteTitle, `${wtop()}
-<div class="wmain one"><div class="wcol mid"><div class="ref">
+<div class="wmain one"><div class="wcol mid"><div class="invite">
 ${say([c.inviteHeading])}
 <p class="muted-sub">${escape(c.inviteLead)}</p>
 <div class="wctas">${app}${web}</div>
@@ -32,37 +30,3 @@ ${say([c.inviteHeading])}
 `, v.lang, "ob");
 }
 
-export interface ReferralStepView {
-  /** What the field holds: the pasted or `?ref=` link, kept on a refusal so a typo is one fix. */
-  value: string;
-  /** The refusal's sentence, or the applied line, or nothing. */
-  notice: { ok: boolean; text: string } | null;
-  /** Applied (or already joined): Continue, nothing left to type. */
-  done: boolean;
-  action: string;
-  next: string;
-  lang: Lang;
-}
-
-/** The friend's-link step: Calodex's ask, the field, and Continue or Skip. Nothing is stored on Skip. */
-export function referralStep(v: ReferralStepView): string {
-  const c = pageCopyFor(v.lang);
-  const notice = v.notice === null ? ""
-    : `<p class="${v.notice.ok ? "note" : "notice"}" role="${v.notice.ok ? "status" : "alert"}">${escape(v.notice.text)}</p>`;
-  const form = v.done ? `<div class="wctas">${ctaLink(v.next, c.continueLabel)}</div>` : `
-<form method="post" action="${escape(v.action)}">
-  <input type="text" name="code" value="${escape(v.value)}" placeholder="${escape(currentBrand().domain)}/r/…" aria-label="${escape(c.referralField)}" autocomplete="off" autocapitalize="characters" spellcheck="false">
-  ${notice}
-  <div class="wctas"><button class="cta w" type="submit">${escape(v.notice ? c.referralTryAgain : c.continueLabel)}</button><a class="skiplink" href="${escape(v.next)}">${escape(c.referralSkip)}</a></div>
-</form>`;
-  return shell(c.titleStart, `${wtop()}
-<div class="wmain one refstep"><div class="wcol">
-${dash("referral", v.lang)}
-<div class="refmid"><div class="ref">
-<div class="say sayi">${brandSvg("eait", { size: 28, class: "appicon" })}<h1 class="q">${escape(c.referralAsk)}</h1></div>
-<p class="muted-sub">${escape(c.referralLead)}</p>
-${v.done ? notice : ""}
-${form}
-</div></div></div></div>
-`, v.lang, "ob");
-}

@@ -123,11 +123,9 @@ export type OnboardingScreenId = (typeof ONBOARDING_SCREENS)[number];
  * run's path, with its result as the answer — without it the funnel's last screen after a decline
  * reads "plan". `signup` is legacy: builds before sign-in became optional counted the account
  * step between the plans and `country` (ieat-app#3203), so the place stays for their events and
- * the funnel's row, but no current walk emits it. `referral` is the designed optional friend's-link
- * step after the country (#899, #3752) — it stores nothing on the profile; a code is applied by its
- * own route. The web `/start` serves it. The phone has no referral screen yet: it applies a pending
- * link at country (#3776). The READER of this place is the admin's funnel table, which prices the
- * step's drop-off on the app and on the web alike. `health` is the post-plan Apple Health offer; on a surface
+ * the funnel's row, but no current walk emits it. The friend's link is not a step (#3878): a code a
+ * walk arrived with is applied silently at the country on every surface (#3195, #3776). `health` is
+ * the post-plan Apple Health offer; on a surface
  * without it (the browser) the prompt is not emitted — see `promptsFor`.
  *
  * They are all places analytics counts, because the funnel's job is to price them. A beat that
@@ -135,7 +133,7 @@ export type OnboardingScreenId = (typeof ONBOARDING_SCREENS)[number];
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 export const ONBOARDING_INTERSTITIALS = [
-  "welcome", "baseline", "prelim", "summary", "signup", "paywall", "paywall_try", "paywall_offer", "referral", "health",
+  "welcome", "baseline", "prelim", "summary", "signup", "paywall", "paywall_try", "paywall_offer", "health",
 ] as const;
 export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
 
@@ -151,7 +149,7 @@ export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
  */
 export const ONBOARDING_PLACES = [
   "welcome", "goal", "sex", "age", "height", "weight", "activity", "baseline", "target",
-  "pace", "prelim", "counted", "barrier", "situation", "diet", "medical", "summary", "paywall", "paywall_try", "paywall_offer", "signup", "country", "referral", "health", "streak",
+  "pace", "prelim", "counted", "barrier", "situation", "diet", "medical", "summary", "paywall", "paywall_try", "paywall_offer", "signup", "country", "health", "streak",
 ] as const;
 export type OnboardingPlace = OnboardingScreenId | OnboardingInterstitial;
 
@@ -159,13 +157,13 @@ export type OnboardingPlace = OnboardingScreenId | OnboardingInterstitial;
  * The progress dash's segments — the places between the welcome and the plan, in the DEFAULT walk
  * order (`onboarding/*` boards, fourteen `<i>` each). An arm's dash is `dashPlaces(order)`.
  *
- * The welcome is before the count; `signup`, `paywall`, `paywall_try`, `paywall_offer`, `country`, `referral`, `health` and
+ * The welcome is before the count; `signup`, `paywall`, `paywall_try`, `paywall_offer`, `country`, `health` and
  * `streak` sit past it (the phone asks the streak goal after the first verdict, the web after
  * the plan). So the bar is `ONBOARDING_PLACES` minus those nine, and
  * `summary` — the plan — is the last segment lit.
  */
 export const DASH_PLACES: readonly OnboardingPlace[] = ONBOARDING_PLACES.filter(
-  (p) => !["welcome", "signup", "paywall", "paywall_try", "paywall_offer", "country", "referral", "health", "streak"].includes(p),
+  (p) => !["welcome", "signup", "paywall", "paywall_try", "paywall_offer", "country", "health", "streak"].includes(p),
 );
 
 /** The dash position of a place, or -1 for a place that is not a segment (the welcome et al.). */
@@ -582,18 +580,13 @@ export interface OnboardingPlanContent {
 }
 
 /**
- * The legacy account step, the referral step, the Apple Health offer, the Live Activity step and the first
- * meal's beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the
+ * The legacy account step, the Apple Health offer, the Live Activity step and the first meal's
+ * beats (ieat-app#2757, area d). Every string is REQUIRED — none hides. What stays code: the
  * provider buttons, terms and consent lines and `phoneCopyFor.email` (legal, shared with the
- * standalone sign-in), the referral field's `eait.fit/r/…` placeholder, the referral's `sub` and `applied` (the
- * free-week lines — a paid-tier promise, like the cap and the floor) and the Profile referral card, the Health sync diagram's chips and the dimmed Today backdrop, the camera and the first
- * verdict's sheet.
+ * standalone sign-in), the Profile referral card, the Health sync diagram's chips and the dimmed
+ * Today backdrop, the camera and the first verdict's sheet.
  */
 export interface OnboardingSignupContent { heading: string; line: string }
-export interface OnboardingReferralContent {
-  ask: string; field: string; unknown: string;
-  own: string; already: string; paid: string; tryAgain: string; skip: string;
-}
 export interface OnboardingHealthContent { title: string; body: string }
 /** The three step titles the Live Activity cycles through, and its button. */
 export interface OnboardingLiveActivityContent { titles: [string, string, string]; go: string }
@@ -635,7 +628,6 @@ export interface OnboardingContent {
   pace: OnboardingPaceContent;
   plan: OnboardingPlanContent;
   signup: OnboardingSignupContent;
-  referral: OnboardingReferralContent;
   health: OnboardingHealthContent;
   liveActivity: OnboardingLiveActivityContent;
   firstMeal: OnboardingFirstMealContent;
@@ -1388,16 +1380,6 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
     chart: { estimateAria: "Estimated weight: {from} now, {to} around {month}" },
   },
   signup: { heading: "Save your plan", line: "So your plan and your subscription follow you to a new phone, and your meals are kept." },
-  referral: {
-    ask: "Did a friend send you a link?",
-    field: "Friend's invite link",
-    unknown: "That link doesn't match anyone. Check it, or skip.",
-    own: "That's your own link. A friend's link goes here.",
-    already: "This account already joined with a friend's link.",
-    paid: "Invite links are for new members, and this account has already bought {app_name}.",
-    tryAgain: "Try again",
-    skip: "Skip",
-  },
   health: { title: "Sync with Apple Health", body: "Weight and activity come in. Your meals go to Health." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -1968,7 +1950,7 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
     }
   }
 
-  // Area (d) (ieat-app#2757): signup, referral, Health, Live Activity, first meal. All required.
+  // Area (d) (ieat-app#2757): signup, Health, Live Activity, first meal. All required.
   const strBlock = (key: string, keys: readonly string[]) => {
     const b = (raw as Record<string, unknown>)[key] as Record<string, unknown> | undefined;
     if (typeof b !== "object" || b === null) { push(`${key} is required`); return; }
@@ -1976,7 +1958,6 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
     for (const k of keys) tmpl(b[k], `${key}.${k}`, { required: true, max: MAX_BODY });
   };
   strBlock("signup", ["heading", "line"]);
-  strBlock("referral", ["ask", "field", "unknown", "own", "already", "paid", "tryAgain", "skip"]);
   strBlock("health", ["title", "body"]);
   strBlock("firstMeal", ["ask", "react", "photo", "tell", "keepGoing", "correct", "afterAsk"]);
   const la = raw.liveActivity as Record<string, unknown> | undefined;
@@ -2039,7 +2020,6 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
       pace: raw.pace as OnboardingPaceContent,
       plan: raw.plan as OnboardingPlanContent,
       signup: raw.signup as OnboardingSignupContent,
-      referral: raw.referral as OnboardingReferralContent,
       health: raw.health as OnboardingHealthContent,
       liveActivity: raw.liveActivity as OnboardingLiveActivityContent,
       firstMeal: raw.firstMeal as OnboardingFirstMealContent,
@@ -2132,7 +2112,6 @@ export function usableContent(
     pace: usablePace(c.pace) ? c.pace : fallback.pace,
     plan: usablePlan(c.plan) ? c.plan : fallback.plan,
     signup: hasKeys(c.signup, ["heading", "line"]) ? c.signup : fallback.signup,
-    referral: hasKeys(c.referral, ["ask", "field", "unknown", "own", "already", "paid", "tryAgain", "skip"]) ? c.referral : fallback.referral,
     health: hasKeys(c.health, ["title", "body"]) ? c.health : fallback.health,
     liveActivity: usableLiveActivity(c.liveActivity) ? c.liveActivity : fallback.liveActivity,
     refusals: usableRefusals(c.refusals) ? c.refusals : fallback.refusals,

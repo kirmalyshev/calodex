@@ -515,8 +515,8 @@ export async function patchProfile(
       donate: donateOf(deps.config),
       hasLoggedMeal: await hasLoggedMeal(deps, userId),
       voiceInputEnabled: await switchOn(deps, "voice.input"),
-      // The FIRST answer to the country question is the app's cue for the friend's-link step, which
-      // asks `link && !applied` of THIS response (#3195: that step is gone). An empty link reads as
+      // The FIRST answer to the country question is where a pending friend's link is applied
+      // (#3878: no step is asked). An empty link reads as
       // "no program" to every shipped build. A later edit, or the system's own fill, keeps the link:
       // the phone and the web You screen store this response and draw the invite card from it.
       referral: {

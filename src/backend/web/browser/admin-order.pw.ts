@@ -16,7 +16,7 @@ const CSP =
   + "frame-ancestors 'none'";
 const RANGE = { from: null, to: null, days: null };
 const STATS = { assigned: 0, sessions: 0, completed: 0, completed_users: 0, fell_back: 0, rate: null, ci: null };
-const TAIL = ["country", "referral", "health", "streak"];
+const TAIL = ["country", "health", "streak"];
 const places = (order: readonly string[]) => [...order, ...TAIL].map((place) => ({
   place, views: 0, people: 0, answers: 0, backs: 0, rejects: 0, medianMs: null,
 }));
