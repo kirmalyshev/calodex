@@ -41,9 +41,9 @@ test.describe("the welcome", () => {
   // composition, centred — the phone whole inside the viewport under the header, the doors under it
   // and no wider than it. Prod at 1440 and 2000 floated the doors to the right of the phone, and the
   // book board pushed the phone down until its bottom was cut off.
-    // The last number is the phone's least height-to-width ratio there: a real phone is ~2.2, and a
-  // short laptop viewport with the cookie banner up trades some of it to keep the doors in view.
-  for (const [width, height, ratio] of [[1280, 720, 1.15], [1440, 900, 1.6], [2000, 1300, 2]] as const) {
+  // The phone keeps its shape at every height (9:19.5, ~2.17): a short viewport gets a smaller
+  // phone, never a squatter one.
+  for (const [width, height] of [[1280, 720], [1440, 900], [2000, 1300]] as const) {
     test(`is one centred phone composition, whole in a ${width}x${height} viewport`, async ({ browser }) => {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
       const page = await ctx.newPage();
@@ -61,12 +61,12 @@ test.describe("the welcome", () => {
       await ctx.close();
 
       expect(hero.y).toBeGreaterThanOrEqual(top.y + top.height);
-      expect(hero.height / hero.width).toBeGreaterThanOrEqual(ratio);
+      expect(hero.height / hero.width).toBeGreaterThanOrEqual(2.1);
       expect(ctas.y + ctas.height).toBeLessThanOrEqual(banner ? banner.y : height);
       expect(Math.abs(hero.x + hero.width / 2 - width / 2)).toBeLessThanOrEqual(2);
       expect(ctas.y).toBeGreaterThanOrEqual(hero.y + hero.height);
-      expect(ctas.x).toBeGreaterThanOrEqual(hero.x - 1);
-      expect(ctas.x + ctas.width).toBeLessThanOrEqual(hero.x + hero.width + 1);
+      expect(Math.abs(ctas.x + ctas.width / 2 - (hero.x + hero.width / 2))).toBeLessThanOrEqual(2);
+      expect(ctas.width).toBeLessThanOrEqual(300);
     });
   }
 

@@ -334,10 +334,13 @@ export const BOARD_CSS = `
    (kirmalyshev-org/calodex_app#3898): the phone, the copy, the doors under it at the phone's width,
    the phone's height taken from what the viewport has left so nothing is cut off. */
 .ob .wcenter { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 0; }
-.ob .wdemo { --ph: clamp(300px, calc(100svh - var(--wtop) - var(--cbn, 0px) - 216px), 650px);
-             display: flex; flex-direction: column; gap: 24px; width: clamp(260px, calc(var(--ph) * .6), 300px); }
+.ob .wdemo { display: flex; flex-direction: column; align-items: center; gap: 24px; width: 300px; }
 /* 01 (ieat-app#2050): the photo, the viewfinder, the shutter and scan once, then the four chips */
-.ob .whero { position: relative; height: var(--ph); flex: none; border: 10px solid #111; border-radius: 49px; overflow: hidden;
+/* The phone is drawn at 290px and zoomed to what the viewport leaves under the header, the cookie banner and
+   the doors (222px), so a short viewport gets a smaller phone, never a squatter one: tan(atan2(a, b)) is a/b as a
+   plain number. A browser without it draws the phone at full size and the page scrolls. */
+.ob .whero { position: relative; width: 290px; aspect-ratio: 9 / 19.5; flex: none;
+  zoom: clamp(.45, tan(atan2(100svh - var(--wtop) - var(--cbn, 0px) - 222px, 629px)), 1); border: 10px solid #111; border-radius: 49px; overflow: hidden;
   background: #111; box-shadow: 0 18px 40px -18px rgba(23,25,28,.45); }
 .ob .whero .ph { position: absolute; inset: 0; background: url("/start/assets/img/hero.webp") center 48%/cover; animation: k-wzoom 1.1s cubic-bezier(.25,.8,.25,1) both; }
 @keyframes k-wzoom { from { transform: scale(1.1); } }
@@ -368,7 +371,7 @@ export const BOARD_CSS = `
 .ob .wchip span { display: block; font-size: 12px; color: var(--muted); line-height: 1.2; }
 .ob .wchip b { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; color: var(--ink); }
 .ob .wchip b small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
-.ob .whead { display: flex; flex-direction: column; gap: 26px; text-align: center; }
+.ob .whead { align-self: stretch; display: flex; flex-direction: column; gap: 26px; text-align: center; }
 /* the language chip (ieat-app#2050): in the page's top bar where the demo phone frame is shown
    (kirmalyshev-org/calodex_app#3898); on the frameless phone layout it is absolutely positioned
    back over the photo below. Its list is a card under it either way. */
@@ -404,7 +407,7 @@ export const BOARD_CSS = `
   .ob .wdemo { flex-direction: column; gap: 24px; padding: 0 0 32px !important; width: 100%; }
   .ob .wherobox { width: 100%; }
   .ob .wlang { position: absolute; right: 16px; top: calc(var(--wtop) + 16px); }
-  .ob .whero { width: 100%; height: min(560px, calc(66.4svh - var(--cbn))); aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none;
+  .ob .whero { width: 100%; height: min(560px, calc(66.4svh - var(--cbn, 0px))); aspect-ratio: auto; zoom: 1; border: 0; border-radius: 0; box-shadow: none;
     -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); }
   .ob .whead { padding: 0 24px; align-items: stretch; text-align: center; max-width: none; }
   .ob .whead h1 { font-size: 30px; }
