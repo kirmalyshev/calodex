@@ -4848,6 +4848,18 @@ describe("the web walk follows ONBOARDING_PLACES (#3907)", () => {
     return { seen, cookie: cookie! };
   }
 
+  // The × on the last paywall step is the walk's way on (#3906): with the streak goal still unasked it
+  // once linked to /start/streak, whose Continue posted back to the offer — a loop. The app goes to
+  // the country from a declined paywall, and so must the web.
+  it("× on the last paywall step goes to the country, never the streak", async () => {
+    router({ ...CONFIG, webPaywall: { ...PAYWALL, monthlyCheckoutUrl: "https://pay.rev.cat/m/{userId}", monthlyPrice: 4.99,
+      exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}", exitOfferPrice: 23.99 } }, undefined, undefined, true);
+    await store.setSwitch("paywall.exit-offer.web", true, crypto.randomUUID());
+    const session = await answerAll(undefined, ANSWERS);
+    const html = await (await get("/start/offer?step=offer", session)).text();
+    expect(html.match(/<a class="x" href="([^"]+)"/)?.[1]).toBe("/start/country");
+  });
+
   // One walk per language and order, the goal and the "counted before" answer rotated so that every
   // language meets every goal and both answers, and every order meets all six goal × counted pairs
   // (pairwise: the full product is 1,056 walks for the same coverage of any two dimensions).
