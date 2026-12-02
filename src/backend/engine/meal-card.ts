@@ -6,7 +6,7 @@
 // the repository's bundled Montserrat files, never fetched.
 
 import { join } from "node:path";
-import { Resvg } from "@resvg/resvg-js";
+import { renderMealCardSvgOffThread } from "./meal-card-render.ts";
 import { UNIT_KCAL,
   kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardFormat, type MealRecord,
@@ -142,19 +142,7 @@ export async function renderMealCardPng(input: MealCardInput, format: MealCardFo
   // event loop for over a minute. Embedded data URLs carry no renderable text.
   const scan = svg.replace(/href="data:[^"]*"/g, 'href=""');
   const fontFiles = extraFonts ?? [...FONT_FILES, ...(await fallbackFontFiles(scan, input.lang))];
-  const rendered = new Resvg(svg, {
-    fitTo: { mode: "original" },
-    font: {
-      loadSystemFonts: false,
-      fontFiles,
-      defaultFontFamily: "Montserrat",
-      defaultFontSize: 44,
-    },
-    imageRendering: 0,
-    textRendering: 1,
-    logLevel: "off",
-  }).render();
-  return new Uint8Array(rendered.asPng());
+  return renderMealCardSvgOffThread(svg, fontFiles);
 }
 
 /**

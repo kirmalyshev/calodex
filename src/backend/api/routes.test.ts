@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
@@ -2490,6 +2491,34 @@ describe("GET /v1/meals/:id/card", () => {
     expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`)).status).toBe(401);
     expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
     expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
+  });
+
+  it("keeps /health under 200 ms while Japanese photo cards render", async () => {
+    const token = await session();
+    await patch(ROUTES.profile, { lang: "ja" }, token);
+    const form = new FormData();
+    form.append("photo", new File([readFileSync("src/backend/web/browser/fixture-meal.png")], "meal.png", { type: "image/png" }));
+    const upload = await handle(new Request(url(ROUTES.photo), {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: form,
+    }));
+    const logged = await upload.json() as { mealId: string };
+    const cardPath = `${ROUTES.mealCard(logged.mealId)}?format=post`;
+    // Warm the decoded-font cache, so the timed renders reach rasterisation immediately.
+    expect((await get(cardPath, token)).status).toBe(200);
+
+    const cards = Promise.all([...Array(4)].map(() => get(cardPath, token)));
+    const probes = [...Array(4)].map((_, i) => {
+      const started = performance.now();
+      return Bun.sleep(25 * (i + 1)).then(async () => {
+        const res = await get(ROUTES.health);
+        return { elapsed: performance.now() - started, status: res.status };
+      });
+    });
+    for (const card of await cards) expect(card.status).toBe(200);
+    for (const probe of await Promise.all(probes)) {
+      expect(probe.status).toBe(200);
+      expect(probe.elapsed).toBeLessThan(200);
+    }
   });
 
   it("refuses Indic and Arabic locales, whose scripts the renderer cannot shape (ieat-app#3884)", async () => {
