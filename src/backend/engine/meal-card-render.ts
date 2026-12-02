@@ -1,13 +1,16 @@
 // Small worker pool for share-card rasterisation (#3876). Two workers are enough to keep one
 // render from queueing behind another without letting a burst of share cards take every core;
-// the API thread itself only queues SVGs and receives PNG bytes.
+// the API thread itself only queues meal data and receives PNG bytes.
 
+import type { MealCardFormat } from "@eait/shared";
+import type { MealCardInput } from "./meal-card.ts";
 import type { MealCardWorkerResponse } from "./meal-card-worker.ts";
 
 interface PendingRender {
   id: number;
-  svg: string;
-  fontFiles: string[];
+  input: MealCardInput;
+  format: MealCardFormat;
+  extraFonts: string[] | undefined;
   resolve: (png: Uint8Array) => void;
   reject: (error: Error) => void;
 }
@@ -37,7 +40,7 @@ const failSlot = (slot: RenderSlot, error: Error): void => {
 
 const assign = (slot: RenderSlot, job: PendingRender): void => {
   slot.current = job;
-  slot.worker.postMessage({ id: job.id, svg: job.svg, fontFiles: job.fontFiles });
+  slot.worker.postMessage({ id: job.id, input: job.input, format: job.format, extraFonts: job.extraFonts });
 };
 
 const newSlot = (): RenderSlot => {
@@ -76,10 +79,10 @@ function pump(): void {
   }
 }
 
-/** Rasterise one already-built SVG off the API event loop. */
-export function renderMealCardSvgOffThread(svg: string, fontFiles: string[]): Promise<Uint8Array> {
+/** Rasterise one meal card off the API event loop. */
+export function renderMealCardOffThread(input: MealCardInput, format: MealCardFormat, extraFonts?: string[]): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
-    waiting.push({ id: nextRenderId++, svg, fontFiles, resolve, reject });
+    waiting.push({ id: nextRenderId++, input, format, extraFonts, resolve, reject });
     pump();
   });
 }

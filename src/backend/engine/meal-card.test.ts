@@ -117,6 +117,17 @@ describe("the server-rendered meal share card (#3876)", () => {
     }
   });
 
+  it("keeps the event loop responsive while Japanese fallback fonts resolve", async () => {
+    const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
+    await renderMealCardPng(ja, "post");
+    const renders = [...Array(4)].map(() => renderMealCardPng(ja, "post"));
+    const started = performance.now();
+    await Bun.sleep(25);
+    const elapsed = performance.now() - started;
+    expect(elapsed).toBeLessThan(75);
+    await Promise.all(renders);
+  });
+
   it("renders Story at 1080×1920 and Post at 1080×1350 as PNG", async () => {
     const story = await renderMealCardPng(input({ mime: "image/png", bytes: png1x1() }), "story");
     const post = await renderMealCardPng(input({ mime: "image/png", bytes: png1x1() }), "post");

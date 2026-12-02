@@ -6,14 +6,13 @@
 // the repository's bundled Montserrat files, never fetched.
 
 import { join } from "node:path";
-import { renderMealCardSvgOffThread } from "./meal-card-render.ts";
+import { renderMealCardOffThread } from "./meal-card-render.ts";
 import { UNIT_KCAL,
   kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardFormat, type MealRecord,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
-import { fallbackFontFiles } from "./meal-card-fonts.ts";
 
 export interface MealCardInput {
   name: string;
@@ -132,17 +131,11 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
  * Rasterise at exactly the route's dimensions. No system font is required: Montserrat is bundled,
  * and the Noto subsets the card's exact text needs (CJK, Thai, Greek edge) ride as plain TTF paths
  * decoded from the bundled woff2 — resvg falls back to them per glyph, and its musl build reads
- * only plain font files. The fallback scan runs over the SVG itself, so any glyph in the copy or
- * the dish name is covered; markup characters are all Latin.
+ * only plain font files. The worker scans the SVG itself, so any glyph in the copy or the dish
+ * name is covered; markup characters are all Latin.
  */
-export async function renderMealCardPng(input: MealCardInput, format: MealCardFormat, extraFonts?: string[]): Promise<Uint8Array> {
-  const svg = mealCardSvg(input, format);
-  // Scan the TEXT, never the raster: the embedded photo is millions of base64 characters and the
-  // subset matcher walks every one of them synchronously — a CJK share of a photo meal blocked the
-  // event loop for over a minute. Embedded data URLs carry no renderable text.
-  const scan = svg.replace(/href="data:[^"]*"/g, 'href=""');
-  const fontFiles = extraFonts ?? [...FONT_FILES, ...(await fallbackFontFiles(scan, input.lang))];
-  return renderMealCardSvgOffThread(svg, fontFiles);
+export function renderMealCardPng(input: MealCardInput, format: MealCardFormat, extraFonts?: string[]): Promise<Uint8Array> {
+  return renderMealCardOffThread(input, format, extraFonts);
 }
 
 /**

@@ -1,13 +1,17 @@
-// Worker half of the share-card renderer (#3876). resvg's rasterisation is synchronous CPU work;
-// here it runs off the API event loop. The parent resolves the font paths and owns the SVG; this
-// thread only rasterises and answers with PNG bytes.
+// Worker half of the share-card renderer (#3876). SVG assembly, fallback-font resolution and
+// resvg's rasterisation are synchronous CPU work; here they run off the API event loop. The parent
+// owns only the meal data and receives PNG bytes back.
 
 import { Resvg } from "@resvg/resvg-js";
+import type { MealCardFormat } from "@eait/shared";
+import { FONT_FILES, mealCardSvg, type MealCardInput } from "./meal-card.ts";
+import { fallbackFontFiles } from "./meal-card-fonts.ts";
 
 export interface MealCardWorkerRequest {
   id: number;
-  svg: string;
-  fontFiles: string[];
+  input: MealCardInput;
+  format: MealCardFormat;
+  extraFonts?: string[];
 }
 
 export type MealCardWorkerResponse =
@@ -20,9 +24,14 @@ const answer = (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]): void
   (postMessage as unknown as (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]) => void)(message, transfer);
 };
 
-self.onmessage = (event: MessageEvent) => {
-  const { id, svg, fontFiles } = event.data as MealCardWorkerRequest;
+self.onmessage = async (event: MessageEvent) => {
+  const { id, input, format, extraFonts } = event.data as MealCardWorkerRequest;
   try {
+    const svg = mealCardSvg(input, format);
+    // Scan the TEXT, never the raster: the embedded photo is millions of base64 characters and the
+    // subset matcher walks every one of them synchronously. Embedded data URLs carry no renderable text.
+    const scan = svg.replace(/href="data:[^"]*"/g, 'href=""');
+    const fontFiles = extraFonts ?? [...FONT_FILES, ...(await fallbackFontFiles(scan, input.lang))];
     const rendered = new Resvg(svg, {
       fitTo: { mode: "original" },
       font: {
