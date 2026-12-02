@@ -48,6 +48,8 @@ const WEB_MODULES = new Set([
                        // Localized table, reads health.ts + lang.ts only
   "onboarding.ts",     // the profile editor's option vocabulary and CLDR country names (#474)
   "onboarding-content.ts", // the compiled fallback when /onboarding's labels have not landed
+  "onboarding-chat.ts",    // the streak ask's kg per goal, `streakDelta` (#3906) — pure, reads
+                           // projection/targets/lang and the onboarding tables only
   "milestones.ts",     // the 36 badges: ids, names, criteria — pure, reads dates.ts only
   "micro-goals.ts",    // fibre/sugar/sodium goal limits (#914) — pure, types only
 ]);

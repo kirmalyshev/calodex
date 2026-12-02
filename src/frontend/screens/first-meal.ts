@@ -20,7 +20,9 @@
 // The one-meal flow's Calodex lines are onboarding CONTENT (ieat-app#2757): the compiled-in revision
 // draws first, and the served one (the admin's words, or an experiment's) replaces it when it lands.
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
-import { usableFirstMeal } from "../../shared/onboarding.ts";
+import { screenOptions, usableFirstMeal } from "../../shared/onboarding.ts";
+import { streakDelta } from "../../shared/onboarding-chat.ts";
+import { DEFAULT_STREAK_GOAL, STREAK_GOALS } from "../../shared/types.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { UNIT_KCAL, kcalNumbers, spellUnit, wholeNumbers } from "../../shared/lang.ts";
@@ -37,11 +39,17 @@ import { fitHero, kitEl, payPlansEl } from "../kit.ts";
 import { ico, photoHero } from "../../shared/ui/kit.ts";
 import { payPlans as payPlansMarkup } from "../../shared/ui/kit.ts";
 import {
-  COPY, CONFIRM, MEAL, el, clear, kcal, lang, names, refusalWords, render, sendOrKeep,
+  COPY, CONFIRM, MEAL, el, clear, kcal, lang, names, patchProfile, refusalWords, render, sendOrKeep,
   setHeldProposal, textField,
 } from "../shell.ts";
 import { routeBase } from "../route.ts";
 import * as analytics from "../analytics.ts";
+
+/**
+ * #3906: the streak goal is asked where the app asks it — after the first verdict, once, while the
+ * account has none — and never in the /start walk, where it stood between the plan and the paywall.
+ */
+export const asksStreak = (p: { streak_goal_days?: number | null }): boolean => (p.streak_goal_days ?? null) === null;
 
 /** The boards' `.say` — one quiet line, inside the diary card. */
 function sayRow(line: string): HTMLElement {
@@ -329,8 +337,7 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
     fix.addEventListener("click", () =>
       openSheet(correctStep(analysis, mealId, words), () => openVerdict(analysis, mealId, words)));
     const keep = el("button", "cta p", fm.keepGoing) as HTMLButtonElement;
-    keep.addEventListener("click", () => openSheet(offerStep(),
-      () => { closeSheet(); void render(); }));
+    keep.addEventListener("click", () => afterVerdict());
     foot.append(fix, keep);
     dlg.append(foot);
     scrim.append(dlg);
@@ -339,8 +346,7 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
 
   /** The verdict sheet, with its Escape — the board's primary "Keep going". */
   const openVerdict = (analysis: MealAnalysis, mealId: string, words: VerdictWords): void =>
-    openSheet(verdictSheet(analysis, mealId, words), () =>
-      openSheet(offerStep(), () => { closeSheet(); void render(); }));
+    openSheet(verdictSheet(analysis, mealId, words), () => afterVerdict());
 
   const correctStep = (analysis: MealAnalysis, mealId: string, words: VerdictWords): HTMLElement => {
     // web/first-correct.html: the fix panel over Home — its title and the meal's line, then the
@@ -396,6 +402,53 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
     });
     foot.append(save);
     dlg.append(foot);
+    scrim.append(dlg);
+    return scrim;
+  };
+
+  // The app's order after the verdict (#3906): the streak goal while it is unasked, then the offer.
+  let streakGoal = me.profile.streak_goal_days ?? null;
+  const toOffer = (): void => openSheet(offerStep(), () => { closeSheet(); void render(); });
+  const afterVerdict = (): void => {
+    // Escape on the ask is the app's back-out: no goal written, on to the offer, not asked again.
+    if (asksStreak({ streak_goal_days: streakGoal })) openSheet(streakStep(), toOffer);
+    else toOffer();
+  };
+
+  const streakStep = (): HTMLElement => {
+    // The app's onboarding/streak (board 19c), as a sheet over Home: the ask, the four goals with
+    // their kg on THIS plan (`streakDelta`, null where the plan projects none), 14 preselected. A
+    // row is the answer, as the app's rows are: one PATCH, then the offer.
+    // ponytail: the compiled ask and labels, not the admin's served ones; read `/onboarding`'s
+    // `asks` here the day the streak words are edited per host.
+    const content = onboardingContentFor(lang);
+    const opts = screenOptions(content, "streak");
+    // The app's `askLine`: the streak screen's first line.
+    const ask = content.screens.find((x) => x.id === "streak")?.asks.streak_goal_days?.lines[0] ?? "";
+    const scrim = el("div", "fscrim");
+    const dlg = el("div", "card fsheet fnarrow rise");
+    dlg.setAttribute("role", "dialog");
+    dlg.setAttribute("aria-modal", "true");
+    dlg.setAttribute("aria-label", ask);
+    dlg.append(el("b", "d d22", ask));
+    const rows = el("div", "opts fstreak");
+    for (const days of STREAK_GOALS) {
+      const row = el("button", `opt${days === DEFAULT_STREAK_GOAL ? " sel" : ""}`) as HTMLButtonElement;
+      row.type = "button";
+      row.setAttribute("aria-pressed", String(days === DEFAULT_STREAK_GOAL));
+      row.append(el("span", "ol", opts[String(days)]?.label ?? String(days)));
+      const kg = streakDelta(me.profile, days, lang);
+      if (kg !== null) row.append(el("span", "end num", kg));
+      row.addEventListener("click", () => {
+        run(async () => {
+          await patchProfile({ streak_goal_days: days });
+          streakGoal = days;
+          toOffer();
+        });
+      });
+      rows.append(row);
+    }
+    dlg.append(rows);
     scrim.append(dlg);
     return scrim;
   };
