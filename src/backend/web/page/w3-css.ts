@@ -190,6 +190,8 @@ export const W3_CSS = `
 /* Refer a friend (#899): the invite page — ob-referral-invite.html. */
 .ob .invite { max-width: 720px; margin: 0; width: 100%; display: flex; flex-direction: column; gap: 14px; flex: 1; }
 .ob .invite .say .q { font-size: 20px; letter-spacing: -.01em; }
+.ob .invite .wctas { flex-direction: column; gap: 4px; margin-top: auto; align-items: center; }
+.ob .invite .wctas .cta { width: 100%; }
 .ob .eml .eml-note.bad { color: var(--bad); }
 .ob .eml .eml-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ob .eml .eml-row form { display: contents; }
