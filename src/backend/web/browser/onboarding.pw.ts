@@ -41,7 +41,7 @@ test.describe("the welcome", () => {
   // composition, centred — the phone whole inside the viewport under the header, the doors under it
   // and no wider than it. Prod at 1440 and 2000 floated the doors to the right of the phone, and the
   // book board pushed the phone down until its bottom was cut off.
-  for (const [width, height] of [[1440, 900], [2000, 1300]] as const) {
+  for (const [width, height] of [[1280, 720], [1440, 900], [2000, 1300]] as const) {
     test(`is one centred phone composition, whole in a ${width}x${height} viewport`, async ({ browser }) => {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
       const page = await ctx.newPage();
@@ -54,10 +54,12 @@ test.describe("the welcome", () => {
       const top = await box(".wtop");
       const hero = await box(".whero");
       const ctas = await box(".wctas");
+      // The cookie banner docks over the page's foot; the doors must clear it, not sit under it.
+      const banner = await page.locator(".cbn").boundingBox();
       await ctx.close();
 
       expect(hero.y).toBeGreaterThanOrEqual(top.y + top.height);
-      expect(ctas.y + ctas.height).toBeLessThanOrEqual(height);
+      expect(ctas.y + ctas.height).toBeLessThanOrEqual(banner ? banner.y : height);
       expect(Math.abs(hero.x + hero.width / 2 - width / 2)).toBeLessThanOrEqual(2);
       expect(ctas.y).toBeGreaterThanOrEqual(hero.y + hero.height);
       expect(ctas.x).toBeGreaterThanOrEqual(hero.x - 1);
