@@ -1,4 +1,4 @@
-// ── The streak goal, asked on Home (#3906) ──────────────────────────────────────────────────────
+// ── The streak goal, asked on Home (#3933) ──────────────────────────────────────────────────────
 //
 // The app's onboarding/streak (board 19c-streak) as a sheet over Home: the ask, the four goals with
 // their kg on THIS plan, 14 preselected; a row is the answer. It is asked while the goal is
@@ -10,7 +10,7 @@ import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import { screenOptions, type OnboardingContent } from "../../shared/onboarding.ts";
 import { streakDelta } from "../../shared/onboarding-chat.ts";
 import { DEFAULT_STREAK_GOAL, STREAK_GOALS } from "../../shared/types.ts";
-import { api } from "../api.ts";
+import { Unauthenticated, api } from "../api.ts";
 import { youCopyFor } from "../../shared/app/you-copy.ts";
 import { el, forgetProfile, keptWords, lang, patchProfile, render } from "../shell.ts";
 import { isHome } from "../route.ts";
@@ -82,6 +82,8 @@ export function openStreakAsk(me: ProfileResponse): boolean {
           close();
           void render();
         }, (err: unknown) => {
+          // The session is over: the render that follows draws the signed-out state, as you.ts does.
+          if (err instanceof Unauthenticated) { close(); void render(); return; }
           console.warn("[eait] streak goal not saved", err);
           noticed = true;
           notice.className = "notice";
@@ -96,11 +98,16 @@ export function openStreakAsk(me: ProfileResponse): boolean {
   };
 
   const show = (w: Words): void => {
+    // A redraw keeps the row the person had moved to; the first draw focuses the preselected one.
+    const rowsOf = (s: HTMLElement | null): HTMLElement[] => [...(s?.querySelectorAll<HTMLElement>(".opt") ?? [])];
+    const focused = rowsOf(sheet).indexOf(document.activeElement as HTMLElement);
     const next = draw(w);
     if (sheet !== null) sheet.replaceWith(next); else document.body.append(next);
     sheet = next;
-    next.querySelector<HTMLElement>(".opt.sel")?.focus();
+    (rowsOf(next)[focused] ?? next.querySelector<HTMLElement>(".opt.sel"))?.focus();
   };
+  const same = (a: Words, b: Words): boolean =>
+    a.ask === b.ask && STREAK_GOALS.every((d) => a.labels[d] === b.labels[d]);
 
   show(words);
   document.addEventListener("keydown", onKey);
@@ -109,7 +116,7 @@ export function openStreakAsk(me: ProfileResponse): boolean {
   // never under a save in flight or over a refusal the person is reading.
   void api<OnboardingContentResponse>(`/onboarding?lang=${lang}`).then((res) => {
     const served = wordsOf(res?.content, me);
-    if (served !== null && sheet !== null && !busy && !noticed) show(served);
+    if (served !== null && !same(served, words) && sheet !== null && !busy && !noticed) show(served);
   }).catch((err: unknown) => { console.warn("[eait] streak ask: served words not loaded", err); });
   return true;
 }

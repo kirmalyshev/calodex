@@ -1,4 +1,4 @@
-// #3906: the web asks the streak goal where it lands on every path — Home, after the first meal is
+// #3933: the web asks the streak goal where it lands on every path — Home, after the first meal is
 // logged and the offer or the paywall is behind the account — once, while `streak_goal_days` is
 // null; never in the /start walk and never inside the first-meal flow (which only an unpaid account
 // ever sees). The wiring is the browser's to prove (app-streak-ask.pw.ts, app-first-meal.pw.ts);
@@ -15,7 +15,7 @@ const me = (onboarded: boolean, hasLoggedMeal: boolean, streak: number | null, p
   }) as unknown as ProfileResponse;
 const src = (f: string) => Bun.file(new URL(`../screens/${f}`, import.meta.url)).text();
 
-describe("the streak ask on Home (#3906)", () => {
+describe("the streak ask on Home (#3933)", () => {
   test("due only for an onboarded account with a meal and no goal", () => {
     expect(streakDue(me(false, true, null))).toBe(false);
     expect(streakDue(me(true, false, null))).toBe(false);

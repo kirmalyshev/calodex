@@ -14,7 +14,7 @@ import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
 import { LANG_TAG, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
-import { badgeUnlocked } from "./milestones.ts";
+import { badgeUnlocked, typingDraft } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { enqueue, inPlace, queueEl, queueLength, queuedMealIds } from "../queue.ts";
@@ -35,7 +35,7 @@ import { isHome } from "../route.ts";
 import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
-  DAYS, PENDING, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
+  DAYS, PENDING, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, forgetProfile, heldProposal, kcal, kept,
   keptLineEl, keptNotice, lang, names, profile, proposalCard, refusalWords, sendOrKeep, setHeldProposal, setRedraw,
   takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
@@ -1131,11 +1131,12 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     return row;
   };
 
-  // The diary drawn again after a turn, then the streak ask (#3906): a turn that logged the first
+  // The diary drawn again after a turn, then the streak ask (#3933) — never while the first-meal
+  // flow is mounted (its verdict and offer come first). A turn that logged the first
   // meal has marked the cached profile (`noteLogged`), so the ask comes without a reload.
   const redrawAndAsk = async (): Promise<void> => {
     await draw();
-    askStreak(await profile().catch(() => null));
+    if (flow === null) askStreak(await profile().catch(() => null));
   };
   // One write, then the day AS THE SERVER NOW HAS IT — the diary's composer posts like the chat's
   // (#52), so the machinery is `takeTurn` with this screen's notice and redraw handed in.
@@ -1187,59 +1188,68 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
  */
 export async function homeScreen(frame: Frame): Promise<HTMLElement> {
   // The gate is the ONE predicate both surfaces share (`shell.firstMealDue`). The profile in the
-  // frame is the session's cached read. A turn that logs a meal marks it (`noteLogged`), but a meal
-  // logged any other way — the first-meal flow's typed confirm, another tab or device — leaves
-  // `hasLoggedMeal` false, so a cached "first" is re-verified on a fresh read before the free-meal
-  // flow shows; a stale one silently never did (the diary for somebody who HAS logged is the
-  // failure the gate exists to prevent). Either way the streak ask is tried after the diary draws.
-  if (firstMealDue(frame.me)) {
-    const fresh = await api<ProfileResponse>("/profile").catch(() => frame.me);
-    // The flow rides INSIDE the diary now (web/today-first-meal.html), not in its place — Home
-    // draws its own columns around it and the verdict sheet lands over them.
-    if (firstMealDue(fresh)) return diaryScreen(frame, fresh);
-    const home = await diaryScreen(frame);
-    askStreak(fresh);
-    return home;
+  // frame is the session's cached read. A turn in this tab that logs a meal marks it
+  // (`noteLogged`), but a meal logged any other way — Chat's food search or typed numbers, the
+  // first-meal flow's typed confirm, another tab or device — leaves `hasLoggedMeal` false. So while
+  // the cache says "no meal yet", Home reads the profile afresh (and caches it) before it decides
+  // either the free-meal flow or the streak ask (#3933); a stale "first" silently showing the flow to
+  // somebody who HAS logged is the failure the gate exists to prevent.
+  let me = frame.me;
+  if (me?.onboarded === true && !me.hasLoggedMeal) {
+    forgetProfile();
+    me = await profile().catch(() => frame.me);
   }
+  // The flow rides INSIDE the diary (web/today-first-meal.html), not in its place — Home draws its
+  // own columns around it and the verdict sheet lands over them.
+  if (firstMealDue(frame.me) && firstMealDue(me)) return diaryScreen(frame, me);
   const home = await diaryScreen(frame);
-  askStreak(frame.me);
+  askStreak(me);
   return home;
 }
 
 /**
- * The streak goal (#3906), asked on Home while it is unanswered, once per page load
+ * The streak goal (#3933), asked on Home while it is unanswered, once per page load
  * (`streakDue`: onboarded, a meal, no goal — paid or not). The app's screen has no way out, so the
  * person picks; the web's Escape puts it off until the next page load.
  *
  * The order is the app's. app/first-verdict.tsx proceed: the paywall while not entitled, then the
- * streak goal, then Home; on the web the paywall (first-meal offer / #/pay) ends on Home, so Home
- * asks it — for every account type, the paid one whose first meal went through the log included.
- * Asked on every Home render and after the diary redraw that follows a turn; the profile it reads
- * knows a meal logged in this tab (`noteLogged`), so no extra `/profile` read is needed.
+ * streak goal, then Home. On the web the paywall (the first-meal offer, `#/pay`) ends on Home, so
+ * Home asks it — for every account type, the paid one whose first meal went through the log
+ * included. Asked on every Home render and after the diary redraw that follows a turn.
+ *
+ * It is never asked over the step the person is on:
+ * - while the first-meal flow is mounted (`.fflow`): its verdict and its offer come first, and the
+ *   render that ends the flow asks again;
+ * - while another dialog or sheet is up (the verdict, the correction, the offer, a badge popup, a
+ *   panel): asked when the page's dialogs change and none is left — they all mount on `body`;
+ * - while the person is typing a draft: the redraw after the turn asks again.
+ * None of these counts as asked.
  */
 let streakAsked = false;
 let streakWait: MutationObserver | null = null;
 let streakWaitFor: ProfileResponse | null = null;
-/** Another dialog or sheet is up — the first verdict, its correction, the offer, a badge popup,
-    a panel — anything modal but the streak ask's own sheet (`.sask`). */
+/** Anything modal but the streak ask's own sheet (`.sask`). */
 const otherModalOpen = (): boolean =>
   [...document.querySelectorAll('.fscrim, [aria-modal="true"]')].some((n) => n.closest(".sask") === null);
 function askStreak(me: ProfileResponse | null): void {
-  if (streakAsked || me === null || !isHome(location.hash) || !streakDue(me)) return;
-  if (otherModalOpen()) {
-    // That dialog is the step the person is on. Not now, and not counted as asked: asked again
-    // when the page's dialogs change and none is left (they all mount on `document.body`).
-    streakWaitFor = me;
-    if (streakWait === null) {
-      streakWait = new MutationObserver(() => {
-        if (otherModalOpen()) return;
-        streakWait?.disconnect();
-        streakWait = null;
-        askStreak(streakWaitFor);
-      });
-      streakWait.observe(document.body, { childList: true });
+  try {
+    if (streakAsked || me === null || !isHome(location.hash) || !streakDue(me)) return;
+    if (document.querySelector(".fflow") !== null || typingDraft()) return;
+    if (otherModalOpen()) {
+      streakWaitFor = me;
+      if (streakWait === null) {
+        streakWait = new MutationObserver(() => {
+          if (otherModalOpen()) return;
+          streakWait?.disconnect();
+          streakWait = null;
+          askStreak(streakWaitFor);
+        });
+        streakWait.observe(document.body, { childList: true });
+      }
+      return;
     }
-    return;
+    streakAsked = openStreakAsk(me);
+  } catch (err) {
+    console.error("[eait] streak ask failed", err);
   }
-  streakAsked = openStreakAsk(me);
 }
