@@ -7422,7 +7422,7 @@ if (PG_URL) {
         // beside it; the writer is the resolved admin's id, never a scope.
         "adminValue", "adminValueHistory",
         "bumpOnboardingContentVersion", "campaignReport", "campaignsKilled", "claimJob", "claimPairingCode",
-        "countOnboardedSince", "createCampaign", "createUser", "expireJobs", "foodById",
+        "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs", "foodById",
         "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent",
         "getPrompts",
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —
@@ -7440,7 +7440,7 @@ if (PG_URL) {
         "onboardingExperimentPlaces", "onboardingFunnel",
         // S4 (#3695): campaign codes belong to no account, and a free redemption also writes the
         // redeeming account's bonus_until in the same statement, like redeemReferral.
-        "createPromoCode", "disablePromoCode", "promoCode", "promoCodes",
+        "promoCode", "promoCodes",
         // ieat-app#3693: promo stats are the admin's cross-account cohort read. Its rows are
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",
