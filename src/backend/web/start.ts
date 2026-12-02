@@ -1760,8 +1760,8 @@ async function routeStart(
   // ── An old link to the streak goal (#3906) ─────────────────────────────────────────────
   //
   // The walk no longer asks it: the app's tail is summary → paywall → country → health, and the
-  // streak goal comes after the first meal (the web app's Home, `screens/streak-ask.ts`; the phone's
-  // `onboarding/streak`). Asked here, between the plan and the paywall, a goal with kg per option
+  // streak goal comes after the first verdict and its paywall (the phone's `onboarding/streak`; the
+  // web app's own ask is a separate change, #3906). Asked here, between the plan and the paywall, a goal with kg per option
   // read as a pace question asked too late. The route stays only so a bookmark or an old build's
   // link lands wherever the walk actually is; it renders nothing and writes nothing.
   if (pathname === STREAK_PATH) return seeOther(await resumeTo(ctx, userId, profile));

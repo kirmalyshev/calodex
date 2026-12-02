@@ -3,7 +3,7 @@
 // every control the spec names, and the 12px type floor with 16px on form controls — the number
 // that keeps iOS from zooming on focus. None of this is visible to a unit test.
 import type { Locator, Page } from "@playwright/test";
-import { expect, logMeal, streakUnasked, test } from "./fixtures.ts";
+import { expect, logMeal, test } from "./fixtures.ts";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -83,9 +83,8 @@ test("You: one h1, the language row at 44px, and the weigh-in's field at 16px", 
   expect(await fontPx(page, ".wbig")).toBeGreaterThanOrEqual(16);
 });
 
-test("the offer: one h1, and Correct meal / Not now at 44px; then the streak ask's rows", async ({ inWebApp: page }) => {
+test("the offer: one h1, and Correct meal / Not now at 44px", async ({ inWebApp: page }) => {
   // The offer is the first-meal flow's last step — driven, the way app-first-meal.pw.ts drives it.
-  await streakUnasked(page);
   await page.goto("/#/");
   await page.getByRole("button", { name: "Upload a photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
@@ -96,11 +95,4 @@ test("the offer: one h1, and Correct meal / Not now at 44px; then the streak ask
   await expect(page.getByText("Every meal, like that one")).toBeVisible();
   await landmark(page);
   await tapTarget(page.getByRole("button", { name: "Not now" }));
-  // Not now lands on Home, which asks the streak goal (#3906): four rows, each a 44px target.
-  await page.getByRole("button", { name: "Not now" }).click();
-  const streak = page.getByRole("dialog", { name: "Pick a streak to aim for" });
-  await expect(streak).toBeVisible();
-  for (const days of [7, 14, 30, 50]) await tapTarget(streak.getByRole("button", { name: new RegExp(`^${days} days`) }));
-  await page.keyboard.press("Escape");
-  await expect(streak).toHaveCount(0);
 });

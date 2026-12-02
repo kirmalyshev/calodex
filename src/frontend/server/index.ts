@@ -42,7 +42,6 @@ import { firstMealCss } from "../screens/first-meal.css.ts";
 import { progressCss } from "../screens/progress.css.ts";
 import { payCss } from "../screens/pay.css.ts";
 import { milestonesCss } from "../screens/milestones.css.ts";
-import { streakAskCss } from "../screens/streak-ask.css.ts";
 
 /** Where `bun run build` in this workspace puts the bundle. The only default; tests pass their own. */
 export const DEFAULT_BUNDLE_PATH = new URL("../dist/main.js", import.meta.url);
@@ -116,7 +115,6 @@ ${firstMealCss}
 ${progressCss}
 ${payCss}
 ${milestonesCss}
-${streakAskCss}
 /* The register's icon set, generated (#79): .ico plus an .i-<name> mask class per icon, the
    same file the boards render with — never a glyph retyped into this page. */
 ${iconCss()}

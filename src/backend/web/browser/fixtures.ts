@@ -169,21 +169,8 @@ export async function onboardFast(page: Page) {
     data: {
       goal: "lose", sex: "male", birth_year: 1988, height_cm: 182, weight_kg: 98,
       target_weight_kg: 92, activity: "some", pace: "steady", country: "de",
-      // The streak goal ANSWERED (#3906): Home asks it of any account with a meal and none, so a
-      // spec about anything else starts past the ask, as a returning account does.
-      // `streakUnasked` puts the account before it.
-      streak_goal_days: 14,
       restrictions: [], complete_onboarding: true,
     },
-  });
-  expect(res.status()).toBe(200);
-}
-
-/** The account as Home finds it before the streak ask (#3906): no goal yet. */
-export async function streakUnasked(page: Page) {
-  const res = await page.request.patch("/v1/profile", {
-    headers: { authorization: `Bearer ${await sessionToken(page)}`, "content-type": "application/json" },
-    data: { streak_goal_days: null },
   });
   expect(res.status()).toBe(200);
 }

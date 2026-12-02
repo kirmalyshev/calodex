@@ -11,7 +11,7 @@ import type { DayResponse, JobsResponse, MealUpdateKind, MealUpdateBody, MealUpd
 import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
-import { el, lang, names, noteLogged, redrawScreen, refusalWords, photoCompression, photoMaxEdge } from "./shell.ts";
+import { el, lang, names, redrawScreen, refusalWords, photoCompression, photoMaxEdge } from "./shell.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
 
@@ -285,7 +285,6 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
   if (!jobs.includes(job)) return;
   if (job.update) return settleUpdate(job, result, words);
   if (result?.kind === "logged") {
-    noteLogged(result);
     analytics.capture("meal_logged", { requires_follow_up: Boolean(result.question), is_first_meal: false });
     if (result.question) {
       Object.assign(job, { state: "question", mealId: result.mealId, kcal: result.analysis.kcal, items: result.analysis.items });
