@@ -259,6 +259,36 @@ test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navi
 });
 
 
+test("⋯ shows no Share card row in a locale the renderer cannot shape (ieat-app#3884)", async ({ inWebApp: page }) => {
+  const token = await sessionToken(page);
+  const setLang = async (lang: string): Promise<void> => {
+    const res = await page.request.patch("/v1/profile", {
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      data: { lang },
+    });
+    expect(res.status()).toBe(200);
+  };
+  const menuLabels = async (): Promise<string[]> => {
+    await page.locator(".mdetail .ib").last().click();
+    const menu = page.locator(".mpopup");
+    await expect(menu).toBeVisible();
+    return await menu.locator(".mi").allTextContents();
+  };
+
+  await openMeal(page);
+  await setLang("hi");
+  await page.reload();
+  await expect(page.locator(".hsr")).toBeVisible();
+  const hi = await menuLabels();
+  expect(hi.some((l) => l.includes("कार्ड"))).toBe(false);
+
+  await setLang("ja");
+  await page.reload();
+  await expect(page.locator(".hsr")).toBeVisible();
+  const ja = await menuLabels();
+  expect(ja.some((l) => l.includes("カードを共有"))).toBe(true);
+});
+
 test("⋯ → Share card previews the server's Story/Post PNGs and shares the file with the text line", async ({ inWebApp: page }) => {
   await openMeal(page);
   const meal = (await day(page)).meals[0]!;
