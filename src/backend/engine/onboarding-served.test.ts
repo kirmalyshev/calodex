@@ -321,7 +321,7 @@ describe("adminUserOnboarding: each run as it was served (ieat-app#3194)", () =>
     const [run] = await runs();
     // Never assigned, and stopped long ago — yet v77 IS that arm's words.
     expect(run!.copy!.welcome).toContain(DEFAULT_ONBOARDING_CONTENT.welcome.cta);
-    expect(run!.copy!.referral).toBeUndefined();
+    expect(run!.copy!.health).toBeUndefined();
   });
 
   it("calls two different servings within the drift after a run, with none before it, ambiguous", async () => {
