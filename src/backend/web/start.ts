@@ -20,7 +20,7 @@
 
 import {
   ageFrom, type OnboardingPlace,
-  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, MEDICAL_TAGS, SITUATIONS, STREAK_GOALS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
+  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, MEDICAL_TAGS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
   countryOptions, fill, paywallPercent, redeemCopyFor,
   chatCopyFor as CHAT,
   askPlaceholder, checkDirection, checkNumber, defaultUnits, dietOf, disabledScreens, ftInToCm,
@@ -34,7 +34,7 @@ import {
   ONBOARDING_ORDER_VERSION, orderFellBack,
   type ChatEntry, type ChatPrompt, type ChatPromptId, type CountryCode, type Diet, type Goal, type Lang,
   type Barrier, type CountedBefore, type MedicalTag, type NumberField, type OnboardingContent, type PatchProfileRequest,
-  type Profile, type Situation, type StreakGoal, type UnitSystem,
+  type Profile, type Situation, type UnitSystem,
 } from "@eait/shared";
 import { chatScreenCopyFor } from "../../shared/app/chat-copy.ts";
 import { AuthError, type IdentityVerifier } from "../auth/verify.ts";
@@ -437,7 +437,8 @@ const countryAnswered = (p: Profile): boolean =>
 
 async function resumeTo(ctx: StartContext, userId: string, profile: Profile): Promise<string> {
   if (profile.onboarded_at === null) return `${START_PREFIX}/q`;
-  // Still in the funnel, not an account that finished without a goal: that one goes to the product.
+  // Still in the funnel: onboarded, the country unanswered and no meal yet. Anything else goes to
+  // the product.
   //
   // PAST THE FIRST MEAL IT IS NOT THE FUNNEL. The app asks country near the end of onboarding and the
   // streak goal after the first verdict, and country can end up unanswered anyway (filled from the
@@ -500,7 +501,7 @@ async function trackSignIn(
  * experiment arm may move `baseline` and remove `prelim` (ieat-app#2788), and `promptsFor` applies
  * it; this only filters. The `welcome`, `summary`, `signup`, `country` and `streak` places are out:
  * the front door renders its own, the rest are the steps after this walk ends (the plan, the offer,
- * sign-up — W3) or past the walk entirely (the streak goal, after the web app's first verdict).
+ * sign-up — W3) or past the walk entirely (the streak goal, on the web app's Home once a meal is logged).
  */
 function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
@@ -615,11 +616,6 @@ function answerFor(
         situations: answers.filter((a): a is Situation => (SITUATIONS as readonly string[]).includes(a)),
       },
     };
-  }
-  if (field === "streak_goal_days") {
-    const days = Number(answers[0]);
-    if (!(STREAK_GOALS as readonly number[]).includes(days)) return { kind: "missing" };
-    return { kind: "patch", patch: { streak_goal_days: days as StreakGoal } };
   }
   if (field === "medical") {
     // "None of these" is exclusive BY MEANING: a browser with no script can tick it beside a real
@@ -1582,9 +1578,10 @@ async function routeStart(
             }]
           : [], undefined, shown);
       }
-      // COMPLETION RIDES THE LAST QUESTION'S PATCH, whichever one it is — country and the streak
-      // goal are screens of their own after the plan and never in this walk. It goes on the patch
-      // rather than a second POST so a partial write can never mark a run complete.
+      // COMPLETION RIDES THE LAST QUESTION'S PATCH, whichever one it is — country is a screen of its
+      // own after the offer, and the streak goal is asked on the web app's Home; neither is in this
+      // walk. It goes on the patch rather than a second POST so a partial write can never mark a run
+      // complete.
       const lastField = walk.length - 1 - [...walk].reverse().findIndex((p) => p.field !== undefined);
       const patch: PatchProfileRequest = {
         ...(editIndex === -1 && at === lastField
@@ -1759,7 +1756,7 @@ async function routeStart(
   // ── An old link to the streak goal (#3906) ─────────────────────────────────────────────
   //
   // The walk no longer asks it: the app's tail is summary → paywall → country → health, and the
-  // streak goal comes after the first verdict (the web app's `first-meal.ts`, like the phone's
+  // streak goal comes after the first meal (the web app's Home, `screens/streak-ask.ts`; the phone's
   // `onboarding/streak`). Asked here, between the plan and the paywall, a goal with kg per option
   // read as a pace question asked too late. The route stays only so a bookmark or an old build's
   // link lands wherever the walk actually is; it renders nothing and writes nothing.
@@ -2173,7 +2170,6 @@ function currentAnswer(prompt: ChatPrompt, p: Profile): string[] {
   }
   if (prompt.field === "barriers") return p.barriers ?? [];
   if (prompt.field === "situations") return p.situations ?? [];
-  if (prompt.field === "streak_goal_days") return p.streak_goal_days === null ? [] : [String(p.streak_goal_days)];
   // The two write views read back through the shared readers — `medical` ticks "none" for the
   // empty set, and `diet` reads balanced when no diet tag survives.
   if (prompt.field === "diet") return [dietOf(p.restrictions)];
