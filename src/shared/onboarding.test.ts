@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { branded } from "./brand.ts";
+import { ONBOARDING_CONTENT } from "./onboarding-content.ts";
 import {
   DASH_PLACES, DEFAULT_ONBOARDING_CONTENT, ONBOARDING_INTERSTITIALS, ONBOARDING_PLACES, ONBOARDING_SCREENS,
   ONBOARDING_STEPS,
@@ -413,14 +414,14 @@ describe("the billing claims cannot be typed back in (ieat-app#2766)", () => {
   it("refuses the promises the paywall retired — the card, the trial, the cancelling", () => {
     expect(bad((c) => { c.summary.capNote = "Estimates. No card needed."; return c; })
       .join("\n")).toContain("billing-promise");
-    expect(bad((c) => { c.referral.skip = "No trial, no fuss — skip"; return c; })
+    expect(bad((c) => { c.signup.line = "No trial, no fuss — join"; return c; })
       .join("\n")).toContain("billing-promise");
     expect(bad((c) => { c.health.body = "Nothing to cancel later."; return c; })
       .join("\n")).toContain("billing-promise");
   });
 
   it("refuses a named competitor and a quoted price", () => {
-    expect(bad((c) => { c.referral.ask = "Sent here from MyFitnessPal?"; return c; })
+    expect(bad((c) => { c.health.body = "Sent here from MyFitnessPal?"; return c; })
       .join("\n")).toContain("competitor");
     expect(bad((c) => { c.signup.line = "Only $4.99 a month."; return c; })
       .join("\n")).toContain("price");
@@ -593,12 +594,11 @@ describe("the blocks around the questions (ieat-app#2757)", () => {
     expect(bad((c) => { c.plan.info.activity = ""; return c; }).join(" ")).toContain("plan.info.activity");
   });
 
-  it("refuses a missing or emptied signup, referral, health, live-activity and first-meal block (area d)", () => {
-    for (const k of ["signup", "referral", "health", "liveActivity", "firstMeal"]) {
+  it("refuses a missing or emptied signup, health, live-activity and first-meal block (area d)", () => {
+    for (const k of ["signup", "health", "liveActivity", "firstMeal"]) {
       expect(bad((c) => { delete (c as unknown as Record<string, unknown>)[k]; return c; }).join(" ")).toContain(`${k} is required`);
     }
     expect(bad((c) => { c.signup.heading = ""; return c; }).join(" ")).toContain("signup.heading");
-    expect(bad((c) => { c.referral.skip = ""; return c; }).join(" ")).toContain("referral.skip");
     expect(bad((c) => { c.health.body = " "; return c; }).join(" ")).toContain("health.body");
     expect(bad((c) => { c.liveActivity.titles[1] = ""; return c; }).join(" ")).toContain("liveActivity.titles[1]");
     expect(bad((c) => { c.firstMeal.afterAsk = ""; return c; }).join(" ")).toContain("firstMeal.afterAsk");
@@ -630,12 +630,12 @@ describe("the blocks around the questions (ieat-app#2757)", () => {
   it("keeps a stored pre-v27 revision's own blocks and fills the area (d) blocks from this binary's language", () => {
     const stored = clone(onboardingContentFor("de"));
     stored.version = 26;
-    for (const k of ["signup", "referral", "health", "liveActivity", "firstMeal"]) delete (stored as unknown as Record<string, unknown>)[k];
+    for (const k of ["signup", "health", "liveActivity", "firstMeal"]) delete (stored as unknown as Record<string, unknown>)[k];
     stored.summary.cta = "Admin's own German words";
     const served = branded(usableContentFor("de", { de: stored }));
     const own = onboardingContentFor("de");
-    expect([served.signup, served.referral, served.health, served.liveActivity, served.firstMeal])
-      .toEqual([own.signup, own.referral, own.health, own.liveActivity, own.firstMeal]);
+    expect([served.signup, served.health, served.liveActivity, served.firstMeal])
+      .toEqual([own.signup, own.health, own.liveActivity, own.firstMeal]);
     expect(served.summary.cta).toBe("Admin's own German words");
     expect(served.version).toBe(26);
   });
@@ -807,11 +807,20 @@ describe("the interstitials", () => {
     expect(at("summary")).toBeLessThan(at("paywall"));
     expect(at("paywall")).toBeLessThan(at("signup"));
     expect(at("signup")).toBeLessThan(at("country"));
-    // The friend's-link step (#899) is the optional one after the country, before Apple Health.
-    expect(at("country")).toBeLessThan(at("referral"));
-    expect(at("referral")).toBeLessThan(at("health"));
-    expect(ONBOARDING_INTERSTITIALS as readonly string[]).toContain("referral");
+    // #3878: the friend's link is applied silently at the country. The walk asks nothing for it,
+    // and the funnel no longer prices a referral step.
+    expect(at("country")).toBeLessThan(at("health"));
+    expect(ONBOARDING_PLACES as readonly string[]).not.toContain("referral");
+    expect(ONBOARDING_INTERSTITIALS as readonly string[]).not.toContain("referral");
     expect(ONBOARDING_INTERSTITIALS as readonly string[]).toContain("paywall");
+  });
+});
+
+describe("referral onboarding content (#3878)", () => {
+  it("ships no referral block in any language — the step it worded is gone", () => {
+    for (const content of Object.values(ONBOARDING_CONTENT)) {
+      expect((content as unknown as Record<string, unknown>).referral).toBeUndefined();
+    }
   });
 });
 

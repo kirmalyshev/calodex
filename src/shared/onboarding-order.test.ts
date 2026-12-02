@@ -271,16 +271,3 @@ describe("the walk in an arm's order", () => {
     expect(dashPlaces(order).at(-1)).toBe("summary");
   });
 });
-
-describe("the referral funnel comments (#3773)", () => {
-  it("keeps the designed order and the phone gap distinct", () => {
-    const order = readFileSync(new URL("./onboarding-order.ts", import.meta.url), "utf8");
-    const contract = readFileSync(new URL("./onboarding.ts", import.meta.url), "utf8");
-    expect(order).toContain("the designed referral step");
-    expect(order).toContain("The phone has no referral screen yet");
-    expect(prose(order)).toContain("applies a pending link at country");
-    expect(contract).toContain("designed optional friend's-link");
-    expect(contract).toContain("web `/start` serves it");
-    expect(prose(contract)).toContain("The phone has no referral screen yet");
-  });
-});

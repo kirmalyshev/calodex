@@ -63,7 +63,7 @@ export async function redeemReferral(
   const code = typeof input === "string" ? normalizeReferralCode(input) : null;
   const out = code === null ? "unknown" : await deps.store.redeemReferral(userId, code, deps.config.referralFriendDays);
   if (out !== "ok") {
-    // Counted for the admin's "refused at the step", by reason alone.
+    // Counted for the admin's referral refusals, by reason alone.
     await deps.store.recordReferralRefusal(out);
     return { kind: `referral-${out}` };
   }

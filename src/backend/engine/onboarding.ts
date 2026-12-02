@@ -788,7 +788,6 @@ function placeCopy(c: Partial<OnboardingContent>, place: string): string | null 
     case "welcome": return c.welcome ? join([...lines(c.welcome.lines), `[${c.welcome.cta}]`, `[${c.welcome.signin}]`]) : null;
     case "summary": return c.summary ? join([...lines(c.summary.lines), `[${c.summary.cta}]`]) : null;
     case "signup": return c.signup ? join(lines([c.signup.heading, c.signup.line])) : null;
-    case "referral": return c.referral?.ask ?? null;
     case "health": return c.health ? join(lines([c.health.title, c.health.body])) : null;
     default: return null;
   }
