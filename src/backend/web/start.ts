@@ -505,8 +505,9 @@ async function trackSignIn(
  * experiment arm may move `baseline` and remove `prelim` (ieat-app#2788), and `promptsFor` applies
  * it; this only filters. The `welcome`, `summary`, `signup`, `country` and `streak` places are out:
  * the front door renders its own, the rest are the steps after this walk ends (the plan, the offer,
- * sign-up — W3) or past the walk entirely (the streak goal, which the phone asks after the first verdict and
- * the web walk does not ask at all).
+ * sign-up — W3) or past the walk entirely (the streak goal, which the phone asks after the first
+ * verdict and the web app on Home after the first meal and its offer, where there is one,
+ * `screens/streak-ask.ts`).
  */
 export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
@@ -1762,9 +1763,10 @@ async function routeStart(
   //
   // The walk no longer asks it: the app's tail is summary → paywall → country → health, and the
   // streak goal comes after the first verdict and its paywall (the phone's `onboarding/streak`;
-  // the web app does not ask it yet, calodex_app#3933). Asked here, between the plan and the
-  // paywall, a goal with kg per option read as a pace question asked too late. The route stays only so a bookmark or an old build's
-  // link lands wherever the walk actually is; it renders nothing and writes nothing.
+  // the web app's Home after its offer, where there is one: `screens/streak-ask.ts`). Asked
+  // here, between the plan and the paywall, a goal with kg per option read as a pace question
+  // asked too late. The route stays only so a bookmark or an old build's link lands wherever the
+  // walk actually is; it renders nothing and writes nothing.
   if (pathname === STREAK_PATH) return seeOther(await resumeTo(ctx, userId, profile));
 
   // ── An old link to the friend's-link step (#3878) ─────────────────────────────────────────

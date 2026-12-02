@@ -251,13 +251,19 @@ let awardTimer: number | undefined;
 const RETRY_MS = 2000;
 const MAX_TRIES = 30;
 const EDITABLE = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, [contenteditable=""], [contenteditable="true"]';
-/** Something the popup must not land on. A field that has focus but is EMPTY is not mid-typing: the composer keeps focus after a send. */
-const mustWait = (): boolean => {
-  if (document.querySelector('[aria-modal="true"]') !== null) return true;
-  if (location.hash.startsWith("#/pay")) return true;
+/** The person is typing: focus is in a field that holds text. A popup that took focus now would
+    take the next keystroke too. A field that has focus but is EMPTY is not mid-typing: the
+    composer keeps focus after a send. */
+export const typingDraft = (): boolean => {
   const a = document.activeElement;
   if (!(a instanceof HTMLElement) || !a.matches(EDITABLE)) return false;
   return ((a as HTMLInputElement).value ?? a.textContent ?? "") !== "";
+};
+/** Something the popup must not land on. */
+const mustWait = (): boolean => {
+  if (document.querySelector('[aria-modal="true"]') !== null) return true;
+  if (location.hash.startsWith("#/pay")) return true;
+  return typingDraft();
 };
 export function checkAwardsSoon(wait = 1200, tries = 0): void {
   window.clearTimeout(awardTimer);

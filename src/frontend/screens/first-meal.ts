@@ -90,7 +90,7 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
   const closeSheet = (): void => { sheet?.remove(); sheet = null; sheetEsc = null; };
   const openSheet = (node: HTMLElement, esc?: () => void): void => {
     closeSheet();
-    document.querySelector(".fscrim")?.remove();
+    document.querySelector(".fscrim:not(.sask)")?.remove();
     document.body.append(node);
     sheet = node;
     sheetEsc = esc ?? null;
