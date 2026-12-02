@@ -330,10 +330,13 @@ export const BOARD_CSS = `
 .ob .pacesel { display: none; }
 
 /* ── the welcome (00) ── */
-.ob .wcenter { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 80px 60px; }
-.ob .wdemo { display: flex; align-items: center; justify-content: center; gap: 88px; }
+/* On a wide viewport the welcome is the phone sheet's own composition, centred
+   (kirmalyshev-org/calodex_app#3898): the phone, the copy, the doors under it at the phone's width,
+   the phone's height taken from what the viewport has left so nothing is cut off. */
+.ob .wcenter { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px 0; }
+.ob .wdemo { display: flex; flex-direction: column; gap: 24px; width: 300px; }
 /* 01 (ieat-app#2050): the photo, the viewfinder, the shutter and scan once, then the four chips */
-.ob .whero { position: relative; width: 290px; aspect-ratio: 9 / 19.5; flex: none; border: 10px solid #111; border-radius: 49px; overflow: hidden;
+.ob .whero { position: relative; height: clamp(380px, calc(100svh - var(--wtop) - var(--cbn) - 240px), 650px); flex: none; border: 10px solid #111; border-radius: 49px; overflow: hidden;
   background: #111; box-shadow: 0 18px 40px -18px rgba(23,25,28,.45); }
 .ob .whero .ph { position: absolute; inset: 0; background: url("/start/assets/img/hero.webp") center 48%/cover; animation: k-wzoom 1.1s cubic-bezier(.25,.8,.25,1) both; }
 @keyframes k-wzoom { from { transform: scale(1.1); } }
@@ -364,7 +367,7 @@ export const BOARD_CSS = `
 .ob .wchip span { display: block; font-size: 12px; color: var(--muted); line-height: 1.2; }
 .ob .wchip b { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; color: var(--ink); }
 .ob .wchip b small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
-.ob .whead { max-width: 440px; display: flex; flex-direction: column; gap: 26px; }
+.ob .whead { display: flex; flex-direction: column; gap: 26px; text-align: center; }
 /* the language chip (ieat-app#2050): in the page's top bar where the demo phone frame is shown
    (kirmalyshev-org/calodex_app#3898); on the frameless phone layout it is absolutely positioned
    back over the photo below. Its list is a card under it either way. */
@@ -384,10 +387,9 @@ export const BOARD_CSS = `
 .ob .wlangs button[aria-current] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
 .ob .wsub { margin-top: 8px; font-size: 17px; color: var(--muted); }
 .ob .whead h1 { font-size: 48px; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; margin: 0; }
-/* The two doors sit side by side, the secondary an outlined button — the board's .row
-   of .cta p + .cta s; on a narrow screen they stack, and .wdemo keeps the side gutter
-   .wtop and .wcol use at the same widths. */
-.ob .wctas { display: flex; gap: 12px; flex-wrap: wrap; }
+/* The two doors stack under the phone, the secondary an outlined button on a wide viewport
+   (#747) and a text link on the phone. */
+.ob .wctas { display: flex; flex-direction: column; gap: 12px; }
 .ob .wctas .cta { width: auto; padding: 0 28px; }
 .ob .wctas .cta.s { padding: 0 22px; height: 56px; background: var(--surface); color: var(--ink);
                     box-shadow: 0 0 0 1px var(--line); }

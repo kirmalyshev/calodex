@@ -37,6 +37,34 @@ test.describe("the welcome", () => {
     expect(narrow.lang.x + narrow.lang.width).toBeLessThanOrEqual(narrow.hero.x + narrow.hero.width);
   });
 
+  // kirmalyshev-org/calodex_app#3898: on a wide viewport the welcome is the phone sheet's own
+  // composition, centred — the phone whole inside the viewport under the header, the doors under it
+  // and no wider than it. Prod at 1440 and 2000 floated the doors to the right of the phone, and the
+  // book board pushed the phone down until its bottom was cut off.
+  for (const [width, height] of [[1440, 900], [2000, 1300]] as const) {
+    test(`is one centred phone composition, whole in a ${width}x${height} viewport`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      await page.goto("/start");
+      const box = async (sel: string) => {
+        const b = await page.locator(sel).first().boundingBox();
+        expect(b, sel).not.toBeNull();
+        return b!;
+      };
+      const top = await box(".wtop");
+      const hero = await box(".whero");
+      const ctas = await box(".wctas");
+      await ctx.close();
+
+      expect(hero.y).toBeGreaterThanOrEqual(top.y + top.height);
+      expect(ctas.y + ctas.height).toBeLessThanOrEqual(height);
+      expect(Math.abs(hero.x + hero.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+      expect(ctas.y).toBeGreaterThanOrEqual(hero.y + hero.height);
+      expect(ctas.x).toBeGreaterThanOrEqual(hero.x - 1);
+      expect(ctas.x + ctas.width).toBeLessThanOrEqual(hero.x + hero.width + 1);
+    });
+  }
+
   // Under Reduce Motion the welcome is its last frame: the photo with its four estimate chips.
   test("is the photo with its four estimate chips, served from this origin", async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
