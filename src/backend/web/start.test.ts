@@ -357,7 +357,8 @@ describe("the front door", () => {
 
   it("draws board 00: the demo in the phone frame, Start and an outlined account button", async () => {
     const html = await (await get("/start")).text();
-    expect(html).toMatch(/\.ob \.whero \{[^}]*width: 290px;[^}]*aspect-ratio: 9 \/ 19\.5;[^}]*border: 10px solid #111;/);
+    expect(html).toMatch(/\.ob \.wdemo \{[^}]*flex-direction: column;[^}]*width: 300px;/);
+    expect(html).toMatch(/\.ob \.whero \{[^}]*width: 290px; aspect-ratio: 9 \/ 19\.5;[^}]*zoom: clamp\([^}]*border: 10px solid #111;/);
     // The arrow the phone draws is CSS ::after — the label pins the accessible name (#2565).
     expect(html).toContain(`<a class="cta p" href="/start/q" aria-label="${DEFAULT_ONBOARDING_CONTENT.welcome.cta}">${DEFAULT_ONBOARDING_CONTENT.welcome.cta}</a>`);
     expect(html).toContain(`<a class="cta s" href="/start/signup">${DEFAULT_ONBOARDING_CONTENT.welcome.signin}</a>`);
@@ -4639,6 +4640,20 @@ describe("refer a friend", () => {
     await post("/start/country", { answer: "de" }, signed);
     expect((await get("/start/referral", signed)).headers.get("location")).toBe("/start/chat");
     expect((await post("/start/referral", { code: "K7M2QD" }, signed)).headers.get("location")).toBe("/start/chat");
+  });
+});
+
+describe("the welcome language picker (kirmalyshev-org/calodex_app#3898)", () => {
+  const hrefs = { q: "/start/q", signup: "/start/signup" };
+
+  it("is markup in the page top bar, never inside the demo phone", () => {
+    const html = frontDoor(DEFAULT_ONBOARDING_CONTENT, hrefs, "en");
+    const top = html.indexOf('<div class="wtop">');
+    const chip = html.indexOf('<details class="wlang">');
+    const center = html.indexOf('<div class="wcenter">');
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(chip).toBeGreaterThan(top);
+    expect(chip).toBeLessThan(center);
   });
 });
 
