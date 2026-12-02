@@ -6,7 +6,7 @@
 // for both, valid output for plain TTF files), so each needed subset is decompressed once with
 // wawoff2 into a tmpdir cache and handed to resvg as a plain TTF path.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,8 +76,8 @@ const FONT_CACHE_DIR = join(tmpdir(), "calodex-card-fonts");
 
 /**
  * The subset as a plain TTF on disk, decoded once per host. The cache key is the woff2's own hash,
- * so a package upgrade writes a new file and a stale one is simply never read; rename makes a
- * racing second replica's write a no-op rather than a torn file.
+ * so a package upgrade writes a new file and a stale one is simply never read; uniquely named
+ * staging files plus rename make a racing worker or replica's write a no-op rather than a torn file.
  */
 const fontTtfPath = async (info: PackInfo, subset: string): Promise<string> => {
   const known = info.ttfPaths.get(subset);
@@ -90,7 +90,7 @@ const fontTtfPath = async (info: PackInfo, subset: string): Promise<string> => {
   if (!existsSync(out)) {
     mkdirSync(FONT_CACHE_DIR, { recursive: true });
     const ttf = Buffer.from(await wawoff2.decompress(woff2));
-    const staging = `${out}.${process.pid}`;
+    const staging = `${out}.${process.pid}-${randomUUID()}`;
     writeFileSync(staging, ttf);
     renameSync(staging, out);
   }
