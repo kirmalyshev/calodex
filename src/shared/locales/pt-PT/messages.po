@@ -414,6 +414,11 @@ msgstr "Envia a foto de uma refeição, conta-me o que comeste ou faz uma pergun
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Os cartões de partilha ainda não estão disponíveis neste idioma — partilhe a refeição como texto."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Iniciar sessão"
 

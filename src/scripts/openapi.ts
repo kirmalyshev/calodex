@@ -40,8 +40,9 @@ function operation(e: Endpoint) {
     ...[...e.path.matchAll(/\{(\w+)\}/g)].map((m) => ({
       name: m[1]!, in: "path", required: true, schema: { type: m[1] === "n" ? "integer" : "string" },
     })),
-    ...Object.entries(e.query ?? {}).map(([name, description]) => ({
-      name, in: "query", required: false, description, schema: { type: "string" },
+    ...Object.entries(e.query ?? {}).map(([name, raw]) => ({
+      name, in: "query", required: raw.startsWith("required: "),
+      description: raw.replace(/^required: /, ""), schema: { type: "string" },
     })),
   ];
   if (e.stream) {
@@ -69,7 +70,8 @@ function operation(e: Endpoint) {
   const add = (status: number, body: string | Record<string, unknown>) => {
     if (responses[status]) return;
     const content = Object.keys(body).length === 0 && typeof body !== "string" ? undefined
-      : status === 200 && typeof body !== "string" && body.format === "binary" ? { "image/*": { schema: body } }
+      : status === 200 && typeof body !== "string" && body.format === "binary"
+        ? { [typeof body.mime === "string" ? body.mime : "image/*"]: { schema: Object.fromEntries(Object.entries(body).filter(([k]) => k !== "mime")) } }
       : e.stream && status === 200 ? { ...jsonContent(schemaOf(body)), [NDJSON]: { schema: ref(e.stream) } }
       : jsonContent(schemaOf(body));
     responses[status] = { description: describe(status), ...(content ? { content } : {}) };

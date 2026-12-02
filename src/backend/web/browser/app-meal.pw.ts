@@ -223,7 +223,7 @@ test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navi
   const labels = await menu.locator(".mi").allTextContents();
   expect(labels[0]).toBe("Correct");
   expect(labels[1]).toBe("Share");
-  expect(labels).not.toContain("Share card");
+  expect(labels[2]).toBe("Share card");
 
   // Path 1: browser has navigator.share — hands the single line there.
   await page.evaluate(() => {
@@ -256,4 +256,78 @@ test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navi
   await expect(page.locator(".toast")).toHaveText("Copied");
   const copied = await page.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied);
   expect(copied).toEqual([sharedLine]);
+});
+
+
+test("⋯ shows no Share card row in a locale the renderer cannot shape (ieat-app#3884)", async ({ inWebApp: page }) => {
+  const token = await sessionToken(page);
+  const setLang = async (lang: string): Promise<void> => {
+    const res = await page.request.patch("/v1/profile", {
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      data: { lang },
+    });
+    expect(res.status()).toBe(200);
+  };
+  const menuLabels = async (): Promise<string[]> => {
+    await page.locator(".mdetail .ib").last().click();
+    const menu = page.locator(".mpopup");
+    await expect(menu).toBeVisible();
+    return await menu.locator(".mi").allTextContents();
+  };
+
+  await openMeal(page);
+  await setLang("hi");
+  await page.reload();
+  await expect(page.locator(".hsr")).toBeVisible();
+  const hi = await menuLabels();
+  expect(hi.some((l) => l.includes("कार्ड"))).toBe(false);
+
+  await setLang("ja");
+  await page.reload();
+  await expect(page.locator(".hsr")).toBeVisible();
+  const ja = await menuLabels();
+  expect(ja.some((l) => l.includes("カードを共有"))).toBe(true);
+});
+
+test("⋯ → Share card previews the server's Story/Post PNGs and shares the file with the text line", async ({ inWebApp: page }) => {
+  await openMeal(page);
+  const meal = (await day(page)).meals[0]!;
+  await page.locator(".mdetail .ib").last().click();
+  await page.locator(".mpopup").getByText("Share card", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share card" });
+  await expect(dialog).toBeVisible();
+  const img = dialog.locator("img.mshareimg");
+  await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalWidth: number }).naturalWidth)).toBe(1080);
+  await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1920);
+
+  const postResponse = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=post`) && r.ok());
+  await dialog.getByRole("button", { name: "Post 4:5" }).click();
+  await postResponse;
+  await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1350);
+
+  await dialog.getByRole("button", { name: "Text" }).click();
+  await expect(img).toBeHidden();
+  await expect(dialog.locator(".msharetext")).toContainText(`${Math.round(meal.kcal)}kcal · P ${Math.round(meal.protein_g)}`);
+
+  await dialog.getByRole("button", { name: "Story 9:16" }).click();
+  await page.evaluate(() => {
+    const shared: unknown[] = [];
+    (globalThis as unknown as { __cardShares: unknown[] }).__cardShares = shared;
+    Object.defineProperty(navigator, "canShare", { configurable: true, value: () => true });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data: unknown) => { shared.push(data); },
+    });
+  });
+  await dialog.getByRole("button", { name: "Share", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __cardShares: unknown[] }).__cardShares.length)).toBe(1);
+  const shared = await page.evaluate(() => {
+    const [data] = (globalThis as unknown as { __cardShares: { files: File[]; text: string }[] }).__cardShares;
+    if (!data) return null;
+    return { name: data.files[0]!.name, type: data.files[0]!.type, size: data.files[0]!.size, text: data.text };
+  });
+  expect(shared!).toMatchObject({ name: "calodex-meal-story.png", type: "image/png" });
+  expect(shared!.size).toBeGreaterThan(1_000);
+  expect(shared!.text).toContain(`${Math.round(meal.kcal)}kcal`);
+  await expect(dialog).toHaveCount(0);
 });

@@ -405,7 +405,16 @@ describe("every refusal", () => {
       said.add(sentence!);
     }
     // Three cap scopes, three different sentences: "your allowance" is not said about the budget.
-    expect(said.size).toBe(kinds.length);
+    // The ONE deliberate share is provider-down/card-render-busy: both are the same user truth —
+    // the server side is transiently unable, nothing was counted, try again. Pin that as the only
+    // duplicate rather than letting reuse creep in by accident.
+    const counts = new Map<string, number>();
+    for (const r of kinds) {
+      const sentence = refusalText(CONFIG, r, "en").split("\n")[0]!;
+      counts.set(sentence, (counts.get(sentence) ?? 0) + 1);
+    }
+    expect([...counts.values()].filter((n) => n > 1)).toEqual([2]);
+    expect(said.size).toBe(kinds.length - 1);
   });
 });
 

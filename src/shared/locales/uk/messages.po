@@ -414,6 +414,11 @@ msgstr "Надішли фото їжі, розкажи, що було на та�
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Картки для поширення ще недоступні цією мовою — поділіться прийомом їжі текстом."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Увійти"
 

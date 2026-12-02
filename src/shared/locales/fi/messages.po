@@ -414,6 +414,11 @@ msgstr "Lähetä kuva ateriasta, kerro mitä söit tai kysy jotain – {coach} v
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Jakokortit eivät ole vielä saatavilla tällä kielellä — jaa ateria tekstinä."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Kirjaudu"
 

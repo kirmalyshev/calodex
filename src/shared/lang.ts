@@ -37,7 +37,23 @@ export type Localized<T> = { en: T } & Partial<Record<Lang, T>>;
  * Release build rather than a red box — the failure `AGENTS.md` records from the `as MealAnalysis`
  * casts. `en` is required by the type, so this cannot return undefined.
  */
-export const t = (lang: Lang) => <T>(entry: Localized<T>): T => branded(entry[lang] ?? entry.en);
+const localizedMaps = new WeakMap<object, Map<string, unknown>>();
+
+/**
+ * The table's OWN entries as a Map. A language is a string across wire and worker boundaries, so
+ * `entry[lang]` must never become a way to read Object's inherited methods (`constructor` and
+ * friends); `Object.entries` copies only own properties, and the lookup after it is a Map's.
+ */
+const ownLocalizedEntries = <T>(entry: Localized<T>): Map<string, T> => {
+  let map = localizedMaps.get(entry) as Map<string, T> | undefined;
+  if (!map) {
+    map = new Map(Object.entries(entry) as [string, T][]);
+    localizedMaps.set(entry, map as Map<string, unknown>);
+  }
+  return map;
+};
+
+export const t = (lang: Lang) => <T>(entry: Localized<T>): T => branded(ownLocalizedEntries(entry).get(lang) ?? entry.en);
 
 // The type itself, re-exported so a `ui/` module — which may not reach `types.ts` — can still
 // name the language it formats in (ui.test.ts's allow-list is `./`, palette, design, lang).

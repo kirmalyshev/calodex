@@ -102,6 +102,19 @@ export const REFUSAL_STATUS = {
   "promo-exhausted": 409,
   /** This account already redeemed a free code: one per account, ever. Nothing stored. */
   "promo-already": 409,
+  /**
+   * The share card (ieat-app#3876) in a locale whose script the renderer cannot shape — the Indic
+   * scripts and Arabic. The card simply does not exist for them (text share is theirs), so 422 in
+   * the shape of every other "this input cannot be processed" refusal. Shaping is ieat-app#3884.
+   */
+  "card-language-unsupported": 422,
+  /**
+   * The share card's bounded render queue is full. 429 like every other transient service
+   * allowance: nothing about the meal is wrong, nothing was stored or charged, and a retry later
+   * is the honest answer. This is a refusal rather than `rate-limited` because the bound is the
+   * renderer's concurrency budget, not the caller's address allowance.
+   */
+  "card-render-busy": 429,
 } as const;
 export type RefusalKind = keyof typeof REFUSAL_STATUS;
 
@@ -296,6 +309,12 @@ export interface LivenessResponse {
   demo: boolean;
 }
 
+/** `GET /v1/meals/:id/card?format=` — the two rendered card shapes (ieat-app#3876). */
+export const MEAL_CARD_FORMATS = ["story", "post"] as const;
+export type MealCardFormat = (typeof MEAL_CARD_FORMATS)[number];
+export const isMealCardFormat = (v: unknown): v is MealCardFormat =>
+  typeof v === "string" && (MEAL_CARD_FORMATS as readonly string[]).includes(v);
+
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
   health: "/health",
@@ -481,6 +500,11 @@ export const ROUTES = {
   meal: (id: string) => `/v1/meals/${encodeURIComponent(id)}`,
   /** One stored photo of one of the caller's meals, by position. Bytes with their mime; 404 otherwise. */
   mealPhoto: (id: string, n: number) => `/v1/meals/${encodeURIComponent(id)}/photos/${n}`,
+  /**
+   * GET — the share card of one of the caller's meals as a PNG. `format` is REQUIRED because the
+   * two aspect ratios are different crops, not a default and a variant; another account's meal is 404.
+   */
+  mealCard: (id: string) => `/v1/meals/${encodeURIComponent(id)}/card`,
   /**
    * POST — another angle of a meal already logged (#304). Multipart, `photo` fields, like
    * `ROUTES.photo`. STORED, NOT ANALYZED, and therefore not charged and behind no cap: the meal's

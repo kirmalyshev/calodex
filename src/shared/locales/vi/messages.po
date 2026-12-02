@@ -420,6 +420,11 @@ msgstr "Gửi ảnh một bữa ăn, kể mình nghe bạn đã ăn gì, hoặc 
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "Thẻ chia sẻ chưa có sẵn bằng ngôn ngữ này — hãy chia sẻ bữa ăn dưới dạng văn bản."
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "Đăng nhập"
 

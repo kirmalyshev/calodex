@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { LANGS } from "./types.ts";
+import { LANGS, type Lang } from "./types.ts";
 import {
   LANGS_READY, LANG_LABEL, LANG_TAG, UNIT_KCAL, countText, dayLabel, dayMonthAt, genderedRussian,
   localizedGaps, latn, kcalNumbers, monthLabel, monthYear, numbers, decimalNumbers, signedWholeNumbers, timeAt, weekdayLetters, weekdayLong, weekdayShort, wholeNumbers,
@@ -24,6 +24,12 @@ describe("t", () => {
     // build — `AGENTS.md` and #358 both say so — so a missing entry is English, never undefined.
     expect(t("ru")(GREETING)).toBe("Good evening");
     for (const lang of LANGS) expect(typeof t(lang)(GREETING)).toBe("string");
+  });
+
+  it("never reads an inherited object property as a translation", () => {
+    // A language crosses worker and wire boundaries as a string. Before that string is narrowed,
+    // `constructor` must mean "no such translation", never Object's inherited constructor.
+    expect(t("constructor" as Lang)(GREETING)).toBe("Good evening");
   });
 
   it("carries anything, not only strings — the tables are typed constants, not a string catalogue", () => {

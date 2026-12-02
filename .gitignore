@@ -19,3 +19,6 @@ playwright-report/
 
 # The e2e suite runs Chrome out of here, because /tmp is a tmpfs several worktrees share.
 .e2e-tmp/
+
+# Generated build-time share-card fonts (card-fonts-build.ts).
+src/shared/assets/fonts/card/

@@ -414,6 +414,11 @@ msgstr "ส่งรูปมื้ออาหาร บอกว่ากิ�
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
+msgid "tg.refusal.card-language-unsupported"
+msgstr "การ์ดแชร์ยังไม่พร้อมใช้งานในภาษานี้ — แชร์มื้ออาหารเป็นข้อความแทน"
+
+#. js-lingui-explicit-id
+#: src/backend/telegram/copy.ts
 msgid "tg.signIn"
 msgstr "ลงชื่อเข้าใช้"
 
