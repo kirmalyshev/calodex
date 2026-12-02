@@ -46,6 +46,7 @@ import {
 } from "@eait/shared";
 import {
   adminMetrics, adminRangeOf, adminSwitches, adminUserChat, adminUserDiary, adminUsers, adminUserSummary, adminWindowEcho, livePrompts, promoStats,
+  createAdminPromoCode, disableAdminPromoCode, listAdminPromoCodes,
   adminRecognitions, adminRecognition,
   addOnboardingVariant, createOnboardingExperiment, onboardingContent,
   onboardingExperiments, saveOnboardingVariant, saveOnboardingVariantFirstVerdict, saveOnboardingVariantOrder, setOnboardingExperiment,
@@ -731,6 +732,27 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
   if (req.method === "GET" && pathname === ROUTES.adminPromoStats) {
     const rawDays = url.searchParams.get("days");
     return json(await promoStats(deps, rawDays === null ? Number.NaN : Number(rawDays), url.searchParams.get("sandbox") === "1"));
+  }
+
+  // ── Server-side campaign promo codes (calodex_app#3895) ─────────────────────────────────────
+  //
+  // These are operator instruments, not account data, but creating one decides what a public
+  // checkout or redemption does — so the writes sit behind exactly the same role as the reads.
+  if (pathname === ROUTES.adminPromoCodes) {
+    if (req.method === "GET") return json(await listAdminPromoCodes(deps));
+    if (req.method === "POST") {
+      const body = await req.json().catch(() => null);
+      if (body === null) return json({ errors: ["body must be JSON"] }, 422);
+      const out = await createAdminPromoCode(deps, body);
+      return "status" in out ? json({ errors: out.errors }, out.status) : json(out);
+    }
+  }
+  const promoDisable = pathname.match(/^\/admin\/api\/promo-codes\/([^/]+)\/disable$/);
+  if (promoDisable && req.method === "POST") {
+    let code: string;
+    try { code = decodeURIComponent(promoDisable[1]!); } catch { return notFound(); }
+    const out = await disableAdminPromoCode(deps, code);
+    return "status" in out ? json({ errors: out.errors }, out.status) : json(out);
   }
 
   // ── Per-account grant (ieat-app#2364: no default sample) ─────────────────────────────────────────────────────────────────────

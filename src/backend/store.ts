@@ -1771,6 +1771,20 @@ export interface Store {
   /** Create or replace a campaign code; `redeemed` is kept on a replace. */
   putPromoCode(c: Omit<PromoCode, "redeemed">): Promise<void>;
   /**
+   * Insert a campaign code without replacing one. False means the code already exists; unlike
+   * `putPromoCode`, nothing about the existing row changes. Admin creation uses this so a repeated
+   * or mistyped command cannot silently rewrite a live campaign's terms.
+   */
+  createPromoCode(c: Omit<PromoCode, "redeemed">): Promise<boolean>;
+  /** Every campaign code, ordered by code, each with its current redemption count. */
+  promoCodes(): Promise<PromoCode[]>;
+  /**
+   * End a campaign code now by moving its expiry to `nowMs`, and answer the row after the write
+   * (with its redemption count). Null means no such code. Already-expired rows are still written
+   * to now: disable is deliberately idempotent because the schema keeps no separate active flag.
+   */
+  disablePromoCode(code: string, nowMs: number): Promise<PromoCode | null>;
+  /**
    * Redeem a FREE or TRIAL code for this account: one guarded write that checks the end date and the cap,
    * records the redemption (one campaign redemption per account, ever — the primary key) and, only for
    * FREE, moves `bonus_until` to `greatest(now, bonus_until) + days`, together. Racing redemptions of the

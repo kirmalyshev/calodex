@@ -549,6 +549,7 @@ details.how p { margin-top: 8px; }
     <a href="#funnel" data-nav="funnel">Funnel</a>
     <a href="#experiments" data-nav="experiments">Experiments</a>
     <a href="#campaigns" data-nav="campaigns">Campaigns</a>
+    <a href="#promo-codes" data-nav="promo-codes">Promo codes</a>
     <a href="#referrals" data-nav="referrals">Referrals</a>
     <a href="#accounts" data-nav="accounts">Accounts</a>
     <a href="#recognitions" data-nav="recognitions">Recognition</a>
@@ -568,6 +569,7 @@ details.how p { margin-top: 8px; }
         <option value="pushes">Pushes</option>
         <option value="funnel">Funnel</option>
         <option value="campaigns">Campaigns</option>
+        <option value="promo-codes">Promo codes</option>
         <option value="referrals">Referrals</option>
         <option value="accounts">Accounts</option>
         <option value="recognitions">Recognition</option>
@@ -733,6 +735,45 @@ details.how p { margin-top: 8px; }
       </div>
     </div>
   </div>
+</section>
+
+<!-- Server-side campaign promo codes (calodex_app#3895). Web checkout only: Apple offer codes
+     belong to App Store Connect and are read on the promo stats view, not edited here. -->
+<section class="view hidden" id="view-promo-codes">
+  <div id="state-promo-codes"></div>
+  <div class="vbody hidden" id="body-promo-codes"><div class="nv">
+    <div class="card flush">
+      <div class="ph"><b>New promo code</b><span class="grow"></span><span class="hint">web checkout only</span></div>
+      <div class="pb">
+        <div id="promo-errors" class="errors hidden"><strong>Not done.</strong><ul></ul></div>
+        <div class="row flexwrap">
+          <div><label for="promo-code">Code</label><input id="promo-code" type="text" autocomplete="off" spellcheck="false" placeholder="LAUNCH-2026"></div>
+          <div><label for="promo-kind">Kind</label><select id="promo-kind">
+            <option value="free">FREE — grant days now</option>
+            <option value="discount">DISCOUNT — RevenueCat discount</option>
+            <option value="trial">TRIAL — trial checkout link</option>
+          </select></div>
+          <div id="promo-days-wrap"><label for="promo-days">Days</label><input id="promo-days" type="text" inputmode="numeric" placeholder="30"></div>
+          <div id="promo-discount-wrap" class="hidden"><label for="promo-discount-code">RevenueCat discount code</label><input id="promo-discount-code" type="text" autocomplete="off" spellcheck="false" placeholder="RCSAVE25"></div>
+          <div id="promo-percent-wrap" class="hidden"><label for="promo-percent">Percent off</label><input id="promo-percent" type="text" inputmode="numeric" placeholder="25"></div>
+          <div id="promo-checkout-wrap" class="hidden"><label for="promo-checkout-url">Trial checkout URL</label><input id="promo-checkout-url" type="text" autocomplete="off" spellcheck="false" placeholder="https://pay.rev.cat/…"></div>
+        </div>
+        <div class="row flexwrap">
+          <div><label for="promo-expires">Expires at (optional)</label><input id="promo-expires" type="datetime-local"></div>
+          <div id="promo-cap-wrap"><label for="promo-cap">Redemption cap (optional)</label><input id="promo-cap" type="text" inputmode="numeric" placeholder="100"></div>
+        </div>
+        <p class="muted">FREE and TRIAL redeem once per account and count toward the cap. DISCOUNT writes no redemption rows, so it carries no cap here; its checkout terms live in RevenueCat.</p>
+        <div class="btns"><span class="status" id="promo-note"></span><button class="small quiet" id="promo-clear">Clear</button><button class="primary" id="promo-create">Create code</button></div>
+      </div>
+    </div>
+    <div class="card flush">
+      <div class="ph"><b>Codes</b><span class="grow"></span><span class="hint">newest terms, current status</span></div>
+      <div class="scrollx"><table id="promo-list">
+        <thead><tr><th>Code</th><th>Kind</th><th>Terms</th><th class="r">Redeemed</th><th class="r">Cap</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </div></div>
 </section>
 
 <section class="view hidden" id="view-accounts">
@@ -2421,6 +2462,132 @@ details.how p { margin-top: 8px; }
     });
   }
 
+  // ── Campaign promo codes (calodex_app#3895) ────────────────────────────────────────────────
+  //
+  // The row shape and every refusal are the server's; this only collects the fields the selected
+  // kind owns. Server data is written with textContent throughout, as everywhere on this page.
+  var promoRows = [];
+
+  function promoErrors(list) {
+    var box = $("promo-errors");
+    var ul = box.querySelector("ul");
+    ul.textContent = "";
+    if (!list || !list.length) { box.classList.add("hidden"); return; }
+    list.forEach(function (e) {
+      var li = document.createElement("li");
+      li.textContent = e;
+      ul.appendChild(li);
+    });
+    box.classList.remove("hidden");
+  }
+
+  function promoTerms(r) {
+    if (r.kind === "free") return r.days + " days free";
+    if (r.kind === "discount") return r.percent + "% off · " + r.discountCode;
+    return r.days + "-day trial · checkout link";
+  }
+
+  function renderPromoCodes() {
+    var body = $("promo-list").querySelector("tbody");
+    body.textContent = "";
+    promoRows.forEach(function (r) {
+      var tr = document.createElement("tr");
+      var code = td(tr, r.code, 0, 99);
+      code.classList.add("amono");
+      td(tr, r.kind.toUpperCase(), 0, 99);
+      var terms = td(tr, promoTerms(r), 0, 99);
+      terms.title = r.checkoutUrl || r.discountCode || "";
+      td(tr, r.redeemed, 3, 3);
+      td(tr, r.maxRedemptions == null ? "—" : r.maxRedemptions, 4, 4);
+      td(tr, r.expiresAt ? r.expiresAt.slice(0, 16).replace("T", " ") : "never", 0, 99);
+      var st = document.createElement("td");
+      var chip = document.createElement("span");
+      chip.className = "chip " + (r.status === "live" ? "g" : r.status === "exhausted" ? "w" : "b");
+      chip.textContent = r.status;
+      st.appendChild(chip);
+      tr.appendChild(st);
+      var action = document.createElement("td");
+      if (r.status === "live") {
+        var stop = document.createElement("button");
+        stop.className = "small danger";
+        stop.textContent = "Disable";
+        stop.addEventListener("click", function () {
+          if (!window.confirm("Disable " + r.code + "? It stops redeeming immediately.")) return;
+          promoErrors([]);
+          api("POST", "/admin/api/promo-codes/" + encodeURIComponent(r.code) + "/disable", {}).then(function () {
+            $("promo-note").textContent = r.code + " disabled.";
+            return loadPromoCodes();
+          }).catch(function (e) {
+            promoErrors((e.body && e.body.errors) || [e.message]);
+          });
+        });
+        action.appendChild(stop);
+      }
+      tr.appendChild(action);
+      body.appendChild(tr);
+    });
+    emptyRow(body, 8, "No promo codes yet.");
+  }
+
+  function loadPromoCodes() {
+    return api("GET", "/admin/api/promo-codes").then(function (v) {
+      promoRows = v.promos || [];
+      renderPromoCodes();
+    });
+  }
+
+  function syncPromoKind() {
+    var kind = $("promo-kind").value;
+    $("promo-days-wrap").classList.toggle("hidden", kind === "discount");
+    $("promo-discount-wrap").classList.toggle("hidden", kind !== "discount");
+    $("promo-percent-wrap").classList.toggle("hidden", kind !== "discount");
+    $("promo-checkout-wrap").classList.toggle("hidden", kind !== "trial");
+    $("promo-cap-wrap").classList.toggle("hidden", kind === "discount");
+  }
+
+  function promoNumber(id) {
+    var raw = $(id).value.trim();
+    return raw === "" ? null : Number(raw);
+  }
+
+  function promoPayload() {
+    var kind = $("promo-kind").value;
+    var body = { code: $("promo-code").value, kind: kind };
+    if (kind !== "discount") body.days = promoNumber("promo-days");
+    if (kind === "discount") {
+      body.discountCode = $("promo-discount-code").value;
+      body.percent = promoNumber("promo-percent");
+    }
+    if (kind === "trial") body.checkoutUrl = $("promo-checkout-url").value;
+    if (kind !== "discount") body.maxRedemptions = promoNumber("promo-cap");
+    var expires = $("promo-expires").value;
+    if (expires) {
+      var at = new Date(expires);
+      if (!isNaN(at.getTime())) body.expiresAt = at.toISOString();
+    }
+    return body;
+  }
+
+  function clearPromoForm() {
+    ["promo-code", "promo-days", "promo-discount-code", "promo-percent", "promo-checkout-url", "promo-expires", "promo-cap"].forEach(function (id) { $(id).value = ""; });
+    $("promo-kind").value = "free";
+    syncPromoKind();
+  }
+
+  $("promo-kind").addEventListener("change", syncPromoKind);
+  $("promo-clear").addEventListener("click", function () { clearPromoForm(); promoErrors([]); $("promo-note").textContent = ""; });
+  $("promo-create").addEventListener("click", function () {
+    promoErrors([]);
+    $("promo-note").textContent = "";
+    api("POST", "/admin/api/promo-codes", promoPayload()).then(function (out) {
+      $("promo-note").textContent = out.promo.code + " created.";
+      clearPromoForm();
+      return loadPromoCodes();
+    }).catch(function (e) {
+      promoErrors((e.body && e.body.errors) || [e.message]);
+    });
+  });
+  syncPromoKind();
 
   var STEP_NAMES = {
     welcome: "Saw the welcome screen", goal: "Chose a goal", sex: "Said their sex", twice: "Confirmed their sex",
@@ -4712,6 +4879,7 @@ details.how p { margin-top: 8px; }
     pushes: { title: "Pushes", load: loadPushes },
     funnel: { title: "Funnel", load: loadFunnel },
     campaigns: { title: "Campaigns", load: loadCampaigns },
+    "promo-codes": { title: "Promo codes", load: loadPromoCodes },
     referrals: { title: "Referrals", load: loadReferrals },
     accounts: { title: "Accounts", load: function () { loadComposerTemplates(); usersCursor = null; return loadUsers(false); } },
     onboarding: { title: "Onboarding copy", load: function () { return loadOnboarding(); } },

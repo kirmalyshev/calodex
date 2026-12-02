@@ -1514,6 +1514,126 @@ describe("the numbers past the funnel", () => {
   });
 });
 
+describe("campaign promo codes (kirmalyshev-org/calodex_app#3895)", () => {
+  beforeEach(async () => { await mountWithAdmin(); });
+
+  const future = () => new Date(Date.now() + 30 * 86_400_000).toISOString();
+  const create = (body: unknown) => admin("POST", "/admin/api/promo-codes", body);
+  type Row = {
+    code: string; kind: string; days: number | null; discountCode: string | null; percent: number | null;
+    checkoutUrl: string | null; expiresAt: string | null; maxRedemptions: number | null; redeemed: number; status: string;
+  };
+
+  it("creates a FREE code with the redemption shape normalized, then lists it as live", async () => {
+    const res = await create({ code: " launch-2026 ", kind: "free", days: 30, maxRedemptions: 5, expiresAt: future() });
+    expect(res.status).toBe(200);
+    const row = (await res.json() as { promo: Row }).promo;
+    expect(row).toMatchObject({
+      code: "LAUNCH-2026", kind: "free", days: 30, discountCode: null, percent: null, checkoutUrl: null,
+      maxRedemptions: 5, redeemed: 0, status: "live",
+    });
+    expect(row.expiresAt).not.toBeNull();
+    expect(await store.promoCode("LAUNCH-2026")).toMatchObject({ kind: "free", days: 30, redeemed: 0 });
+
+    const list = await admin("GET", "/admin/api/promo-codes");
+    expect(list.status).toBe(200);
+    const rows = (await list.json() as { promos: Row[] }).promos;
+    expect(rows.map((r) => r.code)).toContain("LAUNCH-2026");
+  });
+
+  it("creates DISCOUNT and TRIAL rows only with the fields that kind needs", async () => {
+    const discount = await create({ code: "SAVE25", kind: "discount", discountCode: "RCSAVE25", percent: 25 });
+    expect(discount.status).toBe(200);
+    expect((await discount.json() as { promo: Row }).promo).toMatchObject({
+      kind: "discount", discountCode: "RCSAVE25", percent: 25, days: null, checkoutUrl: null, status: "live",
+    });
+
+    const trial = await create({ code: "TRY90", kind: "trial", days: 90, checkoutUrl: "https://pay.rev.cat/try90/{userId}" });
+    expect(trial.status).toBe(200);
+    expect((await trial.json() as { promo: Row }).promo).toMatchObject({
+      kind: "trial", days: 90, checkoutUrl: "https://pay.rev.cat/try90/{userId}", discountCode: null, percent: null,
+    });
+
+    for (const [body, text] of [
+      [{ kind: "discount", discountCode: "RCSAVE25", percent: 25, maxRedemptions: 2 }, "discount"],
+      [{ kind: "discount", percent: 25 }, "discountCode"],
+      [{ kind: "discount", discountCode: "RCSAVE25", percent: 0 }, "percent"],
+      [{ kind: "trial", days: 90 }, "checkoutUrl"],
+      [{ kind: "trial", checkoutUrl: "http://pay.rev.cat/x", days: 90 }, "https"],
+      [{ kind: "free", checkoutUrl: "https://pay.rev.cat/x", days: 30 }, "checkoutUrl"],
+    ] as const) {
+      const res = await create({ code: `BAD${crypto.randomUUID().slice(0, 4).toUpperCase()}`, ...(body as object) });
+      expect(`${JSON.stringify(body)}: ${res.status}`).toContain("422");
+      expect(((await res.json()) as { errors: string[] }).errors.join(" ")).toContain(text);
+    }
+  });
+
+  it("validates the shared shape: code, kind, positive integers, future expiry and unknown keys", async () => {
+    for (const body of [
+      { code: "bad space", kind: "free", days: 30 },
+      { code: "OKCODE", kind: "comped", days: 30 },
+      { code: "OKCODE", kind: "free", days: 0 },
+      { code: "OKCODE", kind: "free", days: 1.5 },
+      { code: "OKCODE", kind: "free", days: 30, maxRedemptions: 0 },
+      { code: "OKCODE", kind: "free", days: 30, expiresAt: "not a date" },
+      { code: "OKCODE", kind: "free", days: 30, expiresAt: "2020-01-01T00:00:00.000Z" },
+      { code: "OKCODE", kind: "free", days: 30, surprise: true },
+    ]) {
+      const res = await create(body);
+      expect(`${JSON.stringify(body)}: ${res.status}`).toContain("422");
+    }
+    const malformed = await handle(new Request(url("/admin/api/promo-codes"), {
+      method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${adminBearer}` }, body: "not json",
+    }));
+    expect(malformed.status).toBe(422);
+  });
+
+  it("answers 409 for an existing code instead of overwriting its terms", async () => {
+    expect((await create({ code: "ONCEONLY", kind: "free", days: 30 })).status).toBe(200);
+    const again = await create({ code: "onceonly", kind: "trial", days: 90, checkoutUrl: "https://pay.rev.cat/x/{userId}" });
+    expect(again.status).toBe(409);
+    expect(await store.promoCode("ONCEONLY")).toMatchObject({ kind: "free", days: 30, checkoutUrl: null });
+  });
+
+  it("marks a capped code exhausted after its last free redemption and leaves DISCOUNT live", async () => {
+    await create({ code: "CAPPED", kind: "free", days: 30, maxRedemptions: 1 });
+    await create({ code: "SAVE25", kind: "discount", discountCode: "RCSAVE25", percent: 25 });
+    const userId = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    expect(await store.redeemPromoCampaign(userId, "CAPPED", Date.now())).toBe("ok");
+
+    const rows = (await (await admin("GET", "/admin/api/promo-codes")).json() as { promos: Row[] }).promos;
+    expect(rows.find((r) => r.code === "CAPPED")).toMatchObject({ redeemed: 1, status: "exhausted" });
+    expect(rows.find((r) => r.code === "SAVE25")).toMatchObject({ redeemed: 0, status: "live" });
+  });
+
+  it("disables a code in place, idempotently, and redemption then answers expired", async () => {
+    await create({ code: "STOPME", kind: "free", days: 30, expiresAt: future() });
+    const res = await admin("POST", "/admin/api/promo-codes/stopme/disable", {});
+    expect(res.status).toBe(200);
+    const row = (await res.json() as { promo: Row }).promo;
+    expect(row).toMatchObject({ code: "STOPME", status: "expired" });
+    expect(Date.parse(row.expiresAt!)).toBeLessThanOrEqual(Date.now());
+    expect((await admin("POST", "/admin/api/promo-codes/STOPME/disable", {})).status).toBe(200);
+
+    const userId = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    expect(await store.redeemPromoCampaign(userId, "STOPME", Date.now())).toBe("expired");
+    expect((await admin("POST", "/admin/api/promo-codes/NOPE/disable", {})).status).toBe(404);
+  });
+
+  it("is staff-only on every method, with anonymous requests refused before the role", async () => {
+    const ordinary = await session();
+    for (const [method, path] of [
+      ["GET", "/admin/api/promo-codes"],
+      ["POST", "/admin/api/promo-codes"],
+      ["POST", "/admin/api/promo-codes/CODE/disable"],
+    ] as const) {
+      expect((await admin(method, path, method === "GET" ? undefined : {}, ordinary)).status).toBe(404);
+      expect((await admin(method, path, method === "GET" ? undefined : {}, "")).status).toBe(401);
+    }
+    expect((await admin("DELETE", "/admin/api/promo-codes", {})).status).toBe(404);
+  });
+});
+
 describe("promo stats", () => {
   beforeEach(async () => { await mountWithAdmin(); });
 
@@ -2181,11 +2301,18 @@ describe("the referrals view", () => {
     expect(echo.range).toMatchObject({ from: null, to: "2026-11-09T00:00:00.000Z" });
   });
 
-  it("is on the page, in Operate after Campaigns", () => {
-    expect(ADMIN_PAGE).toMatch(/data-nav="campaigns">Campaigns<\/a>\s*<a href="#referrals" data-nav="referrals">Referrals<\/a>/);
+  it("is on the page, in Operate after Promo codes", () => {
+    expect(ADMIN_PAGE).toMatch(/data-nav="promo-codes">Promo codes<\/a>\s*<a href="#referrals" data-nav="referrals">Referrals<\/a>/);
     expect(ADMIN_PAGE).toContain('<option value="referrals">Referrals</option>');
     expect(ADMIN_PAGE).toContain('id="view-referrals"');
   });
+});
+
+it("the admin page carries the promo-codes section", () => {
+  const page = adminPage("n");
+  expect(page).toContain('data-nav="promo-codes"');
+  expect(page).toContain('id="view-promo-codes"');
+  expect(page).toContain('id="promo-create"');
 });
 
 // ieat-app#3154: the admin names the product by the brand table, not the old literal.

@@ -465,6 +465,14 @@ export const ROUTES = {
    */
   adminPromoStats: "/admin/api/promo-stats",
   /**
+   * GET/POST, admin bearer — list and create the server-side campaign promo codes
+   * ({@link AdminPromoCodesResponse}, {@link AdminPromoCreateRequest}). Web-checkout codes only:
+   * iOS offer codes live in App Store Connect, not here.
+   */
+  adminPromoCodes: "/admin/api/promo-codes",
+  /** POST, admin bearer — disable one campaign promo code in place. */
+  adminPromoCodeDisable: (code: string) => `/admin/api/promo-codes/${encodeURIComponent(code)}/disable`,
+  /**
    * GET — the tips-and-offers consent (`PushConsentResponse`); POST — set it (`PushConsentRequest`).
    * Offers default OFF; `notifications` (default ON) silences every push for the account.
    */
@@ -2427,3 +2435,33 @@ export interface PromoStatsResponse {
   days: number;
   codes: PromoCodeStats[];
 }
+
+/** The operator-facing state of one server-side campaign promo code (FREE, DISCOUNT or TRIAL). */
+export type AdminPromoStatus = "live" | "expired" | "exhausted";
+export interface AdminPromoCode {
+  code: string;
+  kind: "free" | "discount" | "trial";
+  days: number | null;
+  discountCode: string | null;
+  percent: number | null;
+  checkoutUrl: string | null;
+  expiresAt: string | null;
+  maxRedemptions: number | null;
+  /** FREE/TRIAL redemptions written in `promo_redemptions`; always 0 for DISCOUNT, which writes none. */
+  redeemed: number;
+  status: AdminPromoStatus;
+}
+
+/** `POST /admin/api/promo-codes`. The kind decides which of the optional fields may be present. */
+export interface AdminPromoCreateRequest {
+  code: string;
+  kind: "free" | "discount" | "trial";
+  days?: number | null;
+  discountCode?: string | null;
+  percent?: number | null;
+  checkoutUrl?: string | null;
+  expiresAt?: string | null;
+  maxRedemptions?: number | null;
+}
+export interface AdminPromoResponse { promo: AdminPromoCode }
+export interface AdminPromoCodesResponse { promos: AdminPromoCode[] }
