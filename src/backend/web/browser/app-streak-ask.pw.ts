@@ -63,9 +63,23 @@ test("unpaid: the log's first verdict, Continue to the plans, then Home asks onc
   await expect(askDialog(page)).toHaveCount(0);
 });
 
-test("entitled: the log logs the first meal, Agree goes Home, and Home asks once", async ({ inWebApp: page }) => {
+/**
+ * Boot the page FRESH on Home under the stubbed profile: the spec fixture landed on `#/chat` with
+ * the real (unpaid) profile cached, and the stub only answers reads made after it. Home draws its
+ * diary with no meal and no ask — the state a paid or refused account is in before its first meal.
+ */
+const homeWithNoMeal = async (page: Page): Promise<void> => {
+  await page.goto("/#/");
+  await page.reload();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(askDialog(page)).toHaveCount(0);
+};
+
+test("entitled: Home before any meal, then #/log logs it, Agree goes Home, and Home asks without a reload", async ({ inWebApp: page }) => {
   await asAccount(page, (b) => { b.entitlement = { ...b.entitlement, active: true }; });
   await streakUnasked(page);
+  await homeWithNoMeal(page);
+  // Same document from here on: the ask must come from what this page learnt, not from a reload.
   await logThroughLog(page);
   // Entitled, the first meal is an ordinary logged card — no first verdict, no paywall.
   await expect(page.getByText(/Logged ·/)).toBeVisible();
@@ -84,11 +98,15 @@ test("entitled: the log logs the first meal, Agree goes Home, and Home asks once
   await expect(streak).toHaveCount(0);
 });
 
-test("refused (a host that sells no free meal): asked while unanswered, not once answered", async ({ inWebApp: page }) => {
+test("refused (a host that sells no free meal): Home before any meal, a meal through Home's composer, and the ask without a reload", async ({ inWebApp: page }) => {
   await asAccount(page, (b) => { b.limits = { ...b.limits, subscriptionRequired: true }; });
   await streakUnasked(page);
-  await logMeal(page);
-  await page.goto("/#/");
+  await homeWithNoMeal(page);
+  // A typed meal is proposed first; Log it confirms it, and the diary redraws under the turn.
+  await page.locator(".compose .box").fill("two boiled eggs and a slice of rye bread");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("button", { name: "Log it" }).click();
+
   const streak = askDialog(page);
   await expect(streak).toBeVisible();
   await streak.getByRole("button", { name: /^50 days/ }).click();
