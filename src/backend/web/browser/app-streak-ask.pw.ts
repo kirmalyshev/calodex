@@ -92,6 +92,12 @@ test("entitled: Home before any meal, then #/log logs it, Agree goes Home, and H
   await expect(streak).toBeVisible();
   await expect(streak).toHaveCount(1);
   await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
+  // The sheet is modal: ← is not the day strip's behind it.
+  const viewed = await page.locator(".week .dy.now").getAttribute("data-date");
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(300);
+  await expect(page.locator(".week .dy.now")).toHaveAttribute("data-date", viewed!);
+  await expect(streak).toBeVisible();
   await streak.getByRole("button", { name: /^7 days/ }).click();
   await expect(streak).toHaveCount(0);
   expect(await goal(page)).toBe(7);
@@ -161,4 +167,17 @@ test("the ask waits under another dialog, uncounted, and comes when that dialog 
   await page.evaluate(`document.getElementById("other-dialog")?.remove()`);
   await expect(askDialog(page)).toBeVisible();
   await expect(askDialog(page)).toHaveCount(1);
+});
+
+test("a failed profile re-read on Home keeps the cached profile: the diary and its composer still draw", async ({ inWebApp: page }) => {
+  await asAccount(page, (b) => { b.entitlement = { ...b.entitlement, active: true }; });
+  await homeWithNoMeal(page);
+  // From here every profile read fails. Routes added later are matched first.
+  await page.route("**/v1/profile", (route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 500, json: { error: "down" } }) : route.fallback());
+  await page.goto("/#/chat");
+  // Home re-reads while the cached profile says "no meal"; the read fails, the cache stays.
+  await page.goto("/#/");
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator("p.error")).toHaveCount(0);
 });

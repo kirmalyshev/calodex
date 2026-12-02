@@ -13,7 +13,7 @@ import { streakDelta } from "../../shared/onboarding-chat.ts";
 import { DEFAULT_STREAK_GOAL, STREAK_GOALS } from "../../shared/types.ts";
 import { Unauthenticated, api } from "../api.ts";
 import { youCopyFor } from "../../shared/app/you-copy.ts";
-import { el, forgetProfile, keptWords, lang, patchProfile, render } from "../shell.ts";
+import { el, keptWords, lang, patchProfile, refreshProfile, render } from "../shell.ts";
 import { isHome } from "../route.ts";
 
 /** Asked while the account is onboarded, has logged a meal, and has no goal. Entitlement and
@@ -82,9 +82,12 @@ export function openStreakAsk(me: ProfileResponse): boolean {
         if (busy) return;
         busy = true;
         patchProfile({ streak_goal_days: days }).then(() => {
-          forgetProfile();
           close();
-          void render();
+          // The cache still holds the unanswered goal: re-read it, and render either way. A failed
+          // read keeps the cached profile (the ask is spent for this load), so Home still draws.
+          void refreshProfile()
+            .catch((err: unknown) => { console.warn("[eait] profile re-read after the streak goal failed", err); })
+            .finally(() => { void render(); });
         }, (err: unknown) => {
           // The session is over: the render that follows draws the signed-out state, as you.ts does.
           if (err instanceof Unauthenticated) { close(); void render(); return; }
