@@ -109,9 +109,9 @@ svc_cmd() {
   case "$1" in
     backend)
       if [ "${BACKEND_MODE:-real}" = demo ]; then
-        echo 'exec bun src/backend/index.ts --demo'
+        echo 'bun run card-fonts >/dev/null && exec bun src/backend/index.ts --demo'
       else
-        echo 'exec bun src/backend/index.ts'
+        echo 'bun run card-fonts >/dev/null && exec bun src/backend/index.ts'
       fi ;;
     web) echo 'bun run web:build && exec bun src/frontend/server/index.ts' ;;
   esac
