@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, LANGS, LANG_LABEL, UNDER_AGE_CARD,
+  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
   UNDER_AGE_LINES, chatCopyFor, countryLabel, countryOptions, disabledScreens,
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst,
@@ -4766,5 +4766,138 @@ describe("the web funnel (ieat-app#3196)", () => {
     const anonymous = await webUser(session);
     await signIn("web-merge", "google", undefined, session);
     expect(sink.merged).toEqual([{ into: userId, from: anonymous }]);
+  });
+});
+
+// #3907: the web routes its tail (plan → paywall → country) by hand, and it once asked the streak
+// goal between the plan and the paywall while `ONBOARDING_PLACES` and the app ask it last (#3906).
+// This walks /start like a browser for every language, goal, "counted before" branch and every
+// order an arm may serve (the default, and each that drops one or both beats), records the place
+// of every page it renders, and holds that sequence to `servedOrder(order)` followed by the tail
+// of `ONBOARDING_PLACES` — the one order both surfaces answer to.
+describe("the web walk follows ONBOARDING_PLACES (#3907)", () => {
+  const TAIL = ONBOARDING_PLACES.slice(ONBOARDING_PLACES.indexOf("summary") + 1);
+  const OFFER_STEP: Record<string, OnboardingPlace> = { plans: "paywall", try: "paywall_try", offer: "paywall_offer" };
+  const ORDERS: Record<string, readonly OnboardingPlace[]> = {
+    default: DEFAULT_ORDER,
+    "no baseline": DEFAULT_ORDER.filter((p) => p !== "baseline"),
+    "no prelim": DEFAULT_ORDER.filter((p) => p !== "prelim"),
+    "no beats": DEFAULT_ORDER.filter((p) => !REMOVABLE_PLACES.includes(p)),
+  };
+  const GOALS = ["lose", "maintain", "gain"] as const;
+  const COUNTED = ["never", "stopped"] as const;
+
+  it("covers every order the validator accepts without a beat", () => {
+    for (const order of Object.values(ORDERS)) expect(validateOnboardingOrder(order)).toEqual([]);
+    expect(LANGS_READY.length).toBeGreaterThan(1);
+  });
+
+  /** Serve `order` to every new `lang` session, as a running experiment's only arm does. */
+  async function serve(order: readonly OnboardingPlace[], lang: string): Promise<void> {
+    if (order === DEFAULT_ORDER) return;
+    const id = crypto.randomUUID();
+    await store.putOnboardingExperiment({
+      id, lang: lang as never, status: "draft", rules: {}, created_by: crypto.randomUUID(),
+      created_at: new Date().toISOString(), started_at: null, stopped_at: null, revision: 1,
+      variants: [
+        { control: true, weight: 0, content: onboardingContentFor(lang as never) },
+        { weight: 1, content: { ...onboardingContentFor(lang as never), version: 4700 }, order: [...order] as never },
+      ],
+    });
+    await store.startOnboardingExperiment(id);
+    await store.setSwitch("onboarding.experiments", true, crypto.randomUUID());
+  }
+
+  /** Every page a browser renders from the first question to the country, as places. */
+  async function walk(lang: string, answers: Record<string, string | string[]>): Promise<{ seen: OnboardingPlace[]; cookie: string }> {
+    const headers = { "accept-language": lang, "x-forwarded-for": `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` };
+    const seen: OnboardingPlace[] = [];
+    const href = (html: string, cls: string) => (html.match(new RegExp(`<a[^>]*class="${cls}[^"]*"[^>]*href="([^"]+)"`))?.[1]
+      ?? html.match(new RegExp(`<a[^>]*href="([^"]+)"[^>]*class="${cls}[^"]*"`))?.[1])?.replace(/&amp;/g, "&");
+    let cookie: string | undefined;
+    let next = "/start/q";
+    for (let i = 0; i < 60; i++) {
+      const page = await get(next, cookie, headers);
+      if (page.status === 303) {
+        const to = page.headers.get("location")!;
+        if (!to.startsWith("/start")) break;
+        next = to;
+        continue;
+      }
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      const url = new URL(next, "https://api.eait.fit");
+      if (url.pathname === "/start/q") {
+        const id = html.match(/name="prompt" value="([a-z_]+)"/)?.[1];
+        if (id === undefined) {
+          seen.push(url.searchParams.get("show") as OnboardingPlace);
+          next = href(html, "cta")!;
+          continue;
+        }
+        seen.push(promptById(id as never)!.place);
+        const action = html.match(/action="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&") ?? "/start/q";
+        const res = await post(action, { prompt: id, answer: answers[id]! }, cookie, headers);
+        expect(res.status).toBe(303);
+        const set = res.headers.getSetCookie().find((c) => c.startsWith("eait_web="));
+        if (set) cookie = set.split(";")[0]!;
+        next = res.headers.get("location")!;
+      } else if (url.pathname === "/start/plan") {
+        seen.push("summary");
+        next = href(html, "cta")!;
+      } else if (url.pathname === "/start/streak") {
+        seen.push("streak");
+        next = (await post("/start/streak", { answer: "14" }, cookie, headers)).headers.get("location")!;
+      } else if (url.pathname === "/start/offer") {
+        seen.push(OFFER_STEP[url.searchParams.get("step") ?? "plans"]!);
+        next = href(html, "x")!;
+      } else {
+        // The country ends the web's onboarding: health and the streak goal come after a meal.
+        seen.push(url.pathname.slice("/start/".length) as OnboardingPlace);
+        break;
+      }
+    }
+    return { seen, cookie: cookie! };
+  }
+
+  // The × on the last paywall step is the walk's way on (#3906): with the streak goal still unasked it
+  // once linked to /start/streak, whose Continue posted back to the offer — a loop. The app goes to
+  // the country from a declined paywall, and so must the web.
+  it("× on the last paywall step goes to the country, never the streak", async () => {
+    router({ ...CONFIG, webPaywall: { ...PAYWALL, monthlyCheckoutUrl: "https://pay.rev.cat/m/{userId}", monthlyPrice: 4.99,
+      exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}", exitOfferPrice: 23.99 } }, undefined, undefined, true);
+    await store.setSwitch("paywall.exit-offer.web", true, crypto.randomUUID());
+    const session = await answerAll(undefined, ANSWERS);
+    const html = await (await get("/start/offer?step=offer", session)).text();
+    expect(html.match(/<a class="x" href="([^"]+)"/)?.[1]).toBe("/start/country");
+  });
+
+  // One walk per language and order, the goal and the "counted before" answer rotated so that every
+  // language meets every goal and both answers, and every order meets all six goal × counted pairs
+  // (pairwise: the full product is 1,056 walks for the same coverage of any two dimensions).
+  LANGS_READY.forEach((lang, l) => {
+    Object.entries(ORDERS).forEach(([name, order], o) => {
+      const goal = GOALS[(l + o) % 3]!;
+      const counted = COUNTED[(Math.floor(l / 3) + o) % 2]!;
+      it(`${lang}, ${name}, ${goal}, counted ${counted}`, async () => {
+        // Every paywall step sold (A → B → C), so the walk renders the whole tail.
+        router({ ...CONFIG, webPaywall: { ...PAYWALL, monthlyCheckoutUrl: "https://pay.rev.cat/m/{userId}", monthlyPrice: 4.99,
+          exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}", exitOfferPrice: 23.99 } }, undefined, undefined, true);
+        await store.setSwitch("paywall.exit-offer.web", true, crypto.randomUUID());
+        await serve(order, lang);
+        const answers = { ...ANSWERS, goal, counted_before: counted, target_weight_kg: goal === "gain" ? "90" : "70" };
+        const { seen, cookie } = await walk(lang, answers);
+        const expected = [...servedOrder(order), ...TAIL];
+        // A subsequence of the expected order, so a place out of order or repeated is a diff.
+        expect(seen).toEqual(expected.filter((p) => seen.includes(p)));
+        expect(seen.at(-1)).toBe("country");
+        const profile = (await store.getProfile(await webUser(cookie)))!;
+        const beforePlan = seen.slice(0, seen.indexOf("summary"));
+        for (const step of ONBOARDING_STEPS) {
+          const place = promptById(step as never)?.place;
+          if (place === undefined || TAIL.includes(place) || !stepApplies(step, profile)) continue;
+          expect({ step, asked: beforePlan.includes(place) }).toEqual({ step, asked: true });
+        }
+      });
+    });
   });
 });
