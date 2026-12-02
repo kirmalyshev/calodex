@@ -2694,8 +2694,8 @@ describe("the soft offer after the plan", () => {
     await post("/start/streak", { answer: "14" }, session);
 
     const csp = (await get("/start/offer", session)).headers.get("content-security-policy")!;
-    expect(csp).toContain("form-action 'self' https://t.me https://pay.rev.cat https://checkout.stripe.com https://pay.exit.example https://pay.promo.example");
-    expect(csp).not.toMatch(/form-action[^;]*\*/);
+    expect(/(?:^|;)\s*form-action ([^;]+)/.exec(csp)?.[1])
+      .toBe("'self' https://t.me https://pay.rev.cat https://checkout.stripe.com https://pay.exit.example https://pay.promo.example");
   });
 
   it("makes the trial CTA the checkout route, which sends THIS account to the checkout", async () => {
