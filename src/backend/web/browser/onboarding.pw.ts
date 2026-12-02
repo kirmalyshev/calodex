@@ -28,8 +28,11 @@ test.describe("the welcome", () => {
     expect(wide.lang.y + wide.lang.height).toBeLessThanOrEqual(wide.top.height);
     expect(wide.lang.x).toBeGreaterThan(wide.hero.x + wide.hero.width);
 
+    const tablet = await geom(800, 900);
+    expect(tablet.lang.y - tablet.hero.y).toBeGreaterThanOrEqual(16);
+
     const narrow = await geom(390, 844);
-    expect(narrow.lang.y).toBeGreaterThanOrEqual(narrow.hero.y);
+    expect(narrow.lang.y - narrow.hero.y).toBeGreaterThanOrEqual(16);
     expect(narrow.lang.y).toBeLessThan(narrow.hero.y + 32);
     expect(narrow.lang.x + narrow.lang.width).toBeLessThanOrEqual(narrow.hero.x + narrow.hero.width);
   });
