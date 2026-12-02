@@ -76,8 +76,6 @@ export interface OptSpec {
   icon?: string | undefined;
   /** A badge before the name — activity's "1–2". */
   badge?: string | undefined;
-  /** A figure at the row's end — the streak's "−0.9kg". */
-  end?: string | null | undefined;
   multi?: boolean;
   checked?: boolean;
 }
@@ -90,8 +88,7 @@ export function optRow(o: OptSpec): string {
   const lead = o.badge ? `<span class="n num">${escape(o.badge)}</span>`
     : o.icon ? `<i class="ico i-${escape(o.icon)}"></i>` : "";
   const sub = o.sub ? `<small>${escape(o.sub)}</small>` : "";
-  const end = o.end ? `<span class="end num">${escape(o.end)}</span>` : "";
-  return `<label class="opt">${input}${lead}<span class="ol">${escape(o.label)}${sub}</span>${end}` +
+  return `<label class="opt">${input}${lead}<span class="ol">${escape(o.label)}${sub}</span>` +
     `${o.multi ? `<span class="box" aria-hidden="true"></span>` : ""}</label>`;
 }
 

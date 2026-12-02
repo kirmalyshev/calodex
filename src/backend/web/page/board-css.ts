@@ -129,9 +129,6 @@ export const BOARD_CSS = `
 .ob .opt .n { width: 46px; height: 46px; flex: 0 0 46px; border-radius: 13px; display: grid; place-items: center;
               background: var(--bg); font-weight: 700; font-size: 16px; color: var(--ink); }
 .ob .opt:has(input:checked) .n { background: #fff; color: var(--accent); }
-/* the streak's kg on this plan */
-.ob .opt .end { margin-left: auto; font-weight: 500; color: var(--muted); }
-.ob .opt:has(input:checked) .end { color: var(--accent); }
 /* the multi-select box — the iOS the cz-box: a 26px rounded square, ticked on the pick */
 .ob .opt .box { margin-left: auto; width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px;
                 box-shadow: inset 0 0 0 2px var(--line); position: relative; }
