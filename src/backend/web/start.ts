@@ -67,6 +67,7 @@ import {
   type ChatLine, type ChatProposal, type OfferStep,
 } from "./page.ts";
 import { consentBanner } from "./page/parts.ts";
+import type { Config } from "../config.ts";
 
 /**
  * Re-exported from the contract, which is where the one spelling lives (#408), so a second literal
@@ -754,6 +755,16 @@ function fromThisSite(req: Request, origin: string): boolean {
   const from = req.headers.get("origin");
   if (site === null && from === null) return true;
   return site === "same-origin" || site === "none" || from === origin;
+}
+
+function checkoutFormOrigins(config: Config, base: string): string[] {
+  const templates = [
+    config.webPaywall.yearlyCheckoutUrl,
+    config.webPaywall.monthlyCheckoutUrl,
+    config.webPaywall.exitOfferCheckoutUrl,
+    config.promoNewYear?.webCheckoutUrl ?? "",
+  ];
+  return [...new Set(templates.filter((template) => template !== "").map((template) => new URL(template, base).origin))];
 }
 
 async function routeStart(
@@ -2106,7 +2117,7 @@ async function routeStart(
       timezone: config.timezone,
       now: new Date(),
       lang: profile.lang,
-    }));
+    }), 200, { formAction: checkoutFormOrigins(config, ctx.origin) });
   }
 
   return notFound();
