@@ -45,6 +45,7 @@ export * from "./budget.ts";
 export * from "./meal-edit.ts";
 export * from "./meal-names.ts";
 export * from "./meal-share.ts";
+export * from "./meal-portions.ts";
 export * from "./outbox.ts";
 export * from "./paywall.ts";
 export * from "./progress.ts";

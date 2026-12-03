@@ -19,11 +19,13 @@
 // id resolves to the gone state — the server scopes the read, so "another user's meal" and "no
 // meal" are the same answer and the same panel.
 
+import { MAX_MEAL_PORTIONS } from "../../shared/contract.ts";
 import type { FoodSearchResponse } from "@eait/shared/contract";
 import { dateMinus, isCalendarDate, localDate, localTime, weekStart } from "../../shared/dates.ts";
-import { UNIT_KCAL, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../shared/lang.ts";
+import { UNIT_KCAL, countText, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../shared/lang.ts";
 import { mealEditParams, mealEditRequest, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
 import { formatMealShareText } from "../../shared/meal-share.ts";
+import { mealPortionAmount, mealPortionBases, mealPortionCount, type MealPortionBasis } from "../../shared/meal-portions.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { mealCardCopyFor, shareCardSupported } from "../../shared/app/meal-card-copy.ts";
 import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
@@ -97,6 +99,34 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
   const mealTime = (m: MealRecord): string => localTime(zone, new Date(m.ts));
   const meta = (m: MealRecord): string =>
     fill(mc.sheetWhen, { day: dayName(m.date), time: mealTime(m) });
+
+  // The portions switch is display state, never a write: the stored meal stays the one portion the
+  // diary logged. Whole and per-100g are views of it through `meal-portions.ts`; the write path is
+  // only the stepper's `{ portions }` PATCH, where the server rescales and recomputes verdicts.
+  const basisSelections = new Map<string, MealPortionBasis>();
+  const portionBasis = (meal: MealRecord): MealPortionBasis => {
+    if (mealPortionCount(meal) <= 1) return "portion";
+    const options = mealPortionBases(meal);
+    const asked = basisSelections.get(meal.id) ?? "portion";
+    return options.includes(asked) ? asked : "portion";
+  };
+  const shareFigures = (meal: MealRecord): { kcal: number; protein_g: number; carbs_g: number; fat_g: number; basis: MealPortionBasis } => {
+    const basis = portionBasis(meal);
+    return {
+      basis,
+      kcal: mealPortionAmount(meal, meal.kcal, basis),
+      protein_g: mealPortionAmount(meal, meal.protein_g, basis),
+      carbs_g: mealPortionAmount(meal, meal.carbs_g, basis),
+      fat_g: mealPortionAmount(meal, meal.fat_g, basis),
+    };
+  };
+  const shareTextFor = (meal: MealRecord): string => {
+    const figures = shareFigures(meal);
+    return formatMealShareText({
+      name: names(meal.items), kcal: figures.kcal, protein_g: figures.protein_g,
+      fat_g: figures.fat_g, carbs_g: figures.carbs_g, link: me?.referral?.link,
+    }, lang);
+  };
 
   const wrap = el("section", "mdetail");
   const left = el("div", "wcol");
@@ -586,18 +616,14 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     const img = el("img", "mshareimg") as HTMLImageElement;
     img.alt = cardCopy.shareCard;
     const textCard = el("div", "msharetext");
-    const shareText = formatMealShareText({
-      name: names(meal.items), kcal: meal.kcal, protein_g: meal.protein_g,
-      fat_g: meal.fat_g, carbs_g: meal.carbs_g, link: me?.referral?.link,
-    }, lang);
-    textCard.textContent = shareText;
-    const blobs = new Map<"story" | "post", Blob>();
+    const blobs = new Map<string, Blob>();
 
     const cardBlob = async (format: "story" | "post"): Promise<Blob> => {
-      const cached = blobs.get(format);
+      const key = `${format}:${portionBasis(meal)}`;
+      const cached = blobs.get(key);
       if (cached) return cached;
-      const blob = await apiBlob(MEAL_CARD(meal.id, format));
-      blobs.set(format, blob);
+      const blob = await apiBlob(MEAL_CARD(meal.id, format, portionBasis(meal)));
+      blobs.set(key, blob);
       return blob;
     };
     const draw = (): void => {
@@ -626,6 +652,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     // Story/Post are platform format names, not sentences; Text is the composer's own translated word.
     seg.append(choice("story", "Story 9:16"), choice("post", "Post 4:5"), choice("text", shellCopyFor(lang).plusText));
 
+    textCard.textContent = shareTextFor(meal);
     const share = el("button", "cta p", mc.phoneMenuShare) as HTMLButtonElement;
     share.type = "button";
     share.addEventListener("click", () => {
@@ -634,17 +661,18 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       const finish = (): void => { analytics.capture("meal_shared"); done(); closeOverlay(); };
       const fail = (): void => { done(); toast(COPY.somethingWrong); };
       if (mode === "text") {
+        const text = shareTextFor(meal);
         if (typeof navigator.share === "function") {
-          void navigator.share({ text: shareText }).then(finish, () => done());
+          void navigator.share({ text }).then(finish, () => done());
         } else {
-          void navigator.clipboard?.writeText(shareText).then(() => { toast(mc.shareCopied); finish(); }, fail);
+          void navigator.clipboard?.writeText(text).then(() => { toast(mc.shareCopied); finish(); }, fail);
         }
         return;
       }
       void cardBlob(mode).then(async (blob) => {
         const file = new File([blob], `calodex-meal-${mode}.png`, { type: "image/png" });
         if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], text: shareText }).then(finish, () => done());
+          await navigator.share({ files: [file], text: shareTextFor(meal) }).then(finish, () => done());
           return;
         }
         // Desktop browsers without file sharing: the image as a download, the caption on the clipboard.
@@ -654,7 +682,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
         a.download = file.name;
         a.click();
         setTimeout(() => URL.revokeObjectURL(href), 1_000);
-        await navigator.clipboard?.writeText(shareText);
+        await navigator.clipboard?.writeText(shareTextFor(meal));
         toast(mc.shareCopied);
         finish();
       }).catch(fail);
@@ -696,14 +724,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       item("pencil", mc.phoneCorrect, () => openPanel(fixPanel(meal))),
       // Creator 1/3 (ieat-app#3875): dish + kcal + macros + own /r/ link on one line.
       item("share", mc.phoneMenuShare, () => {
-        const text = formatMealShareText({
-          name: names(meal.items),
-          kcal: meal.kcal,
-          protein_g: meal.protein_g,
-          fat_g: meal.fat_g,
-          carbs_g: meal.carbs_g,
-          link: me?.referral?.link,
-        }, lang);
+        const text = shareTextFor(meal);
         if (typeof navigator.share === "function") {
           void navigator.share({ text }).then(() => analytics.capture("meal_shared"), () => {});
           return;
@@ -784,18 +805,75 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     ctl.append(close, menuButton(meal));
     sheet.append(ctl);
     if (updating) sheet.append(updateBannerEl(meal.id));
-    sheet.append(kitEl(`<div class="row between"><div><b class="d d22">${esc(names(meal.items))}</b>` +
-      `<div class="t13 m mmeta">${esc(meta(meal))}</div></div>` +
-      `<span class="row kfig"><i class="ico i-kcal"></i><b class="d d28 num">${esc(kn(meal.kcal))}</b></span></div>`));
+    const count = mealPortionCount(meal);
+    const basis = portionBasis(meal);
+    const figures = shareFigures(meal);
+    const countString = countText(lang)(mc.portionsCount, count);
+    const basisLine = count <= 1 ? null
+      : basis === "whole" ? fill(mc.portionsBasisWhole, { count: countString })
+      : basis === "per100g" ? mc.portionsBasisPer100
+      : fill(mc.portionsBasisOne, { n: n(count) });
+    if (count <= 1) {
+      // A plate is the meal sheet it always was: title left, the one kcal figure right. The
+      // portions stepper below it writes metadata; it does not redraw the default meal.
+      sheet.append(kitEl(`<div class="row between"><div><b class="d d22">${esc(names(meal.items))}</b>` +
+        `<div class="t13 m mmeta">${esc(meta(meal))}</div></div>` +
+        `<span class="row kfig"><i class="ico i-kcal"></i><b class="d d28 num">${esc(kn(meal.kcal))}</b></span></div>`));
+    } else {
+      sheet.append(kitEl(`<div class="row between"><div><b class="d d22">${esc(names(meal.items))}</b>` +
+        `<div class="t13 m mmeta">${esc(meta(meal))}</div></div></div>`));
+      const seg = el("div", "mshareseg");
+      seg.setAttribute("role", "tablist");
+      const labels: Record<MealPortionBasis, string> = {
+        whole: mc.portionsWhole,
+        portion: fill(mc.portionsOneOf, { n: n(count) }),
+        per100g: mc.portionsPer100,
+      };
+      for (const option of mealPortionBases(meal)) {
+        const b = el("button", option === basis ? "on" : "", labels[option]) as HTMLButtonElement;
+        b.type = "button";
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", option === basis ? "true" : "false");
+        b.addEventListener("click", () => {
+          basisSelections.set(meal.id, option);
+          void draw();
+        });
+        seg.append(b);
+      }
+      sheet.append(seg);
+      const kfig = el("div", "row kfig pkfig");
+      kfig.append(kitEl(ico("kcal")), el("b", "d d28 num", kn(figures.kcal)));
+      if (basisLine !== null) kfig.append(el("span", "t13 m", `${UNIT_KCAL[lang]} · ${basisLine}`));
+      sheet.append(kfig);
+    }
     const tiles = el("div", "mcards");
     for (const [macro, value, label] of [
-      ["protein", `${n(meal.protein_g)}${spellUnit(lang, "g")}`, mc.macroProtein],
-      ["carbs", `${n(meal.carbs_g)}${spellUnit(lang, "g")}`, mc.macroCarbs],
-      ["fat", `${n(meal.fat_g)}${spellUnit(lang, "g")}`, mc.macroFat],
+      ["protein", `${n(figures.protein_g)}${spellUnit(lang, "g")}`, mc.macroProtein],
+      ["carbs", `${n(figures.carbs_g)}${spellUnit(lang, "g")}`, mc.macroCarbs],
+      ["fat", `${n(figures.fat_g)}${spellUnit(lang, "g")}`, mc.macroFat],
     ] as const) {
       tiles.append(mcardEl({ macro, value, label, centred: true }));
     }
     sheet.append(tiles);
+
+    // The stepper is the write: every tap asks the server to rescale the stored meal to one of the
+    // new count. At 1 it is a plate and nothing about the default diary meal changes.
+    const stepperRow = el("div", "row portionsrow");
+    const fewer = el("button", "svbtn", "−") as HTMLButtonElement;
+    const more = el("button", "svbtn", "+") as HTMLButtonElement;
+    for (const [button, label, delta] of [[fewer, mc.portionsFewer, -1], [more, mc.portionsMore, 1]] as const) {
+      button.type = "button";
+      button.setAttribute("aria-label", label);
+      button.disabled = updating || (delta < 0 ? count <= 1 : count >= MAX_MEAL_PORTIONS);
+      button.addEventListener("click", () => {
+        const next = Math.min(MAX_MEAL_PORTIONS, Math.max(1, count + delta));
+        if (next !== count) enqueueUpdate(meal, { kind: "ingredients", edit: { portions: next } });
+      });
+    }
+    const portionsCtl = el("span", "portionsctl");
+    portionsCtl.append(fewer, el("b", "num svnum", countString), more);
+    stepperRow.append(el("span", "svlab", mc.portionsLabel), portionsCtl);
+    sheet.append(stepperRow);
     // The health score is the SERVER'S (`MealRecord.healthScore`, S10): drawn, never computed here.
     if (meal.healthScore !== null) {
       const row = scoreRowEl({
@@ -813,8 +891,8 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       row.type = "button";
       // A typed item's grams is a storage unit nobody weighed (#2088): no weight shown, no editor.
       row.append(ingredientEl({
-        name: item.name, ...(item.typed ? {} : { amount: fill(mc.phoneGrams, { n: n(item.grams) }) }),
-        ...(item.kcal !== undefined ? { kcal: kn(item.kcal) } : {}),
+        name: item.name, ...(item.typed ? {} : { amount: fill(mc.phoneGrams, { n: n(mealPortionAmount(meal, item.grams, basis)) }) }),
+        ...(item.kcal !== undefined ? { kcal: kn(mealPortionAmount(meal, item.kcal, basis)) } : {}),
       }));
       if (item.typed) row.disabled = true;
       else row.addEventListener("click", () => openPanel(ingredientPanel(meal, i)));

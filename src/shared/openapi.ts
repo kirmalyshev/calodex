@@ -143,7 +143,7 @@ export const API: readonly Endpoint[] = [
     responses: { 200: { type: "string", format: "binary" }, 404: ERROR } },
   { route: "mealCard", method: "GET", path: "/v1/meals/{id}/card", auth: "bearer",
     summary: "The server-rendered share card of one of the caller's meals, as a PNG. No verdicts, score or goal.",
-    query: { format: "required: story (1080×1920) or post (1080×1350)." },
+    query: { format: "required: story (1080×1920) or post (1080×1350).", basis: "optional portions basis: portion (default), whole or per100g." },
     responses: { 200: { type: "string", format: "binary", mime: "image/png" }, 400: ERROR, 404: ERROR, 422: ERROR, 429: ERROR } },
   { route: "mealPhotos", method: "POST", path: "/v1/meals/{id}/photos", auth: "bearer",
     summary: "Another angle of a logged meal. Stored, not analyzed, not charged.",
