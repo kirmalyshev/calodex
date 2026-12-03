@@ -109,7 +109,7 @@ export const rasterDimensions = (mime: string, bytes: Uint8Array): RasterDimensi
   : mime === "image/webp" ? webpDimensions(bytes)
   : null;
 
-const rasterWithinCardLimits = (mime: string, bytes: Uint8Array): boolean => {
+export const rasterWithinCardLimits = (mime: string, bytes: Uint8Array): boolean => {
   const dimensions = rasterDimensions(mime, bytes);
   return dimensions !== null
     && dimensions.width > 0 && dimensions.height > 0

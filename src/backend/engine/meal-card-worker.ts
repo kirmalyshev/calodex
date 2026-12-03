@@ -3,8 +3,10 @@
 // owns only the meal data and receives PNG bytes back.
 
 import { Resvg } from "@resvg/resvg-js";
+import { decode as decodeWebp } from "@jsquash/webp";
+import { encode as encodeJpeg } from "@jsquash/jpeg";
 import type { MealCardFormat } from "@eait/shared";
-import { FONT_FILES, mealCardSvg, type MealCardInput } from "./meal-card.ts";
+import { FONT_FILES, mealCardSvg, rasterWithinCardLimits, type MealCardInput } from "./meal-card.ts";
 import { fallbackFontFiles } from "./meal-card-fonts.ts";
 
 export interface MealCardWorkerRequest {
@@ -20,6 +22,26 @@ export type MealCardWorkerResponse =
 
 declare var self: Worker;
 
+const arrayBufferOf = (bytes: Uint8Array): ArrayBuffer =>
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+
+const webpAsJpeg = async (photo: { mime: string; bytes: Uint8Array }): Promise<{ mime: string; bytes: Uint8Array } | undefined> => {
+  if (!rasterWithinCardLimits(photo.mime, photo.bytes)) return undefined;
+  try {
+    const decoded = await decodeWebp(arrayBufferOf(photo.bytes));
+    const jpeg = await encodeJpeg(decoded, { quality: 92 });
+    return { mime: "image/jpeg", bytes: new Uint8Array(jpeg) };
+  } catch {
+    return undefined;
+  }
+};
+
+const photoForResvg = async (photo: MealCardInput["photo"]): Promise<MealCardInput["photo"]> => {
+  if (!photo) return undefined;
+  if (photo.mime !== "image/webp") return photo;
+  return webpAsJpeg(photo);
+};
+
 const answer = (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]): void => {
   (postMessage as unknown as (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]) => void)(message, transfer);
 };
@@ -27,7 +49,8 @@ const answer = (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]): void
 self.onmessage = async (event: MessageEvent) => {
   const { id, input, format, extraFonts } = event.data as MealCardWorkerRequest;
   try {
-    const svg = mealCardSvg(input, format);
+    const photo = await photoForResvg(input.photo);
+    const svg = mealCardSvg(photo ? { ...input, photo } : { ...input, photo: undefined }, format);
     // Scan the TEXT, never the raster: the embedded photo is millions of base64 characters and the
     // subset matcher walks every one of them synchronously. Embedded data URLs carry no renderable text.
     const scan = svg.replace(/href="data:[^"]*"/g, 'href=""');

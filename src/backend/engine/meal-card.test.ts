@@ -30,6 +30,12 @@ let store: Store;
 const makeDeps = (): EngineDeps => ({ store, config: CONFIG, llm: demoPorts(), push: fakePush(), mail: logMail() });
 
 const png1x1 = (): Uint8Array => Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+const webp2x2Red = (): Uint8Array => Uint8Array.from(atob("UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoCAAIAAgA0JaACdLoB+AADsAD+8Oj3/yC5YXXI1/8gP+MqfGVP+PIAAAA="), (c) => c.charCodeAt(0));
+const webp2x2Broken = (): Uint8Array => {
+  const bytes = webp2x2Red();
+  bytes[20] = (bytes[20]! + 255) % 256;
+  return bytes;
+};
 const dimensions = (png: Uint8Array): { width: number; height: number } => {
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
   return { width: view.getUint32(16), height: view.getUint32(20) };
@@ -257,10 +263,22 @@ describe("the server-rendered meal share card (#3876)", () => {
     expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
   });
 
-  it("falls back to the no-photo card for a WebP photo resvg cannot rasterise", () => {
+  it("falls back to the no-photo card for a broken WebP photo", () => {
     const svg = mealCardSvg(input({ mime: "image/webp", bytes: Uint8Array.from([82, 73, 70, 70]) }), "post");
     expect(svg).not.toContain("<image");
     expect(svg).toContain("#5f665e");
+  });
+
+  it("renders a valid WebP photo instead of dropping it", async () => {
+    const withoutPhoto = await renderMealCardPng(input(), "post");
+    const withWebp = await renderMealCardPng(input({ mime: "image/webp", bytes: webp2x2Red() }), "post");
+    expect(Buffer.from(withWebp).equals(Buffer.from(withoutPhoto))).toBe(false);
+  });
+
+  it("renders an undecodable WebP as the no-photo card", async () => {
+    const withoutPhoto = await renderMealCardPng(input(), "post");
+    const broken = await renderMealCardPng(input({ mime: "image/webp", bytes: webp2x2Broken() }), "post");
+    expect(Buffer.from(broken).equals(Buffer.from(withoutPhoto))).toBe(true);
   });
 
   it("reads only the caller's meal and photo, and another user's meal id is absent", async () => {
