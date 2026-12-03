@@ -103,10 +103,24 @@ const CJK_RANGES: Range[] = [
   [0x1100, 0x11ff], [0x20000, 0x2a6df], [0x2a700, 0x2ebef], [0x2f800, 0x2fa1f],
 ];
 
+// Han ideographs are shared across the regional Noto faces even though kana and Hangul are not.
+const HAN_RANGES: Range[] = [
+  [0x2e80, 0x2eff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xf900, 0xfaff],
+  [0x20000, 0x2a6df], [0x2a700, 0x2ebef], [0x2f800, 0x2fa1f],
+];
+const CJK_PACKS: PackKey[] = ["jp", "sc", "tc", "kr"];
+
 /** The packs this exact card text needs. `base` rides along for Greek and Latin-edge fallback. */
 export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
   const packs = new Set<PackKey>(["base"]);
-  if (hasAny(text, CJK_RANGES)) packs.add(cjkPack(text, lang));
+  if (hasAny(text, CJK_RANGES)) {
+    const primary = cjkPack(text, lang);
+    packs.add(primary);
+    // A Han-only string carries no script evidence of its own (親子丼 can arrive from an English
+    // profile), so let the other regional subsets act as fallback after the preferred one. The
+    // primary stays first: a glyph it keeps renders in exactly the face the pre-subset renderer used.
+    if (hasAny(text, HAN_RANGES)) for (const key of CJK_PACKS) packs.add(key);
+  }
   for (const [key, ranges] of SCRIPT_PACKS) if (hasAny(text, ranges)) packs.add(key);
   return [...packs];
 };

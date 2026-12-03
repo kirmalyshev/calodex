@@ -118,17 +118,33 @@ describe("the server-rendered meal share card (#3876)", () => {
     }
   });
 
-  it("covers held-out everyday meal names in the supported non-Montserrat scripts", () => {
-    // None of these strings is part of the build corpus: they stand for what the user types.
+  it("covers everyday meal names in the supported non-Montserrat scripts", () => {
+    // These stand for what the user types: standard-input characters, loanwords and food-domain
+    // characters rather than sentences copied out of the product's localized tables.
     const cases = [
       ["ja", "鮭の塩焼き"], ["ja", "鰻重"], ["ja", "蕎麦"], ["ja", "餃子"], ["ja", "炒飯"],
+      ["ja", "牡蠣フライ"], ["ja", "蒟蒻"], ["ja", "牛蒡"], ["ja", "檸檬"], ["ja", "筍"], ["ja", "鰤大根"],
       ["zh-Hans", "粽子"], ["zh-Hans", "馄饨"], ["zh-Hans", "麻辣烫"], ["zh-Hans", "煎饼果子"],
+      ["zh-Hans", "蓝莓"], ["zh-Hans", "枸杞"], ["zh-Hans", "藜麦"], ["zh-Hans", "炖牛肉"],
+      ["zh-Hans", "涮羊肉"], ["zh-Hans", "鲫鱼"], ["zh-Hans", "糍粑"], ["zh-Hans", "肉夹馍"], ["zh-Hans", "螺蛳粉"],
       ["zh-Hant", "餛飩"], ["zh-Hant", "螃蟹"], ["zh-Hant", "滷肉飯"], ["zh-Hant", "鍋貼"],
-      ["ko", "김치찌개"], ["ko", "칼국수"], ["ko", "삼겹살"], ["ko", "떡볶이"],
+      ["zh-Hant", "碗粿"], ["zh-Hant", "粄條"], ["zh-Hant", "藜麥"],
+      ["ko", "김치찌개"], ["ko", "칼국수"], ["ko", "삼겹살"], ["ko", "떡볶이"], ["ko", "똠얌꿍"],
       ["th", "ผัดกะเพรา"], ["th", "ข้าวซอยไก่"],
-      ["fr", "crème brûlée"], ["ru", "борщ"], ["el", "σουβλάκι"],
+      ["fr", "crème brûlée"], ["ru", "борщ"], ["el", "σουβλάκι"], ["uk", "пʼять"],
     ] as const;
     for (const [lang, name] of cases) expect(missingFallbackCoverage(name, lang), `${lang}: ${name}`).toEqual([]);
+  });
+
+  it("covers hanzi meal names across locale and script boundaries", async () => {
+    const cases = [
+      ["ko", "麻婆豆腐"], ["en", "親子丼"], ["zh-Hans", "牛肉麵"],
+      ["zh-Hant", "寿司"], ["fr", "小籠包"],
+    ] as const;
+    for (const [lang, name] of cases) expect(missingFallbackCoverage(name, lang), `${lang}: ${name}`).toEqual([]);
+    const rendered = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼" }, "post");
+    const bare = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼" }, "post", FONT_FILES);
+    expect(Buffer.from(rendered).equals(Buffer.from(bare))).toBe(false);
   });
 
   it("reads exact glyph coverage rather than a unicode-range chunk's metadata", () => {

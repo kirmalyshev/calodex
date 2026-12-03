@@ -5,8 +5,9 @@
 // The second is unbounded, so the corpus also carries a standard common-input character set per
 // script: JIS X 0208 level-1 kanji plus kana for Japanese, GB2312 level-1 hanzi for Simplified
 // Chinese, Big5 level-1 hanzi for Traditional Chinese, the KS X 1001 Hangul syllables, the whole
-// Thai block, and the Latin/Greek/Cyrillic ranges the supported locales use. The build then subsets
-// to those exact glyphs. A rarer glyph in an otherwise supported script can still render as tofu;
+// Thai block, the Latin/Greek/Cyrillic ranges the supported locales use, and a cross-script
+// food-menu inventory. The build then subsets to those exact glyphs. A rarer glyph in an
+// otherwise supported script can still render as tofu;
 // that is the deliberate coverage/budget trade-off, and this module makes it testable rather than
 // accidental.
 
@@ -91,11 +92,32 @@ const CJK_PUNCTUATION_AND_FULLWIDTH = `${codepoints(0x3000, 0x303f)}${codepoints
 const LEGACY_GRID_CELLS = inclusive(0xa1, 0xfe);
 const BIG5_TRAIL_BYTES = [...inclusive(0x40, 0x7e), ...inclusive(0xa1, 0xfe)];
 
-// Food characters that are common on menus but sit outside the legacy standards' first level.
-// They are characters, not copy: a standard set plus these is the user-input coverage contract.
-const JP_MENU_KANJI = "餃炒丼鰹鮪鮨鮫鯖鮒鮎鯉鯛鱈鱒蛤蛸烏賊豚鶏茄葱蒜姜辣椒韭芹椎茸菠薐餅餡饅醤漬炙";
-const SC_MENU_HANZI = "粽馄饨鲷鲭鲅鲟鱿鲈鳕蚝豉蘸焖煲";
-const TC_MENU_HANZI = "鱈鯛鯖鮭鰻鱒魷蠔豉蘸燜煲";
+// Food words and ingredients that are common on menus but often sit outside the legacy standards'
+// first level. They are coverage inventory, not user-facing copy: the exact characters are what
+// matters, and the regional packs keep only the ones their Noto face carries. Keeping this as one
+// cross-script inventory also covers the hanzi a Korean or non-CJK user can meet in a dish name.
+const CJK_MENU_WORDS = [
+  // Japanese ingredients, fish and preparations, including the non-Jōyō kanji menus use heavily.
+  "寿司", "刺身", "天婦羅", "親子丼", "牛丼", "鮭の塩焼き", "鰻重", "蕎麦", "餃子", "炒飯",
+  "牡蠣フライ", "蒟蒻", "牛蒡", "檸檬", "筍", "鰤大根", "鱚天", "鰆", "饂飩", "鮟鱇鍋",
+  "鰹", "鮪", "鮨", "鮫", "鯖", "鮒", "鮎", "鯉", "鯛", "鱈", "鱒", "鮑", "蛤", "蛸", "烏賊",
+  "豚", "鶏", "茄", "葱", "蒜", "姜", "辣椒", "韭", "芹", "椎茸", "菠薐", "餅", "餡", "饅頭", "醤", "漬", "炙", "苺",
+  // Simplified Chinese ingredients, dishes and cooking words.
+  "粽子", "馄饨", "炒饭", "面条", "饺子", "包子", "牛肉", "鸡肉", "猪肉", "豆腐", "青菜", "鸡蛋", "火锅", "烤鸭", "蔬菜",
+  "蓝莓", "枸杞", "藜麦", "炖牛肉", "涮羊肉", "焗饭", "鲫鱼", "糍粑", "肉夹馍", "螺蛳粉",
+  "鲑鱼", "鳗鱼饭", "饸饹", "蚵仔煎", "藠头", "鲷", "鲭", "鲅", "鲟", "鱿", "鲈", "鳕", "蚝", "豉", "蘸", "焖", "煲",
+  "麻婆豆腐", "青椒肉丝", "回锅肉", "小笼包", "点心", "饮茶",
+  // Traditional Chinese ingredients, dishes and cooking words.
+  "餛飩", "螃蟹", "滷肉飯", "鍋貼", "碗粿", "粄條", "藜麥", "藍莓", "枸杞", "燉牛肉",
+  "涮羊肉", "焗飯", "鯽魚", "糍粑", "肉夾饃", "螺螄粉", "鮭魚", "鰻魚飯", "饸餎", "蚵仔煎", "藠頭",
+  "鱈", "鯛", "鯖", "鮭", "鰻", "鱒", "魷", "蠔", "豉", "蘸", "燜", "煲", "麻婆豆腐", "青椒肉絲", "回鍋肉", "小籠包", "點心", "飲茶",
+  // Han words a Korean ingredient or menu gloss commonly carries beside Hangul.
+  "麻婆豆腐", "炒飯", "泡菜", "牛肉", "麵類", "餃子", "寿司",
+] as const;
+const CJK_MENU_TEXT = CJK_MENU_WORDS.join("");
+// Korean's KS X 1001 syllables cover modern native text densely, but foreign dish names use a few
+// syllables outside it. Keep the attested food-loan outliers rather than every possible syllable.
+const KR_MENU_SYLLABLES = "똠";
 
 const standardInputCoverage = (pack: CardFontPack): string => {
   if (pack === "jp") {
@@ -107,17 +129,17 @@ const standardInputCoverage = (pack: CardFontPack): string => {
       inclusive(16, 47).map((row) => row + 0xa0),
       LEGACY_GRID_CELLS,
     );
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${codepoints(0x3040, 0x30ff)}${jisLevel1}${JP_MENU_KANJI}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${codepoints(0x3040, 0x30ff)}${jisLevel1}${CJK_MENU_TEXT}`;
   }
   if (pack === "sc") {
-    // GB2312 rows 16–55 are the 3,755 level-1 (frequency-ordered) hanzi. Level-2 rows are rarer;
+    // GB2312 rows 16–55 are the frequency-ordered level-1 hanzi (about 3.75k). Level-2 rows are rarer;
     // the menu string adds the food characters the first level omits.
     const gbLevel1 = decodeByteGrid(
       "gb2312",
       inclusive(16, 55).map((row) => row + 0xa0),
       LEGACY_GRID_CELLS,
     );
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${gbLevel1}${SC_MENU_HANZI}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${gbLevel1}${CJK_MENU_TEXT}`;
   }
   if (pack === "tc") {
     // Big5's first level is the contiguous bigram range A440–C67E: the traditional script's
@@ -129,7 +151,7 @@ const standardInputCoverage = (pack: CardFontPack): string => {
       if ((first << 8 | second) < 0xa440 || (first << 8 | second) > 0xc67e) continue;
       try { pairs.push(decoder.decode(new Uint8Array([first, second]))); } catch { /* unassigned */ }
     }
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${pairs.join("")}${TC_MENU_HANZI}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${pairs.join("")}${CJK_MENU_TEXT}`;
   }
   if (pack === "kr") {
     // KS X 1001's double-byte grid carries exactly the 2,350 common precomposed Hangul syllables
@@ -140,14 +162,14 @@ const standardInputCoverage = (pack: CardFontPack): string => {
       const cp = ch.codePointAt(0)!;
       return cp >= 0xac00 && cp <= 0xd7a3;
     }).join("");
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${hangul}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${hangul}${CJK_MENU_TEXT}${KR_MENU_SYLLABLES}`;
   }
   if (pack === "thai") return codepoints(0x0e00, 0x0e7f);
   // Latin plate names are mostly Montserrat's, but the fallback scanner must not lose the edges
   // Montserrat does not draw: extended Latin and combining marks, Greek, Cyrillic, punctuation,
   // currency and letterlike symbols.
   return [
-    [0x20, 0x024f], [0x0300, 0x036f], [0x0370, 0x03ff], [0x0400, 0x052f],
+    [0x20, 0x02ff], [0x0300, 0x036f], [0x0370, 0x03ff], [0x0400, 0x052f],
     [0x1e00, 0x1eff], [0x2000, 0x206f], [0x20a0, 0x20bf], [0x2100, 0x214f],
   ].map(([start, end]) => codepoints(start!, end!)).join("");
 };
