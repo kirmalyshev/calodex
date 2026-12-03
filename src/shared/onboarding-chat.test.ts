@@ -20,7 +20,7 @@ import {
   answerLabel, askLines, askPlaceholder, capNote, chatCopyFor, checkDirection, checkNumber,
   countryLabel, dietOf, explainTargets, isAnswered, medicalOf, minHealthyKg, offerHeadline,
   madeForYouCards, pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
-  planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine, targetGoalLine,
+  planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine,
   streakDelta, weightDeltaDisplay, weightDisplay,
   type ChatPromptId, type Profile,
 } from "./index.ts";
@@ -530,7 +530,6 @@ describe("the units toggle", () => {
       weight_kg: lbToKg(165), target_weight_kg: lbToKg(151),
     });
     const today = new Date("2026-11-02T12:00:00Z");
-    expect(targetGoalLine(p, lbToKg(151), "imperial", today, "en", DEFAULT_ONBOARDING_CONTENT)).toContain("14lb");
     expect(planGoalLine(p, today, "en", DEFAULT_ONBOARDING_CONTENT)).toContain("14lb");
     expect(planHeadline(p, today, "imperial", "en")).toContain("14");
   });

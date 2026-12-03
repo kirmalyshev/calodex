@@ -911,24 +911,6 @@ export function pacePreview(
 }
 
 /**
- * The target question's goal line (09, ieat-app#2050): "Goal: lose 6kg by January 2027" for a
- * target the ruler sits on. Pace is asked AFTER the target, so the month is the steady pace's —
- * the one the pace screen then opens on — unless a pace is already stored. Null where there is no
- * honest date: no weight, the target within half a kilo of it, past the horizon, or a target the
- * guards would turn around.
- */
-export function targetGoalLine(p: Profile, targetKg: number, units: Units, today: Date, lang: Lang, content: OnboardingContent): string | null {
-  if (p.weight_kg === null || Math.abs(p.weight_kg - targetKg) < 0.5) return null;
-  const proj = previewProjection(p, targetKg, p.pace ?? "steady");
-  if (proj === null || proj.beyondHorizon) return null;
-  const c = content.plan.goal;
-  return fill(targetKg < p.weight_kg ? c.lose : c.gain, {
-    kg: weightDeltaDisplay(p.weight_kg, targetKg, units, lang),
-    month: projectionMonth(today, proj.weeks, lang),
-  });
-}
-
-/**
  * What a streak of `days` is worth on THIS plan — the streak question's "−0.9 kg" beside "14 days"
  * (ieat-app#2050). The rate is `previewProjection`'s, the one the pace screen showed, so it is the
  * plan's own and never the board's sample; capped at the distance left, since a streak cannot carry

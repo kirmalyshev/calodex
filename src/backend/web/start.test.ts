@@ -2149,6 +2149,9 @@ describe("the echoes under the numbers (#2514)", () => {
     // ieat-app#3192: the target question carries no burn line, and the pace question names the goal.
     expect(target).not.toContain(`class="qsub"`);
     expect(target).not.toMatch(/days burn/i);
+    // calodex_app#4021 (board 09): no "Goal: lose N by <month>" line under the delta either.
+    expect(target).not.toContain("data-goals");
+    expect(target).not.toMatch(/Goal: lose/);
     const pace = await walkTo(session, "pace");
     expect(pace).not.toMatch(/kcal a day/);
   });
