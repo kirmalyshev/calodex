@@ -508,6 +508,10 @@ export function createRouter(
           // The SAME per-address allowance the sign-in routes below take, handed in rather than
           // taken here: that module spends it on the OAuth callback and — under S8 — on the sessionless first answer that mints the session account.
           limitAuth: () => limit(req, peer, "auth", deps.config.authRateLimitPerHour, HOUR),
+          // A referral or promo code is guessed against the whole table, but not by signing in:
+          // the same allowance shape as `/v1/referral/redeem`, in the API route's own bucket, so
+          // a shared address's sign-ins cannot cost a friend their credit.
+          limitReferral: () => limit(req, peer, "referral", deps.config.authRateLimitPerHour, HOUR),
           // And the BILLED allowance, for the chat turns that surface takes. The same bucket the
           // message and photo routes below take, so a browser and a phone on one address share it.
           limitAnalysis: () => limit(req, peer, "analysis", deps.config.analysisRateLimitPerDay, DAY),
@@ -1463,8 +1467,8 @@ export function createRouter(
       // ── Refer a friend (#899) ─────────────────────────────────────────────────────────────
       //
       // Neither route grants the REFERRER anything: that week comes only from the purchase webhook.
-      // Redeeming is guessing a code against the whole table, so it shares the sign-in allowance per
-      // address — the same shape of request, a credential tried against what this server knows.
+      // Redeeming is guessing a code against the whole table, so it takes the referral allowance per
+      // address — the same shape of request as sign-in, counted apart so one cannot exhaust the other.
       if (req.method === "POST" && pathname === ROUTES.referralRedeem) {
         const wait = limit(req, peer, "referral", deps.config.authRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });

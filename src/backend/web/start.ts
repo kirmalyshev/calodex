@@ -322,6 +322,11 @@ export interface StartContext {
    * before anybody is authenticated. Without this it is the one unbounded route on the box.
    */
   limitAuth: () => number | null;
+  /**
+   * The per-address referral allowance, the SAME bucket `/v1/referral/redeem` takes. It is not
+   * the sign-in one: a shared address can exhaust sign-ins while a friend's code still applies.
+   */
+  limitReferral: () => number | null;
   /** The billed allowance, spent on a chat turn exactly as the API's message route spends it. */
   limitAnalysis?: (() => number | null) | undefined;
 }
@@ -1755,10 +1760,10 @@ async function routeStart(
       // written: no friend's-link step is asked (#3878). A link the walk arrived with
       // (`?ref=`) is applied silently; a refusal (own, already, paid) is not worth a screen.
       const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
-      // Silent or not, redeeming is a credential guessed against every account: it spends the same
-      // per-address allowance the sign-in routes and the API's redeem route take. A refusal to spend
-      // skips the redemption rather than the country answer — nothing about the step is user-visible.
-      if (ref !== null && ctx.limitAuth() === null) await redeemReferral(ctx.deps, userId, ref);
+      // Silent or not, redeeming is a credential guessed against every account: it spends the
+      // per-address allowance the API's redeem route takes. A refusal to spend skips the redemption
+      // rather than the country answer — nothing about the step is user-visible.
+      if (ref !== null && ctx.limitReferral() === null) await redeemReferral(ctx.deps, userId, ref);
       return seeOther(ctx.hasWebApp ? "/" : CHAT_PATH, ref === null ? [] : [clearCookie(REF_COOKIE, secure)]);
     }
     return notFound();

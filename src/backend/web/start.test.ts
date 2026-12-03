@@ -4631,7 +4631,7 @@ describe("refer a friend", () => {
   });
 
 
-  it("spends the sign-in allowance on a silent redemption, because the code is a guessed credential", async () => {
+  it("spends the referral allowance on a silent redemption, because the code is a guessed credential", async () => {
     router({ ...CONFIG, authRateLimitPerHour: 1 });
     const referrer = await store.createUser("en");
     const code = await codeOf(referrer);
