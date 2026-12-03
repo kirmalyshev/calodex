@@ -175,15 +175,15 @@ button.ingbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .mdetail{grid-template-columns:1fr}
   .msplit{grid-template-columns:1fr}
 }
-/* The 390 board (phone/web-meal-narrow.html): no diary column, the photo a rounded block on its
-   own, then the card — the streak+calendar row rides the wrapped top bar. */
+/* How we calculate · Sources (calodex_app#4013): #/sources and the row that opens it. */
 .srcs .mtop{display:flex;align-items:center;gap:8px}
 .srcs .srcl{margin-top:14px;display:flex;flex-direction:column;gap:18px}
 .srcs .srct{display:flex;flex-direction:column;gap:6px}
 .srcs .srcu{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 .srcs .srcu a,.srcr{color:var(--accent);text-decoration:none}
-.srcs .srco{margin-top:12px}
 .srcr{display:flex;align-items:center;min-height:44px}
+/* The 390 board (phone/web-meal-narrow.html): no diary column, the photo a rounded block on its
+   own, then the card — the streak+calendar row rides the wrapped top bar. */
 @media (max-width:760px){
   .mdetail>.wcol:first-child{display:none}
   .mdet{padding:0;background:transparent;box-shadow:none}

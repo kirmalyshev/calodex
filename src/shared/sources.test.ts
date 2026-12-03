@@ -10,7 +10,8 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HEALTH_SCORE } from "./scores.ts";
-import { HEALTH_SOURCES, SOURCE_TOPICS } from "./sources.ts";
+import { FOOD_SOURCES } from "./foods.ts";
+import { FOOD_TABLES, HEALTH_SOURCES, SOURCE_TOPICS } from "./sources.ts";
 import { KCAL_FLOOR, KCAL_PER_KG, basalMetabolicRateAtAge } from "./targets.ts";
 import type { Profile } from "./types.ts";
 
@@ -90,5 +91,11 @@ describe("HEALTH_SOURCES", () => {
     const placed = new Set(Object.values(SOURCE_TOPICS).flat());
     for (const id of placed) expect([...ids], id).toContain(id);
     for (const id of ids) expect([...placed], id).toContain(id);
+  });
+
+  it("names every published food table, and not fooddb's own recipes", () => {
+    expect(FOOD_TABLES.length).toBe(Object.keys(FOOD_SOURCES).length - 1);
+    expect(FOOD_TABLES).toContain("USDA FoodData Central");
+    expect(FOOD_TABLES).not.toContain(FOOD_SOURCES.recipe!.name);
   });
 });

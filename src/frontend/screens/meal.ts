@@ -63,7 +63,8 @@ import { toast } from "../panel.ts";
 let cameFrom = "#/";
 addEventListener("hashchange", (e) => {
   const old = new URL(e.oldURL).hash;
-  if (!old.startsWith("#/meal/")) cameFrom = old || "#/";
+  // `#/sources` is opened FROM a meal (#4013): coming back from it is not a new origin.
+  if (!old.startsWith("#/meal/") && old !== "#/sources") cameFrom = old || "#/";
 });
 
 export async function mealScreen(frame: Frame): Promise<HTMLElement> {

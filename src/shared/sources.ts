@@ -7,6 +7,8 @@
 // thresholds, the deficit/surplus caps and the score's points are this product's own rules and
 // cite nothing; the page says so in words. The food tables are `FOOD_SOURCES` (`foods.ts`).
 
+import { FOOD_SOURCES } from "./foods.ts";
+
 export interface HealthSource {
   id: string;
   /** Authors, title, venue, year — the same in every language. */
@@ -90,3 +92,8 @@ export const SOURCE_TOPIC_ORDER: readonly SourceTopic[] = ["target", "macros", "
 /** The sources under one topic, in the order listed. */
 export const sourcesFor = (topic: SourceTopic): HealthSource[] =>
   SOURCE_TOPICS[topic].map((id) => HEALTH_SOURCES.find((s) => s.id === id)!);
+
+/** The food tables a user can look up, by name; fooddb's own recipes are not a published table. */
+export const FOOD_TABLES: readonly string[] = Object.entries(FOOD_SOURCES)
+  .filter(([id]) => id !== "recipe")
+  .map(([, s]) => s!.name);

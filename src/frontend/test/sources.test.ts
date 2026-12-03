@@ -12,7 +12,22 @@ describe("How we calculate · Sources on the web (#4013)", () => {
     const meal = await read("screens/meal.ts");
     expect(meal).toContain("sheet.append(sourcesRow());");
     expect(meal).toMatch(/sc\.method\)\);\n\s*dlg\.append\(sourcesRow\(\)\);/);
-    expect(await read("screens/first-meal.ts")).toContain("card.append(sourcesRow());");
+    const first = await read("screens/first-meal.ts");
+    expect(first).toContain("const srcRow = sourcesRow();");
+    expect(first).toContain("card.append(srcRow);");
+  });
+
+  test("on the first verdict the page opens as a sheet and Back reopens the verdict, never leaving #/", async () => {
+    // Leaving #/ fires first-meal's hashchange guard, which closes the verdict and skips the offer.
+    const first = await read("screens/first-meal.ts");
+    expect(first).toMatch(/srcRow\.addEventListener\("click", \(e\) => \{\n\s*e\.preventDefault\(\);/);
+    expect(first).toContain("const reopen = (): void => openSheet(scrim, backTo);");
+    expect(first).toContain("box.append(sourcesScreen(reopen));");
+    expect(await read("screens/sources.ts")).toContain("if (onBack) { e.preventDefault(); onBack(); }");
+  });
+
+  test("returning from #/sources does not become the meal's origin, so Update still closes to the diary", async () => {
+    expect(await read("screens/meal.ts")).toContain('if (!old.startsWith("#/meal/") && old !== "#/sources") cameFrom = old || "#/";');
   });
 
   test("the row opens the #/sources route, and the route is bound", async () => {
