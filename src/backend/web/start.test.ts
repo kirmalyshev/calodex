@@ -2342,10 +2342,10 @@ describe("the soft offer after the plan", () => {
   it("draws A on Cal AI's plans: trial title, billed price at the per-month weight (3.1.2(c)), no invented price", async () => {
     const session = await toPlan();
     const html = await (await get("/start/offer", session)).text();
-    expect(html).toContain("Start your 7-day free trial to continue");
+    expect(html).toContain("Try it for free");
     expect(html).toContain('class="plan2"');
     expect(html).toContain('<small class="billed">€39.99 billed yearly</small>');
-    expect(html).toContain("€3.33/mo");
+    expect(html).toContain("€3.33/month");
     expect(html).not.toContain("$");
   });
 
@@ -2398,8 +2398,8 @@ describe("the soft offer after the plan", () => {
       expect(a).not.toContain("-day free trial");
       expect(a).toContain('<div class="band">New Year −40%</div>');
       expect(a).not.toContain("save 33%");
-      expect(a).toContain('<div class="nm">Yearly</div><small class="billed"><s>€39.99</s> <b>€23.99</b> billed yearly</small>');
-      expect(a).toContain("€2.00/mo");
+      expect(a).toContain('<small class="billed"><s>€39.99</s> <b>€23.99</b> billed yearly</small>');
+      expect(a).toContain("€2.00/month");
       expect(a).toContain('<input type="radio" name="plan" value="newyear" checked>');
       expect(a).toContain('<p class="note t-y">€23.99 first year, then €39.99/year. Cancel any time.</p>');
       // Monthly is unchanged: its row, and its own renewal line once it is picked.
@@ -2422,7 +2422,7 @@ describe("the soft offer after the plan", () => {
         expect(a).not.toContain("New Year");
         expect(a).not.toContain("<s>");
         expect(a).toContain('value="yearly" checked');
-        expect(a).toContain("Yearly · save 33%");
+        expect(a).toContain("€39.99 billed yearly · save 33%");
       }
     });
 
@@ -2547,7 +2547,7 @@ describe("the soft offer after the plan", () => {
       // The hero the in-app `#/pay` and the phone show (ieat-app#3465).
       expect(a).toContain('<img class="heroimg" src="/start/assets/img/frenchtoast.webp"');
       expect(a).toContain('alt="Protein 10 g, Carbs 53 g, Fat 13 g, 365 kcal"');
-      expect(a).toContain("Yearly · save 33%");
+      expect(a).toContain("€39.99 billed yearly · save 33%");
       const b = await (await get("/start/offer?step=try", session)).text();
       const c = await (await get("/start/offer?step=offer", session)).text();
       expect(b).not.toContain('<img class="heroimg"');
@@ -2591,7 +2591,7 @@ describe("the soft offer after the plan", () => {
       expect(c).toContain('<input type="radio" name="plan" value="exit" checked>');
       expect(c).toMatch(/<div class="band">\d+% off<\/div>/);
       expect(c).toContain('<small class="billed"><s>€59.88</s> €23.99 billed yearly</small>');
-      expect(c).toContain('<div class="nm">Yearly</div>');
+      expect(c).toContain('<div class="nm">Yearly · ');
       expect(c).toContain('<button class="button primary" type="submit">Claim</button>');
       // The web offer sells no free days: A's unlock title, as on pay-cal-c-notrial.
       expect(c).toContain('<h1 class="t-y">Unlock Calodex to continue</h1>');
@@ -2792,7 +2792,7 @@ describe("the soft offer after the plan", () => {
       const a = await (await get("/start/offer", session)).text();
       expect(a).toContain('<input type="radio" name="plan" value="monthly">');
       expect(a).toContain('<div class="band">5 days free</div>');
-      expect(a).toContain('<h1 class="t-m">Start your 5-day free trial to continue</h1>');
+      expect(a).toContain('<h1 class="t-m">Try it for free</h1>');
       expect(a).toContain('<button class="button primary t-m" type="submit">Continue</button>');
     });
 

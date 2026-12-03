@@ -54,6 +54,7 @@ import {
 import {
   COPY, DAYS, MEAL, MEAL_CARD, clear, dayPickerButton, dayText, el, findMeal, lang, names, profile,
   setRedraw, takeTurn, type Frame,
+  sourcesRow,
 } from "../shell.ts";
 import * as analytics from "../analytics.ts";
 import { toast } from "../panel.ts";
@@ -62,7 +63,8 @@ import { toast } from "../panel.ts";
 let cameFrom = "#/";
 addEventListener("hashchange", (e) => {
   const old = new URL(e.oldURL).hash;
-  if (!old.startsWith("#/meal/")) cameFrom = old || "#/";
+  // `#/sources` is opened FROM a meal (#4013): coming back from it is not a new origin.
+  if (!old.startsWith("#/meal/") && old !== "#/sources") cameFrom = old || "#/";
 });
 
 export async function mealScreen(frame: Frame): Promise<HTMLElement> {
@@ -217,6 +219,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     const head = kitEl(`<div class="row between"><b class="d d22">${esc(sc.mealTitle)}</b>` +
       `<b class="d d28 num">${esc(fill(sc.outOf, { n: n(hs.score) }))}</b></div>`);
     dlg.append(head, el("p", "t13 m mnote", sc.method));
+    dlg.append(sourcesRow());
     dlg.append(scorePartEl({ name: sc.startRow, points: n(hs.base) }));
     const pts = (p: number): string => (p > 0 ? `+${n(p)}` : p < 0 ? `−${n(-p)}` : "0");
     const measure = (p: ScorePart): string => {
@@ -898,6 +901,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     });
     const verdicts = verdictListEl((meal.verdictLabels ?? []).map((v) => ({ tone: v.tone, words: v.label })));
     if (verdicts !== null) sheet.append(verdicts);
+    sheet.append(sourcesRow());
     const correct = kitEl(`<a class="cta s">${esc(mc.webCorrect)}</a>`) as HTMLAnchorElement;
     correct.href = `#/meal/${encodeURIComponent(meal.id)}?fix`;
     sheet.append(correct);

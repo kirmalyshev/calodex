@@ -11,6 +11,7 @@ import { progressScreen } from "./screens/progress.ts";
 import { weighInsScreen } from "./screens/weigh-ins.ts";
 import { youScreen } from "./screens/you.ts";
 import { mealScreen } from "./screens/meal.ts";
+import { sourcesScreen } from "./screens/sources.ts";
 import { homeScreen } from "./screens/today.ts";
 import { payScreen } from "./screens/pay.ts";
 import { checkAwardsSoon, milestoneSettingsScreen, milestonesScreen } from "./screens/milestones.ts";
@@ -24,6 +25,7 @@ onWrite(checkAwardsSoon);
 onRevoked(() => analytics.capture("session_revoked"));
 // `#/` LAST: it is the fallthrough an unclaimed route lands on, as it always has.
 screen("#/meal/", (frame) => mealScreen(frame));
+screen("#/sources", () => sourcesScreen());
 screen("#/chat", (frame) => chatScreen(frame));
 screen("#/pay", (frame) => payScreen(frame));
 screen("#/log", (frame) => logScreen(frame));

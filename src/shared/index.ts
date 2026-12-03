@@ -23,6 +23,8 @@ export * from "./scores.ts";
 export * from "./milestones.ts";
 export * from "./micro-goals.ts";
 export * from "./app/scores-copy.ts";
+export * from "./sources.ts";
+export * from "./app/sources-copy.ts";
 export * from "./entitlement.ts";
 export * from "./referral.ts";
 export * from "./chat.ts";

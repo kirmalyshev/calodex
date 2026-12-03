@@ -93,9 +93,9 @@ describe("the web pay sheet is smooth, not corner-y", () => {
       expect(text).toMatch(/\.cta\s*\{\s*border-radius: 999px/);
       expect(/\.plan2\s*\{[^}]*border-radius: 18px/.test(text)).toBe(true);
     });
-    test(`${name}: only the title is heavy — name medium, billed and per-month regular`, () => {
+    test(`${name}: only the title is heavy — name medium (per-month rides it), billed regular`, () => {
       expect(text).toMatch(/\.plan2 \.nm \{[^}]*font-weight: 500/);
-      expect(text).toMatch(/\.plan2 \.billed, (?:\.pay )?\.plan2 \.pm \{[^}]*font-weight: 400/);
+      expect(text).toMatch(/\.plan2 \.billed \{[^}]*font-weight: 400/);
     });
   }
 });

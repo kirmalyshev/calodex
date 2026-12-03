@@ -54,13 +54,13 @@ body:has(.pay) .wtop { display: none; }
 .pay .plan2 .nmc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pay .plan2 .nm { font-size: 16px; font-weight: 500; }
 /* 3.1.2(c): the billed line stays as big as the per-month figure; both regular, only the title is heavy. */
-.pay .plan2 .billed, .pay .plan2 .pm { font-size: 13px; font-weight: 400; }
+.pay .plan2 .billed { font-size: 13px; font-weight: 400; }
 /* 3.1.2(c): the billed amount is the primary text colour at medium weight, picked or not (Kirill q54). */
 .pay .plan2 .billed { font-weight: 500; color: var(--ink); }
 /* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's the heaviest figure. */
 .pay .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .pay .plan2 .billed b { font-weight: 700; font-size: 16px; }
-.pay .plan2:not(:has(>input:checked)) :is(.nm, .pm) { color: var(--muted); }
+.pay .plan2:not(:has(>input:checked)) .nm { color: var(--muted); }
 /* B's timeline (Cal AI 06): a dot per step with its icon, the rail between them — the second rail
    is the line's colour, like the phone's stepRailOff. */
 /* margin: auto 0 centres the timeline in the column's free height (ieat-app#3505) — the phone's
