@@ -22,6 +22,8 @@ export interface MealCardItemInput {
   kcal?: number | undefined;
   /** Typed-meal grams are a storage unit, never a weighed portion, so they are not drawn. */
   typed?: boolean | undefined;
+  /** A one-item meal's ingredient row repeats the hidden dish name unless this is set (#3989). */
+  hideName?: boolean | undefined;
 }
 
 export interface MealCardInput {
@@ -199,23 +201,31 @@ const clippedWidth = (s: string, maxWidth: number, fontSize: number): string => 
   return `${out.trimEnd()}…`;
 };
 
-const pill = (cx: number, cy: number, value: string, unit: string, label: string): string => {
-  const text = `${value} ${unit} ${label}`;
-  const w = Math.ceil(estimatedWidth(text, 44) + 86);
+const pill = (cx: number, cy: number, value: string, unit: string, label: string, maxX: number): string => {
+  const prefix = `${value} ${unit} `;
+  const full = `${prefix}${label}`;
+  const maxWidth = maxX - 64;
+  let fontSize = 44;
+  const widthFor = (text: string, size: number): number => Math.ceil(estimatedWidth(text, size) + size * 2);
+  while (fontSize > 28 && widthFor(full, fontSize) > maxWidth) fontSize -= 2;
+  const labelWidth = Math.max(24, maxWidth - fontSize * 2 - estimatedWidth(prefix, fontSize));
+  const shownLabel = clippedWidth(label, labelWidth, fontSize);
+  const w = Math.min(maxWidth, widthFor(`${prefix}${shownLabel}`, fontSize));
   const h = 86;
-  const x = cx - w / 2;
+  const x = Math.min(Math.max(cx - w / 2, 64), maxX - w);
   const y = cy - h / 2;
+  const textX = x + w / 2;
   return `<g>
     <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="43" fill="rgba(255,255,255,.96)" stroke="#1b7a45" stroke-width="6"/>
-    <text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="44" font-weight="700" fill="#1b7a45" letter-spacing="1"><tspan font-weight="800" fill="#173f2b">${esc(value)} ${esc(unit)}</tspan> ${esc(label)}</text>
+    <text x="${textX}" y="${cy + 16}" text-anchor="middle" font-size="${fontSize}" font-weight="700" fill="#1b7a45" letter-spacing="1"><tspan font-weight="800" fill="#173f2b">${esc(value)} ${esc(unit)}</tspan> ${esc(shownLabel)}</text>
   </g>`;
 };
 
-const ingredientNameLines = (name: string): string[] => wrapLines(name, 34, 334, 2);
-const ingredientCardHeight = (item: MealCardItemInput): number => 112 + (ingredientNameLines(item.name).length - 1) * 38;
+const ingredientNameLines = (item: MealCardItemInput): string[] => item.hideName === true ? [] : wrapLines(item.name, 34, 334, 2);
+const ingredientCardHeight = (item: MealCardItemInput): number => item.hideName === true ? 76 : 112 + (ingredientNameLines(item).length - 1) * 38;
 
 const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lang): string => {
-  const names = ingredientNameLines(item.name);
+  const names = ingredientNameLines(item);
   const grams = item.typed === true ? undefined : `${wholeNumbers(lang)(item.grams)}${spellUnit(lang, "g")}`;
   const kcal = item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)}${UNIT_KCAL[lang]}`;
   const line = kcal !== undefined && grams !== undefined ? `${kcal} · ${grams}` : kcal ?? grams ?? "";
@@ -227,7 +237,7 @@ const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lan
   return `<g transform="translate(${x} ${y})">
     <rect width="390" height="${height}" rx="24" fill="#FFFFFF"/>
     ${nameText}
-    <text x="28" y="${86 + (names.length - 1) * 38}" font-size="26" font-weight="600" fill="#55605a">${esc(fitted)}</text>
+    <text x="28" y="${item.hideName === true ? 49 : 86 + (names.length - 1) * 38}" font-size="26" font-weight="600" fill="#55605a">${esc(fitted)}</text>
   </g>`;
 };
 
@@ -263,9 +273,12 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
     ? titleBottom + (story ? 146 : 36)
     : story ? 380 : 300;
   const kcalWidth = Math.max(330, Math.ceil(estimatedWidth(kcalText, 112) + 250));
-  const items = (input.items ?? []).filter((item) => item.kcal !== undefined).slice(0, 3);
+  const sameText = (a: string, b: string): boolean => a.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase(LANG_TAG[input.lang]) === b.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase(LANG_TAG[input.lang]);
+  const items = (input.items ?? []).filter((item) => item.kcal !== undefined).slice(0, 3)
+    .map((item) => !showName && (input.items ?? []).length === 1 && sameText(item.name, name) ? { ...item, hideName: true } : item);
   const itemX = 620;
   const itemY = story ? 810 : 560;
+  const pillMaxX = items.length ? itemX - 20 : WIDTH - 64;
   const upper = (value: string) => value.toLocaleUpperCase(LANG_TAG[input.lang]);
   const gramUnit = upper(spellUnit(input.lang, "g"));
   const macroPos = story ? [[26, 48], [31, 65], [59, 82]] : [[25, 52], [30, 70], [59, 82]];
@@ -295,9 +308,9 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
         return card;
       }).join("\n    ");
     })()}
-    ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, upper(mc.macroProtein))}
-    ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, upper(mc.macroCarbs))}
-    ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, upper(mc.macroFat))}
+    ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, upper(mc.macroProtein), pillMaxX)}
+    ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, upper(mc.macroCarbs), pillMaxX)}
+    ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, upper(mc.macroFat), pillMaxX)}
     ${brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
     <text x="64" y="${height - 52}" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(basis)}</text>
     <text x="1016" y="${height - 52}" text-anchor="end" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(link)}</text>
