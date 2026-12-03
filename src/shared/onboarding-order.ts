@@ -51,7 +51,7 @@ const OTHER_QUESTIONS = DEFAULT_ORDER.filter(
  *   prelim    explainTargets over every target input, the pace included
  *   barrier   its options gain one named by the goal; "never counted" skips it; its copy variant
  *   situation its copy variant is keyed by `counted_before`
- *   snap      its sub line reads `counted_before` (`snapBody`, #4021)
+ *   snap      its body line reads `counted_before` (`snapBody`, #4021)
  *   made_for_ one card per barrier pick, and it quotes the kcal target; the design puts it after the
  *   you       situation (#4021)
  *   example   a rule: the design puts the example meal after the last question (#4021). Like any beat
