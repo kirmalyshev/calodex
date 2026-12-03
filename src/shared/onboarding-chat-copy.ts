@@ -26,7 +26,7 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 import { t, type CountForms, type Localized } from "./lang.ts";
-import type { Lang } from "./types.ts";
+import type { Barrier, Lang } from "./types.ts";
 
 /** A card's words; `source` names the study when one is quoted. Mirrors `SupportCard`. */
 export interface CardCopy {
@@ -152,6 +152,16 @@ export interface ChatCopy {
    * goal the user already stated, computed, never written by hand.
    */
   planGoal: { metric: string; imperial: string };
+  /**
+   * The three value beats (#4021), boards 10c, 11d and 11e. `snap` is one photo = one meal, its
+   * `alt` the bundled grain bowl's. `madeForYou` is one card per barrier pick — "You said" over the
+   * answer, then `now[barrier]`, a feature the app has today; `invisible` quotes the plan's kcal as
+   * `{kcal}` (`madeForYouCards`). `example` is the words around the example meal: the meal's own
+   * words are the admin's (`onboarding-example.ts`), and its flags the verdict copy.
+   */
+  snap: { title: string; sub: string; body: string; bullets: readonly [string, string]; alt: string };
+  madeForYou: { title: string; youSaid: string; now: Record<Barrier, string> };
+  example: { title: string; note: string; protein: string; carbs: string; fat: string };
 }
 
 const EN: ChatCopy = {
@@ -247,6 +257,28 @@ const EN: ChatCopy = {
   stepper:  { continue: "Continue", less: "Less", more: "More" },
   offerHeadline:  "Get to {kg}kg by {month}",
   planGoal: { metric: "Goal: lose {n}kg by {month}", imperial: "Goal: lose {n} lbs by {month}" },
+  snap: {
+    title: "Snap it, done",
+    sub: "One photo, one meal",
+    body: "Point the camera at your plate. The rest is ours.",
+    bullets: ["Every meal counted from one photo", "Your plan, kept up to date"],
+    alt: "A grain bowl",
+  },
+  madeForYou: {
+    title: "What stopped you last time, and what's different now",
+    youSaid: "You said",
+    now: {
+      too_long: "One photo a meal. We name the foods and the grams, you fix anything.",
+      forgot: "A reminder at breakfast, lunch and dinner, only if that meal isn't logged yet.",
+      invisible: "Every meal is checked against your {kcal}kcal the moment you log it.",
+      no_idea: "Ask the chat what to eat next. It answers from what's left of your day.",
+      stressful: "Nothing to weigh or type. A photo, a short note, and you're done.",
+      nobody: "The chat answers any food question, any time, from your own plan.",
+      creeping: "Log your weight and see the trend week by week, next to what you ate.",
+      not_enough: "Each meal shows what's left of your day, so you see what's still to eat.",
+    },
+  },
+  example: { title: "What one photo gives you", note: "An example. Yours are checked against your plan.", protein: "Protein", carbs: "Carbs", fat: "Fat" },
 };
 
 const FR: ChatCopy = {
@@ -340,6 +372,28 @@ const FR: ChatCopy = {
   stepper:  { continue: "Continuer", less: "Moins", more: "Plus" },
   offerHeadline:  "Atteindre {kg}kg d'ici {month}",
   planGoal: { metric: "Objectif : perdre {n}kg d'ici {month}", imperial: "Objectif : perdre {n}lb d'ici {month}" },
+  snap: {
+    title: "Une photo, c'est fait",
+    sub: "Une photo, un repas",
+    body: "Vise ton assiette avec l'appareil photo. On s'occupe du reste.",
+    bullets: ["Chaque repas compté à partir d'une photo", "Ton plan, toujours à jour"],
+    alt: "Un bowl de céréales et légumes",
+  },
+  madeForYou: {
+    title: "Ce qui a bloqué la dernière fois, et ce qui change maintenant",
+    youSaid: "Tu as dit",
+    now: {
+      too_long: "Une photo par repas. On nomme les aliments et les grammes, tu corriges ce que tu veux.",
+      forgot: "Un rappel au petit-déjeuner, au déjeuner et au dîner, seulement si ce repas n'est pas encore noté.",
+      invisible: "Chaque repas est comparé à tes {kcal}kcal dès que tu le notes.",
+      no_idea: "Demande au chat quoi manger ensuite. Il répond d'après ce qu'il reste de ta journée.",
+      stressful: "Rien à peser ni à taper. Une photo, une petite note, et c'est fait.",
+      nobody: "Le chat répond à toutes tes questions sur l'alimentation, à toute heure, d'après ton plan.",
+      creeping: "Note ton poids et suis la tendance semaine après semaine, à côté de ce que tu as mangé.",
+      not_enough: "Chaque repas montre ce qu'il reste de ta journée, pour voir ce qu'il te reste à manger.",
+    },
+  },
+  example: { title: "Ce qu'une photo te donne", note: "Un exemple. Les tiens sont comparés à ton plan.", protein: "Protéines", carbs: "Glucides", fat: "Lipides" },
 };
 
 const DE: ChatCopy = {
@@ -433,6 +487,28 @@ const DE: ChatCopy = {
   stepper:  { continue: "Weiter", less: "Weniger", more: "Mehr" },
   offerHeadline:  "{kg}kg bis {month}",
   planGoal: { metric: "Ziel: bis {month} {n}kg abnehmen", imperial: "Ziel: bis {month} {n}lb abnehmen" },
+  snap: {
+    title: "Knipsen, fertig",
+    sub: "Ein Foto, eine Mahlzeit",
+    body: "Halt die Kamera auf deinen Teller. Den Rest machen wir.",
+    bullets: ["Jede Mahlzeit aus einem Foto gezählt", "Dein Plan, immer aktuell"],
+    alt: "Eine Getreide-Bowl",
+  },
+  madeForYou: {
+    title: "Was dich letztes Mal gebremst hat, und was jetzt anders ist",
+    youSaid: "Du hast gesagt",
+    now: {
+      too_long: "Ein Foto pro Mahlzeit. Wir nennen Lebensmittel und Gramm, du korrigierst, was nicht passt.",
+      forgot: "Eine Erinnerung zum Frühstück, Mittag- und Abendessen, nur wenn diese Mahlzeit noch fehlt.",
+      invisible: "Jede Mahlzeit wird mit deinen {kcal}kcal abgeglichen, sobald du sie einträgst.",
+      no_idea: "Frag den Chat, was du als Nächstes essen kannst. Er antwortet mit dem, was von deinem Tag übrig ist.",
+      stressful: "Nichts wiegen, nichts tippen. Ein Foto, eine kurze Notiz, fertig.",
+      nobody: "Der Chat beantwortet jede Frage zum Essen, jederzeit, auf Basis deines Plans.",
+      creeping: "Trag dein Gewicht ein und sieh den Verlauf Woche für Woche, neben dem, was du gegessen hast.",
+      not_enough: "Jede Mahlzeit zeigt, was von deinem Tag übrig ist, damit du siehst, was du noch essen kannst.",
+    },
+  },
+  example: { title: "Was ein Foto dir zeigt", note: "Ein Beispiel. Deine prüfen wir gegen deinen Plan.", protein: "Protein", carbs: "Kohlenhydrate", fat: "Fett" },
 };
 
 const IT: ChatCopy = {
@@ -526,6 +602,28 @@ const IT: ChatCopy = {
   stepper:  { continue: "Continua", less: "Meno", more: "Più" },
   offerHeadline:  "Arriva a {kg}kg entro {month}",
   planGoal: { metric: "Obiettivo: perdere {n}kg entro {month}", imperial: "Obiettivo: perdere {n}lb entro {month}" },
+  snap: {
+    title: "Uno scatto, fatto",
+    sub: "Una foto, un pasto",
+    body: "Inquadra il piatto. Al resto pensiamo noi.",
+    bullets: ["Ogni pasto contato da una sola foto", "Il tuo piano, sempre aggiornato"],
+    alt: "Una ciotola di cereali e verdure",
+  },
+  madeForYou: {
+    title: "Cosa non ha funzionato l'ultima volta, e cosa cambia adesso",
+    youSaid: "Hai detto",
+    now: {
+      too_long: "Una foto a pasto. Noi riconosciamo cibi e grammi, tu correggi quello che serve.",
+      forgot: "Un promemoria a colazione, pranzo e cena, solo se quel pasto non è ancora registrato.",
+      invisible: "Ogni pasto viene confrontato con le tue {kcal}kcal appena lo registri.",
+      no_idea: "Chiedi alla chat cosa mangiare dopo. Risponde in base a quello che resta della tua giornata.",
+      stressful: "Niente da pesare né da scrivere. Una foto, una breve nota, e hai finito.",
+      nobody: "La chat risponde a qualsiasi domanda sul cibo, in qualsiasi momento, in base al tuo piano.",
+      creeping: "Registra il tuo peso e guarda l'andamento settimana per settimana, accanto a quello che hai mangiato.",
+      not_enough: "Ogni pasto mostra quanto resta della tua giornata, così vedi cosa puoi ancora mangiare.",
+    },
+  },
+  example: { title: "Cosa ti dà una foto", note: "Un esempio. I tuoi vengono confrontati con il tuo piano.", protein: "Proteine", carbs: "Carboidrati", fat: "Grassi" },
 };
 
 const ES: ChatCopy = {
@@ -619,6 +717,28 @@ const ES: ChatCopy = {
   stepper:  { continue: "Continuar", less: "Menos", more: "Más" },
   offerHeadline:  "Llegar a {kg}kg en {month}",
   planGoal: { metric: "Objetivo: bajar {n}kg para {month}", imperial: "Objetivo: bajar {n}lb para {month}" },
+  snap: {
+    title: "Una foto y listo",
+    sub: "Una foto, una comida",
+    body: "Apunta la cámara a tu plato. Del resto nos encargamos nosotros.",
+    bullets: ["Cada comida contada con una sola foto", "Tu plan, siempre al día"],
+    alt: "Un bol de cereales y verduras",
+  },
+  madeForYou: {
+    title: "Qué te frenó la última vez, y qué cambia ahora",
+    youSaid: "Has dicho",
+    now: {
+      too_long: "Una foto por comida. Nosotros ponemos los alimentos y los gramos, tú corriges lo que haga falta.",
+      forgot: "Un aviso en el desayuno, la comida y la cena, solo si aún no la has registrado.",
+      invisible: "Cada comida se compara con tus {kcal}kcal en cuanto la registras.",
+      no_idea: "Pregunta al chat qué comer ahora. Responde según lo que queda de tu día.",
+      stressful: "Nada que pesar ni escribir. Una foto, una nota corta y listo.",
+      nobody: "El chat responde cualquier pregunta sobre comida, a cualquier hora, a partir de tu plan.",
+      creeping: "Registra tu peso y mira la tendencia semana a semana, junto a lo que has comido.",
+      not_enough: "Cada comida muestra lo que queda de tu día, para que veas lo que aún puedes comer.",
+    },
+  },
+  example: { title: "Lo que te da una foto", note: "Un ejemplo. Las tuyas se comparan con tu plan.", protein: "Proteína", carbs: "Carbohidratos", fat: "Grasa" },
 };
 
 const VI: ChatCopy = {
@@ -712,6 +832,28 @@ const VI: ChatCopy = {
   stepper:  { continue: "Tiếp tục", less: "Bớt", more: "Thêm" },
   offerHeadline:  "Đạt {kg}kg vào {month}",
   planGoal: { metric: "Mục tiêu: giảm {n}kg vào {month}", imperial: "Mục tiêu: giảm {n}lb vào {month}" },
+  snap: {
+    title: "Chụp là xong",
+    sub: "Một ảnh, một bữa",
+    body: "Hướng camera vào đĩa ăn. Phần còn lại để mình lo.",
+    bullets: ["Mỗi bữa được tính từ một tấm ảnh", "Kế hoạch của bạn luôn được cập nhật"],
+    alt: "Một bát ngũ cốc trộn rau",
+  },
+  madeForYou: {
+    title: "Lần trước điều gì cản bạn, và bây giờ có gì khác",
+    youSaid: "Câu trả lời của bạn",
+    now: {
+      too_long: "Mỗi bữa một tấm ảnh. Mình nhận ra món ăn và số gam, bạn chỉ cần sửa chỗ nào chưa đúng.",
+      forgot: "Nhắc vào bữa sáng, trưa và tối, chỉ khi bữa đó chưa được ghi.",
+      invisible: "Mỗi bữa được đối chiếu ngay với mức của bạn: {kcal}kcal.",
+      no_idea: "Hỏi chat nên ăn gì tiếp. Câu trả lời dựa trên phần còn lại trong ngày của bạn.",
+      stressful: "Không cần cân, không cần gõ. Một tấm ảnh, một ghi chú ngắn là xong.",
+      nobody: "Chat trả lời mọi câu hỏi về ăn uống, bất cứ lúc nào, dựa trên kế hoạch của chính bạn.",
+      creeping: "Ghi cân nặng và xem xu hướng theo từng tuần, ngay cạnh những gì bạn đã ăn.",
+      not_enough: "Mỗi bữa cho thấy phần còn lại trong ngày, để bạn biết mình còn nên ăn gì.",
+    },
+  },
+  example: { title: "Một tấm ảnh cho bạn những gì", note: "Đây là ví dụ. Bữa của bạn được đối chiếu với kế hoạch của bạn.", protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo" },
 };
 
 const ID: ChatCopy = {
@@ -805,6 +947,28 @@ const ID: ChatCopy = {
   stepper:  { continue: "Lanjut", less: "Kurangi", more: "Tambah" },
   offerHeadline:  "Capai {kg}kg pada {month}",
   planGoal: { metric: "Target: turun {n}kg pada {month}", imperial: "Target: turun {n}lb pada {month}" },
+  snap: {
+    title: "Foto, beres",
+    sub: "Satu foto, satu kali makan",
+    body: "Arahkan kamera ke piringmu. Sisanya urusan kami.",
+    bullets: ["Setiap makanan dihitung dari satu foto", "Rencanamu selalu terbarui"],
+    alt: "Semangkuk biji-bijian dan sayur",
+  },
+  madeForYou: {
+    title: "Apa yang menghambatmu dulu, dan apa yang beda sekarang",
+    youSaid: "Jawabanmu",
+    now: {
+      too_long: "Satu foto tiap makan. Kami kenali makanan dan gramnya, kamu tinggal koreksi.",
+      forgot: "Pengingat saat sarapan, makan siang, dan makan malam, hanya kalau makan itu belum dicatat.",
+      invisible: "Setiap makanan langsung dicek dengan targetmu: {kcal}kkal.",
+      no_idea: "Tanya chat mau makan apa berikutnya. Jawabannya dari sisa jatah harimu.",
+      stressful: "Tak perlu menimbang atau mengetik. Satu foto, catatan singkat, selesai.",
+      nobody: "Chat menjawab pertanyaan soal makanan apa pun, kapan pun, dari rencanamu sendiri.",
+      creeping: "Catat berat badanmu dan lihat trennya minggu demi minggu, di samping apa yang kamu makan.",
+      not_enough: "Setiap makanan menunjukkan sisa jatah harimu, jadi kamu tahu apa yang masih perlu dimakan.",
+    },
+  },
+  example: { title: "Yang kamu dapat dari satu foto", note: "Ini contoh. Punyamu dicek dengan rencanamu.", protein: "Protein", carbs: "Karbohidrat", fat: "Lemak" },
 };
 
 const RU: ChatCopy = {
@@ -905,6 +1069,28 @@ const RU: ChatCopy = {
     // reads wrong beside 1 or 2–4, which no amount of {n} fixes from inside the template.
     imperial: "Цель: минус {n}lb. Срок: {month}",
   },
+  snap: {
+    title: "Фото — и готово",
+    sub: "Одно фото — один приём пищи",
+    body: "Наведи камеру на тарелку. Остальное — за нами.",
+    bullets: ["Каждый приём пищи посчитан по одному фото", "Твой план всегда актуален"],
+    alt: "Боул с крупой",
+  },
+  madeForYou: {
+    title: "Что мешало в прошлый раз и что изменилось теперь",
+    youSaid: "Твой ответ",
+    now: {
+      too_long: "Одно фото на приём пищи. Мы называем продукты и граммы, а ты поправляешь что угодно.",
+      forgot: "Напоминание в завтрак, обед и ужин — только если этот приём пищи ещё не записан.",
+      invisible: "Каждый приём пищи сразу сверяется с твоей нормой: {kcal}ккал.",
+      no_idea: "Спроси в чате, что съесть дальше. Ответ учитывает, сколько осталось на сегодня.",
+      stressful: "Ничего не нужно взвешивать или вводить. Фото, короткая заметка — и всё.",
+      nobody: "Чат ответит на любой вопрос о еде в любое время, исходя из твоего плана.",
+      creeping: "Записывай вес и смотри тренд по неделям рядом с тем, что было в тарелке.",
+      not_enough: "Каждый приём пищи показывает, сколько осталось на день, — видно, что ещё стоит съесть.",
+    },
+  },
+  example: { title: "Что даёт одно фото", note: "Это пример. Твои сверяются с твоим планом.", protein: "Белки", carbs: "Углеводы", fat: "Жиры" },
 };
 
 const SQ: ChatCopy = {
@@ -1000,6 +1186,28 @@ const SQ: ChatCopy = {
   stepper:  { continue: "Vazhdo", less: "Më pak", more: "Më shumë" },
   offerHeadline:  "{kg}kg deri në {month}",
   planGoal: { metric: "Qëllimi: humb {n}kg deri {month}", imperial: "Qëllimi: humb {n} funt deri {month}" },
+  snap: {
+    title: "Një foto dhe gati",
+    sub: "Një foto, një vakt",
+    body: "Drejtoje kamerën te pjata. Pjesën tjetër e bëjmë ne.",
+    bullets: ["Çdo vakt i llogaritur nga një foto", "Plani yt, gjithmonë i përditësuar"],
+    alt: "Një tas me drithëra",
+  },
+  madeForYou: {
+    title: "Çfarë të ndaloi herën e kaluar dhe çfarë ndryshon tani",
+    youSaid: "Ti the",
+    now: {
+      too_long: "Një foto për çdo vakt. Ne emërtojmë ushqimet dhe gramët, ti rregullon çfarë të duash.",
+      forgot: "Një kujtesë në mëngjes, drekë dhe darkë, vetëm nëse ai vakt s’është shënuar ende.",
+      invisible: "Çdo vakt krahasohet me {kcal}kcal e tua sapo e shënon.",
+      no_idea: "Pyet chat-in çfarë të hash më pas. Përgjigjet sipas asaj që të ka mbetur nga dita.",
+      stressful: "Asgjë për të peshuar apo shkruar. Një foto, një shënim i shkurtër dhe mbarove.",
+      nobody: "Chat-i u përgjigjet pyetjeve për ushqimin në çdo kohë, sipas planit tënd.",
+      creeping: "Shëno peshën dhe shih ecurinë javë pas jave, pranë asaj që ke ngrënë.",
+      not_enough: "Çdo vakt tregon sa të ka mbetur nga dita, që të shohësh çfarë mund të hash ende.",
+    },
+  },
+  example: { title: "Çfarë të jep një foto", note: "Një shembull. Vaktet e tua krahasohen me planin tënd.", protein: "Proteina", carbs: "Karbohidrate", fat: "Yndyrë" },
 };
 
 const BG: ChatCopy = {
@@ -1095,6 +1303,28 @@ const BG: ChatCopy = {
   stepper:  { continue: "Продължи", less: "По-малко", more: "Повече" },
   offerHeadline:  "Стигни {kg}кг до {month}",
   planGoal: { metric: "Цел: отслабване с {n}кг до {month}", imperial: "Цел: отслабване с {n} паунда до {month}" },
+  snap: {
+    title: "Снимка и готово",
+    sub: "Една снимка, едно хранене",
+    body: "Насочи камерата към чинията. Останалото е наша грижа.",
+    bullets: ["Всяко хранене се изчислява от една снимка", "Планът ти винаги е актуален"],
+    alt: "Купа със зърнени храни",
+  },
+  madeForYou: {
+    title: "Какво те спря миналия път и какво е различно сега",
+    youSaid: "Твоят отговор",
+    now: {
+      too_long: "Една снимка на хранене. Ние разпознаваме храните и грамовете, а ти поправяш каквото трябва.",
+      forgot: "Напомняне за закуска, обяд и вечеря — само ако това хранене още не е записано.",
+      invisible: "Всяко хранене веднага се сверява с нормата ти: {kcal}ккал.",
+      no_idea: "Питай чата какво да хапнеш след това. Отговорът е според това, което остава от деня ти.",
+      stressful: "Нищо за теглене или писане. Снимка, кратка бележка и толкова.",
+      nobody: "Чатът отговаря на всеки въпрос за храна по всяко време, според твоя план.",
+      creeping: "Записвай теглото си и следи тенденцията седмица по седмица до това, което е било в чинията.",
+      not_enough: "Всяко хранене показва какво остава от деня, така че виждаш какво още да хапнеш.",
+    },
+  },
+  example: { title: "Какво дава една снимка", note: "Това е пример. Твоите се сверяват с твоя план.", protein: "Протеини", carbs: "Въглехидрати", fat: "Мазнини" },
 };
 
 const TE: ChatCopy = {
@@ -1190,6 +1420,28 @@ const TE: ChatCopy = {
   stepper:  { continue: "కొనసాగించండి", less: "తక్కువ", more: "ఎక్కువ" },
   offerHeadline:  "లక్ష్యం: {month} నాటికి {kg} kg",
   planGoal: { metric: "లక్ష్యం: −{n} kg · {month} నాటికి", imperial: "లక్ష్యం: −{n} lb · {month} నాటికి" },
+  snap: {
+    title: "ఫోటో తీయండి, అంతే",
+    sub: "ఒక ఫోటో, ఒక భోజనం",
+    body: "కెమెరాను మీ ప్లేట్ వైపు చూపండి. మిగతాది మేం చూసుకుంటాం.",
+    bullets: ["ప్రతి భోజనం ఒక్క ఫోటోతో లెక్కించబడుతుంది", "మీ ప్లాన్, ఎప్పుడూ అప్‌డేట్‌గా"],
+    alt: "ధాన్యాల బౌల్",
+  },
+  madeForYou: {
+    title: "గతసారి ఏది ఆపింది, ఇప్పుడు ఏం మారింది",
+    youSaid: "మీ సమాధానం",
+    now: {
+      too_long: "ప్రతి భోజనానికి ఒక ఫోటో. ఆహారాలు, గ్రాములు మేం చెప్తాం, ఏదైనా మీరు సరిచేయవచ్చు.",
+      forgot: "బ్రేక్‌ఫాస్ట్, లంచ్, డిన్నర్ సమయంలో ఒక రిమైండర్, ఆ భోజనం ఇంకా లాగ్ కాకపోతే మాత్రమే.",
+      invisible: "ప్రతి భోజనం లాగ్ చేసిన వెంటనే మీ {kcal}kcal తో సరిచూడబడుతుంది.",
+      no_idea: "తర్వాత ఏం తినాలో చాట్‌ను అడగండి. మీ రోజులో మిగిలిన దాన్ని బట్టి అది సమాధానం ఇస్తుంది.",
+      stressful: "తూకం వేయాల్సింది లేదు, టైప్ చేయాల్సింది లేదు. ఒక ఫోటో, చిన్న నోట్, అయిపోయింది.",
+      nobody: "ఆహారం గురించి ఏ ప్రశ్నకైనా, ఎప్పుడైనా, మీ సొంత ప్లాన్ ఆధారంగా చాట్ సమాధానం ఇస్తుంది.",
+      creeping: "మీ బరువు లాగ్ చేసి, వారం వారం ట్రెండ్ చూడండి, మీరు తిన్న దాని పక్కనే.",
+      not_enough: "ప్రతి భోజనం మీ రోజులో ఎంత మిగిలిందో చూపిస్తుంది, కాబట్టి ఇంకా ఏం తినాలో తెలుస్తుంది.",
+    },
+  },
+  example: { title: "ఒక్క ఫోటో మీకు ఏమిస్తుంది", note: "ఇది ఒక ఉదాహరణ. మీ భోజనాలు మీ ప్లాన్‌తో సరిచూడబడతాయి.", protein: "ప్రోటీన్", carbs: "కార్బ్స్", fat: "ఫ్యాట్" },
 };
 
 const TA: ChatCopy = {
@@ -1285,6 +1537,28 @@ const TA: ChatCopy = {
   stepper:  { continue: "தொடர்க", less: "குறைவு", more: "அதிகம்" },
   offerHeadline:  "{month} க்குள் {kg} kg-ஐ அடையுங்கள்",
   planGoal: { metric: "இலக்கு: −{n} kg · {month} வரை", imperial: "இலக்கு: −{n} lb · {month} வரை" },
+  snap: {
+    title: "ஒரு படம், அவ்வளவுதான்",
+    sub: "ஒரு படம், ஒரு உணவு",
+    body: "கேமராவை உங்கள் தட்டை நோக்கிக் காட்டுங்கள். மீதியை நாங்கள் பார்த்துக்கொள்கிறோம்.",
+    bullets: ["ஒவ்வொரு உணவும் ஒரே படத்திலிருந்து கணக்கிடப்படும்", "உங்கள் திட்டம், எப்போதும் புதுப்பிக்கப்பட்டது"],
+    alt: "தானியக் கிண்ணம்",
+  },
+  madeForYou: {
+    title: "கடந்த முறை எது தடுத்தது, இப்போது என்ன மாறியுள்ளது",
+    youSaid: "உங்கள் பதில்",
+    now: {
+      too_long: "ஒரு உணவுக்கு ஒரு படம். உணவுகளையும் கிராம்களையும் நாங்கள் சொல்கிறோம், எதையும் நீங்கள் திருத்தலாம்.",
+      forgot: "காலை, மதியம், இரவு உணவு நேரத்தில் ஒரு நினைவூட்டல், அந்த உணவு இன்னும் பதிவாகாவிட்டால் மட்டும்.",
+      invisible: "ஒவ்வொரு உணவும் பதிவு செய்த உடனே உங்கள் {kcal}kcal-உடன் சரிபார்க்கப்படும்.",
+      no_idea: "அடுத்து என்ன சாப்பிடலாம் என்று சாட்டிடம் கேளுங்கள். உங்கள் நாளில் மீதமிருப்பதை வைத்து அது பதில் சொல்லும்.",
+      stressful: "எடை போடவோ தட்டச்சு செய்யவோ தேவையில்லை. ஒரு படம், ஒரு சிறு குறிப்பு, முடிந்தது.",
+      nobody: "உணவு பற்றிய எந்தக் கேள்விக்கும் சாட் பதில் சொல்லும், எந்த நேரத்திலும், உங்கள் சொந்தத் திட்டத்திலிருந்து.",
+      creeping: "உங்கள் எடையைப் பதிவு செய்து, வாரா வாரம் போக்கைப் பாருங்கள், நீங்கள் சாப்பிட்டதன் அருகிலேயே.",
+      not_enough: "ஒவ்வொரு உணவிலும் நாளில் எவ்வளவு மீதம் என்று தெரியும், அதனால் இன்னும் என்ன சாப்பிட வேண்டும் என்று புரியும்.",
+    },
+  },
+  example: { title: "ஒரு படம் உங்களுக்கு என்ன தரும்", note: "இது ஒரு எடுத்துக்காட்டு. உங்கள் உணவுகள் உங்கள் திட்டத்துடன் சரிபார்க்கப்படும்.", protein: "புரதம்", carbs: "கார்ப்ஸ்", fat: "கொழுப்பு" },
 };
 
 const PA: ChatCopy = {
@@ -1380,6 +1654,28 @@ const PA: ChatCopy = {
   stepper:  { continue: "ਜਾਰੀ ਰੱਖੋ", less: "ਘੱਟ", more: "ਵੱਧ" },
   offerHeadline:  "{month} ਤੱਕ {kg} kg ਤੱਕ ਪਹੁੰਚੋ",
   planGoal: { metric: "ਟੀਚਾ: −{n} kg · {month} ਤੱਕ", imperial: "ਟੀਚਾ: −{n} lb · {month} ਤੱਕ" },
+  snap: {
+    title: "ਫ਼ੋਟੋ ਲਓ, ਬੱਸ ਹੋ ਗਿਆ",
+    sub: "ਇੱਕ ਫ਼ੋਟੋ, ਇੱਕ ਖਾਣਾ",
+    body: "ਕੈਮਰਾ ਆਪਣੀ ਥਾਲੀ ਵੱਲ ਕਰੋ। ਬਾਕੀ ਸਾਡੇ ਜ਼ਿੰਮੇ।",
+    bullets: ["ਹਰ ਖਾਣਾ ਇੱਕ ਫ਼ੋਟੋ ਤੋਂ ਗਿਣਿਆ ਜਾਂਦਾ ਹੈ", "ਤੁਹਾਡਾ ਪਲਾਨ, ਹਮੇਸ਼ਾ ਅੱਪਡੇਟ"],
+    alt: "ਅਨਾਜ ਦਾ ਇੱਕ ਬਾਊਲ",
+  },
+  madeForYou: {
+    title: "ਪਿਛਲੀ ਵਾਰ ਕੀ ਰੁਕਾਵਟ ਬਣੀ, ਤੇ ਹੁਣ ਕੀ ਵੱਖਰਾ ਹੈ",
+    youSaid: "ਤੁਹਾਡਾ ਜਵਾਬ",
+    now: {
+      too_long: "ਹਰ ਖਾਣੇ ਦੀ ਇੱਕ ਫ਼ੋਟੋ। ਅਸੀਂ ਚੀਜ਼ਾਂ ਤੇ ਗ੍ਰਾਮ ਦੱਸਦੇ ਹਾਂ, ਜੋ ਚਾਹੋ ਠੀਕ ਕਰ ਲਓ।",
+      forgot: "ਨਾਸ਼ਤੇ, ਦੁਪਹਿਰ ਤੇ ਰਾਤ ਦੇ ਖਾਣੇ ਵੇਲੇ ਇੱਕ ਰਿਮਾਈਂਡਰ, ਸਿਰਫ਼ ਜੇ ਉਹ ਖਾਣਾ ਹਾਲੇ ਦਰਜ ਨਾ ਹੋਵੇ।",
+      invisible: "ਹਰ ਖਾਣਾ ਦਰਜ ਕਰਦੇ ਹੀ ਤੁਹਾਡੇ {kcal}kcal ਨਾਲ ਮਿਲਾਇਆ ਜਾਂਦਾ ਹੈ।",
+      no_idea: "ਅੱਗੇ ਕੀ ਖਾਣਾ ਹੈ, ਚੈਟ ਨੂੰ ਪੁੱਛੋ। ਇਹ ਤੁਹਾਡੇ ਦਿਨ ਦੇ ਬਚੇ ਹਿੱਸੇ ਮੁਤਾਬਕ ਜਵਾਬ ਦਿੰਦੀ ਹੈ।",
+      stressful: "ਨਾ ਤੋਲਣਾ, ਨਾ ਟਾਈਪ ਕਰਨਾ। ਇੱਕ ਫ਼ੋਟੋ, ਛੋਟਾ ਜਿਹਾ ਨੋਟ, ਤੇ ਕੰਮ ਪੂਰਾ।",
+      nobody: "ਚੈਟ ਖਾਣੇ ਬਾਰੇ ਹਰ ਸਵਾਲ ਦਾ ਜਵਾਬ ਦਿੰਦੀ ਹੈ, ਕਿਸੇ ਵੀ ਵੇਲੇ, ਤੁਹਾਡੇ ਆਪਣੇ ਪਲਾਨ ਤੋਂ।",
+      creeping: "ਆਪਣਾ ਭਾਰ ਦਰਜ ਕਰੋ ਤੇ ਹਫ਼ਤੇ-ਦਰ-ਹਫ਼ਤੇ ਰੁਝਾਨ ਵੇਖੋ, ਜੋ ਖਾਧਾ ਉਸ ਦੇ ਨਾਲ।",
+      not_enough: "ਹਰ ਖਾਣੇ 'ਤੇ ਦਿਸਦਾ ਹੈ ਕਿ ਦਿਨ ਦਾ ਕਿੰਨਾ ਬਚਿਆ ਹੈ, ਤਾਂ ਜੋ ਪਤਾ ਰਹੇ ਕਿ ਹਾਲੇ ਕੀ ਖਾਣਾ ਬਾਕੀ ਹੈ।",
+    },
+  },
+  example: { title: "ਇੱਕ ਫ਼ੋਟੋ ਤੋਂ ਤੁਹਾਨੂੰ ਕੀ ਮਿਲਦਾ ਹੈ", note: "ਇਹ ਇੱਕ ਉਦਾਹਰਣ ਹੈ। ਤੁਹਾਡੇ ਖਾਣੇ ਤੁਹਾਡੇ ਪਲਾਨ ਨਾਲ ਮਿਲਾਏ ਜਾਂਦੇ ਹਨ।", protein: "ਪ੍ਰੋਟੀਨ", carbs: "ਕਾਰਬਸ", fat: "ਫ਼ੈਟ" },
 };
 
 const OR: ChatCopy = {
@@ -1475,6 +1771,28 @@ const OR: ChatCopy = {
   stepper:  { continue: "ଜାରି ରଖନ୍ତୁ", less: "କମ୍", more: "ଅଧିକ" },
   offerHeadline:  "{month} ସୁଦ୍ଧା {kg} kg ରେ ପହଞ୍ଚନ୍ତୁ",
   planGoal: { metric: "ଲକ୍ଷ୍ୟ: {month} ସୁଦ୍ଧା {n} kg କମାଇବା", imperial: "ଲକ୍ଷ୍ୟ: {month} ସୁଦ୍ଧା {n} lb କମାଇବା" },
+  snap: {
+    title: "ଫଟୋ ନିଅନ୍ତୁ, ବାସ୍",
+    sub: "ଗୋଟିଏ ଫଟୋ, ଗୋଟିଏ ଖାଦ୍ୟ",
+    body: "କ୍ୟାମେରା ଆପଣଙ୍କ ଥାଳି ଆଡ଼କୁ ରଖନ୍ତୁ। ବାକି ଆମର।",
+    bullets: ["ପ୍ରତିଟି ଖାଦ୍ୟ ଗୋଟିଏ ଫଟୋରୁ ହିସାବ ହୁଏ", "ଆପଣଙ୍କ ପ୍ଲାନ୍, ସବୁବେଳେ ଅପଡେଟ୍"],
+    alt: "ଶସ୍ୟର ଏକ ବାଟି",
+  },
+  madeForYou: {
+    title: "ଗତଥର କ'ଣ ଅଟକାଇଲା, ଆଉ ଏଥର କ'ଣ ଅଲଗା",
+    youSaid: "ଆପଣଙ୍କ ଉତ୍ତର",
+    now: {
+      too_long: "ପ୍ରତି ଖାଦ୍ୟର ଗୋଟିଏ ଫଟୋ। ଆମେ ଖାଦ୍ୟ ଓ ଗ୍ରାମ୍ କହୁ, ଆପଣ ଯାହା ଚାହାନ୍ତି ସୁଧାରି ନିଅନ୍ତୁ।",
+      forgot: "ଜଳଖିଆ, ମଧ୍ୟାହ୍ନ ଓ ରାତ୍ରି ଭୋଜନ ବେଳେ ଏକ ରିମାଇଣ୍ଡର୍, କେବଳ ଯଦି ସେହି ଖାଦ୍ୟ ଏଯାଏଁ ଲଗ୍ ହୋଇନାହିଁ।",
+      invisible: "ପ୍ରତିଟି ଖାଦ୍ୟ ଲଗ୍ କରିବା ମାତ୍ରେ ଆପଣଙ୍କ {kcal}kcal ସହ ମିଳାଇ ଦେଖାଯାଏ।",
+      no_idea: "ପରେ କ'ଣ ଖାଇବେ, ଚାଟ୍‌କୁ ପଚାରନ୍ତୁ। ଆପଣଙ୍କ ଦିନର ଯାହା ବାକି ଅଛି, ସେଥିରୁ ଏହା ଉତ୍ତର ଦିଏ।",
+      stressful: "ଓଜନ କରିବା ବା ଟାଇପ୍ କରିବା ନାହିଁ। ଗୋଟିଏ ଫଟୋ, ଛୋଟ ଏକ ନୋଟ୍, ବାସ୍।",
+      nobody: "ଚାଟ୍ ଖାଦ୍ୟ ବିଷୟରେ ଯେକୌଣସି ପ୍ରଶ୍ନର ଉତ୍ତର ଦିଏ, ଯେକୌଣସି ସମୟରେ, ଆପଣଙ୍କ ନିଜ ପ୍ଲାନ୍‌ରୁ।",
+      creeping: "ଆପଣଙ୍କ ଓଜନ ଲଗ୍ କରନ୍ତୁ ଓ ସପ୍ତାହକୁ ସପ୍ତାହ ଧାରା ଦେଖନ୍ତୁ, ଯାହା ଖାଇଛନ୍ତି ତା' ପାଖରେ।",
+      not_enough: "ପ୍ରତିଟି ଖାଦ୍ୟରେ ଦିନର କେତେ ବାକି ଦେଖାଯାଏ, ତେଣୁ ଆଉ କ'ଣ ଖାଇବା ବାକି ଜାଣିପାରିବେ।",
+    },
+  },
+  example: { title: "ଗୋଟିଏ ଫଟୋରୁ ଆପଣ କ'ଣ ପାଆନ୍ତି", note: "ଏହା ଏକ ଉଦାହରଣ। ଆପଣଙ୍କ ଖାଦ୍ୟ ଆପଣଙ୍କ ପ୍ଲାନ୍ ସହ ମିଳାଇ ଦେଖାଯାଏ।", protein: "ପ୍ରୋଟିନ୍", carbs: "କାର୍ବସ୍", fat: "ଫ୍ୟାଟ୍" },
 };
 
 const MR: ChatCopy = {
@@ -1570,6 +1888,28 @@ const MR: ChatCopy = {
   stepper:  { continue: "पुढे जा", less: "कमी", more: "जास्त" },
   offerHeadline:  "{month} पर्यंत {kg} kg गाठा",
   planGoal: { metric: "ध्येय: −{n} kg · {month} पर्यंत", imperial: "ध्येय: −{n} lb · {month} पर्यंत" },
+  snap: {
+    title: "फोटो काढा, झालं",
+    sub: "एक फोटो, एक जेवण",
+    body: "कॅमेरा तुमच्या ताटाकडे धरा. बाकी आमच्याकडे.",
+    bullets: ["प्रत्येक जेवण एका फोटोवरून मोजले जाते", "तुमचा प्लॅन, नेहमी अपडेट"],
+    alt: "धान्याचा एक बाऊल",
+  },
+  madeForYou: {
+    title: "मागच्या वेळी काय अडले, आणि आता काय वेगळे आहे",
+    youSaid: "तुमचे उत्तर",
+    now: {
+      too_long: "प्रत्येक जेवणाचा एक फोटो. आम्ही पदार्थ आणि ग्रॅम सांगतो, तुम्ही हवे ते दुरुस्त करा.",
+      forgot: "नाश्ता, दुपारचे आणि रात्रीचे जेवण यांच्या वेळी एक रिमाइंडर, फक्त ते जेवण अजून नोंदवले नसेल तरच.",
+      invisible: "प्रत्येक जेवण नोंदवताच ते तुमच्या {kcal}kcal शी ताडून पाहिले जाते.",
+      no_idea: "पुढे काय खायचे ते चॅटला विचारा. तुमच्या दिवसात जे उरले आहे त्यावरून ते उत्तर देते.",
+      stressful: "वजन करणे नाही, टाइप करणे नाही. एक फोटो, छोटी नोंद, आणि झाले.",
+      nobody: "चॅट खाण्याविषयीच्या कोणत्याही प्रश्नाचे उत्तर देते, कधीही, तुमच्या स्वतःच्या प्लॅनवरून.",
+      creeping: "तुमचे वजन नोंदवा आणि आठवड्यागणिक कल पाहा, खाल्लेल्याच्या शेजारीच.",
+      not_enough: "प्रत्येक जेवणावर दिवसाचे किती उरले ते दिसते, म्हणजे अजून काय खायचे ते कळते.",
+    },
+  },
+  example: { title: "एका फोटोतून तुम्हाला काय मिळते", note: "हे एक उदाहरण आहे. तुमची जेवणे तुमच्या प्लॅनशी ताडून पाहिली जातात.", protein: "प्रोटीन", carbs: "कार्ब्स", fat: "फॅट" },
 };
 
 const ML: ChatCopy = {
@@ -1665,6 +2005,28 @@ const ML: ChatCopy = {
   stepper:  { continue: "തുടരുക", less: "കുറവ്", more: "കൂടുതൽ" },
   offerHeadline:  "{month} ആകുമ്പോഴേക്കും {kg} kg-ൽ എത്തൂ",
   planGoal: { metric: "ലക്ഷ്യം: −{n} kg · {month} ആകുമ്പോഴേക്കും", imperial: "ലക്ഷ്യം: −{n} lb · {month} ആകുമ്പോഴേക്കും" },
+  snap: {
+    title: "ഫോട്ടോ എടുക്കൂ, അത്രമാത്രം",
+    sub: "ഒരു ഫോട്ടോ, ഒരു ഭക്ഷണം",
+    body: "ക്യാമറ നിങ്ങളുടെ പ്ലേറ്റിലേക്ക് പിടിക്കൂ. ബാക്കി ഞങ്ങൾ നോക്കിക്കൊള്ളാം.",
+    bullets: ["ഓരോ ഭക്ഷണവും ഒരൊറ്റ ഫോട്ടോയിൽ നിന്ന് കണക്കാക്കുന്നു", "നിങ്ങളുടെ പ്ലാൻ, എപ്പോഴും അപ്‌ഡേറ്റ്"],
+    alt: "ധാന്യങ്ങളുടെ ഒരു ബൗൾ",
+  },
+  madeForYou: {
+    title: "കഴിഞ്ഞ തവണ എന്താണ് തടഞ്ഞത്, ഇപ്പോൾ എന്താണ് വ്യത്യാസം",
+    youSaid: "നിങ്ങളുടെ ഉത്തരം",
+    now: {
+      too_long: "ഓരോ ഭക്ഷണത്തിനും ഒരു ഫോട്ടോ. വിഭവങ്ങളും ഗ്രാമും ഞങ്ങൾ പറയും, എന്തും നിങ്ങൾക്ക് തിരുത്താം.",
+      forgot: "പ്രാതൽ, ഉച്ചഭക്ഷണം, അത്താഴം സമയത്ത് ഒരു ഓർമ്മപ്പെടുത്തൽ, ആ ഭക്ഷണം ഇതുവരെ ലോഗ് ചെയ്തിട്ടില്ലെങ്കിൽ മാത്രം.",
+      invisible: "ഓരോ ഭക്ഷണവും ലോഗ് ചെയ്യുന്ന നിമിഷം തന്നെ നിങ്ങളുടെ {kcal}kcal-മായി ഒത്തുനോക്കുന്നു.",
+      no_idea: "അടുത്തത് എന്ത് കഴിക്കണമെന്ന് ചാറ്റിനോട് ചോദിക്കൂ. നിങ്ങളുടെ ദിവസത്തിൽ ബാക്കിയുള്ളത് നോക്കി അത് മറുപടി തരും.",
+      stressful: "തൂക്കാനോ ടൈപ്പ് ചെയ്യാനോ ഒന്നുമില്ല. ഒരു ഫോട്ടോ, ഒരു ചെറിയ കുറിപ്പ്, കഴിഞ്ഞു.",
+      nobody: "ഭക്ഷണത്തെക്കുറിച്ചുള്ള ഏത് ചോദ്യത്തിനും, എപ്പോൾ വേണമെങ്കിലും, നിങ്ങളുടെ സ്വന്തം പ്ലാനിൽ നിന്ന് ചാറ്റ് മറുപടി തരും.",
+      creeping: "നിങ്ങളുടെ ഭാരം ലോഗ് ചെയ്ത്, ആഴ്ചതോറുമുള്ള ട്രെൻഡ് കാണൂ, കഴിച്ചതിന്റെ തൊട്ടടുത്ത്.",
+      not_enough: "ഓരോ ഭക്ഷണത്തിലും ദിവസത്തിൽ ഇനി എത്ര ബാക്കിയുണ്ടെന്ന് കാണാം, അതിനാൽ ഇനി എന്ത് കഴിക്കാനുണ്ടെന്ന് അറിയാം.",
+    },
+  },
+  example: { title: "ഒരു ഫോട്ടോ നിങ്ങൾക്ക് എന്ത് നൽകുന്നു", note: "ഇതൊരു ഉദാഹരണമാണ്. നിങ്ങളുടെ ഭക്ഷണങ്ങൾ നിങ്ങളുടെ പ്ലാനുമായി ഒത്തുനോക്കുന്നു.", protein: "പ്രോട്ടീൻ", carbs: "കാർബ്സ്", fat: "കൊഴുപ്പ്" },
 };
 
 const KN: ChatCopy = {
@@ -1760,6 +2122,28 @@ const KN: ChatCopy = {
   stepper:  { continue: "ಮುಂದುವರಿಸಿ", less: "ಕಡಿಮೆ", more: "ಹೆಚ್ಚು" },
   offerHeadline:  "{month} ವೇಳೆಗೆ {kg} kg ತಲುಪಿ",
   planGoal: { metric: "ಗುರಿ: {month} ವೇಳೆಗೆ {n} kg ಇಳಿಸುವುದು", imperial: "ಗುರಿ: {month} ವೇಳೆಗೆ {n} lb ಇಳಿಸುವುದು" },
+  snap: {
+    title: "ಫೋಟೋ ತೆಗೆಯಿರಿ, ಅಷ್ಟೇ",
+    sub: "ಒಂದು ಫೋಟೋ, ಒಂದು ಊಟ",
+    body: "ಕ್ಯಾಮೆರಾವನ್ನು ನಿಮ್ಮ ತಟ್ಟೆಯ ಕಡೆ ಹಿಡಿಯಿರಿ. ಉಳಿದದ್ದು ನಮ್ಮದು.",
+    bullets: ["ಪ್ರತಿ ಊಟ ಒಂದೇ ಫೋಟೋದಿಂದ ಲೆಕ್ಕವಾಗುತ್ತದೆ", "ನಿಮ್ಮ ಪ್ಲಾನ್, ಯಾವಾಗಲೂ ಅಪ್‌ಡೇಟ್"],
+    alt: "ಧಾನ್ಯದ ಒಂದು ಬೌಲ್",
+  },
+  madeForYou: {
+    title: "ಹಿಂದಿನ ಸಲ ಏನು ತಡೆಯಿತು, ಈಗ ಏನು ಬೇರೆ",
+    youSaid: "ನಿಮ್ಮ ಉತ್ತರ",
+    now: {
+      too_long: "ಪ್ರತಿ ಊಟಕ್ಕೆ ಒಂದು ಫೋಟೋ. ಆಹಾರಗಳು ಮತ್ತು ಗ್ರಾಂಗಳನ್ನು ನಾವು ಹೇಳುತ್ತೇವೆ, ಏನನ್ನಾದರೂ ನೀವು ಸರಿಪಡಿಸಬಹುದು.",
+      forgot: "ತಿಂಡಿ, ಮಧ್ಯಾಹ್ನ ಮತ್ತು ರಾತ್ರಿ ಊಟದ ಹೊತ್ತಿಗೆ ಒಂದು ರಿಮೈಂಡರ್, ಆ ಊಟ ಇನ್ನೂ ಲಾಗ್ ಆಗದಿದ್ದರೆ ಮಾತ್ರ.",
+      invisible: "ಪ್ರತಿ ಊಟವನ್ನು ಲಾಗ್ ಮಾಡಿದ ಕೂಡಲೇ ನಿಮ್ಮ {kcal}kcal ಜೊತೆ ಹೋಲಿಸಲಾಗುತ್ತದೆ.",
+      no_idea: "ಮುಂದೆ ಏನು ತಿನ್ನಬೇಕು ಎಂದು ಚಾಟ್ ಅನ್ನು ಕೇಳಿ. ನಿಮ್ಮ ದಿನದಲ್ಲಿ ಉಳಿದಿರುವುದನ್ನು ನೋಡಿ ಅದು ಉತ್ತರಿಸುತ್ತದೆ.",
+      stressful: "ತೂಕ ಮಾಡುವುದಿಲ್ಲ, ಟೈಪ್ ಮಾಡುವುದಿಲ್ಲ. ಒಂದು ಫೋಟೋ, ಚಿಕ್ಕ ಟಿಪ್ಪಣಿ, ಮುಗಿಯಿತು.",
+      nobody: "ಆಹಾರದ ಬಗ್ಗೆ ಯಾವುದೇ ಪ್ರಶ್ನೆಗೆ, ಯಾವಾಗ ಬೇಕಾದರೂ, ನಿಮ್ಮದೇ ಪ್ಲಾನ್ ಆಧರಿಸಿ ಚಾಟ್ ಉತ್ತರಿಸುತ್ತದೆ.",
+      creeping: "ನಿಮ್ಮ ತೂಕವನ್ನು ಲಾಗ್ ಮಾಡಿ, ವಾರದಿಂದ ವಾರಕ್ಕೆ ಟ್ರೆಂಡ್ ನೋಡಿ, ನೀವು ತಿಂದದ್ದರ ಪಕ್ಕದಲ್ಲೇ.",
+      not_enough: "ಪ್ರತಿ ಊಟ ನಿಮ್ಮ ದಿನದಲ್ಲಿ ಎಷ್ಟು ಉಳಿದಿದೆ ಎಂದು ತೋರಿಸುತ್ತದೆ, ಹಾಗಾಗಿ ಇನ್ನೂ ಏನು ತಿನ್ನಬೇಕು ಎಂದು ತಿಳಿಯುತ್ತದೆ.",
+    },
+  },
+  example: { title: "ಒಂದು ಫೋಟೋ ನಿಮಗೆ ಏನು ಕೊಡುತ್ತದೆ", note: "ಇದು ಒಂದು ಉದಾಹರಣೆ. ನಿಮ್ಮ ಊಟಗಳನ್ನು ನಿಮ್ಮ ಪ್ಲಾನ್ ಜೊತೆ ಹೋಲಿಸಲಾಗುತ್ತದೆ.", protein: "ಪ್ರೋಟೀನ್", carbs: "ಕಾರ್ಬ್ಸ್", fat: "ಕೊಬ್ಬು" },
 };
 
 const GU: ChatCopy = {
@@ -1855,6 +2239,28 @@ const GU: ChatCopy = {
   stepper:  { continue: "ચાલુ રાખો", less: "ઓછું", more: "વધુ" },
   offerHeadline:  "{month} સુધીમાં {kg} kg સુધી પહોંચો",
   planGoal: { metric: "ધ્યેય: −{n} kg · {month} સુધીમાં", imperial: "ધ્યેય: −{n} lb · {month} સુધીમાં" },
+  snap: {
+    title: "ફોટો લો, બસ થઈ ગયું",
+    sub: "એક ફોટો, એક ભોજન",
+    body: "કૅમેરા તમારી થાળી તરફ રાખો. બાકીનું અમે સંભાળીએ છીએ.",
+    bullets: ["દરેક ભોજન એક ફોટોથી ગણાય છે", "તમારો પ્લાન, હંમેશાં અપડેટ"],
+    alt: "અનાજનો એક બાઉલ",
+  },
+  madeForYou: {
+    title: "ગઈ વખતે શું અટકાવ્યું, અને હવે શું અલગ છે",
+    youSaid: "તમારો જવાબ",
+    now: {
+      too_long: "દરેક ભોજનનો એક ફોટો. અમે વાનગીઓ અને ગ્રામ જણાવીએ, તમે જે જોઈએ તે સુધારી લો.",
+      forgot: "નાસ્તા, બપોર અને રાતના જમવા વખતે એક રિમાઇન્ડર, માત્ર જો એ ભોજન હજી નોંધાયું ન હોય.",
+      invisible: "દરેક ભોજન નોંધતાં જ તમારા {kcal}kcal સાથે સરખાવાય છે.",
+      no_idea: "હવે શું ખાવું તે ચૅટને પૂછો. તમારા દિવસમાં જે બાકી છે તેના આધારે તે જવાબ આપે છે.",
+      stressful: "ન કંઈ તોલવાનું, ન ટાઇપ કરવાનું. એક ફોટો, નાની નોંધ, અને કામ પૂરું.",
+      nobody: "ચૅટ ખોરાક વિશેના કોઈ પણ સવાલનો જવાબ આપે છે, ગમે ત્યારે, તમારા પોતાના પ્લાન પરથી.",
+      creeping: "તમારું વજન નોંધો અને અઠવાડિયે અઠવાડિયે વલણ જુઓ, તમે જે ખાધું તેની સાથે.",
+      not_enough: "દરેક ભોજન પર દિવસનું કેટલું બાકી છે તે દેખાય છે, જેથી ખબર રહે કે હજી શું ખાવાનું છે.",
+    },
+  },
+  example: { title: "એક ફોટો તમને શું આપે છે", note: "આ એક ઉદાહરણ છે. તમારાં ભોજન તમારા પ્લાન સાથે સરખાવાય છે.", protein: "પ્રોટીન", carbs: "કાર્બ્સ", fat: "ફૅટ" },
 };
 
 const BN: ChatCopy = {
@@ -1950,6 +2356,28 @@ const BN: ChatCopy = {
   stepper:  { continue: "চালিয়ে যান", less: "কম", more: "বেশি" },
   offerHeadline:  "{month} নাগাদ {kg} kg-তে পৌঁছান",
   planGoal: { metric: "লক্ষ্য: −{n} kg · {month} নাগাদ", imperial: "লক্ষ্য: −{n} lb · {month} নাগাদ" },
+  snap: {
+    title: "ছবি তুলুন, ব্যস",
+    sub: "একটা ছবি, একটা খাবার",
+    body: "ক্যামেরা আপনার থালার দিকে ধরুন। বাকিটা আমাদের।",
+    bullets: ["প্রতিটি খাবার একটা ছবি থেকেই হিসাব হয়", "আপনার প্ল্যান, সবসময় আপডেট"],
+    alt: "শস্যের একটা বাটি",
+  },
+  madeForYou: {
+    title: "গতবার কী আটকে দিয়েছিল, আর এবার কী আলাদা",
+    youSaid: "আপনার উত্তর",
+    now: {
+      too_long: "প্রতি খাবারে একটা ছবি। আমরা খাবার আর গ্রাম বলে দিই, আপনি যা খুশি ঠিক করে নিন।",
+      forgot: "সকালের জলখাবার, দুপুর আর রাতের খাবারের সময় একটা রিমাইন্ডার, শুধু যদি সেই খাবার এখনও লগ না হয়ে থাকে।",
+      invisible: "প্রতিটি খাবার লগ করামাত্র আপনার {kcal}kcal-এর সঙ্গে মিলিয়ে দেখা হয়।",
+      no_idea: "এরপর কী খাবেন, চ্যাটকে জিজ্ঞেস করুন। আপনার দিনের যা বাকি, তা দেখে উত্তর দেয়।",
+      stressful: "ওজন মাপা বা টাইপ করার কিছু নেই। একটা ছবি, ছোট একটা নোট, ব্যস।",
+      nobody: "চ্যাট খাবার নিয়ে যেকোনো প্রশ্নের উত্তর দেয়, যেকোনো সময়, আপনার নিজের প্ল্যান থেকে।",
+      creeping: "ওজন লগ করুন আর সপ্তাহে সপ্তাহে প্রবণতা দেখুন, যা খেয়েছেন তার পাশেই।",
+      not_enough: "প্রতিটি খাবারে দেখা যায় দিনের কতটা বাকি, তাই বুঝতে পারেন আর কী খাওয়া বাকি।",
+    },
+  },
+  example: { title: "একটা ছবি থেকে কী পান", note: "এটা একটা উদাহরণ। আপনার খাবার আপনার প্ল্যানের সঙ্গে মিলিয়ে দেখা হয়।", protein: "প্রোটিন", carbs: "কার্বস", fat: "ফ্যাট" },
 };
 
 const PT_PT: ChatCopy = {
@@ -2045,6 +2473,28 @@ const PT_PT: ChatCopy = {
   stepper:  { continue: "Continuar", less: "Menos", more: "Mais" },
   offerHeadline:  "Chegar a {kg} kg até {month}",
   planGoal: { metric: "Objetivo: −{n} kg até {month}", imperial: "Objetivo: −{n} lb até {month}" },
+  snap: {
+    title: "Uma foto e está feito",
+    sub: "Uma foto, uma refeição",
+    body: "Aponta a câmara ao prato. O resto é connosco.",
+    bullets: ["Cada refeição contada a partir de uma foto", "O teu plano, sempre em dia"],
+    alt: "Uma taça de cereais e legumes",
+  },
+  madeForYou: {
+    title: "O que te travou da última vez, e o que muda agora",
+    youSaid: "Disseste",
+    now: {
+      too_long: "Uma foto por refeição. Nós identificamos os alimentos e as gramas, tu corriges o que for preciso.",
+      forgot: "Um lembrete ao pequeno-almoço, almoço e jantar, só se essa refeição ainda não estiver registada.",
+      invisible: "Cada refeição é comparada com as tuas {kcal}kcal assim que a registas.",
+      no_idea: "Pergunta ao chat o que comer a seguir. Ele responde com base no que resta do teu dia.",
+      stressful: "Nada para pesar nem escrever. Uma foto, uma nota curta, e está feito.",
+      nobody: "O chat responde a qualquer pergunta sobre comida, a qualquer hora, com base no teu plano.",
+      creeping: "Regista o teu peso e vê a tendência semana a semana, ao lado do que comeste.",
+      not_enough: "Cada refeição mostra o que resta do teu dia, para veres o que ainda falta comer.",
+    },
+  },
+  example: { title: "O que uma foto te dá", note: "Um exemplo. As tuas são comparadas com o teu plano.", protein: "Proteína", carbs: "Hidratos", fat: "Gordura" },
 };
 
 const MS: ChatCopy = {
@@ -2140,6 +2590,28 @@ const MS: ChatCopy = {
   stepper:  { continue: "Teruskan", less: "Kurang", more: "Lagi" },
   offerHeadline:  "Sasaran {kg} kg menjelang {month}",
   planGoal: { metric: "Matlamat: −{n} kg menjelang {month}", imperial: "Matlamat: −{n} lb menjelang {month}" },
+  snap: {
+    title: "Ambil gambar, siap",
+    sub: "Satu foto, satu hidangan",
+    body: "Halakan kamera ke pinggan anda. Selebihnya serahkan kepada kami.",
+    bullets: ["Setiap hidangan dikira daripada satu foto", "Pelan anda sentiasa dikemas kini"],
+    alt: "Semangkuk bijirin dan sayur",
+  },
+  madeForYou: {
+    title: "Apa yang menghalang anda dulu, dan apa yang berbeza kini",
+    youSaid: "Jawapan anda",
+    now: {
+      too_long: "Satu foto setiap hidangan. Kami kenal pasti makanan dan gramnya, anda betulkan apa-apa sahaja.",
+      forgot: "Peringatan waktu sarapan, makan tengah hari dan makan malam, hanya jika hidangan itu belum direkodkan.",
+      invisible: "Setiap hidangan disemak serta-merta dengan sasaran anda: {kcal}kcal.",
+      no_idea: "Tanya chat apa nak makan seterusnya. Jawapannya berdasarkan baki hari anda.",
+      stressful: "Tiada apa perlu ditimbang atau ditaip. Satu foto, nota ringkas, dan siap.",
+      nobody: "Chat menjawab apa-apa soalan tentang makanan, bila-bila masa, berdasarkan pelan anda sendiri.",
+      creeping: "Rekod berat anda dan lihat trendnya minggu demi minggu, di sebelah apa yang anda makan.",
+      not_enough: "Setiap hidangan menunjukkan baki hari anda, jadi anda nampak apa yang masih perlu dimakan.",
+    },
+  },
+  example: { title: "Apa yang anda dapat daripada satu foto", note: "Ini contoh. Hidangan anda disemak dengan pelan anda.", protein: "Protein", carbs: "Karbohidrat", fat: "Lemak" },
 };
 
 const CA: ChatCopy = {
@@ -2235,6 +2707,28 @@ const CA: ChatCopy = {
   stepper:  { continue: "Continua", less: "Menys", more: "Més" },
   offerHeadline:  "{kg} kg cap a {month}",
   planGoal: { metric: "Meta: −{n} kg cap a {month}", imperial: "Meta: −{n} lb cap a {month}" },
+  snap: {
+    title: "Una foto i fet",
+    sub: "Una foto, un àpat",
+    body: "Apunta la càmera al plat. De la resta ens n'encarreguem nosaltres.",
+    bullets: ["Cada àpat comptat amb una sola foto", "El teu pla, sempre al dia"],
+    alt: "Un bol de cereals i verdures",
+  },
+  madeForYou: {
+    title: "Què et va frenar l'última vegada, i què canvia ara",
+    youSaid: "Has dit",
+    now: {
+      too_long: "Una foto per àpat. Nosaltres posem els aliments i els grams, tu corregeixes el que calgui.",
+      forgot: "Un avís a l'esmorzar, el dinar i el sopar, només si aquell àpat encara no està registrat.",
+      invisible: "Cada àpat es compara amb les teves {kcal}kcal tan bon punt el registres.",
+      no_idea: "Pregunta al xat què menjar ara. Respon segons el que queda del teu dia.",
+      stressful: "Res a pesar ni a escriure. Una foto, una nota curta, i fet.",
+      nobody: "El xat respon qualsevol pregunta sobre menjar, a qualsevol hora, a partir del teu pla.",
+      creeping: "Registra el teu pes i mira la tendència setmana a setmana, al costat del que has menjat.",
+      not_enough: "Cada àpat mostra el que queda del teu dia, perquè vegis el que encara pots menjar.",
+    },
+  },
+  example: { title: "El que et dona una foto", note: "Un exemple. Els teus es comparen amb el teu pla.", protein: "Proteïna", carbs: "Carbohidrats", fat: "Greix" },
 };
 
 const SL: ChatCopy = {
@@ -2330,6 +2824,28 @@ const SL: ChatCopy = {
   stepper:  { continue: "Nadaljuj", less: "Manj", more: "Več" },
   offerHeadline:  "Cilj {kg} kg · predvidoma {month}",
   planGoal: { metric: "Cilj: −{n} kg · predvidoma {month}", imperial: "Cilj: −{n} lb · predvidoma {month}" },
+  snap: {
+    title: "Fotka in to je to",
+    sub: "Ena fotka, en obrok",
+    body: "Usmeri kamero v krožnik. Za ostalo poskrbimo mi.",
+    bullets: ["Vsak obrok izračunan iz ene fotke", "Tvoj načrt vedno posodobljen"],
+    alt: "Skleda z žitaricami in zelenjavo",
+  },
+  madeForYou: {
+    title: "Kaj te je zadnjič oviralo in kaj je zdaj drugače",
+    youSaid: "Tvoj odgovor",
+    now: {
+      too_long: "Ena fotka na obrok. Prepoznamo živila in grame, ti pa popraviš karkoli.",
+      forgot: "Opomnik ob zajtrku, kosilu in večerji — samo če ta obrok še ni vpisan.",
+      invisible: "Vsak obrok takoj primerjamo s tvojim ciljem: {kcal}kcal.",
+      no_idea: "Vprašaj klepet, kaj pojesti naslednje. Odgovori glede na to, kar ti ostane od dneva.",
+      stressful: "Nič tehtanja ali tipkanja. Fotka, kratka opomba in to je to.",
+      nobody: "Klepet odgovori na katerokoli vprašanje o hrani, kadarkoli, na podlagi tvojega načrta.",
+      creeping: "Vpisuj težo in spremljaj trend iz tedna v teden ob tem, kar je bilo na krožniku.",
+      not_enough: "Vsak obrok pokaže, kaj ti ostane od dneva, da vidiš, kaj še pojesti.",
+    },
+  },
+  example: { title: "Kaj da ena fotka", note: "To je primer. Tvoje obroke primerjamo s tvojim načrtom.", protein: "Beljakovine", carbs: "Ogljikovi hidrati", fat: "Maščobe" },
 };
 
 const HR: ChatCopy = {
@@ -2425,6 +2941,28 @@ const HR: ChatCopy = {
   stepper:  { continue: "Nastavi", less: "Manje", more: "Više" },
   offerHeadline:  "Cilj: {kg} kg · {month}",
   planGoal: { metric: "Cilj: −{n} kg · {month}", imperial: "Cilj: −{n} lb · {month}" },
+  snap: {
+    title: "Slikaj i gotovo",
+    sub: "Jedna fotka, jedan obrok",
+    body: "Usmjeri kameru prema tanjuru. Ostalo je na nama.",
+    bullets: ["Svaki obrok izračunat iz jedne fotke", "Tvoj plan uvijek ažuran"],
+    alt: "Zdjela sa žitaricama i povrćem",
+  },
+  madeForYou: {
+    title: "Što te prošli put kočilo i što je sada drukčije",
+    youSaid: "Tvoj odgovor",
+    now: {
+      too_long: "Jedna fotka po obroku. Mi prepoznamo namirnice i grame, a ti ispraviš što god treba.",
+      forgot: "Podsjetnik za doručak, ručak i večeru — samo ako taj obrok još nije upisan.",
+      invisible: "Svaki obrok odmah uspoređujemo s tvojim ciljem: {kcal}kcal.",
+      no_idea: "Pitaj chat što pojesti sljedeće. Odgovara prema onome što ti je ostalo od dana.",
+      stressful: "Ništa za vaganje ni tipkanje. Fotka, kratka bilješka i to je to.",
+      nobody: "Chat odgovara na svako pitanje o hrani, bilo kada, prema tvom planu.",
+      creeping: "Upisuj težinu i prati trend iz tjedna u tjedan uz ono što je bilo na tanjuru.",
+      not_enough: "Svaki obrok pokazuje što ti je ostalo od dana, pa vidiš što još pojesti.",
+    },
+  },
+  example: { title: "Što daje jedna fotka", note: "Ovo je primjer. Tvoje obroke uspoređujemo s tvojim planom.", protein: "Proteini", carbs: "Ugljikohidrati", fat: "Masti" },
 };
 
 const SK: ChatCopy = {
@@ -2520,6 +3058,28 @@ const SK: ChatCopy = {
   stepper:  { continue: "Pokračovať", less: "Menej", more: "Viac" },
   offerHeadline:  "Cieľ {kg} kg · {month}",
   planGoal: { metric: "Cieľ: −{n} kg · {month}", imperial: "Cieľ: −{n} lb · {month}" },
+  snap: {
+    title: "Odfoť a máš hotovo",
+    sub: "Jedna fotka, jedno jedlo",
+    body: "Nasmeruj fotoaparát na tanier. O zvyšok sa postaráme my.",
+    bullets: ["Každé jedlo spočítané z jednej fotky", "Tvoj plán vždy aktuálny"],
+    alt: "Miska s obilninami a zeleninou",
+  },
+  madeForYou: {
+    title: "Čo ti naposledy bránilo a čo je teraz inak",
+    youSaid: "Tvoja odpoveď",
+    now: {
+      too_long: "Jedna fotka na jedlo. Rozpoznáme potraviny aj gramy, ty čokoľvek opravíš.",
+      forgot: "Pripomienka pri raňajkách, obede a večeri — len ak to jedlo ešte nie je zapísané.",
+      invisible: "Každé jedlo hneď porovnáme s tvojou normou: {kcal}kcal.",
+      no_idea: "Opýtaj sa chatu, čo zjesť ďalej. Odpovie podľa toho, čo ti z dňa zostáva.",
+      stressful: "Nič na váženie ani písanie. Fotka, krátka poznámka a hotovo.",
+      nobody: "Chat odpovie na akúkoľvek otázku o jedle, kedykoľvek, podľa tvojho plánu.",
+      creeping: "Zapisuj si váhu a sleduj trend týždeň po týždni vedľa toho, čo bolo na tanieri.",
+      not_enough: "Každé jedlo ukáže, čo ti z dňa zostáva, takže vidíš, čo ešte zjesť.",
+    },
+  },
+  example: { title: "Čo dá jedna fotka", note: "Je to ukážka. Tvoje jedlá porovnávame s tvojím plánom.", protein: "Bielkoviny", carbs: "Sacharidy", fat: "Tuky" },
 };
 
 const NO: ChatCopy = {
@@ -2615,6 +3175,28 @@ const NO: ChatCopy = {
   stepper:  { continue: "Fortsett", less: "Mindre", more: "Mer" },
   offerHeadline:  "{kg} kg innen {month}",
   planGoal: { metric: "Mål: −{n} kg innen {month}", imperial: "Mål: −{n} lb innen {month}" },
+  snap: {
+    title: "Knips, ferdig",
+    sub: "Ett bilde, ett måltid",
+    body: "Rett kameraet mot tallerkenen. Resten fikser vi.",
+    bullets: ["Hvert måltid telt fra ett bilde", "Planen din, alltid oppdatert"],
+    alt: "En bolle med korn og grønnsaker",
+  },
+  madeForYou: {
+    title: "Hva som stoppet deg sist, og hva som er annerledes nå",
+    youSaid: "Du sa",
+    now: {
+      too_long: "Ett bilde per måltid. Vi navngir matvarene og grammene, du retter det som trengs.",
+      forgot: "En påminnelse til frokost, lunsj og middag, bare hvis det måltidet ikke er logget ennå.",
+      invisible: "Hvert måltid sammenlignes med dine {kcal}kcal med en gang du logger det.",
+      no_idea: "Spør chatten hva du skal spise nå. Den svarer ut fra det som er igjen av dagen din.",
+      stressful: "Ingenting å veie eller skrive. Et bilde, et kort notat, ferdig.",
+      nobody: "Chatten svarer på alle spørsmål om mat, når som helst, ut fra din egen plan.",
+      creeping: "Logg vekten din og se trenden uke for uke, ved siden av det du har spist.",
+      not_enough: "Hvert måltid viser hva som er igjen av dagen din, så du ser hva du har igjen å spise.",
+    },
+  },
+  example: { title: "Hva ett bilde gir deg", note: "Et eksempel. Dine sammenlignes med planen din.", protein: "Protein", carbs: "Karbohydrater", fat: "Fett" },
 };
 
 const FI: ChatCopy = {
@@ -2710,6 +3292,28 @@ const FI: ChatCopy = {
   stepper:  { continue: "Jatka", less: "Vähemmän", more: "Enemmän" },
   offerHeadline:  "Tavoitepaino {kg} kg · {month}",
   planGoal: { metric: "Tavoite: −{n} kg · {month}", imperial: "Tavoite: −{n} lb · {month}" },
+  snap: {
+    title: "Kuva, ja valmista",
+    sub: "Yksi kuva, yksi ateria",
+    body: "Osoita kameralla lautasta. Me hoidamme loput.",
+    bullets: ["Jokainen ateria laskettu yhdestä kuvasta", "Suunnitelmasi aina ajan tasalla"],
+    alt: "Viljakulho",
+  },
+  madeForYou: {
+    title: "Mikä viimeksi pysäytti, ja mikä nyt on toisin",
+    youSaid: "Sanoit",
+    now: {
+      too_long: "Yksi kuva ateriaa kohden. Me nimeämme ruoat ja grammat, sinä korjaat mitä haluat.",
+      forgot: "Muistutus aamiaisella, lounaalla ja päivällisellä, vain jos sitä ateriaa ei ole vielä kirjattu.",
+      invisible: "Jokaista ateriaa verrataan {kcal}kcal:n tavoitteeseesi heti, kun kirjaat sen.",
+      no_idea: "Kysy chatilta, mitä syödä seuraavaksi. Se vastaa sen mukaan, mitä päivästäsi on jäljellä.",
+      stressful: "Ei mitään punnittavaa tai kirjoitettavaa. Kuva, lyhyt huomautus, ja valmista.",
+      nobody: "Chat vastaa mihin tahansa ruokakysymykseen milloin tahansa, oman suunnitelmasi pohjalta.",
+      creeping: "Kirjaa painosi ja näe suunta viikko viikolta, syömisesi rinnalla.",
+      not_enough: "Jokainen ateria näyttää, mitä päivästäsi on jäljellä, joten näet, mitä voit vielä syödä.",
+    },
+  },
+  example: { title: "Mitä yksi kuva kertoo", note: "Esimerkki. Sinun ateriasi verrataan suunnitelmaasi.", protein: "Proteiini", carbs: "Hiilihydraatit", fat: "Rasva" },
 };
 
 const DA: ChatCopy = {
@@ -2805,6 +3409,28 @@ const DA: ChatCopy = {
   stepper:  { continue: "Fortsæt", less: "Mindre", more: "Mere" },
   offerHeadline:  "Nå {kg} kg inden {month}",
   planGoal: { metric: "Mål: −{n} kg inden {month}", imperial: "Mål: −{n} lb inden {month}" },
+  snap: {
+    title: "Ét billede, så er det klaret",
+    sub: "Ét billede, ét måltid",
+    body: "Peg kameraet mod tallerkenen. Resten klarer vi.",
+    bullets: ["Hvert måltid regnet ud fra ét billede", "Din plan, altid opdateret"],
+    alt: "En kornskål",
+  },
+  madeForYou: {
+    title: "Hvad stoppede dig sidst, og hvad er anderledes nu",
+    youSaid: "Du sagde",
+    now: {
+      too_long: "Ét billede pr. måltid. Vi finder maden og grammene, du retter det, du vil.",
+      forgot: "En påmindelse til morgenmad, frokost og aftensmad, kun hvis måltidet ikke er logget endnu.",
+      invisible: "Hvert måltid holdes op mod dine {kcal}kcal, så snart du logger det.",
+      no_idea: "Spørg chatten, hvad du skal spise nu. Den svarer ud fra det, der er tilbage af din dag.",
+      stressful: "Intet at veje eller skrive. Et billede, en kort note, og så er det klaret.",
+      nobody: "Chatten svarer på alle madspørgsmål, når som helst, ud fra din egen plan.",
+      creeping: "Log din vægt og følg udviklingen uge for uge, ved siden af det, du har spist.",
+      not_enough: "Hvert måltid viser, hvad der er tilbage af din dag, så du kan se, hvad du stadig mangler at spise.",
+    },
+  },
+  example: { title: "Hvad ét billede giver dig", note: "Et eksempel. Dine måltider tjekkes mod din plan.", protein: "Protein", carbs: "Kulhydrater", fat: "Fedt" },
 };
 
 const HU: ChatCopy = {
@@ -2900,6 +3526,28 @@ const HU: ChatCopy = {
   stepper:  { continue: "Tovább", less: "Kevesebb", more: "Több" },
   offerHeadline:  "Cél: {kg} kg · határidő: {month}",
   planGoal: { metric: "Cél: −{n} kg · határidő: {month}", imperial: "Cél: −{n} lb · határidő: {month}" },
+  snap: {
+    title: "Egy fotó, és kész",
+    sub: "Egy fotó, egy étkezés",
+    body: "Fordítsd a kamerát a tányérra. A többit mi intézzük.",
+    bullets: ["Minden étkezés kiszámolva egyetlen fotóból", "A terved, mindig naprakészen"],
+    alt: "Gabonás tál",
+  },
+  madeForYou: {
+    title: "Mi akasztott meg legutóbb, és mi más most",
+    youSaid: "Ezt mondtad",
+    now: {
+      too_long: "Étkezésenként egy fotó. Mi megnevezzük az ételeket és a grammokat, te bármit javíthatsz.",
+      forgot: "Emlékeztető reggelinél, ebédnél és vacsoránál, csak ha az az étkezés még nincs rögzítve.",
+      invisible: "Amint rögzítesz egy étkezést, összevetjük a {kcal}kcal-os kereteddel.",
+      no_idea: "Kérdezd meg a chatet, mit egyél legközelebb. Abból válaszol, ami a napodból még hátravan.",
+      stressful: "Semmit nem kell lemérni vagy begépelni. Egy fotó, egy rövid megjegyzés, és kész.",
+      nobody: "A chat bármikor válaszol bármilyen étkezési kérdésre, a saját terved alapján.",
+      creeping: "Rögzítsd a testsúlyod, és kövesd hétről hétre az alakulását, mellette azzal, amit ettél.",
+      not_enough: "Minden étkezésnél látod, mennyi maradt a napodból, így tudod, mit ehetsz még.",
+    },
+  },
+  example: { title: "Mit ad egyetlen fotó", note: "Csak egy példa. A tiédet a terved alapján ellenőrizzük.", protein: "Fehérje", carbs: "Szénhidrát", fat: "Zsír" },
 };
 
 const EL: ChatCopy = {
@@ -2995,6 +3643,28 @@ const EL: ChatCopy = {
   stepper:  { continue: "Συνέχεια", less: "Λιγότερο", more: "Περισσότερο" },
   offerHeadline:  "{kg} kg έως {month}",
   planGoal: { metric: "Στόχος: −{n} kg έως {month}", imperial: "Στόχος: −{n} lb έως {month}" },
+  snap: {
+    title: "Μια φωτογραφία, τέλος",
+    sub: "Μία φωτογραφία, ένα γεύμα",
+    body: "Στρέψε την κάμερα στο πιάτο. Τα υπόλοιπα τα αναλαμβάνουμε εμείς.",
+    bullets: ["Κάθε γεύμα υπολογίζεται από μία φωτογραφία", "Το πλάνο σου, πάντα ενημερωμένο"],
+    alt: "Ένα μπολ με δημητριακά",
+  },
+  madeForYou: {
+    title: "Τι σε σταμάτησε την προηγούμενη φορά και τι αλλάζει τώρα",
+    youSaid: "Είπες",
+    now: {
+      too_long: "Μία φωτογραφία ανά γεύμα. Εμείς βρίσκουμε τα τρόφιμα και τα γραμμάρια, εσύ διορθώνεις ό,τι θέλεις.",
+      forgot: "Υπενθύμιση στο πρωινό, στο μεσημεριανό και στο βραδινό, μόνο αν το γεύμα δεν έχει καταγραφεί ακόμα.",
+      invisible: "Κάθε γεύμα ελέγχεται με βάση τις {kcal}kcal σου μόλις το καταγράψεις.",
+      no_idea: "Ρώτα το chat τι να φας μετά. Απαντά με βάση ό,τι απομένει από τη μέρα σου.",
+      stressful: "Τίποτα για ζύγισμα ή πληκτρολόγηση. Μια φωτογραφία, μια σύντομη σημείωση, και τέλος.",
+      nobody: "Το chat απαντά σε κάθε ερώτηση για το φαγητό, οποιαδήποτε ώρα, με βάση το δικό σου πλάνο.",
+      creeping: "Κατέγραψε το βάρος σου και δες την τάση εβδομάδα με εβδομάδα, δίπλα σε ό,τι έφαγες.",
+      not_enough: "Κάθε γεύμα δείχνει τι απομένει από τη μέρα σου, ώστε να βλέπεις τι μένει ακόμα να φας.",
+    },
+  },
+  example: { title: "Τι σου δίνει μία φωτογραφία", note: "Ένα παράδειγμα. Τα δικά σου γεύματα ελέγχονται με βάση το πλάνο σου.", protein: "Πρωτεΐνη", carbs: "Υδατάνθρακες", fat: "Λιπαρά" },
 };
 
 const RO: ChatCopy = {
@@ -3090,6 +3760,28 @@ const RO: ChatCopy = {
   stepper:  { continue: "Continuă", less: "Mai puțin", more: "Mai mult" },
   offerHeadline:  "{kg} kg până în {month}",
   planGoal: { metric: "Obiectiv: −{n} kg până în {month}", imperial: "Obiectiv: −{n} lb până în {month}" },
+  snap: {
+    title: "O poză și gata",
+    sub: "O poză, o masă",
+    body: "Îndreaptă camera spre farfurie. Restul e treaba noastră.",
+    bullets: ["Fiecare masă calculată dintr-o poză", "Planul tău, mereu la zi"],
+    alt: "Un bol cu cereale și legume",
+  },
+  madeForYou: {
+    title: "Ce te-a oprit data trecută și ce e diferit acum",
+    youSaid: "Ai spus",
+    now: {
+      too_long: "O poză la fiecare masă. Noi numim alimentele și gramele, tu corectezi ce e nevoie.",
+      forgot: "Un memento la micul dejun, la prânz și la cină, doar dacă masa respectivă nu e încă înregistrată.",
+      invisible: "Fiecare masă e comparată cu ținta ta de {kcal}kcal imediat ce o înregistrezi.",
+      no_idea: "Întreabă chatul ce să mănânci mai departe. Răspunde pornind de la ce a mai rămas din ziua ta.",
+      stressful: "Nimic de cântărit sau de tastat. O poză, o notă scurtă și gata.",
+      nobody: "Chatul răspunde la orice întrebare despre mâncare, oricând, pornind de la planul tău.",
+      creeping: "Notează-ți greutatea și vezi tendința săptămână de săptămână, lângă ce ai mâncat.",
+      not_enough: "Fiecare masă arată ce a mai rămas din ziua ta, ca să vezi ce mai ai de mâncat.",
+    },
+  },
+  example: { title: "Ce îți oferă o poză", note: "Un exemplu. Ale tale sunt comparate cu planul tău.", protein: "Proteine", carbs: "Carbohidrați", fat: "Grăsimi" },
 };
 
 const CS: ChatCopy = {
@@ -3185,6 +3877,28 @@ const CS: ChatCopy = {
   stepper:  { continue: "Pokračovat", less: "Méně", more: "Více" },
   offerHeadline:  "Cíl: {kg} kg · orientačně {month}",
   planGoal: { metric: "Cíl: −{n} kg · orientačně {month}", imperial: "Cíl: −{n} lb · orientačně {month}" },
+  snap: {
+    title: "Vyfoť a máš hotovo",
+    sub: "Jedna fotka, jedno jídlo",
+    body: "Namiř foťák na talíř. O zbytek se postaráme.",
+    bullets: ["Každé jídlo spočítané z jedné fotky", "Tvůj plán vždy aktuální"],
+    alt: "Miska s obilovinami a zeleninou",
+  },
+  madeForYou: {
+    title: "Co ti minule bránilo a co je teď jinak",
+    youSaid: "Tvoje odpověď",
+    now: {
+      too_long: "Jedna fotka na jídlo. Poznáme potraviny i gramy, ty cokoli opravíš.",
+      forgot: "Připomínka u snídaně, oběda a večeře — jen když to jídlo ještě není zapsané.",
+      invisible: "Každé jídlo hned porovnáme s tvým cílem: {kcal}kcal.",
+      no_idea: "Zeptej se chatu, co sníst dál. Odpoví podle toho, co ti ze dne zbývá.",
+      stressful: "Nic k vážení ani psaní. Fotka, krátká poznámka a hotovo.",
+      nobody: "Chat odpoví na jakoukoli otázku o jídle, kdykoli, podle tvého plánu.",
+      creeping: "Zapisuj váhu a sleduj trend týden po týdnu vedle toho, co bylo na talíři.",
+      not_enough: "Každé jídlo ukáže, co ti ze dne zbývá, takže vidíš, co ještě sníst.",
+    },
+  },
+  example: { title: "Co dá jedna fotka", note: "Je to ukázka. Tvoje jídla porovnáváme s tvým plánem.", protein: "Bílkoviny", carbs: "Sacharidy", fat: "Tuky" },
 };
 
 const HI: ChatCopy = {
@@ -3280,6 +3994,28 @@ const HI: ChatCopy = {
   stepper:  { continue: "जारी रखें", less: "कम", more: "ज़्यादा" },
   offerHeadline:  "{month} तक {kg} kg तक पहुँचें",
   planGoal: { metric: "लक्ष्य: −{n} kg · {month} तक", imperial: "लक्ष्य: −{n} lb · {month} तक" },
+  snap: {
+    title: "फ़ोटो लें, बस हो गया",
+    sub: "एक फ़ोटो, एक खाना",
+    body: "कैमरा अपनी थाली की ओर करें। बाकी हम संभाल लेंगे।",
+    bullets: ["हर खाना एक फ़ोटो से गिना जाता है", "आपका प्लान, हमेशा अपडेट"],
+    alt: "अनाज का एक बाउल",
+  },
+  madeForYou: {
+    title: "पिछली बार क्या रुकावट बनी, और अब क्या अलग है",
+    youSaid: "आपका जवाब",
+    now: {
+      too_long: "हर खाने की एक फ़ोटो। हम खाने और ग्राम बताते हैं, आप जो चाहें ठीक कर लें।",
+      forgot: "नाश्ते, दोपहर और रात के खाने पर एक रिमाइंडर, सिर्फ़ तब जब वह खाना अभी दर्ज न हो।",
+      invisible: "हर खाना दर्ज करते ही आपके {kcal}kcal से मिलाया जाता है।",
+      no_idea: "चैट से पूछें कि आगे क्या खाएँ। वह आपके दिन के बचे हिस्से के हिसाब से जवाब देती है।",
+      stressful: "न तौलना, न टाइप करना। एक फ़ोटो, एक छोटा-सा नोट, और काम हो गया।",
+      nobody: "चैट खाने से जुड़े हर सवाल का जवाब देती है, कभी भी, आपके अपने प्लान के हिसाब से।",
+      creeping: "अपना वज़न दर्ज करें और हफ़्ते-दर-हफ़्ते का रुझान देखें, जो खाया उसके साथ।",
+      not_enough: "हर खाने पर दिखता है कि दिन का कितना बचा है, ताकि पता रहे कि अभी क्या खाना बाकी है।",
+    },
+  },
+  example: { title: "एक फ़ोटो से आपको क्या मिलता है", note: "यह एक उदाहरण है। आपके खाने आपके प्लान से मिलाए जाते हैं।", protein: "प्रोटीन", carbs: "कार्ब्स", fat: "फ़ैट" },
 };
 
 const TH: ChatCopy = {
@@ -3375,6 +4111,28 @@ const TH: ChatCopy = {
   stepper:  { continue: "ต่อไป", less: "น้อยลง", more: "มากขึ้น" },
   offerHeadline:  "ไปถึง {kg} กก. ภายใน{month}",
   planGoal: { metric: "เป้าหมาย: ลด {n} กก. ภายใน{month}", imperial: "เป้าหมาย: ลด {n} ปอนด์ ภายใน{month}" },
+  snap: {
+    title: "ถ่ายปุ๊บ เสร็จปั๊บ",
+    sub: "รูปเดียว หนึ่งมื้อ",
+    body: "หันกล้องไปที่จาน ที่เหลือเราจัดการเอง",
+    bullets: ["ทุกมื้อคำนวณจากรูปเดียว", "แผนของคุณอัปเดตอยู่เสมอ"],
+    alt: "ชามธัญพืช",
+  },
+  madeForYou: {
+    title: "ครั้งก่อนอะไรทำให้คุณหยุด และครั้งนี้ต่างไปยังไง",
+    youSaid: "คุณบอกว่า",
+    now: {
+      too_long: "มื้อละหนึ่งรูป เราบอกชื่ออาหารและกรัมให้ คุณแก้ได้ทุกอย่าง",
+      forgot: "เตือนตอนมื้อเช้า กลางวัน และเย็น เฉพาะเมื่อมื้อนั้นยังไม่ได้บันทึก",
+      invisible: "ทุกมื้อจะถูกเทียบกับ {kcal}kcal ของคุณทันทีที่บันทึก",
+      no_idea: "ถามแชตได้เลยว่ามื้อต่อไปกินอะไรดี แชตจะตอบจากสิ่งที่เหลือในวันของคุณ",
+      stressful: "ไม่ต้องชั่ง ไม่ต้องพิมพ์ แค่รูปเดียวกับโน้ตสั้นๆ ก็เสร็จ",
+      nobody: "แชตตอบทุกคำถามเรื่องอาหารได้ทุกเวลา โดยอิงจากแผนของคุณเอง",
+      creeping: "บันทึกน้ำหนักแล้วดูแนวโน้มรายสัปดาห์ เทียบกับสิ่งที่คุณกิน",
+      not_enough: "ทุกมื้อแสดงว่าวันนี้เหลืออีกเท่าไร คุณจะเห็นว่ายังกินอะไรได้อีก",
+    },
+  },
+  example: { title: "รูปเดียวบอกอะไรคุณได้บ้าง", note: "นี่คือตัวอย่าง มื้อของคุณจะถูกตรวจเทียบกับแผนของคุณ", protein: "โปรตีน", carbs: "คาร์บ", fat: "ไขมัน" },
 };
 
 const SV: ChatCopy = {
@@ -3470,6 +4228,28 @@ const SV: ChatCopy = {
   stepper:  { continue: "Fortsätt", less: "Mindre", more: "Mer" },
   offerHeadline:  "Nå {kg} kg till {month}",
   planGoal: { metric: "Mål: −{n} kg till {month}", imperial: "Mål: −{n} lb till {month}" },
+  snap: {
+    title: "Knäpp, klart",
+    sub: "Ett foto, en måltid",
+    body: "Rikta kameran mot tallriken. Resten fixar vi.",
+    bullets: ["Varje måltid räknad från ett foto", "Din plan, alltid uppdaterad"],
+    alt: "En bowl med fullkorn",
+  },
+  madeForYou: {
+    title: "Vad som stoppade dig förra gången, och vad som är annorlunda nu",
+    youSaid: "Du sa",
+    now: {
+      too_long: "Ett foto per måltid. Vi anger livsmedlen och gram, du rättar det som behövs.",
+      forgot: "En påminnelse till frukost, lunch och middag, bara om den måltiden inte är loggad än.",
+      invisible: "Varje måltid jämförs med dina {kcal}kcal så fort du loggar den.",
+      no_idea: "Fråga chatten vad du ska äta härnäst. Den svarar utifrån vad som är kvar av din dag.",
+      stressful: "Inget att väga eller skriva. Ett foto, en kort anteckning, klart.",
+      nobody: "Chatten svarar på alla frågor om mat, när som helst, utifrån din egen plan.",
+      creeping: "Logga din vikt och se trenden vecka för vecka, bredvid det du har ätit.",
+      not_enough: "Varje måltid visar vad som är kvar av din dag, så du ser vad du har kvar att äta.",
+    },
+  },
+  example: { title: "Vad ett foto ger dig", note: "Ett exempel. Dina jämförs med din plan.", protein: "Protein", carbs: "Kolhydrater", fat: "Fett" },
 };
 
 const UK: ChatCopy = {
@@ -3565,6 +4345,28 @@ const UK: ChatCopy = {
   stepper:  { continue: "Продовжити", less: "Менше", more: "Більше" },
   offerHeadline:  "Мета: {kg} кг · орієнтир — {month}",
   planGoal: { metric: "Мета: −{n} кг · орієнтир — {month}", imperial: "Мета: −{n} lb · орієнтир — {month}" },
+  snap: {
+    title: "Фото — і готово",
+    sub: "Одне фото — один прийом їжі",
+    body: "Наведи камеру на тарілку. Решту зробимо ми.",
+    bullets: ["Кожен прийом їжі пораховано з одного фото", "Твій план завжди актуальний"],
+    alt: "Боул із крупою",
+  },
+  madeForYou: {
+    title: "Що заважало минулого разу і що інакше тепер",
+    youSaid: "Твоя відповідь",
+    now: {
+      too_long: "Одне фото на прийом їжі. Ми називаємо продукти й грами, а ти виправляєш що завгодно.",
+      forgot: "Нагадування на сніданок, обід і вечерю — лише якщо цей прийом їжі ще не записано.",
+      invisible: "Кожен прийом їжі одразу звіряється з твоєю нормою: {kcal}ккал.",
+      no_idea: "Спитай у чаті, що з'їсти далі. Відповідь враховує, скільки лишилося на сьогодні.",
+      stressful: "Нічого не треба зважувати чи вводити. Фото, коротка нотатка — і все.",
+      nobody: "Чат відповість на будь-яке питання про їжу будь-коли, спираючись на твій план.",
+      creeping: "Записуй вагу й дивись тренд тиждень за тижнем поруч із тим, що було в тарілці.",
+      not_enough: "Кожен прийом їжі показує, скільки лишилося на день, — видно, що ще варто з'їсти.",
+    },
+  },
+  example: { title: "Що дає одне фото", note: "Це приклад. Твої звіряються з твоїм планом.", protein: "Білки", carbs: "Вуглеводи", fat: "Жири" },
 };
 
 const NL: ChatCopy = {
@@ -3660,6 +4462,28 @@ const NL: ChatCopy = {
   stepper:  { continue: "Verder", less: "Minder", more: "Meer" },
   offerHeadline:  "Naar {kg} kg vóór {month}",
   planGoal: { metric: "Doel: {n} kg afvallen vóór {month}", imperial: "Doel: {n} lbs afvallen vóór {month}" },
+  snap: {
+    title: "Foto maken, klaar",
+    sub: "Eén foto, één maaltijd",
+    body: "Richt de camera op je bord. De rest doen wij.",
+    bullets: ["Elke maaltijd geteld vanaf één foto", "Je plan, altijd bijgewerkt"],
+    alt: "Een graanbowl",
+  },
+  madeForYou: {
+    title: "Wat je de vorige keer tegenhield, en wat er nu anders is",
+    youSaid: "Jij zei",
+    now: {
+      too_long: "Eén foto per maaltijd. Wij noemen de producten en de grammen, jij past aan wat niet klopt.",
+      forgot: "Een herinnering bij ontbijt, lunch en avondeten, alleen als die maaltijd nog niet is ingevoerd.",
+      invisible: "Elke maaltijd wordt vergeleken met je {kcal}kcal zodra je hem invoert.",
+      no_idea: "Vraag de chat wat je nu kunt eten. Hij antwoordt op basis van wat er over is van je dag.",
+      stressful: "Niets wegen of typen. Een foto, een korte notitie, en klaar.",
+      nobody: "De chat beantwoordt elke vraag over eten, op elk moment, vanuit je eigen plan.",
+      creeping: "Voer je gewicht in en zie de trend week na week, naast wat je hebt gegeten.",
+      not_enough: "Elke maaltijd laat zien wat er over is van je dag, zodat je ziet wat je nog kunt eten.",
+    },
+  },
+  example: { title: "Wat één foto je geeft", note: "Een voorbeeld. Die van jou worden vergeleken met je plan.", protein: "Eiwit", carbs: "Koolhydraten", fat: "Vet" },
 };
 
 const PL: ChatCopy = {
@@ -3755,6 +4579,28 @@ const PL: ChatCopy = {
   stepper:  { continue: "Dalej", less: "Mniej", more: "Więcej" },
   offerHeadline:  "Cel: {kg} kg · orientacyjnie {month}",
   planGoal: { metric: "Cel: schudnąć {n} kg · orientacyjnie {month}", imperial: "Cel: schudnąć {n} lb · orientacyjnie {month}" },
+  snap: {
+    title: "Zdjęcie i gotowe",
+    sub: "Jedno zdjęcie, jeden posiłek",
+    body: "Skieruj aparat na talerz. Resztą zajmiemy się my.",
+    bullets: ["Każdy posiłek policzony z jednego zdjęcia", "Twój plan zawsze aktualny"],
+    alt: "Miska z kaszą i warzywami",
+  },
+  madeForYou: {
+    title: "Co przeszkadzało ostatnio i co jest teraz inaczej",
+    youSaid: "Twoja odpowiedź",
+    now: {
+      too_long: "Jedno zdjęcie na posiłek. My rozpoznajemy produkty i gramy, ty poprawiasz, co trzeba.",
+      forgot: "Przypomnienie przy śniadaniu, obiedzie i kolacji — tylko jeśli ten posiłek nie jest jeszcze zapisany.",
+      invisible: "Każdy posiłek od razu porównujemy z twoim celem: {kcal}kcal.",
+      no_idea: "Zapytaj czat, co zjeść dalej. Odpowie na podstawie tego, co zostało z dnia.",
+      stressful: "Nic do ważenia ani wpisywania. Zdjęcie, krótka notatka i gotowe.",
+      nobody: "Czat odpowie na każde pytanie o jedzenie, o każdej porze, na podstawie twojego planu.",
+      creeping: "Zapisuj wagę i patrz na trend tydzień po tygodniu obok tego, co było na talerzu.",
+      not_enough: "Każdy posiłek pokazuje, ile zostało z dnia, więc widzisz, co jeszcze zjeść.",
+    },
+  },
+  example: { title: "Co daje jedno zdjęcie", note: "To przykład. Twoje posiłki porównujemy z twoim planem.", protein: "Białko", carbs: "Węglowodany", fat: "Tłuszcz" },
 };
 
 const TR: ChatCopy = {
@@ -3850,6 +4696,28 @@ const TR: ChatCopy = {
   stepper:  { continue: "Devam", less: "Daha az", more: "Daha fazla" },
   offerHeadline:  "{month} tarihine kadar {kg} kg'a ulaş",
   planGoal: { metric: "Hedef: {month} tarihine kadar {n} kg vermek", imperial: "Hedef: {month} tarihine kadar {n} lb vermek" },
+  snap: {
+    title: "Çek, bitti",
+    sub: "Bir fotoğraf, bir öğün",
+    body: "Kamerayı tabağına doğrult. Gerisi bizde.",
+    bullets: ["Her öğün tek fotoğrafla hesaplanır", "Planın hep güncel"],
+    alt: "Bir tahıl kâsesi",
+  },
+  madeForYou: {
+    title: "Geçen sefer seni ne durdurdu, şimdi ne farklı",
+    youSaid: "Dedin ki",
+    now: {
+      too_long: "Her öğün için bir fotoğraf. Yiyecekleri ve gramları biz söyleriz, istediğini sen düzeltirsin.",
+      forgot: "Kahvaltı, öğle ve akşam yemeğinde bir hatırlatma; yalnızca o öğün henüz kaydedilmediyse.",
+      invisible: "Her öğün, kaydettiğin anda {kcal}kcal hedefinle karşılaştırılır.",
+      no_idea: "Sırada ne yiyeceğini sohbete sor. Gününden kalana göre yanıt verir.",
+      stressful: "Tartacak ya da yazacak bir şey yok. Bir fotoğraf, kısa bir not, o kadar.",
+      nobody: "Sohbet, her yemek sorusunu istediğin an kendi planına göre yanıtlar.",
+      creeping: "Kilonu kaydet, haftadan haftaya gidişatı yediklerinin yanında gör.",
+      not_enough: "Her öğün gününden kalanı gösterir; böylece daha ne yiyebileceğini görürsün.",
+    },
+  },
+  example: { title: "Tek fotoğraf sana ne verir", note: "Bir örnek. Seninkiler planına göre kontrol edilir.", protein: "Protein", carbs: "Karbonhidrat", fat: "Yağ" },
 };
 
 const ZH_HANT: ChatCopy = {
@@ -3945,6 +4813,28 @@ const ZH_HANT: ChatCopy = {
   stepper:  { continue: "繼續", less: "減少", more: "增加" },
   offerHeadline:  "在 {month} 前達到 {kg} 公斤",
   planGoal: { metric: "目標：在 {month} 前減掉 {n} 公斤", imperial: "目標：在 {month} 前減掉 {n} 磅" },
+  snap: {
+    title: "拍一張，就搞定",
+    sub: "一張照片，一餐",
+    body: "把鏡頭對準你的餐盤，剩下的交給我們。",
+    bullets: ["每一餐都從一張照片算出", "你的計畫隨時更新"],
+    alt: "穀物碗",
+  },
+  madeForYou: {
+    title: "上次是什麼讓你停下來，這次有什麼不同",
+    youSaid: "你說過",
+    now: {
+      too_long: "每餐一張照片。我們辨識食物和克數，有不對的你再改。",
+      forgot: "早餐、午餐、晚餐時提醒你，只在那一餐還沒記錄時。",
+      invisible: "每一餐在你記錄的當下，就會和你的 {kcal}大卡目標比對。",
+      no_idea: "問問聊天下一餐吃什麼，它會根據你今天還剩下的額度回答。",
+      stressful: "不用秤重，也不用打字。一張照片、一句簡短備註，就完成了。",
+      nobody: "任何飲食問題，隨時都能問聊天，它會依照你自己的計畫回答。",
+      creeping: "記錄體重，逐週看趨勢，並和你吃的東西放在一起看。",
+      not_enough: "每一餐都會顯示今天還剩多少，讓你知道還能再吃些什麼。",
+    },
+  },
+  example: { title: "一張照片能告訴你什麼", note: "這是範例。你的餐點會依照你的計畫比對。", protein: "蛋白質", carbs: "碳水化合物", fat: "脂肪" },
 };
 
 const ZH_HANS: ChatCopy = {
@@ -4040,6 +4930,28 @@ const ZH_HANS: ChatCopy = {
   stepper:  { continue: "继续", less: "减少", more: "增加" },
   offerHeadline:  "预计{month}达到{kg}公斤",
   planGoal: { metric: "目标：减掉{n}公斤，预计{month}", imperial: "目标：减掉{n}磅，预计{month}" },
+  snap: {
+    title: "拍一张，就搞定",
+    sub: "一张照片，一餐",
+    body: "把镜头对准你的餐盘，剩下的交给我们。",
+    bullets: ["每餐都从一张照片算出", "你的计划随时更新"],
+    alt: "谷物碗",
+  },
+  madeForYou: {
+    title: "上次是什么让你停下，这次有什么不同",
+    youSaid: "你说过",
+    now: {
+      too_long: "每餐一张照片。我们识别食物和克数，有不对的你再改。",
+      forgot: "早餐、午餐、晚餐时提醒你，仅在那一餐还没记录时。",
+      invisible: "每一餐在你记录的那一刻，就会和你的 {kcal}千卡目标对照。",
+      no_idea: "问问聊天下一餐吃什么，它会根据你今天还剩下的额度回答。",
+      stressful: "不用称重，也不用打字。一张照片、一句简短备注，就完成了。",
+      nobody: "任何饮食问题，随时都能问聊天，它会按照你自己的计划回答。",
+      creeping: "记录体重，逐周查看趋势，并和你吃过的东西放在一起看。",
+      not_enough: "每一餐都会显示今天还剩多少，让你知道还能再吃些什么。",
+    },
+  },
+  example: { title: "一张照片能告诉你什么", note: "这是示例。你的餐食会按你的计划对照。", protein: "蛋白质", carbs: "碳水", fat: "脂肪" },
 };
 
 const KO: ChatCopy = {
@@ -4135,6 +5047,28 @@ const KO: ChatCopy = {
   stepper:  { continue: "계속", less: "줄이기", more: "늘리기" },
   offerHeadline:  "{month}까지 {kg}kg 달성",
   planGoal: { metric: "목표: {month}까지 {n}kg 감량", imperial: "목표: {month}까지 {n}lb 감량" },
+  snap: {
+    title: "찍으면 끝",
+    sub: "사진 한 장, 식사 한 끼",
+    body: "접시에 카메라를 비추세요. 나머지는 저희가 할게요.",
+    bullets: ["사진 한 장으로 모든 식사를 계산해요", "플랜은 항상 최신으로 유지돼요"],
+    alt: "곡물 볼",
+  },
+  madeForYou: {
+    title: "지난번엔 무엇 때문에 멈췄는지, 지금은 무엇이 다른지",
+    youSaid: "이렇게 답했어요",
+    now: {
+      too_long: "식사마다 사진 한 장. 음식 이름과 그램은 저희가 찾고, 고칠 건 직접 고치면 돼요.",
+      forgot: "아침, 점심, 저녁에 알림을 보내요. 그 식사를 아직 기록하지 않았을 때만요.",
+      invisible: "기록하는 순간, 모든 식사를 하루 {kcal}kcal 목표와 비교해요.",
+      no_idea: "다음에 뭘 먹을지 채팅에 물어보세요. 오늘 남은 양을 기준으로 답해요.",
+      stressful: "무게를 재거나 입력할 필요가 없어요. 사진 한 장, 짧은 메모면 끝이에요.",
+      nobody: "채팅은 언제든 어떤 음식 질문이든 내 플랜을 바탕으로 답해요.",
+      creeping: "체중을 기록하고 주 단위 추세를 먹은 음식과 나란히 확인하세요.",
+      not_enough: "식사마다 오늘 남은 양을 보여 줘서, 아직 더 먹을 수 있는 걸 알 수 있어요.",
+    },
+  },
+  example: { title: "사진 한 장으로 알 수 있는 것", note: "예시예요. 내 식사는 내 플랜을 기준으로 확인해요.", protein: "단백질", carbs: "탄수화물", fat: "지방" },
 };
 
 const JA: ChatCopy = {
@@ -4230,6 +5164,28 @@ const JA: ChatCopy = {
   stepper:  { continue: "続ける", less: "減らす", more: "増やす" },
   offerHeadline:  "{month}までに{kg}kgへ",
   planGoal: { metric: "目標：{month}までに{n}kg減らす", imperial: "目標：{month}までに{n}lb減らす" },
+  snap: {
+    title: "撮るだけ、完了",
+    sub: "写真1枚で1食",
+    body: "お皿にカメラを向けるだけ。あとはおまかせください。",
+    bullets: ["1枚の写真で毎食を計算", "プランはいつも最新に"],
+    alt: "グレインボウル",
+  },
+  madeForYou: {
+    title: "前回つまずいた理由と、今回ちがうところ",
+    youSaid: "あなたの回答",
+    now: {
+      too_long: "1食につき写真1枚。食品名とグラム数はこちらで出すので、違うところだけ直してください。",
+      forgot: "朝・昼・夜にリマインダー。その食事がまだ記録されていないときだけ届きます。",
+      invisible: "記録したその場で、毎食を目標の{kcal}kcalと照らし合わせます。",
+      no_idea: "次に何を食べるか、チャットに聞いてみてください。今日の残りをもとに答えます。",
+      stressful: "量ったり入力したりは不要。写真1枚と短いメモで完了です。",
+      nobody: "食事の質問ならいつでも、チャットがあなたのプランをもとに答えます。",
+      creeping: "体重を記録すると、食べたものと並べて週ごとの推移を確認できます。",
+      not_enough: "毎食ごとに今日の残りを表示。あとどれくらい食べられるかがわかります。",
+    },
+  },
+  example: { title: "写真1枚でわかること", note: "これは一例です。あなたの食事はあなたのプランと照らし合わせます。", protein: "たんぱく質", carbs: "炭水化物", fat: "脂質" },
 };
 
 const PT_BR: ChatCopy = {
@@ -4325,6 +5281,28 @@ const PT_BR: ChatCopy = {
   stepper:  { continue: "Continuar", less: "Menos", more: "Mais" },
   offerHeadline:  "Chegue a {kg} kg até {month}",
   planGoal: { metric: "Meta: perder {n} kg até {month}", imperial: "Meta: perder {n} lb até {month}" },
+  snap: {
+    title: "Uma foto e pronto",
+    sub: "Uma foto, uma refeição",
+    body: "Aponte a câmera para o prato. O resto é com a gente.",
+    bullets: ["Cada refeição contada a partir de uma foto", "Seu plano, sempre em dia"],
+    alt: "Uma tigela de grãos e legumes",
+  },
+  madeForYou: {
+    title: "O que te travou da última vez, e o que muda agora",
+    youSaid: "Você disse",
+    now: {
+      too_long: "Uma foto por refeição. A gente identifica os alimentos e os gramas, você corrige o que precisar.",
+      forgot: "Um lembrete no café da manhã, no almoço e no jantar, só se essa refeição ainda não foi registrada.",
+      invisible: "Cada refeição é conferida com as suas {kcal}kcal assim que você registra.",
+      no_idea: "Pergunte ao chat o que comer agora. Ele responde com base no que resta do seu dia.",
+      stressful: "Nada para pesar nem digitar. Uma foto, uma nota curta, e pronto.",
+      nobody: "O chat responde qualquer pergunta sobre comida, a qualquer hora, com base no seu plano.",
+      creeping: "Registre seu peso e veja a tendência semana a semana, ao lado do que você comeu.",
+      not_enough: "Cada refeição mostra o que resta do seu dia, para você ver o que ainda falta comer.",
+    },
+  },
+  example: { title: "O que uma foto te mostra", note: "Um exemplo. As suas são conferidas com o seu plano.", protein: "Proteína", carbs: "Carboidratos", fat: "Gordura" },
 };
 
 export const CHAT_COPY: Localized<ChatCopy> = { en: EN, fr: FR, de: DE, it: IT, es: ES, vi: VI, id: ID, ru: RU, sq: SQ, bg: BG, te: TE, ta: TA, pa: PA, or: OR, mr: MR, ml: ML, kn: KN, gu: GU, bn: BN, "pt-PT": PT_PT, ms: MS, ca: CA, sl: SL, hr: HR, sk: SK, no: NO, fi: FI, da: DA, hu: HU, el: EL, ro: RO, cs: CS, hi: HI, th: TH, sv: SV, uk: UK, nl: NL, pl: PL, tr: TR, "zh-Hant": ZH_HANT, "zh-Hans": ZH_HANS, ko: KO, ja: JA, "pt-BR": PT_BR };

@@ -257,8 +257,8 @@ describe("the walk in an arm's order", () => {
   it("follows the order, drops a removed beat and keeps the tail after it", () => {
     expect(ids(profile())).toEqual([
       "welcome", "goal", "counted_before", "sex", "birth_year", "height_cm", "weight_kg", "activity", "baseline",
-      "target_weight_kg", "pace", "barriers", "situations",
-      "diet", "medical", "summary", "streak_goal_days",
+      "target_weight_kg", "pace", "snap", "barriers", "situations", "made_for_you",
+      "diet", "medical", "example", "summary", "streak_goal_days",
     ]);
   });
 
