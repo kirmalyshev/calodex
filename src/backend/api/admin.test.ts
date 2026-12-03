@@ -2534,6 +2534,9 @@ describe("the example meal over the admin API (#4021)", () => {
     expect((await served("?region=TH&lang=en")).key).toBe("th");
     expect((await served("?lang=en")).key).toBe("default");
     expect((await served("?country=zz&lang=en")).key).toBe("default");
+    // A country that names no row's code (unknown, or `other`) still lets the region answer.
+    expect((await served("?country=other&region=de&lang=de")).key).toBe("de");
+    expect((await served("?country=zz&region=br&lang=en")).key).toBe("br");
   });
 
   it("serves a seed photo by its sha, with no upload", async () => {

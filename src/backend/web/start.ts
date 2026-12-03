@@ -1416,7 +1416,7 @@ async function routeStart(
       if (userId !== null) void funnel(ctx.deps, req, userId, content, auto.place, "view");
       // The example meal (#4021) is the country's: the answer once there is one, else the browser's region.
       const example = auto.place === "example"
-        ? await servedExample(ctx.deps, profile.country ?? browserRegion(req), profile.lang) : undefined;
+        ? await servedExample(ctx.deps, [profile.country, browserRegion(req)], profile.lang) : undefined;
       return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order, example));
     }
 

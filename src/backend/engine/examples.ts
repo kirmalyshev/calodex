@@ -25,7 +25,12 @@ export async function saveOnboardingExamples(
   return { ok: true, table: raw as ExampleTable };
 }
 
-/** The meal one reader sees. `country` is a code or a device region; anything else is the default. */
-export async function servedExample(deps: EngineDeps, country: string | null, lang: Lang): Promise<ServedExample> {
-  return exampleFor(await onboardingExamples(deps), countryFromRegion(country), lang);
+/**
+ * The meal one reader sees. `places` are what might say where they are, most believed first (an
+ * answered country, then a device or browser region); the first that names a country picks the row,
+ * and none — unknown, `other`, absent — is the default.
+ */
+export async function servedExample(deps: EngineDeps, places: readonly (string | null | undefined)[], lang: Lang): Promise<ServedExample> {
+  const country = places.map(countryFromRegion).find((c) => c !== "other") ?? "other";
+  return exampleFor(await onboardingExamples(deps), country, lang);
 }

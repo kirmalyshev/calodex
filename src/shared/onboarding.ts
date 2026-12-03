@@ -658,8 +658,9 @@ export interface OnboardingContent {
  * without a mapping table, so a country joins this list and those two start answering with it in
  * the same commit. `gb` rather than `uk` is the standard's own spelling of it.
  *
- * NOTHING IS KEYED BY A MEMBER OF THIS LIST. The code reaches exactly one place — a line in the
- * analyzer's prompt naming where the user shops — so growing the list costs no table anywhere,
+ * NOTHING REQUIRES A ROW PER MEMBER OF THIS LIST. The code reaches a line in the analyzer's prompt
+ * naming where the user shops, and the example meal's table (`onboarding-example.ts`), which is
+ * `Partial` and falls back to its default row — so growing the list costs no table anywhere,
  * and the NAMES come from CLDR, baked at build time (`countryLabel`), rather than from copy.
  */
 export const COUNTRY_CODES = [

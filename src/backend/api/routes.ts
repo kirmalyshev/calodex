@@ -891,7 +891,7 @@ export function createRouter(
           verdictVersion: versionOf(url, "verdict"),
         });
         // The example meal's row (#4021): `?country=`, else the device region, else the default.
-        const example = await servedExample(deps, url.searchParams.get("country") ?? url.searchParams.get("region"), lang);
+        const example = await servedExample(deps, [url.searchParams.get("country"), url.searchParams.get("region")], lang);
         return json({
           content: served.content,
           lang,
