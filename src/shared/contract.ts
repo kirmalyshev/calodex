@@ -13,6 +13,7 @@ import type { Diet } from "./targets.ts";
 import type { MedicalOptionId } from "./restrictions.ts";
 import type { FirstVerdictArm, OnboardingContent, OnboardingEvent } from "./onboarding.ts";
 import type { ServedScreens } from "./screen-template.ts";
+import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";
 import type { TargetBasis } from "./targets.ts";
 import type { ChatSpeaker, ConfirmMealResult, HandleTextResult, LogPhotoResult, MealChanged, MealProposed, MealRedated, MealUpdated, Refusal, TargetGone } from "./results.ts";
@@ -503,6 +504,11 @@ export const ROUTES = {
    * iOS offer codes live in App Store Connect, not here.
    */
   adminPromoCodes: "/admin/api/promo-codes",
+  /**
+   * GET/PUT, admin bearer — the example meal table (#4021, {@link AdminOnboardingExamplesResponse},
+   * {@link AdminOnboardingExamplesRequest}). One global row; the save runs `validateExampleTable`.
+   */
+  adminOnboardingExamples: "/admin/api/onboarding-examples",
   /** POST, admin bearer — disable one campaign promo code in place. */
   adminPromoCodeDisable: (code: string) => `/admin/api/promo-codes/${encodeURIComponent(code)}/disable`,
   /**
@@ -1247,6 +1253,28 @@ export interface OnboardingContentResponse {
    * properties; null when it served the live flow, including an arm held but not drawable here.
    */
   experiment?: { id: string; arm: string } | null;
+  /**
+   * The `example` beat's meal (#4021), resolved for `?country=` (else `?region=`) and `lang`: the
+   * country's row or the default, every word in `lang`. Optional only because an older server
+   * omits it; the client then draws the seed it compiles in (`DEFAULT_EXAMPLE_TABLE`).
+   */
+  example?: ServedExample;
+}
+
+/** `GET /admin/api/onboarding-examples` — the stored table, or the seed when nothing is saved. */
+export interface AdminOnboardingExamplesResponse {
+  table: ExampleTable;
+  /** The saved table's version (0: the seed, never saved); a PUT sends back the one it read. */
+  version: number;
+}
+
+/**
+ * `PUT /admin/api/onboarding-examples` — the whole table and the `version` it was read at. A
+ * refusal is 422 `{ errors }`; 409 when another save landed since that read (nothing written).
+ */
+export interface AdminOnboardingExamplesRequest {
+  table: ExampleTable;
+  version: number;
 }
 
 /**

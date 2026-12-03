@@ -1,14 +1,18 @@
-// The two beat cards inside the W2 walk — `baseline` (the BMI the typed height and weight
-// compute) after the weight, and `prelim` (the mid-journey plan: burn vs. the number the
-// answers produce) after the pace. They collect nothing, so they are GET pages the redirect
-// names (`?show=`), not POST handlers of their own: Continue is a link back into the walk.
+// The beat cards inside the W2 walk — `baseline` (the BMI the typed height and weight compute)
+// after the weight, `prelim` (the mid-journey plan: burn vs. the number the answers produce)
+// after the pace, and the three value beats (#4021): `snap`, `made_for_you`, `example`. They
+// collect nothing, so they are GET pages the redirect names (`?show=`), not POST handlers of
+// their own: Continue is a link back into the walk.
 
 import {
-  bmi, BMI_AXIS, BMI_SEGMENTS, bmiRange, bmiRangeLabel, chatCopyFor, explainTargets, fill, kcalNumbers, numbers,
+  ROUTES, madeForYouCards, snapBody, spellUnit, wholeNumbers, type ServedExample,
 } from "@eait/shared";
-import { currentBrand, type Lang, type OnboardingContent, type Profile } from "@eait/shared";
+import {
+  bmi, BMI_AXIS, BMI_SEGMENTS, bmiRange, bmiRangeLabel, chatCopyFor, explainTargets, fill, kcalNumbers, numbers, UNIT_KCAL,
+} from "@eait/shared";
+import { currentBrand, type Lang, type OnboardingContent, type Profile, type RemovablePlace } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
-import { ctaLink, dash, say, wtop } from "./board.ts";
+import { IMG_URL_DIR, ctaLink, dash, say, wtop } from "./board.ts";
 import { escape, shell } from "./shell.ts";
 
 /**
@@ -67,20 +71,78 @@ export function prelimCards(profile: Profile, content: OnboardingContent, lang: 
     `<p class="plu" aria-hidden="true">${escape(p.perDay)}</p></div></div>`;
 }
 
-/** An interstitial — the two beats between the questions. GET, not POST: they collect nothing,
+const TICK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
+
+/** `snap` (10c): one photo is one meal — the grain bowl, the line under it (`snapBody`, read from
+ *  `counted_before`), two ticks. No card. */
+function snapCard(profile: Profile, lang: Lang): string {
+  const c = chatCopyFor(lang).snap;
+  return `<div class="vb-tpl"><img src="${IMG_URL_DIR}/grainbowl-sq.webp" alt="${escape(c.alt)}">` +
+    `<p class="vb-sub">${escape(c.sub)}</p><p>${escape(snapBody(profile.counted_before, lang))}</p>` +
+    `<ul>${c.bullets.map((b) => `<li>${TICK}${escape(b)}</li>`).join("")}</ul></div>`;
+}
+
+/** The figure bold WHOLE inside its sentence — the number and the unit beside it, when it has one. */
+function boldKcal(sentence: string, kcal: string, lang: Lang): string {
+  const at = sentence.indexOf(kcal);
+  if (at < 0) return sentence;
+  const rest = sentence.slice(at + kcal.length);
+  const unit = UNIT_KCAL[lang];
+  const tail = rest.trimStart().startsWith(unit) ? rest.length - rest.trimStart().length + unit.length : 0;
+  const end = at + kcal.length + tail;
+  return `${sentence.slice(0, at)}<b>${sentence.slice(at, end)}</b>${sentence.slice(end)}`;
+}
+
+/** `made_for_you` (11d): a card per barrier pick, `madeForYouCards`'s, the plan's kcal set bold. */
+function madeForYouHtml(profile: Profile, content: OnboardingContent, lang: Lang): string {
+  const c = chatCopyFor(lang).madeForYou;
+  const cards = madeForYouCards(profile, { content, lang }, new Date()).map((card) => {
+    // The figure is bold inside the one sentence; the sentence stays one template.
+    const now = card.kcal === undefined ? escape(card.now) : boldKcal(escape(card.now), escape(card.kcal), lang);
+    return `<div class="vb-c"><div class="vb-was"><i>${escape(c.youSaid)}</i>${escape(card.said)}</div>` +
+      `<div class="vb-now">${TICK}<span>${now}</span></div></div>`;
+  });
+  return `<div class="vb-mfy">${cards.join("")}</div>`;
+}
+
+/** `example` (11e): the country's example meal, every word already in `lang`, flags as verdict pills. */
+function exampleCard(ex: ServedExample, lang: Lang): string {
+  const c = chatCopyFor(lang).example;
+  const g = spellUnit(lang, "g");
+  const n = wholeNumbers(lang);
+  const k = kcalNumbers(lang);
+  const macro = (label: string, grams: number) => `<i>${escape(label)}<b class="num">${escape(n(grams))}${escape(g)}</b></i>`;
+  return `<div class="vb-exw"><div class="vb-ex"><img src="${escape(ROUTES.onboardingAsset(ex.photo))}" alt="${escape(ex.alt)}"><div class="vb-b">` +
+    `<div class="vb-t"><span>${escape(ex.title)}</span><b class="num">${escape(k(ex.kcal))} <small>${escape(UNIT_KCAL[lang])}</small></b></div>` +
+    `<div class="vb-m">${macro(c.protein, ex.protein_g)}${macro(c.carbs, ex.carbs_g)}${macro(c.fat, ex.fat_g)}</div>` +
+    ex.items.map((i) => `<div class="vb-xi"><span>${escape(i.name)} <small class="num">${escape(n(i.grams))}${escape(g)}</small></span><span class="num">${escape(k(i.kcal))}</span></div>`).join("") +
+    `<div class="vb-xv">${ex.flags.map((f) => `<span>${escape(f.label)}</span>`).join("")}</div></div></div>` +
+    `<p class="vb-exn">${escape(c.note)}</p></div>`;
+}
+
+/** An interstitial — a beat between or after the questions (`RemovablePlace`). GET, not POST: they collect nothing,
  *  so the Continue is a link back into the walk. */
 export function interstitial(
-  place: "baseline" | "prelim",
+  place: RemovablePlace,
   profile: Profile,
   content: OnboardingContent,
   lang: Lang,
   continueHref: string,
   back: string,
   order?: readonly string[],
+  example?: ServedExample,
 ): string {
   const beats = content.beats;
-  const inner = place === "baseline" ? baselineCards(profile, content, lang) : prelimCards(profile, content, lang);
-  const title = place === "baseline" ? beats.baseline.title
+  const copy = chatCopyFor(lang);
+  const inner = place === "baseline" ? baselineCards(profile, content, lang)
+    : place === "snap" ? snapCard(profile, lang)
+    : place === "made_for_you" ? madeForYouHtml(profile, content, lang)
+    : place === "example" ? (example ? exampleCard(example, lang) : "")
+    : prelimCards(profile, content, lang);
+  const title = place === "snap" ? copy.snap.title
+    : place === "made_for_you" ? copy.madeForYou.title
+    : place === "example" ? copy.example.title
+    : place === "baseline" ? beats.baseline.title
     : profile.goal === "maintain"
       ? fill(beats.prelim.keepTitle, { burn: kcalNumbers(lang)(explainTargets(profile, new Date()).basis.tdee ?? 0) })
       : beats.prelim.title;

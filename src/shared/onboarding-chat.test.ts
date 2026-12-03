@@ -13,14 +13,14 @@
 
 import { describe, expect, it, test } from "bun:test";
 import {
-  ACTIVITY_LEVELS, CHAT_PROMPTS, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, LANGS,
+  ACTIVITY_LEVELS, BARRIERS, CHAT_PROMPTS, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, LANGS,
   MASCOT_MOODS, ONBOARDING_INTERSTITIALS, ONBOARDING_PLACES, ONBOARDING_STEPS,
   PLAN_REVEAL, SCREEN_OPTIONS,
   MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MIN_AGE, MIN_WEIGHT_KG, DIETS, MEDICAL_TAGS,
   answerLabel, askLines, askPlaceholder, capNote, chatCopyFor, checkDirection, checkNumber,
   countryLabel, dietsOf, explainTargets, isAnswered, medicalOf, minHealthyKg, offerHeadline,
-  pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
-  planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine, targetGoalLine,
+  madeForYouCards, pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
+  planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine,
   streakDelta, weightDeltaDisplay, weightDisplay,
   type ChatPromptId, type Profile,
 } from "./index.ts";
@@ -50,9 +50,18 @@ describe("the order of the conversation", () => {
   it("is the design's — v2, one question a screen", () => {
     expect(ids(profile())).toEqual([
       "welcome", "goal", "sex", "birth_year", "height_cm", "weight_kg", "activity", "baseline",
-      "target_weight_kg", "pace", "prelim", "counted_before", "barriers", "situations",
-      "diet", "medical", "summary", "streak_goal_days",
+      "target_weight_kg", "pace", "prelim", "counted_before", "snap", "barriers", "situations",
+      "made_for_you", "diet", "medical", "example", "summary", "streak_goal_days",
     ]);
+  });
+
+  it("skips the made-for-you beat when there is no barrier to answer (#4021)", () => {
+    // Unanswered stays IN, like `baseline`: a client building its next step from the walk it held
+    // before the barrier write would otherwise never reach it.
+    expect(ids(profile())).toContain("made_for_you");
+    expect(ids(profile({ barriers: ["forgot"] }))).toContain("made_for_you");
+    expect(ids(profile({ barriers: [] }))).not.toContain("made_for_you");
+    expect(ids(profile({ counted_before: "never" }))).not.toContain("made_for_you");
   });
 
   it("puts the health sync after the plan, only on a surface that can read it", () => {
@@ -171,6 +180,42 @@ describe("where a killed run picks up", () => {
     const done = profile({ ...midRun, onboarded_at: "2026-01-01T00:00:00Z" });
     expect(isAnswered(promptById("diet"), done)).toBe(true);
     expect(isAnswered(promptById("medical"), done)).toBe(true);
+  });
+});
+
+describe("the made-for-you cards (#4021)", () => {
+  const served = { content: onboardingContentFor("en"), lang: "en" as const };
+  const today = new Date("2026-12-03T12:00:00Z");
+  const body = { goal: "lose" as const, sex: "female" as const, birth_year: 1990, height_cm: 165, weight_kg: 74, target_weight_kg: 68, activity: "some" as const, pace: "steady" as const };
+
+  it("draws one card per pick, the first two in the barrier list's order, not tap order", () => {
+    const cards = madeForYouCards(profile({ ...body, barriers: ["nobody", "invisible", "too_long"] }), served, today);
+    expect(cards.map((c) => c.said)).toEqual(["It took too long", "I couldn't see it working"]);
+    expect(cards[0]!.now).toBe(chatCopyFor("en").madeForYou.now.too_long);
+  });
+
+  it("quotes the kcal target explainTargets computes, as one whole sentence", () => {
+    const p = profile({ ...body, barriers: ["invisible"] });
+    const kcal = explainTargets(p, today).targets.kcal;
+    const [card] = madeForYouCards(p, served, today);
+    expect(card!.now).toBe(`Every meal is checked against your ${kcal}kcal the moment you log it.`);
+    expect(card!.kcal).toBe(String(kcal));
+  });
+
+  it("has nothing to draw with no picks, and reads the admin's label for a pick", () => {
+    expect(madeForYouCards(profile({ ...body, barriers: [] }), served, today)).toEqual([]);
+    expect(madeForYouCards(profile({ ...body, barriers: null }), served, today)).toEqual([]);
+    const edited = structuredClone(served.content);
+    edited.screens.find((s) => s.id === "barrier")!.options!.forgot = { label: "Slipped my mind" };
+    expect(madeForYouCards(profile({ ...body, barriers: ["forgot"] }), { ...served, content: edited }, today)[0]!.said).toBe("Slipped my mind");
+  });
+
+  it("has a line for every barrier, in every language, and the kcal line keeps its placeholder", () => {
+    for (const lang of LANGS) {
+      const copy = chatCopyFor(lang).madeForYou;
+      for (const b of BARRIERS) expect(copy.now[b].length).toBeGreaterThan(0);
+      expect(copy.now.invisible).toContain("{kcal}");
+    }
   });
 });
 
@@ -492,7 +537,6 @@ describe("the units toggle", () => {
       weight_kg: lbToKg(165), target_weight_kg: lbToKg(151),
     });
     const today = new Date("2026-11-02T12:00:00Z");
-    expect(targetGoalLine(p, lbToKg(151), "imperial", today, "en", DEFAULT_ONBOARDING_CONTENT)).toContain("14lb");
     expect(planGoalLine(p, today, "en", DEFAULT_ONBOARDING_CONTENT)).toContain("14lb");
     expect(planHeadline(p, today, "imperial", "en")).toContain("14");
   });

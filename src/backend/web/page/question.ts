@@ -11,7 +11,7 @@ import {
   currentBrand, MAX_PROFILE_TEXT,
   basalMetabolicRate, BANDS, capNote, chatCopyFor, cmToFtIn, countText, fill, heightDisplayValue, kcalNumbers, MIN_AGE,
   minHealthyWeightKg, numbers, ONBOARDING_NEUTRAL, paceEcho, paceHeading, pacePreview, PACES, rulerLabels, RULER_TICKS,
-  LB_PER_KG, lbToKg, medicalOptionValues, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, suggestedTargetKg, targetGoalLine,
+  LB_PER_KG, medicalOptionValues, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, suggestedTargetKg,
   targetRange,
   weightDisplay, weightDisplayValue,
 } from "@eait/shared";
@@ -161,9 +161,6 @@ interface RulerCfg {
       tick (ieat-app#1201) — `target.nowLowest`, drawn at the floor's mark. */
   merged?: string | undefined;
   delta?: { dn: string; up: string } | undefined;
-  /** The target's goal line per ruler value (display units, one decimal) — the script swaps it as
-      the needle moves; a value with no honest date has no entry and draws nothing. */
-  goals?: Record<string, string> | undefined;
   settle?: boolean | undefined;
   /** `marks` draws the marker labels INSTEAD of the numbered scale — the target board, where the
       "lowest" and "now" words would overprint the numbers. */
@@ -240,8 +237,6 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
     (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}"` : "") +
     `>` +
     (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${bign}${ruler}${live}`) +
-    (cfg.goals ? `<p class="goal d d17 num" data-goals="${escape(JSON.stringify(cfg.goals))}">` +
-      `${escape(cfg.goals[String(Math.round(cfg.val * 10) / 10)] ?? "")}</p>` : "") +
     `</div>`;
 }
 
@@ -356,17 +351,6 @@ function weightControl(v: QuestionView): { seg: string; control: string } {
   return { seg: unitsSeg(v, "weight"), control: ctl + numAlt(v, numInput(v, val, min, max, weightStep(v.units)), spellUnit(v.lang, word)) };
 }
 
-/** The goal line for every stop on the target ruler (ieat-app#2050's 09). */
-function targetGoals(v: QuestionView, min: number, max: number): Record<string, string> {
-  const goals: Record<string, string> = {};
-  for (let d = min; d <= max + 1e-9; d += weightStep(v.units)) {
-    const key = Math.round(d * 10) / 10;
-    const line = targetGoalLine(v.profile, v.units === "imperial" ? lbToKg(key) : key, v.units, v.today, v.lang, v.content);
-    if (line !== null) goals[String(key)] = line;
-  }
-  return goals;
-}
-
 /** The ruler's lowest stop for a healthy minimum: a whole pound, up from the exact figure. */
 export const targetFloor = (minKg: number, units: UnitSystem): number =>
   units === "imperial" ? Math.ceil(minKg * LB_PER_KG) : minKg;
@@ -396,7 +380,6 @@ function targetControl(v: QuestionView): { seg: string; control: string } {
       ? { at: now, label: fill(v.content.target.markers.now, { weight: weightDisplay(nowKg!, v.units, v.lang) }) }
       : undefined,
     delta: { dn: v.content.target.markers.deltaDown, up: v.content.target.markers.deltaUp },
-    goals: targetGoals(v, min, max),
   });
   const alt = numAlt(v, numInput(v, Math.max(val, min), min, max, weightStep(v.units)), spellUnit(v.lang, word));
   return { seg: unitsSeg(v, "weight"), control: ctl + alt };
