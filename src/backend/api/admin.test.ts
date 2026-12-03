@@ -2539,6 +2539,19 @@ describe("the example meal over the admin API (#4021)", () => {
     expect((await served("?country=zz&region=br&lang=en")).key).toBe("br");
   });
 
+  it("serves the seed table, not a 500, when the stored table does not validate", async () => {
+    await mountWithAdmin();
+    await store.putOnboardingExamples({} as never);
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await admin("GET", `${ROUTES.onboarding}?lang=en&country=de`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as Served).example.key).toBe("de");
+      expect((await served("?lang=en")).title).toBe(DEFAULT_EXAMPLE_TABLE.default.title.en);
+      expect(warn).toHaveBeenCalled();
+    } finally { warn.mockRestore(); }
+  });
+
   it("serves a seed photo by its sha, with no upload", async () => {
     await mountWithAdmin();
     const { photo } = await served("?lang=en");

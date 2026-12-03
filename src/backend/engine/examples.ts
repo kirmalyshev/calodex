@@ -7,9 +7,18 @@ import {
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 
-/** The saved table, or the seed when no admin has saved one. */
+/**
+ * The saved table, or the seed when no admin has saved one — or when the saved one no longer
+ * validates (a row written before a rule existed, or by hand), so a bad row is a log line, never a
+ * 500 on `/v1/onboarding` and `/start`. The log names the fields, never their words.
+ */
 export async function onboardingExamples(deps: EngineDeps): Promise<ExampleTable> {
-  return (await deps.store.getOnboardingExamples()) ?? DEFAULT_EXAMPLE_TABLE;
+  const stored = await deps.store.getOnboardingExamples();
+  if (stored === null) return DEFAULT_EXAMPLE_TABLE;
+  const errors = validateExampleTable(stored);
+  if (errors.length === 0) return stored;
+  console.error(`[eait] onboarding_examples: stored table refused (${errors.map((e) => e.split(":")[0]).join(", ")}), serving the seed`);
+  return DEFAULT_EXAMPLE_TABLE;
 }
 
 /** Replace the table after every check `validateExampleTable` makes, the photos against the store. */
