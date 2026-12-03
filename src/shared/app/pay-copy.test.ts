@@ -27,7 +27,7 @@ const KEYS = [
   "trialEnds", "trialEndsNote", "trialEndsCancel", "renewsLabelPhone",
   "lapsedTitlePhone",
   "closeLabel", "restoreLink", "redeemLink", "termsLink", "privacyLink",
-  "plansTrialTitle", "plansUnlockTitle", "planSave", "billedYearly", "perMonthShort",
+  "plansFreeTitle", "plansUnlockTitle", "planSave", "billedYearly", "perMonthShort",
   "tryTitle", "tryToday", "tryDay", "tryRemind", "tryBill", "tryThenBilled", "noPaymentDue",
   "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerVsMonthly",
   "promoBand", "promoFooter", "offerTrialFoot",
@@ -64,7 +64,7 @@ describe("PAY_COPY", () => {
       offerPrice: ["{price}"],
       offerPerMonth: ["{price}"],
       trialEndsNote: ["{renewal}"],
-      plansTrialTitle: ["{days}"],
+      plansFreeTitle: [],
       plansUnlockTitle: ["{app_name}"],
       planSave: ["{percent}"],
       billedYearly: ["{price}"],
@@ -128,8 +128,8 @@ describe("PAY_COPY", () => {
     expect(PAY_COPY.es!.offerClaimTrial).not.toContain("Canjea");
     // pt-BR: offerClaimTrial does not use "Resgatar"
     expect(PAY_COPY["pt-BR"]!.offerClaimTrial).not.toContain("Resgatar");
-    // no: plansTrialTitle does not use "den gratis trialen"
-    expect(PAY_COPY.no!.plansTrialTitle).not.toContain("den gratis trialen");
+    // no: plansFreeTitle does not use "den gratis trialen"
+    expect(PAY_COPY.no!.plansFreeTitle).not.toContain("den gratis trialen");
   });
 
   it("never restates the trial the CTA already named, in any language (ieat-app#3160)", () => {
@@ -257,7 +257,7 @@ describe("renewsPlain (ieat-app#3465)", () => {
 // abbreviation they already ship ("d" / "d.") instead of a declined noun.
 describe("trial-day counts agree with the noun after them (ieat-app#3628)", () => {
   const SOLD = [3, 7];
-  const KEYS = ["introTitle", "offerTrialFoot", "offerTrialNote", "plansTrialTitle", "startTrial", "trialBadge", "trialPromise"] as const;
+  const KEYS = ["introTitle", "offerTrialFoot", "offerTrialNote", "plansFreeTitle", "startTrial", "trialBadge", "trialPromise"] as const;
   // `\b` is ASCII-only in JS, so "dní" never ends on one: the noun is closed by "not a letter" instead.
   const word = (n: number, nouns: string) => new RegExp(`(?<![\\p{L}\\d])${n} (${nouns})(?!\\p{L})`, "u");
   const wrong: Record<string, (n: number) => RegExp> = {

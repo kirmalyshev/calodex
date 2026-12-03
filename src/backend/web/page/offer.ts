@@ -127,8 +127,8 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
 <form class="offer" action="${escape(v.checkoutUrl)}" method="get">
 ${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${IMG_URL_DIR}/frenchtoast.webp" alt="${escape(welcomePlateAlt(WELCOME_PLATES["french-toast"], v.lang))}">
 ${x}
-<h1 class="t-y">${escape(fill(days > 0 ? pay.plansTrialTitle : pay.plansUnlockTitle, { days: String(days) }))}</h1>
-<h1 class="t-m">${escape(fill(monthlyDays > 0 ? pay.plansTrialTitle : pay.plansUnlockTitle, { days: String(monthlyDays) }))}</h1>
+<h1 class="t-y">${escape(fill(days > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(days) }))}</h1>
+<h1 class="t-m">${escape(fill(monthlyDays > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(monthlyDays) }))}</h1>
 <div class="pwp2" role="radiogroup" aria-label="${escape(PAGE_COPY.titlePlan)}">
 ${rows}
 </div>

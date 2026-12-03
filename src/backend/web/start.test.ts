@@ -2325,7 +2325,7 @@ describe("the soft offer after the plan", () => {
   it("draws A on Cal AI's plans: trial title, billed price at the per-month weight (3.1.2(c)), no invented price", async () => {
     const session = await toPlan();
     const html = await (await get("/start/offer", session)).text();
-    expect(html).toContain("Start your 7-day free trial to continue");
+    expect(html).toContain("Try it for free");
     expect(html).toContain('class="plan2"');
     expect(html).toContain('<small class="billed">€39.99 billed yearly</small>');
     expect(html).toContain("€3.33/mo");
@@ -2775,7 +2775,7 @@ describe("the soft offer after the plan", () => {
       const a = await (await get("/start/offer", session)).text();
       expect(a).toContain('<input type="radio" name="plan" value="monthly">');
       expect(a).toContain('<div class="band">5 days free</div>');
-      expect(a).toContain('<h1 class="t-m">Start your 5-day free trial to continue</h1>');
+      expect(a).toContain('<h1 class="t-m">Try it for free</h1>');
       expect(a).toContain('<button class="button primary t-m" type="submit">Continue</button>');
     });
 
