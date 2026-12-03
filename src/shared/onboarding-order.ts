@@ -26,7 +26,10 @@ export const ONBOARDING_ORDER_VERSION = 4;
 export const DEFAULT_ORDER: readonly OnboardingPlace[] = ONBOARDING_PLACES.slice(0, ONBOARDING_PLACES.indexOf("summary") + 1);
 
 /** The places an arm may leave out: the beats, which write nothing. Every question stays. */
-export const REMOVABLE_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim", "snap", "made_for_you", "example"];
+const REMOVABLE = ["baseline", "prelim", "snap", "made_for_you", "example"] as const satisfies readonly OnboardingPlace[];
+/** A beat an arm may leave out; every surface that draws one names its places by this. */
+export type RemovablePlace = (typeof REMOVABLE)[number];
+export const REMOVABLE_PLACES: readonly OnboardingPlace[] = REMOVABLE;
 
 /** The beats that come before the last questions; `example` is the one placed after them (#4021). */
 const BEATS_BEFORE_LAST = REMOVABLE_PLACES.filter((p) => p !== "example");

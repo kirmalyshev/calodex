@@ -27,7 +27,7 @@ import {
   heightToCm, isAnswered, promptsFor,
   isRefusal, MAX_USER_LINE, medicalOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
   promptById, reconcileGoalEdit,
-  renderableVerdicts, resolveCountry, ROUTES, screenForStep,
+  renderableVerdicts, REMOVABLE_PLACES, resolveCountry, ROUTES, screenForStep,
   screenOptions, screenOptionValues, suggestionFirst,
   switchedLine, targetRange, TARGET_STEP_KG, threadCopyFor, weightToKg,
   LANGS, LANGS_READY, acceptLang, acceptLanguageTags, countText, numbers, signupCopyFor, verdictPillLabel,
@@ -471,9 +471,6 @@ async function resumeTo(ctx: StartContext, userId: string, profile: Profile, log
   return ctx.hasWebApp ? "/" : CHAT_PATH;
 }
 
-/** The cards the walk draws between and after the questions; `summary` and `signup` are not. */
-const BEAT_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim", "snap", "made_for_you", "example"];
-
 /**
  * One funnel row from this surface (ieat-app#3196), through the engine function the app's
  * `POST /v1/onboarding/events` calls, so the same sanitising and the same server-stamped context
@@ -526,7 +523,7 @@ async function trackSignIn(
 export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
   return promptsFor(profile, [...off, "country", "streak"], { health: false }, order)
-    .filter((p) => p.field !== undefined || BEAT_PLACES.includes(p.place));
+    .filter((p) => p.field !== undefined || REMOVABLE_PLACES.includes(p.place));
 }
 
 

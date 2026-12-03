@@ -10,7 +10,7 @@ import {
 import {
   bmi, BMI_AXIS, BMI_SEGMENTS, bmiRange, bmiRangeLabel, chatCopyFor, explainTargets, fill, kcalNumbers, numbers, UNIT_KCAL,
 } from "@eait/shared";
-import { currentBrand, type Lang, type OnboardingContent, type Profile } from "@eait/shared";
+import { currentBrand, type Lang, type OnboardingContent, type Profile, type RemovablePlace } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
 import { IMG_URL_DIR, ctaLink, dash, say, wtop } from "./board.ts";
 import { escape, shell } from "./shell.ts";
@@ -110,7 +110,7 @@ function exampleCard(ex: ServedExample, lang: Lang): string {
 /** An interstitial — the two beats between the questions. GET, not POST: they collect nothing,
  *  so the Continue is a link back into the walk. */
 export function interstitial(
-  place: "baseline" | "prelim" | "snap" | "made_for_you" | "example",
+  place: RemovablePlace,
   profile: Profile,
   content: OnboardingContent,
   lang: Lang,
