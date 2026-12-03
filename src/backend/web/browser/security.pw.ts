@@ -25,6 +25,8 @@ test("a caption is rendered as text too, on the bubble the photo made", async ({
 });
 
 test("one account's thread is invisible to another", async ({ browser }) => {
+  // Two front-door sign-ins and a coach answer in one walk: the 30 s budget is for one.
+  test.slow();
   const first = await browser.newContext();
   const a = await first.newPage();
   await signIn(a, `pw-sec-a-${Date.now()}`);
