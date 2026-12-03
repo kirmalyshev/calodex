@@ -214,7 +214,7 @@ export function baselineApplies(p: Profile): boolean {
 
 /**
  * The made-for-you beat answers the barrier question, so it goes where that question goes
- * ("never counted" skips both) and when the question was answered with nothing picked. Unanswered
+ * ("never counted" skips both), and is skipped when the question was answered with nothing picked. Unanswered
  * stays IN, as `baseline` does: a client holding the walk from before the barrier write must still
  * reach it — and `madeForYouCards` is then empty, which a client reads as "skip".
  */

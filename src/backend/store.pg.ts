@@ -84,8 +84,8 @@ const uuidArray = (ids: string[]) => `{${ids.filter((id) => UUID.test(id)).join(
  * predicate is forgotten, widened, or written against the wrong column.
  *
  * `users` is here keyed on `id`, because a user row IS the account; the rest key on `user_id`.
- * Absent on purpose, all three of them: `onboarding_content` and `notification_copy` (one row each,
- * id = 1, the same copy for everybody) and `llm_prompts` (one set of system prompts for the whole
+ * Absent on purpose, all four of them: `onboarding_content`, `notification_copy` and
+ * `onboarding_examples` (one row each, id = 1, the same for everybody) and `llm_prompts` (one set of system prompts for the whole
  * instance, admin-edited, no account anywhere near it).
  *
  * A NEW USER-SCOPED TABLE ADDS ITS LINE HERE. The test that reads the CATALOG rather than this list

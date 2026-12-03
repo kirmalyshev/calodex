@@ -15,8 +15,9 @@ from `product/design/pro/img/` on ieat-app main; the full inventory lives in
 `icon.webp` is the product's own app icon — `src/mobile/assets/icon.png` in ieat-app, resized to
 512 px and re-encoded. Not third-party.
 
-The onboarding example meals (#4021, board 11e), copied from `product/design/img/` in ieat-app, whose
-`LICENSES.md` carries the download notes. `onboarding-example.ts` names each by its sha256.
+The onboarding value beats' photos (#4021): the snap beat's grain bowl (board 10c, served by file
+name) and the example meals (board 11e, which `onboarding-example.ts` names by sha256). Copied from
+`product/design/img/` in ieat-app, whose `LICENSES.md` carries the download notes.
 
 | file | subject | source page | author | licence |
 |---|---|---|---|---|

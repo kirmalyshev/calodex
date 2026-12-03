@@ -797,8 +797,8 @@ describe("the interstitials", () => {
     expect(at("baseline")).toBeLessThan(at("target"));
     expect(at("pace")).toBeLessThan(at("prelim"));
     expect(at("prelim")).toBeLessThan(at("counted"));
-    // #4021: three value beats before the plans — snap it after counted, made for you after the
-    // situation, the example meal after the last question.
+    // The three value beats (#4021): snap after counted, made for you after the situation, the
+    // example meal after the last question and before the plan.
     expect(at("counted")).toBeLessThan(at("snap"));
     expect(at("snap")).toBeLessThan(at("barrier"));
     expect(at("barrier")).toBeLessThan(at("situation"));

@@ -107,7 +107,7 @@ function exampleCard(ex: ServedExample, lang: Lang): string {
     `<p class="muted-sub">${escape(c.note)}</p></div>`;
 }
 
-/** An interstitial — the two beats between the questions. GET, not POST: they collect nothing,
+/** An interstitial — a beat between or after the questions (`RemovablePlace`). GET, not POST: they collect nothing,
  *  so the Continue is a link back into the walk. */
 export function interstitial(
   place: RemovablePlace,
