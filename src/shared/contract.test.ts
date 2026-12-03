@@ -2,12 +2,22 @@ import { describe, expect, it } from "bun:test";
 import {
   CHANNEL_HEADER, DISTRIBUTION_CHANNELS, parseChannel,
   MAX_HEALTH_DAYS_PER_BATCH, MAX_ITEM_NAME, MAX_MEAL_AMOUNT, MAX_MEAL_ITEMS, healthDayBatches,
-  healthDaysFrom, healthSyncLanded, isEditMealRequest, isPushOpenRequest, isRedateMealRequest, pushOpenFrom, ROUTES, webPushSubscription,
+  healthDaysFrom, healthSyncLanded, isEditMealRequest, isMealCardBasis, isPushOpenRequest, isRedateMealRequest, pushOpenFrom, ROUTES, webPushSubscription,
 } from "./contract.ts";
 import { emptyHealthDay } from "./health.ts";
 
 // The manual edit's body is the one place a client sends numbers the thread then repeats as Calodex's
 // sentence. A shape check at the boundary keeps "Updated — NaN kcal" out of a permanent line.
+describe("isMealCardBasis", () => {
+  it("accepts the portions bases the share card can render", () => {
+    expect(isMealCardBasis("portion")).toBe(true);
+    expect(isMealCardBasis("whole")).toBe(true);
+    expect(isMealCardBasis("per100g")).toBe(true);
+    expect(isMealCardBasis("one")).toBe(false);
+    expect(isMealCardBasis("")).toBe(false);
+  });
+});
+
 describe("isEditMealRequest", () => {
   it("accepts finite non-negative numbers and well-formed items, each optional", () => {
     expect(isEditMealRequest({})).toBe(true);

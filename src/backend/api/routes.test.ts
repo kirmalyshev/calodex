@@ -2492,6 +2492,8 @@ describe("GET /v1/meals/:id/card", () => {
     expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`)).status).toBe(401);
     expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
     expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
+    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&basis=plate`, token)).status).toBe(400);
+    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&basis=portion`, token)).status).toBe(200);
   });
 
   it("keeps /health under 200 ms while Japanese photo cards render", async () => {
