@@ -279,12 +279,17 @@ test("only an excluding diet reaches the analyzer; the coach reads every declare
   expect(photo(["vegetarian"])).toContain("Dietary preference the user declared: vegetarian.");
   expect(photo(["pescatarian"])).toContain("Dietary preference the user declared: pescatarian.");
   expect(photo(["vegan"])).toContain("Dietary preference the user declared: vegan.");
+  expect(photo(["vegan", "pescatarian"])).toContain("pescatarian, vegan");
 
   // The coach is the other reader: a pattern diet is still the user's own word there.
   const coach = (restrictions: string[]) =>
     buildCoachContext(coachInput({ profile: { ...PROFILE, restrictions } }));
   expect(coach(["mediterranean"])).toContain("Diet preference the user declared: mediterranean.");
   expect(coach(["vegetarian"])).toContain("Diet preference the user declared: vegetarian.");
+  expect(coach(["vegetarian", "wholefood", "bp", "med_migraine"]))
+    .toContain("Diet preference the user declared: whole-food, vegetarian.");
+  expect(coach(["vegetarian", "wholefood", "bp", "med_migraine"]))
+    .toContain("high blood pressure, migraine");
 });
 
 test("the coach context names the floor when it is the reason for the number", () => {

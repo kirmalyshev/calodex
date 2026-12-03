@@ -444,8 +444,11 @@ export function weightRemainingKg(p: Profile): number | null {
  * the user follows. A PATCH writes `diet`/`medical` and the server replaces each subset inside
  * this array — no client ever composes it.
  */
-export const MEDICAL_TAGS = ["kidneys", "ldl", "lowsugar"] as const;
+export const MEDICAL_TAGS = ["kidneys", "ldl", "lowsugar", "bp", "iron", "joints"] as const;
 export type MedicalTag = (typeof MEDICAL_TAGS)[number];
+export type MedicalOptionId = MedicalTag | `med_${string}`;
+/** Additional medical option ids come from the admin's localized onboarding content. */
+export const isCustomMedicalTag = (v: string): boolean => /^med_[a-z][a-z0-9_]{1,30}$/.test(v);
 
 /** Diets that EXCLUDE things — the analyzer reads these to resolve an ambiguous plate the
  * declared way. `wholefood`/`mediterranean`/`flexitarian` are preferences: the coach prompt
@@ -467,22 +470,23 @@ export type RestrictionTag = (typeof RESTRICTION_TAGS)[number];
 export function isRestrictionTag(v: string): v is RestrictionTag {
   return (RESTRICTION_TAGS as readonly string[]).includes(v);
 }
-export function isMedicalTag(v: string): v is MedicalTag {
-  return (MEDICAL_TAGS as readonly string[]).includes(v);
+export function isMedicalTag(v: string): v is MedicalOptionId {
+  return (MEDICAL_TAGS as readonly string[]).includes(v) || isCustomMedicalTag(v);
 }
 export function isDietTag(v: string): v is DietTag {
   return (DIET_TAGS as readonly string[]).includes(v);
 }
 
-/** The diet a restrictions array names — "balanced" when it carries no diet tag. At most one is
- * stored; a legacy row holding two resolves in VOCABULARY order, deterministically. */
-export function dietOf(restrictions: readonly string[]): Diet {
-  return DIET_TAGS.find((t) => restrictions.includes(t)) ?? "balanced";
+/** Every diet the user selected, in vocabulary order. Balanced represents an empty tag set. */
+export function dietsOf(restrictions: readonly string[]): Diet[] {
+  const picked = DIET_TAGS.filter((t) => restrictions.includes(t));
+  return picked.length ? [...picked] : ["balanced"];
 }
 
 /** The medical tags a restrictions array carries, in vocabulary order. */
-export function medicalOf(restrictions: readonly string[]): MedicalTag[] {
-  return MEDICAL_TAGS.filter((t) => restrictions.includes(t));
+export function medicalOf(restrictions: readonly string[]): MedicalOptionId[] {
+  return [...MEDICAL_TAGS.filter((t) => restrictions.includes(t)),
+    ...restrictions.filter((t): t is `med_${string}` => isCustomMedicalTag(t)).sort()];
 }
 
 /** Whether a diet excludes the ambiguous-plate answer space (analyzer reads only these). */

@@ -108,6 +108,12 @@ export const BOARD_CSS = `
    under its sub-line, sits 10 apart as optsUnderSub), picked in the accent ── */
 .ob .opts { display: flex; flex-direction: column; gap: 16px; }
 .ob .opts.tight { gap: 10px; }
+.ob .opts.diet { gap: 8px; }
+.ob .opts.medical { gap: 8px; }
+.ob .opts.medical .opt { min-height: 54px; font-size: 16px; }
+.ob .medown { width: 100%; height: 54px; box-sizing: border-box; border-radius: 20px;
+  border: 1.5px solid var(--line); background: var(--surface); padding: 0 22px;
+  font: 16px var(--sans); color: var(--ink); }
 @media (min-width: 721px) {
   .ob .opts.c2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ob .opts.c4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -18,7 +18,7 @@ import {
   PLAN_REVEAL, SCREEN_OPTIONS,
   MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MIN_AGE, MIN_WEIGHT_KG, DIETS, MEDICAL_TAGS,
   answerLabel, askLines, askPlaceholder, capNote, chatCopyFor, checkDirection, checkNumber,
-  countryLabel, dietOf, explainTargets, isAnswered, medicalOf, minHealthyKg, offerHeadline,
+  countryLabel, dietsOf, explainTargets, isAnswered, medicalOf, minHealthyKg, offerHeadline,
   pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
   planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine, targetGoalLine,
   streakDelta, weightDeltaDisplay, weightDisplay,
@@ -222,10 +222,12 @@ describe("the answer a resumed run draws back", () => {
     expect(answerLabel(promptById("welcome"), profile(), { content, lang: "en" })).toBeNull();
   });
 
-  it("reads the diet back through `dietOf`, never the raw tag list", () => {
+  it("reads every diet back through the shared set reader", () => {
     const done = { onboarded_at: "2026-01-01T00:00:00Z" };
     expect(answerLabel(promptById("diet"), profile({ ...done, restrictions: ["pescatarian", "ldl"] }), { content, lang: "en" }))
       .toBe("Pescatarian");
+    expect(answerLabel(promptById("diet"), profile({ ...done, restrictions: ["vegan", "pescatarian"] }), { content, lang: "en" }))
+      .toBe("Pescatarian · Vegan");
     // Balanced stores no tag — the draw-back is the Balanced LABEL, not an empty bubble.
     expect(answerLabel(promptById("diet"), profile({ ...done }), { content, lang: "en" })).toBe("Balanced");
   });
@@ -234,6 +236,8 @@ describe("the answer a resumed run draws back", () => {
     const done = { onboarded_at: "2026-01-01T00:00:00Z" };
     expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: ["vegan", "kidneys"] }), { content, lang: "en" }))
       .toBe("Kidney condition");
+    expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: ["bp"], medical_limitations: "Lactose intolerance" }), { content, lang: "en" }))
+      .toBe("High blood pressure · Lactose intolerance");
     expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: [] }), { content, lang: "en" }))
       .toBe("None of these");
   });
@@ -431,10 +435,13 @@ describe("the plan reveal's rows", () => {
   });
   const SEP_24 = new Date("2026-09-24T12:00:00Z");
 
-  it("labels the diet row through `dietOf`, not the tag", () => {
+  it("labels all diet picks on the plan row", () => {
     const { targets } = explainTargets(him, SEP_24);
     const rows = planRows(him, targets, content, "en");
     expect(rows.find((r) => r.id === "diet")!.value).toBe("Vegan");
+    const both = profile({ ...him, restrictions: ["vegan", "pescatarian"] });
+    expect(planRows(both, explainTargets(both, SEP_24).targets, content, "en")
+      .find((r) => r.id === "diet")!.value).toBe("Pescatarian · Vegan");
   });
 
   it("draws a limit row for a cap-bearing declaration, and none for lowsugar", () => {
@@ -623,11 +630,13 @@ describe("the activity choices (C4)", () => {
 });
 
 describe("the diet and medical vocabularies", () => {
-  it("are the two subsets of one restrictions column", () => {
+  it("keeps every selected diet, with balanced only for an empty diet set", () => {
     // The binding model: seven diets where `balanced` is absence, three medical tags, and the
     // readers never look past their own half.
-    expect(dietOf([])).toBe("balanced");
-    expect(dietOf(["vegan", "ldl"])).toBe("vegan");
+    expect(dietsOf([])).toEqual(["balanced"]);
+    expect(dietsOf(["vegan", "ldl"])).toEqual(["vegan"]);
+    expect(dietsOf(["vegan", "pescatarian", "ldl"])).toEqual(["pescatarian", "vegan"]);
+    expect(dietsOf(["ldl"])).toEqual(["balanced"]);
     expect(medicalOf(["vegan", "ldl", "lowsugar"])).toEqual(["ldl", "lowsugar"]);
     expect(medicalOf(["mediterranean"])).toEqual([]);
   });

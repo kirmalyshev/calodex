@@ -20,20 +20,20 @@
 
 import {
   ageFrom, type OnboardingPlace,
-  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, MEDICAL_TAGS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
+  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
   countryOptions, fill, paywallPercent, redeemCopyFor,
   chatCopyFor as CHAT,
-  askPlaceholder, checkDirection, checkNumber, defaultUnits, dietOf, disabledScreens, ftInToCm,
+  askPlaceholder, checkDirection, checkNumber, defaultUnits, dietsOf, disabledScreens, ftInToCm,
   heightToCm, isAnswered, promptsFor,
   isRefusal, MAX_USER_LINE, medicalOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
   promptById, reconcileGoalEdit,
   renderableVerdicts, resolveCountry, ROUTES, screenForStep,
-  screenOptions, screenOptionValues, suggestionFirst,
+  medicalOptionValues, screenOptions, screenOptionValues, suggestionFirst,
   switchedLine, targetRange, TARGET_STEP_KG, threadCopyFor, weightToKg,
   LANGS, LANGS_READY, acceptLang, acceptLanguageTags, countText, numbers, signupCopyFor, verdictPillLabel,
   ONBOARDING_ORDER_VERSION, orderFellBack,
   type ChatEntry, type ChatPrompt, type ChatPromptId, type CountryCode, type Diet, type Goal, type Lang,
-  type Barrier, type CountedBefore, type MedicalTag, type NumberField, type OnboardingContent, type PatchProfileRequest,
+  type Barrier, type CountedBefore, type MedicalOptionId, type NumberField, type OnboardingContent, type PatchProfileRequest,
   type Profile, type Situation, type UnitSystem,
 } from "@eait/shared";
 import { chatScreenCopyFor } from "../../shared/app/chat-copy.ts";
@@ -644,17 +644,19 @@ function answerFor(
       kind: "patch",
       patch: {
         medical: answers.includes("none") ? [] : answers.filter(
-          (a): a is MedicalTag => (MEDICAL_TAGS as readonly string[]).includes(a),
+          (a): a is MedicalOptionId => medicalOptionValues(content, profile.lang).includes(a) && a !== "none",
         ),
+        medical_limitations: answers.includes("none") ? null
+          : typeof form?.get("medical_limitations") === "string"
+            ? String(form.get("medical_limitations")).trim() || null : null,
       },
     };
   }
   if (field === "diet") {
-    const value = answers[0];
-    if (value === undefined || !(DIETS as readonly string[]).includes(value)) {
+    if (answers.length === 0 || answers.some((v) => !(DIETS as readonly string[]).includes(v))) {
       return { kind: "missing" };
     }
-    return { kind: "patch", patch: { diet: value as Diet } };
+    return { kind: "patch", patch: { diet: answers.includes("balanced") ? ["balanced"] : answers as Diet[] } };
   }
   const value = answers[0];
   if (value === undefined || value === "") return { kind: "missing" };
@@ -2226,7 +2228,7 @@ function currentAnswer(prompt: ChatPrompt, p: Profile): string[] {
   if (prompt.field === "situations") return p.situations ?? [];
   // The two write views read back through the shared readers — `medical` ticks "none" for the
   // empty set, and `diet` reads balanced when no diet tag survives.
-  if (prompt.field === "diet") return [dietOf(p.restrictions)];
+  if (prompt.field === "diet") return dietsOf(p.restrictions);
   if (prompt.field === "medical") {
     const tags = medicalOf(p.restrictions);
     return tags.length === 0 ? ["none"] : [...tags];

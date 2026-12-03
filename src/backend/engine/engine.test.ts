@@ -863,19 +863,40 @@ describe("profile free text", () => {
 
   // The v2 write views (#82): the client sends diet and medical, never the array. The server
   // rewrites exactly the tags each view owns and leaves every other entry alone.
-  it("writes diet as a single tag swap: vegan to pescatarian, ldl untouched", async () => {
+  it("writes diet as a set swap: several picks survive, balanced clears, ldl untouched", async () => {
     const userId = await onboard({ restrictions: ["vegan", "ldl"] });
-    await patchProfile(deps, userId, { diet: "pescatarian" });
-    expect((await store.getProfile(userId))!.restrictions).toEqual(["ldl", "pescatarian"]);
+    await patchProfile(deps, userId, { diet: ["pescatarian", "vegetarian"] });
+    expect((await store.getProfile(userId))!.restrictions).toEqual(["ldl", "pescatarian", "vegetarian"]);
     // And `balanced` removes the view's whole tag set.
-    await patchProfile(deps, userId, { diet: "balanced" });
+    await patchProfile(deps, userId, { diet: ["balanced"] });
     expect((await store.getProfile(userId))!.restrictions).toEqual(["ldl"]);
+  });
+
+  it("keeps accepting one diet from an installed older client", async () => {
+    const userId = await onboard({ restrictions: ["vegan"] });
+    expect((await patchProfile(deps, userId, { diet: "pescatarian" }))?.ok).toBe(true);
+    expect((await store.getProfile(userId))!.restrictions).toEqual(["pescatarian"]);
   });
 
   it("writes medical as a set swap: [] clears all three, the diet survives", async () => {
     const userId = await onboard({ restrictions: ["vegan", "kidneys", "ldl"] });
     await patchProfile(deps, userId, { medical: [] });
     expect((await store.getProfile(userId))!.restrictions).toEqual(["vegan"]);
+  });
+
+  it("stores the admin medical choices and own text in one patch, and refuses unknown ids", async () => {
+    const userId = await onboard({ restrictions: ["vegan", "ldl"] });
+    const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    content.screens.find((s) => s.id === "medical")!.options!.med_migraine = { label: "Migraine" };
+    await store.putOnboardingContent("en", content, content.version);
+    const out = await patchProfile(deps, userId, {
+      medical: ["bp", "joints", "med_migraine"], medical_limitations: "Lactose intolerance",
+    });
+    expect(out?.ok).toBe(true);
+    expect((await store.getProfile(userId))!.restrictions).toEqual(["bp", "joints", "vegan", "med_migraine"]);
+    expect((await store.getProfile(userId))!.medical_limitations).toBe("Lactose intolerance");
+    const bad = await patchProfile(deps, userId, { medical: ["med_unknown"] });
+    expect(bad && !bad.ok ? bad.rejected.field : "accepted").toBe("medical");
   });
 
   it("refuses a PATCH that mixes the raw array with a view of it, as ambiguous", async () => {

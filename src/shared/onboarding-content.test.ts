@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { LANGS, type Lang } from "./types.ts";
-import { LANG_LABEL } from "./lang.ts";
+import { LANG_LABEL, LANGS_READY } from "./lang.ts";
 import { branded } from "./brand.ts";
 import {
   DEFAULT_ONBOARDING_CONTENT, ONBOARDING_SCREENS, SCREEN_FIELDS, optionLabel, screenOptionValues,
@@ -18,6 +18,38 @@ import { chatCopyFor } from "./onboarding-chat-copy.ts";
 // guards the admin's write, in every language.
 
 describe("every language's onboarding content", () => {
+  it("ships translated labels for the three new medical choices", () => {
+    const english = onboardingContentFor("en").screens.find((screen) => screen.id === "medical")?.options;
+    for (const lang of LANGS_READY) {
+      const options = onboardingContentFor(lang).screens.find((screen) => screen.id === "medical")?.options;
+      for (const key of ["bp", "iron", "joints"]) {
+        const label = options?.[key]?.label;
+        expect(label?.trim(), `${lang}.medical.${key}`).toBeTruthy();
+        if (lang !== "en") expect(label, `${lang}.medical.${key} is untranslated`).not.toBe(english?.[key]?.label);
+      }
+    }
+  });
+
+  it("ships the diet multi-select instruction in every language", () => {
+    const english = onboardingContentFor("en").screens.find((screen) => screen.id === "diet")?.asks.diet?.lines[1];
+    expect(english).toBe("Pick all that apply.");
+    for (const lang of LANGS_READY) {
+      const line = onboardingContentFor(lang).screens.find((screen) => screen.id === "diet")?.asks.diet?.lines[1];
+      expect(line?.trim(), `${lang}.diet asks.lines[1]`).toBeTruthy();
+      if (lang !== "en") expect(line, `${lang}.diet instruction is untranslated`).not.toBe(english);
+    }
+  });
+
+  it("ships a localized placeholder for the user's own medical condition", () => {
+    const english = onboardingContentFor("en").screens.find((screen) => screen.id === "medical")?.asks.medical?.placeholder;
+    expect(english).toBe("Your own condition");
+    for (const lang of LANGS_READY) {
+      const placeholder = onboardingContentFor(lang).screens.find((screen) => screen.id === "medical")?.asks.medical?.placeholder;
+      expect(placeholder?.trim(), `${lang}.medical placeholder`).toBeTruthy();
+      if (lang !== "en") expect(placeholder, `${lang}.medical placeholder is untranslated`).not.toBe(english);
+    }
+  });
+
   it("is the same editorial revision, so one funnel number covers every language", () => {
     for (const lang of LANGS) {
       expect(onboardingContentFor(lang).version, lang).toBe(DEFAULT_ONBOARDING_CONTENT.version);

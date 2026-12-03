@@ -8659,12 +8659,25 @@
         "additionalProperties": false,
         "description": "Per-dimension verdicts. Only dimensions relevant to the user's profile are ever set."
       },
+      "MedicalOptionId": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/MedicalTag"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
       "MedicalTag": {
         "type": "string",
         "enum": [
           "kidneys",
           "ldl",
-          "lowsugar"
+          "lowsugar",
+          "bp",
+          "iron",
+          "joints"
         ]
       },
       "MessageRequest": {
@@ -10360,6 +10373,12 @@
                 "$ref": "#/components/schemas/Diet"
               },
               {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Diet"
+                }
+              },
+              {
                 "type": "null"
               }
             ],
@@ -10370,7 +10389,7 @@
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/MedicalTag"
+                  "$ref": "#/components/schemas/MedicalOptionId"
                 }
               },
               {

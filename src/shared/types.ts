@@ -214,8 +214,8 @@ export interface Profile {
   /** Purchase/food country: a curated code (`de`/`us`/…) or a raw string; null = unknown. */
   country: string | null;
   /**
-   * Closed vocabulary — see `RESTRICTION_TAGS`. Two views of it: the diet it names
-   * (`dietOf`; "balanced" when no diet tag) and the medical caps it carries (`medicalOf`).
+   * Known vocabulary plus validated admin medical ids. Two views of it: the diets it names
+   * (`dietsOf`; "balanced" when no diet tag) and the medical choices it carries (`medicalOf`).
    * Clients never compose it — PATCH writes `diet`/`medical` and the server merges.
    */
   restrictions: string[];

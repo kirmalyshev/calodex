@@ -1332,10 +1332,18 @@ details.how p { margin-top: 8px; }
       opts.className = "options";
       var head2 = document.createElement("div");
       head2.className = "muted";
-      head2.textContent = "Options — the values are fixed; the words are yours.";
+      head2.textContent = info.id === "medical"
+        ? "Medical choices — edit labels here; new ids begin med_. Choices display alphabetically."
+        : "Options — the values are fixed; the words are yours.";
       opts.appendChild(head2);
 
-      info.options.forEach(function (key) {
+      screen.options = screen.options || {};
+      var optionKeys = info.id === "medical" ? Object.keys(screen.options).sort(function (a, b) {
+        if (a === "none") return 1;
+        if (b === "none") return -1;
+        return (screen.options[a].label || "").localeCompare(screen.options[b].label || "");
+      }) : info.options;
+      optionKeys.forEach(function (key) {
         screen.options = screen.options || {};
         screen.options[key] = screen.options[key] || { label: "" };
         var o = screen.options[key];
@@ -1358,8 +1366,38 @@ details.how p { margin-top: 8px; }
         line.appendChild(code);
         line.appendChild(label);
         line.appendChild(hint);
+        if (info.id === "medical" && key.slice(0, 4) === "med_") {
+          var remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "small";
+          remove.textContent = "Remove";
+          remove.addEventListener("click", function () { delete screen.options[key]; render(); });
+          line.appendChild(remove);
+        }
         opts.appendChild(line);
       });
+      if (info.id === "medical") {
+        var idInput = document.createElement("input");
+        idInput.placeholder = "med_condition_id";
+        var labelInput = document.createElement("input");
+        labelInput.placeholder = "Localized label";
+        var addMedical = document.createElement("button");
+        addMedical.type = "button";
+        addMedical.className = "small";
+        addMedical.textContent = "+ medical choice";
+        addMedical.addEventListener("click", function () {
+          var id = idInput.value.trim();
+          var label = labelInput.value.trim();
+          if (!/^med_[a-z][a-z0-9_]{1,30}$/.test(id) || !label || screen.options[id]) {
+            status("Enter a new med_ id and its label."); return;
+          }
+          screen.options[id] = { label: label };
+          render();
+        });
+        opts.appendChild(idInput);
+        opts.appendChild(labelInput);
+        opts.appendChild(addMedical);
+      }
       card.appendChild(opts);
     }
 

@@ -15,6 +15,8 @@ import { MAX_PROFILE_TEXT,
   type ExitOfferSwitches, type Limits, type PaywallPromo, type ProfileRejected, type ProfileResponse, type WebPaywall,
   ROUTES,
 } from "@eait/shared";
+import { screenOptions } from "@eait/shared";
+import { onboardingContent } from "./onboarding.ts";
 import { FILLABLE_FIELDS, MICRO_GOAL_MAX, MIN_AGE, microGoals } from "@eait/shared";
 import type { ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
@@ -394,29 +396,36 @@ export async function patchProfile(
     patch.restrictions = RESTRICTION_TAGS.filter((t) => given.includes(t));
   }
   if (req.diet !== undefined) {
-    if (req.diet !== null && !(DIETS as readonly string[]).includes(req.diet)) {
+    if (req.diet !== null && (Array.isArray(req.diet)
+      ? req.diet.some((d) => !(DIETS as readonly string[]).includes(d))
+      : !(DIETS as readonly string[]).includes(req.diet))) {
       return reject("diet", "out-of-range");
     }
   }
   if (req.medical !== undefined) {
+    const allowed = screenOptions(await onboardingContent(deps, current.lang), "medical");
     if (req.medical !== null && (!Array.isArray(req.medical) ||
-        (req.medical as unknown[]).some((t) => !(MEDICAL_TAGS as readonly string[]).includes(t as string)))) {
+        (req.medical as unknown[]).some((t) => typeof t !== "string" || t === "none" || !allowed[t]))) {
       return reject("medical", "out-of-range");
     }
   }
   if (req.diet !== undefined || req.medical !== undefined) {
-    const diet = req.diet === undefined
-      ? undefined
-      : req.diet === null || req.diet === "balanced" ? null : req.diet;
+    const diet = req.diet === undefined ? undefined : new Set(
+      req.diet === null ? [] : Array.isArray(req.diet) ? req.diet : [req.diet],
+    );
+    if (diet?.has("balanced")) diet.clear();
     const medical = req.medical === undefined
       ? undefined
       : new Set(req.medical ?? []);
-    patch.restrictions = RESTRICTION_TAGS.filter((t) =>
+    const base = RESTRICTION_TAGS.filter((t) =>
       isDietTag(t)
-        ? diet === undefined ? current.restrictions.includes(t) : t === diet
+        ? diet === undefined ? current.restrictions.includes(t) : diet.has(t)
         : isMedicalTag(t)
           ? medical === undefined ? current.restrictions.includes(t) : medical.has(t)
           : current.restrictions.includes(t));
+    const custom = (medical === undefined ? current.restrictions : [...medical])
+      .filter((t) => t.startsWith("med_")).sort();
+    patch.restrictions = [...base, ...new Set(custom)];
   }
   for (const f of ["medical_limitations", "food_allergies", "product_limitations"] as const) {
     if (req[f] === undefined) continue;
