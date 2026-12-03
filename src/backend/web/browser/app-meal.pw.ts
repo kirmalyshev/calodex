@@ -64,6 +64,57 @@ test("the meal opens: photo, kcal, macro tiles, ingredients, verdicts, score", a
   await shot(page, "detail");
 });
 
+
+test("portions: the stepper writes the count, and the switch rescales kcal, macros and grams", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const token = await sessionToken(page);
+  const first = (await day(page)).meals[0]!;
+  const write = await page.request.patch(`/v1/meals/${first.id}`, {
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    data: { portions: 4 },
+  });
+  expect(write.status()).toBe(200);
+  const meal = (await day(page)).meals.find((m) => m.id === first.id)!;
+  await page.goto(`/#/meal/${meal.id}`);
+  await expect(page.locator(".hsr")).toBeVisible();
+
+  const stepper = page.locator(".portionsrow");
+  await expect(stepper).toContainText("Recipe makes");
+  await expect(stepper).toContainText("4 portions");
+  await expect(page.locator(".msheet .kfig .num")).toHaveText(String(Math.round(meal.kcal)));
+  await expect(page.getByRole("tab", { name: "1 of 4" })).toHaveClass("on");
+
+  const grams = meal.items.reduce((sum, item) => sum + item.grams, 0);
+  await page.getByRole("tab", { name: "Whole recipe" }).click();
+  await expect(page.locator(".msheet .kfig")).toContainText("whole recipe · 4 portions");
+  await expect(page.locator(".msheet .kfig .num")).toHaveText(String(Math.round(meal.kcal * 4)));
+  await expect(page.locator(".mcards")).toContainText(`${Math.round(meal.protein_g * 4)}g`);
+  await expect(page.locator(".ing").first()).toContainText(`${Math.round(meal.items[0]!.grams * 4)}g`);
+
+  await page.getByRole("tab", { name: "Per 100 g" }).click();
+  await expect(page.locator(".msheet .kfig")).toContainText("kcal · per 100 g");
+  await expect(page.locator(".msheet .kfig .num")).toHaveText(String(Math.round(meal.kcal * 100 / grams)));
+  await expect(page.locator(".mcards")).toContainText(`${Math.round(meal.protein_g * 100 / grams)}g`);
+
+  // Share follows the same display basis: the card request carries it, and the text line is the
+  // density the switch is showing rather than the stored portion.
+  await page.locator(".mdetail .ib").last().click();
+  await page.locator(".mpopup").getByText("Share card", { exact: true }).click();
+  const shareDialog = page.getByRole("dialog", { name: "Share card" });
+  const per100Card = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=post&basis=per100g`) && r.ok());
+  await shareDialog.getByRole("button", { name: "Post 4:5" }).click();
+  await per100Card;
+  await shareDialog.getByRole("button", { name: "Text" }).click();
+  await expect(shareDialog.locator(".msharetext")).toContainText(`${Math.round(meal.kcal * 100 / grams)}kcal`);
+  await expect(shareDialog.locator(".msharetext")).toContainText("per 100 g");
+  await shareDialog.locator(".mshareclose").click();
+
+  // The only write is the stepper, queued as the ordinary meal update the server then rescales.
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+  await page.locator(".portionsctl button").last().click();
+  expect((await sent).postDataJSON()).toMatchObject({ kind: "ingredients", mealId: meal.id, edit: { portions: 5 } });
+});
+
 test("the score row opens the breakdown, and Done closes it", async ({ inWebApp: page }) => {
   await openMeal(page);
   await page.locator(".hsr").click();

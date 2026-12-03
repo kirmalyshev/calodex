@@ -145,6 +145,7 @@ export const API: readonly Endpoint[] = [
     summary: "The server-rendered share card of one of the caller's meals, as a PNG. No verdicts, score or goal.",
     query: {
       format: "required: story (1080×1920) or post (1080×1350).",
+      basis: "optional portions basis: portion (default), whole or per100g.",
       name: "1 draws the dish name on the image; absent or 0 leaves it off.",
     },
     responses: { 200: { type: "string", format: "binary", mime: "image/png" }, 400: ERROR, 404: ERROR, 422: ERROR, 429: ERROR } },

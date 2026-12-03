@@ -1602,6 +1602,15 @@
             }
           },
           {
+            "name": "basis",
+            "in": "query",
+            "required": false,
+            "description": "optional portions basis: portion (default), whole or per100g.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "name",
             "in": "query",
             "required": false,

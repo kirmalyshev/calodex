@@ -9,8 +9,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-render.ts";
 import { UNIT_KCAL,
-  kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
-  type Lang, type MealCardFormat, type MealRecord,
+  countText, fill, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
+  type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
+  mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
@@ -289,8 +290,9 @@ export function renderMealCardPng(
  * `id = ? AND user_id = ?` — and the photo read is scoped the same way.
  */
 export async function mealCard(
-  deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat, showName = false,
-): Promise<MealCardImage | { kind: "card-language-unsupported" | "card-render-busy" } | null> {
+  deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat,
+  basis: MealCardBasis = "portion", showName = false,
+): Promise<MealCardImage | { kind: "card-language-unsupported" | "card-render-busy" | "bad-basis" } | null> {
   const meal: MealRecord | null = await deps.store.getMeal(userId, mealId);
   if (!meal) return null;
   const profile = await deps.store.getProfile(userId);
@@ -298,26 +300,38 @@ export async function mealCard(
   // The renderer shapes no complex script; the Indic locales and Arabic share as text (#3884).
   // Judge that before the referral and photo reads: an unsupported language needs neither.
   if (!shareCardSupported(lang)) return { kind: "card-language-unsupported" };
+  if (basis === "per100g" && mealPortionGrams(meal) === null) return { kind: "bad-basis" };
   const [referral, photo] = await Promise.all([
     referralView(deps, userId),
     (meal.photos ?? 0) > 0 ? deps.store.getPhoto(userId, mealId, 0) : Promise.resolve(null),
   ]);
+  const mc = mealCopyFor(lang);
+  const count = mealPortionCount(meal);
+  const countString = countText(lang)(mc.portionsCount, count);
+  const basisText = count <= 1 ? mealCardCopyFor(lang).basisMeal
+    : basis === "whole" ? fill(mc.portionsBasisWhole, { count: countString })
+    : basis === "per100g" ? mc.portionsBasisPer100
+    : fill(mc.portionsBasisOne, { n: wholeNumbers(lang)(count) });
   let bytes: Uint8Array;
   try {
     bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     showName,
-    items: meal.items.map((item) => ({
-      name: item.name,
-      grams: item.grams,
-      kcal: item.kcal ?? (item.kcal_per_100g !== undefined ? item.grams * item.kcal_per_100g / 100 : undefined),
-    })),
-    kcal: meal.kcal,
-    protein_g: meal.protein_g,
-    carbs_g: meal.carbs_g,
-    fat_g: meal.fat_g,
+    items: meal.items.map((item) => {
+      const factor = mealPortionFactor(meal, basis);
+      const itemKcal = item.kcal ?? (item.kcal_per_100g !== undefined ? item.grams * item.kcal_per_100g / 100 : undefined);
+      return {
+        name: item.name,
+        grams: item.grams * factor,
+        ...(itemKcal !== undefined ? { kcal: itemKcal * factor } : {}),
+      };
+    }),
+    kcal: mealPortionAmount(meal, meal.kcal, basis),
+    protein_g: mealPortionAmount(meal, meal.protein_g, basis),
+    carbs_g: mealPortionAmount(meal, meal.carbs_g, basis),
+    fat_g: mealPortionAmount(meal, meal.fat_g, basis),
     lang,
-    basis: mealCardCopyFor(lang).basisMeal,
+    basis: basisText,
     link: referral.link,
     ...(photo ? { photo: { mime: photo.mime, bytes: photo.bytes } } : {}),
     }, format, undefined, { timeoutMs: deps.config.mealCardRenderTimeoutMs, queueMax: deps.config.mealCardRenderQueueMax });

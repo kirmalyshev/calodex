@@ -315,6 +315,12 @@ export type MealCardFormat = (typeof MEAL_CARD_FORMATS)[number];
 export const isMealCardFormat = (v: unknown): v is MealCardFormat =>
   typeof v === "string" && (MEAL_CARD_FORMATS as readonly string[]).includes(v);
 
+/** The portions basis a share card renders (ieat-app#3877). Absent on the query means `portion`. */
+export const MEAL_CARD_BASES = ["portion", "whole", "per100g"] as const;
+export type MealCardBasis = (typeof MEAL_CARD_BASES)[number];
+export const isMealCardBasis = (v: unknown): v is MealCardBasis =>
+  typeof v === "string" && (MEAL_CARD_BASES as readonly string[]).includes(v);
+
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
   health: "/health",

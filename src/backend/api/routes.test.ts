@@ -2492,6 +2492,8 @@ describe("GET /v1/meals/:id/card", () => {
     expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`)).status).toBe(401);
     expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
     expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
+    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&basis=plate`, token)).status).toBe(400);
+    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&basis=portion`, token)).status).toBe(200);
     expect((await get(`/v1/meals/${logged.mealId}/card?format=post&name=2`, token)).status).toBe(400);
     const unnamed = new Uint8Array(await (await get(`${ROUTES.mealCard(logged.mealId)}?format=post&name=0`, token)).arrayBuffer());
     const namedRes = await get(`${ROUTES.mealCard(logged.mealId)}?format=post&name=1`, token);

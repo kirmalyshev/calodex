@@ -114,6 +114,16 @@ export const mealCss = `
 .fixfield::placeholder{color:var(--faint)}
 .fixex{padding:14px 16px;background:var(--hair);box-shadow:none;font-size:15px;line-height:1.45}
 
+/* Recipe portions (#3877): the board's quiet row under the macro tiles. The buttons are round like
+   the servings stepper's, but the row itself is one muted line rather than a bordered edit card. */
+.pkfig{align-items:baseline;flex-wrap:wrap;row-gap:2px}
+.pkfig .t13{margin-left:2px}
+.portionsrow{align-items:center;justify-content:space-between;padding:2px 0;font-size:13px;color:var(--muted)}
+.portionsrow .svlab{flex:none;font-size:inherit;color:inherit}
+.portionsctl{display:flex;align-items:center;gap:12px;color:var(--ink)}
+.portionsctl .svnum{min-width:0;font-size:13px;white-space:nowrap}
+.portionsctl button.svbtn{width:28px;height:28px;font-size:17px}
+
 /* A label meal's servings stepper (ieat-app#2087): the row, two round buttons, the figure between. */
 .svrow{align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
 .svlab{flex:1;font-size:16px}

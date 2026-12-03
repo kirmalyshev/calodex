@@ -251,6 +251,32 @@ describe("the server-rendered meal share card (#3876)", () => {
     expect(card && "bytes" in card ? dimensions(card.bytes) : null).toEqual({ width: 1080, height: 1350 });
   });
 
+  it("renders the portions basis the switch selected, and refuses per-100g without weighed grams", async () => {
+    const deps = makeDeps();
+    const owner = await onboard();
+    const id = await seedMeal(owner, false);
+    await store.updateMeal(owner, id, { portions: { count: 4 } });
+    const portion = await mealCard(deps, owner, id, "post", "portion");
+    const whole = await mealCard(deps, owner, id, "post", "whole");
+    const per100 = await mealCard(deps, owner, id, "post", "per100g");
+    expect(portion && "bytes" in portion).toBe(true);
+    expect(whole && "bytes" in whole).toBe(true);
+    expect(per100 && "bytes" in per100).toBe(true);
+    if (!portion || !("bytes" in portion) || !whole || !("bytes" in whole) || !per100 || !("bytes" in per100)) throw new Error("expected cards");
+    expect(Buffer.from(whole.bytes).equals(Buffer.from(portion.bytes))).toBe(false);
+    expect(Buffer.from(per100.bytes).equals(Buffer.from(portion.bytes))).toBe(false);
+
+    const typedId = crypto.randomUUID();
+    await store.insertMeal({
+      id: typedId, user_id: owner, ts: new Date().toISOString(), date: localDate("Europe/Berlin"),
+      isFood: true, items: [{ name: "typed meal", grams: 100, typed: true }],
+      kcal: 500, protein_g: 20, carbs_g: 50, fat_g: 20, satfat_g: 4, fiber_g: 5, sugar_g: 2,
+      sodium_mg: 400, verdicts: {}, healthScore: null, confidence: "low", notes: "", corrected: false,
+      model: "test", portions: { count: 4 },
+    });
+    expect(await mealCard(deps, owner, typedId, "post", "per100g")).toEqual({ kind: "bad-basis" });
+  });
+
   it("reads the raster header before embedding and refuses an image bomb the no-photo way", () => {
     const hugePng = png1x1();
     const view = new DataView(hugePng.buffer, hugePng.byteOffset, hugePng.byteLength);
