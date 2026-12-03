@@ -90,15 +90,22 @@ describe("the server-rendered meal share card (#3876)", () => {
   it("leaves the dish name off by default and renders counted ingredient rows", () => {
     const svg = mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "post");
     expect(svg).not.toContain("Salmon, rice, greens");
-    for (const wanted of ["Salmon", "285 kcal · 140 g", "Rice", "205 kcal · 160 g", "Greens", "50 kcal · 140 g", "34 G", "PROTEIN"]) {
+    for (const wanted of ["Salmon", "285kcal · 140g", "Rice", "205kcal · 160g", "Greens", "50kcal · 140g", "34 G", "PROTEIN"]) {
       expect(svg).toContain(wanted);
     }
+  });
+
+  it("wraps a long ingredient name inside its counted card instead of clipping it away", () => {
+    const svg = mealCardSvg({ ...input(), items: [{ name: "Egg, peanuts & anchovies", grams: 80, kcal: 70 }] }, "post");
+    expect(svg).toContain("Egg, peanuts &amp;");
+    expect(svg).toContain("anchovies");
+    expect(svg).not.toContain("anc…");
   });
 
   it("never draws a typed item's storage-unit grams", () => {
     const svg = mealCardSvg({ ...input(), items: [{ name: "Typed lunch", grams: 100, kcal: 500, typed: true }] }, "post");
     expect(svg).toContain("Typed lunch");
-    expect(svg).toContain("500 kcal");
+    expect(svg).toContain("500kcal");
     expect(svg).not.toContain("100 g");
   });
 

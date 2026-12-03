@@ -194,16 +194,23 @@ const pill = (cx: number, cy: number, value: string, unit: string, label: string
   </g>`;
 };
 
+const ingredientNameLines = (name: string): string[] => wrapLines(name, 34, 334, 2);
+const ingredientCardHeight = (item: MealCardItemInput): number => 112 + (ingredientNameLines(item.name).length - 1) * 38;
+
 const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lang): string => {
-  const name = clippedWidth(item.name, 334, 34);
-  const grams = item.typed === true ? undefined : `${wholeNumbers(lang)(item.grams)} ${spellUnit(lang, "g")}`;
-  const kcal = item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)} ${UNIT_KCAL[lang]}`;
+  const names = ingredientNameLines(item.name);
+  const grams = item.typed === true ? undefined : `${wholeNumbers(lang)(item.grams)}${spellUnit(lang, "g")}`;
+  const kcal = item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)}${UNIT_KCAL[lang]}`;
   const line = kcal !== undefined && grams !== undefined ? `${kcal} · ${grams}` : kcal ?? grams ?? "";
   const fitted = clippedWidth(line, 334, 26);
+  const height = ingredientCardHeight(item);
+  const nameText = names.map((name, i) =>
+    `<text x="28" y="${48 + i * 38}" font-size="34" font-weight="700" fill="#173f2b">${esc(name)}</text>`
+  ).join("\n    ");
   return `<g transform="translate(${x} ${y})">
-    <rect width="390" height="112" rx="24" fill="#FFFFFF"/>
-    <text x="28" y="48" font-size="34" font-weight="700" fill="#173f2b">${esc(name)}</text>
-    <text x="28" y="86" font-size="26" font-weight="600" fill="#55605a">${esc(fitted)}</text>
+    <rect width="390" height="${height}" rx="24" fill="#FFFFFF"/>
+    ${nameText}
+    <text x="28" y="${86 + (names.length - 1) * 38}" font-size="26" font-weight="600" fill="#55605a">${esc(fitted)}</text>
   </g>`;
 };
 
@@ -259,10 +266,17 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   ${photo}
   <rect width="${WIDTH}" height="${height}" fill="url(#shade)"/>
   <g font-family="Montserrat">
-    <g transform="translate(64 54)"><rect width="68" height="68" rx="16" fill="#16A06A"/><circle cx="25" cy="38" r="10" fill="#A8E6C8"/><circle cx="43" cy="34" r="11" fill="#D9483F"/><circle cx="35" cy="47" r="9" fill="#F4C84A"/><text x="86" y="48" font-size="48" font-weight="800" letter-spacing="-1" fill="#FFFFFF">Calodex</text></g>
+    <g transform="translate(64 54)"><svg width="68" height="68" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#16A06A"/><g transform="matrix(1.4 0 0 1.4 -241.2 -196.4)"><circle cx="410" cy="506" r="92" fill="#A8E6C8"/><circle cx="614" cy="500" r="96" fill="#D9483F"/><circle cx="512" cy="456" r="104" fill="#D48A1C"/><path d="M292 536H732A220 204 0 0 1 292 536Z" fill="#FFFFFF"/><rect x="432" y="728" width="160" height="34" rx="17" fill="#FFFFFF"/><path d="M560 420L740 262M600 438L772 300" stroke="#16A06A" stroke-width="50" stroke-linecap="round"/><path d="M560 420L740 262M600 438L772 300" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/></g></svg><text x="86" y="48" font-size="48" font-weight="800" letter-spacing="-1" fill="#FFFFFF">Calodex</text></g>
     ${title}
-    <g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><path d="M68 38c3 9-3 14-7 19-3 4-5 8-5 13a12 12 0 0 0 24 0c0-5-2-9-5-12 1 4-1 7-4 7 0-9 3-18-3-27z" fill="none" stroke="#173f2b" stroke-width="5" stroke-linejoin="round"/><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>
-    ${items.map((item, i) => ingredientCard(itemX, itemY + i * 134, item, input.lang)).join("\n    ")}
+    <g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><g transform="translate(30 36) scale(.66)"><path d="M50 24c4 12-4 18-9 24-4 5-7 10-7 17a16 16 0 0 0 32 0c0-7-3-12-7-16 1 6-2 9-6 9 0-12 4-24-3-34z" fill="none" stroke="#173f2b" stroke-width="6" stroke-linejoin="round"/></g><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>
+    ${(() => {
+      let y = itemY;
+      return items.map((item) => {
+        const card = ingredientCard(itemX, y, item, input.lang);
+        y += ingredientCardHeight(item) + 22;
+        return card;
+      }).join("\n    ");
+    })()}
     ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, mc.macroProtein.toUpperCase())}
     ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, mc.macroCarbs.toUpperCase())}
     ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, mc.macroFat.toUpperCase())}
