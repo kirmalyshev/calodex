@@ -405,7 +405,12 @@ export async function patchProfile(
     }
   }
   if (req.medical !== undefined) {
-    const allowed = screenOptions(await onboardingContent(deps, current.lang), "medical");
+    // The list the user was shown: control's, plus the arm they hold when an experiment runs.
+    const allowed = { ...screenOptions(await onboardingContent(deps, current.lang), "medical") };
+    const running = await deps.store.runningOnboardingExperiment(current.lang);
+    const held = running && await deps.store.onboardingAssignment(userId, running.id);
+    const arm = held ? running.variants.find((v) => v.content.version === held.variant_id) : undefined;
+    if (arm) Object.assign(allowed, screenOptions(arm.content, "medical"));
     if (req.medical !== null && (!Array.isArray(req.medical) ||
         (req.medical as unknown[]).some((t) => typeof t !== "string" || t === "none" ||
           !(Object.hasOwn(allowed, t) || (isCustomMedicalTag(t) && current.restrictions.includes(t)))))) {

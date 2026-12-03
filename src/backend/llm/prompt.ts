@@ -34,7 +34,7 @@ import type { CountryCode, DietTag, FoodTargets, MedicalOptionId, MedicalTag, Me
 import type { PortionPrior } from "../store.ts";
 import {
   COACH_NUTRIENTS, COUNTRY_CODES, countryLabel, LANG_LABEL, MAX_SUGGESTION, MAX_SUGGESTIONS, MAX_USER_LINE,
-  dietsOf, isDietTag, isExcludingDiet, isMedicalOption, isMedicalTag, medicalOptionsOf, narrowLang,
+  dietsOf, isDietTag, isExcludingDiet, isMedicalOption, isMedicalTag, medicalOf, medicalOptionsOf, narrowLang,
 } from "@eait/shared";
 import type { CoachContext, CoachHistoryLine, RecentMeal } from "./port.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "./port.ts";
@@ -301,7 +301,8 @@ export function buildUserText(profile: Profile, targets: FoodTargets, opts: {
   // "mediterranean" would come to read like a doctor's note. A tag a binary this old does not
   // know still reaches the prompt as its own word, dropped nowhere.
   const diets = dietsOf(profile.restrictions);
-  const medical = medicalOptionsOf(profile.restrictions);
+  // Admin `med_*` conditions carry no cap and reach the coach only (#4020), never the analyzer.
+  const medical = medicalOf(profile.restrictions);
   const otherTags = profile.restrictions.filter((r) => !isDietTag(r) && !isMedicalOption(r));
   // Only the diets that close a plate reach the photo analyzer (#82): `balanced` is no
   // restriction and the pattern diets — whole-food, mediterranean, flexitarian — change nothing

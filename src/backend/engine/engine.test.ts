@@ -908,6 +908,24 @@ describe("profile free text", () => {
     expect((await patchProfile(deps, userId, { medical: ["constructor"] } as never))?.ok).toBe(false);
   });
 
+  it("accepts a medical id from the experiment arm the user holds, as that arm showed it", async () => {
+    const userId = await onboard({ restrictions: [] });
+    const arm = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    arm.version = 77;
+    arm.screens.find((s) => s.id === "medical")!.options!.med_arm_only = { label: "Arm only" };
+    const id = crypto.randomUUID();
+    await store.putOnboardingExperiment({
+      id, lang: "en", status: "draft", rules: {}, created_by: userId, created_at: new Date().toISOString(),
+      started_at: null, stopped_at: null, revision: 1,
+      variants: [{ control: true, weight: 0, content: structuredClone(DEFAULT_ONBOARDING_CONTENT) }, { weight: 1, content: arm }],
+    } as never);
+    await store.startOnboardingExperiment(id);
+    await store.putOnboardingAssignment(userId, id, 77);
+    expect((await patchProfile(deps, userId, { medical: ["med_arm_only"] }))?.ok).toBe(true);
+    const other = await onboard({ restrictions: [] });
+    expect((await patchProfile(deps, other, { medical: ["med_arm_only"] }))?.ok).toBe(false);
+  });
+
   it("an older client's restrictions patch keeps the admin medical ids it cannot know", async () => {
     const userId = await onboard({ restrictions: ["ldl"] });
     await store.patchProfile(userId, { restrictions: ["ldl", "med_gone"] }); // stored when the admin still listed it
