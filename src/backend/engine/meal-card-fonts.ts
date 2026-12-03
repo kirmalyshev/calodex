@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { Lang } from "@eait/shared";
 
 type Range = readonly [number, number];
-type PackKey = "base" | "jp" | "sc" | "tc" | "kr" | "thai";
+export type PackKey = "base" | "jp" | "sc" | "tc" | "kr" | "thai";
 
 interface PackInfo {
   prefix: string;
@@ -219,9 +219,9 @@ const cmapCoverage = (file: string): Set<number> => {
  * deduplicated. The test uses this as the no-tofu gate; the renderer itself still gets every byte
  * it needs as a buffer.
  */
-export const missingFallbackCoverage = (text: string, lang: Lang): string[] => {
+export const missingFallbackCoverage = (text: string, lang: Lang, packKeys?: PackKey[]): string[] => {
   const missing = new Set<string>();
-  const infosForText = fallbackPacksForText(text, lang).map((key) => ({ key, info: packInfo(key) }));
+  const infosForText = (packKeys ?? fallbackPacksForText(text, lang)).map((key) => ({ key, info: packInfo(key) }));
   for (const ch of text) {
     const cp = ch.codePointAt(0)!;
     if (cp < 0x20 || cp === 0x7f) continue;

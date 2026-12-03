@@ -3,8 +3,9 @@
 // The renderer must cover two kinds of text: copy the product itself writes, and meal names the
 // user writes. The first is knowable exactly: every localized table and Lingui catalog in shared.
 // The second is unbounded, so the corpus also carries a standard common-input character set per
-// script: JIS X 0208 level-1 kanji plus kana for Japanese, GB2312 level-1 hanzi for Simplified
-// Chinese, Big5 level-1 hanzi for Traditional Chinese, the KS X 1001 Hangul syllables, the whole
+// script: JIS X 0208 symbols and level-1 kanji plus kana for Japanese, GB2312 symbols and
+// level-1 hanzi for Simplified Chinese, Big5 symbols and level-1 hanzi for Traditional Chinese,
+// the KS X 1001 Hangul syllables/jamo and non-hanja symbols, the whole
 // Thai block, the Latin/Greek/Cyrillic ranges the supported locales use, and a cross-script
 // food-menu inventory. The build then subsets to those exact glyphs. A rarer glyph in an
 // otherwise supported script can still render as tofu;
@@ -121,48 +122,48 @@ const KR_MENU_SYLLABLES = "똠";
 
 const standardInputCoverage = (pack: CardFontPack): string => {
   if (pack === "jp") {
-    // JIS X 0208 rows 16–47 are its level-1 kanji (2,965); rows 1–15 are symbols and rows 48+
-    // level-2 kanji. Kana and punctuation are explicit Unicode blocks so no menu spacing mark is
-    // dependent on product copy happening to use it first.
-    const jisLevel1 = decodeByteGrid(
+    // JIS X 0208 rows 1–15 are its standard symbols/scripts and rows 16–47 its level-1 kanji;
+    // rows 48+ are level-2 kanji. Kana and punctuation are explicit Unicode blocks as well.
+    const jisStandard = decodeByteGrid(
       "euc-jp",
-      inclusive(16, 47).map((row) => row + 0xa0),
+      inclusive(1, 47).map((row) => row + 0xa0),
       LEGACY_GRID_CELLS,
     );
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${codepoints(0x3040, 0x30ff)}${jisLevel1}${CJK_MENU_TEXT}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${codepoints(0x3040, 0x30ff)}${jisStandard}${CJK_MENU_TEXT}`;
   }
   if (pack === "sc") {
-    // GB2312 rows 16–55 are the frequency-ordered level-1 hanzi (about 3.75k). Level-2 rows are rarer;
-    // the menu string adds the food characters the first level omits.
-    const gbLevel1 = decodeByteGrid(
+    // GB2312 rows 1–15 are its standard symbols/scripts and rows 16–55 the frequency-ordered
+    // level-1 hanzi (about 3.75k). Level-2 rows are rarer; the menu string adds food characters.
+    const gbStandard = decodeByteGrid(
       "gb2312",
-      inclusive(16, 55).map((row) => row + 0xa0),
+      inclusive(1, 55).map((row) => row + 0xa0),
       LEGACY_GRID_CELLS,
     );
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${gbLevel1}${CJK_MENU_TEXT}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${gbStandard}${CJK_MENU_TEXT}`;
   }
   if (pack === "tc") {
-    // Big5's first level is the contiguous bigram range A440–C67E: the traditional script's
-    // standard 5,401 common hanzi. Decode the valid pairs in that range and skip unassigned ones.
-    const firstBytes = inclusive(0xa4, 0xc6);
+    // Big5 A140–A3BF carries its standard symbols/scripts and A440–C67E its first level:
+    // the traditional script's 5,401 common hanzi. Decode valid pairs and skip unassigned ones.
+    const firstBytes = inclusive(0xa1, 0xc6);
     const pairs: string[] = [];
     const decoder = new TextDecoder("big5", { fatal: true });
     for (const first of firstBytes) for (const second of BIG5_TRAIL_BYTES) {
-      if ((first << 8 | second) < 0xa440 || (first << 8 | second) > 0xc67e) continue;
+      if ((first << 8 | second) < 0xa140 || (first << 8 | second) > 0xc67e) continue;
       try { pairs.push(decoder.decode(new Uint8Array([first, second]))); } catch { /* unassigned */ }
     }
     return `${CJK_PUNCTUATION_AND_FULLWIDTH}${pairs.join("")}${CJK_MENU_TEXT}`;
   }
   if (pack === "kr") {
-    // KS X 1001's double-byte grid carries exactly the 2,350 common precomposed Hangul syllables
-    // alongside hanja and symbols. Korean input is syllabic rather than hanja-first on the card,
-    // so the syllables are the user-input set; the shared food words above cover the rest.
+    // KS X 1001's double-byte grid carries the 2,350 common precomposed Hangul syllables,
+    // compatibility jamo and the standard symbol rows alongside hanja. Korean input is syllabic
+    // rather than hanja-first on the card, so keep everything non-han here; the shared food words
+    // above cover the hanzi menu glosses without paying for the standard's whole hanja inventory.
     const decoded = decodeByteGrid("euc-kr", LEGACY_GRID_CELLS, LEGACY_GRID_CELLS);
-    const hangul = [...decoded].filter((ch) => {
+    const nonHan = [...decoded].filter((ch) => {
       const cp = ch.codePointAt(0)!;
-      return cp >= 0xac00 && cp <= 0xd7a3;
+      return !(cp >= 0x4e00 && cp <= 0x9fff) && !(cp >= 0xf900 && cp <= 0xfaff);
     }).join("");
-    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${hangul}${CJK_MENU_TEXT}${KR_MENU_SYLLABLES}`;
+    return `${CJK_PUNCTUATION_AND_FULLWIDTH}${nonHan}${CJK_MENU_TEXT}${KR_MENU_SYLLABLES}`;
   }
   if (pack === "thai") return codepoints(0x0e00, 0x0e7f);
   // Latin plate names are mostly Montserrat's, but the fallback scanner must not lose the edges

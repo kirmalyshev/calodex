@@ -11,7 +11,7 @@ import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
-import { fallbackFontFiles, missingFallbackCoverage } from "./meal-card-fonts.ts";
+import { fallbackFontFiles, fallbackPacksForText, missingFallbackCoverage, type PackKey } from "./meal-card-fonts.ts";
 import { MealCardRenderBusyError } from "./meal-card-render.ts";
 import { CARD_REFERENCE_NAMES } from "./card-font-coverage.ts";
 import { shareCardSupported } from "@eait/shared";
@@ -96,6 +96,14 @@ describe("the server-rendered meal share card (#3876)", () => {
       const copy = mealCardCopyFor(c.lang);
       const text = [c.name, copy.basisMeal, mc.macroProtein, mc.macroCarbs, mc.macroFat].join(" ");
       expect(missingFallbackCoverage(text, c.lang)).toEqual([]);
+      // Fixed copy must not move to another regional face merely because the cross-script fallback
+      // exists: the preferred pack is first and is sufficient for this locale's own card text.
+      const packs = fallbackPacksForText(text, c.lang);
+      if (c.lang === "ja" || c.lang === "zh-Hans" || c.lang === "zh-Hant" || c.lang === "ko") {
+        const primary = ({ ja: "jp", "zh-Hans": "sc", "zh-Hant": "tc", ko: "kr" } as Record<string, PackKey>)[c.lang]!;
+        expect(packs[1]).toBe(primary);
+        expect(missingFallbackCoverage(text, c.lang, ["base", primary])).toEqual([]);
+      }
       const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post");
       expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
       // The raster itself, not metadata: without the fallback files the same card must render
@@ -124,12 +132,15 @@ describe("the server-rendered meal share card (#3876)", () => {
     const cases = [
       ["ja", "鮭の塩焼き"], ["ja", "鰻重"], ["ja", "蕎麦"], ["ja", "餃子"], ["ja", "炒飯"],
       ["ja", "牡蠣フライ"], ["ja", "蒟蒻"], ["ja", "牛蒡"], ["ja", "檸檬"], ["ja", "筍"], ["ja", "鰤大根"],
+      ["ja", "咲く"], ["ja", "ハンバーグ★"], ["ja", "おにぎり○"], ["ja", "ご飯♪"],
       ["zh-Hans", "粽子"], ["zh-Hans", "馄饨"], ["zh-Hans", "麻辣烫"], ["zh-Hans", "煎饼果子"],
       ["zh-Hans", "蓝莓"], ["zh-Hans", "枸杞"], ["zh-Hans", "藜麦"], ["zh-Hans", "炖牛肉"],
       ["zh-Hans", "涮羊肉"], ["zh-Hans", "鲫鱼"], ["zh-Hans", "糍粑"], ["zh-Hans", "肉夹馍"], ["zh-Hans", "螺蛳粉"],
+      ["zh-Hans", "热情"],
       ["zh-Hant", "餛飩"], ["zh-Hant", "螃蟹"], ["zh-Hant", "滷肉飯"], ["zh-Hant", "鍋貼"],
-      ["zh-Hant", "碗粿"], ["zh-Hant", "粄條"], ["zh-Hant", "藜麥"],
+      ["zh-Hant", "碗粿"], ["zh-Hant", "粄條"], ["zh-Hant", "藜麥"], ["zh-Hant", "台灣"],
       ["ko", "김치찌개"], ["ko", "칼국수"], ["ko", "삼겹살"], ["ko", "떡볶이"], ["ko", "똠얌꿍"],
+      ["ko", "김밥ㅋㅋ"], ["ko", "라면 ①"],
       ["th", "ผัดกะเพรา"], ["th", "ข้าวซอยไก่"],
       ["fr", "crème brûlée"], ["ru", "борщ"], ["el", "σουβλάκι"], ["uk", "пʼять"],
     ] as const;
