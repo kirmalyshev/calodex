@@ -125,13 +125,28 @@ export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
   return [...packs];
 };
 
+// Dish names are user input, so the memo is bounded: the newest 64 resolutions stay warm and an
+// older one is recomputed rather than the worker growing one entry per shared meal.
+const FALLBACK_RESOLUTION_CACHE_MAX = 64;
+const fallbackResolutionCache = new Map<string, string[]>();
+
 /** Plain-TTF paths for the subsets covering this card's exact text, generated at build time. */
 export const fallbackFontFiles = async (text: string, lang: Lang): Promise<string[]> => {
+  const cacheKey = `${lang}\n${text}`;
+  const cached = fallbackResolutionCache.get(cacheKey);
+  if (cached) {
+    fallbackResolutionCache.delete(cacheKey);
+    fallbackResolutionCache.set(cacheKey, cached);
+    return [...cached];
+  }
   const out: string[] = [];
   for (const key of fallbackPacksForText(text, lang)) {
     const info = packInfo(key);
     for (const subset of subsetsForText(info, text)) out.push(fontTtfPath(key, subset));
   }
+  const oldest = fallbackResolutionCache.keys().next().value;
+  if (fallbackResolutionCache.size >= FALLBACK_RESOLUTION_CACHE_MAX && oldest !== undefined) fallbackResolutionCache.delete(oldest);
+  fallbackResolutionCache.set(cacheKey, [...out]);
   return out;
 };
 
