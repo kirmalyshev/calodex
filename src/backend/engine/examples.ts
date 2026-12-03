@@ -3,7 +3,7 @@
 
 import {
   DEFAULT_EXAMPLE_TABLE, countryFromRegion, exampleFor, validateExampleTable,
-  type ExampleTable, type Lang, type ServedExample,
+  type ExampleMeal, type ExampleTable, type Lang, type ServedExample,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 
@@ -30,8 +30,19 @@ export async function saveOnboardingExamples(
     : [];
   const errors = validateExampleTable(raw, await deps.store.knownTemplateAssets(shas));
   if (errors.length > 0) return { ok: false, errors };
-  await deps.store.putOnboardingExamples(raw as ExampleTable);
-  return { ok: true, table: raw as ExampleTable };
+  const table = checkedFields(raw as ExampleTable);
+  await deps.store.putOnboardingExamples(table);
+  return { ok: true, table };
+}
+
+/** The table rebuilt from exactly the fields `validateExampleTable` checked, so nothing unchecked is stored. */
+function checkedFields(table: ExampleTable): ExampleTable {
+  const meal = (m: ExampleMeal): ExampleMeal => ({
+    photo: m.photo, alt: m.alt, title: m.title, kcal: m.kcal, protein_g: m.protein_g, carbs_g: m.carbs_g, fat_g: m.fat_g,
+    items: m.items.map((i) => ({ grams: i.grams, kcal: i.kcal, name: i.name })),
+    flags: m.flags,
+  });
+  return Object.fromEntries(Object.entries(table).map(([k, m]) => [k, meal(m as ExampleMeal)])) as ExampleTable;
 }
 
 /**

@@ -2587,6 +2587,15 @@ describe("the example meal over the admin API (#4021)", () => {
     expect(((await (await admin("GET", ROUTES.adminOnboardingExamples)).json()) as { table: ExampleTable }).table.fr).toBeDefined();
   });
 
+  it("stores only the fields it checked", async () => {
+    await mountWithAdmin();
+    const table = structuredClone(DEFAULT_EXAMPLE_TABLE) as unknown as Record<string, Record<string, unknown> & { items: Record<string, unknown>[] }>;
+    table.default!.junk = "x".repeat(10_000);
+    table.default!.items[0]!.junk = 1;
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table })).status).toBe(200);
+    expect(await store.getOnboardingExamples()).toEqual(DEFAULT_EXAMPLE_TABLE);
+  });
+
   it("is the admin's alone", async () => {
     await mountWithAdmin();
     const user = await session();
