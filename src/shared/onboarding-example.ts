@@ -79,6 +79,8 @@ export function exampleFor(table: ExampleTable, country: CountryCode | null, lan
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const MAX_ITEMS = 5;
+/** The longest word an admin may type into a meal: a title, an alt text, a food's name. */
+const MAX_TEXT = 200;
 /** How far the meal's kcal may sit from its items' sum: each figure is rounded on its own. */
 const KCAL_SLACK = 5;
 
@@ -101,6 +103,8 @@ export function validateExampleTable(raw: unknown, knownPhotos?: ReadonlySet<str
     for (const [lang, s] of Object.entries(map)) {
       if (!(LANGS as readonly string[]).includes(lang)) errors.push(`${at}.${lang}: not a language`);
       else if (typeof s !== "string") errors.push(`${at}.${lang}: must be text`);
+      else if (s.trim() === "") errors.push(`${at}.${lang}: must not be empty`);
+      else if (s.length > MAX_TEXT) errors.push(`${at}.${lang}: at most ${MAX_TEXT} characters`);
       else words[`${at}.${lang}`] = s;
     }
   };

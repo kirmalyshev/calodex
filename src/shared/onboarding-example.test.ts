@@ -72,6 +72,23 @@ describe("the example meal (#4021)", () => {
       expect(errs(t).join()).toContain("default.title");
     });
 
+    it("a string in any language is empty or only spaces", () => {
+      const t = copy();
+      t.default.title = { ...t.default.title, fr: "   " };
+      t.default.items[0]!.name = { ...t.default.items[0]!.name, de: "" };
+      const e = errs(t).join();
+      expect(e).toContain("default.title.fr");
+      expect(e).toContain("default.items[0].name.de");
+    });
+
+    it("a string is longer than 200 characters", () => {
+      const t = copy();
+      t.default.alt = { ...t.default.alt, fr: "x".repeat(201) };
+      expect(errs(t).join()).toContain("default.alt.fr");
+      t.default.alt.fr = "x".repeat(200);
+      expect(errs(t)).toEqual([]);
+    });
+
     it("the items are not 1 to 5, or a gram or a kcal is not positive", () => {
       const t = copy();
       t.default.items = [];
