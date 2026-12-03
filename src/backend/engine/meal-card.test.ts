@@ -95,6 +95,13 @@ describe("the server-rendered meal share card (#3876)", () => {
     }
   });
 
+  it("never draws a typed item's storage-unit grams", () => {
+    const svg = mealCardSvg({ ...input(), items: [{ name: "Typed lunch", grams: 100, kcal: 500, typed: true }] }, "post");
+    expect(svg).toContain("Typed lunch");
+    expect(svg).toContain("500 kcal");
+    expect(svg).not.toContain("100 g");
+  });
+
   it("renders the dish only when asked and clamps a long name to two lines", () => {
     const long = "French toast with mixed berries, maple syrup, icing sugar, toasted nuts and whipped cream";
     const svg = mealCardSvg({ ...input(), name: long, showName: true }, "post");

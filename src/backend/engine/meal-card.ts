@@ -20,6 +20,8 @@ export interface MealCardItemInput {
   name: string;
   grams: number;
   kcal?: number | undefined;
+  /** Typed-meal grams are a storage unit, never a weighed portion, so they are not drawn. */
+  typed?: boolean | undefined;
 }
 
 export interface MealCardInput {
@@ -194,9 +196,9 @@ const pill = (cx: number, cy: number, value: string, unit: string, label: string
 
 const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lang): string => {
   const name = clippedWidth(item.name, 334, 34);
-  const line = item.kcal === undefined
-    ? `${wholeNumbers(lang)(item.grams)} ${spellUnit(lang, "g")}`
-    : `${wholeNumbers(lang)(item.kcal)} ${UNIT_KCAL[lang]} · ${wholeNumbers(lang)(item.grams)} ${spellUnit(lang, "g")}`;
+  const grams = item.typed === true ? undefined : `${wholeNumbers(lang)(item.grams)} ${spellUnit(lang, "g")}`;
+  const kcal = item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)} ${UNIT_KCAL[lang]}`;
+  const line = kcal !== undefined && grams !== undefined ? `${kcal} · ${grams}` : kcal ?? grams ?? "";
   const fitted = clippedWidth(line, 334, 26);
   return `<g transform="translate(${x} ${y})">
     <rect width="390" height="112" rx="24" fill="#FFFFFF"/>
@@ -312,18 +314,19 @@ export async function mealCard(
     : basis === "whole" ? fill(mc.portionsBasisWhole, { count: countString })
     : basis === "per100g" ? mc.portionsBasisPer100
     : fill(mc.portionsBasisOne, { n: wholeNumbers(lang)(count) });
+  const factor = mealPortionFactor(meal, basis);
   let bytes: Uint8Array;
   try {
     bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     showName,
     items: meal.items.map((item) => {
-      const factor = mealPortionFactor(meal, basis);
       const itemKcal = item.kcal ?? (item.kcal_per_100g !== undefined ? item.grams * item.kcal_per_100g / 100 : undefined);
       return {
         name: item.name,
         grams: item.grams * factor,
         ...(itemKcal !== undefined ? { kcal: itemKcal * factor } : {}),
+        ...(item.typed === true ? { typed: true } : {}),
       };
     }),
     kcal: mealPortionAmount(meal, meal.kcal, basis),
