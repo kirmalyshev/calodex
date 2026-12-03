@@ -20,6 +20,13 @@ describe("openapi manifest", () => {
     }
   });
 
+  test("the share card query parameters publish their exact values", () => {
+    const card = API.find((e) => e.route === "mealCard");
+    expect(card?.query?.format).toEqual({ description: "required: story (1080×1920) or post (1080×1350).", enum: ["story", "post"] });
+    expect(card?.query?.basis).toEqual({ description: "optional portions basis: portion (default), whole or per100g.", enum: ["portion", "whole", "per100g"] });
+    expect(card?.query?.name).toEqual({ description: "1 draws the dish name on the image; absent or 0 leaves it off.", enum: ["0", "1"] });
+  });
+
   test("method+path pairs are unique", () => {
     const keys = API.map((e) => `${e.method} ${e.path}`);
     expect(new Set(keys).size).toBe(keys.length);
