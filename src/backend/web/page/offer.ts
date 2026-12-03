@@ -96,7 +96,7 @@ ${cta(v.tryCtaHref ?? withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? 
         trial: string | null, checked: boolean): string => `<label class="plan2">
 <input type="radio" name="plan" value="${value}"${checked ? " checked" : ""}>
 ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
-<div class="nr"><i class="ck"></i><div class="nmc"><div class="nm">${escape(name)}</div>${billed === null ? "" : `<small class="billed">${billed}</small>`}</div><div class="pm num">${escape(perMonth)}</div></div>
+<div class="nr"><i class="ck"></i><div class="nmc"><div class="nm">${escape(`${name} · ${perMonth}`)}</div>${billed === null ? "" : `<small class="billed">${billed}</small>`}</div></div>
 </label>`;
     const [before, after] = billedAround(pay);
     const rows = [
@@ -108,8 +108,8 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
           `${escape(before)}<s>${escape(w.yearly.price)}</s> <b>${escape(ny.price)}</b>${escape(after)}`,
           fill(pay.perMonthShort, { price: ny.pricePerMonth }), band, true)
         : row("yearly",
-          w.yearly.save === null ? pay.planYearly : `${pay.planYearly} · ${w.yearly.save}`,
-          escape(fill(pay.billedYearly, { price: w.yearly.price })),
+          pay.planYearly,
+          escape(fill(pay.billedYearly, { price: w.yearly.price })) + (w.yearly.save === null ? "" : ` · ${escape(w.yearly.save)}`),
           fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true),
       w.monthly === null ? "" : row("monthly", pay.planMonthly, null,
         fill(pay.perMonthShort, { price: w.monthly.price }),
