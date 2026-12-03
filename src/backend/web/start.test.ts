@@ -31,7 +31,7 @@ import type { EngineDeps } from "../engine/index.ts";
 import { REVENUECAT_WEBHOOK_PATH } from "../api/revenuecat.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
-import { chatHistory, day, handleText, isAnonymous, linkTelegram, saveOnboardingContent } from "../engine/index.ts";
+import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent } from "../engine/index.ts";
 import { createRouter } from "../api/routes.ts";
 import { fakeAnalytics } from "../analytics/fake.ts";
 import { fakePush } from "../push/fake.ts";
@@ -2482,6 +2482,15 @@ describe("the soft offer after the plan", () => {
     it("writes no paywall exposure once the onboarding tail is past", async () => {
       const { session, userId } = await walk();
       await store.patchProfile(userId, { country: "other" });
+      expect((await get("/start/offer", session)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall" || e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
+    });
+
+    it("writes no paywall exposure once the first meal is logged", async () => {
+      const { session, userId } = await walk();
+      const logged = await logNumbersMeal(deps, userId, { name: "an apple", kcal: 95, protein_g: 0, fat_g: 0, carbs_g: 25 });
+      expect(logged.kind).toBe("logged");
       expect((await get("/start/offer", session)).status).toBe(200);
       const events = await settledRows(userId);
       expect(events.filter((e) => e.place === "paywall" || e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
