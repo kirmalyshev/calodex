@@ -169,12 +169,19 @@ export interface Limits {
    */
   dailyPhotoCap: number;
   /**
-   * Whether this account is refused a meal until it subscribes. There is no free tier and no sample
-   * (ieat-app#2364): true for every account with no live entitlement on an instance that runs the
-   * paywall. The app reads it beside `entitlement.active` to put the ask where the camera and the
+   * Whether this account is refused a meal until it subscribes. True for every account with no
+   * live entitlement on an instance that runs the paywall once any free analyses (`freeAnalysesLeft`)
+   * are spent. The app reads it beside `entitlement.active` to put the ask where the camera and the
    * composer were — but the refusal is the authority, and the sheet is only its rendering.
    */
   subscriptionRequired: boolean;
+  /**
+   * Free analyses this unentitled account still has left before the paywall refuses (#3942):
+   * `max(0, effective - spent)`, where `effective` is the largest of any admin grant, T1's arm,
+   * and `EAIT__BACKEND__FREE_ANALYSES`. Zero when entitled, when the paywall is off, or once
+   * spent. Computed server-side; never a client counter.
+   */
+  freeAnalysesLeft: number;
   /**
    * Legacy sign-in flag, kept because shipped builds still read it. Sign-in is optional now, so
    * the current server always sends false: no account owes an identity, whatever it has bought.

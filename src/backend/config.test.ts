@@ -804,9 +804,17 @@ describe("the paid tier", () => {
     expect(() => loadConfig()).toThrow(/EAIT__BACKEND__PAYWALL/);
   });
 
-  it("refuses the retired free-sample size", () => {
-    withRequired({ EAIT__BACKEND__FREE_ANALYSES: "1" });
-    expect(() => loadConfig()).toThrow(/FREE_ANALYSES/);
+  it("reads EAIT__BACKEND__FREE_ANALYSES (default 0) and refuses invalid values (#3942)", () => {
+    withRequired();
+    expect(loadConfig().freeAnalyses).toBe(0);
+    withRequired({ EAIT__BACKEND__FREE_ANALYSES: "3" });
+    expect(loadConfig().freeAnalyses).toBe(3);
+    withRequired({ EAIT__BACKEND__FREE_ANALYSES: "0" });
+    expect(loadConfig().freeAnalyses).toBe(0);
+    withRequired({ EAIT__BACKEND__FREE_ANALYSES: "-1" });
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__FREE_ANALYSES/);
+    withRequired({ EAIT__BACKEND__FREE_ANALYSES: "abc" });
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__FREE_ANALYSES/);
   });
 
   it("names which entitlement grants the tier, defaulting to pro", () => {

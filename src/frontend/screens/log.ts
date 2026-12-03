@@ -29,8 +29,11 @@ import type {
 import { ApiError, api } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import {
-  COPY, DAYS, clear, dayPickerButton, el, firstMealDue, lang, names, refusalWords, sendOrKeep,
+  COPY, DAYS, clear, dayPickerButton, el, firstMealDue, lang, names, refreshProfile, refusalWords, sendOrKeep,
 } from "../shell.ts";
+import {
+  PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, postAnalysisPaywallDue, webSells,
+} from "../free-analyses.ts";
 import type { Frame } from "../shell.ts";
 import { outbox, type WebQueued } from "../outbox.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
@@ -343,7 +346,7 @@ export function logScreen(frame: Frame): HTMLElement {
       btns.append(
         ctaEl({ text: L.correct, kind: "s", icon: "sparkle", href: `#/meal/${encodeURIComponent(r.mealId)}?fix` }),
         // W9's plans paywall is `#/pay` (#263) — Monthly and Yearly, priced off the profile.
-        ctaEl({ text: L.continueCta, kind: "p", href: "#/pay?blocked" }),
+        ctaEl({ text: L.continueCta, kind: "p", href: webSells(me) ? PAYWALL_AFTER_ANALYSIS_HASH : "#/pay?blocked" }),
       );
       side.append(btns);
     } else if (r.kind === "logged" && r.hint === "lowConfidence") {
@@ -495,7 +498,19 @@ export function logScreen(frame: Frame): HTMLElement {
       });
       // No answer — kept. The kept turn's own state lives on Chat (states-unknown is W7's).
       if (keptNote !== undefined) { location.hash = "#/chat"; return; }
-      if (result !== null) drawResult(result, first);
+      if (result !== null) {
+        drawResult(result, first);
+        // #3942 (verdict-free-paywall.html): once the verdict is on screen, rise to `#/pay` (~1 s)
+        // while unentitled on a selling host.
+        if (postAnalysisPaywallDue(now) && !first) {
+          void refreshProfile().catch(() => null);
+          setTimeout(() => {
+            if (wrap.isConnected && location.hash.startsWith("#/log")) {
+              location.hash = PAYWALL_AFTER_ANALYSIS_HASH;
+            }
+          }, POST_ANALYSIS_DELAY_MS);
+        }
+      }
     } catch (err) {
       const kind = err instanceof ApiError ? String(err.body?.error ?? "") : "";
       if (kind === "not-food") { drawRefused(); return; }

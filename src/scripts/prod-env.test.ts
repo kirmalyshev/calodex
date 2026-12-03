@@ -64,7 +64,6 @@ const NOT_DEPLOYED: Record<string, string> = {
   // exactly so a value in the ambient environment cannot meter `./dev up --demo`; a production
   // deploy has no business setting it.
   EAIT__BACKEND__E2E_AUTH_RATE_LIMIT_PER_HOUR: "demo only — never read by loadConfig",
-  EAIT__BACKEND__FREE_ANALYSES: "retired (ieat-app#2364) — loadConfig refuses it",
 };
 
 describe("every setting the backend reads is offered by the deploy", () => {

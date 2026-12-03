@@ -36,15 +36,37 @@ export function dailyPhotoCap(config: Config): number {
 }
 
 /**
- * The analyses THIS account may run before an entitlement is required — none unless the admin
- * granted some (ieat-app#2364: no default sample), or the account holds T1's `own-meal` arm
- * (ieat-app#3165), which allows ONE, counted against every analysis the account has. Never on top
- * of a grant — the larger of the two. `checkCaps` refuses with it, `limitsOf` reports it, and the
- * guarded charge enforces the arm's part as its `floor` (`chargeLimit`).
+ * The floor under an unentitled account's admin grant: the larger of the instance's configured
+ * `EAIT__BACKEND__FREE_ANALYSES` (#3942) and T1's `own-meal` arm (ieat-app#3165), never summed.
+ * Passed to `store.chargeAnalysis` as its lifetime `floor` so the guarded write enforces the exact
+ * same rule under lock that `freeAnalysesFor` reports.
+ */
+export async function freeAnalysesFloor(deps: EngineDeps, userId: string): Promise<number> {
+  return Math.max(deps.config.freeAnalyses, await firstVerdictAllowance(deps, userId));
+}
+
+/**
+ * The analyses THIS account may run before an entitlement is required — the largest of:
+ *   1. an admin grant on the account (`getFreeAnalyses`),
+ *   2. T1's `own-meal` arm (`firstVerdictAllowance`, 1),
+ *   3. the instance config `EAIT__BACKEND__FREE_ANALYSES` (#3942, default 0).
+ * Larger of the three, never summed. `checkCaps` refuses with it, `limitsOf` reports the remainder,
+ * and `chargeLimit` enforces `freeAnalysesFloor` as its `floor`.
  */
 export async function freeAnalysesFor(deps: EngineDeps, userId: string): Promise<number> {
-  const [granted, arm] = await Promise.all([deps.store.getFreeAnalyses(userId), firstVerdictAllowance(deps, userId)]);
-  return Math.max(granted ?? 0, arm);
+  const [granted, floor] = await Promise.all([deps.store.getFreeAnalyses(userId), freeAnalysesFloor(deps, userId)]);
+  return Math.max(granted ?? 0, floor);
+}
+
+/**
+ * Remaining free analyses for an unentitled account (`max(0, effective - spent)`), 0 when the
+ * paywall is off or once spent (#3942). Computed from the same `freeAnalysesFor` and
+ * `countUserAnalyses` that `userCap` and `unpaidRefused` read.
+ */
+export async function freeAnalysesRemaining(deps: EngineDeps, userId: string): Promise<number> {
+  if (!deps.config.paywall) return 0;
+  const [effective, spent] = await Promise.all([freeAnalysesFor(deps, userId), deps.store.countUserAnalyses(userId)]);
+  return Math.max(0, effective - spent);
 }
 
 /**
@@ -135,7 +157,7 @@ export async function adminUsers(
     users: page.rows.map((row) => ({
       ...row,
       entitled: entitlementLive(row.entitlement, now, referralBonusOf(row.entitlement, row.bonusUntil, row.bankedDays, now).end),
-      effective: row.freeAnalyses ?? 0,
+      effective: Math.max(row.freeAnalyses ?? 0, deps.config.freeAnalyses),
     })),
     nextCursor: page.nextCursor,
     range: adminWindowEcho(query),

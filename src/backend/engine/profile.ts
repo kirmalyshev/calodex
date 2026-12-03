@@ -23,12 +23,11 @@ import { evaluateMilestones } from "./milestones.ts";
 import { switchOn } from "./switches.ts";
 import { promoOf } from "./promo.ts";
 import { adminValueOf } from "./values.ts";
-import { dailyPhotoCap, entitlementFor } from "./entitlement.ts";
+import { dailyPhotoCap, entitlementFor, freeAnalysesRemaining } from "./entitlement.ts";
 import { referralView } from "./referral.ts";
 import { analyticsServerContext } from "./analytics.ts";
 import { isStaffAccount } from "./notify.ts";
 import { MAX_WINDOW_DAYS } from "./diary.ts";
-import { unpaidRefused } from "./caps.ts";
 import { legalUrls } from "../brand.ts";
 
 /**
@@ -38,14 +37,19 @@ import { legalUrls } from "../brand.ts";
  * keeps the app from offering four photo slots to a server that accepts two.
  */
 async function limitsOf(deps: EngineDeps, userId: string, entitled: boolean): Promise<Limits> {
+  const freeAnalysesLeft = !entitled && deps.config.paywall
+    ? await freeAnalysesRemaining(deps, userId)
+    : 0;
   return {
     maxUploadBytes: deps.config.maxUploadBytes,
     maxPhotosPerMeal: deps.config.maxPhotosPerMeal,
     // The SAME function and the SAME count `checkCaps` refuses with. Anything else here is the
     // app promising an allowance the server will not honour.
     dailyPhotoCap: dailyPhotoCap(deps.config),
-    // The paywall's own answer (`checkCaps`), the admin's grant included — so the app needs no count.
-    subscriptionRequired: !entitled && await unpaidRefused(deps, userId),
+    // The paywall's own answer (`checkCaps`), from the same effective − spent as `freeAnalysesLeft`.
+    subscriptionRequired: !entitled && deps.config.paywall && freeAnalysesLeft === 0,
+    // Remaining free analyses for an unentitled account (#3942); 0 when entitled, paywall off, or spent.
+    freeAnalysesLeft,
     // Sign-in is optional, never owed. The field stays for shipped builds that still read it.
     identityOwed: false,
     // The SAME bound `/v1/diary/week` refuses with. It governs which days can be MARKED, not which

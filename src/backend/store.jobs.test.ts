@@ -192,6 +192,33 @@ function jobs(name: string, make: () => Promise<Store>) {
         .toMatchObject({ fresh: true });
     });
 
+    it("engine caps with config.freeAnalyses = 3: 3rd allowed, 4th refused, freeAnalysesLeft tracks remainder (#3942)", async () => {
+      const { s, userId } = await fresh();
+      const { configDefaults } = await import("./config.ts");
+      const { demoPorts } = await import("./llm/demo.ts");
+      const { fakePush } = await import("./push/fake.ts");
+      const { logMail } = await import("./mail/log.ts");
+      const { logPhotoMeal, patchProfile, profileView } = await import("./engine/index.ts");
+      const deps = { store: s, llm: demoPorts(), push: fakePush(), mail: logMail(), config: { ...configDefaults(), freeAnalyses: 3 } };
+      await patchProfile(deps, userId, {
+        goal: "lose", sex: "female", birth_year: 1990, height_cm: 165, weight_kg: 70,
+        target_weight_kg: 65, activity: "some", pace: "steady", country: "de",
+        restrictions: [], complete_onboarding: true,
+      });
+      const photo = () => ({ images: [async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])] });
+      expect((await profileView(deps, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 3 });
+      for (const expectedLeft of [2, 1, 0]) {
+        const res = await logPhotoMeal(deps, userId, photo());
+        expect(res.kind).toBe("logged");
+        expect((await profileView(deps, userId))!.limits).toMatchObject({
+          freeAnalysesLeft: expectedLeft,
+          subscriptionRequired: expectedLeft === 0,
+        });
+      }
+      expect(await logPhotoMeal(deps, userId, photo())).toEqual({ kind: "subscription-required" });
+      expect(await s.countUserAnalyses(userId)).toBe(3);
+    });
+
     it("settles once: the turn keeps the outcome and the unadopted photos go", async () => {
       const { s, userId } = await fresh();
       const j = job();

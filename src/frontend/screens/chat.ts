@@ -32,11 +32,15 @@ import { failureOf, outbox } from "../outbox.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
-  COPY, MESSAGES, dayPickerButton, PENDING, Said, UNKNOWN, clear, composerRow, el, flush,
+  COPY, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, UNKNOWN, clear, composerRow, el, flush,
   failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
   MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, photoCompression, photoMaxEdge,
   setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, type Frame,
 } from "../shell.ts";
+import {
+  PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall,
+  hasPostAnalysisPaywall, postAnalysisPaywallDue,
+} from "../free-analyses.ts";
 import { attachMic } from "../voice.ts";
 
 const copy = () => chatScreenCopyFor(lang);
@@ -102,6 +106,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const seen = new Set<string>();
   const rise = (key: string, i: number): string =>
     seen.has(key) ? "" : (seen.add(key), ` rise dly-${Math.min(i, 13)}`);
+  let postPayTimer: ReturnType<typeof setTimeout> | null = null;
 
   // THE CONTRACT TYPE, IMPORTED — never a structural type written here.
   const draw = async (): Promise<void> => {
@@ -368,6 +373,19 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       : copy().composerThread;
     words.setAttribute("aria-label", words.placeholder);
     send.disabled = mealUpdating;
+    const cur = cachedProfile() ?? me;
+    if (uid !== null && cur !== null && hasPostAnalysisPaywall(uid) && postAnalysisPaywallDue(cur) && held === null) {
+      if (postPayTimer === null) {
+        postPayTimer = setTimeout(() => {
+          postPayTimer = null;
+          if (!wrap.isConnected || !location.hash.startsWith("#/chat")) return;
+          const latest = cachedProfile() ?? cur;
+          if (!postAnalysisPaywallDue(latest)) { clearPostAnalysisPaywall(uid); return; }
+          clearPostAnalysisPaywall(uid);
+          location.hash = PAYWALL_AFTER_ANALYSIS_HASH;
+        }, POST_ANALYSIS_DELAY_MS);
+      }
+    }
     if (unread !== null) throw unread;
   };
 

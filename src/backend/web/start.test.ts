@@ -31,7 +31,7 @@ import type { EngineDeps } from "../engine/index.ts";
 import { REVENUECAT_WEBHOOK_PATH } from "../api/revenuecat.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
-import { chatHistory, day, handleText, isAnonymous, linkTelegram, saveOnboardingContent } from "../engine/index.ts";
+import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent } from "../engine/index.ts";
 import { createRouter } from "../api/routes.ts";
 import { fakeAnalytics } from "../analytics/fake.ts";
 import { fakePush } from "../push/fake.ts";
@@ -2348,6 +2348,20 @@ describe("the soft offer after the plan", () => {
       expect(html.split(billed).length - 1).toBe(1);
     };
     const closeOf = (html: string): string => /<a class="x" href="([^"]+)"/.exec(html)![1]!.replaceAll("&amp;", "&");
+    // The offer rows are written without the page waiting: read them once two reads agree. The
+    // walk's own complete row exists before any of these tests reaches the offer.
+    const settledRows = async (userId: string) => {
+      const read = async () => (await store.adminOnboardingFlow({ userId, range: { from: null, to: null } })).rows[0]?.events ?? [];
+      let last = await read();
+      for (let i = 0; i < 200; i++) {
+        await Bun.sleep(10);
+        const next = await read();
+        if (next.length === last.length && next.some((e) => e.action === "complete")) return next;
+        last = next;
+      }
+      return last;
+    };
+    const withChain = (session: string, res: Response): string => `${session}; ${cookieFrom(res, "eait_offer_chain")}`;
 
     // ieat-app#3606, board pay-cal-a-newyear: while the promotion is live and priced, A is the same
     // screen with values swapped — the no-trial title, the promotion band, the regular yearly price
@@ -2397,12 +2411,10 @@ describe("the soft offer after the plan", () => {
 
     it("writes the paywall chain into the server funnel as the steps are rendered", async () => {
       const { session, userId } = await walk();
-      await get("/start/offer", session);
-      await get("/start/offer?step=try", session);
-      await get("/start/offer?step=offer", session);
-      const read = async () => (await store.adminOnboardingFlow({ userId, range: { from: null, to: null } })).rows[0]?.events ?? [];
-      let events = await read();
-      for (let i = 0; i < 200 && !events.some((e) => e.place === "paywall_offer"); i++, await Bun.sleep(10)) events = await read();
+      const a = await get("/start/offer", session);
+      const b = await get("/start/offer?step=try", withChain(session, a));
+      await get("/start/offer?step=offer", withChain(session, b));
+      const events = await settledRows(userId);
       const views = events.filter((e) => e.action === "view").map((e) => e.place);
       expect(views).toEqual(expect.arrayContaining(["paywall", "paywall_try", "paywall_offer"]));
       for (const place of ["paywall", "paywall_try", "paywall_offer"] as const) {
@@ -2410,6 +2422,100 @@ describe("the soft offer after the plan", () => {
         expect(rows).toMatchObject([{ action: "view" }]);
         expect(rows.map((e) => e.context.surface)).toEqual(["web"]);
       }
+    });
+
+    it("counts a refresh or a back/forward render once per run and step", async () => {
+      const { session, userId } = await walk();
+      const first = await get("/start/offer", session);
+      const a = withChain(session, first);
+      await get("/start/offer", a);
+      await get("/start/offer", a);
+      const second = await get("/start/offer?step=try", a);
+      const b = withChain(session, second);
+      await get("/start/offer?step=try", b);
+      const third = await get("/start/offer?step=offer", b);
+      const c = withChain(session, third);
+      await get("/start/offer?step=offer", c);
+      const events = await settledRows(userId);
+      for (const place of ["paywall", "paywall_try", "paywall_offer"] as const) {
+        expect(events.filter((e) => e.place === place && e.action === "view"), place).toHaveLength(1);
+      }
+    });
+
+    it("renders a deep-linked offer step but writes no exposure for it", async () => {
+      const { session, userId } = await walk();
+      for (const path of ["/start/offer?step=try", "/start/offer?step=offer"]) {
+        expect((await get(path, session)).status).toBe(200);
+      }
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
+    });
+
+    it("writes no paywall exposure once the account is entitled", async () => {
+      const { session, userId } = await walk();
+      await store.putEntitlement(userId, {
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        productId: "yearly", eventAt: new Date().toISOString(), trial: false,
+      });
+      expect((await get("/start/offer", session)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall" || e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
+    });
+
+    it("does not carry chain evidence from one account to the next on the same browser", async () => {
+      const first = await walk();
+      const a = await get("/start/offer", first.session);
+      const b = await get("/start/offer?step=try", withChain(first.session, a));
+      const second = await walk();
+      expect((await get("/start/offer?step=try", `${second.session}; ${cookieFrom(b, "eait_offer_chain")}`)).status).toBe(200);
+      const events = await settledRows(second.userId);
+      expect(events.filter((e) => e.place === "paywall_try")).toEqual([]);
+    });
+
+    it("reads a malformed chain cookie as no chain evidence", async () => {
+      const { session, userId } = await walk();
+      expect((await get("/start/offer?step=try", `${session}; eait_offer_chain=NaN`)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall_try")).toEqual([]);
+    });
+
+    it("writes no paywall exposure once the onboarding tail is past", async () => {
+      const { session, userId } = await walk();
+      await store.patchProfile(userId, { country: "other" });
+      expect((await get("/start/offer", session)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall" || e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
+    });
+
+    it("writes no paywall exposure once the first meal is logged", async () => {
+      const { session, userId } = await walk();
+      const logged = await logNumbersMeal(deps, userId, { name: "an apple", kcal: 95, protein_g: 0, fat_g: 0, carbs_g: 25 });
+      expect(logged.kind).toBe("logged");
+      expect((await get("/start/offer", session)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall" || e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
+    });
+
+    it("counts a trial-code landing on B as the first step of its chain", async () => {
+      const { session, userId } = await walk();
+      await store.putPromoCode({ code: "VAS3K", kind: "trial", days: 90, checkoutUrl: "https://pay.rev.cat/trial/{userId}",
+        discountCode: null, percent: null, expiresAt: null, maxRedemptions: null });
+      await store.redeemPromoCampaign(userId, "VAS3K", Date.now());
+      expect((await get("/start/offer?code=VAS3K", session)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall_try" && e.action === "view")).toHaveLength(1);
+      expect(events.filter((e) => e.place === "paywall" && e.action === "view")).toEqual([]);
+    });
+
+    it("counts the discount code's A → × → C chain when the trial step is skipped", async () => {
+      const { session, userId } = await walk();
+      await store.putPromoCode({ code: "TEN", kind: "discount", discountCode: "RC_TEN", percent: 10,
+        days: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null });
+      const a = await get("/start/offer?code=TEN", session);
+      expect((await get("/start/offer?step=offer&code=TEN", withChain(session, a))).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall" && e.action === "view")).toHaveLength(1);
+      expect(events.filter((e) => e.place === "paywall_offer" && e.action === "view")).toHaveLength(1);
     });
 
     it("× on A goes to B, not to the sign-up", async () => {
@@ -4631,7 +4737,7 @@ describe("refer a friend", () => {
   });
 
 
-  it("spends the sign-in allowance on a silent redemption, because the code is a guessed credential", async () => {
+  it("spends the referral allowance on a silent redemption, because the code is a guessed credential", async () => {
     router({ ...CONFIG, authRateLimitPerHour: 1 });
     const referrer = await store.createUser("en");
     const code = await codeOf(referrer);
@@ -4648,6 +4754,47 @@ describe("refer a friend", () => {
 
     expect((await store.referralOf(await webUser(first)))!.applied).toBe(true);
     expect((await store.referralOf(await webUser(second)))!.applied).toBe(false);
+  });
+
+  it("applies the friend's credit when the sign-in allowance is already exhausted", async () => {
+    router({ ...CONFIG, authRateLimitPerHour: 1 });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    // The one sign-in allowance is spent before the walk's country answer arrives — the shared-NAT
+    // case calodex_app#3883 names. It must say nothing about the referral bucket.
+    await signIn("auth-spender", "google");
+
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    const country = await post("/start/country", { answer: "de" }, `${session}; eait_ref=${code}`);
+
+    expect(country.status).toBe(303);
+    expect((await store.referralOf(userId))!.applied).toBe(true);
+    expect(await store.bonusUntil(userId)).not.toBeNull();
+  });
+
+  it("shares the referral allowance with the API's redeem route", async () => {
+    router({ ...CONFIG, authRateLimitPerHour: 1 });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    const apiUser = await store.createUser("en");
+    await store.patchProfile(apiUser, { onboarded_at: new Date().toISOString() });
+    const bearer = await store.issueToken(apiUser);
+    const redeemed = await handle(new Request(`https://api.eait.fit${ROUTES.referralRedeem}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    }));
+    expect(redeemed.status).toBe(200);
+
+    const webUserId = await store.createUser("en");
+    await store.patchProfile(webUserId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(webUserId)}`;
+    await post("/start/country", { answer: "de" }, `${session}; eait_ref=${code}`);
+
+    expect((await store.referralOf(apiUser))!.applied).toBe(true);
+    expect((await store.referralOf(webUserId))!.applied).toBe(false);
   });
 
 
