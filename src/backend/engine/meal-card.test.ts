@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
-import { light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
+import { UNIT_KCAL, light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
@@ -13,6 +13,7 @@ import { logMail } from "../mail/log.ts";
 import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
 import { fallbackFontFiles, missingFallbackCoverage } from "./meal-card-fonts.ts";
 import { MealCardRenderBusyError } from "./meal-card-render.ts";
+import { CARD_REFERENCE_NAMES } from "./card-font-coverage.ts";
 import { shareCardSupported } from "@eait/shared";
 import { LANGS } from "@eait/shared";
 import type { EngineDeps } from "./index.ts";
@@ -88,12 +89,8 @@ describe("the server-rendered meal share card (#3876)", () => {
     expect(size(ro)).toBeLessThan(size(en));
   });
 
-  it("covers and renders CJK, Indic and Thai card text without tofu", async () => {
-    const cases = [
-      { lang: "ja", name: "親子丼と味噌汁" },
-      { lang: "zh-Hans", name: "宫保鸡丁配米饭" },
-      { lang: "th", name: "ข้าวผัดไข่" },
-    ] as const;
+  it("covers and renders CJK, Korean and Thai card text without tofu", async () => {
+    const cases = Object.entries(CARD_REFERENCE_NAMES).map(([lang, name]) => ({ lang: lang as (typeof LANGS)[number], name }));
     for (const c of cases) {
       const mc = mealCopyFor(c.lang);
       const copy = mealCardCopyFor(c.lang);
@@ -106,6 +103,18 @@ describe("the server-rendered meal share card (#3876)", () => {
       // though the coverage check above still passes. FONT_FILES alone carries no CJK or Thai.
       const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post", FONT_FILES);
       expect(Buffer.from(png).equals(Buffer.from(bare))).toBe(false);
+    }
+  });
+
+  it("covers every fixed string the card renders in every supported locale", () => {
+    for (const lang of LANGS.filter(shareCardSupported)) {
+      const mc = mealCopyFor(lang);
+      const copy = mealCardCopyFor(lang);
+      const text = [
+        UNIT_KCAL[lang], copy.basisMeal, mc.macroProtein, mc.macroCarbs, mc.macroFat,
+        "calodex", "eait.fit/r/abc123", "0123456789·",
+      ].join(" ");
+      expect(missingFallbackCoverage(text, lang), lang).toEqual([]);
     }
   });
 
