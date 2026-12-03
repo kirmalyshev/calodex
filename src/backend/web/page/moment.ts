@@ -71,13 +71,25 @@ export function prelimCards(profile: Profile, content: OnboardingContent, lang: 
     `<p class="plu" aria-hidden="true">${escape(p.perDay)}</p></div></div>`;
 }
 
-/** `snap` (10c): one photo is one meal — the grain bowl, the line under it, two ticks. */
+const TICK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
+
+/** `snap` (10c): one photo is one meal — the grain bowl, the line under it, two ticks. No card. */
 function snapCard(lang: Lang): string {
   const c = chatCopyFor(lang).snap;
-  const tick = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
-  return `<div class="bstack"><div class="card vb-snap"><img src="${IMG_URL_DIR}/grainbowl-sq.webp" alt="${escape(c.alt)}">` +
+  return `<div class="vb-tpl"><img src="${IMG_URL_DIR}/grainbowl-sq.webp" alt="${escape(c.alt)}">` +
     `<p class="vb-sub">${escape(c.sub)}</p><p>${escape(c.body)}</p>` +
-    `<ul>${c.bullets.map((b) => `<li>${tick}${escape(b)}</li>`).join("")}</ul></div></div>`;
+    `<ul>${c.bullets.map((b) => `<li>${TICK}${escape(b)}</li>`).join("")}</ul></div>`;
+}
+
+/** The figure bold WHOLE inside its sentence — the number and the unit beside it, when it has one. */
+function boldKcal(sentence: string, kcal: string, lang: Lang): string {
+  const at = sentence.indexOf(kcal);
+  if (at < 0) return sentence;
+  const rest = sentence.slice(at + kcal.length);
+  const unit = UNIT_KCAL[lang];
+  const tail = rest.trimStart().startsWith(unit) ? rest.length - rest.trimStart().length + unit.length : 0;
+  const end = at + kcal.length + tail;
+  return `${sentence.slice(0, at)}<b>${sentence.slice(at, end)}</b>${sentence.slice(end)}`;
 }
 
 /** `made_for_you` (11d): a card per barrier pick, `madeForYouCards`'s, the plan's kcal set bold. */
@@ -85,11 +97,11 @@ function madeForYouHtml(profile: Profile, content: OnboardingContent, lang: Lang
   const c = chatCopyFor(lang).madeForYou;
   const cards = madeForYouCards(profile, { content, lang }, new Date()).map((card) => {
     // The figure is bold inside the one sentence; the sentence stays one template.
-    const now = card.kcal === undefined ? escape(card.now)
-      : escape(card.now).replace(escape(card.kcal), `<b>${escape(card.kcal)}</b>`);
-    return `<div class="card vb-mfy"><span class="vb-lab">${escape(c.youSaid)}</span><b>${escape(card.said)}</b><p>${now}</p></div>`;
+    const now = card.kcal === undefined ? escape(card.now) : boldKcal(escape(card.now), escape(card.kcal), lang);
+    return `<div class="vb-c"><div class="vb-was"><i>${escape(c.youSaid)}</i>${escape(card.said)}</div>` +
+      `<div class="vb-now">${TICK}<span>${now}</span></div></div>`;
   });
-  return `<div class="bstack">${cards.join("")}</div>`;
+  return `<div class="vb-mfy">${cards.join("")}</div>`;
 }
 
 /** `example` (11e): the country's example meal, every word already in `lang`, flags as verdict pills. */
@@ -97,14 +109,14 @@ function exampleCard(ex: ServedExample, lang: Lang): string {
   const c = chatCopyFor(lang).example;
   const g = spellUnit(lang, "g");
   const n = wholeNumbers(lang);
-  const macro = (label: string, grams: number) => `<span>${escape(label)}<b class="num">${escape(n(grams))}${escape(g)}</b></span>`;
-  return `<div class="bstack"><div class="card vb-ex"><img src="${escape(ROUTES.onboardingAsset(ex.photo))}" alt="${escape(ex.alt)}">` +
-    `<b class="vb-t">${escape(ex.title)}</b>` +
-    `<p class="vb-k"><b class="num">${escape(kcalNumbers(lang)(ex.kcal))}</b>${escape(UNIT_KCAL[lang])}</p>` +
+  const k = kcalNumbers(lang);
+  const macro = (label: string, grams: number) => `<i>${escape(label)}<b class="num">${escape(n(grams))}${escape(g)}</b></i>`;
+  return `<div class="vb-exw"><div class="vb-ex"><img src="${escape(ROUTES.onboardingAsset(ex.photo))}" alt="${escape(ex.alt)}"><div class="vb-b">` +
+    `<div class="vb-t"><span>${escape(ex.title)}</span><b class="num">${escape(k(ex.kcal))} <small>${escape(UNIT_KCAL[lang])}</small></b></div>` +
     `<div class="vb-m">${macro(c.protein, ex.protein_g)}${macro(c.carbs, ex.carbs_g)}${macro(c.fat, ex.fat_g)}</div>` +
-    `<ul class="vb-i">${ex.items.map((i) => `<li><span>${escape(i.name)}</span><span class="num">${escape(n(i.grams))}${escape(g)}</span><b class="num">${escape(kcalNumbers(lang)(i.kcal))}</b></li>`).join("")}</ul>` +
-    `<div class="vb-f">${ex.flags.map((f) => `<span class="${f.tone}">${escape(f.label)}</span>`).join("")}</div></div>` +
-    `<p class="muted-sub">${escape(c.note)}</p></div>`;
+    ex.items.map((i) => `<div class="vb-xi"><span>${escape(i.name)} <small class="num">${escape(n(i.grams))}${escape(g)}</small></span><span class="num">${escape(k(i.kcal))}</span></div>`).join("") +
+    `<div class="vb-xv">${ex.flags.map((f) => `<span>${escape(f.label)}</span>`).join("")}</div></div></div>` +
+    `<p class="vb-exn">${escape(c.note)}</p></div>`;
 }
 
 /** An interstitial — a beat between or after the questions (`RemovablePlace`). GET, not POST: they collect nothing,

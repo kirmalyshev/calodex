@@ -1367,16 +1367,29 @@ describe("the questions", () => {
     expect(beat("snap")).toContain("Snap it, done");
     expect(beat("snap")).toContain(copy.snap.bullets[1]);
     expect(beat("snap")).toContain('src="/start/assets/img/grainbowl-sq.webp"');
-    // Two cards, in the barrier list's order, the plan's kcal bold inside the sentence.
+    // Board 10c: no card, the photo 4:3 and rounded, ink text, tick bullets.
+    expect(beat("snap")).toContain('<div class="vb-tpl">');
+    expect(beat("snap")).toContain(".ob .vb-tpl img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px;");
+    // Board 11d: two cards, in the barrier list's order, a tick and a hairline over the sentence,
+    // the plan's kcal bold whole — figure and unit.
     const mfy = beat("made_for_you");
     expect(mfy.indexOf("It took too long")).toBeLessThan(mfy.indexOf("I couldn&#39;t see it working"));
     const profile = (await store.getProfile(await webUser(session)))!;
-    expect(mfy).toContain(`<b>${explainTargets(profile).targets.kcal}</b>kcal`);
+    expect(mfy).toContain(`<b>${explainTargets(profile).targets.kcal}kcal</b>`);
+    expect(mfy).toContain('<div class="vb-now"><svg');
+    expect(mfy).toContain("border-top: 1px solid var(--hair)");
     const example = beat("example");
     expect(example).toContain("What one photo gives you");
     expect(example).toContain("Salmon, rice, greens");
     expect(example).toContain("Saturated fat high");
     expect(example).toContain(`src="${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.default.photo)}"`);
+    // Board 11e: a 170px banner, the title and the kcal on one row, macro tiles, the note centred,
+    // the flags in the warn tone's own tokens.
+    expect(example).toContain('<div class="vb-t"><span>Salmon, rice, greens</span><b class="num">540 <small>kcal</small></b></div>');
+    expect(example).toContain('<i>Protein<b class="num">34g</b></i>');
+    expect(example).toContain(".ob .vb-ex img { display: block; width: 100%; height: 170px; object-fit: cover; }");
+    expect(example).toContain(".ob .vb-ex .vb-xv span { font-size: 13px; font-weight: 600; color: var(--warn); background: var(--warn-tint);");
+    expect(example).toContain('<p class="vb-exn">');
   });
 
   it("serves the example meal of the browser's country before the country is asked (#4021)", async () => {
