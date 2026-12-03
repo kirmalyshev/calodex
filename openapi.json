@@ -1600,6 +1600,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "1 draws the dish name on the image; absent or 0 leaves it off.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
