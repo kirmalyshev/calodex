@@ -309,7 +309,7 @@ export interface LivenessResponse {
   demo: boolean;
 }
 
-/** `GET /v1/meals/:id/card?format=` — the two rendered card shapes (ieat-app#3876). */
+/** `GET /v1/meals/:id/card?format=&name=` — the two rendered card shapes (ieat-app#3876). `name=1` opts the dish name onto the image (#3989); absent or `0` leaves it off. */
 export const MEAL_CARD_FORMATS = ["story", "post"] as const;
 export type MealCardFormat = (typeof MEAL_CARD_FORMATS)[number];
 export const isMealCardFormat = (v: unknown): v is MealCardFormat =>

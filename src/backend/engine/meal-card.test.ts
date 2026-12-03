@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
-import { UNIT_KCAL, light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
+import { UNIT_KCAL, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
@@ -44,6 +44,11 @@ const input = (photo?: MealCardInput["photo"]): MealCardInput => ({
   lang: "en",
   basis: "meal as logged",
   link: "https://calodex.test/r/K7M2QD",
+  items: [
+    { name: "Salmon", grams: 140, kcal: 285 },
+    { name: "Rice", grams: 160, kcal: 205 },
+    { name: "Greens", grams: 140, kcal: 50 },
+  ],
   ...(photo ? { photo } : {}),
 });
 
@@ -69,9 +74,9 @@ beforeEach(() => { store = grantEveryAccount(memoryStore(), 1_000_000); });
 
 describe("the server-rendered meal share card (#3876)", () => {
   it("draws the dish, kcal, macros, mark and link — never verdicts, health score or goal", () => {
-    const svg = mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "story");
+    const svg = mealCardSvg({ ...input({ mime: "image/png", bytes: png1x1() }), showName: true }, "story");
     expect(svg).toContain("<image");
-    for (const wanted of ["Salmon, rice, greens", "540", "34 g", "48 g", "23 g", "protein", "carbs", "fat", "calodex", "calodex.test/r/K7M2QD", "meal as logged"]) {
+    for (const wanted of ["Salmon, rice,", "greens", "540", "34 G", "48 G", "23 G", "PROTEIN", "CARBS", "FAT", "calodex", "calodex.test/r/K7M2QD", "meal as logged"]) {
       expect(svg).toContain(wanted);
     }
     const renderedText = [...svg.matchAll(/>([^<>]+)</g)].map((m) => m[1]).join(" ");
@@ -82,11 +87,20 @@ describe("the server-rendered meal share card (#3876)", () => {
 
 
 
-  it("shrinks a long localised basis instead of letting it run off the card", () => {
-    const en = mealCardSvg(input(), "post");
-    const ro = mealCardSvg({ ...input(), lang: "ro", basis: "masa așa cum a fost înregistrată" }, "post");
-    const size = (svg: string): number => Number(/kcal · [^<]+/.exec(svg)![0].length && /font-size="(\d+)" font-weight="400" letter-spacing="0"[^>]*>kcal/.exec(svg)![1]);
-    expect(size(ro)).toBeLessThan(size(en));
+  it("leaves the dish name off by default and renders counted ingredient rows", () => {
+    const svg = mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "post");
+    expect(svg).not.toContain("Salmon, rice, greens");
+    for (const wanted of ["Salmon", "285 kcal · 140 g", "Rice", "205 kcal · 160 g", "Greens", "50 kcal · 140 g", "34 G", "PROTEIN"]) {
+      expect(svg).toContain(wanted);
+    }
+  });
+
+  it("renders the dish only when asked and clamps a long name to two lines", () => {
+    const long = "French toast with mixed berries, maple syrup, icing sugar, toasted nuts and whipped cream";
+    const svg = mealCardSvg({ ...input(), name: long, showName: true }, "post");
+    expect(svg).toContain("French toast");
+    expect(svg).toContain("…");
+    expect((svg.match(/<text x="64" y="\d+" font-size="56" font-weight="800"/g) ?? []).length).toBeLessThanOrEqual(2);
   });
 
   it("covers and renders CJK, Korean and Thai card text without tofu", async () => {
@@ -104,12 +118,12 @@ describe("the server-rendered meal share card (#3876)", () => {
         expect(packs[1]).toBe(primary);
         expect(missingFallbackCoverage(text, c.lang, ["base", primary])).toEqual([]);
       }
-      const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post");
+      const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal, showName: true }, "post");
       expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
       // The raster itself, not metadata: without the fallback files the same card must render
       // differently (tofu boxes or nothing), so a resvg/font-loading regression fails here even
       // though the coverage check above still passes. FONT_FILES alone carries no CJK or Thai.
-      const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post", FONT_FILES);
+      const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal, showName: true }, "post", FONT_FILES);
       expect(Buffer.from(png).equals(Buffer.from(bare))).toBe(false);
     }
   });
@@ -153,8 +167,8 @@ describe("the server-rendered meal share card (#3876)", () => {
       ["zh-Hant", "寿司"], ["fr", "小籠包"],
     ] as const;
     for (const [lang, name] of cases) expect(missingFallbackCoverage(name, lang), `${lang}: ${name}`).toEqual([]);
-    const rendered = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼" }, "post");
-    const bare = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼" }, "post", FONT_FILES);
+    const rendered = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼", showName: true }, "post");
+    const bare = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼", showName: true }, "post", FONT_FILES);
     expect(Buffer.from(rendered).equals(Buffer.from(bare))).toBe(false);
   });
 
@@ -215,7 +229,7 @@ describe("the server-rendered meal share card (#3876)", () => {
   it("falls back to the no-photo card for a WebP photo resvg cannot rasterise", () => {
     const svg = mealCardSvg(input({ mime: "image/webp", bytes: Uint8Array.from([82, 73, 70, 70]) }), "post");
     expect(svg).not.toContain("<image");
-    expect(svg).toContain(light.accentTint);
+    expect(svg).toContain("#5f665e");
   });
 
   it("reads only the caller's meal and photo, and another user's meal id is absent", async () => {

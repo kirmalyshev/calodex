@@ -1170,7 +1170,9 @@ export function createRouter(
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const format = url.searchParams.get("format");
         if (!isMealCardFormat(format)) return json({ error: "bad-format" }, 400);
-        const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format);
+        const name = url.searchParams.get("name");
+        if (name !== null && name !== "0" && name !== "1") return json({ error: "bad-name" }, 400);
+        const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format, name === "1");
         if (!card) return json({ error: "not found" }, 404);
         if ("kind" in card) return refusal(card);
         return new Response(Buffer.from(card.bytes), {
