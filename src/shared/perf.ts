@@ -78,6 +78,8 @@ export const PERF_SCREENS = [
   "meal",
   "meal-fix",
   "meal-ingredient",
+  // "How we calculate" (calodex_app#4013): static text and links, no read.
+  "meal-sources",
   "health",
   // The + menu's Search (ieat-app#909): the field and the saved list, drawn before any result.
   "food-search",
@@ -235,6 +237,9 @@ export const SCREEN_BUDGETS: Record<PerfScreen, ScreenBudget> = {
   // A native capture session has to start. That is not JavaScript and not something a budget can
   // argue with, so the allowance is real and stated rather than hidden.
   camera: { paintMs: 100, readyMs: 700 },
+
+  // "How we calculate" (calodex_app#4013): the sources list is compiled in, so nothing to wait on.
+  "meal-sources": { paintMs: 100, readyMs: 100 },
 
   // One meal, seeded from the cache the diary already filled. The allowance is for the cold case:
   // opened from a chat bubble or a deep link, where there is nothing cached and it fetches.

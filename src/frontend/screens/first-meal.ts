@@ -39,8 +39,11 @@ import { payPlans as payPlansMarkup } from "../../shared/ui/kit.ts";
 import {
   COPY, CONFIRM, MEAL, el, clear, kcal, lang, names, refusalWords, render, sendOrKeep,
   setHeldProposal, textField,
+  sourcesRow,
 } from "../shell.ts";
 import { routeBase } from "../route.ts";
+import { sourcesScreen } from "./sources.ts";
+import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import * as analytics from "../analytics.ts";
 
 /** The boards' `.say` — one quiet line, inside the diary card. */
@@ -323,6 +326,23 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
       for (const v of words.verdictLabels) pills.append(el("span", `pill ${v.tone}`, v.label));
       card.append(pills);
     }
+    // Sources open as a sheet over this one, not as #/sources: leaving `#/` would close the
+    // verdict (the hashchange guard above) and skip "Keep going" and the offer. Back reopens it.
+    const srcRow = sourcesRow();
+    srcRow.addEventListener("click", (e) => {
+      e.preventDefault();
+      const backTo = sheetEsc ?? undefined;
+      const reopen = (): void => openSheet(scrim, backTo);
+      const over = el("div", "fscrim");
+      const box = el("div", "card fsheet rise");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", sourcesCopyFor(lang).title);
+      box.append(sourcesScreen(reopen));
+      over.append(box);
+      openSheet(over, reopen);
+    });
+    card.append(srcRow);
     dlg.append(card);
     const foot = el("div", "step-foot fhrow");
     const fix = el("button", "cta s", fm.correct) as HTMLButtonElement;

@@ -33,9 +33,10 @@
 
 import { onboardingContentFor } from "./onboarding-content.ts";
 import {
-  ageFrom, DIETS, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MEDICAL_TAGS, MIN_AGE, MIN_WEIGHT_KG, dietOf,
-  explainTargets, medicalOf, minHealthyWeightKg,
+  ageFrom, DIETS, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MEDICAL_TAGS, MIN_AGE, MIN_WEIGHT_KG,
+  explainTargets, minHealthyWeightKg,
 } from "./targets.ts";
+import { dietsOf, medicalOptionsOf } from "./restrictions.ts";
 import { fill, kcalNumbers, numbers, spellUnit, wholeNumbers } from "./lang.ts";
 import { projectGoal, projectionMonth, previewProjection } from "./projection.ts";
 import { kgToLb, type UnitSystem } from "./ui/units.ts";
@@ -43,10 +44,10 @@ import { planCopyFor } from "./app/plan-copy.ts";
 import { chatCopyFor, type CardCopy } from "./onboarding-chat-copy.ts";
 import { REMOVABLE_PLACES, servedOrder } from "./onboarding-order.ts";
 import {
-  ACTIVITY_LEVELS, COUNTED_BEFORE, PACES, SEXES, SITUATIONS, STREAK_GOALS,
+  ACTIVITY_LEVELS, BARRIERS, COUNTED_BEFORE, PACES, SEXES, SITUATIONS, STREAK_GOALS,
 } from "./types.ts";
 import type {
-  Goal, Lang, Pace, Profile, Units,
+  Barrier, Goal, Lang, Pace, Profile, Units,
 } from "./types.ts";
 import {
   isKnownScreen, optionLabel, screenForStep, screenOptionValues, screenOptions, stepApplies,
@@ -65,8 +66,8 @@ import {
 export type ChatPromptId =
   | "welcome" | "goal" | "sex" | "birth_year" | "height_cm" | "weight_kg"
   | "baseline" | "activity" | "target_weight_kg" | "pace" | "prelim"
-  | "counted_before" | "barriers" | "situations"
-  | "diet" | "medical" | "summary" | "signup" | "country" | "health" | "streak_goal_days";
+  | "counted_before" | "snap" | "barriers" | "situations" | "made_for_you"
+  | "diet" | "medical" | "example" | "summary" | "signup" | "country" | "health" | "streak_goal_days";
 
 /**
  * How an answer is given.
@@ -114,16 +115,23 @@ export const CHAT_PROMPTS: readonly ChatPrompt[] = [
   // `prelim` — the mid-journey plan: burn vs. the number the answers produce, said plainly.
   { id: "prelim", place: "prelim", kind: "auto" },
   { id: "counted_before", place: "counted", field: "counted_before", kind: "choice", options: COUNTED_BEFORE },
+  // The three value beats (#4021): cards that read the profile and write nothing, like `prelim`.
+  // `snap` — one photo is one meal (10c).
+  { id: "snap", place: "snap", kind: "auto" },
   // NO `options`, and for the same reason as `country`: the list is not a constant — it gains one
   // option named by the GOAL ("My weight kept creeping back" / "Hard to eat enough") — so every
   // renderer falls through to `screenOptionValues(screen, lang, goal)`, which is where it has to
   // come from. A static list here would be a fourth copy that quietly renders the wrong options.
   { id: "barriers", place: "barrier", field: "barriers", kind: "chips" },
   { id: "situations", place: "situation", field: "situations", kind: "chips", options: SITUATIONS },
+  // `made_for_you` — what is different now, one card per barrier pick (11d, `madeForYouCards`).
+  { id: "made_for_you", place: "made_for_you", kind: "auto" },
   // `diet` and `medical` carry "fields" that are not profile columns: they are the two VIEWS of
   // `restrictions` (see `OnboardingStep`). The server merges each answer inside the one array.
-  { id: "diet", place: "diet", field: "diet", kind: "choice", options: DIETS },
+  { id: "diet", place: "diet", field: "diet", kind: "chips", options: DIETS },
   { id: "medical", place: "medical", field: "medical", kind: "chips", options: [...MEDICAL_TAGS, "none"] },
+  // `example` — what one photo gives you (11e): the country's example meal, `exampleFor`.
+  { id: "example", place: "example", kind: "auto" },
   { id: "summary", place: "summary", kind: "auto" },
   // Legacy only: old builds counted the account step here. It stays addressable for their events,
   // but `promptsFor` never emits it — sign-in is optional and is not a step in the walk.
@@ -192,6 +200,7 @@ export function promptsFor(
     // stays IN while the year is unanswered, or a client building its next step from the walk it
     // held before the write would never reach it.
     if (prompt.id === "baseline") return baselineApplies(p);
+    if (prompt.id === "made_for_you") return madeForYouApplies(p);
     if (!prompt.field) return true;
     if (!stepApplies(prompt.field, p)) return false;
     return !off.has(screenForStep(prompt.field));
@@ -202,6 +211,47 @@ export function promptsFor(
 export function baselineApplies(p: Profile): boolean {
   const age = ageFrom(p.birth_year);
   return age === null || age >= 18;
+}
+
+/**
+ * The made-for-you beat answers the barrier question, so it goes where that question goes
+ * ("never counted" skips both), and is skipped when the question was answered with nothing picked. Unanswered
+ * stays IN, as `baseline` does: a client holding the walk from before the barrier write must still
+ * reach it — and `madeForYouCards` is then empty, which a client reads as "skip".
+ */
+export function madeForYouApplies(p: Profile): boolean {
+  return stepApplies("barriers", p) && (p.barriers === null || p.barriers.length > 0);
+}
+
+/** One made-for-you card: the user's own answer, and the line naming what the app does for it. */
+export interface MadeForYouCard {
+  barrier: Barrier;
+  /** The answer as the user tapped it — the content's label, the compiled one behind it. */
+  said: string;
+  /** The whole sentence, `{kcal}` already filled. */
+  now: string;
+  /** The formatted kcal figure inside `now`, for a client that sets it bold; `invisible` only. */
+  kcal?: string;
+}
+
+/** The board's height holds two cards (11d). */
+const MADE_FOR_YOU_MAX = 2;
+
+/**
+ * The made-for-you beat's cards (11d, #4021): the first two picks in `BARRIERS` order — the list's
+ * order, not the tap order, so two runs with the same picks read the same — each with its line.
+ * `invisible` quotes the kcal target, which is `explainTargets`'s, the number the plan shows.
+ */
+export function madeForYouCards(p: Profile, served: ServedContent, today: Date): MadeForYouCard[] {
+  const { content, lang } = served;
+  const lines = chatCopyFor(lang).madeForYou.now;
+  const opts = screenOptions(content, "barrier");
+  return BARRIERS.filter((b) => p.barriers?.includes(b)).slice(0, MADE_FOR_YOU_MAX).map((barrier) => {
+    const said = opts[barrier]?.label ?? optionLabel("barrier", barrier, lang);
+    if (barrier !== "invisible") return { barrier, said, now: lines[barrier] };
+    const kcal = kcalNumbers(lang)(explainTargets(p, today).targets.kcal);
+    return { barrier, said, now: fill(lines.invisible, { kcal }), kcal };
+  });
 }
 
 /**
@@ -252,7 +302,7 @@ export function isAnswered(prompt: ChatPrompt, p: Profile): boolean {
   // welcome (ieat-app#2643).
   if (prompt.field === "barriers") return p.barriers != null;
   if (prompt.field === "situations") return p.situations != null;
-  if (prompt.field === "diet") return dietOf(p.restrictions) !== "balanced" || p.onboarded_at != null;
+  if (prompt.field === "diet") return dietsOf(p.restrictions)[0] !== "balanced" || p.onboarded_at != null;
   if (prompt.field === "medical") return p.onboarded_at != null;
   return p[prompt.field] != null;
 }
@@ -623,15 +673,16 @@ export function answerLabel(
   // The two restriction VIEWS read the array back through their own screens' option labels —
   // the diet for `diet`, the cap tags for `medical`, "None of these" when it holds neither.
   if (prompt.field === "diet") {
-    const diet = dietOf(p.restrictions);
+    const diets = dietsOf(p.restrictions);
     const opts = screenOptions(content, "diet");
-    return opts[diet]?.label ?? optionLabel("diet", diet, lang);
+    return diets.map((diet) => opts[diet]?.label ?? optionLabel("diet", diet, lang)).join(" · ");
   }
   if (prompt.field === "medical") {
     const opts = screenOptions(content, "medical");
-    const tags = medicalOf(p.restrictions);
-    if (tags.length === 0) return opts.none?.label ?? "none";
-    return tags.map((t) => opts[t]?.label ?? t).join(" · ");
+    const tags = medicalOptionsOf(p.restrictions);
+    const labels = tags.map((t) => opts[t]?.label ?? t);
+    if (p.medical_limitations) labels.push(p.medical_limitations);
+    return labels.length ? labels.join(" · ") : opts.none?.label ?? "none";
   }
   if (prompt.field === "barriers" || prompt.field === "situations") {
     const picked = p[prompt.field] ?? [];
@@ -862,24 +913,6 @@ export function pacePreview(
 }
 
 /**
- * The target question's goal line (09, ieat-app#2050): "Goal: lose 6kg by January 2027" for a
- * target the ruler sits on. Pace is asked AFTER the target, so the month is the steady pace's —
- * the one the pace screen then opens on — unless a pace is already stored. Null where there is no
- * honest date: no weight, the target within half a kilo of it, past the horizon, or a target the
- * guards would turn around.
- */
-export function targetGoalLine(p: Profile, targetKg: number, units: Units, today: Date, lang: Lang, content: OnboardingContent): string | null {
-  if (p.weight_kg === null || Math.abs(p.weight_kg - targetKg) < 0.5) return null;
-  const proj = previewProjection(p, targetKg, p.pace ?? "steady");
-  if (proj === null || proj.beyondHorizon) return null;
-  const c = content.plan.goal;
-  return fill(targetKg < p.weight_kg ? c.lose : c.gain, {
-    kg: weightDeltaDisplay(p.weight_kg, targetKg, units, lang),
-    month: projectionMonth(today, proj.weeks, lang),
-  });
-}
-
-/**
  * What a streak of `days` is worth on THIS plan — the streak question's "−0.9 kg" beside "14 days"
  * (ieat-app#2050). The rate is `previewProjection`'s, the one the pace screen showed, so it is the
  * plan's own and never the board's sample; capped at the distance left, since a streak cannot carry
@@ -927,7 +960,7 @@ export function planRows(
     { id: "fat", label: b.rows.fat, value: `${n(targets.fat_g)}${spellUnit(lang, "g")}` },
     {
       id: "diet", label: b.rows.diet,
-      value: screenOptions(content, "diet")[dietOf(p.restrictions)]?.label ?? dietOf(p.restrictions),
+      value: dietsOf(p.restrictions).map((diet) => screenOptions(content, "diet")[diet]?.label ?? diet).join(" · "),
     },
   ];
   const medOpts = screenOptions(content, "medical");

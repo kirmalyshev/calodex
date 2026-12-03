@@ -17,7 +17,7 @@ import { PgBoss, fromBunSql } from "pg-boss";
 import type { FunnelDimension, FunnelDimensions, FunnelFilters, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
 import type {
   DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion,
-  MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
+  ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
 import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
@@ -84,8 +84,8 @@ const uuidArray = (ids: string[]) => `{${ids.filter((id) => UUID.test(id)).join(
  * predicate is forgotten, widened, or written against the wrong column.
  *
  * `users` is here keyed on `id`, because a user row IS the account; the rest key on `user_id`.
- * Absent on purpose, all three of them: `onboarding_content` and `notification_copy` (one row each,
- * id = 1, the same copy for everybody) and `llm_prompts` (one set of system prompts for the whole
+ * Absent on purpose, all four of them: `onboarding_content`, `notification_copy` and
+ * `onboarding_examples` (one row each, id = 1, the same for everybody) and `llm_prompts` (one set of system prompts for the whole
  * instance, admin-edited, no account anywhere near it).
  *
  * A NEW USER-SCOPED TABLE ADDS ITS LINE HERE. The test that reads the CATALOG rather than this list
@@ -1436,6 +1436,16 @@ create table if not exists notification_copy (
   updated_at timestamptz not null default now()
 );
 
+-- The example meal table (#4021): ONE row, id = 1, like notification_copy — the instance's
+-- meals per country, nobody's data, so no user_id and no RLS. Stored whole, as validated.
+create table if not exists onboarding_examples (
+  id         integer primary key check (id = 1),
+  examples   jsonb not null,
+  updated_at timestamptz not null default now()
+);
+-- The save is guarded on it: update … where version = the one the admin read.
+alter table onboarding_examples add column if not exists version integer not null default 0;
+
 -- Push copy as reviewed, per-language templates (ieat-app#1758). Rows belong to nobody — the
 -- instance's words, like notification_copy — so no user_id and no RLS. The primary key is the
 -- identity, and the checks are the two enums the code also declares.
@@ -2166,6 +2176,8 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   adminValueHistory: "unscoped",
   getNotificationCopy: "unscoped",
   putNotificationCopy: "unscoped",
+  getOnboardingExamples: "unscoped",
+  putOnboardingExamples: "unscoped",
   listPushTemplates: "unscoped",
   seedPushTemplates: "unscoped",
   putPushTemplate: "unscoped",
@@ -4122,6 +4134,25 @@ export async function postgresStore(
       const rows = await sql`select copy from notification_copy where id = 1`;
       if (rows.length === 0) return null;
       return json<NotificationCopySet | null>(rows[0].copy, null);
+    },
+
+    async getOnboardingExamples() {
+      const rows = await sql`select examples, version from onboarding_examples where id = 1`;
+      if (rows.length === 0) return null;
+      // An unreadable document is still a row with a version: the engine's read refuses it and the
+      // next save, at this version, replaces it.
+      return { table: json<ExampleTable>(rows[0].examples, {} as ExampleTable), version: Number(rows[0].version) };
+    },
+
+    async putOnboardingExamples(table, expected) {
+      // The parameter is the OBJECT — see `putNotificationCopy` for why `JSON.stringify` would store a jsonb string.
+      // The version guard is in the statement: a save that read an older version matches no row.
+      const rows = await sql`
+        insert into onboarding_examples (id, examples, version, updated_at) values (1, ${table}::jsonb, 1, now())
+        on conflict (id) do update set examples = excluded.examples, version = onboarding_examples.version + 1, updated_at = now()
+          where onboarding_examples.version = ${expected}
+        returning version`;
+      return rows.length === 0 ? null : Number(rows[0].version);
     },
 
     async getPrompts() {

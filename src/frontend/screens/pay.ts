@@ -78,13 +78,14 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
     if (trial !== null) lab.append(el("div", "band", trial));
     const nr = el("div", "nr");
     const nm = el("div", "nmc");
-    nm.append(el("div", "nm", name));
+    // Board pay-cal-a: the per-month figure rides the name line ("Yearly · €3.33/month"), no right column.
+    nm.append(el("div", "nm", perMonth ? `${name} · ${perMonth}` : name));
     if (billed !== null) {
       const small = el("small", "billed");
       small.append(...billed);
       nm.append(small);
     }
-    nr.append(el("i", "ck"), nm, el("div", "pm num", perMonth));
+    nr.append(el("i", "ck"), nm);
     lab.append(nr);
     return lab;
   };
@@ -107,8 +108,8 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
   } else if (w.yearly !== null) {
     cards.push({ value: "yearly", plan: w.yearly });
     group.append(row("yearly",
-      w.yearly.save === null ? pay.planYearly : `${pay.planYearly} · ${w.yearly.save}`,
-      [fill(pay.billedYearly, { price: w.yearly.price })],
+      pay.planYearly,
+      [fill(pay.billedYearly, { price: w.yearly.price }) + (w.yearly.save === null ? "" : ` · ${w.yearly.save}`)],
       fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true));
   }
   if (w.monthly !== null) {
@@ -209,7 +210,7 @@ export function payScreen(frame: Frame): HTMLElement {
       // A discount overrides the trial at checkout (RevenueCat), so the sheet stops promising one.
       const days = discount === null ? sel.plan.trialDays : 0;
       const ny = sel.value === "newyear" && w.yearly !== null ? w.promoYearly : null;
-      title.textContent = days > 0 ? fill(pay.plansTrialTitle, { days: String(days) }) : fill(pay.plansUnlockTitle, {});
+      title.textContent = days > 0 ? pay.plansFreeTitle : fill(pay.plansUnlockTitle, {});
       go.textContent = days > 0 || ny !== null ? pay.continueCta : pay.subscribePhone;
       // #3465: the billed amount is said ONCE on this screen — the Yearly row's own line (3.1.2(c)).
       // The line under the CTA is the price-free renewsPlain, but for the promotion's own terms.

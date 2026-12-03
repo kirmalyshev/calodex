@@ -14,7 +14,8 @@ import { logMail } from "../mail/log.ts";
 // all.
 
 import { beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, NOTIFICATION_COPY, ONBOARDING_CONTENT, ONBOARDING_ORDER_VERSION, ROUTES, localDate, type OnboardingContent } from "@eait/shared";
+import { createHash } from "node:crypto";
+import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, NOTIFICATION_COPY, ONBOARDING_CONTENT, ONBOARDING_ORDER_VERSION, ROUTES, localDate, type ExampleTable, type OnboardingContent } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
@@ -383,6 +384,16 @@ describe("the admin credential", () => {
 describe("editing the copy", () => {
   beforeEach(async () => { await mountWithAdmin(); });
 
+  it("lets the admin add one medical option to the served list, with a stable id", async () => {
+    const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    content.screens.find((s) => s.id === "medical")!.options!.med_migraine = { label: "Migraine" };
+    expect((await admin("PUT", "/admin/api/content", { content })).status).toBe(200);
+    const fetched = await (await admin("GET", "/admin/api/content")).json() as { content: OnboardingContent };
+    expect(fetched.content.screens.find((s) => s.id === "medical")!.options!.med_migraine?.label).toBe("Migraine");
+    content.screens.find((s) => s.id === "medical")!.options!.invalid = { label: "Invalid" };
+    expect((await admin("PUT", "/admin/api/content", { content })).status).toBe(422);
+  });
+
   it("saves a rewrite and serves it to the app", async () => {
     const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
     content.screens.find((s) => s.id === "goal")!.asks.goal!.lines = ["What brings you here?"];
@@ -680,6 +691,9 @@ describe("editing the system prompts", () => {
 // validation runs on the WRITE. A lock screen is the one surface where "we will fix it in the next
 // fetch" is not available — the message has already been delivered.
 describe("the admin page", () => {
+  it("offers a medical-list add control", () => {
+    expect(ADMIN_PAGE).toContain("+ medical choice");
+  });
   it("parses as JavaScript", () => {
     const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(ADMIN_PAGE)?.[1];
     expect(script).toBeTruthy();
@@ -2518,5 +2532,108 @@ describe("the recognitions review", () => {
     }));
     expect(res.status).toBe(404);
     expect((await admin("GET", "/admin/api/recognitions/1", undefined, "")).status).toBe(401);
+  });
+});
+
+describe("the example meal over the admin API (#4021)", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+  type Served = { example: { key: string; title: string; photo: string } };
+  const served = async (q: string) => (await (await admin("GET", `${ROUTES.onboarding}${q}`)).json() as Served).example;
+
+  it("serves the seed's row for the asked country, and the default without one", async () => {
+    await mountWithAdmin();
+    expect((await served("?country=br&lang=pt-BR")).title).toBe("Prato feito");
+    // The device region answers when the client names no country.
+    expect((await served("?region=TH&lang=en")).key).toBe("th");
+    expect((await served("?lang=en")).key).toBe("default");
+    expect((await served("?country=zz&lang=en")).key).toBe("default");
+    // A country that names no row's code (unknown, or `other`) still lets the region answer.
+    expect((await served("?country=other&region=de&lang=de")).key).toBe("de");
+    expect((await served("?country=zz&region=br&lang=en")).key).toBe("br");
+  });
+
+  it("serves the seed table, not a 500, when the stored table does not validate", async () => {
+    await mountWithAdmin();
+    await store.putOnboardingExamples({} as never, 0);
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await admin("GET", `${ROUTES.onboarding}?lang=en&country=de`);
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as Served).example.key).toBe("de");
+      expect((await served("?lang=en")).title).toBe(DEFAULT_EXAMPLE_TABLE.default.title.en);
+      // Checked once per stored version, not per read: the claims sweep costs ~100 ms a call, and a
+      // bad row is one log line, not one per request.
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes("onboarding_examples:")).length).toBe(1);
+    } finally { warn.mockRestore(); }
+  });
+
+  it("serves a seed photo by its sha, with no upload", async () => {
+    await mountWithAdmin();
+    const { photo } = await served("?lang=en");
+    const res = await admin("GET", ROUTES.onboardingAsset(photo), undefined, "");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(createHash("sha256").update(new Uint8Array(await res.arrayBuffer())).digest("hex")).toBe(photo);
+  });
+
+  it("reads the seed, refuses a bad save with every error, and serves a good one", async () => {
+    await mountWithAdmin();
+    const got = await admin("GET", ROUTES.adminOnboardingExamples);
+    expect(got.status).toBe(200);
+    const { table, version } = await got.json() as { table: ExampleTable; version: number };
+    expect(table).toEqual(DEFAULT_EXAMPLE_TABLE);
+    expect(version).toBe(0);
+
+    const bad = structuredClone(table);
+    bad.default.kcal = 999;
+    bad.default.photo = "f".repeat(64);
+    const refused = await admin("PUT", ROUTES.adminOnboardingExamples, { table: bad, version });
+    expect(refused.status).toBe(422);
+    const { errors } = await refused.json() as { errors: string[] };
+    expect(errors.join()).toContain("default.kcal");
+    expect(errors.join()).toContain("default.photo");
+
+    const up = await (await handle(new Request(url("/admin/api/template-assets"), {
+      method: "POST", headers: { "content-type": "application/octet-stream", authorization: `Bearer ${adminBearer}` }, body: JPEG,
+    }))).json() as { sha256: string };
+    const good = structuredClone(table);
+    good.fr = { ...structuredClone(table.default), photo: up.sha256, title: { en: "Steak frites", fr: "Steak-frites" } };
+    const saved = await admin("PUT", ROUTES.adminOnboardingExamples, { table: good, version });
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as { version: number }).version).toBe(1);
+    // A save against the version it read is refused once another landed: 409, nothing written.
+    const stale = await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE, version });
+    expect(stale.status).toBe(409);
+    expect(await served("?country=fr&lang=fr")).toMatchObject({ key: "fr", title: "Steak-frites", photo: up.sha256 });
+    expect(((await (await admin("GET", ROUTES.adminOnboardingExamples)).json()) as { table: ExampleTable }).table.fr).toBeDefined();
+  });
+
+  it("stores only the fields it checked", async () => {
+    await mountWithAdmin();
+    const table = structuredClone(DEFAULT_EXAMPLE_TABLE) as unknown as Record<string, Record<string, unknown> & { items: Record<string, unknown>[] }>;
+    table.default!.junk = "x".repeat(10_000);
+    table.default!.items[0]!.junk = 1;
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table, version: 0 })).status).toBe(200);
+    expect((await store.getOnboardingExamples())?.table).toEqual(DEFAULT_EXAMPLE_TABLE);
+  });
+
+  it("is the admin's alone", async () => {
+    await mountWithAdmin();
+    const user = await session();
+    expect((await admin("GET", ROUTES.adminOnboardingExamples, undefined, user)).status).toBe(404);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE }, user)).status).toBe(404);
+    expect((await admin("GET", ROUTES.adminOnboardingExamples, undefined, "")).status).toBe(401);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE }, "")).status).toBe(401);
+  });
+
+  it("refuses a malformed or empty body with 422, never a 500", async () => {
+    await mountWithAdmin();
+    const raw = await handle(new Request(url(ROUTES.adminOnboardingExamples), {
+      method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${adminBearer}` }, body: "{not json",
+    }));
+    expect(raw.status).toBe(422);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, {})).status).toBe(422);
+    // A save that does not say which version it read cannot be guarded, so it is refused.
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE })).status).toBe(422);
   });
 });

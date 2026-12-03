@@ -16,8 +16,21 @@ import {
   type CountrySignals,
   REPORTABLE_FIELDS, SCREEN_FIELDS, disabledScreens,
   WELCOME_IMAGE_KEYS, onboardingContentFor, screenForStep, usableContent, usableContentFor, validateOnboardingContent,
+  medicalOptionValues,
   type OnboardingContent, type Profile,
 } from "./index.ts";
+
+it("keeps one admin medical list, sorted by localized label with none last", () => {
+  const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+  const medical = content.screens.find((s) => s.id === "medical")!;
+  medical.options!.med_migraine = { label: "Migraine" };
+  expect(validateOnboardingContent(content).ok).toBe(true);
+  expect(medicalOptionValues(content, "en")).toEqual([
+    "lowsugar", "med_bp", "ldl", "med_iron", "med_joints", "kidneys", "med_migraine", "none",
+  ]);
+  medical.options!.bad = { label: "Bad" };
+  expect(validateOnboardingContent(content).ok).toBe(false);
+});
 
 function profile(over: Partial<Profile> = {}): Profile {
   return {
@@ -797,11 +810,16 @@ describe("the interstitials", () => {
     expect(at("baseline")).toBeLessThan(at("target"));
     expect(at("pace")).toBeLessThan(at("prelim"));
     expect(at("prelim")).toBeLessThan(at("counted"));
-    expect(at("counted")).toBeLessThan(at("barrier"));
+    // The three value beats (#4021): snap after counted, made for you after the situation, the
+    // example meal after the last question and before the plan.
+    expect(at("counted")).toBeLessThan(at("snap"));
+    expect(at("snap")).toBeLessThan(at("barrier"));
     expect(at("barrier")).toBeLessThan(at("situation"));
-    expect(at("situation")).toBeLessThan(at("diet"));
+    expect(at("situation")).toBeLessThan(at("made_for_you"));
+    expect(at("made_for_you")).toBeLessThan(at("diet"));
     expect(at("diet")).toBeLessThan(at("medical"));
-    expect(at("medical")).toBeLessThan(at("summary"));
+    expect(at("medical")).toBeLessThan(at("example"));
+    expect(at("example")).toBeLessThan(at("summary"));
     // The plans sheet lands straight after the plan. `signup` keeps its historical funnel row
     // between it and the country for old builds' events; no current walk emits it.
     expect(at("summary")).toBeLessThan(at("paywall"));

@@ -20,20 +20,20 @@
 
 import {
   ageFrom, type OnboardingPlace,
-  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, MEDICAL_TAGS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
+  AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
   countryOptions, fill, paywallPercent, redeemCopyFor,
   chatCopyFor as CHAT,
-  askPlaceholder, checkDirection, checkNumber, defaultUnits, dietOf, disabledScreens, ftInToCm,
+  askPlaceholder, checkDirection, checkNumber, defaultUnits, dietsOf, disabledScreens, ftInToCm,
   heightToCm, isAnswered, promptsFor,
-  isRefusal, MAX_USER_LINE, medicalOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
+  isRefusal, MAX_USER_LINE, medicalOptionsOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
   promptById, reconcileGoalEdit,
-  renderableVerdicts, resolveCountry, ROUTES, screenForStep,
-  screenOptions, screenOptionValues, suggestionFirst,
+  renderableVerdicts, REMOVABLE_PLACES, resolveCountry, ROUTES, screenForStep,
+  medicalOptionValues, screenOptions, screenOptionValues, suggestionFirst,
   switchedLine, targetRange, TARGET_STEP_KG, threadCopyFor, weightToKg,
   LANGS, LANGS_READY, acceptLang, acceptLanguageTags, countText, numbers, signupCopyFor, verdictPillLabel,
   ONBOARDING_ORDER_VERSION, orderFellBack,
   type ChatEntry, type ChatPrompt, type ChatPromptId, type CountryCode, type Diet, type Goal, type Lang,
-  type Barrier, type CountedBefore, type MedicalTag, type NumberField, type OnboardingContent, type PatchProfileRequest,
+  type Barrier, type CountedBefore, type MedicalOptionId, type NumberField, type OnboardingContent, type PatchProfileRequest,
   type Profile, type Situation, type UnitSystem,
 } from "@eait/shared";
 import { chatScreenCopyFor } from "../../shared/app/chat-copy.ts";
@@ -44,7 +44,7 @@ import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
 import {
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
-  onboardingContentFor, onboardingServedFor, serveOnboarding, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
+  onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, exitOfferEnabledOf, promoOf, verifyEmailCode,
   EMAIL_ADDRESS, EMAIL_RESEND_SEC, normalizeEmail, type OnboardingSignals,
   type EngineDeps,
@@ -471,9 +471,6 @@ async function resumeTo(ctx: StartContext, userId: string, profile: Profile, log
   return ctx.hasWebApp ? "/" : CHAT_PATH;
 }
 
-/** The cards the walk draws between and after the questions; `summary` and `signup` are not. */
-const BEAT_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim"];
-
 /**
  * One funnel row from this surface (ieat-app#3196), through the engine function the app's
  * `POST /v1/onboarding/events` calls, so the same sanitising and the same server-stamped context
@@ -526,7 +523,7 @@ async function trackSignIn(
 export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
   return promptsFor(profile, [...off, "country", "streak"], { health: false }, order)
-    .filter((p) => p.field !== undefined || BEAT_PLACES.includes(p.place));
+    .filter((p) => p.field !== undefined || REMOVABLE_PLACES.includes(p.place));
 }
 
 
@@ -644,17 +641,19 @@ function answerFor(
       kind: "patch",
       patch: {
         medical: answers.includes("none") ? [] : answers.filter(
-          (a): a is MedicalTag => (MEDICAL_TAGS as readonly string[]).includes(a),
+          (a): a is MedicalOptionId => medicalOptionValues(content, profile.lang).includes(a) && a !== "none",
         ),
+        medical_limitations: answers.includes("none") ? null
+          : typeof form?.get("medical_limitations") === "string"
+            ? String(form.get("medical_limitations")).trim() || null : null,
       },
     };
   }
   if (field === "diet") {
-    const value = answers[0];
-    if (value === undefined || !(DIETS as readonly string[]).includes(value)) {
-      return { kind: "missing" };
-    }
-    return { kind: "patch", patch: { diet: value as Diet } };
+    // Balanced is pre-ticked, and a click on it unticks it: nothing ticked is the empty set, Balanced.
+    if (answers.some((v) => !(DIETS as readonly string[]).includes(v))) return { kind: "missing" };
+    if (answers.length === 0) return { kind: "patch", patch: { diet: ["balanced"] } };
+    return { kind: "patch", patch: { diet: answers as Diet[] } }; // the engine reads balanced beside a diet as nothing
   }
   const value = answers[0];
   if (value === undefined || value === "") return { kind: "missing" };
@@ -1395,7 +1394,7 @@ async function routeStart(
       return askAt(i, null, [], kg);
     }
 
-    // THE INTERSTITIALS: `baseline` and `prelim`, wherever the served order puts them.
+    // THE INTERSTITIALS: `baseline`, `prelim` and the three value beats, wherever the served order puts them.
     // They write nothing, so they are reached only by `?show=` — the POST of the question before
     // them redirects to it, and the page's Continue is a plain GET back to the walk. A `show`
     // that is not the next beat (an id the walk does not hold, or one sitting after the open
@@ -1414,7 +1413,12 @@ async function routeStart(
       const onward = following !== undefined && following.kind === "auto"
         ? `${askPath}${askPath.includes("?") ? "&" : "?"}show=${following.id}` : askPath;
       if (userId !== null) void funnel(ctx.deps, req, userId, content, auto.place, "view");
-      return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order));
+      // The example meal (#4021) is the country's: the answer once there is one, else the browser's
+      // whole Accept-Language through `resolveCountry`, each tag's region or language in its order.
+      const example = auto.place === "example"
+        ? await servedExample(ctx.deps, [profile.country, resolveCountry({ languages: acceptLanguageTags(req.headers.get("accept-language")) }).country], profile.lang)
+        : undefined;
+      return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order, example));
     }
 
     if (req.method === "GET") {
@@ -2226,9 +2230,9 @@ function currentAnswer(prompt: ChatPrompt, p: Profile): string[] {
   if (prompt.field === "situations") return p.situations ?? [];
   // The two write views read back through the shared readers — `medical` ticks "none" for the
   // empty set, and `diet` reads balanced when no diet tag survives.
-  if (prompt.field === "diet") return [dietOf(p.restrictions)];
+  if (prompt.field === "diet") return dietsOf(p.restrictions);
   if (prompt.field === "medical") {
-    const tags = medicalOf(p.restrictions);
+    const tags = medicalOptionsOf(p.restrictions);
     return tags.length === 0 ? ["none"] : [...tags];
   }
   const value = prompt.field ? p[prompt.field as keyof Profile] : null;

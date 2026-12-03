@@ -25,6 +25,7 @@
 // file they live in costs nothing the Dockerfile does not already pay for.
 import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { chatScreenCopyFor } from "../shared/app/chat-copy.ts";
+import { sourcesCopyFor } from "../shared/app/sources-copy.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
 import { brandSvg } from "../shared/ui/icons.ts";
 import { ico } from "../shared/ui/kit.ts";
@@ -1085,4 +1086,11 @@ export function start(): Promise<void> {
   // The session cookie is HttpOnly, so "am I signed in" is a question only the server can answer.
   // Asking once at boot is what turns a page load into a session.
   return signIn().catch(() => {}).finally(() => { void render(); });
+}
+
+/** The row under a meal result that opens "How we calculate" (calodex_app#4013) — meal, score overlay, first meal. */
+export function sourcesRow(): HTMLAnchorElement {
+  const a = el("a", "srcr t13", sourcesCopyFor(lang).entry) as HTMLAnchorElement;
+  a.href = "#/sources";
+  return a;
 }

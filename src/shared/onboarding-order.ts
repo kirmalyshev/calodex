@@ -20,13 +20,19 @@ import { ONBOARDING_PLACES, type OnboardingPlace } from "./onboarding.ts";
  * validates against its own copy of the rules, so a client on the old rules must stop being enrolled in
  * an ordered arm rather than silently walking the default inside it. A test pins the rules to it.
  */
-export const ONBOARDING_ORDER_VERSION = 3;
+export const ONBOARDING_ORDER_VERSION = 4;
 
 /** The span an arm may reorder: the welcome to the plan, in the default order. */
 export const DEFAULT_ORDER: readonly OnboardingPlace[] = ONBOARDING_PLACES.slice(0, ONBOARDING_PLACES.indexOf("summary") + 1);
 
-/** The places an arm may leave out: the two beats, which write nothing. Every question stays. */
-export const REMOVABLE_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim"];
+/** The places an arm may leave out: the beats, which write nothing. Every question stays. */
+const REMOVABLE = ["baseline", "prelim", "snap", "made_for_you", "example"] as const satisfies readonly OnboardingPlace[];
+/** A beat an arm may leave out; every surface that draws one names its places by this. */
+export type RemovablePlace = (typeof REMOVABLE)[number];
+export const REMOVABLE_PLACES: readonly OnboardingPlace[] = REMOVABLE;
+
+/** The beats that come before the last questions; `example` is the one placed after them (#4021). */
+const BEATS_BEFORE_LAST = REMOVABLE_PLACES.filter((p) => p !== "example");
 
 const OTHER_QUESTIONS = DEFAULT_ORDER.filter(
   (p) => !["welcome", "diet", "medical", "summary", ...REMOVABLE_PLACES].includes(p),
@@ -45,6 +51,11 @@ const OTHER_QUESTIONS = DEFAULT_ORDER.filter(
  *   prelim    explainTargets over every target input, the pace included
  *   barrier   its options gain one named by the goal; "never counted" skips it; its copy variant
  *   situation its copy variant is keyed by `counted_before`
+ *   snap      its body line reads `counted_before` (`snapBody`, #4021)
+ *   made_for_ one card per barrier pick, and it quotes the kcal target; the design puts it after the
+ *   you       situation (#4021)
+ *   example   a rule: the design puts the example meal after the last question (#4021). Like any beat
+ *             after it, a kill there resumes at the plan (`resume.ts`), which costs only the example
  *   diet,     the LAST questions, either order between them: `isAnswered` counts medical answered
  *   medical   only once onboarding is complete (a Balanced diet likewise), so a question after them
  *             is one `resumeAt` rewinds past on every resume — and the app completes on that answer.
@@ -63,8 +74,11 @@ export const ORDER_AFTER: Readonly<Partial<Record<OnboardingPlace, readonly Onbo
   prelim: ["goal", "sex", "age", "height", "weight", "activity", "target", "pace"],
   barrier: ["goal", "counted"],
   situation: ["counted"],
-  diet: [...OTHER_QUESTIONS, ...REMOVABLE_PLACES],
-  medical: [...OTHER_QUESTIONS, ...REMOVABLE_PLACES],
+  snap: ["counted"], // its body line reads counted_before (`snapBody`)
+  made_for_you: ["barrier", "situation", "goal", "sex", "age", "height", "weight", "activity", "target", "pace"],
+  diet: [...OTHER_QUESTIONS, ...BEATS_BEFORE_LAST],
+  medical: [...OTHER_QUESTIONS, ...BEATS_BEFORE_LAST],
+  example: ["diet", "medical"],
   summary: DEFAULT_ORDER.filter((p) => !["welcome", "summary"].includes(p)),
 };
 

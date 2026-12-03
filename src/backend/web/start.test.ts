@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
+  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_EXAMPLE_TABLE, DEFAULT_ONBOARDING_CONTENT, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
   UNDER_AGE_LINES, chatCopyFor, countryLabel, countryOptions, disabledScreens,
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst,
@@ -1340,6 +1340,77 @@ describe("the questions", () => {
     ]);
   });
 
+  it("draws the three value beats in the app's order, with the app's words (#4021)", async () => {
+    const session = await signIn();
+    const shown: [string, string][] = [];
+    let next = "/start/q";
+    for (let i = 0; i < 40; i++) {
+      const page = await get(next, session);
+      if (page.status === 303) break;
+      const html = await page.text();
+      const match = html.match(/name="prompt" value="([a-z_]+)"/);
+      if (match === null) {
+        shown.push([new URL(next, "http://x").searchParams.get("show") ?? "", html]);
+        next = (html.match(/<a[^>]*class="cta[^"]*"[^>]*href="([^"]+)"/)?.[1]
+          ?? html.match(/<a[^>]*href="([^"]+)"[^>]*class="cta[^"]*"/)![1]!).replace(/&amp;/g, "&");
+        continue;
+      }
+      const id = match[1]!;
+      const action = html.match(/action="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&") ?? "/start/q";
+      const res = await post(action, { prompt: id, answer: id === "barriers" ? ["invisible", "too_long"] : ANSWERS[id]! }, session);
+      next = res.headers.get("location") ?? "/start/q";
+      if (!next.startsWith("/start/q")) break;
+    }
+    expect(shown.map(([id]) => id)).toEqual(["baseline", "prelim", "snap", "made_for_you", "example"]);
+    const beat = (id: string) => shown.find(([s]) => s === id)![1];
+    const copy = chatCopyFor("en");
+    expect(beat("snap")).toContain("Snap it, done");
+    expect(beat("snap")).toContain(copy.snap.bullets[1]);
+    // Its line reads counted_before: this walk answered "stopped", so it hears the by-hand line.
+    expect(beat("snap")).toContain("No scales, no typing grams. Faster than counting by hand.");
+    expect(beat("snap")).not.toContain("Point the camera at your plate.");
+    expect(beat("snap")).toContain('src="/start/assets/img/grainbowl-sq.webp"');
+    // Board 10c: no card, the photo 4:3 and rounded, ink text, tick bullets.
+    expect(beat("snap")).toContain('<div class="vb-tpl">');
+    expect(beat("snap")).toContain(".ob .vb-tpl img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px;");
+    // Board 11d: two cards, in the barrier list's order, a tick and a hairline over the sentence,
+    // the plan's kcal bold whole — figure and unit.
+    const mfy = beat("made_for_you");
+    expect(mfy.indexOf("It took too long")).toBeLessThan(mfy.indexOf("I couldn&#39;t see it working"));
+    const profile = (await store.getProfile(await webUser(session)))!;
+    expect(mfy).toContain(`<b>${explainTargets(profile).targets.kcal}kcal</b>`);
+    expect(mfy).toContain('<div class="vb-now"><svg');
+    expect(mfy).toContain("border-top: 1px solid var(--hair)");
+    const example = beat("example");
+    expect(example).toContain("What one photo gives you");
+    expect(example).toContain("Salmon, rice, greens");
+    expect(example).toContain("Saturated fat high");
+    expect(example).toContain(`src="${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.default.photo)}"`);
+    // Board 11e: a 170px banner, the title and the kcal on one row, macro tiles, the note centred,
+    // the flags in the warn tone's own tokens.
+    expect(example).toContain('<div class="vb-t"><span>Salmon, rice, greens</span><b class="num">540 <small>kcal</small></b></div>');
+    expect(example).toContain('<i>Protein<b class="num">34g</b></i>');
+    expect(example).toContain(".ob .vb-ex img { display: block; width: 100%; height: 170px; object-fit: cover; }");
+    expect(example).toContain(".ob .vb-ex .vb-xv span { font-size: 13px; font-weight: 600; color: var(--warn); background: var(--warn-tint);");
+    expect(example).toContain('<p class="vb-exn">');
+  });
+
+  it("serves the example meal of the browser's country before the country is asked (#4021)", async () => {
+    const session = await signIn();
+    await answerAll(session, ANSWERS);
+    const html = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
+    expect(html).toContain("Prato feito");
+    // The browser's whole Accept-Language, resolved as the country step resolves it: the first
+    // language names Germany even though a later tag carries a region.
+    const de = await (await get("/start/q?show=example", session, { "accept-language": "de,en-US;q=0.7" })).text();
+    expect(de).toContain("Schnitzel");
+    // An answered country outranks the browser.
+    await store.patchProfile(await webUser(session), { country: "th" });
+    const th = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
+    expect(th).not.toContain("Prato feito");
+    expect(th).toContain(ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.th!.photo));
+  });
+
   // ieat-app#2979: the beat after the open question was read from the walk built BEFORE the answer.
   // An answer that removes the next questions (maintain drops target and pace) left the beat after
   // them unshown — the app's `nextPlace` reads the walk the answer produced, and so does this.
@@ -1492,8 +1563,12 @@ describe("the plan reveal", () => {
       const set = res.headers.getSetCookie().find((c) => c.startsWith("eait_web="));
       if (set) cookie = set.split(";")[0]!;
       if (id === "medical") {
-        // The patch that wrote `complete_onboarding` answers with the plan itself.
-        expect(res.headers.get("location")).toBe("/start/plan");
+        // The patch that wrote `complete_onboarding` answers with the example meal (#4021), the one
+        // beat after the last question; its Continue goes back into a finished walk: the plan.
+        expect(res.headers.get("location")).toBe("/start/q?show=example&asked=diet&asked=medical");
+        const beat = await (await get(res.headers.get("location")!, cookie)).text();
+        const onward = beat.match(/<a[^>]*class="cta[^"]*"[^>]*href="([^"]+)"/)![1]!.replace(/&amp;/g, "&");
+        expect((await get(onward, cookie)).headers.get("location")).toBe("/start/plan");
       }
       next = res.headers.get("location") ?? "/start/q";
       // The completing post leaves the walk — `/start/plan` — and what follows is not a question.
@@ -2043,10 +2118,11 @@ describe("the v2 questions that write the new fields", () => {
     const res = await post("/start/q?asked=diet", { prompt: "diet", answer: ["pescatarian"] }, session);
     const loc = res.headers.get("location") ?? "";
     expect(loc).toContain("asked=diet");
-    // `medical` is the last question, so its write completes the walk and lands on the plan.
+    // `medical` is the last question, so its write completes the walk; the example meal follows it
+    // (#4021) and keeps every mark.
     await walkTo(session, "medical");
     const done = await post("/start/q?asked=diet", { prompt: "medical", answer: ["none"] }, session);
-    expect(done.headers.get("location")).toBe("/start/plan");
+    expect(done.headers.get("location")).toBe("/start/q?show=example&asked=diet&asked=medical");
   });
 
   it("writes medical [] for 'none', and keeps a picked diet", async () => {
@@ -2057,6 +2133,33 @@ describe("the v2 questions that write the new fields", () => {
     // The diet tag survives the medical write — the two views share one column without touching
     // each other's subset.
     expect((await store.getProfile(await webUser(session)))!.restrictions).toEqual(["mediterranean"]);
+  });
+
+  it("a diet submitted with every box unticked is Balanced, not a missing answer", async () => {
+    const session = await signIn("diet-none-ticked");
+    await walkTo(session, "diet");
+    const res = await post("/start/q", { prompt: "diet", answer: [] }, session);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location") ?? "").not.toContain("error");
+    expect((await store.getProfile(await webUser(session)))!.restrictions).toEqual([]);
+  });
+
+  it("posts several diets, localized medical choices, and the own-condition row", async () => {
+    const session = await signIn("diet-medical-set");
+    await walkTo(session, "diet");
+    // A browser without script keeps the pre-ticked Balanced beside the diets it adds.
+    const diet = await post("/start/q", { prompt: "diet", answer: ["balanced", "pescatarian", "vegetarian"] }, session);
+    expect(diet.status).toBe(303);
+    await walkTo(session, "medical");
+    const page = await get("/start/q", session);
+    const html = await page.text();
+    expect(html).toContain('name="medical_limitations"');
+    expect(html).toMatch(/name="medical_limitations"[^>]*placeholder="Your own condition"/);
+    const medical = await post("/start/q", { prompt: "medical", answer: ["med_bp", "med_joints"], medical_limitations: "Lactose intolerance" }, session);
+    expect(medical.status).toBe(303);
+    const p = (await store.getProfile(await webUser(session)))!;
+    expect(p.restrictions).toEqual(["pescatarian", "vegetarian", "med_bp", "med_joints"]);
+    expect(p.medical_limitations).toBe("Lactose intolerance");
   });
 
   it("finishes onboarding on the LAST question's patch — medical — and the plan's gate holds", async () => {
@@ -2088,16 +2191,18 @@ describe("the option grids", () => {
     for (const id of ["barriers", "situations", "medical"]) {
       expect(await walkTo(await signIn(`u-${id}`), id), id).toContain(`<span class="box" aria-hidden="true"></span>`);
     }
-    // A single choice marks no box at all, as the app's OptionRow draws it (#2565).
-    expect(await walkTo(await signIn("u-diet"), "diet")).not.toContain(`<span class="box" aria-hidden="true"></span>`);
+    // Diet is now a multi-select and uses the same checkbox as medical.
+    expect(await walkTo(await signIn("u-diet"), "diet")).toContain(`<span class="box" aria-hidden="true"></span>`);
   });
 
   it("draws the boards' columns: four tiles for activity, two for the lists", async () => {
     expect(await walkTo(await signIn(), "activity")).toContain(`<div class="opts c4">`);
     expect(await walkTo(await signIn(), "barriers")).toContain(`<div class="opts c2 tight">`);
-    for (const id of ["situations", "diet", "medical"]) {
+    for (const id of ["situations"]) {
       expect(await walkTo(await signIn(), id), id).toContain(`<div class="opts c2">`);
     }
+    expect(await walkTo(await signIn(), "diet")).toContain(`<div class="opts diet">`);
+    expect(await walkTo(await signIn(), "medical")).toContain(`<div class="opts medical">`);
   });
 });
 
@@ -2149,6 +2254,9 @@ describe("the echoes under the numbers (#2514)", () => {
     // ieat-app#3192: the target question carries no burn line, and the pace question names the goal.
     expect(target).not.toContain(`class="qsub"`);
     expect(target).not.toMatch(/days burn/i);
+    // Board 09 (calodex_app#4021): the delta carries no "Goal: lose N by <month>" line.
+    expect(target).not.toContain("data-goals");
+    expect(target).not.toMatch(/Goal: lose/);
     const pace = await walkTo(session, "pace");
     expect(pace).not.toMatch(/kcal a day/);
   });
@@ -2325,10 +2433,10 @@ describe("the soft offer after the plan", () => {
   it("draws A on Cal AI's plans: trial title, billed price at the per-month weight (3.1.2(c)), no invented price", async () => {
     const session = await toPlan();
     const html = await (await get("/start/offer", session)).text();
-    expect(html).toContain("Start your 7-day free trial to continue");
+    expect(html).toContain("Try it for free");
     expect(html).toContain('class="plan2"');
     expect(html).toContain('<small class="billed">€39.99 billed yearly</small>');
-    expect(html).toContain("€3.33/mo");
+    expect(html).toContain("€3.33/month");
     expect(html).not.toContain("$");
   });
 
@@ -2381,8 +2489,8 @@ describe("the soft offer after the plan", () => {
       expect(a).not.toContain("-day free trial");
       expect(a).toContain('<div class="band">New Year −40%</div>');
       expect(a).not.toContain("save 33%");
-      expect(a).toContain('<div class="nm">Yearly</div><small class="billed"><s>€39.99</s> <b>€23.99</b> billed yearly</small>');
-      expect(a).toContain("€2.00/mo");
+      expect(a).toContain('<small class="billed"><s>€39.99</s> <b>€23.99</b> billed yearly</small>');
+      expect(a).toContain("€2.00/month");
       expect(a).toContain('<input type="radio" name="plan" value="newyear" checked>');
       expect(a).toContain('<p class="note t-y">€23.99 first year, then €39.99/year. Cancel any time.</p>');
       // Monthly is unchanged: its row, and its own renewal line once it is picked.
@@ -2405,7 +2513,7 @@ describe("the soft offer after the plan", () => {
         expect(a).not.toContain("New Year");
         expect(a).not.toContain("<s>");
         expect(a).toContain('value="yearly" checked');
-        expect(a).toContain("Yearly · save 33%");
+        expect(a).toContain("€39.99 billed yearly · save 33%");
       }
     });
 
@@ -2530,7 +2638,7 @@ describe("the soft offer after the plan", () => {
       // The hero the in-app `#/pay` and the phone show (ieat-app#3465).
       expect(a).toContain('<img class="heroimg" src="/start/assets/img/frenchtoast.webp"');
       expect(a).toContain('alt="Protein 10 g, Carbs 53 g, Fat 13 g, 365 kcal"');
-      expect(a).toContain("Yearly · save 33%");
+      expect(a).toContain("€39.99 billed yearly · save 33%");
       const b = await (await get("/start/offer?step=try", session)).text();
       const c = await (await get("/start/offer?step=offer", session)).text();
       expect(b).not.toContain('<img class="heroimg"');
@@ -2574,7 +2682,7 @@ describe("the soft offer after the plan", () => {
       expect(c).toContain('<input type="radio" name="plan" value="exit" checked>');
       expect(c).toMatch(/<div class="band">\d+% off<\/div>/);
       expect(c).toContain('<small class="billed"><s>€59.88</s> €23.99 billed yearly</small>');
-      expect(c).toContain('<div class="nm">Yearly</div>');
+      expect(c).toContain('<div class="nm">Yearly · ');
       expect(c).toContain('<button class="button primary" type="submit">Claim</button>');
       // The web offer sells no free days: A's unlock title, as on pay-cal-c-notrial.
       expect(c).toContain('<h1 class="t-y">Unlock Calodex to continue</h1>');
@@ -2775,7 +2883,7 @@ describe("the soft offer after the plan", () => {
       const a = await (await get("/start/offer", session)).text();
       expect(a).toContain('<input type="radio" name="plan" value="monthly">');
       expect(a).toContain('<div class="band">5 days free</div>');
-      expect(a).toContain('<h1 class="t-m">Start your 5-day free trial to continue</h1>');
+      expect(a).toContain('<h1 class="t-m">Try it for free</h1>');
       expect(a).toContain('<button class="button primary t-m" type="submit">Continue</button>');
     });
 
