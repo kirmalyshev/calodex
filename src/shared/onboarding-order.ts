@@ -51,7 +51,7 @@ const OTHER_QUESTIONS = DEFAULT_ORDER.filter(
  *   prelim    explainTargets over every target input, the pace included
  *   barrier   its options gain one named by the goal; "never counted" skips it; its copy variant
  *   situation its copy variant is keyed by `counted_before`
- *   snap      its line reads `counted_before` (#4021)
+ *   snap      its sub line reads `counted_before` (`snapBody`, #4021)
  *   made_for_ one card per barrier pick, and it quotes the kcal target; the design puts it after the
  *   you       situation (#4021)
  *   example   a rule: the design puts the example meal after the last question (#4021). Like any beat
@@ -74,7 +74,7 @@ export const ORDER_AFTER: Readonly<Partial<Record<OnboardingPlace, readonly Onbo
   prelim: ["goal", "sex", "age", "height", "weight", "activity", "target", "pace"],
   barrier: ["goal", "counted"],
   situation: ["counted"],
-  snap: ["counted"],
+  snap: ["counted"], // its sub line reads counted_before (`snapBody`)
   made_for_you: ["barrier", "situation", "goal", "sex", "age", "height", "weight", "activity", "target", "pace"],
   diet: [...OTHER_QUESTIONS, ...BEATS_BEFORE_LAST],
   medical: [...OTHER_QUESTIONS, ...BEATS_BEFORE_LAST],

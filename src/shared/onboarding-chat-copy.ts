@@ -26,7 +26,7 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 import { t, type CountForms, type Localized } from "./lang.ts";
-import type { Barrier, Lang } from "./types.ts";
+import type { Barrier, CountedBefore, Lang } from "./types.ts";
 
 /** A card's words; `source` names the study when one is quoted. Mirrors `SupportCard`. */
 export interface CardCopy {
@@ -154,12 +154,13 @@ export interface ChatCopy {
   planGoal: { metric: string; imperial: string };
   /**
    * The three value beats (#4021), boards 10c, 11d and 11e. `snap` is one photo = one meal, its
-   * `alt` the bundled grain bowl's. `madeForYou` is one card per barrier pick — "You said" over the
+   * `alt` the bundled grain bowl's; `body` is the board's line, `bodyCounted` the one a reader who
+   * has counted before hears instead (`snapBody`). `madeForYou` is one card per barrier pick — "You said" over the
    * answer, then `now[barrier]`, a feature the app has today; `invisible` quotes the plan's kcal as
    * `{kcal}` (`madeForYouCards`). `example` is the words around the example meal: the meal's own
    * words are the admin's (`onboarding-example.ts`), and its flags the verdict copy.
    */
-  snap: { title: string; sub: string; body: string; bullets: readonly [string, string]; alt: string };
+  snap: { title: string; sub: string; body: string; bodyCounted: string; bullets: readonly [string, string]; alt: string };
   madeForYou: { title: string; youSaid: string; now: Record<Barrier, string> };
   example: { title: string; note: string; protein: string; carbs: string; fat: string };
 }
@@ -261,6 +262,7 @@ const EN: ChatCopy = {
     title: "Snap it, done",
     sub: "One photo, one meal",
     body: "Point the camera at your plate. The rest is ours.",
+    bodyCounted: "No scales, no typing grams. Faster than counting by hand.",
     bullets: ["Every meal counted from one photo", "Your plan, kept up to date"],
     alt: "A grain bowl",
   },
@@ -376,6 +378,7 @@ const FR: ChatCopy = {
     title: "Une photo, c'est fait",
     sub: "Une photo, un repas",
     body: "Vise ton assiette avec l'appareil photo. On s'occupe du reste.",
+    bodyCounted: "Pas de balance, pas de grammes à taper. Plus rapide que de compter à la main.",
     bullets: ["Chaque repas compté à partir d'une photo", "Ton plan, toujours à jour"],
     alt: "Un bowl de céréales et légumes",
   },
@@ -491,6 +494,7 @@ const DE: ChatCopy = {
     title: "Knipsen, fertig",
     sub: "Ein Foto, eine Mahlzeit",
     body: "Halt die Kamera auf deinen Teller. Den Rest machen wir.",
+    bodyCounted: "Keine Waage, kein Grammeintippen. Schneller als von Hand zählen.",
     bullets: ["Jede Mahlzeit aus einem Foto gezählt", "Dein Plan, immer aktuell"],
     alt: "Eine Getreide-Bowl",
   },
@@ -606,6 +610,7 @@ const IT: ChatCopy = {
     title: "Uno scatto, fatto",
     sub: "Una foto, un pasto",
     body: "Inquadra il piatto. Al resto pensiamo noi.",
+    bodyCounted: "Niente bilancia, niente grammi da digitare. Più veloce che contare a mano.",
     bullets: ["Ogni pasto contato da una sola foto", "Il tuo piano, sempre aggiornato"],
     alt: "Una ciotola di cereali e verdure",
   },
@@ -721,6 +726,7 @@ const ES: ChatCopy = {
     title: "Una foto y listo",
     sub: "Una foto, una comida",
     body: "Apunta la cámara a tu plato. Del resto nos encargamos nosotros.",
+    bodyCounted: "Sin báscula ni gramos que teclear. Más rápido que contar a mano.",
     bullets: ["Cada comida contada con una sola foto", "Tu plan, siempre al día"],
     alt: "Un bol de cereales y verduras",
   },
@@ -836,6 +842,7 @@ const VI: ChatCopy = {
     title: "Chụp là xong",
     sub: "Một ảnh, một bữa",
     body: "Hướng camera vào đĩa ăn. Phần còn lại để mình lo.",
+    bodyCounted: "Không cần cân, không phải gõ từng gam. Nhanh hơn tự đếm bằng tay.",
     bullets: ["Mỗi bữa được tính từ một tấm ảnh", "Kế hoạch của bạn luôn được cập nhật"],
     alt: "Một bát ngũ cốc trộn rau",
   },
@@ -951,6 +958,7 @@ const ID: ChatCopy = {
     title: "Foto, beres",
     sub: "Satu foto, satu kali makan",
     body: "Arahkan kamera ke piringmu. Sisanya urusan kami.",
+    bodyCounted: "Tanpa timbangan, tanpa mengetik gram. Lebih cepat daripada menghitung manual.",
     bullets: ["Setiap makanan dihitung dari satu foto", "Rencanamu selalu terbarui"],
     alt: "Semangkuk biji-bijian dan sayur",
   },
@@ -1073,6 +1081,7 @@ const RU: ChatCopy = {
     title: "Фото — и готово",
     sub: "Одно фото — один приём пищи",
     body: "Наведи камеру на тарелку. Остальное — за нами.",
+    bodyCounted: "Без весов и ввода граммов. Быстрее, чем считать вручную.",
     bullets: ["Каждый приём пищи посчитан по одному фото", "Твой план всегда актуален"],
     alt: "Боул с крупой",
   },
@@ -1190,6 +1199,7 @@ const SQ: ChatCopy = {
     title: "Një foto dhe gati",
     sub: "Një foto, një vakt",
     body: "Drejtoje kamerën te pjata. Pjesën tjetër e bëjmë ne.",
+    bodyCounted: "Pa peshore, pa shtypur gramë. Më shpejt se numërimi me dorë.",
     bullets: ["Çdo vakt i llogaritur nga një foto", "Plani yt, gjithmonë i përditësuar"],
     alt: "Një tas me drithëra",
   },
@@ -1307,6 +1317,7 @@ const BG: ChatCopy = {
     title: "Снимка и готово",
     sub: "Една снимка, едно хранене",
     body: "Насочи камерата към чинията. Останалото е наша грижа.",
+    bodyCounted: "Без кантар и въвеждане на грамове. По-бързо от броенето на ръка.",
     bullets: ["Всяко хранене се изчислява от една снимка", "Планът ти винаги е актуален"],
     alt: "Купа със зърнени храни",
   },
@@ -1424,6 +1435,7 @@ const TE: ChatCopy = {
     title: "ఫోటో తీయండి, అంతే",
     sub: "ఒక ఫోటో, ఒక భోజనం",
     body: "కెమెరాను మీ ప్లేట్ వైపు చూపండి. మిగతాది మేం చూసుకుంటాం.",
+    bodyCounted: "త్రాసు అక్కర్లేదు, గ్రాములు టైప్ చేయక్కర్లేదు. చేత్తో లెక్కపెట్టడం కంటే వేగం.",
     bullets: ["ప్రతి భోజనం ఒక్క ఫోటోతో లెక్కించబడుతుంది", "మీ ప్లాన్, ఎప్పుడూ అప్‌డేట్‌గా"],
     alt: "ధాన్యాల బౌల్",
   },
@@ -1541,6 +1553,7 @@ const TA: ChatCopy = {
     title: "ஒரு படம், அவ்வளவுதான்",
     sub: "ஒரு படம், ஒரு உணவு",
     body: "கேமராவை உங்கள் தட்டை நோக்கிக் காட்டுங்கள். மீதியை நாங்கள் பார்த்துக்கொள்கிறோம்.",
+    bodyCounted: "எடைத்தராசு இல்லை, கிராம் தட்டச்சு இல்லை. கையால் கணக்கிடுவதைவிட வேகம்.",
     bullets: ["ஒவ்வொரு உணவும் ஒரே படத்திலிருந்து கணக்கிடப்படும்", "உங்கள் திட்டம், எப்போதும் புதுப்பிக்கப்பட்டது"],
     alt: "தானியக் கிண்ணம்",
   },
@@ -1658,6 +1671,7 @@ const PA: ChatCopy = {
     title: "ਫ਼ੋਟੋ ਲਓ, ਬੱਸ ਹੋ ਗਿਆ",
     sub: "ਇੱਕ ਫ਼ੋਟੋ, ਇੱਕ ਖਾਣਾ",
     body: "ਕੈਮਰਾ ਆਪਣੀ ਥਾਲੀ ਵੱਲ ਕਰੋ। ਬਾਕੀ ਸਾਡੇ ਜ਼ਿੰਮੇ।",
+    bodyCounted: "ਨਾ ਤੱਕੜੀ, ਨਾ ਗ੍ਰਾਮ ਟਾਈਪ ਕਰਨੇ। ਹੱਥ ਨਾਲ ਗਿਣਨ ਨਾਲੋਂ ਤੇਜ਼।",
     bullets: ["ਹਰ ਖਾਣਾ ਇੱਕ ਫ਼ੋਟੋ ਤੋਂ ਗਿਣਿਆ ਜਾਂਦਾ ਹੈ", "ਤੁਹਾਡਾ ਪਲਾਨ, ਹਮੇਸ਼ਾ ਅੱਪਡੇਟ"],
     alt: "ਅਨਾਜ ਦਾ ਇੱਕ ਬਾਊਲ",
   },
@@ -1775,6 +1789,7 @@ const OR: ChatCopy = {
     title: "ଫଟୋ ନିଅନ୍ତୁ, ବାସ୍",
     sub: "ଗୋଟିଏ ଫଟୋ, ଗୋଟିଏ ଖାଦ୍ୟ",
     body: "କ୍ୟାମେରା ଆପଣଙ୍କ ଥାଳି ଆଡ଼କୁ ରଖନ୍ତୁ। ବାକି ଆମର।",
+    bodyCounted: "ତରାଜୁ ନାହିଁ, ଗ୍ରାମ୍ ଟାଇପ୍ କରିବା ନାହିଁ। ହାତରେ ଗଣିବାଠାରୁ ଶୀଘ୍ର।",
     bullets: ["ପ୍ରତିଟି ଖାଦ୍ୟ ଗୋଟିଏ ଫଟୋରୁ ହିସାବ ହୁଏ", "ଆପଣଙ୍କ ପ୍ଲାନ୍, ସବୁବେଳେ ଅପଡେଟ୍"],
     alt: "ଶସ୍ୟର ଏକ ବାଟି",
   },
@@ -1892,6 +1907,7 @@ const MR: ChatCopy = {
     title: "फोटो काढा, झालं",
     sub: "एक फोटो, एक जेवण",
     body: "कॅमेरा तुमच्या ताटाकडे धरा. बाकी आमच्याकडे.",
+    bodyCounted: "वजनकाटा नाही, ग्रॅम टाइप करणे नाही. हाताने मोजण्यापेक्षा जलद.",
     bullets: ["प्रत्येक जेवण एका फोटोवरून मोजले जाते", "तुमचा प्लॅन, नेहमी अपडेट"],
     alt: "धान्याचा एक बाऊल",
   },
@@ -2009,6 +2025,7 @@ const ML: ChatCopy = {
     title: "ഫോട്ടോ എടുക്കൂ, അത്രമാത്രം",
     sub: "ഒരു ഫോട്ടോ, ഒരു ഭക്ഷണം",
     body: "ക്യാമറ നിങ്ങളുടെ പ്ലേറ്റിലേക്ക് പിടിക്കൂ. ബാക്കി ഞങ്ങൾ നോക്കിക്കൊള്ളാം.",
+    bodyCounted: "തുലാസില്ല, ഗ്രാം ടൈപ്പ് ചെയ്യേണ്ട. കൈകൊണ്ട് എണ്ണുന്നതിനെക്കാൾ വേഗം.",
     bullets: ["ഓരോ ഭക്ഷണവും ഒരൊറ്റ ഫോട്ടോയിൽ നിന്ന് കണക്കാക്കുന്നു", "നിങ്ങളുടെ പ്ലാൻ, എപ്പോഴും അപ്‌ഡേറ്റ്"],
     alt: "ധാന്യങ്ങളുടെ ഒരു ബൗൾ",
   },
@@ -2126,6 +2143,7 @@ const KN: ChatCopy = {
     title: "ಫೋಟೋ ತೆಗೆಯಿರಿ, ಅಷ್ಟೇ",
     sub: "ಒಂದು ಫೋಟೋ, ಒಂದು ಊಟ",
     body: "ಕ್ಯಾಮೆರಾವನ್ನು ನಿಮ್ಮ ತಟ್ಟೆಯ ಕಡೆ ಹಿಡಿಯಿರಿ. ಉಳಿದದ್ದು ನಮ್ಮದು.",
+    bodyCounted: "ತಕ್ಕಡಿ ಬೇಡ, ಗ್ರಾಂ ಟೈಪ್ ಮಾಡುವುದು ಬೇಡ. ಕೈಯಿಂದ ಎಣಿಸುವುದಕ್ಕಿಂತ ವೇಗ.",
     bullets: ["ಪ್ರತಿ ಊಟ ಒಂದೇ ಫೋಟೋದಿಂದ ಲೆಕ್ಕವಾಗುತ್ತದೆ", "ನಿಮ್ಮ ಪ್ಲಾನ್, ಯಾವಾಗಲೂ ಅಪ್‌ಡೇಟ್"],
     alt: "ಧಾನ್ಯದ ಒಂದು ಬೌಲ್",
   },
@@ -2243,6 +2261,7 @@ const GU: ChatCopy = {
     title: "ફોટો લો, બસ થઈ ગયું",
     sub: "એક ફોટો, એક ભોજન",
     body: "કૅમેરા તમારી થાળી તરફ રાખો. બાકીનું અમે સંભાળીએ છીએ.",
+    bodyCounted: "ન ત્રાજવું, ન ગ્રામ ટાઇપ કરવાના. હાથે ગણવા કરતાં ઝડપી.",
     bullets: ["દરેક ભોજન એક ફોટોથી ગણાય છે", "તમારો પ્લાન, હંમેશાં અપડેટ"],
     alt: "અનાજનો એક બાઉલ",
   },
@@ -2360,6 +2379,7 @@ const BN: ChatCopy = {
     title: "ছবি তুলুন, ব্যস",
     sub: "একটা ছবি, একটা খাবার",
     body: "ক্যামেরা আপনার থালার দিকে ধরুন। বাকিটা আমাদের।",
+    bodyCounted: "দাঁড়িপাল্লা নেই, গ্রাম টাইপ করা নেই। হাতে গোনার চেয়ে দ্রুত।",
     bullets: ["প্রতিটি খাবার একটা ছবি থেকেই হিসাব হয়", "আপনার প্ল্যান, সবসময় আপডেট"],
     alt: "শস্যের একটা বাটি",
   },
@@ -2477,6 +2497,7 @@ const PT_PT: ChatCopy = {
     title: "Uma foto e está feito",
     sub: "Uma foto, uma refeição",
     body: "Aponta a câmara ao prato. O resto é connosco.",
+    bodyCounted: "Sem balança, sem escrever gramas. Mais rápido do que contar à mão.",
     bullets: ["Cada refeição contada a partir de uma foto", "O teu plano, sempre em dia"],
     alt: "Uma taça de cereais e legumes",
   },
@@ -2594,6 +2615,7 @@ const MS: ChatCopy = {
     title: "Ambil gambar, siap",
     sub: "Satu foto, satu hidangan",
     body: "Halakan kamera ke pinggan anda. Selebihnya serahkan kepada kami.",
+    bodyCounted: "Tanpa penimbang, tanpa menaip gram. Lebih pantas daripada mengira secara manual.",
     bullets: ["Setiap hidangan dikira daripada satu foto", "Pelan anda sentiasa dikemas kini"],
     alt: "Semangkuk bijirin dan sayur",
   },
@@ -2711,6 +2733,7 @@ const CA: ChatCopy = {
     title: "Una foto i fet",
     sub: "Una foto, un àpat",
     body: "Apunta la càmera al plat. De la resta ens n'encarreguem nosaltres.",
+    bodyCounted: "Sense bàscula ni grams per teclejar. Més ràpid que comptar a mà.",
     bullets: ["Cada àpat comptat amb una sola foto", "El teu pla, sempre al dia"],
     alt: "Un bol de cereals i verdures",
   },
@@ -2828,6 +2851,7 @@ const SL: ChatCopy = {
     title: "Fotka in to je to",
     sub: "Ena fotka, en obrok",
     body: "Usmeri kamero v krožnik. Za ostalo poskrbimo mi.",
+    bodyCounted: "Brez tehtnice in tipkanja gramov. Hitreje kot štetje na roke.",
     bullets: ["Vsak obrok izračunan iz ene fotke", "Tvoj načrt vedno posodobljen"],
     alt: "Skleda z žitaricami in zelenjavo",
   },
@@ -2945,6 +2969,7 @@ const HR: ChatCopy = {
     title: "Slikaj i gotovo",
     sub: "Jedna fotka, jedan obrok",
     body: "Usmjeri kameru prema tanjuru. Ostalo je na nama.",
+    bodyCounted: "Bez vage i upisivanja grama. Brže od ručnog brojanja.",
     bullets: ["Svaki obrok izračunat iz jedne fotke", "Tvoj plan uvijek ažuran"],
     alt: "Zdjela sa žitaricama i povrćem",
   },
@@ -3062,6 +3087,7 @@ const SK: ChatCopy = {
     title: "Odfoť a máš hotovo",
     sub: "Jedna fotka, jedno jedlo",
     body: "Nasmeruj fotoaparát na tanier. O zvyšok sa postaráme my.",
+    bodyCounted: "Bez váhy a písania gramov. Rýchlejšie ako počítanie ručne.",
     bullets: ["Každé jedlo spočítané z jednej fotky", "Tvoj plán vždy aktuálny"],
     alt: "Miska s obilninami a zeleninou",
   },
@@ -3179,6 +3205,7 @@ const NO: ChatCopy = {
     title: "Knips, ferdig",
     sub: "Ett bilde, ett måltid",
     body: "Rett kameraet mot tallerkenen. Resten fikser vi.",
+    bodyCounted: "Ingen vekt, ingen gram å taste inn. Raskere enn å telle for hånd.",
     bullets: ["Hvert måltid telt fra ett bilde", "Planen din, alltid oppdatert"],
     alt: "En bolle med korn og grønnsaker",
   },
@@ -3296,6 +3323,7 @@ const FI: ChatCopy = {
     title: "Kuva, ja valmista",
     sub: "Yksi kuva, yksi ateria",
     body: "Osoita kameralla lautasta. Me hoidamme loput.",
+    bodyCounted: "Ei vaakaa, ei grammojen näpyttelyä. Nopeampaa kuin laskeminen käsin.",
     bullets: ["Jokainen ateria laskettu yhdestä kuvasta", "Suunnitelmasi aina ajan tasalla"],
     alt: "Viljakulho",
   },
@@ -3413,6 +3441,7 @@ const DA: ChatCopy = {
     title: "Ét billede, så er det klaret",
     sub: "Ét billede, ét måltid",
     body: "Peg kameraet mod tallerkenen. Resten klarer vi.",
+    bodyCounted: "Ingen vægt, ingen gram at taste ind. Hurtigere end at tælle i hånden.",
     bullets: ["Hvert måltid regnet ud fra ét billede", "Din plan, altid opdateret"],
     alt: "En kornskål",
   },
@@ -3530,6 +3559,7 @@ const HU: ChatCopy = {
     title: "Egy fotó, és kész",
     sub: "Egy fotó, egy étkezés",
     body: "Fordítsd a kamerát a tányérra. A többit mi intézzük.",
+    bodyCounted: "Se mérleg, se grammok begépelése. Gyorsabb, mint kézzel számolni.",
     bullets: ["Minden étkezés kiszámolva egyetlen fotóból", "A terved, mindig naprakészen"],
     alt: "Gabonás tál",
   },
@@ -3647,6 +3677,7 @@ const EL: ChatCopy = {
     title: "Μια φωτογραφία, τέλος",
     sub: "Μία φωτογραφία, ένα γεύμα",
     body: "Στρέψε την κάμερα στο πιάτο. Τα υπόλοιπα τα αναλαμβάνουμε εμείς.",
+    bodyCounted: "Χωρίς ζυγαριά, χωρίς πληκτρολόγηση γραμμαρίων. Πιο γρήγορα από το μέτρημα με το χέρι.",
     bullets: ["Κάθε γεύμα υπολογίζεται από μία φωτογραφία", "Το πλάνο σου, πάντα ενημερωμένο"],
     alt: "Ένα μπολ με δημητριακά",
   },
@@ -3764,6 +3795,7 @@ const RO: ChatCopy = {
     title: "O poză și gata",
     sub: "O poză, o masă",
     body: "Îndreaptă camera spre farfurie. Restul e treaba noastră.",
+    bodyCounted: "Fără cântar, fără grame tastate. Mai rapid decât număratul de mână.",
     bullets: ["Fiecare masă calculată dintr-o poză", "Planul tău, mereu la zi"],
     alt: "Un bol cu cereale și legume",
   },
@@ -3881,6 +3913,7 @@ const CS: ChatCopy = {
     title: "Vyfoť a máš hotovo",
     sub: "Jedna fotka, jedno jídlo",
     body: "Namiř foťák na talíř. O zbytek se postaráme.",
+    bodyCounted: "Žádná váha, žádné vypisování gramů. Rychlejší než počítání ručně.",
     bullets: ["Každé jídlo spočítané z jedné fotky", "Tvůj plán vždy aktuální"],
     alt: "Miska s obilovinami a zeleninou",
   },
@@ -3998,6 +4031,7 @@ const HI: ChatCopy = {
     title: "फ़ोटो लें, बस हो गया",
     sub: "एक फ़ोटो, एक खाना",
     body: "कैमरा अपनी थाली की ओर करें। बाकी हम संभाल लेंगे।",
+    bodyCounted: "न तराज़ू, न ग्राम टाइप करना। हाथ से गिनने से तेज़।",
     bullets: ["हर खाना एक फ़ोटो से गिना जाता है", "आपका प्लान, हमेशा अपडेट"],
     alt: "अनाज का एक बाउल",
   },
@@ -4115,6 +4149,7 @@ const TH: ChatCopy = {
     title: "ถ่ายปุ๊บ เสร็จปั๊บ",
     sub: "รูปเดียว หนึ่งมื้อ",
     body: "หันกล้องไปที่จาน ที่เหลือเราจัดการเอง",
+    bodyCounted: "ไม่ต้องชั่ง ไม่ต้องพิมพ์กรัม เร็วกว่านับเองด้วยมือ",
     bullets: ["ทุกมื้อคำนวณจากรูปเดียว", "แผนของคุณอัปเดตอยู่เสมอ"],
     alt: "ชามธัญพืช",
   },
@@ -4232,6 +4267,7 @@ const SV: ChatCopy = {
     title: "Knäpp, klart",
     sub: "Ett foto, en måltid",
     body: "Rikta kameran mot tallriken. Resten fixar vi.",
+    bodyCounted: "Ingen våg, inga gram att knappa in. Snabbare än att räkna för hand.",
     bullets: ["Varje måltid räknad från ett foto", "Din plan, alltid uppdaterad"],
     alt: "En bowl med fullkorn",
   },
@@ -4349,6 +4385,7 @@ const UK: ChatCopy = {
     title: "Фото — і готово",
     sub: "Одне фото — один прийом їжі",
     body: "Наведи камеру на тарілку. Решту зробимо ми.",
+    bodyCounted: "Без ваг і введення грамів. Швидше, ніж рахувати вручну.",
     bullets: ["Кожен прийом їжі пораховано з одного фото", "Твій план завжди актуальний"],
     alt: "Боул із крупою",
   },
@@ -4466,6 +4503,7 @@ const NL: ChatCopy = {
     title: "Foto maken, klaar",
     sub: "Eén foto, één maaltijd",
     body: "Richt de camera op je bord. De rest doen wij.",
+    bodyCounted: "Geen weegschaal, geen grammen intikken. Sneller dan met de hand tellen.",
     bullets: ["Elke maaltijd geteld vanaf één foto", "Je plan, altijd bijgewerkt"],
     alt: "Een graanbowl",
   },
@@ -4583,6 +4621,7 @@ const PL: ChatCopy = {
     title: "Zdjęcie i gotowe",
     sub: "Jedno zdjęcie, jeden posiłek",
     body: "Skieruj aparat na talerz. Resztą zajmiemy się my.",
+    bodyCounted: "Bez wagi i wpisywania gramów. Szybciej niż liczenie ręcznie.",
     bullets: ["Każdy posiłek policzony z jednego zdjęcia", "Twój plan zawsze aktualny"],
     alt: "Miska z kaszą i warzywami",
   },
@@ -4700,6 +4739,7 @@ const TR: ChatCopy = {
     title: "Çek, bitti",
     sub: "Bir fotoğraf, bir öğün",
     body: "Kamerayı tabağına doğrult. Gerisi bizde.",
+    bodyCounted: "Tartı yok, gram yazmak yok. Elle saymaktan daha hızlı.",
     bullets: ["Her öğün tek fotoğrafla hesaplanır", "Planın hep güncel"],
     alt: "Bir tahıl kâsesi",
   },
@@ -4817,6 +4857,7 @@ const ZH_HANT: ChatCopy = {
     title: "拍一張，就搞定",
     sub: "一張照片，一餐",
     body: "把鏡頭對準你的餐盤，剩下的交給我們。",
+    bodyCounted: "不用秤，不用輸入克數。比手動計算更快。",
     bullets: ["每一餐都從一張照片算出", "你的計畫隨時更新"],
     alt: "穀物碗",
   },
@@ -4934,6 +4975,7 @@ const ZH_HANS: ChatCopy = {
     title: "拍一张，就搞定",
     sub: "一张照片，一餐",
     body: "把镜头对准你的餐盘，剩下的交给我们。",
+    bodyCounted: "不用秤，不用输入克数。比手动计算更快。",
     bullets: ["每餐都从一张照片算出", "你的计划随时更新"],
     alt: "谷物碗",
   },
@@ -5051,6 +5093,7 @@ const KO: ChatCopy = {
     title: "찍으면 끝",
     sub: "사진 한 장, 식사 한 끼",
     body: "접시에 카메라를 비추세요. 나머지는 저희가 할게요.",
+    bodyCounted: "저울도, 그램 입력도 필요 없어요. 손으로 세는 것보다 빨라요.",
     bullets: ["사진 한 장으로 모든 식사를 계산해요", "플랜은 항상 최신으로 유지돼요"],
     alt: "곡물 볼",
   },
@@ -5168,6 +5211,7 @@ const JA: ChatCopy = {
     title: "撮るだけ、完了",
     sub: "写真1枚で1食",
     body: "お皿にカメラを向けるだけ。あとはおまかせください。",
+    bodyCounted: "はかりも、グラムの入力もいりません。手で数えるより速い。",
     bullets: ["1枚の写真で毎食を計算", "プランはいつも最新に"],
     alt: "グレインボウル",
   },
@@ -5285,6 +5329,7 @@ const PT_BR: ChatCopy = {
     title: "Uma foto e pronto",
     sub: "Uma foto, uma refeição",
     body: "Aponte a câmera para o prato. O resto é com a gente.",
+    bodyCounted: "Sem balança, sem digitar gramas. Mais rápido que contar na mão.",
     bullets: ["Cada refeição contada a partir de uma foto", "Seu plano, sempre em dia"],
     alt: "Uma tigela de grãos e legumes",
   },
@@ -5309,3 +5354,10 @@ export const CHAT_COPY: Localized<ChatCopy> = { en: EN, fr: FR, de: DE, it: IT, 
 
 /** What Calodex says back, in one language. English for one nobody has written yet. */
 export const chatCopyFor = (lang: Lang): ChatCopy => t(lang)(CHAT_COPY);
+
+/** The snap beat's line under the photo: anyone who has counted before (any answer but "never")
+ *  hears it is faster than by hand; "never" or no answer keeps the board's line. */
+export function snapBody(counted: CountedBefore | null | undefined, lang: Lang): string {
+  const c = chatCopyFor(lang).snap;
+  return counted == null || counted === "never" ? c.body : c.bodyCounted;
+}

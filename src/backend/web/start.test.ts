@@ -1366,6 +1366,9 @@ describe("the questions", () => {
     const copy = chatCopyFor("en");
     expect(beat("snap")).toContain("Snap it, done");
     expect(beat("snap")).toContain(copy.snap.bullets[1]);
+    // Its line reads counted_before: this walk answered "stopped", so it hears the by-hand line.
+    expect(beat("snap")).toContain("No scales, no typing grams. Faster than counting by hand.");
+    expect(beat("snap")).not.toContain("Point the camera at your plate.");
     expect(beat("snap")).toContain('src="/start/assets/img/grainbowl-sq.webp"');
     // Board 10c: no card, the photo 4:3 and rounded, ink text, tick bullets.
     expect(beat("snap")).toContain('<div class="vb-tpl">');

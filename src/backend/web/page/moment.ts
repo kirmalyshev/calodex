@@ -5,7 +5,7 @@
 // their own: Continue is a link back into the walk.
 
 import {
-  ROUTES, madeForYouCards, spellUnit, wholeNumbers, type ServedExample,
+  ROUTES, madeForYouCards, snapBody, spellUnit, wholeNumbers, type ServedExample,
 } from "@eait/shared";
 import {
   bmi, BMI_AXIS, BMI_SEGMENTS, bmiRange, bmiRangeLabel, chatCopyFor, explainTargets, fill, kcalNumbers, numbers, UNIT_KCAL,
@@ -73,11 +73,12 @@ export function prelimCards(profile: Profile, content: OnboardingContent, lang: 
 
 const TICK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
 
-/** `snap` (10c): one photo is one meal — the grain bowl, the line under it, two ticks. No card. */
-function snapCard(lang: Lang): string {
+/** `snap` (10c): one photo is one meal — the grain bowl, the line under it (`snapBody`, read from
+ *  `counted_before`), two ticks. No card. */
+function snapCard(profile: Profile, lang: Lang): string {
   const c = chatCopyFor(lang).snap;
   return `<div class="vb-tpl"><img src="${IMG_URL_DIR}/grainbowl-sq.webp" alt="${escape(c.alt)}">` +
-    `<p class="vb-sub">${escape(c.sub)}</p><p>${escape(c.body)}</p>` +
+    `<p class="vb-sub">${escape(c.sub)}</p><p>${escape(snapBody(profile.counted_before, lang))}</p>` +
     `<ul>${c.bullets.map((b) => `<li>${TICK}${escape(b)}</li>`).join("")}</ul></div>`;
 }
 
@@ -134,7 +135,7 @@ export function interstitial(
   const beats = content.beats;
   const copy = chatCopyFor(lang);
   const inner = place === "baseline" ? baselineCards(profile, content, lang)
-    : place === "snap" ? snapCard(lang)
+    : place === "snap" ? snapCard(profile, lang)
     : place === "made_for_you" ? madeForYouHtml(profile, content, lang)
     : place === "example" ? (example ? exampleCard(example, lang) : "")
     : prelimCards(profile, content, lang);
