@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
-import { light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
+import { UNIT_KCAL, light, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
@@ -11,8 +11,9 @@ import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
-import { fallbackFontFiles, missingFallbackCoverage } from "./meal-card-fonts.ts";
+import { fallbackFontFiles, fallbackPacksForText, missingFallbackCoverage, type PackKey } from "./meal-card-fonts.ts";
 import { MealCardRenderBusyError } from "./meal-card-render.ts";
+import { CARD_REFERENCE_NAMES } from "./card-font-coverage.ts";
 import { shareCardSupported } from "@eait/shared";
 import { LANGS } from "@eait/shared";
 import type { EngineDeps } from "./index.ts";
@@ -88,17 +89,21 @@ describe("the server-rendered meal share card (#3876)", () => {
     expect(size(ro)).toBeLessThan(size(en));
   });
 
-  it("covers and renders CJK, Indic and Thai card text without tofu", async () => {
-    const cases = [
-      { lang: "ja", name: "親子丼と味噌汁" },
-      { lang: "zh-Hans", name: "宫保鸡丁配米饭" },
-      { lang: "th", name: "ข้าวผัดไข่" },
-    ] as const;
+  it("covers and renders CJK, Korean and Thai card text without tofu", async () => {
+    const cases = Object.entries(CARD_REFERENCE_NAMES).map(([lang, name]) => ({ lang: lang as (typeof LANGS)[number], name }));
     for (const c of cases) {
       const mc = mealCopyFor(c.lang);
       const copy = mealCardCopyFor(c.lang);
       const text = [c.name, copy.basisMeal, mc.macroProtein, mc.macroCarbs, mc.macroFat].join(" ");
       expect(missingFallbackCoverage(text, c.lang)).toEqual([]);
+      // Fixed copy must not move to another regional face merely because the cross-script fallback
+      // exists: the preferred pack is first and is sufficient for this locale's own card text.
+      const packs = fallbackPacksForText(text, c.lang);
+      if (c.lang === "ja" || c.lang === "zh-Hans" || c.lang === "zh-Hant" || c.lang === "ko") {
+        const primary = ({ ja: "jp", "zh-Hans": "sc", "zh-Hant": "tc", ko: "kr" } as Record<string, PackKey>)[c.lang]!;
+        expect(packs[1]).toBe(primary);
+        expect(missingFallbackCoverage(text, c.lang, ["base", primary])).toEqual([]);
+      }
       const png = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post");
       expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
       // The raster itself, not metadata: without the fallback files the same card must render
@@ -107,6 +112,56 @@ describe("the server-rendered meal share card (#3876)", () => {
       const bare = await renderMealCardPng({ ...input(), lang: c.lang, name: c.name, basis: copy.basisMeal }, "post", FONT_FILES);
       expect(Buffer.from(png).equals(Buffer.from(bare))).toBe(false);
     }
+  });
+
+  it("covers every fixed string the card renders in every supported locale", () => {
+    for (const lang of LANGS.filter(shareCardSupported)) {
+      const mc = mealCopyFor(lang);
+      const copy = mealCardCopyFor(lang);
+      const text = [
+        UNIT_KCAL[lang], copy.basisMeal, mc.macroProtein, mc.macroCarbs, mc.macroFat,
+        "calodex", "eait.fit/r/abc123", "0123456789·",
+      ].join(" ");
+      expect(missingFallbackCoverage(text, lang), lang).toEqual([]);
+    }
+  });
+
+  it("covers everyday meal names in the supported non-Montserrat scripts", () => {
+    // These stand for what the user types: standard-input characters, loanwords and food-domain
+    // characters rather than sentences copied out of the product's localized tables.
+    const cases = [
+      ["ja", "鮭の塩焼き"], ["ja", "鰻重"], ["ja", "蕎麦"], ["ja", "餃子"], ["ja", "炒飯"],
+      ["ja", "牡蠣フライ"], ["ja", "蒟蒻"], ["ja", "牛蒡"], ["ja", "檸檬"], ["ja", "筍"], ["ja", "鰤大根"],
+      ["ja", "咲く"], ["ja", "ハンバーグ★"], ["ja", "おにぎり○"], ["ja", "ご飯♪"],
+      ["zh-Hans", "粽子"], ["zh-Hans", "馄饨"], ["zh-Hans", "麻辣烫"], ["zh-Hans", "煎饼果子"],
+      ["zh-Hans", "蓝莓"], ["zh-Hans", "枸杞"], ["zh-Hans", "藜麦"], ["zh-Hans", "炖牛肉"],
+      ["zh-Hans", "涮羊肉"], ["zh-Hans", "鲫鱼"], ["zh-Hans", "糍粑"], ["zh-Hans", "肉夹馍"], ["zh-Hans", "螺蛳粉"],
+      ["zh-Hans", "热情"],
+      ["zh-Hant", "餛飩"], ["zh-Hant", "螃蟹"], ["zh-Hant", "滷肉飯"], ["zh-Hant", "鍋貼"],
+      ["zh-Hant", "碗粿"], ["zh-Hant", "粄條"], ["zh-Hant", "藜麥"], ["zh-Hant", "台灣"],
+      ["ko", "김치찌개"], ["ko", "칼국수"], ["ko", "삼겹살"], ["ko", "떡볶이"], ["ko", "똠얌꿍"],
+      ["ko", "김밥ㅋㅋ"], ["ko", "라면 ①"],
+      ["th", "ผัดกะเพรา"], ["th", "ข้าวซอยไก่"],
+      ["fr", "crème brûlée"], ["ru", "борщ"], ["el", "σουβλάκι"], ["uk", "пʼять"],
+    ] as const;
+    for (const [lang, name] of cases) expect(missingFallbackCoverage(name, lang), `${lang}: ${name}`).toEqual([]);
+  });
+
+  it("covers hanzi meal names across locale and script boundaries", async () => {
+    const cases = [
+      ["ko", "麻婆豆腐"], ["en", "親子丼"], ["zh-Hans", "牛肉麵"],
+      ["zh-Hant", "寿司"], ["fr", "小籠包"],
+    ] as const;
+    for (const [lang, name] of cases) expect(missingFallbackCoverage(name, lang), `${lang}: ${name}`).toEqual([]);
+    const rendered = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼" }, "post");
+    const bare = await renderMealCardPng({ ...input(), lang: "en", name: "親子丼" }, "post", FONT_FILES);
+    expect(Buffer.from(rendered).equals(Buffer.from(bare))).toBe(false);
+  });
+
+  it("reads exact glyph coverage rather than a unicode-range chunk's metadata", () => {
+    // 龥 (U+9FA5) sits in a generated Japanese chunk because common neighbours do, but it is outside
+    // the common-input corpus. A range-metadata check would call it covered; the exact subset does not.
+    expect(missingFallbackCoverage("龥", "ja")).toEqual(["龥"]);
   });
 
   it("resolves warm Japanese fallback fonts without scanning every character again", async () => {
