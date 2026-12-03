@@ -961,6 +961,10 @@ async function routeStart(
     const profile = userId === null ? null : await ctx.store.getProfile(userId);
     const lang = profile?.lang ?? browserLang(req);
     const PAGE_COPY = pageCopyFor(lang);
+    // After a free code (calodex_app#3899) the way back is the way on: the plan's Continue would sell
+    // the paywall again to an account the code has just unlocked.
+    const backHref = profile !== null && url.searchParams.get("after") === "redeem" && userId !== null
+      ? await resumeTo(ctx, userId, profile) : `${START_PREFIX}/plan`;
     return html(signUp({
       // The board's third pill posts to the email kickoff like the providers' do — and is
       // drawn only where that flow exists: an instance sending no mail 404s every email path.
@@ -974,6 +978,7 @@ async function routeStart(
       termsHref: legalUrls(config).terms || null,
       privacyHref: legalUrls(config).privacy || null,
       fromPlan: profile !== null,
+      backHref,
       signup: profile === null ? null : (await onboardingContentFor(ctx.deps, userId, webSignals(lang, req))).signup,
       lang,
     }), 200, {
@@ -2031,6 +2036,10 @@ async function routeStart(
       const value = typeof typed === "string" ? typed.slice(0, 40) : "";
       const out = await redeemPromo(ctx.deps, userId, value);
       if (out.kind === "free") {
+        // The days landed on the session account, which only this browser's cookie reaches
+        // (calodex_app#3899): an account with no sign-in identity is asked to save itself first, so
+        // the access reaches the app. Its back arrow goes on to where this went before.
+        if (await isAnonymous(ctx.deps, userId)) return seeOther(`${START_PREFIX}/signup?after=redeem`);
         return seeOther(await resumeTo(ctx, userId, profile));
       }
       if (out.kind === "discount") {
