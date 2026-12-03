@@ -387,6 +387,7 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
   const img = dialog.locator("img.mshareimg");
   await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalWidth: number }).naturalWidth)).toBe(1080);
   await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1920);
+  expect((await img.boundingBox())!.width).toBeCloseTo(176, 0);
   expect(await page.evaluate(() => localStorage.getItem("eait.meal-card-name"))).toBeNull();
 
   const namedResponse = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=story&name=1`) && r.ok());

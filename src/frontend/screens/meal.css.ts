@@ -86,7 +86,7 @@ export const mealCss = `
 .mshareseg button{flex:1;border:0;background:none;border-radius:9px;padding:7px 4px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
 .mshareseg button.on{background:var(--surface);box-shadow:0 1px 3px rgba(23,25,28,.18);font-weight:600;color:var(--ink)}
 .msharestage{min-height:280px;display:flex;align-items:center;justify-content:center}
-.mshareimg{display:block;max-width:236px;max-height:min(52vh,420px);border-radius:18px;box-shadow:0 0 0 1px var(--hair),0 18px 40px -18px rgba(23,25,28,.45)}
+.mshareimg{display:block;max-width:176px;max-height:min(52vh,420px);border-radius:18px;box-shadow:0 0 0 1px var(--hair),0 18px 40px -18px rgba(23,25,28,.45)}
 .msharestage.ispost .mshareimg{max-width:300px;max-height:min(48vh,375px)}
 .msharetext{width:100%;padding:14px 16px;border-radius:12px;background:var(--hair);font-size:14px;line-height:1.45}
 .msharetext[hidden],.mshareimg[hidden]{display:none}
