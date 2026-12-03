@@ -52,6 +52,19 @@ async function onboard(): Promise<string> {
   return userId;
 }
 
+const countedScanText = (text: string, count: () => void): string => {
+  const counted = new String(text);
+  Object.defineProperty(counted, Symbol.iterator, {
+    value: function* () {
+      for (const ch of text) {
+        count();
+        yield ch;
+      }
+    },
+  });
+  return counted as unknown as string;
+};
+
 const seedMeal = async (userId: string, withPhoto = true): Promise<string> => {
   const id = crypto.randomUUID();
   await store.insertMeal({
@@ -168,23 +181,23 @@ describe("the server-rendered meal share card (#3876)", () => {
     const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
     const scan = mealCardSvg(ja, "post").replace(/href="data:[^"]*"/g, 'href=""');
     let scanned = 0;
-    const countScan = (): void => { scanned += 1; };
-    const cold = await fallbackFontFiles(scan, "ja", countScan);
+    const counted = countedScanText(scan, () => { scanned += 1; });
+    const cold = await fallbackFontFiles(counted, "ja");
     expect(scanned).toBeGreaterThan(0);
     expect(cold.length).toBeGreaterThan(0);
     scanned = 0;
-    const warm = await fallbackFontFiles(scan, "ja", countScan);
+    const warm = await fallbackFontFiles(counted, "ja");
     expect(scanned).toBe(0);
     expect(warm).toEqual(cold);
   });
 
   it("keeps warm fallback font resolution specific to the profile language", async () => {
     let scanned = 0;
-    const countScan = (): void => { scanned += 1; };
-    const ja = await fallbackFontFiles("親子丼", "ja", countScan);
+    const counted = countedScanText("親子丼", () => { scanned += 1; });
+    const ja = await fallbackFontFiles(counted, "ja");
     expect(scanned).toBeGreaterThan(0);
     scanned = 0;
-    const en = await fallbackFontFiles("親子丼", "en", countScan);
+    const en = await fallbackFontFiles(counted, "en");
     expect(scanned).toBeGreaterThan(0);
     expect(en).not.toEqual(ja);
   });
