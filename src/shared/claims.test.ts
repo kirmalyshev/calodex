@@ -28,6 +28,7 @@ import { ONBOARDING_CLAIM_RULES } from "./onboarding.ts";
 import { chatCopyFor } from "./onboarding-chat-copy.ts";
 import { projectionMonth } from "./projection.ts";
 import { PLAN_COPY } from "./app/plan-copy.ts";
+import { SOURCES_COPY } from "./app/sources-copy.ts";
 
 /** Every phrase the gate must refuse, by family and by language. */
 const BANNED: Record<string, Partial<Record<(typeof LANGS)[number], string[]>>> = {
@@ -465,6 +466,19 @@ describe("every sentence this product ships", () => {
       const copy = PLAN_COPY[lang];
       if (!copy) continue;
       expect(lintCopy({ ...copy }).map((v) => `${v.field}: ${v.pattern} "${v.span}"`), lang).toEqual([]);
+    }
+  }, 30_000);
+
+  it("passes the claims gate over the sources page's own words", () => {
+    // The page that names the guidance behind every number — a health claim there would borrow
+    // the sources' authority.
+    for (const lang of LANGS) {
+      const copy = SOURCES_COPY[lang];
+      if (!copy) continue;
+      const { topics, ...rest } = copy;
+      const fields: Record<string, string> = { ...rest };
+      for (const [k, v] of Object.entries(topics)) { fields[`topics.${k}.title`] = v.title; fields[`topics.${k}.body`] = v.body; }
+      expect(lintCopy(fields).map((v) => `${v.field}: ${v.pattern} "${v.span}"`), lang).toEqual([]);
     }
   }, 30_000);
 
