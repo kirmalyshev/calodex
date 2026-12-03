@@ -29,3 +29,18 @@ describe("web share-card meal-name option", () => {
     expect(shell).not.toContain("name=0");
   });
 });
+
+describe("web one-Share entry and fallback", () => {
+  test("the menu has one Share row that opens the preview", () => {
+    expect(meal).toContain('item("share", mc.phoneMenuShare, () => openPanel(cardOverlay(meal)))');
+    expect(meal).not.toContain('item("share", mealCardCopyFor(lang).shareCard');
+  });
+
+  test("a failed card download degrades to the text line rather than a dead share", () => {
+    expect(meal).toContain("const shareLine = (): void =>");
+    expect(meal).toContain('if (mode === "text" || !cards)');
+    expect(meal).toContain("}).catch(shareLine);");
+    expect(meal).toContain('mode = "text"; draw();');
+    expect(meal).toContain('cards ? "story" : "text"');
+  });
+});
