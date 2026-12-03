@@ -4795,9 +4795,9 @@ describe("the web funnel (ieat-app#3196)", () => {
 // #3907: the web routes its tail (plan → paywall → country) by hand, and it once asked the streak
 // goal between the plan and the paywall while `ONBOARDING_PLACES` and the app ask it last (#3906).
 // This walks /start like a browser for every language, goal, "counted before" branch and every
-// order an arm may serve (the default, and each that drops one or both beats), records the place
-// of every page it renders, and holds that sequence to `servedOrder(order)` followed by the tail
-// of `ONBOARDING_PLACES` — the one order both surfaces answer to.
+// order an arm may serve (the default, each that drops one or both beats, and one that reorders),
+// records the place of every page it renders, and holds that sequence to `servedOrder(order)`
+// followed by the tail of `ONBOARDING_PLACES` — the one order both surfaces answer to.
 describe("the web walk follows ONBOARDING_PLACES (#3907)", () => {
   const TAIL = ONBOARDING_PLACES.slice(ONBOARDING_PLACES.indexOf("summary") + 1);
   const OFFER_STEP: Record<string, OnboardingPlace> = { plans: "paywall", try: "paywall_try", offer: "paywall_offer" };
@@ -4806,12 +4806,18 @@ describe("the web walk follows ONBOARDING_PLACES (#3907)", () => {
     "no baseline": DEFAULT_ORDER.filter((p) => p !== "baseline"),
     "no prelim": DEFAULT_ORDER.filter((p) => p !== "prelim"),
     "no beats": DEFAULT_ORDER.filter((p) => !REMOVABLE_PLACES.includes(p)),
+    // #3946: an arm that MOVES places, not only drops beats — the "counted before" branch ahead of
+    // the body numbers, sex after weight. A walk that fell back to the default order passes the four
+    // above and fails this one.
+    reordered: ["welcome", "goal", "counted", "barrier", "situation", "age", "height", "weight", "sex",
+      "activity", "baseline", "target", "pace", "prelim", "diet", "medical", "summary"],
   };
   const GOALS = ["lose", "maintain", "gain"] as const;
   const COUNTED = ["never", "stopped"] as const;
 
-  it("covers every order the validator accepts without a beat", () => {
+  it("covers every order the validator accepts without a beat, and one it accepts reordered", () => {
     for (const order of Object.values(ORDERS)) expect(validateOnboardingOrder(order)).toEqual([]);
+    expect(ORDERS.reordered).not.toEqual(DEFAULT_ORDER);
     expect(LANGS_READY.length).toBeGreaterThan(1);
   });
 
@@ -4896,7 +4902,7 @@ describe("the web walk follows ONBOARDING_PLACES (#3907)", () => {
 
   // One walk per language and order, the goal and the "counted before" answer rotated so that every
   // language meets every goal and both answers, and every order meets all six goal × counted pairs
-  // (pairwise: the full product is 1,056 walks for the same coverage of any two dimensions).
+  // (pairwise: the full product is 1,320 walks for the same coverage of any two dimensions).
   LANGS_READY.forEach((lang, l) => {
     Object.entries(ORDERS).forEach(([name, order], o) => {
       const goal = GOALS[(l + o) % 3]!;
