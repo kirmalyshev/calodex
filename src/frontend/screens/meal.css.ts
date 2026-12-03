@@ -90,6 +90,12 @@ export const mealCss = `
 .msharestage.ispost .mshareimg{max-width:300px;max-height:min(48vh,375px)}
 .msharetext{width:100%;padding:14px 16px;border-radius:12px;background:var(--hair);font-size:14px;line-height:1.45}
 .msharetext[hidden],.mshareimg[hidden]{display:none}
+.msharename{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:600}
+.mshareswt{width:46px;height:28px;border-radius:999px;flex:0 0 46px;position:relative;background:var(--hair);border:0;padding:0;cursor:pointer}
+.mshareswt[aria-checked="true"]{background:var(--accent)}
+.mshareswt i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(23,25,28,.25)}
+.mshareswt[aria-checked="true"] i{left:21px}
+.mshareswt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* The gone state — a deleted, moved or foreign meal id reads the same way. */
 .mgone{padding:36px 24px;text-align:center;display:flex;flex-direction:column;align-items:center}

@@ -1,23 +1,37 @@
 // Creator 2/3 (ieat-app#3876): the share card rendered once, server-side, from the stored meal.
 //
-// The card is a dish sheet, not a diary artifact: name, kcal, the three macros, the mark and the
-// sharer's link. It NEVER carries verdicts, a health score or a goal — those describe the eater,
+// The card is a food-led image, not a diary artifact: optional name, kcal, the counted plate,
+// the three macros, the mark and the sharer's link. It NEVER carries verdicts, a health score or a goal — those describe the eater,
 // and the eater's numbers are medical data. The renderer is one SVG template plus resvg; fonts are
 // the repository's bundled Montserrat files, never fetched.
 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-render.ts";
-import { UNIT_KCAL,
-  countText, fill, kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
+import { LANG_TAG, UNIT_KCAL,
+  countText, fill, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
-  mealPortionAmount, mealPortionCount, mealPortionGrams,
+  mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
 
+export interface MealCardItemInput {
+  name: string;
+  grams: number;
+  kcal?: number | undefined;
+  /** Typed-meal grams are a storage unit, never a weighed portion, so they are not drawn. */
+  typed?: boolean | undefined;
+  /** A one-item meal's ingredient row repeats the hidden dish name unless this is set (#3989). */
+  hideName?: boolean | undefined;
+}
+
 export interface MealCardInput {
   name: string;
+  /** Whether the dish name is drawn. The share sheet default is false (#3989). */
+  showName?: boolean | undefined;
+  /** Counted plate rows, already localised. At most the first three render. */
+  items?: readonly MealCardItemInput[] | undefined;
   kcal: number;
   protein_g: number;
   carbs_g: number;
@@ -97,7 +111,7 @@ export const rasterDimensions = (mime: string, bytes: Uint8Array): RasterDimensi
   : mime === "image/webp" ? webpDimensions(bytes)
   : null;
 
-const rasterWithinCardLimits = (mime: string, bytes: Uint8Array): boolean => {
+export const rasterWithinCardLimits = (mime: string, bytes: Uint8Array): boolean => {
   const dimensions = rasterDimensions(mime, bytes);
   return dimensions !== null
     && dimensions.width > 0 && dimensions.height > 0
@@ -136,63 +150,170 @@ const estimatedWidth = (s: string, fontSize: number): number => {
   return units * fontSize;
 };
 
-const tile = (x: number, y: number, value: string, label: string, tone: { ink: string; tint: string }): string => `
-  <g transform="translate(${x} ${y})">
-    <rect width="296" height="224" rx="48" fill="${tone.tint}"/>
-    <text x="40" y="118" font-size="88" font-weight="700" fill="${tone.ink}">${esc(value)}</text>
-    <text x="40" y="174" font-size="48" fill="${light.muted}">${esc(label)}</text>
+const splitUnbroken = (word: string, fontSize: number, maxWidth: number): string[] => {
+  if (estimatedWidth(word, fontSize) <= maxWidth) return [word];
+  const out: string[] = [];
+  let line = "";
+  for (const ch of word) {
+    if (line && estimatedWidth(`${line}${ch}`, fontSize) > maxWidth) {
+      out.push(line);
+      line = ch;
+    } else {
+      line += ch;
+    }
+  }
+  if (line) out.push(line);
+  return out;
+};
+
+const wrapLines = (s: string, fontSize: number, maxWidth: number, maxLines: number): string[] => {
+  const words = s.trim().replaceAll(/\s+/g, " ").split(" ").filter(Boolean)
+    .flatMap((word) => splitUnbroken(word, fontSize, maxWidth));
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (estimatedWidth(next, fontSize) <= maxWidth || !line) line = next;
+    else {
+      lines.push(line);
+      line = word;
+      if (lines.length === maxLines) break;
+    }
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  const used = lines.join(" ").replaceAll(" …", "").length;
+  if (used < s.trim().length && lines.length > 0) {
+    lines[lines.length - 1] = clipped(lines[lines.length - 1]!, Math.max(8, lines[lines.length - 1]!.length + 1));
+    if (!lines[lines.length - 1]!.endsWith("…")) lines[lines.length - 1] = `${lines[lines.length - 1]}…`;
+  }
+  return lines.slice(0, maxLines);
+};
+
+
+const clippedWidth = (s: string, maxWidth: number, fontSize: number): string => {
+  const chars = [...s.trim().replaceAll(/\s+/g, " ")];
+  if (estimatedWidth(chars.join(""), fontSize) <= maxWidth) return chars.join("");
+  let out = "";
+  for (const ch of chars) {
+    if (estimatedWidth(`${out}${ch}…`, fontSize) > maxWidth) break;
+    out += ch;
+  }
+  return `${out.trimEnd()}…`;
+};
+
+const pill = (cx: number, cy: number, value: string, unit: string, label: string, maxX: number): string => {
+  const prefix = `${value} ${unit} `;
+  const full = `${prefix}${label}`;
+  const maxWidth = maxX - 64;
+  let fontSize = 44;
+  const widthFor = (text: string, size: number): number => Math.ceil(estimatedWidth(text, size) + size * 2);
+  while (fontSize > 28 && widthFor(full, fontSize) > maxWidth) fontSize -= 2;
+  const labelWidth = Math.max(24, maxWidth - fontSize * 2 - estimatedWidth(prefix, fontSize));
+  const shownLabel = clippedWidth(label, labelWidth, fontSize);
+  const w = Math.min(maxWidth, widthFor(`${prefix}${shownLabel}`, fontSize));
+  const h = 86;
+  const x = Math.min(Math.max(cx - w / 2, 64), maxX - w);
+  const y = cy - h / 2;
+  const textX = x + w / 2;
+  return `<g>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="43" fill="rgba(255,255,255,.96)" stroke="#1b7a45" stroke-width="6"/>
+    <text x="${textX}" y="${cy + 16}" text-anchor="middle" font-size="${fontSize}" font-weight="700" fill="#1b7a45" letter-spacing="1"><tspan font-weight="800" fill="#173f2b">${esc(value)} ${esc(unit)}</tspan> ${esc(shownLabel)}</text>
   </g>`;
+};
+
+const ingredientNameLines = (item: MealCardItemInput): string[] => item.hideName === true ? [] : wrapLines(item.name, 34, 334, 2);
+const ingredientCardHeight = (item: MealCardItemInput): number => item.hideName === true ? 76 : 112 + (ingredientNameLines(item).length - 1) * 38;
+
+const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lang): string => {
+  const names = ingredientNameLines(item);
+  const grams = item.typed === true ? undefined : `${wholeNumbers(lang)(item.grams)}${spellUnit(lang, "g")}`;
+  const kcal = item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)}${UNIT_KCAL[lang]}`;
+  const line = kcal !== undefined && grams !== undefined ? `${kcal} · ${grams}` : kcal ?? grams ?? "";
+  const fitted = clippedWidth(line, 334, 26);
+  const height = ingredientCardHeight(item);
+  const nameText = names.map((name, i) =>
+    `<text x="28" y="${48 + i * 38}" font-size="34" font-weight="700" fill="#173f2b">${esc(name)}</text>`
+  ).join("\n    ");
+  return `<g transform="translate(${x} ${y})">
+    <rect width="390" height="${height}" rx="24" fill="#FFFFFF"/>
+    ${nameText}
+    <text x="28" y="${item.hideName === true ? 49 : 86 + (names.length - 1) * 38}" font-size="26" font-weight="600" fill="#55605a">${esc(fitted)}</text>
+  </g>`;
+};
+
+const brackets = (x: number, y: number, w: number, h: number): string => {
+  const l = 96;
+  return `<path d="M${x} ${y + l}V${y}H${x + l} M${x + w - l} ${y}H${x + w}V${y + l} M${x + w} ${y + h - l}V${y + h}H${x + w - l} M${x + l} ${y + h}H${x}V${y + h - l}" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>`;
+};
 
 /**
  * The render specification, exported because the no-verdict rule is testable here exactly: if a
- * string is absent from this document it cannot appear in the raster. Values are the board's phone
- * card scaled ×4 from its 270 px reference width (creator.rs), with the photo crop owned by SVG.
+ * string is absent from this document it cannot appear in the raster. v2 (#3989) is one food-led
+ * image in the App Store frames' merged 01+02 language: original photo full-bleed, viewfinder
+ * corners, the white kcal badge, macro callouts on the food, and counted ingredient cards. The
+ * dish name is an opt-in overlay, clamped to two lines.
  */
 export function mealCardSvg(input: MealCardInput, format: MealCardFormat): string {
   const story = format === "story";
   const height = story ? 1920 : 1350;
-  const photoH = Math.round(height * (story ? 0.56 : 0.46));
   const mc = mealCopyFor(input.lang);
   const whole = wholeNumbers(input.lang);
   const kcal = kcalNumbers(input.lang);
-  const g = spellUnit(input.lang, "g");
-  const tones = macro.light;
-  const name = clipped(input.name || "—", 34);
+  const showName = input.showName === true;
+  const name = (input.name || "—").trim().replaceAll(/\s+/g, " ");
   const basis = clipped(input.basis, 42);
   const link = clipped(input.link.replace(/^https?:\/\//, ""), 42);
   const kcalText = kcal(input.kcal);
-  const basisText = `${UNIT_KCAL[input.lang]} · ${basis}`;
-  // The board puts the basis on the kcal baseline. English fits at the board's 44 px; longer
-  // translations step down rather than running past the right margin, with a floor so the line
-  // stays legible. The estimate is conservative — digits and wide scripts count wide.
-  const kcalWidth = estimatedWidth(kcalText, 176);
-  const basisAvailable = WIDTH - 128 - kcalWidth - 24;
-  const basisFull = estimatedWidth(basisText, 44);
-  const basisSize = basisFull <= basisAvailable ? 44 : Math.max(30, Math.floor(44 * basisAvailable / basisFull));
-  const nameSize = estimatedWidth(name, 60) <= WIDTH - 128 ? 60 : Math.max(42, Math.floor(60 * (WIDTH - 128) / estimatedWidth(name, 60)));
-  // resvg rasterises JPEG and PNG; WebP is accepted by the upload route but unsupported here,
-  // and embedding it produces a silent blank rather than an error. The board's no-photo panel is
-  // the honest fallback until the renderer can decode it.
+  const headlineSize = name.length <= 30 ? 96 : name.length <= 48 ? 72 : 56;
+  const lines = showName ? wrapLines(name, headlineSize, WIDTH - 128, 2) : [];
+  const lineHeight = Math.round(headlineSize * 1.02);
+  const titleTop = 158;
+  const titleBottom = lines.length ? titleTop + lines.length * lineHeight : 122;
+  const kcalY = showName
+    ? titleBottom + (story ? 146 : 36)
+    : story ? 380 : 300;
+  const kcalWidth = Math.max(330, Math.ceil(estimatedWidth(kcalText, 112) + 250));
+  const sameText = (a: string, b: string): boolean => a.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase(LANG_TAG[input.lang]) === b.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase(LANG_TAG[input.lang]);
+  const items = (input.items ?? []).filter((item) => item.kcal !== undefined).slice(0, 3)
+    .map((item) => !showName && (input.items ?? []).length === 1 && sameText(item.name, name) ? { ...item, hideName: true } : item);
+  const itemX = 620;
+  const itemY = story ? 810 : 560;
+  const pillMaxX = items.length ? itemX - 20 : WIDTH - 64;
+  const upper = (value: string) => value.toLocaleUpperCase(LANG_TAG[input.lang]);
+  const gramUnit = upper(spellUnit(input.lang, "g"));
+  const macroPos = story ? [[26, 48], [31, 65], [59, 82]] : [[25, 52], [30, 70], [59, 82]];
   const raster = input.photo
     && (input.photo.mime === "image/jpeg" || input.photo.mime === "image/png")
     && rasterWithinCardLimits(input.photo.mime, input.photo.bytes)
     ? input.photo : undefined;
   const photo = raster
-    ? `<image href="data:${raster.mime};base64,${Buffer.from(raster.bytes).toString("base64")}" x="0" y="0" width="${WIDTH}" height="${photoH}" preserveAspectRatio="xMidYMid slice"/>`
-    : `<rect width="${WIDTH}" height="${photoH}" fill="${light.accentTint}"/>`;
-  const contentY = photoH + 64;
-  const footerY = height - 64;
+    ? `<image href="data:${raster.mime};base64,${Buffer.from(raster.bytes).toString("base64")}" x="0" y="0" width="${WIDTH}" height="${height}" preserveAspectRatio="xMidYMid slice"/>`
+    : `<rect width="${WIDTH}" height="${height}" fill="#5f665e"/>`;
+  const title = lines.map((line, i) =>
+    `<text x="64" y="${titleTop + lineHeight * (i + 1) - 18}" font-size="${headlineSize}" font-weight="800" letter-spacing="-3" fill="#FFFFFF">${esc(line)}</text>`
+  ).join("\n    ");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">
-  <rect width="${WIDTH}" height="${height}" fill="${light.surface}"/>
+  <defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#32281e" stop-opacity=".72"/><stop offset=".18" stop-color="#32281e" stop-opacity=".34"/><stop offset=".36" stop-color="#32281e" stop-opacity="0"/><stop offset=".68" stop-color="#0a0e0b" stop-opacity="0"/><stop offset="1" stop-color="#0a0e0b" stop-opacity=".58"/></linearGradient></defs>
   ${photo}
-  <g font-family="Montserrat" fill="${light.ink}">
-    <text x="64" y="${contentY + 52}" font-size="${nameSize}" font-weight="600">${esc(name)}</text>
-    <text x="64" y="${contentY + 208}" font-size="176" font-weight="700" letter-spacing="-3">${esc(kcalText)}<tspan dx="24" font-size="${basisSize}" font-weight="400" letter-spacing="0" fill="${light.muted}">${esc(UNIT_KCAL[input.lang])} · ${esc(basis)}</tspan></text>
-    ${tile(64, contentY + 288, `${whole(input.protein_g)} ${g}`, mc.macroProtein, tones.protein)}
-    ${tile(392, contentY + 288, `${whole(input.carbs_g)} ${g}`, mc.macroCarbs, tones.carbs)}
-    ${tile(720, contentY + 288, `${whole(input.fat_g)} ${g}`, mc.macroFat, tones.fat)}
-    <text x="64" y="${footerY}" font-size="44" font-weight="700" fill="${light.accent}" letter-spacing="1">calodex</text>
-    <text x="1016" y="${footerY}" font-size="44" fill="${light.muted}" text-anchor="end">${esc(link)}</text>
+  <rect width="${WIDTH}" height="${height}" fill="url(#shade)"/>
+  <g font-family="Montserrat">
+    <g transform="translate(64 54)"><svg width="68" height="68" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#16A06A"/><g transform="matrix(1.4 0 0 1.4 -241.2 -196.4)"><circle cx="410" cy="506" r="92" fill="#A8E6C8"/><circle cx="614" cy="500" r="96" fill="#D9483F"/><circle cx="512" cy="456" r="104" fill="#D48A1C"/><path d="M292 536H732A220 204 0 0 1 292 536Z" fill="#FFFFFF"/><rect x="432" y="728" width="160" height="34" rx="17" fill="#FFFFFF"/><path d="M560 420L740 262M600 438L772 300" stroke="#16A06A" stroke-width="50" stroke-linecap="round"/><path d="M560 420L740 262M600 438L772 300" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/></g></svg><text x="86" y="48" font-size="48" font-weight="800" letter-spacing="-1" fill="#FFFFFF">Calodex</text></g>
+    ${title}
+    <g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><g transform="translate(30 36) scale(.66)"><path d="M50 24c4 12-4 18-9 24-4 5-7 10-7 17a16 16 0 0 0 32 0c0-7-3-12-7-16 1 6-2 9-6 9 0-12 4-24-3-34z" fill="none" stroke="#173f2b" stroke-width="6" stroke-linejoin="round"/></g><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>
+    ${(() => {
+      let y = itemY;
+      return items.map((item) => {
+        const card = ingredientCard(itemX, y, item, input.lang);
+        y += ingredientCardHeight(item) + 22;
+        return card;
+      }).join("\n    ");
+    })()}
+    ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, upper(mc.macroProtein), pillMaxX)}
+    ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, upper(mc.macroCarbs), pillMaxX)}
+    ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, upper(mc.macroFat), pillMaxX)}
+    ${brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
+    <text x="64" y="${height - 52}" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(basis)}</text>
+    <text x="1016" y="${height - 52}" text-anchor="end" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(link)}</text>
   </g>
 </svg>`;
 }
@@ -217,7 +338,7 @@ export function renderMealCardPng(
  */
 export async function mealCard(
   deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat,
-  basis: MealCardBasis = "portion",
+  basis: MealCardBasis = "portion", showName = false,
 ): Promise<MealCardImage | { kind: "card-language-unsupported" | "card-render-busy" | "bad-basis" } | null> {
   const meal: MealRecord | null = await deps.store.getMeal(userId, mealId);
   if (!meal) return null;
@@ -238,10 +359,21 @@ export async function mealCard(
     : basis === "whole" ? fill(mc.portionsBasisWhole, { count: countString })
     : basis === "per100g" ? mc.portionsBasisPer100
     : fill(mc.portionsBasisOne, { n: wholeNumbers(lang)(count) });
+  const factor = mealPortionFactor(meal, basis);
   let bytes: Uint8Array;
   try {
     bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
+    showName,
+    items: meal.items.map((item) => {
+      const itemKcal = item.kcal ?? (item.kcal_per_100g !== undefined ? item.grams * item.kcal_per_100g / 100 : undefined);
+      return {
+        name: item.name,
+        grams: item.grams * factor,
+        ...(itemKcal !== undefined ? { kcal: itemKcal * factor } : {}),
+        ...(item.typed === true ? { typed: true } : {}),
+      };
+    }),
     kcal: mealPortionAmount(meal, meal.kcal, basis),
     protein_g: mealPortionAmount(meal, meal.protein_g, basis),
     carbs_g: mealPortionAmount(meal, meal.carbs_g, basis),

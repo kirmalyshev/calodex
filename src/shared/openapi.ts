@@ -9,7 +9,7 @@
 //
 // Every `ROUTES` key appears here or in `UNDOCUMENTED` with a reason, and the test says so.
 
-import { REFUSAL_STATUS, ROUTES } from "./contract.ts";
+import { MEAL_CARD_BASES, MEAL_CARD_FORMATS, MEAL_CARD_NAME_FLAGS, REFUSAL_STATUS, ROUTES } from "./contract.ts";
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -32,8 +32,8 @@ export interface Endpoint {
   auth: "none" | "bearer" | "optional";
   summary: string;
   request?: RequestBody;
-  /** Query parameters, name → description. */
-  query?: Record<string, string>;
+  /** Query parameters, name → description, or a description plus the exact values the route accepts. */
+  query?: Record<string, string | { description: string; enum: readonly string[] }>;
   /** Status → body. Refusals from `REFUSAL_STATUS` are added by `refuses`, not listed here. */
   responses: Record<number, ResponseBody>;
   /** Answers every kind in `REFUSAL_STATUS` as `ErrorResponse`, at its status. */
@@ -144,7 +144,11 @@ export const API: readonly Endpoint[] = [
     responses: { 200: { type: "string", format: "binary" }, 404: ERROR } },
   { route: "mealCard", method: "GET", path: "/v1/meals/{id}/card", auth: "bearer",
     summary: "The server-rendered share card of one of the caller's meals, as a PNG. No verdicts, score or goal.",
-    query: { format: "required: story (1080×1920) or post (1080×1350).", basis: "optional portions basis: portion (default), whole or per100g." },
+    query: {
+      format: { description: "required: story (1080×1920) or post (1080×1350).", enum: MEAL_CARD_FORMATS },
+      basis: { description: "optional portions basis: portion (default), whole or per100g.", enum: MEAL_CARD_BASES },
+      name: { description: "1 draws the dish name on the image; absent or 0 leaves it off.", enum: MEAL_CARD_NAME_FLAGS },
+    },
     responses: { 200: { type: "string", format: "binary", mime: "image/png" }, 400: ERROR, 404: ERROR, 422: ERROR, 429: ERROR } },
   { route: "mealPhotos", method: "POST", path: "/v1/meals/{id}/photos", auth: "bearer",
     summary: "Another angle of a logged meal. Stored, not analyzed, not charged.",

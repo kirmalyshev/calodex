@@ -318,7 +318,7 @@ export interface LivenessResponse {
   demo: boolean;
 }
 
-/** `GET /v1/meals/:id/card?format=` — the two rendered card shapes (ieat-app#3876). */
+/** `GET /v1/meals/:id/card?format=&name=` — the two rendered card shapes (ieat-app#3876). `name=1` opts the dish name onto the image (#3989); absent or `0` leaves it off. */
 export const MEAL_CARD_FORMATS = ["story", "post"] as const;
 export type MealCardFormat = (typeof MEAL_CARD_FORMATS)[number];
 export const isMealCardFormat = (v: unknown): v is MealCardFormat =>
@@ -329,6 +329,12 @@ export const MEAL_CARD_BASES = ["portion", "whole", "per100g"] as const;
 export type MealCardBasis = (typeof MEAL_CARD_BASES)[number];
 export const isMealCardBasis = (v: unknown): v is MealCardBasis =>
   typeof v === "string" && (MEAL_CARD_BASES as readonly string[]).includes(v);
+
+/** The dish-name switch on a share card. Absent means off; on the query only `0` and `1` are valid. */
+export const MEAL_CARD_NAME_FLAGS = ["0", "1"] as const;
+export type MealCardNameFlag = (typeof MEAL_CARD_NAME_FLAGS)[number];
+export const isMealCardNameFlag = (v: unknown): v is MealCardNameFlag =>
+  typeof v === "string" && (MEAL_CARD_NAME_FLAGS as readonly string[]).includes(v);
 
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
