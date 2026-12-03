@@ -83,7 +83,7 @@ test("A · the plans on Cal AI's flow: the trial title, Yearly over Monthly, Con
   expect(x!.x - sheet!.x).toBeLessThan(60);
   expect(x!.y).toBeLessThan(60);
 
-  await expect(page.locator(".pay h1")).toHaveText("Start your 3-day free trial to continue");
+  await expect(page.locator(".pay h1")).toHaveText("Try it for free");
   await expect(page.locator(".pay .bl")).toHaveCount(0);
 
   // Yearly over Monthly: the trial band on Yearly only, its billed price under the name (3.1.2(c)),
@@ -95,11 +95,11 @@ test("A · the plans on Cal AI's flow: the trial title, Yearly over Monthly, Con
   await expect(yearly.locator(".band")).toHaveText(/^3 days free$/i);
   await expect(yearly.locator(".band")).toHaveCSS("text-transform", "uppercase");
   await expect(yearly.locator(".nm")).toHaveText("Yearly · save 33%");
-  await expect(yearly.locator(".billed")).toHaveText("€39.99 billed yearly");
-  await expect(yearly.locator(".pm")).toHaveText("€3.33/mo");
+  await expect(yearly.locator(".billed")).toHaveText("€39.99 billed yearly · save 33%");
+  await expect(yearly.locator(".nm")).toContainText("Yearly · €3.33/mo");
   await expect(monthly.locator(".band")).toHaveCount(0);
   await expect(monthly.locator(".nm")).toHaveText("Monthly");
-  await expect(monthly.locator(".pm")).toHaveText("€4.99/mo");
+  await expect(monthly.locator(".nm")).toContainText("Monthly · €4.99/mo");
 
   // Yearly picked: Continue, the price-free renewsPlain under it (#3465), the link carries this
   // account's id.
@@ -138,7 +138,7 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
   await expect(yearly.locator(".billed")).toHaveText("€39.99 €23.99 billed yearly");
-  await expect(yearly.locator(".pm")).toHaveText("€2.00/mo");
+  await expect(yearly.locator(".nm")).toContainText("€2.00/mo");
   const cta = page.locator(".pay .cta.p").first();
   await expect(cta).toHaveText("Continue");
   await expect(cta).toHaveAttribute("href", "/start/checkout?plan=newyear");
@@ -172,7 +172,7 @@ test("A · the promotion with skipTrialStep off: × walks to B as today (#3606)"
 
 test("A · no promotion figures from the server: today's plans, no promotion anywhere (#3606)", async ({ page }) => {
   await selling(page, "paywall-newyear-off", { promoCheckoutUrl: "https://pay.example/ny/{userId}" });
-  await expect(page.locator(".pay h1")).toHaveText("Start your 3-day free trial to continue");
+  await expect(page.locator(".pay h1")).toHaveText("Try it for free");
   await expect(page.locator(".pay")).not.toContainText("New Year");
   await expect(page.locator(".pay .billed s")).toHaveCount(0);
   await expect(page.locator(".pay .cta.p").first()).toHaveAttribute("href", /pay\.example\/y\//);
@@ -198,7 +198,7 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
-  await expect(yearly.locator(".pm")).toHaveText("€2.00/mo");
+  await expect(yearly.locator(".nm")).toContainText("€2.00/mo");
   await expect(page.locator(".note:visible")).toHaveText("€23.99 first year, then €39.99/year. Cancel any time.");
   // Continue submits the checked radio: yearly is plan=newyear.
   await expect(page.locator("input[name=plan]:checked")).toHaveAttribute("value", "newyear");
@@ -210,7 +210,7 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await expect(page).toHaveURL(/\/start\/checkout\?plan=newyear$/);
 
   await startOffer(page, { promoCheckoutUrl: "https://pay.example/ny/x" });
-  await expect(page.locator("h1:visible")).toHaveText("Start your 3-day free trial to continue");
+  await expect(page.locator("h1:visible")).toHaveText("Try it for free");
   await expect(page.locator("body")).not.toContainText("New Year");
   await expect(page.locator(".billed s")).toHaveCount(0);
   await expect(page.locator("input[name=plan]:checked")).toHaveAttribute("value", "yearly");
@@ -276,7 +276,7 @@ test("A · the billed amount is dark and medium, never lighter than the per-mont
   // Kirill q54: the primary text colour at medium weight (the picked name's own colour), 13px like the per-month figure.
   await expect(billed).toHaveCSS("font-weight", "500");
   await expect(billed).toHaveCSS("font-size", "13px");
-  await expect(yearly.locator(".pm")).toHaveCSS("font-size", "13px");
+  await expect(yearly.locator(".billed")).toHaveCSS("font-size", "13px");
   const ink = await yearly.locator(".nm").evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
   await expect(billed).toHaveCSS("color", ink);
   // Unpicked, it stays dark: only the name and the per-month figure go grey.
@@ -358,7 +358,7 @@ test("Redeem code · a refusal after a discount restores the trial band and the 
   await form.locator("button").click();
   await expect(form.locator("p")).toHaveText("That code isn't valid.");
   await expect(page.locator(".pay .plan2 .band").first()).toHaveText("3 days free");
-  await expect(page.locator(".pay h1")).toHaveText("Start your 3-day free trial to continue");
+  await expect(page.locator(".pay h1")).toHaveText("Try it for free");
   await expect(page.locator(".pay .cta.p")).toHaveAttribute("href", /^https:\/\/pay\.example\/y\/[^?]+$/);
 });
 
@@ -433,7 +433,7 @@ test("free analyses on Home · N left, post-analysis paywall sheet, subscribe do
   freeLeft = 2;
   await page.locator('input[type="file"][aria-label="Upload a photo"]').setInputFiles(FIXTURE);
   await expect(page).toHaveURL(/#\/pay\?after=analysis/, { timeout: 15_000 });
-  await expect(page.locator(".pay h1")).toHaveText("Start your 3-day free trial to continue");
+  await expect(page.locator(".pay h1")).toHaveText("Try it for free");
 
   // × on post-analysis sheet returns straight to Home (2 free analyses left).
   await page.locator(".pay .x").click();
