@@ -4650,6 +4650,24 @@ describe("refer a friend", () => {
     expect((await store.referralOf(await webUser(second)))!.applied).toBe(false);
   });
 
+  it("applies the friend's credit when the sign-in allowance is already exhausted", async () => {
+    router({ ...CONFIG, authRateLimitPerHour: 1 });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    // The one sign-in allowance is spent before the walk's country answer arrives — the shared-NAT
+    // case calodex_app#3883 names. It must say nothing about the referral bucket.
+    await signIn("auth-spender", "google");
+
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    const country = await post("/start/country", { answer: "de" }, `${session}; eait_ref=${code}`);
+
+    expect(country.status).toBe(303);
+    expect((await store.referralOf(userId))!.applied).toBe(true);
+    expect(await store.bonusUntil(userId)).not.toBeNull();
+  });
+
 
   it("only redirects old links to it: before the country, onward; after it, into the product", async () => {
     const session = await answerAll(undefined, ANSWERS);
