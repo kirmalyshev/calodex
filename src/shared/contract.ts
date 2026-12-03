@@ -1389,10 +1389,20 @@ export interface EditMealRequest {
    * meal with no `label`, and sent ALONE — an edit that also carries items or totals is malformed.
    */
   servings?: number;
+  /**
+   * How many portions the recipe this meal came from makes (ieat-app#3877), a whole number up to
+   * {@link MAX_MEAL_PORTIONS}. The server rescales the stored meal from its current portion count
+   * to the new one — the diary always logs ONE portion — and recomputes the verdicts. Distinct
+   * from `servings`: that is how many label servings were eaten, a multiplier; this is how many
+   * portions a recipe is divided into, a divisor. Sent ALONE, like `servings`.
+   */
+  portions?: number;
 }
 
 /** The most servings a label meal may be logged as; a step is one half. */
 export const MAX_LABEL_SERVINGS = 20;
+/** The most portions one recipe may be divided into. */
+export const MAX_MEAL_PORTIONS = 20;
 
 const EDIT_NUMBERS = ["kcal", "protein_g", "carbs_g", "fat_g", "satfat_g", "fiber_g", "sugar_g", "sodium_mg"] as const;
 const ITEM_NUMBERS = ["kcal", "protein_g", "carbs_g", "fat_g", "kcal_per_100g"] as const;
@@ -1438,6 +1448,11 @@ export function isEditMealRequest(body: unknown): body is EditMealRequest {
     const n = b.servings;
     if (typeof n !== "number" || !Number.isFinite(n) || n < 0.5 || n > MAX_LABEL_SERVINGS || (n * 2) % 1 !== 0) return false;
     if (Object.keys(b).some((k) => k !== "servings")) return false;
+  }
+  if (b.portions !== undefined) {
+    const n = b.portions;
+    if (!Number.isInteger(n) || (n as number) < 1 || (n as number) > MAX_MEAL_PORTIONS) return false;
+    if (Object.keys(b).some((k) => k !== "portions")) return false;
   }
   if (b.swap !== undefined) {
     const w = b.swap as Record<string, unknown> | null;

@@ -6647,6 +6647,10 @@
           "servings": {
             "type": "number",
             "description": "How many servings of a label-scanned meal were eaten (ieat-app#2087), by halves up to  {@link  MAX_LABEL_SERVINGS } . The server scales every item and total by `servings / stored` and recomputes the verdicts; per-serving figures are `total / servings`, never sent. Refused on a meal with no `label`, and sent ALONE — an edit that also carries items or totals is malformed."
+          },
+          "portions": {
+            "type": "number",
+            "description": "How many portions the recipe this meal came from makes (ieat-app#3877), a whole number up to  {@link  MAX_MEAL_PORTIONS } . The server rescales the stored meal from its current portion count to the new one — the diary always logs ONE portion — and recomputes the verdicts. Distinct from `servings`: that is how many label servings were eaten, a multiplier; this is how many portions a recipe is divided into, a divisor. Sent ALONE, like `servings`."
           }
         },
         "additionalProperties": false,
@@ -8109,6 +8113,19 @@
         "additionalProperties": false,
         "description": "A meal that reached the diary, with everything a card needs to render."
       },
+      "MealPortions": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "additionalProperties": false,
+        "description": "A recipe divided into portions (ieat-app#3877). `count` is how many portions the whole recipe makes; the meal's stored totals are ALWAYS the one portion the diary logged, so the whole recipe is `total × count`, derived rather than stored beside it. Distinct from `label.servings`, which is how many printed servings were EATEN: one number cannot mean both a divisor and a multiplier without changing meaning by meal kind."
+      },
       "MealProposed": {
         "type": "object",
         "properties": {
@@ -8302,6 +8319,17 @@
               }
             ],
             "description": "The phone break taken after this meal (ieat-app#2129): how long, and whether it was held to the end. Null until one is recorded; absent on bare rows."
+          },
+          "portions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealPortions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the meal is one portion of a recipe (ieat-app#3877); null while the recipe count is the default 1."
           },
           "verdictInline": {
             "type": "string",
