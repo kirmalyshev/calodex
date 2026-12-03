@@ -283,13 +283,15 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
 
   // ── The example meal (#4021) ───────────────────────────────────────────────────────────────
   //
-  // One global table, saved whole. A refusal is 422 with every error, like the content editor's.
+  // One global table, saved whole, guarded on the version the admin read. A refusal is 422 with
+  // every error, like the content editor's; a save that lost the race is 409, like the prompts'.
   if (pathname === ROUTES.adminOnboardingExamples) {
-    if (req.method === "GET") return json({ table: await onboardingExamples(deps) } satisfies AdminOnboardingExamplesResponse);
+    if (req.method === "GET") return json(await onboardingExamples(deps) satisfies AdminOnboardingExamplesResponse);
     if (req.method === "PUT") {
       const body = await req.json().catch(() => null) as Partial<AdminOnboardingExamplesRequest> | null;
-      const result = await saveOnboardingExamples(deps, body?.table);
-      return result.ok ? json({ table: result.table } satisfies AdminOnboardingExamplesResponse) : json({ errors: result.errors }, 422);
+      const result = await saveOnboardingExamples(deps, body?.table, body?.version);
+      return result.ok ? json({ table: result.table, version: result.version } satisfies AdminOnboardingExamplesResponse)
+        : json({ errors: result.errors }, result.conflict ? 409 : 422);
     }
   }
 

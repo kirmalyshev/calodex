@@ -2541,7 +2541,7 @@ describe("the example meal over the admin API (#4021)", () => {
 
   it("serves the seed table, not a 500, when the stored table does not validate", async () => {
     await mountWithAdmin();
-    await store.putOnboardingExamples({} as never);
+    await store.putOnboardingExamples({} as never, 0);
     const warn = spyOn(console, "error").mockImplementation(() => {});
     try {
       const res = await admin("GET", `${ROUTES.onboarding}?lang=en&country=de`);
@@ -2565,13 +2565,14 @@ describe("the example meal over the admin API (#4021)", () => {
     await mountWithAdmin();
     const got = await admin("GET", ROUTES.adminOnboardingExamples);
     expect(got.status).toBe(200);
-    const { table } = await got.json() as { table: ExampleTable };
+    const { table, version } = await got.json() as { table: ExampleTable; version: number };
     expect(table).toEqual(DEFAULT_EXAMPLE_TABLE);
+    expect(version).toBe(0);
 
     const bad = structuredClone(table);
     bad.default.kcal = 999;
     bad.default.photo = "f".repeat(64);
-    const refused = await admin("PUT", ROUTES.adminOnboardingExamples, { table: bad });
+    const refused = await admin("PUT", ROUTES.adminOnboardingExamples, { table: bad, version });
     expect(refused.status).toBe(422);
     const { errors } = await refused.json() as { errors: string[] };
     expect(errors.join()).toContain("default.kcal");
@@ -2582,7 +2583,12 @@ describe("the example meal over the admin API (#4021)", () => {
     }))).json() as { sha256: string };
     const good = structuredClone(table);
     good.fr = { ...structuredClone(table.default), photo: up.sha256, title: { en: "Steak frites", fr: "Steak-frites" } };
-    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: good })).status).toBe(200);
+    const saved = await admin("PUT", ROUTES.adminOnboardingExamples, { table: good, version });
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as { version: number }).version).toBe(1);
+    // A save against the version it read is refused once another landed: 409, nothing written.
+    const stale = await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE, version });
+    expect(stale.status).toBe(409);
     expect(await served("?country=fr&lang=fr")).toMatchObject({ key: "fr", title: "Steak-frites", photo: up.sha256 });
     expect(((await (await admin("GET", ROUTES.adminOnboardingExamples)).json()) as { table: ExampleTable }).table.fr).toBeDefined();
   });
@@ -2592,8 +2598,8 @@ describe("the example meal over the admin API (#4021)", () => {
     const table = structuredClone(DEFAULT_EXAMPLE_TABLE) as unknown as Record<string, Record<string, unknown> & { items: Record<string, unknown>[] }>;
     table.default!.junk = "x".repeat(10_000);
     table.default!.items[0]!.junk = 1;
-    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table })).status).toBe(200);
-    expect(await store.getOnboardingExamples()).toEqual(DEFAULT_EXAMPLE_TABLE);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table, version: 0 })).status).toBe(200);
+    expect((await store.getOnboardingExamples())?.table).toEqual(DEFAULT_EXAMPLE_TABLE);
   });
 
   it("is the admin's alone", async () => {
@@ -2612,5 +2618,7 @@ describe("the example meal over the admin API (#4021)", () => {
     }));
     expect(raw.status).toBe(422);
     expect((await admin("PUT", ROUTES.adminOnboardingExamples, {})).status).toBe(422);
+    // A save that does not say which version it read cannot be guarded, so it is refused.
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE })).status).toBe(422);
   });
 });

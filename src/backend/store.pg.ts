@@ -1443,6 +1443,8 @@ create table if not exists onboarding_examples (
   examples   jsonb not null,
   updated_at timestamptz not null default now()
 );
+-- The save is guarded on it: update … where version = the one the admin read.
+alter table onboarding_examples add column if not exists version integer not null default 0;
 
 -- Push copy as reviewed, per-language templates (ieat-app#1758). Rows belong to nobody — the
 -- instance's words, like notification_copy — so no user_id and no RLS. The primary key is the
@@ -4135,16 +4137,22 @@ export async function postgresStore(
     },
 
     async getOnboardingExamples() {
-      const rows = await sql`select examples from onboarding_examples where id = 1`;
+      const rows = await sql`select examples, version from onboarding_examples where id = 1`;
       if (rows.length === 0) return null;
-      return json<ExampleTable | null>(rows[0].examples, null);
+      // An unreadable document is still a row with a version: the engine's read refuses it and the
+      // next save, at this version, replaces it.
+      return { table: json<ExampleTable>(rows[0].examples, {} as ExampleTable), version: Number(rows[0].version) };
     },
 
-    async putOnboardingExamples(table) {
+    async putOnboardingExamples(table, expected) {
       // The parameter is the OBJECT — see `putNotificationCopy` for why `JSON.stringify` would store a jsonb string.
-      await sql`
-        insert into onboarding_examples (id, examples, updated_at) values (1, ${table}::jsonb, now())
-        on conflict (id) do update set examples = excluded.examples, updated_at = now()`;
+      // The version guard is in the statement: a save that read an older version matches no row.
+      const rows = await sql`
+        insert into onboarding_examples (id, examples, version, updated_at) values (1, ${table}::jsonb, 1, now())
+        on conflict (id) do update set examples = excluded.examples, version = onboarding_examples.version + 1, updated_at = now()
+          where onboarding_examples.version = ${expected}
+        returning version`;
+      return rows.length === 0 ? null : Number(rows[0].version);
     },
 
     async getPrompts() {

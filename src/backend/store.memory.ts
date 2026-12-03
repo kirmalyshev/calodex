@@ -389,7 +389,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   let chatSeq = 0;
   const firstVerdictSpoken = new Set<string>();
   let notificationCopy = (opts.seed?.notificationCopy ?? null) as NotificationCopySet | null;
-  let onboardingExamples: ExampleTable | null = null;
+  let onboardingExamples: { table: ExampleTable; version: number } | null = null;
   // Keyed (key, lang, variant), as the Postgres primary key is.
   const pushTemplates = new Map<string, PushTemplateRow>();
   const pushTemplateId = (r: Pick<PushTemplateRow, "key" | "lang" | "variant">) => `${r.key}/${r.lang}/${r.variant}`;
@@ -1935,8 +1935,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return onboardingExamples ? clone(onboardingExamples) : null;
     },
 
-    async putOnboardingExamples(table) {
-      onboardingExamples = clone(table);
+    async putOnboardingExamples(table, expected) {
+      if ((onboardingExamples?.version ?? 0) !== expected) return null;
+      onboardingExamples = { table: clone(table), version: expected + 1 };
+      return expected + 1;
     },
 
     async listPushTemplates() {

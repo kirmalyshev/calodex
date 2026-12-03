@@ -1262,11 +1262,17 @@ export interface OnboardingContentResponse {
 /** `GET /admin/api/onboarding-examples` — the stored table, or the seed when nothing is saved. */
 export interface AdminOnboardingExamplesResponse {
   table: ExampleTable;
+  /** The saved table's version (0: the seed, never saved); a PUT sends back the one it read. */
+  version: number;
 }
 
-/** `PUT /admin/api/onboarding-examples` — the whole table; a refusal is 422 `{ errors }`. */
+/**
+ * `PUT /admin/api/onboarding-examples` — the whole table and the `version` it was read at. A
+ * refusal is 422 `{ errors }`; 409 when another save landed since that read (nothing written).
+ */
 export interface AdminOnboardingExamplesRequest {
   table: ExampleTable;
+  version: number;
 }
 
 /**

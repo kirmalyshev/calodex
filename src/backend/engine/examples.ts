@@ -12,27 +12,34 @@ import type { EngineDeps } from "./deps.ts";
  * validates (a row written before a rule existed, or by hand), so a bad row is a log line, never a
  * 500 on `/v1/onboarding` and `/start`. The log names the fields, never their words.
  */
-export async function onboardingExamples(deps: EngineDeps): Promise<ExampleTable> {
+export async function onboardingExamples(deps: EngineDeps): Promise<{ table: ExampleTable; version: number }> {
   const stored = await deps.store.getOnboardingExamples();
-  if (stored === null) return DEFAULT_EXAMPLE_TABLE;
-  const errors = validateExampleTable(stored);
+  if (stored === null) return { table: DEFAULT_EXAMPLE_TABLE, version: 0 };
+  const errors = validateExampleTable(stored.table);
   if (errors.length === 0) return stored;
   console.error(`[eait] onboarding_examples: stored table refused (${errors.map((e) => e.split(":")[0]).join(", ")}), serving the seed`);
-  return DEFAULT_EXAMPLE_TABLE;
+  // The version stays the row's, so the admin's next save of the seed replaces the bad row.
+  return { table: DEFAULT_EXAMPLE_TABLE, version: stored.version };
 }
 
-/** Replace the table after every check `validateExampleTable` makes, the photos against the store. */
+/**
+ * Replace the table after every check `validateExampleTable` makes, the photos against the store,
+ * if it is still at `version` — the one the admin read. `conflict`: another save landed since.
+ */
 export async function saveOnboardingExamples(
-  deps: EngineDeps, raw: unknown,
-): Promise<{ ok: true; table: ExampleTable } | { ok: false; errors: string[] }> {
+  deps: EngineDeps, raw: unknown, version: unknown,
+): Promise<{ ok: true; table: ExampleTable; version: number } | { ok: false; errors: string[]; conflict?: true }> {
+  if (!Number.isInteger(version) || (version as number) < 0) return { ok: false, errors: ["version: the version the table was read at is required"] };
   const shas = typeof raw === "object" && raw !== null
     ? Object.values(raw).flatMap((m) => (typeof (m as { photo?: unknown })?.photo === "string" ? [(m as { photo: string }).photo] : []))
     : [];
   const errors = validateExampleTable(raw, await deps.store.knownTemplateAssets(shas));
   if (errors.length > 0) return { ok: false, errors };
   const table = checkedFields(raw as ExampleTable);
-  await deps.store.putOnboardingExamples(table);
-  return { ok: true, table };
+  const saved = await deps.store.putOnboardingExamples(table, version as number);
+  return saved === null
+    ? { ok: false, conflict: true, errors: ["another save changed the table — reload it and save again"] }
+    : { ok: true, table, version: saved };
 }
 
 /** The table rebuilt from exactly the fields `validateExampleTable` checked, so nothing unchecked is stored. */
@@ -52,5 +59,5 @@ function checkedFields(table: ExampleTable): ExampleTable {
  */
 export async function servedExample(deps: EngineDeps, places: readonly (string | null | undefined)[], lang: Lang): Promise<ServedExample> {
   const country = places.map(countryFromRegion).find((c) => c !== "other") ?? "other";
-  return exampleFor(await onboardingExamples(deps), country, lang);
+  return exampleFor((await onboardingExamples(deps)).table, country, lang);
 }

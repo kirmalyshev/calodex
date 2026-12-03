@@ -3749,12 +3749,16 @@ function contract(name: string, make: () => Promise<Store>) {
     it("stores the example meal table whole, as an object, in one row (#4021)", async () => {
       const s = await open();
       const table = { ...DEFAULT_EXAMPLE_TABLE, default: { ...DEFAULT_EXAMPLE_TABLE.default, title: { en: `Plate ${RUN}` } } };
-      await s.putOnboardingExamples(table);
-      expect(await s.getOnboardingExamples()).toEqual(table);
+      const read = (await s.getOnboardingExamples())?.version ?? 0;
+      const saved = await s.putOnboardingExamples(table, read);
+      expect(saved).toBe(read + 1);
+      expect(await s.getOnboardingExamples()).toEqual({ table, version: read + 1 });
+      // A save against the version it read, and only that one: the stale one writes nothing.
+      expect(await s.putOnboardingExamples(DEFAULT_EXAMPLE_TABLE, read)).toBeNull();
       // A second save replaces, it does not merge: a removed country row is gone.
       const { br: _br, ...withoutBr } = table;
-      await s.putOnboardingExamples(withoutBr);
-      expect((await s.getOnboardingExamples())?.br).toBeUndefined();
+      expect(await s.putOnboardingExamples(withoutBr, saved!)).toBe(saved! + 1);
+      expect((await s.getOnboardingExamples())?.table.br).toBeUndefined();
     });
 
     it("seeds push templates once, never over an edit, and lists what it holds", async () => {

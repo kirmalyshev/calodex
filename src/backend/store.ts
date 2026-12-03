@@ -2025,10 +2025,14 @@ export interface Store {
   // One global row like the notification copy: the instance's table, nobody's data. Stored whole,
   // as validated (`validateExampleTable` runs in the engine before this); null when never saved.
 
-  /** The admin-saved example meal table, or null when nothing has ever been saved. */
-  getOnboardingExamples(): Promise<ExampleTable | null>;
-  /** Replace the whole table. */
-  putOnboardingExamples(table: ExampleTable): Promise<void>;
+  /** The admin-saved example meal table and its version, or null when nothing has ever been saved. */
+  getOnboardingExamples(): Promise<{ table: ExampleTable; version: number } | null>;
+  /**
+   * Replace the whole table IF it is still at `expected` (0: never saved) — the guard is in the
+   * statement, so two admins saving at once cannot silently carry each other away. The new version,
+   * or null when another save landed first.
+   */
+  putOnboardingExamples(table: ExampleTable, expected: number): Promise<number | null>;
 
   // ── Push templates ─────────────────────────────────────────────────────────────────────────
   //
