@@ -3,8 +3,8 @@
 // Fontsource ships Noto as unicode-range woff2 subsets — the glyph-set half of the subsetting —
 // and the `-wght-normal` files used here are already the weight axis alone, no width axis and no
 // italics. resvg's musl build needs plain TTF files, so this script keeps only the unicode-range
-// chunks the share-card corpus can reach, instances each one at one weight, and writes the
-// unicode-range manifest beside them. Runtime then reads paths from the image; it neither decodes
+// chunks the share-card corpus can reach, exact-subsets and instances each one at one weight, and
+// writes the unicode-range manifest beside them. Runtime then reads paths from the image; it neither decodes
 // fonts nor writes /tmp.
 //
 // The output is generated, not committed. `bun run check` materialises it locally, and the backend
@@ -91,15 +91,16 @@ export async function buildCardFonts(out = outRoot): Promise<{ files: number; by
       expected.add(`${id}.ttf`);
       const source = require.resolve(`${spec.pkg}/files/${spec.prefix}-${id}-wght-normal.woff2`);
       const woff2 = readFileSync(source);
-      const sha256 = createHash("sha256").update(`subset-font@${subsetFontVersion}:static-wght${spec.wght}-v1\0`).update(woff2).digest("hex");
+      const sha256 = createHash("sha256").update(`subset-font@${subsetFontVersion}:static-wght${spec.wght}-exact-v2\0`).update(woff2).update("\0coverage\0").update(coverage).digest("hex");
       const target = join(packOut, `${id}.ttf`);
       const unchanged = previous?.packs[key]?.subsets[id]?.sha256 === sha256 && existsSync(target);
       if (!unchanged) {
-        // keepAllGlyphs is the widening half of the coverage contract: once product copy reaches
-        // a Fontsource chunk, the whole chunk survives so neighbouring user-typed food glyphs do too.
-        // Pinning wght makes each file a static instance of the same default resvg used before.
-        const ttf = Buffer.from(await subsetFont(woff2, null, {
-          keepAllGlyphs: true,
+        // Exact-glyph subsetting is the size half of the coverage contract: the corpus carries the
+        // standard common-input sets, and no rare level-2/compatibility ideograph survives inside a
+        // chunk merely because a neighbour did. Pinning wght makes each file a static instance of
+        // the same default resvg used before.
+        const ttf = Buffer.from(await subsetFont(woff2, coverage, {
+          keepAllGlyphs: false,
           variationAxes: { wght: spec.wght },
           targetFormat: "sfnt",
         }));

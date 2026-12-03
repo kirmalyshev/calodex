@@ -118,6 +118,25 @@ describe("the server-rendered meal share card (#3876)", () => {
     }
   });
 
+  it("covers held-out everyday meal names in the supported non-Montserrat scripts", () => {
+    // None of these strings is part of the build corpus: they stand for what the user types.
+    const cases = [
+      ["ja", "鮭の塩焼き"], ["ja", "鰻重"], ["ja", "蕎麦"], ["ja", "餃子"], ["ja", "炒飯"],
+      ["zh-Hans", "粽子"], ["zh-Hans", "馄饨"], ["zh-Hans", "麻辣烫"], ["zh-Hans", "煎饼果子"],
+      ["zh-Hant", "餛飩"], ["zh-Hant", "螃蟹"], ["zh-Hant", "滷肉飯"], ["zh-Hant", "鍋貼"],
+      ["ko", "김치찌개"], ["ko", "칼국수"], ["ko", "삼겹살"], ["ko", "떡볶이"],
+      ["th", "ผัดกะเพรา"], ["th", "ข้าวซอยไก่"],
+      ["fr", "crème brûlée"], ["ru", "борщ"], ["el", "σουβλάκι"],
+    ] as const;
+    for (const [lang, name] of cases) expect(missingFallbackCoverage(name, lang), `${lang}: ${name}`).toEqual([]);
+  });
+
+  it("reads exact glyph coverage rather than a unicode-range chunk's metadata", () => {
+    // 龥 (U+9FA5) sits in a generated Japanese chunk because common neighbours do, but it is outside
+    // the common-input corpus. A range-metadata check would call it covered; the exact subset does not.
+    expect(missingFallbackCoverage("龥", "ja")).toEqual(["龥"]);
+  });
+
   it("resolves warm Japanese fallback fonts without scanning every character again", async () => {
     const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
     const scan = mealCardSvg(ja, "post").replace(/href="data:[^"]*"/g, 'href=""');
