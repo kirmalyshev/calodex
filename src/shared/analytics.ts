@@ -163,7 +163,7 @@ export const ANALYTICS_EVENTS = {
   catch_up_persist_failed: { surfaces: APP, props: ["kind"] },
   // Logging food
   meal_photo_queued: { surfaces: BOTH, props: ["is_first_meal", "has_caption"] },
-  meal_logged: { surfaces: BOTH, props: ["requires_follow_up", "is_first_meal"] },
+  meal_logged: { surfaces: BOTH, props: ["requires_follow_up", "is_first_meal", "free_analyses_left"] },
   meal_photo_failed: { surfaces: BOTH, props: ["result", "tries"] },
   meal_update_submitted: { surfaces: BOTH, props: ["update_kind", "has_meal_context", "submitted_from_chat"] },
   meal_edited: { surfaces: BOTH, props: ["items_edited"] },
@@ -179,7 +179,7 @@ export const ANALYTICS_EVENTS = {
   meal_focus_ended: { surfaces: APP, props: ["reason", "minutes", "minutes_elapsed", "shield_views"] },
   screen_time_permission_result: { surfaces: APP, props: ["status"] },
   // Paying
-  paywall_opened: { surfaces: BOTH, props: ["blocked", "source"] },
+  paywall_opened: { surfaces: BOTH, props: ["blocked", "source", "free_analyses_left"] },
   paywall_plan_selected: { surfaces: BOTH, props: ["plan", "trial_shown", "storefront"] },
   paywall_purchase_started: { surfaces: BOTH, props: ["plan", "trial_shown", "storefront"] },
   // `reason` is set only on `step: "skipped"`, the iOS sheet's decline that drew no offer (calodex_app#3911);
