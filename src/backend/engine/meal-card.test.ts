@@ -87,6 +87,14 @@ describe("the server-rendered meal share card (#3876)", () => {
 
 
 
+  it("uppercases macro labels with the card locale's casing rules", () => {
+    const svg = mealCardSvg({ ...input(), lang: "tr" }, "post");
+    expect(svg).toContain("PROTEİN");
+    expect(svg).toContain("KARBONHİDRAT");
+    expect(svg).toContain("YAĞ");
+    expect(svg).not.toContain("PROTEIN");
+  });
+
   it("leaves the dish name off by default and renders counted ingredient rows", () => {
     const svg = mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "post");
     expect(svg).not.toContain("Salmon, rice, greens");

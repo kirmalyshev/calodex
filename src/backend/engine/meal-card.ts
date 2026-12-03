@@ -8,7 +8,7 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-render.ts";
-import { UNIT_KCAL,
+import { LANG_TAG, UNIT_KCAL,
   countText, fill, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
   mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams,
@@ -266,7 +266,8 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   const items = (input.items ?? []).filter((item) => item.kcal !== undefined).slice(0, 3);
   const itemX = 620;
   const itemY = story ? 810 : 560;
-  const gramUnit = spellUnit(input.lang, "g").toUpperCase();
+  const upper = (value: string) => value.toLocaleUpperCase(LANG_TAG[input.lang]);
+  const gramUnit = upper(spellUnit(input.lang, "g"));
   const macroPos = story ? [[26, 48], [31, 65], [59, 82]] : [[25, 52], [30, 70], [59, 82]];
   const raster = input.photo
     && (input.photo.mime === "image/jpeg" || input.photo.mime === "image/png")
@@ -294,9 +295,9 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
         return card;
       }).join("\n    ");
     })()}
-    ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, mc.macroProtein.toUpperCase())}
-    ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, mc.macroCarbs.toUpperCase())}
-    ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, mc.macroFat.toUpperCase())}
+    ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, upper(mc.macroProtein))}
+    ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, upper(mc.macroCarbs))}
+    ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, upper(mc.macroFat))}
     ${brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
     <text x="64" y="${height - 52}" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(basis)}</text>
     <text x="1016" y="${height - 52}" text-anchor="end" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(link)}</text>
