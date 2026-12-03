@@ -2496,6 +2496,18 @@ describe("the soft offer after the plan", () => {
       expect(events.filter((e) => e.place === "paywall" || e.place === "paywall_try" || e.place === "paywall_offer")).toEqual([]);
     });
 
+    it("counts a trial-code landing on B as the first step of its chain", async () => {
+      const { session, userId } = await walk();
+      await store.putPromoCode({ code: "VAS3K", kind: "trial", days: 90, checkoutUrl: "https://pay.rev.cat/trial/{userId}",
+        discountCode: null, percent: null, expiresAt: null, maxRedemptions: null });
+      await store.redeemPromoCampaign(userId, "VAS3K", Date.now());
+      expect((await get("/start/offer?code=VAS3K", session)).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall_try" && e.action === "view")).toHaveLength(1);
+      expect(events.filter((e) => e.place === "paywall" && e.action === "view")).toEqual([]);
+    });
+
+
     it("× on A goes to B, not to the sign-up", async () => {
       const { session } = await walk();
       const a = await (await get("/start/offer", session)).text();
