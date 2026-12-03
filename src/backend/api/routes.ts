@@ -37,7 +37,7 @@ import type { Store } from "../store.ts";
 import {
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
-  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, templateAsset, patchProfile, pendingMeals, profileView,
+  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
   EMAIL_ADDRESS, normalizeEmail,
   changeWeighIn, recordHealthDays, recordOnboardingEvents, signInWithProvider, week, weights, milestones, markSeen, type EngineDeps,
@@ -890,9 +890,12 @@ export function createRouter(
           renderer: rendererOf(url),
           verdictVersion: versionOf(url, "verdict"),
         });
+        // The example meal's row (#4021): `?country=`, else the device region, else the default.
+        const example = await servedExample(deps, url.searchParams.get("country") ?? url.searchParams.get("region"), lang);
         return json({
           content: served.content,
           lang,
+          example,
           ...(served.order ? { order: served.order } : {}),
           ...(served.screens ? { screens: served.screens } : {}),
           ...(served.firstVerdict ? { firstVerdict: served.firstVerdict } : {}),

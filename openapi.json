@@ -688,6 +688,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "description": "A CountryCode (#4021): picks the `example` meal's row. Absent or unknown falls back to `region`, then the default row.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6095,10 +6104,13 @@
           "pace",
           "prelim",
           "counted_before",
+          "snap",
           "barriers",
           "situations",
+          "made_for_you",
           "diet",
           "medical",
+          "example",
           "summary",
           "signup",
           "country",
@@ -6741,6 +6753,55 @@
         ],
         "additionalProperties": {},
         "description": "Every error body the API can produce, other than the refusals above."
+      },
+      "ExampleKey": {
+        "type": "string",
+        "enum": [
+          "default",
+          "al",
+          "at",
+          "au",
+          "bd",
+          "bg",
+          "br",
+          "ca",
+          "ch",
+          "cn",
+          "cz",
+          "de",
+          "dk",
+          "es",
+          "fi",
+          "fr",
+          "gb",
+          "gr",
+          "hr",
+          "hu",
+          "id",
+          "in",
+          "it",
+          "jp",
+          "kr",
+          "mx",
+          "my",
+          "nl",
+          "no",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sa",
+          "se",
+          "si",
+          "sk",
+          "th",
+          "tr",
+          "tw",
+          "ua",
+          "us",
+          "vn"
+        ],
+        "description": "A country's row, or the `default` behind every country without one. `other` is not a country."
       },
       "ExitOffer": {
         "type": "object",
@@ -9299,6 +9360,10 @@
               }
             ],
             "description": "The experiment and arm this answer's copy is (ieat-app#3196), for the client's analytics super properties; null when it served the live flow, including an arm held but not drawable here."
+          },
+          "example": {
+            "$ref": "#/components/schemas/ServedExample",
+            "description": "The `example` beat's meal (#4021), resolved for `?country=` (else `?region=`) and `lang`: the country's row or the default, every word in `lang`. Optional only because an older server omits it; the client then draws the seed it compiles in (`DEFAULT_EXAMPLE_TABLE`)."
           }
         },
         "required": [
@@ -9451,6 +9516,9 @@
           "welcome",
           "baseline",
           "prelim",
+          "snap",
+          "made_for_you",
+          "example",
           "summary",
           "signup",
           "paywall",
@@ -11903,6 +11971,78 @@
           "onboarding-done",
           "dropped"
         ]
+      },
+      "ServedExample": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ExampleKey"
+          },
+          "photo": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kcal": {
+            "type": "number"
+          },
+          "protein_g": {
+            "type": "number"
+          },
+          "carbs_g": {
+            "type": "number"
+          },
+          "fat_g": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "grams": {
+                  "type": "number"
+                },
+                "kcal": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "grams",
+                "kcal"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerdictLabel"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "photo",
+          "alt",
+          "title",
+          "kcal",
+          "protein_g",
+          "carbs_g",
+          "fat_g",
+          "items",
+          "flags"
+        ],
+        "additionalProperties": false,
+        "description": "One meal resolved for one reader: every word in `lang`, the flags as the verdict copy says them."
       },
       "ServedScreen": {
         "type": "object",

@@ -33,7 +33,7 @@
 
 import { afterAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
-import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
+import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { hashToken } from "./auth/tokens.ts";
 import { memoryStore } from "./store.memory.ts";
@@ -3744,6 +3744,17 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.putNotificationCopy("de", german);
       await s.putNotificationCopy("en", edited);
       expect((await s.getNotificationCopy())?.de?.evening.title).toBe(`Abend ${RUN}`);
+    });
+
+    it("stores the example meal table whole, as an object, in one row (#4021)", async () => {
+      const s = await open();
+      const table = { ...DEFAULT_EXAMPLE_TABLE, default: { ...DEFAULT_EXAMPLE_TABLE.default, title: { en: `Plate ${RUN}` } } };
+      await s.putOnboardingExamples(table);
+      expect(await s.getOnboardingExamples()).toEqual(table);
+      // A second save replaces, it does not merge: a removed country row is gone.
+      const { br: _br, ...withoutBr } = table;
+      await s.putOnboardingExamples(withoutBr);
+      expect((await s.getOnboardingExamples())?.br).toBeUndefined();
     });
 
     it("seeds push templates once, never over an edit, and lists what it holds", async () => {

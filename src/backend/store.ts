@@ -14,7 +14,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { AppId, DistributionChannel, PushPlatform, CampaignStatus, CampaignTemplateKey, PushKind, Segment, PushOpenAction, SendKind, SendLogState } from "@eait/shared";
 import type { PromptSource } from "./llm/prompt.ts";
 import type {
-  DayTotals, HealthDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
+  DayTotals, ExampleTable, HealthDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
   OnboardingContent, OnboardingContentSet,
   OnboardingEvent, OnboardingEventContext, OnboardingPlace, FirstVerdictArm, Profile, Provider, ChatEvent, ChatSpeaker, PushTemplateRow } from "@eait/shared";
 import type { FoodRef, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
@@ -2019,6 +2019,16 @@ export interface Store {
    * `putOnboardingContent` above carries the argument; it applies here unchanged, minus the version.
    */
   putNotificationCopy(lang: Lang, copy: NotificationCopy): Promise<void>;
+
+  // ── The example meal (#4021) ───────────────────────────────────────────────────────────────
+  //
+  // One global row like the notification copy: the instance's table, nobody's data. Stored whole,
+  // as validated (`validateExampleTable` runs in the engine before this); null when never saved.
+
+  /** The admin-saved example meal table, or null when nothing has ever been saved. */
+  getOnboardingExamples(): Promise<ExampleTable | null>;
+  /** Replace the whole table. */
+  putOnboardingExamples(table: ExampleTable): Promise<void>;
 
   // ── Push templates ─────────────────────────────────────────────────────────────────────────
   //

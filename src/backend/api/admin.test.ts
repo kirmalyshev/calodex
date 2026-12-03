@@ -14,7 +14,8 @@ import { logMail } from "../mail/log.ts";
 // all.
 
 import { beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, NOTIFICATION_COPY, ONBOARDING_CONTENT, ONBOARDING_ORDER_VERSION, ROUTES, localDate, type OnboardingContent } from "@eait/shared";
+import { createHash } from "node:crypto";
+import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, NOTIFICATION_COPY, ONBOARDING_CONTENT, ONBOARDING_ORDER_VERSION, ROUTES, localDate, type ExampleTable, type OnboardingContent } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
@@ -2518,5 +2519,62 @@ describe("the recognitions review", () => {
     }));
     expect(res.status).toBe(404);
     expect((await admin("GET", "/admin/api/recognitions/1", undefined, "")).status).toBe(401);
+  });
+});
+
+describe("the example meal over the admin API (#4021)", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+  type Served = { example: { key: string; title: string; photo: string } };
+  const served = async (q: string) => (await (await admin("GET", `${ROUTES.onboarding}${q}`)).json() as Served).example;
+
+  it("serves the seed's row for the asked country, and the default without one", async () => {
+    await mountWithAdmin();
+    expect((await served("?country=br&lang=pt-BR")).title).toBe("Prato feito");
+    // The device region answers when the client names no country.
+    expect((await served("?region=TH&lang=en")).key).toBe("th");
+    expect((await served("?lang=en")).key).toBe("default");
+    expect((await served("?country=zz&lang=en")).key).toBe("default");
+  });
+
+  it("serves a seed photo by its sha, with no upload", async () => {
+    await mountWithAdmin();
+    const { photo } = await served("?lang=en");
+    const res = await admin("GET", ROUTES.onboardingAsset(photo), undefined, "");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(createHash("sha256").update(new Uint8Array(await res.arrayBuffer())).digest("hex")).toBe(photo);
+  });
+
+  it("reads the seed, refuses a bad save with every error, and serves a good one", async () => {
+    await mountWithAdmin();
+    const got = await admin("GET", ROUTES.adminOnboardingExamples);
+    expect(got.status).toBe(200);
+    const { table } = await got.json() as { table: ExampleTable };
+    expect(table).toEqual(DEFAULT_EXAMPLE_TABLE);
+
+    const bad = structuredClone(table);
+    bad.default.kcal = 999;
+    bad.default.photo = "f".repeat(64);
+    const refused = await admin("PUT", ROUTES.adminOnboardingExamples, { table: bad });
+    expect(refused.status).toBe(422);
+    const { errors } = await refused.json() as { errors: string[] };
+    expect(errors.join()).toContain("default.kcal");
+    expect(errors.join()).toContain("default.photo");
+
+    const up = await (await handle(new Request(url("/admin/api/template-assets"), {
+      method: "POST", headers: { "content-type": "application/octet-stream", authorization: `Bearer ${adminBearer}` }, body: JPEG,
+    }))).json() as { sha256: string };
+    const good = structuredClone(table);
+    good.fr = { ...structuredClone(table.default), photo: up.sha256, title: { en: "Steak frites", fr: "Steak-frites" } };
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: good })).status).toBe(200);
+    expect(await served("?country=fr&lang=fr")).toMatchObject({ key: "fr", title: "Steak-frites", photo: up.sha256 });
+    expect(((await (await admin("GET", ROUTES.adminOnboardingExamples)).json()) as { table: ExampleTable }).table.fr).toBeDefined();
+  });
+
+  it("is the admin's alone", async () => {
+    await mountWithAdmin();
+    const user = await session();
+    expect((await admin("GET", ROUTES.adminOnboardingExamples, undefined, user)).status).toBe(404);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE }, user)).status).toBe(404);
   });
 });

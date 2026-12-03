@@ -69,6 +69,7 @@ export {
 export {
   listScreenTemplates, saveOnboardingVariantScreens, saveScreenTemplate, screenTemplateRevision, templateAsset, uploadTemplateAsset,
 } from "./screen-templates.ts";
+export { onboardingExamples, saveOnboardingExamples, servedExample } from "./examples.ts";
 export { adminSwitches, saveSwitch, switchOn, type FlipView, type SwitchView } from "./switches.ts";
 export { adminValueOf, adminValues, saveValue, type SetView, type ValueView } from "./values.ts";
 export { livePrompts, promptHistory, savePrompt, type PromptView, type PromptSave } from "./prompts.ts";

@@ -42,7 +42,7 @@
 
 import {
   CAMPAIGN_STATUSES, CAMPAIGN_VARIANTS, DEFAULT_ORDER, ENTITLEMENT_STATES, REMOVABLE_PLACES, SINCE_LOG_BANDS, STREAK_BANDS, LANGS, LANG_LABEL, NOTIFICATION_IDS, NOTIFICATION_PLACEHOLDERS, ONBOARDING_SCREENS, SCREEN_FIELDS,
-  SCREEN_OPTIONS, ROUTES, isCalendarDate, narrowLang, optionLabelIsData, parseChannel, screenIsOptional, type FunnelFilters, type Lang,
+  SCREEN_OPTIONS, ROUTES, isCalendarDate, narrowLang, optionLabelIsData, parseChannel, screenIsOptional, type AdminOnboardingExamplesRequest, type AdminOnboardingExamplesResponse, type FunnelFilters, type Lang,
 } from "@eait/shared";
 import {
   adminMetrics, adminRangeOf, adminSwitches, adminUserChat, adminUserDiary, adminUsers, adminUserSummary, adminWindowEcho, livePrompts, promoStats,
@@ -57,7 +57,7 @@ import {
   campaignOverview, createCampaign, dryRunCampaign, setCampaignStatus, setCampaignsKilled, testSendCampaign, updateCampaign,
   resetOnboardingContent, saveOnboardingContent, saveSwitch, saveValue, adminValues, setUserCap, userCap,
   type EngineDeps,
-  listScreenTemplates, saveOnboardingVariantScreens, saveScreenTemplate, screenTemplateRevision, uploadTemplateAsset,
+  listScreenTemplates, onboardingExamples, saveOnboardingExamples, saveOnboardingVariantScreens, saveScreenTemplate, screenTemplateRevision, uploadTemplateAsset,
 } from "../engine/index.ts";
 import { adminPage } from "./admin.page.ts";
 
@@ -279,6 +279,18 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
 
   if (req.method === "POST" && pathname === "/admin/api/content/reset") {
     return json({ content: await resetOnboardingContent(deps, editorLang(url)) });
+  }
+
+  // ── The example meal (#4021) ───────────────────────────────────────────────────────────────
+  //
+  // One global table, saved whole. A refusal is 422 with every error, like the content editor's.
+  if (pathname === ROUTES.adminOnboardingExamples) {
+    if (req.method === "GET") return json({ table: await onboardingExamples(deps) } satisfies AdminOnboardingExamplesResponse);
+    if (req.method === "PUT") {
+      const body = await req.json() as Partial<AdminOnboardingExamplesRequest> | null;
+      const result = await saveOnboardingExamples(deps, body?.table);
+      return result.ok ? json({ table: result.table } satisfies AdminOnboardingExamplesResponse) : json({ errors: result.errors }, 422);
+    }
   }
 
   // ── Push templates (#1758) ─────────────────────────────────────────────────────────────────

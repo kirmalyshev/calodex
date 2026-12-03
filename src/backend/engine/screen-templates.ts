@@ -5,7 +5,7 @@
 // read is a slot the client skips, and onboarding walks the compiled flow.
 
 import {
-  isTimezone, keptStrings, localTime, ROUTES, pickArmScreen, resolveScreen, TEMPLATE_KEY, validateArmScreens, validateScreenTemplate,
+  EXAMPLE_SEED_PHOTOS, isTimezone, keptStrings, localTime, ROUTES, pickArmScreen, resolveScreen, TEMPLATE_KEY, validateArmScreens, validateScreenTemplate,
   type ArmScreens, type Lang, type ScreenTemplateDraft, type ServedScreens, type TemplateSlot,
 } from "@eait/shared";
 import { imageMime } from "../llm/port.ts";
@@ -44,9 +44,16 @@ export async function uploadTemplateAsset(deps: EngineDeps, bytes: Uint8Array): 
   return { ok: true, sha256 };
 }
 
-/** One asset for the public route, or null. */
+/**
+ * One asset for the public route, or null. A seed example meal's photo (#4021) is a file shipped in
+ * `@eait/shared` named by its sha, so the seed needs no upload: the store first, then that file.
+ */
 export async function templateAsset(deps: EngineDeps, sha256: string) {
-  return deps.store.templateAsset(sha256);
+  const stored = await deps.store.templateAsset(sha256);
+  const file = EXAMPLE_SEED_PHOTOS[sha256];
+  if (stored || file === undefined) return stored;
+  const bytes = new Uint8Array(await Bun.file(new URL(`../../shared/assets/img/${file}`, import.meta.url)).arrayBuffer());
+  return { mime: imageMime(bytes) ?? "application/octet-stream", bytes };
 }
 
 /** The admin's list: the latest revision of every key. */

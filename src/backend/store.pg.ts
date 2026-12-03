@@ -17,7 +17,7 @@ import { PgBoss, fromBunSql } from "pg-boss";
 import type { FunnelDimension, FunnelDimensions, FunnelFilters, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
 import type {
   DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion,
-  MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
+  ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
 import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
@@ -1436,6 +1436,14 @@ create table if not exists notification_copy (
   updated_at timestamptz not null default now()
 );
 
+-- The example meal table (#4021): ONE row, id = 1, like notification_copy — the instance's
+-- meals per country, nobody's data, so no user_id and no RLS. Stored whole, as validated.
+create table if not exists onboarding_examples (
+  id         integer primary key check (id = 1),
+  examples   jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
 -- Push copy as reviewed, per-language templates (ieat-app#1758). Rows belong to nobody — the
 -- instance's words, like notification_copy — so no user_id and no RLS. The primary key is the
 -- identity, and the checks are the two enums the code also declares.
@@ -2166,6 +2174,8 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   adminValueHistory: "unscoped",
   getNotificationCopy: "unscoped",
   putNotificationCopy: "unscoped",
+  getOnboardingExamples: "unscoped",
+  putOnboardingExamples: "unscoped",
   listPushTemplates: "unscoped",
   seedPushTemplates: "unscoped",
   putPushTemplate: "unscoped",
@@ -4122,6 +4132,19 @@ export async function postgresStore(
       const rows = await sql`select copy from notification_copy where id = 1`;
       if (rows.length === 0) return null;
       return json<NotificationCopySet | null>(rows[0].copy, null);
+    },
+
+    async getOnboardingExamples() {
+      const rows = await sql`select examples from onboarding_examples where id = 1`;
+      if (rows.length === 0) return null;
+      return json<ExampleTable | null>(rows[0].examples, null);
+    },
+
+    async putOnboardingExamples(table) {
+      // The parameter is the OBJECT — see `putNotificationCopy` for why `JSON.stringify` would store a jsonb string.
+      await sql`
+        insert into onboarding_examples (id, examples, updated_at) values (1, ${table}::jsonb, now())
+        on conflict (id) do update set examples = excluded.examples, updated_at = now()`;
     },
 
     async getPrompts() {

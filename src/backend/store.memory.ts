@@ -7,7 +7,7 @@
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
 import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
-  DayTotals, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
+  DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
   Profile, Provider, PushKind, PushTemplateRow, SavedMeal,
 } from "@eait/shared";
@@ -389,6 +389,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   let chatSeq = 0;
   const firstVerdictSpoken = new Set<string>();
   let notificationCopy = (opts.seed?.notificationCopy ?? null) as NotificationCopySet | null;
+  let onboardingExamples: ExampleTable | null = null;
   // Keyed (key, lang, variant), as the Postgres primary key is.
   const pushTemplates = new Map<string, PushTemplateRow>();
   const pushTemplateId = (r: Pick<PushTemplateRow, "key" | "lang" | "variant">) => `${r.key}/${r.lang}/${r.variant}`;
@@ -1928,6 +1929,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async getNotificationCopy() {
       return notificationCopy ? clone(notificationCopy) : null;
+    },
+
+    async getOnboardingExamples() {
+      return onboardingExamples ? clone(onboardingExamples) : null;
+    },
+
+    async putOnboardingExamples(table) {
+      onboardingExamples = clone(table);
     },
 
     async listPushTemplates() {
