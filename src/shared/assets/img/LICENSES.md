@@ -14,3 +14,12 @@ from `product/design/pro/img/` on ieat-app main; the full inventory lives in
 
 `icon.webp` is the product's own app icon — `src/mobile/assets/icon.png` in ieat-app, resized to
 512 px and re-encoded. Not third-party.
+
+The onboarding example meals (#4021, board 11e), copied from `product/design/img/` in ieat-app, whose
+`LICENSES.md` carries the download notes. `onboarding-example.ts` names each by its sha256.
+
+| file | subject | source page | author | licence |
+|---|---|---|---|---|
+| pratofeito-sq.webp | prato feito: rice, beans, grilled chicken, fries (BR) | https://commons.wikimedia.org/wiki/File:Prato_com_arroz_e_feij%C3%A3o,_frango_grelhado,_batata_frita,_salada_e_ovo_frito_como_adicionais.jpg | Tet | CC0 1.0 |
+| krapao-sq.webp | khao kra pao: rice, stir-fried chicken with holy basil, a fried egg (TH) | https://commons.wikimedia.org/wiki/File:Kao_Rad_Pad_Kra-pao_with_chicken_and_fried_egg_-_Unithai_2025-07-30.jpg | Andy Li | CC0 1.0 |
+| schnitzel-sq.webp | breaded chicken schnitzel, boiled potato, coleslaw (DE) | https://commons.wikimedia.org/wiki/File:Classic_chicken_schnitzel_-_Schnitzel_%26_Co._2026-05-16.jpg | Andy Li | CC0 1.0 |
