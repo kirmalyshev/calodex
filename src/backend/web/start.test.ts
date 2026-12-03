@@ -2522,6 +2522,29 @@ describe("the soft offer after the plan", () => {
         expect(await again.text()).toContain("You&#39;ve already used a code.");
       });
 
+      // calodex_app#3899: the free days land on the session account, which only this browser's cookie
+      // reaches. An account with no sign-in identity is sent to save it before anything else, so the
+      // access reaches the iPhone; a signed-in one goes on as before.
+      it("a free code on an anonymous account asks it to save the account; a signed-in one goes on", async () => {
+        const { session } = await walk();
+        await store.putPromoCode(freeCode);
+        const anon = await post("/start/redeem", { code: "BLOG30" }, session);
+        expect(anon.status).toBe(303);
+        expect(anon.headers.get("location")).toBe("/start/signup?after=redeem");
+        // Its back arrow goes where the redeem went before, not to the plan, whose Continue would
+        // sell the paywall again to an account the code has just unlocked. Not signing in stays a way on.
+        const save = await (await get("/start/signup?after=redeem", session)).text();
+        expect(save).toContain('<a class="wback" href="/start/country"');
+        expect(save).not.toContain('href="/start/plan"');
+
+        const signed = await signIn("redeem-subject", "google", undefined, (await walk()).session);
+        await store.putPromoCode({ ...freeCode, code: "BLOG31" });
+        const kept = await post("/start/redeem", { code: "BLOG31" }, signed);
+        expect(kept.status).toBe(303);
+        expect(kept.headers.get("location")).not.toContain("/start/signup");
+        expect(kept.headers.get("location")).not.toContain("/start/redeem");
+      });
+
       it("an unknown or an ended code redraws the field with its sentence and grants nothing", async () => {
         const { session, userId } = await walk();
         await store.putPromoCode({ ...freeCode, code: "OLD", expiresAt: "2020-01-01T00:00:00.000Z" });

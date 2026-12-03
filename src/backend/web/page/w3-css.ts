@@ -128,8 +128,8 @@ export const W3_CSS = `
 .ob .ld .pct .count { animation-duration: var(--t); animation-timing-function: cubic-bezier(.4,.1,.6,.9); }
 .ob .ld .pct small { font-size: 30px; font-weight: 500; margin-left: 2px; }
 .ob .ld h2 { margin: 44px 0 0; font-size: 26px; font-weight: 700; letter-spacing: -.035em; text-align: center; }
-.ob .ld .cap { margin-top: 22px; height: 56px; overflow: hidden;
-  -webkit-mask: linear-gradient(#000 50%, transparent 95%); mask: linear-gradient(#000 50%, transparent 95%); }
+/* one row at a time, whole (calodex_app#3896): a taller window under a fade cut the next row mid-glyph */
+.ob .ld .cap { margin-top: 22px; height: 28px; overflow: hidden; }
 .ob .ld .cap div { animation: k-roll var(--t) both; }
 .ob .ld .cap p { margin: 0; height: 28px; line-height: 28px; text-align: center; font-size: 19px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ob .ld .cap b { color: var(--ink); font-weight: 600; opacity: .75; }
