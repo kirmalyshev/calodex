@@ -287,7 +287,7 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
   if (pathname === ROUTES.adminOnboardingExamples) {
     if (req.method === "GET") return json({ table: await onboardingExamples(deps) } satisfies AdminOnboardingExamplesResponse);
     if (req.method === "PUT") {
-      const body = await req.json() as Partial<AdminOnboardingExamplesRequest> | null;
+      const body = await req.json().catch(() => null) as Partial<AdminOnboardingExamplesRequest> | null;
       const result = await saveOnboardingExamples(deps, body?.table);
       return result.ok ? json({ table: result.table } satisfies AdminOnboardingExamplesResponse) : json({ errors: result.errors }, 422);
     }

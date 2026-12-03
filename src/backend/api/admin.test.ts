@@ -2601,5 +2601,16 @@ describe("the example meal over the admin API (#4021)", () => {
     const user = await session();
     expect((await admin("GET", ROUTES.adminOnboardingExamples, undefined, user)).status).toBe(404);
     expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE }, user)).status).toBe(404);
+    expect((await admin("GET", ROUTES.adminOnboardingExamples, undefined, "")).status).toBe(401);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE }, "")).status).toBe(401);
+  });
+
+  it("refuses a malformed or empty body with 422, never a 500", async () => {
+    await mountWithAdmin();
+    const raw = await handle(new Request(url(ROUTES.adminOnboardingExamples), {
+      method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${adminBearer}` }, body: "{not json",
+    }));
+    expect(raw.status).toBe(422);
+    expect((await admin("PUT", ROUTES.adminOnboardingExamples, {})).status).toBe(422);
   });
 });
