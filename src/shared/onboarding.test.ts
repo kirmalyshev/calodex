@@ -797,11 +797,16 @@ describe("the interstitials", () => {
     expect(at("baseline")).toBeLessThan(at("target"));
     expect(at("pace")).toBeLessThan(at("prelim"));
     expect(at("prelim")).toBeLessThan(at("counted"));
-    expect(at("counted")).toBeLessThan(at("barrier"));
+    // The three value beats (#4021): snap after counted, made for you after the situation, the
+    // example meal after the last question and before the plan.
+    expect(at("counted")).toBeLessThan(at("snap"));
+    expect(at("snap")).toBeLessThan(at("barrier"));
     expect(at("barrier")).toBeLessThan(at("situation"));
-    expect(at("situation")).toBeLessThan(at("diet"));
+    expect(at("situation")).toBeLessThan(at("made_for_you"));
+    expect(at("made_for_you")).toBeLessThan(at("diet"));
     expect(at("diet")).toBeLessThan(at("medical"));
-    expect(at("medical")).toBeLessThan(at("summary"));
+    expect(at("medical")).toBeLessThan(at("example"));
+    expect(at("example")).toBeLessThan(at("summary"));
     // The plans sheet lands straight after the plan. `signup` keeps its historical funnel row
     // between it and the country for old builds' events; no current walk emits it.
     expect(at("summary")).toBeLessThan(at("paywall"));

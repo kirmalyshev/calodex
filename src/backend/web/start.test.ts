@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_ONBOARDING_CONTENT, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
+  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_EXAMPLE_TABLE, DEFAULT_ONBOARDING_CONTENT, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
   UNDER_AGE_LINES, chatCopyFor, countryLabel, countryOptions, disabledScreens,
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst,
@@ -1340,6 +1340,77 @@ describe("the questions", () => {
     ]);
   });
 
+  it("draws the three value beats in the app's order, with the app's words (#4021)", async () => {
+    const session = await signIn();
+    const shown: [string, string][] = [];
+    let next = "/start/q";
+    for (let i = 0; i < 40; i++) {
+      const page = await get(next, session);
+      if (page.status === 303) break;
+      const html = await page.text();
+      const match = html.match(/name="prompt" value="([a-z_]+)"/);
+      if (match === null) {
+        shown.push([new URL(next, "http://x").searchParams.get("show") ?? "", html]);
+        next = (html.match(/<a[^>]*class="cta[^"]*"[^>]*href="([^"]+)"/)?.[1]
+          ?? html.match(/<a[^>]*href="([^"]+)"[^>]*class="cta[^"]*"/)![1]!).replace(/&amp;/g, "&");
+        continue;
+      }
+      const id = match[1]!;
+      const action = html.match(/action="([^"]+)"/)?.[1]?.replace(/&amp;/g, "&") ?? "/start/q";
+      const res = await post(action, { prompt: id, answer: id === "barriers" ? ["invisible", "too_long"] : ANSWERS[id]! }, session);
+      next = res.headers.get("location") ?? "/start/q";
+      if (!next.startsWith("/start/q")) break;
+    }
+    expect(shown.map(([id]) => id)).toEqual(["baseline", "prelim", "snap", "made_for_you", "example"]);
+    const beat = (id: string) => shown.find(([s]) => s === id)![1];
+    const copy = chatCopyFor("en");
+    expect(beat("snap")).toContain("Snap it, done");
+    expect(beat("snap")).toContain(copy.snap.bullets[1]);
+    // Its line reads counted_before: this walk answered "stopped", so it hears the by-hand line.
+    expect(beat("snap")).toContain("No scales, no typing grams. Faster than counting by hand.");
+    expect(beat("snap")).not.toContain("Point the camera at your plate.");
+    expect(beat("snap")).toContain('src="/start/assets/img/grainbowl-sq.webp"');
+    // Board 10c: no card, the photo 4:3 and rounded, ink text, tick bullets.
+    expect(beat("snap")).toContain('<div class="vb-tpl">');
+    expect(beat("snap")).toContain(".ob .vb-tpl img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px;");
+    // Board 11d: two cards, in the barrier list's order, a tick and a hairline over the sentence,
+    // the plan's kcal bold whole — figure and unit.
+    const mfy = beat("made_for_you");
+    expect(mfy.indexOf("It took too long")).toBeLessThan(mfy.indexOf("I couldn&#39;t see it working"));
+    const profile = (await store.getProfile(await webUser(session)))!;
+    expect(mfy).toContain(`<b>${explainTargets(profile).targets.kcal}kcal</b>`);
+    expect(mfy).toContain('<div class="vb-now"><svg');
+    expect(mfy).toContain("border-top: 1px solid var(--hair)");
+    const example = beat("example");
+    expect(example).toContain("What one photo gives you");
+    expect(example).toContain("Salmon, rice, greens");
+    expect(example).toContain("Saturated fat high");
+    expect(example).toContain(`src="${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.default.photo)}"`);
+    // Board 11e: a 170px banner, the title and the kcal on one row, macro tiles, the note centred,
+    // the flags in the warn tone's own tokens.
+    expect(example).toContain('<div class="vb-t"><span>Salmon, rice, greens</span><b class="num">540 <small>kcal</small></b></div>');
+    expect(example).toContain('<i>Protein<b class="num">34g</b></i>');
+    expect(example).toContain(".ob .vb-ex img { display: block; width: 100%; height: 170px; object-fit: cover; }");
+    expect(example).toContain(".ob .vb-ex .vb-xv span { font-size: 13px; font-weight: 600; color: var(--warn); background: var(--warn-tint);");
+    expect(example).toContain('<p class="vb-exn">');
+  });
+
+  it("serves the example meal of the browser's country before the country is asked (#4021)", async () => {
+    const session = await signIn();
+    await answerAll(session, ANSWERS);
+    const html = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
+    expect(html).toContain("Prato feito");
+    // The browser's whole Accept-Language, resolved as the country step resolves it: the first
+    // language names Germany even though a later tag carries a region.
+    const de = await (await get("/start/q?show=example", session, { "accept-language": "de,en-US;q=0.7" })).text();
+    expect(de).toContain("Schnitzel");
+    // An answered country outranks the browser.
+    await store.patchProfile(await webUser(session), { country: "th" });
+    const th = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
+    expect(th).not.toContain("Prato feito");
+    expect(th).toContain(ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.th!.photo));
+  });
+
   // ieat-app#2979: the beat after the open question was read from the walk built BEFORE the answer.
   // An answer that removes the next questions (maintain drops target and pace) left the beat after
   // them unshown — the app's `nextPlace` reads the walk the answer produced, and so does this.
@@ -1492,8 +1563,12 @@ describe("the plan reveal", () => {
       const set = res.headers.getSetCookie().find((c) => c.startsWith("eait_web="));
       if (set) cookie = set.split(";")[0]!;
       if (id === "medical") {
-        // The patch that wrote `complete_onboarding` answers with the plan itself.
-        expect(res.headers.get("location")).toBe("/start/plan");
+        // The patch that wrote `complete_onboarding` answers with the example meal (#4021), the one
+        // beat after the last question; its Continue goes back into a finished walk: the plan.
+        expect(res.headers.get("location")).toBe("/start/q?show=example&asked=diet&asked=medical");
+        const beat = await (await get(res.headers.get("location")!, cookie)).text();
+        const onward = beat.match(/<a[^>]*class="cta[^"]*"[^>]*href="([^"]+)"/)![1]!.replace(/&amp;/g, "&");
+        expect((await get(onward, cookie)).headers.get("location")).toBe("/start/plan");
       }
       next = res.headers.get("location") ?? "/start/q";
       // The completing post leaves the walk — `/start/plan` — and what follows is not a question.
@@ -2043,10 +2118,11 @@ describe("the v2 questions that write the new fields", () => {
     const res = await post("/start/q?asked=diet", { prompt: "diet", answer: ["pescatarian"] }, session);
     const loc = res.headers.get("location") ?? "";
     expect(loc).toContain("asked=diet");
-    // `medical` is the last question, so its write completes the walk and lands on the plan.
+    // `medical` is the last question, so its write completes the walk; the example meal follows it
+    // (#4021) and keeps every mark.
     await walkTo(session, "medical");
     const done = await post("/start/q?asked=diet", { prompt: "medical", answer: ["none"] }, session);
-    expect(done.headers.get("location")).toBe("/start/plan");
+    expect(done.headers.get("location")).toBe("/start/q?show=example&asked=diet&asked=medical");
   });
 
   it("writes medical [] for 'none', and keeps a picked diet", async () => {
@@ -2149,6 +2225,9 @@ describe("the echoes under the numbers (#2514)", () => {
     // ieat-app#3192: the target question carries no burn line, and the pace question names the goal.
     expect(target).not.toContain(`class="qsub"`);
     expect(target).not.toMatch(/days burn/i);
+    // Board 09 (calodex_app#4021): the delta carries no "Goal: lose N by <month>" line.
+    expect(target).not.toContain("data-goals");
+    expect(target).not.toMatch(/Goal: lose/);
     const pace = await walkTo(session, "pace");
     expect(pace).not.toMatch(/kcal a day/);
   });

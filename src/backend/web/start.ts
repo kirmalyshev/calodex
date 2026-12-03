@@ -27,7 +27,7 @@ import {
   heightToCm, isAnswered, promptsFor,
   isRefusal, MAX_USER_LINE, medicalOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
   promptById, reconcileGoalEdit,
-  renderableVerdicts, resolveCountry, ROUTES, screenForStep,
+  renderableVerdicts, REMOVABLE_PLACES, resolveCountry, ROUTES, screenForStep,
   screenOptions, screenOptionValues, suggestionFirst,
   switchedLine, targetRange, TARGET_STEP_KG, threadCopyFor, weightToKg,
   LANGS, LANGS_READY, acceptLang, acceptLanguageTags, countText, numbers, signupCopyFor, verdictPillLabel,
@@ -44,7 +44,7 @@ import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
 import {
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
-  onboardingContentFor, onboardingServedFor, serveOnboarding, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
+  onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, exitOfferEnabledOf, promoOf, verifyEmailCode,
   EMAIL_ADDRESS, EMAIL_RESEND_SEC, normalizeEmail, type OnboardingSignals,
   type EngineDeps,
@@ -471,9 +471,6 @@ async function resumeTo(ctx: StartContext, userId: string, profile: Profile, log
   return ctx.hasWebApp ? "/" : CHAT_PATH;
 }
 
-/** The cards the walk draws between and after the questions; `summary` and `signup` are not. */
-const BEAT_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim"];
-
 /**
  * One funnel row from this surface (ieat-app#3196), through the engine function the app's
  * `POST /v1/onboarding/events` calls, so the same sanitising and the same server-stamped context
@@ -526,7 +523,7 @@ async function trackSignIn(
 export function walkFor(profile: Profile, content: OnboardingContent, order?: readonly string[]): ChatPrompt[] {
   const off = disabledScreens(content);
   return promptsFor(profile, [...off, "country", "streak"], { health: false }, order)
-    .filter((p) => p.field !== undefined || BEAT_PLACES.includes(p.place));
+    .filter((p) => p.field !== undefined || REMOVABLE_PLACES.includes(p.place));
 }
 
 
@@ -1395,7 +1392,7 @@ async function routeStart(
       return askAt(i, null, [], kg);
     }
 
-    // THE INTERSTITIALS: `baseline` and `prelim`, wherever the served order puts them.
+    // THE INTERSTITIALS: `baseline`, `prelim` and the three value beats, wherever the served order puts them.
     // They write nothing, so they are reached only by `?show=` — the POST of the question before
     // them redirects to it, and the page's Continue is a plain GET back to the walk. A `show`
     // that is not the next beat (an id the walk does not hold, or one sitting after the open
@@ -1414,7 +1411,12 @@ async function routeStart(
       const onward = following !== undefined && following.kind === "auto"
         ? `${askPath}${askPath.includes("?") ? "&" : "?"}show=${following.id}` : askPath;
       if (userId !== null) void funnel(ctx.deps, req, userId, content, auto.place, "view");
-      return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order));
+      // The example meal (#4021) is the country's: the answer once there is one, else the browser's
+      // whole Accept-Language through `resolveCountry`, each tag's region or language in its order.
+      const example = auto.place === "example"
+        ? await servedExample(ctx.deps, [profile.country, resolveCountry({ languages: acceptLanguageTags(req.headers.get("accept-language")) }).country], profile.lang)
+        : undefined;
+      return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order, example));
     }
 
     if (req.method === "GET") {

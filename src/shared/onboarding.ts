@@ -133,7 +133,7 @@ export type OnboardingScreenId = (typeof ONBOARDING_SCREENS)[number];
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 export const ONBOARDING_INTERSTITIALS = [
-  "welcome", "baseline", "prelim", "summary", "signup", "paywall", "paywall_try", "paywall_offer", "health",
+  "welcome", "baseline", "prelim", "snap", "made_for_you", "example", "summary", "signup", "paywall", "paywall_try", "paywall_offer", "health",
 ] as const;
 export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
 
@@ -149,7 +149,7 @@ export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
  */
 export const ONBOARDING_PLACES = [
   "welcome", "goal", "sex", "age", "height", "weight", "activity", "baseline", "target",
-  "pace", "prelim", "counted", "barrier", "situation", "diet", "medical", "summary", "paywall", "paywall_try", "paywall_offer", "signup", "country", "health", "streak",
+  "pace", "prelim", "counted", "snap", "barrier", "situation", "made_for_you", "diet", "medical", "example", "summary", "paywall", "paywall_try", "paywall_offer", "signup", "country", "health", "streak",
 ] as const;
 export type OnboardingPlace = OnboardingScreenId | OnboardingInterstitial;
 
@@ -658,8 +658,9 @@ export interface OnboardingContent {
  * without a mapping table, so a country joins this list and those two start answering with it in
  * the same commit. `gb` rather than `uk` is the standard's own spelling of it.
  *
- * NOTHING IS KEYED BY A MEMBER OF THIS LIST. The code reaches exactly one place — a line in the
- * analyzer's prompt naming where the user shops — so growing the list costs no table anywhere,
+ * NOTHING REQUIRES A ROW PER MEMBER OF THIS LIST. The code reaches a line in the analyzer's prompt
+ * naming where the user shops, and the example meal's table (`onboarding-example.ts`), which is
+ * `Partial` and falls back to its default row — so growing the list costs no table anywhere,
  * and the NAMES come from CLDR, baked at build time (`countryLabel`), rather than from copy.
  */
 export const COUNTRY_CODES = [

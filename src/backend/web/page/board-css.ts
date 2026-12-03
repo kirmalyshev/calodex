@@ -489,8 +489,41 @@ export const BOARD_CSS = `
 .ob .hstep b { display: block; margin-top: 2px; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 .ob .hstep .macs { display: flex; gap: 10px; margin-top: 4px; font-size: 13px; font-weight: 600; }
 .ob .hstep .macs .ico { width: 16px; height: 16px; vertical-align: -.25em; }
-/* 09 the goal line under the target's delta */
+/* the plan's one-line goal */
 .ob .goal { text-align: center; margin-top: 10px; min-height: 1.2em; }
+/* the value beats (#4021), the boards' own rules: 10c snap, 11d made for you, 11e the example meal.
+   The board sets each block 20-22px under its heading; .igroup's 24px gap is pulled back to that. */
+.ob .vb-tpl { margin-top: -2px; display: flex; flex-direction: column; gap: 12px; }
+.ob .vb-tpl img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: var(--surface); }
+.ob .vb-tpl p { margin: 0; font-size: 15px; line-height: 21px; color: var(--ink); }
+.ob .vb-tpl p.vb-sub { font-weight: 700; }
+.ob .vb-tpl ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ob .vb-tpl li { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; line-height: 21px; color: var(--ink); }
+.ob .vb-tpl li svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ob .vb-mfy { margin-top: -2px; display: flex; flex-direction: column; gap: 12px; }
+.ob .vb-mfy .vb-c, .ob .vb-ex { border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--hair), 0 2px 6px -4px rgba(23,25,28,.12); }
+.ob .vb-mfy .vb-c { padding: 16px 18px; }
+.ob .vb-mfy .vb-was { font-size: 15px; font-weight: 600; color: var(--ink); }
+.ob .vb-mfy .vb-was i { display: block; font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.ob .vb-mfy .vb-now { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); font-size: 16px; line-height: 22px; color: var(--ink); }
+.ob .vb-mfy .vb-now svg { width: 22px; height: 22px; flex: none; margin-top: 1px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ob .vb-mfy .vb-now b { color: var(--accent); }
+.ob .vb-exw { margin-top: -4px; }
+.ob .vb-ex { overflow: hidden; }
+.ob .vb-ex img { display: block; width: 100%; height: 170px; object-fit: cover; }
+.ob .vb-ex .vb-b { padding: 14px 18px 16px; }
+.ob .vb-ex .vb-t { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ob .vb-ex .vb-t span { font-size: 17px; font-weight: 700; color: var(--ink); }
+.ob .vb-ex .vb-t b { font-size: 24px; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob .vb-ex .vb-t b small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.ob .vb-ex .vb-m { display: flex; gap: 8px; margin-top: 10px; }
+.ob .vb-ex .vb-m i { flex: 1; font-style: normal; font-size: 13px; color: var(--muted); padding: 6px 8px; border-radius: 10px; background: var(--bg); }
+.ob .vb-ex .vb-m i b { display: block; font-size: 15px; color: var(--ink); }
+.ob .vb-ex .vb-xi { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--ink); padding: 7px 0; border-top: 1px solid var(--hair); }
+.ob .vb-ex .vb-xi small { color: var(--muted); }
+.ob .vb-ex .vb-xv { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ob .vb-ex .vb-xv span { font-size: 13px; font-weight: 600; color: var(--warn); background: var(--warn-tint); padding: 5px 10px; border-radius: 999px; }
+.ob .vb-exn { margin: 10px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .ob .bm-k { animation: none; } }
 ${iconCss()}
 `;

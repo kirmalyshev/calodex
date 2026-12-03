@@ -100,6 +100,7 @@ export const API: readonly Endpoint[] = [
       order: "The order capability this client can walk (`ONBOARDING_ORDER_VERSION`). Absent is 0: no experiment with an ordered arm enrolls it, and `order` is never sent.",
       verdict: "The first-verdict capability this client can render (`FIRST_VERDICT_VERSION`, ieat-app#3165). Absent is 0: no experiment whose arms carry a first verdict enrolls it, and `firstVerdict` is never sent.",
       renderer: "The template renderer this client can draw (`TEMPLATE_RENDERER_VERSION`). Absent is 0: no experiment with template screens enrolls it, and `screens` is never sent.",
+      country: "A CountryCode (#4021): picks the `example` meal's row. Absent or unknown falls back to `region`, then the default row.",
     },
     summary: "The onboarding copy this server is serving.", responses: { 200: "OnboardingContentResponse" } },
   { route: "onboardingAsset", method: "GET", path: "/v1/onboarding/assets/{sha256}", auth: "none",
@@ -308,6 +309,7 @@ export const UNDOCUMENTED: Partial<Record<keyof typeof ROUTES, string>> = {
   adminPromoStats: "An operator admin endpoint, not part of the public client API.",
   adminPromoCodes: "An operator admin endpoint, not part of the public client API.",
   adminPromoCodeDisable: "An operator admin endpoint, not part of the public client API.",
+  adminOnboardingExamples: "An operator admin endpoint, not part of the public client API.",
 };
 
 /** Every refusal kind at its status, for the endpoints that can refuse. */

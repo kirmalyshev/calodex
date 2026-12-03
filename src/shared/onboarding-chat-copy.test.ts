@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { LANGS, type Lang, type Profile } from "./types.ts";
 import { MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MIN_AGE, explainTargets } from "./targets.ts";
-import { CHAT_COPY, chatCopyFor } from "./onboarding-chat-copy.ts";
+import { CHAT_COPY, chatCopyFor, snapBody } from "./onboarding-chat-copy.ts";
 import { lintCopy } from "./claims.ts";
 import {
   AMBIGUOUS_AGE, UNDER_AGE_CARD, belowHealthyCard, checkDirection, checkNumber,
@@ -190,6 +190,26 @@ describe("the readers of those tables", () => {
       expect(violations, lang).toEqual([]);
     }
   }, 30_000);
+});
+
+describe("the snap beat's line reads counted_before (#4021)", () => {
+  it("speaks to someone who has counted by hand, and keeps the board's line otherwise", () => {
+    expect(snapBody("stopped", "en")).toBe("No scales, no typing grams. Faster than counting by hand.");
+    expect(snapBody("never", "en")).toBe("Point the camera at your plate. The rest is ours.");
+    expect(snapBody(null, "en")).toBe("Point the camera at your plate. The rest is ours.");
+    expect(snapBody("stopped", "de")).toBe(chatCopyFor("de").snap.bodyCounted);
+    expect(snapBody(null, "de")).toBe(chatCopyFor("de").snap.body);
+    expect(chatCopyFor("de").snap.bodyCounted).not.toBe(chatCopyFor("en").snap.bodyCounted);
+  });
+
+  it("has the counted line in every language, distinct and clean of claims", () => {
+    for (const [lang, copy] of Object.entries(CHAT_COPY)) {
+      const line = copy!.snap.bodyCounted;
+      expect(line, lang).toBeTruthy();
+      if (lang !== "en") expect(line, lang).not.toBe(CHAT_COPY.en.snap.bodyCounted);
+      expect(lintCopy({ [`snap.bodyCounted.${lang}`]: line }), lang).toEqual([]);
+    }
+  });
 });
 
 describe("the under-16 stop (#65)", () => {

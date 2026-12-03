@@ -33,7 +33,7 @@
 
 import { afterAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
-import { DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
+import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { hashToken } from "./auth/tokens.ts";
 import { memoryStore } from "./store.memory.ts";
@@ -3744,6 +3744,21 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.putNotificationCopy("de", german);
       await s.putNotificationCopy("en", edited);
       expect((await s.getNotificationCopy())?.de?.evening.title).toBe(`Abend ${RUN}`);
+    });
+
+    it("stores the example meal table whole, as an object, in one row (#4021)", async () => {
+      const s = await open();
+      const table = { ...DEFAULT_EXAMPLE_TABLE, default: { ...DEFAULT_EXAMPLE_TABLE.default, title: { en: `Plate ${RUN}` } } };
+      const read = (await s.getOnboardingExamples())?.version ?? 0;
+      const saved = await s.putOnboardingExamples(table, read);
+      expect(saved).toBe(read + 1);
+      expect(await s.getOnboardingExamples()).toEqual({ table, version: read + 1 });
+      // A save against the version it read, and only that one: the stale one writes nothing.
+      expect(await s.putOnboardingExamples(DEFAULT_EXAMPLE_TABLE, read)).toBeNull();
+      // A second save replaces, it does not merge: a removed country row is gone.
+      const { br: _br, ...withoutBr } = table;
+      expect(await s.putOnboardingExamples(withoutBr, saved!)).toBe(saved! + 1);
+      expect((await s.getOnboardingExamples())?.table.br).toBeUndefined();
     });
 
     it("seeds push templates once, never over an edit, and lists what it holds", async () => {
@@ -7459,7 +7474,7 @@ if (PG_URL) {
         "adminValue", "adminValueHistory",
         "bumpOnboardingContentVersion", "campaignReport", "campaignsKilled", "claimJob", "claimPairingCode",
         "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs", "foodById",
-        "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent",
+        "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent", "getOnboardingExamples",
         "getPrompts",
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —
         // each of these touches a second account's row by design.
@@ -7486,7 +7501,7 @@ if (PG_URL) {
         // and scoping to a user that may not exist yet is not a concept the table has (#569).
         "putEmailCode",
         "putFoodRefs", "putNotificationCopy",
-        "putOffProducts", "putOnboardingContent", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "referralOf", "referralStats",
+        "putOffProducts", "putOnboardingContent", "putOnboardingExamples", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "referralOf", "referralStats",
         // #615: rebuilds the food index over `food_ref`, a table belonging to nobody.
         "refreshFoodIndex",
         "releaseJobs", "restoreEmailCode", "revokeReferralWeek",
