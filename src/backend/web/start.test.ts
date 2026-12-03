@@ -1384,6 +1384,15 @@ describe("the questions", () => {
     await answerAll(session, ANSWERS);
     const html = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
     expect(html).toContain("Prato feito");
+    // The browser's whole Accept-Language, resolved as the country step resolves it: the first
+    // language names Germany even though a later tag carries a region.
+    const de = await (await get("/start/q?show=example", session, { "accept-language": "de,en-US;q=0.7" })).text();
+    expect(de).toContain("Schnitzel");
+    // An answered country outranks the browser.
+    await store.patchProfile(await webUser(session), { country: "th" });
+    const th = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
+    expect(th).not.toContain("Prato feito");
+    expect(th).toContain(ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.th!.photo));
   });
 
   // ieat-app#2979: the beat after the open question was read from the walk built BEFORE the answer.
