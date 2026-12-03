@@ -653,9 +653,9 @@ function answerFor(
     };
   }
   if (field === "diet") {
-    if (answers.length === 0 || answers.some((v) => !(DIETS as readonly string[]).includes(v))) {
-      return { kind: "missing" };
-    }
+    // Balanced is pre-ticked, and a click on it unticks it: nothing ticked is the empty set, Balanced.
+    if (answers.some((v) => !(DIETS as readonly string[]).includes(v))) return { kind: "missing" };
+    if (answers.length === 0) return { kind: "patch", patch: { diet: ["balanced"] } };
     return { kind: "patch", patch: { diet: answers as Diet[] } }; // the engine reads balanced beside a diet as nothing
   }
   const value = answers[0];

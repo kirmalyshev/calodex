@@ -2059,6 +2059,15 @@ describe("the v2 questions that write the new fields", () => {
     expect((await store.getProfile(await webUser(session)))!.restrictions).toEqual(["mediterranean"]);
   });
 
+  it("a diet submitted with every box unticked is Balanced, not a missing answer", async () => {
+    const session = await signIn("diet-none-ticked");
+    await walkTo(session, "diet");
+    const res = await post("/start/q", { prompt: "diet", answer: [] }, session);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location") ?? "").not.toContain("error");
+    expect((await store.getProfile(await webUser(session)))!.restrictions).toEqual([]);
+  });
+
   it("posts several diets, localized medical choices, and the own-condition row", async () => {
     const session = await signIn("diet-medical-set");
     await walkTo(session, "diet");
