@@ -43,6 +43,7 @@ import {
 } from "../shell.ts";
 import { routeBase } from "../route.ts";
 import { sourcesScreen } from "./sources.ts";
+import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import * as analytics from "../analytics.ts";
 
 /** The boards' `.say` — one quiet line, inside the diary card. */
@@ -336,6 +337,7 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
       const box = el("div", "card fsheet rise");
       box.setAttribute("role", "dialog");
       box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-label", sourcesCopyFor(lang).title);
       box.append(sourcesScreen(reopen));
       over.append(box);
       openSheet(over, reopen);

@@ -1177,7 +1177,7 @@ shared.sourcesCopyFor vi 5342fa827e94a23c
 shared.sourcesCopyFor id 0b64238f0ea9b4d4
 shared.sourcesCopyFor ru de090ac8c3fbfadd
 shared.sourcesCopyFor pt-BR 50fb47867b649830
-shared.sourcesCopyFor ja 3fdbc81e45d9722c
+shared.sourcesCopyFor ja ddb45cb0f450caac
 shared.sourcesCopyFor ko 89a915b1fa37cd6a
 shared.sourcesCopyFor zh-Hans b088d828df680dc3
 shared.sourcesCopyFor zh-Hant 65c9ad26f3b1e6f9
