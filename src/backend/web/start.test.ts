@@ -4902,7 +4902,7 @@ describe("the web walk follows ONBOARDING_PLACES (#3907)", () => {
 
   // One walk per language and order, the goal and the "counted before" answer rotated so that every
   // language meets every goal and both answers, and every order meets all six goal × counted pairs
-  // (pairwise: the full product is 1,056 walks for the same coverage of any two dimensions).
+  // (pairwise: the full product is 1,320 walks for the same coverage of any two dimensions).
   LANGS_READY.forEach((lang, l) => {
     Object.entries(ORDERS).forEach(([name, order], o) => {
       const goal = GOALS[(l + o) % 3]!;
