@@ -14,6 +14,7 @@ import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { remember } from "./chat.ts";
 import { LANGS, LANGS_READY } from "@eait/shared";
+import { dietsOf, medicalOf } from "@eait/shared";
 import { charge } from "./caps.ts";
 import { ALERT_EVERY_MS, alertProviderCredit } from "./alert.ts";
 import { redeemReferral } from "./referral.ts";
@@ -882,6 +883,15 @@ describe("profile free text", () => {
     const userId = await onboard({ restrictions: ["vegan", "kidneys", "ldl"] });
     await patchProfile(deps, userId, { medical: [] });
     expect((await store.getProfile(userId))!.restrictions).toEqual(["vegan"]);
+  });
+
+  it("a medical patch from the profile editor leaves a multi-diet set intact", async () => {
+    const userId = await onboard({ restrictions: [] });
+    await patchProfile(deps, userId, { diet: ["mediterranean", "vegetarian"] });
+    const out = await patchProfile(deps, userId, { medical: ["lowsugar"], medical_limitations: "Gout" });
+    expect(out?.ok).toBe(true);
+    expect(dietsOf((await store.getProfile(userId))!.restrictions)).toEqual(["mediterranean", "vegetarian"]);
+    expect(medicalOf((await store.getProfile(userId))!.restrictions)).toEqual(["lowsugar"]);
   });
 
   it("stores the admin medical choices and own text in one patch, and refuses unknown ids", async () => {
