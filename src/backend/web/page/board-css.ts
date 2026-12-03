@@ -489,8 +489,33 @@ export const BOARD_CSS = `
 .ob .hstep b { display: block; margin-top: 2px; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 .ob .hstep .macs { display: flex; gap: 10px; margin-top: 4px; font-size: 13px; font-weight: 600; }
 .ob .hstep .macs .ico { width: 16px; height: 16px; vertical-align: -.25em; }
-/* 09 the goal line under the target's delta */
+/* the plan's one-line goal */
 .ob .goal { text-align: center; margin-top: 10px; min-height: 1.2em; }
+/* the value beats (#4021): 10c snap, 11d made for you, 11e the example meal */
+.ob .vb-snap, .ob .vb-ex { padding: 0; overflow: hidden; }
+.ob .vb-snap img, .ob .vb-ex img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.ob .vb-snap > p, .ob .vb-snap ul { margin: 0; padding: 0 20px; }
+.ob .vb-snap .vb-sub { padding-top: 18px; font-size: 19px; font-weight: 700; }
+.ob .vb-snap > p:not(.vb-sub) { margin-top: 6px; color: var(--muted); }
+.ob .vb-snap ul { list-style: none; padding-block: 14px 20px; display: grid; gap: 8px; }
+.ob .vb-snap li { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+.ob .vb-snap li svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ob .vb-mfy { padding: 18px 20px; margin-top: 12px; }
+.ob .vb-mfy .vb-lab { display: block; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.ob .vb-mfy > b { display: block; margin-top: 4px; font-size: 17px; }
+.ob .vb-mfy p { margin: 10px 0 0; color: var(--muted); }
+.ob .vb-mfy p b { color: var(--ink); }
+.ob .vb-ex .vb-t { display: block; padding: 16px 20px 0; font-size: 19px; }
+.ob .vb-ex .vb-k { margin: 2px 0 0; padding: 0 20px; color: var(--muted); }
+.ob .vb-ex .vb-k b { font-size: 34px; font-weight: 700; color: var(--ink); letter-spacing: -.03em; }
+.ob .vb-ex .vb-m { display: flex; gap: 16px; padding: 8px 20px 0; font-size: 13px; color: var(--muted); }
+.ob .vb-ex .vb-m b { display: block; font-size: 17px; color: var(--ink); }
+.ob .vb-ex .vb-i { list-style: none; margin: 12px 20px 0; padding: 0; border-top: 1px solid var(--hair); }
+.ob .vb-ex .vb-i li { display: grid; grid-template-columns: 1fr auto 3.5em; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.ob .vb-ex .vb-i li span.num { color: var(--muted); }
+.ob .vb-ex .vb-i li b { text-align: right; }
+.ob .vb-ex .vb-f { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px 18px; }
+.ob .vb-ex .vb-f span { padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #FDF1DE; }
 @media (prefers-reduced-motion: reduce) { .ob .bm-k { animation: none; } }
 ${iconCss()}
 `;

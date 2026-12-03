@@ -44,7 +44,7 @@ import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
 import {
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
-  onboardingContentFor, onboardingServedFor, serveOnboarding, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
+  onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, exitOfferEnabledOf, promoOf, verifyEmailCode,
   EMAIL_ADDRESS, EMAIL_RESEND_SEC, normalizeEmail, type OnboardingSignals,
   type EngineDeps,
@@ -472,7 +472,7 @@ async function resumeTo(ctx: StartContext, userId: string, profile: Profile, log
 }
 
 /** The cards the walk draws between and after the questions; `summary` and `signup` are not. */
-const BEAT_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim"];
+const BEAT_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim", "snap", "made_for_you", "example"];
 
 /**
  * One funnel row from this surface (ieat-app#3196), through the engine function the app's
@@ -1395,7 +1395,7 @@ async function routeStart(
       return askAt(i, null, [], kg);
     }
 
-    // THE INTERSTITIALS: `baseline` and `prelim`, wherever the served order puts them.
+    // THE INTERSTITIALS: `baseline`, `prelim` and the three value beats, wherever the served order puts them.
     // They write nothing, so they are reached only by `?show=` — the POST of the question before
     // them redirects to it, and the page's Continue is a plain GET back to the walk. A `show`
     // that is not the next beat (an id the walk does not hold, or one sitting after the open
@@ -1414,7 +1414,10 @@ async function routeStart(
       const onward = following !== undefined && following.kind === "auto"
         ? `${askPath}${askPath.includes("?") ? "&" : "?"}show=${following.id}` : askPath;
       if (userId !== null) void funnel(ctx.deps, req, userId, content, auto.place, "view");
-      return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order));
+      // The example meal (#4021) is the country's: the answer once there is one, else the browser's region.
+      const example = auto.place === "example"
+        ? await servedExample(ctx.deps, profile.country ?? browserRegion(req), profile.lang) : undefined;
+      return html(interstitial(auto.place as Parameters<typeof interstitial>[0], profile, content, profile.lang, onward, backBefore(walk, i), order, example));
     }
 
     if (req.method === "GET") {

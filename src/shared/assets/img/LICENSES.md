@@ -20,6 +20,7 @@ The onboarding example meals (#4021, board 11e), copied from `product/design/img
 
 | file | subject | source page | author | licence |
 |---|---|---|---|---|
+| grainbowl-sq.webp | grain bowl: quinoa, roasted broccoli, pepper, cucumber, carrot, tomatoes, celery (the snap beat, 10c) | https://unsplash.com/photos/znAQw0yFwyA | Mohthasim Shaik | Unsplash License |
 | pratofeito-sq.webp | prato feito: rice, beans, grilled chicken, fries (BR) | https://commons.wikimedia.org/wiki/File:Prato_com_arroz_e_feij%C3%A3o,_frango_grelhado,_batata_frita,_salada_e_ovo_frito_como_adicionais.jpg | Tet | CC0 1.0 |
 | krapao-sq.webp | khao kra pao: rice, stir-fried chicken with holy basil, a fried egg (TH) | https://commons.wikimedia.org/wiki/File:Kao_Rad_Pad_Kra-pao_with_chicken_and_fried_egg_-_Unithai_2025-07-30.jpg | Andy Li | CC0 1.0 |
 | schnitzel-sq.webp | breaded chicken schnitzel, boiled potato, coleslaw (DE) | https://commons.wikimedia.org/wiki/File:Classic_chicken_schnitzel_-_Schnitzel_%26_Co._2026-05-16.jpg | Andy Li | CC0 1.0 |
