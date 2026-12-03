@@ -169,11 +169,24 @@ describe("the server-rendered meal share card (#3876)", () => {
     const scan = mealCardSvg(ja, "post").replace(/href="data:[^"]*"/g, 'href=""');
     let scanned = 0;
     const countScan = (): void => { scanned += 1; };
-    await fallbackFontFiles(scan, "ja", countScan);
+    const cold = await fallbackFontFiles(scan, "ja", countScan);
+    expect(scanned).toBeGreaterThan(0);
+    expect(cold.length).toBeGreaterThan(0);
+    scanned = 0;
+    const warm = await fallbackFontFiles(scan, "ja", countScan);
+    expect(scanned).toBe(0);
+    expect(warm).toEqual(cold);
+  });
+
+  it("keeps warm fallback font resolution specific to the profile language", async () => {
+    let scanned = 0;
+    const countScan = (): void => { scanned += 1; };
+    const ja = await fallbackFontFiles("親子丼", "ja", countScan);
     expect(scanned).toBeGreaterThan(0);
     scanned = 0;
-    await fallbackFontFiles(scan, "ja", countScan);
-    expect(scanned).toBe(0);
+    const en = await fallbackFontFiles("親子丼", "en", countScan);
+    expect(scanned).toBeGreaterThan(0);
+    expect(en).not.toEqual(ja);
   });
 
   it("offers no card in the locales the renderer cannot shape, and one in every other script", () => {
