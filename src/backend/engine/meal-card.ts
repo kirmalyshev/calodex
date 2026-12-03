@@ -148,8 +148,25 @@ const estimatedWidth = (s: string, fontSize: number): number => {
   return units * fontSize;
 };
 
+const splitUnbroken = (word: string, fontSize: number, maxWidth: number): string[] => {
+  if (estimatedWidth(word, fontSize) <= maxWidth) return [word];
+  const out: string[] = [];
+  let line = "";
+  for (const ch of word) {
+    if (line && estimatedWidth(`${line}${ch}`, fontSize) > maxWidth) {
+      out.push(line);
+      line = ch;
+    } else {
+      line += ch;
+    }
+  }
+  if (line) out.push(line);
+  return out;
+};
+
 const wrapLines = (s: string, fontSize: number, maxWidth: number, maxLines: number): string[] => {
-  const words = s.trim().replaceAll(/\s+/g, " ").split(" ").filter(Boolean);
+  const words = s.trim().replaceAll(/\s+/g, " ").split(" ").filter(Boolean)
+    .flatMap((word) => splitUnbroken(word, fontSize, maxWidth));
   const lines: string[] = [];
   let line = "";
   for (const word of words) {

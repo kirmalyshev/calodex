@@ -117,6 +117,15 @@ describe("the server-rendered meal share card (#3876)", () => {
     expect((svg.match(/<text x="64" y="\d+" font-size="56" font-weight="800"/g) ?? []).length).toBeLessThanOrEqual(2);
   });
 
+  it("breaks a very long unbroken dish name instead of letting it escape the card", () => {
+    const svg = mealCardSvg({ ...input(), name: "x".repeat(100), showName: true }, "post");
+    const titleLines = [...svg.matchAll(/<text x="64" y="\d+" font-size="56" font-weight="800"[^>]*>([^<]+)<\/text>/g)].map((m) => m[1]!);
+    expect(titleLines.length).toBeGreaterThan(0);
+    expect(titleLines.length).toBeLessThanOrEqual(2);
+    for (const line of titleLines) expect([...line].length).toBeLessThanOrEqual(34);
+    expect(titleLines.some((line) => line.endsWith("…"))).toBe(true);
+  });
+
   it("covers and renders CJK, Korean and Thai card text without tofu", async () => {
     const cases = Object.entries(CARD_REFERENCE_NAMES).map(([lang, name]) => ({ lang: lang as (typeof LANGS)[number], name }));
     for (const c of cases) {

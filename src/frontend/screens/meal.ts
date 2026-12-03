@@ -618,12 +618,16 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     img.alt = cardCopy.shareCard;
     const textCard = el("div", "msharetext");
     const blobs = new Map<string, Blob>();
+    let showName = false;
+    try {
+      showName = localStorage.getItem("eait.meal-card-name") === "1";
+    } catch {}
 
-    const cardBlob = async (format: "story" | "post"): Promise<Blob> => {
-      const key = `${format}:${portionBasis(meal)}`;
+    const cardBlob = async (format: "story" | "post", withName: boolean): Promise<Blob> => {
+      const key = `${format}:${portionBasis(meal)}:${withName ? "1" : "0"}`;
       const cached = blobs.get(key);
       if (cached) return cached;
-      const blob = await apiBlob(MEAL_CARD(meal.id, format, portionBasis(meal)));
+      const blob = await apiBlob(MEAL_CARD(meal.id, format, portionBasis(meal), withName));
       blobs.set(key, blob);
       return blob;
     };
@@ -637,8 +641,9 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       stage.classList.toggle("ispost", mode === "post");
       if (mode !== "text") {
         const format = mode;
-        void cardBlob(format).then(async (blob) => {
-          if (!img.isConnected || mode !== format) return;
+        const nameAtStart = showName;
+        void cardBlob(format, nameAtStart).then(async (blob) => {
+          if (!img.isConnected || mode !== format || showName !== nameAtStart) return;
           img.src = await blobSrc(blob);
         }).catch(() => { closeOverlay(); toast(COPY.somethingWrong); });
       }
@@ -652,6 +657,25 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     };
     // Story/Post are platform format names, not sentences; Text is the composer's own translated word.
     seg.append(choice("story", "Story 9:16"), choice("post", "Post 4:5"), choice("text", shellCopyFor(lang).plusText));
+
+    const nameRow = el("div", "msharename");
+    const nameLabel = el("span", "", cardCopy.showMealName);
+    nameLabel.id = `meal-card-name-${meal.id}`;
+    const nameSwitch = el("button", "mshareswt") as HTMLButtonElement;
+    nameSwitch.type = "button";
+    nameSwitch.setAttribute("role", "switch");
+    nameSwitch.setAttribute("aria-labelledby", nameLabel.id);
+    nameSwitch.setAttribute("aria-checked", String(showName));
+    nameSwitch.append(el("i", ""));
+    nameSwitch.addEventListener("click", () => {
+      showName = !showName;
+      nameSwitch.setAttribute("aria-checked", String(showName));
+      try {
+        localStorage.setItem("eait.meal-card-name", showName ? "1" : "0");
+      } catch {}
+      draw();
+    });
+    nameRow.append(nameLabel, nameSwitch);
 
     textCard.textContent = shareTextFor(meal);
     const share = el("button", "cta p", mc.phoneMenuShare) as HTMLButtonElement;
@@ -670,7 +694,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
         }
         return;
       }
-      void cardBlob(mode).then(async (blob) => {
+      void cardBlob(mode, showName).then(async (blob) => {
         const file = new File([blob], `calodex-meal-${mode}.png`, { type: "image/png" });
         if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], text: shareTextFor(meal) }).then(finish, () => done());
@@ -689,7 +713,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       }).catch(fail);
     });
 
-    dlg.append(head, seg, stage, share);
+    dlg.append(head, seg, stage, nameRow, share);
     stage.append(img, textCard);
     scrim.append(dlg);
     draw();
