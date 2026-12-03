@@ -11,7 +11,11 @@ import type { DayResponse, JobsResponse, MealUpdateKind, MealUpdateBody, MealUpd
 import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
-import { el, lang, names, noteLogged, redrawScreen, refusalWords, photoCompression, photoMaxEdge } from "./shell.ts";
+import {
+  cachedProfile, el, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
+  photoCompression, photoMaxEdge,
+} from "./shell.ts";
+import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
 
@@ -286,7 +290,14 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
   if (job.update) return settleUpdate(job, result, words);
   if (result?.kind === "logged") {
     noteLogged(result);
-    analytics.capture("meal_logged", { requires_follow_up: Boolean(result.question), is_first_meal: false });
+    const cur = cachedProfile();
+    const fresh = cur && !cur.entitlement.active ? await refreshProfile().catch(() => cur) : cur;
+    analytics.capture("meal_logged", {
+      requires_follow_up: Boolean(result.question),
+      is_first_meal: false,
+      free_analyses_left: fresh && !fresh.entitlement.active ? fresh.limits.freeAnalysesLeft : null,
+    });
+    if (postAnalysisPaywallDue(fresh)) markPostAnalysisPaywall(fresh!.profile.user_id);
     if (result.question) {
       Object.assign(job, { state: "question", mealId: result.mealId, kcal: result.analysis.kcal, items: result.analysis.items });
       changed();

@@ -14,6 +14,8 @@ import type { WebPaywall } from "@eait/shared";
 import { offer } from "../page/offer.ts";
 import { expect, test, signIn } from "./fixtures.ts";
 
+const FIXTURE = "src/backend/web/browser/fixture-meal.png";
+
 /** A selling host's `WebPaywall`, `{userId}` intact — filled into the links after sign-in. */
 const PAYWALL = {
   trialDays: 3,
@@ -403,4 +405,46 @@ test("Redeem code · a code redeemed on B returns to A with the percent and no t
   await expect(page.locator(".pay .plan2 .band").first()).toHaveText("10% off");
   await expect(page.locator(".pay")).not.toContainText(/free trial|days free|Try for/i);
   await expect(page.locator(".pay .cta.p")).toHaveAttribute("href", /pay\.example\/y\/[^?]+\?discount_code=RC_TEN$/);
+});
+
+// #3942: paywall decliners with server-counted free analyses left see "N free analyses left" over
+// Upload a photo on Home, get the same paywall sheet after each free analysis (× returns straight
+// to Home), and get the subscribe dock once freeAnalysesLeft reaches 0.
+test("free analyses on Home · N left, post-analysis paywall sheet, subscribe dock at 0 (#3942)", async ({ inWebApp: page }) => {
+  let freeLeft = 3;
+  await page.route("**/v1/profile", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const uid = body.profile.user_id as string;
+    body.paywall = JSON.parse(JSON.stringify(PAYWALL).replaceAll("{userId}", uid));
+    body.entitlement = { active: false, status: "none", expiresAt: null, productId: null };
+    body.limits.freeAnalysesLeft = freeLeft;
+    body.limits.subscriptionRequired = freeLeft === 0;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto("/#/");
+
+  // 3 free analyses left: muted line over Upload a photo, no subscribe dock.
+  await expect(page.locator(".free-left")).toHaveText("3 free analyses left");
+  await expect(page.locator(".cta.p", { hasText: /Upload a photo/i })).toBeVisible();
+  await expect(page.locator(".paydock")).toHaveCount(0);
+
+  // Spend one analysis via Home's Upload a photo; server decrements freeAnalysesLeft to 2, sheet rises after ~1 s.
+  freeLeft = 2;
+  await page.locator('input[type="file"][aria-label="Upload a photo"]').setInputFiles(FIXTURE);
+  await expect(page).toHaveURL(/#\/pay\?after=analysis/, { timeout: 15_000 });
+  await expect(page.locator(".pay h1")).toHaveText("Start your 3-day free trial to continue");
+
+  // × on post-analysis sheet returns straight to Home (2 free analyses left).
+  await page.locator(".pay .x").click();
+  await expect(page).not.toHaveURL(/#\/pay/);
+  await expect(page.locator(".free-left")).toHaveText("2 free analyses left");
+
+  // At 0 left: subscribe dock replaces Upload a photo and composer.
+  freeLeft = 0;
+  await page.reload();
+  await expect(page.locator(".paydock")).toBeVisible();
+  await expect(page.locator(".paydock")).toHaveAttribute("href", "#/pay?blocked");
+  await expect(page.locator(".free-left")).toHaveCount(0);
+  await expect(page.locator(".cta.p", { hasText: /Upload a photo/i })).toHaveCount(0);
 });

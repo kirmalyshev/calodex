@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { lintCopy } from "../claims.ts";
-import { LANGS_READY } from "../lang.ts";
+import { LANGS_READY, countText } from "../lang.ts";
 import { LANGS, type Lang } from "../types.ts";
 import { HOME_COPY, homeCopyFor } from "./home-copy.ts";
 
@@ -76,6 +76,10 @@ describe("HOME_COPY", () => {
     expect(en.phoneToday).toBe("Today");
     expect(en.phoneStreakAria.replace("{n}", "4")).toBe("4-day streak");
     expect(en.phoneGoToDay).toBe("Go to {day}");
+    // #3942: free analyses remaining on Home (phone/home-free-left.html, home-free-left-2.html)
+    expect(countText("en")(en.freeAnalysesLeft, 3)).toBe("3 free analyses left");
+    expect(countText("en")(en.freeAnalysesLeft, 2)).toBe("2 free analyses left");
+    expect(countText("en")(en.freeAnalysesLeft, 1)).toBe("1 free analysis left");
   });
 
   it("is not English wearing another language's name", () => {

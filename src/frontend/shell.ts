@@ -46,6 +46,7 @@ import { blobSrc, ctaEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
 import { failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
+import { markPostAnalysisPaywall, postAnalysisPaywallDue, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
 
 /**
@@ -151,6 +152,9 @@ export const refreshProfile = async (): Promise<ProfileResponse> => {
   return fresh;
 };
 
+/** The last profile fetched in this tab, or null before the first read. */
+export const cachedProfile = (): ProfileResponse | null => profileCache;
+
 /** Forget the profile — the sign-out in `youScreen` calls it before re-rendering. */
 export const forgetProfile = (): void => { profileCache = null; };
 
@@ -193,7 +197,8 @@ const TABS: readonly { hash: string; label: "navHome" | "navProgress" | "navChat
  * guard because every caller holds `ProfileResponse | null` and only continues when it is one.
  */
 export const firstMealDue = (me: ProfileResponse | null | undefined): me is ProfileResponse =>
-  me?.onboarded === true && !me.entitlement.active && !me.limits.subscriptionRequired && !me.hasLoggedMeal;
+  me?.onboarded === true && !me.entitlement.active && !me.limits.subscriptionRequired && !me.hasLoggedMeal
+  && !webSells(me);
 
 /** Which tab a route is — `#/meal/…` is Home's, as its board draws; `#/pay` is nobody's (#263):
     the plans are a takeover, not a place in the row, and no tab stays underlined under them. */
@@ -468,6 +473,18 @@ export function proposalCard(
         return;
       }
       noteLogged(r);
+      // Confirming a typed meal spends a free analysis when unentitled: refresh profile and mark
+      // post-analysis paywall on a selling host (#3942).
+      if (verb === "confirm" && r.kind === "logged") {
+        const cur = profileCache;
+        const fresh = cur && !cur.entitlement.active ? await refreshProfile().catch(() => cur) : cur;
+        analytics.capture("meal_logged", {
+          requires_follow_up: false,
+          is_first_meal: false,
+          free_analyses_left: fresh && !fresh.entitlement.active ? fresh.limits.freeAnalysesLeft : null,
+        });
+        if (postAnalysisPaywallDue(fresh)) markPostAnalysisPaywall(fresh!.profile.user_id);
+      }
       // The card goes with its offer, not only when the redraw after it succeeds (#529): a failed
       // thread fetch left COPY.sent under a card still offering Log it.
       setHeldProposal(null);
@@ -867,7 +884,15 @@ export async function sendOrKeep(
       const r = await sendTurn(entry, hooks?.onLine, abort.signal);
       answered(r);
       const kind: string = r.kind;
-      if (kind === "logged") analytics.capture("meal_logged", { requires_follow_up: Boolean((r as { question?: unknown }).question), is_first_meal: first });
+      if (kind === "logged") {
+        const cur = profileCache;
+        const fresh = cur && !cur.entitlement.active ? await refreshProfile().catch(() => cur) : cur;
+        analytics.capture("meal_logged", {
+          requires_follow_up: Boolean((r as { question?: unknown }).question),
+          is_first_meal: first,
+          free_analyses_left: fresh && !fresh.entitlement.active ? fresh.limits.freeAnalysesLeft : null,
+        });
+      }
       else if (entry.kind === "photo" && (kind === "not-food" || kind === "analysis-failed")) analytics.capture("meal_photo_failed", { result: kind === "not-food" ? "refused" : kind });
       // The first-meal flow needs the result itself — a logged meal IS its next screen, and a
       // proposal is confirmed on the spot rather than left as a card nobody is looking at.

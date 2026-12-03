@@ -22,6 +22,7 @@ import { COPY, el, lang, type Frame } from "../shell.ts";
 import { kitEl } from "../kit.ts";
 import * as analytics from "../analytics.ts";
 import { ApiError, postPaywallStep, redeemPromoCode } from "../api.ts";
+import { clearPostAnalysisPaywall, parsePayHash } from "../free-analyses.ts";
 
 /** The pay sheet's hero — the welcome plate the phone's sheet draws on A (ieat-app#3465), served
     by the backend off shared/assets/img on this origin. The alt names the plate's own figures
@@ -37,6 +38,14 @@ const offerSeen = (uid: string): boolean => {
 };
 const markOfferSeen = (uid: string): void => {
   try { localStorage.setItem(SEEN + uid, "1"); } catch { /* a storage that refuses shows it again */ }
+};
+/** B (try for free) keeps the same once-per-account rule as C (#3942). */
+const TRY_SEEN = "eait:try-step:";
+const trySeen = (uid: string): boolean => {
+  try { return localStorage.getItem(TRY_SEEN + uid) !== null; } catch { return false; }
+};
+const markTrySeen = (uid: string): void => {
+  try { localStorage.setItem(TRY_SEEN + uid, "1"); } catch { /* a storage that refuses shows it again */ }
 };
 
 interface PlanPick { value: "yearly" | "monthly" | "newyear"; plan: PaywallPlan }
@@ -130,10 +139,12 @@ export function payScreen(frame: Frame): HTMLElement {
     return box;
   }
   const plans = w === undefined ? null : planPair(w, pay, COPY.offerPlans);
-  // `#/pay?blocked` is the spent free sample's link (`log.ts`); every other way in — the settings
-  // row, a `subscription` push — is source `settings`.
-  const blocked = location.hash.includes("?blocked");
-  analytics.capture("paywall_opened", { blocked, source: blocked ? "blocked" : "settings" });
+  // `#/pay?after=analysis` is the post-free-analysis paywall (#3942); `#/pay?blocked` is the spent
+  // sample / dock link; every other way in — the settings row, a push — is source `settings`.
+  const { blocked, afterAnalysis, source } = parsePayHash(location.hash);
+  if (frame.me) clearPostAnalysisPaywall(frame.me.profile.user_id);
+  const freeAnalysesLeft = frame.me && !frame.me.entitlement.active ? frame.me.limits.freeAnalysesLeft : null;
+  analytics.capture("paywall_opened", { blocked, source, free_analyses_left: freeAnalysesLeft });
   const sold = () => {
     const sel = plans?.picked() ?? null;
     return { plan: sel?.value ?? "monthly", trial_shown: (sel?.plan.trialDays ?? 0) > 0 && discount === null, storefront: null };
@@ -423,11 +434,20 @@ export function payScreen(frame: Frame): HTMLElement {
   close.addEventListener("click", (ev) => {
     const offer = w?.exitOffer ?? null;
     const uid = frame.me?.profile.user_id;
-    // While the promotion is drawn and `skipTrialStep` (ieat-app#3606), no B: × on its A closes.
-    const skipTry = discount !== null || (frame.me?.promo?.skipTrialStep === true && w?.promoYearly != null);
+    // #3942 (pay-row-free.html / verdict-free-paywall.html): after a free analysis the decliner
+    // already walked `/start/offer`'s B/C chain, so × returns straight to Home.
+    if (afterAnalysis && step === "plans") {
+      analytics.capture("paywall_dismissed", { result: "cancelled", blocked });
+      return;
+    }
+    // While the promotion is drawn and `skipTrialStep` (ieat-app#3606), or B was already seen for
+    // this account (#3942), no B: × on A skips straight to C / closes.
+    const skipTry = discount !== null || (frame.me?.promo?.skipTrialStep === true && w?.promoYearly != null)
+      || (uid !== undefined && trySeen(uid));
     if (step === "plans" && w?.yearly != null && w.yearly.trialDays > 0 && !skipTry) {
       ev.preventDefault();
       step = "try";
+      if (uid !== undefined) markTrySeen(uid);
       if (frame.me) postPaywallStep("paywall_try", frame.me.profile.user_id);
       showTry(w.yearly, w.yearly.trialDays);
       return;

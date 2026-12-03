@@ -12,7 +12,7 @@
 import { dateMinus, isCalendarDate } from "../../shared/dates.ts";
 import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
-import { LANG_TAG, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
+import { LANG_TAG, countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
 import { badgeUnlocked, typingDraft } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
@@ -35,11 +35,15 @@ import { isHome } from "../route.ts";
 import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
-  DAYS, PENDING, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
+  DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
   keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
   setRedraw,
   takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
+import {
+  PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall, freeAnalysesLeftOf,
+  hasPostAnalysisPaywall, postAnalysisPaywallDue, webDockBlocked,
+} from "../free-analyses.ts";
 
 async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = null): Promise<HTMLElement> {
   const wrap = el("section", "home");
@@ -80,6 +84,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   let turning = false;
   /** Queued draws collapse to the newest, as `drawing` does for `render()`. */
   let dayDrawing = 0;
+  /** Pending 1 s rise to `#/pay` after a free analysis lands on screen (#3942). */
+  let postPayTimer: ReturnType<typeof setTimeout> | null = null;
 
   // The boards' date format, "Thursday 24 September", for the proposal's day; the row's time is the account's timezone — the server's figures are already zoned.
   const dateText = dayText;
@@ -960,6 +966,9 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       setHeldProposal(null);
     }
 
+    const cur = cachedProfile() ?? me;
+    const dockBlocked = webDockBlocked(cur);
+    const freeLeft = freeAnalysesLeftOf(cur);
     const isToday = viewing === today;
     const queued = isToday && queueLength() > 0;
     const hidden = queuedMealIds();
@@ -1015,17 +1024,19 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       herr.append(retry);
       left.push(herr);
     } else if (!hasMeals) {
-      // The whole panel is the log-a-meal action — the boards' `.hempty`, the upload flow's door.
-      const card = el("a", "hempty rise") as HTMLAnchorElement;
-      card.href = "#/log";
-      card.setAttribute("aria-label", `${L.nothingLogged} ${S.logMeal}`);
-      card.append(
-        kitEl('<svg class="plate" viewBox="0 0 64 64" aria-hidden="true">' +
-          '<circle cx="32" cy="32" r="28" fill="none" stroke="var(--line)" stroke-width="2"/>' +
-          '<circle cx="32" cy="32" r="18" fill="none" stroke="var(--line)" stroke-width="2"/></svg>'),
-        el("span", "", L.nothingLogged),
-      );
-      left.push(card);
+      if (!dockBlocked) {
+        // The whole panel is the log-a-meal action — the boards' `.hempty`, the upload flow's door.
+        const card = el("a", "hempty rise") as HTMLAnchorElement;
+        card.href = "#/log";
+        card.setAttribute("aria-label", `${L.nothingLogged} ${S.logMeal}`);
+        card.append(
+          kitEl('<svg class="plate" viewBox="0 0 64 64" aria-hidden="true">' +
+            '<circle cx="32" cy="32" r="28" fill="none" stroke="var(--line)" stroke-width="2"/>' +
+            '<circle cx="32" cy="32" r="18" fill="none" stroke="var(--line)" stroke-width="2"/></svg>'),
+          el("span", "", L.nothingLogged),
+        );
+        left.push(card);
+      }
     } else {
       const card = el("div", "dlist");
       if (isToday) card.append(queueEl());
@@ -1062,39 +1073,53 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     // neither: its right column ends at the dash card. The first-meal board draws neither too —
     // the ask card in the diary column IS the CTA while the account has never logged.
     if (isToday && day !== null && !first) {
-      if (!logging) {
-        // "Upload a photo" joins the queue (#1318); `#/log` stays the empty card's read-in-place flow.
-        const pick = el("input", "visually-hidden") as HTMLInputElement;
-        pick.type = "file";
-        pick.accept = "image/jpeg,image/png,image/webp";
-        pick.multiple = true;
-        pick.tabIndex = -1;
-        pick.setAttribute("aria-label", L.webUploadPhoto);
-        const upload = ctaEl({ text: L.webUploadPhoto, kind: "p", icon: "upload" });
-        pick.addEventListener("change", () => {
-          viewing = today;
-          const r = upload.getBoundingClientRect();
-          void enqueue([...pick.files ?? []], { x: r.x, y: r.y, w: r.width, h: r.height });
-          pick.value = "";
+      if (dockBlocked) {
+        const pay = payCopyFor(lang);
+        const dock = ctaEl({
+          text: pay.goalCtaPhone[cur.profile.goal ?? "none"],
+          kind: "p",
+          href: "#/pay?blocked",
         });
-        upload.addEventListener("click", () => pick.click());
-        right.push(upload, pick);
-      }
-      // KEPT FOR LATER, above the composer in the order they go — what happened to her send drawn
-      // ON her line (the red ! and Resend on a failed one), never back in the field (#1546,
-      // `web-today-composer-failed`). The outbox's events redraw this box on their own.
-      const keptLines = outbox.entries.filter((e) => e.userId === uid);
-      if (keptLines.length > 0) {
-        const box = el("div", "hkept");
-        for (const e of keptLines) {
-          const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } });
-          // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-          const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
-          box.append(keptLineEl(e, "div", { resend, drop }));
+        dock.classList.add("paydock");
+        right.push(dock);
+      } else {
+        if (!logging) {
+          if (freeLeft > 0) {
+            right.push(el("p", "t12 m free-left", countText(lang)(L.freeAnalysesLeft, freeLeft)));
+          }
+          // "Upload a photo" joins the queue (#1318); `#/log` stays the empty card's read-in-place flow.
+          const pick = el("input", "visually-hidden") as HTMLInputElement;
+          pick.type = "file";
+          pick.accept = "image/jpeg,image/png,image/webp";
+          pick.multiple = true;
+          pick.tabIndex = -1;
+          pick.setAttribute("aria-label", L.webUploadPhoto);
+          const upload = ctaEl({ text: L.webUploadPhoto, kind: "p", icon: "upload" });
+          pick.addEventListener("change", () => {
+            viewing = today;
+            const r = upload.getBoundingClientRect();
+            void enqueue([...pick.files ?? []], { x: r.x, y: r.y, w: r.width, h: r.height });
+            pick.value = "";
+          });
+          upload.addEventListener("click", () => pick.click());
+          right.push(upload, pick);
         }
-        right.push(box);
+        // KEPT FOR LATER, above the composer in the order they go — what happened to her send drawn
+        // ON her line (the red ! and Resend on a failed one), never back in the field (#1546,
+        // `web-today-composer-failed`). The outbox's events redraw this box on their own.
+        const keptLines = outbox.entries.filter((e) => e.userId === uid);
+        if (keptLines.length > 0) {
+          const box = el("div", "hkept");
+          for (const e of keptLines) {
+            const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } });
+            // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
+            const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
+            box.append(keptLineEl(e, "div", { resend, drop }));
+          }
+          right.push(box);
+        }
+        right.push(comp.form);
       }
-      right.push(comp.form);
     }
 
     clear(wrap).append(h1, ...left, notice);
@@ -1105,6 +1130,22 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     for (const n of [...frame.side.children]) if (n !== stripBox) n.remove();
     if (frame.side.firstElementChild !== stripBox) frame.side.prepend(stripBox);
     frame.side.append(...right);
+
+    // #3942 (pay-row-free.html): after a free analysis lands on screen, wait ~1 s so the new meal
+    // row is seen first (never over a spinner), then rise to `#/pay`. If the tab closed before this
+    // ran, the localStorage flag fires it once at the next open.
+    if (hasPostAnalysisPaywall(uid) && postAnalysisPaywallDue(cur) && isToday && !queued && !turning && day !== null && shown.length > 0) {
+      if (postPayTimer === null) {
+        postPayTimer = setTimeout(() => {
+          postPayTimer = null;
+          if (!wrap.isConnected || !isHome(location.hash)) return;
+          const latest = cachedProfile() ?? cur;
+          if (!postAnalysisPaywallDue(latest)) { clearPostAnalysisPaywall(uid); return; }
+          clearPostAnalysisPaywall(uid);
+          location.hash = PAYWALL_AFTER_ANALYSIS_HASH;
+        }, POST_ANALYSIS_DELAY_MS);
+      }
+    }
   }
 
   /** A meal row: the photo or the no-photo tile, the time, the verdict line, the gram chips —
@@ -1246,6 +1287,7 @@ const otherModalOpen = (): boolean =>
 function askStreak(me: ProfileResponse | null): void {
   try {
     if (streakAsked || me === null || !isHome(location.hash) || !streakDue(me)) return;
+    if (hasPostAnalysisPaywall(me.profile.user_id) && postAnalysisPaywallDue(me)) return;
     if (document.querySelector(".fflow") !== null || typingDraft()) return;
     if (otherModalOpen()) {
       streakWaitFor = me;

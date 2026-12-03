@@ -1105,11 +1105,14 @@ describe("experiments (ieat-app#2669)", () => {
         expect(await userCap(deps, userId)).toEqual({ freeAnalyses: null, effective: 1, spent: 0 });
       });
 
-      it("does not add the arm's analysis on top of an admin grant", async () => {
+      it("does not add the arm's analysis on top of an admin grant or config freeAnalyses (#3942)", async () => {
         await armed("own-meal");
         await store.setFreeAnalyses(userId, 3);
         const { freeAnalysesFor } = await import("./entitlement.ts");
         expect(await freeAnalysesFor(deps, userId)).toBe(3);
+        await store.setFreeAnalyses(userId, null);
+        const withThree: EngineDeps = { ...deps, config: { ...deps.config, freeAnalyses: 3 } };
+        expect(await freeAnalysesFor(withThree, userId)).toBe(3);
       });
     });
   });
