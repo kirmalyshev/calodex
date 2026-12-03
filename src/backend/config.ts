@@ -176,11 +176,17 @@ export interface Config {
    */
   llmAgentConcurrency: number;
   /**
-   * Whether an account with no live entitlement (and no admin grant) is refused. ON everywhere but a
+   * Whether an account with no live entitlement (and no free allowance) is refused. ON everywhere but a
    * self-hosted instance that sets `EAIT__BACKEND__PAYWALL=off` — Kirill's one switch for
    * self-hosting (ieat-app#2364). Production never sets it; the deploy tree's tests refuse it.
    */
   paywall: boolean;
+  /**
+   * Free analyses allowed to any unentitled account before the paywall refuses (`EAIT__BACKEND__FREE_ANALYSES`,
+   * #3942). Default 0 (nothing changes until a host configures a positive count). Combined with any
+   * admin grant and T1's arm via `max(...)` in `freeAnalysesFor` — never summed.
+   */
+  freeAnalyses: number;
   /**
    * Photos per day for an account with a live entitlement; 0 means no daily cap. What a
    * subscription buys is this allowance — the per-address limits in `api/ratelimit.ts` are what
@@ -828,6 +834,7 @@ export function configDefaults(): Config {
     llmRouteStallMs: 15_000,
     llmAgentConcurrency: 2,
     paywall: true,
+    freeAnalyses: 0,
     paidDailyPhotoCap: 200,
     timezone: "Europe/Berlin",
     pendingTtlMs: 30 * 60 * 1000,
@@ -950,12 +957,7 @@ export function loadConfig(): Config {
       "Nothing is free before a subscription (ieat-app#2364).",
     );
   }
-  if (process.env.EAIT__BACKEND__FREE_ANALYSES !== undefined) {
-    throw new Error(
-      "[eait] EAIT__BACKEND__FREE_ANALYSES is retired: there is no free sample, the 3-day trial is " +
-      "the only way in (ieat-app#2364). Remove it from this host's environment.",
-    );
-  }
+  const freeAnalyses = int("EAIT__BACKEND__FREE_ANALYSES", d.freeAnalyses);
   const paidDailyPhotoCap = int("EAIT__BACKEND__PAID_DAILY_PHOTO_CAP", d.paidDailyPhotoCap);
   const paywallRaw = process.env.EAIT__BACKEND__PAYWALL?.trim();
   if (paywallRaw !== undefined && paywallRaw !== "" && paywallRaw !== "on" && paywallRaw !== "off") {
@@ -1132,6 +1134,7 @@ export function loadConfig(): Config {
     llmRouteStallMs: int("EAIT__BACKEND__LLM_ROUTE_STALL_MS", d.llmRouteStallMs),
     llmAgentConcurrency,
     paywall: paywallRaw !== "off",
+    freeAnalyses,
     paidDailyPhotoCap,
     timezone: process.env.EAIT__BACKEND__TZ_NAME ?? d.timezone,
     pendingTtlMs: int("EAIT__BACKEND__PENDING_TTL_MINUTES", d.pendingTtlMs / 60_000) * 60 * 1000,

@@ -10,7 +10,7 @@ import type { EngineDeps } from "./deps.ts";
 import type { SpendLimit } from "../store.ts";
 import { CREDIT_CLASS, GatewayRefusal, type OnCall, type OnCost } from "../llm/port.ts";
 import { alertProviderCredit } from "./alert.ts";
-import { dailyPhotoCap, entitlementFor, firstVerdictAllowance, freeAnalysesFor } from "./entitlement.ts";
+import { dailyPhotoCap, entitlementFor, freeAnalysesFloor, freeAnalysesFor } from "./entitlement.ts";
 
 export type CapScope = "photo" | "text";
 
@@ -118,10 +118,10 @@ async function chargeLimit(deps: EngineDeps, userId: string, scope: CapScope): P
     return cap > 0 ? { over: "day", max: cap } : null;
   }
   if (!deps.config.paywall) return null;
-  // The arm's analysis is a floor under the grant, which the write still reads under its lock. It
-  // is read again here, after `checkCaps` read it: an experiment stopped (or a switch read failed)
-  // in between refuses at the charge, the authority — as a grant edited in between already does.
-  return { over: "lifetime", floor: await firstVerdictAllowance(deps, userId) };
+  // The floor (max of config freeAnalyses and T1's arm) sits under any admin grant, which the write
+  // still reads under its lock. Re-read here after `checkCaps`: an experiment stopped (or a switch
+  // read failed) in between refuses at the charge, the authority — as a grant edited in between does.
+  return { over: "lifetime", floor: await freeAnalysesFloor(deps, userId) };
 }
 
 export type ChargedAnalysis = { analysisId: string; fresh: boolean; onCost: OnCost; onCall: OnCall };

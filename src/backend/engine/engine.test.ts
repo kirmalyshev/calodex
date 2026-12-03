@@ -663,14 +663,45 @@ describe("the paywall", () => {
   });
 
   // Kirill (ieat-app#2364): no default sample, but the admin may grant one account N analyses.
-  it("lets a granted account spend exactly its grant, and tells the app so without a count", async () => {
+  it("lets a granted account spend exactly its grant, and reports freeAnalysesLeft on the profile", async () => {
     const userId = await onboard();
     await store.setFreeAnalyses(userId, 2);
-    expect((await profileView(paid, userId))!.limits.subscriptionRequired).toBe(false);
+    expect((await profileView(paid, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 2 });
     expect((await logPhotoMeal(paid, userId, photo())).kind).toBe("logged");
+    expect((await profileView(paid, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 1 });
     expect((await handleText(paid, userId, { text: "two eggs on toast" })).kind).not.toBe("subscription-required");
+    expect((await profileView(paid, userId))!.limits).toMatchObject({ subscriptionRequired: true, freeAnalysesLeft: 0 });
     expect(await logPhotoMeal(paid, userId, photo())).toEqual({ kind: "subscription-required" });
-    expect((await profileView(paid, userId))!.limits.subscriptionRequired).toBe(true);
+  });
+
+  // #3942: config.freeAnalyses gives unentitled accounts N free analyses (max of config, admin grant, T1 arm).
+  it("honours EAIT__BACKEND__FREE_ANALYSES (3rd allowed, 4th refused) and sends freeAnalysesLeft (#3942)", async () => {
+    const userId = await unpaid();
+    const withThree = makeDeps({ freeAnalyses: 3 });
+    expect((await profileView(withThree, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 3 });
+    expect((await logPhotoMeal(withThree, userId, photo())).kind).toBe("logged");
+    expect((await profileView(withThree, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 2 });
+    expect((await logPhotoMeal(withThree, userId, photo())).kind).toBe("logged");
+    expect((await profileView(withThree, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 1 });
+    expect((await logPhotoMeal(withThree, userId, photo())).kind).toBe("logged");
+    expect((await profileView(withThree, userId))!.limits).toMatchObject({ subscriptionRequired: true, freeAnalysesLeft: 0 });
+    expect(await logPhotoMeal(withThree, userId, photo())).toEqual({ kind: "subscription-required" });
+    expect(await store.countUserAnalyses(userId)).toBe(3);
+  });
+
+  it("takes the largest of config freeAnalyses and admin grant, never sums them (#3942)", async () => {
+    const userId = await unpaid();
+    const withThree = makeDeps({ freeAnalyses: 3 });
+    await store.setFreeAnalyses(userId, 1);
+    expect((await profileView(withThree, userId))!.limits.freeAnalysesLeft).toBe(3);
+    await store.setFreeAnalyses(userId, 5);
+    expect((await profileView(withThree, userId))!.limits.freeAnalysesLeft).toBe(5);
+    // Entitled accounts and paywall-off instances report 0 freeAnalysesLeft.
+    await entitle(userId);
+    expect((await profileView(withThree, userId))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 0 });
+    const paywallOff = makeDeps({ paywall: false, freeAnalyses: 3 });
+    const unentitled = await unpaid();
+    expect((await profileView(paywallOff, unentitled))!.limits).toMatchObject({ subscriptionRequired: false, freeAnalysesLeft: 0 });
   });
 
   it("opens the account once an entitlement is written, and closes it again when it lapses", async () => {
