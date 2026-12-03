@@ -43,7 +43,7 @@ import { emailSignInEnabled } from "../mail/choose.ts";
 import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
 import {
-  cancelPendingMeal, chatHistory, confirmPendingMeal, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
+  cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
   onboardingContentFor, onboardingServedFor, serveOnboarding, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, exitOfferEnabledOf, promoOf, verifyEmailCode,
   EMAIL_ADDRESS, EMAIL_RESEND_SEC, normalizeEmail, type OnboardingSignals,
@@ -175,6 +175,14 @@ const LANG_MAX_AGE = 30 * 24 * 60 * 60;
 
 /** The session, and the ten minutes of OAuth state that precedes it. */
 const SESSION_COOKIE = "eait_web";
+/**
+ * How far this browser got through the server-rendered offer chain. It is not a credential and it
+ * decides nothing a user can buy: the later interstitials render either way. What it gates is only
+ * the funnel write, so a bookmarked `?step=offer` is a page somebody opened, not evidence that the
+ * decline path showed it to them. No Max-Age: chain state belongs to this browser session.
+ */
+const OFFER_CHAIN_COOKIE = "eait_offer_chain";
+const OFFER_CHAIN_RANK: Record<OfferStep, number> = { plans: 1, try: 2, offer: 3 };
 /**
  * A friend's code from `/start?ref=` (#899), carried across the walk and the provider round trip
  * to the country answer, which applies it silently (#3878). The code alone — a code is public by
@@ -470,12 +478,13 @@ const BEAT_PLACES: readonly OnboardingPlace[] = ["baseline", "prelim"];
 async function funnel(
   deps: EngineDeps, req: Request, userId: string, content: OnboardingContent,
   place: OnboardingPlace, action: "view" | "answer" | "complete", field?: string, value?: unknown,
+  id: string = crypto.randomUUID(),
 ): Promise<void> {
   try {
     const shown = Array.isArray(value) ? value.join(",") : value;
     const request = analyticsRequestOf(req.headers, "web");
     const written = await recordOnboardingEvents(deps, userId, [{
-      id: crypto.randomUUID(), sessionId: userId, place, action, contentVersion: content.version, at: new Date().toISOString(),
+      id, sessionId: userId, place, action, contentVersion: content.version, at: new Date().toISOString(),
       ...(field ? { field, value: shown } : {}),
     }], request);
     // The browser cannot see these rows, so the server sends their PostHog twin (ieat-app#3196).
@@ -2094,12 +2103,32 @@ async function routeStart(
     const withCode = (href: string): string => (code === null ? href : `${href}${href.includes("?") ? "&" : "?"}code=${code}`);
     // The server-rendered paywall is the same funnel the phone reports (ieat-app#3832). A is the
     // `paywall` place; B and C are their own interstitials, so only the step actually rendered is
-    // written. These are server-side rows: the web funnel does not wait for a client event that
-    // this surface has no client to send.
-    const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
-    if (step === "plans") void funnel(ctx.deps, req, userId, content, "paywall", "view");
-    if (step === "try") void funnel(ctx.deps, req, userId, content, "paywall_try", "view");
-    if (step === "offer") void funnel(ctx.deps, req, userId, content, "paywall_offer", "view");
+    // written — and only while the paywall still stands in this run: unpaid, before the country
+    // handoff and before the first meal. An entitled account or a finished tail can still open the
+    // page (a bookmark, a shared link, a back button); the render is honest, but it is not onboarding
+    // exposure evidence. B and C additionally need this browser's chain mark, so a deep link to the
+    // discount cannot manufacture a decline path that never happened.
+    const stepIndex = chain.indexOf(step);
+    // The mark is the account's as well as the browser's: a sign-out and a fresh anonymous walk on
+    // one machine must not inherit the last account's decline path. Anything malformed, for another
+    // account, or outside the three steps reads as no chain at all.
+    const chainValue = cookies[OFFER_CHAIN_COOKIE] ?? "";
+    const chainSplit = chainValue.lastIndexOf(":");
+    const chainNumber = Number(chainValue.slice(chainSplit + 1));
+    const chainBefore = chainSplit !== -1 && chainValue.slice(0, chainSplit) === userId
+      && Number.isInteger(chainNumber) && chainNumber >= 1 && chainNumber <= 3 ? chainNumber : 0;
+    const chainReached = stepIndex === 0 || chainBefore >= OFFER_CHAIN_RANK[chain[stepIndex - 1]!];
+    const inPaywallRun = !countryAnswered(profile) && !(await hasLoggedMeal(ctx.deps, userId))
+      && !(await entitlementFor(ctx.deps, userId)).active;
+    if (chainReached && inPaywallRun) {
+      const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
+      const place = step === "plans" ? "paywall" : step === "try" ? "paywall_try" : "paywall_offer";
+      // One deterministic id per account, run and step. `/start`'s run id IS the account id — a
+      // reinstall is the app's new run, not the browser's — so a refresh, a back/forward render or
+      // a retried navigation upserts to the same row instead of inflating `views`.
+      void funnel(ctx.deps, req, userId, content, place, "view", undefined, undefined, `web-${userId}-${place}`);
+    }
+    const chainAfter = chainReached ? Math.max(chainBefore, OFFER_CHAIN_RANK[step]) : chainBefore;
     return html(offer({
       step, paywall: wp, code, codePercent: discount?.percent ?? null,
       trialDays: trialSteps && step === "try" ? trial!.days : undefined,
@@ -2111,7 +2140,10 @@ async function routeStart(
       timezone: config.timezone,
       now: new Date(),
       lang: profile.lang,
-    }), 200, { formAction: checkoutFormOrigins(config, ctx.origin) });
+    }), 200, {
+      formAction: checkoutFormOrigins(config, ctx.origin),
+      cookies: chainAfter === chainBefore ? [] : [setCookie(OFFER_CHAIN_COOKIE, `${userId}:${chainAfter}`, { secure })],
+    });
   }
 
   return notFound();
