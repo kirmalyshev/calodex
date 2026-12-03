@@ -350,15 +350,25 @@ test("⋯ → Share is text-only in a locale the renderer cannot shape (ieat-app
 
 test("a stale Story render failure cannot close the Post preview the user switched to", async ({ inWebApp: page }) => {
   const meal = await openMeal(page);
-  await page.route(`**/v1/meals/${meal.id}/card?format=story**`, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    await route.abort();
-  });
+  await page.route(
+    (url) => url.pathname.endsWith(`/v1/meals/${meal.id}/card`) && url.searchParams.get("format") === "story",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.abort();
+    },
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/v1/meals/${meal.id}/card`) && url.searchParams.get("format") === "post",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.continue();
+    },
+  );
   await page.locator(".mdetail .ib").last().click();
   await page.locator(".mpopup").getByText("Share", { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Share card" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Post 4:5" }).click();
+  await dialog.getByRole("button", { name: "Post 4:5" }).dispatchEvent("click");
   const img = dialog.locator("img.mshareimg");
   await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1350);
   await page.waitForTimeout(450);
