@@ -33,9 +33,10 @@
 
 import { onboardingContentFor } from "./onboarding-content.ts";
 import {
-  ageFrom, DIETS, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MEDICAL_TAGS, MIN_AGE, MIN_WEIGHT_KG, dietOf,
-  explainTargets, medicalOf, minHealthyWeightKg,
+  ageFrom, DIETS, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MEDICAL_TAGS, MIN_AGE, MIN_WEIGHT_KG,
+  explainTargets, minHealthyWeightKg,
 } from "./targets.ts";
+import { dietsOf, medicalOptionsOf } from "./restrictions.ts";
 import { fill, kcalNumbers, numbers, spellUnit, wholeNumbers } from "./lang.ts";
 import { projectGoal, projectionMonth, previewProjection } from "./projection.ts";
 import { kgToLb, type UnitSystem } from "./ui/units.ts";
@@ -127,7 +128,7 @@ export const CHAT_PROMPTS: readonly ChatPrompt[] = [
   { id: "made_for_you", place: "made_for_you", kind: "auto" },
   // `diet` and `medical` carry "fields" that are not profile columns: they are the two VIEWS of
   // `restrictions` (see `OnboardingStep`). The server merges each answer inside the one array.
-  { id: "diet", place: "diet", field: "diet", kind: "choice", options: DIETS },
+  { id: "diet", place: "diet", field: "diet", kind: "chips", options: DIETS },
   { id: "medical", place: "medical", field: "medical", kind: "chips", options: [...MEDICAL_TAGS, "none"] },
   // `example` — what one photo gives you (11e): the country's example meal, `exampleFor`.
   { id: "example", place: "example", kind: "auto" },
@@ -301,7 +302,7 @@ export function isAnswered(prompt: ChatPrompt, p: Profile): boolean {
   // welcome (ieat-app#2643).
   if (prompt.field === "barriers") return p.barriers != null;
   if (prompt.field === "situations") return p.situations != null;
-  if (prompt.field === "diet") return dietOf(p.restrictions) !== "balanced" || p.onboarded_at != null;
+  if (prompt.field === "diet") return dietsOf(p.restrictions)[0] !== "balanced" || p.onboarded_at != null;
   if (prompt.field === "medical") return p.onboarded_at != null;
   return p[prompt.field] != null;
 }
@@ -672,15 +673,16 @@ export function answerLabel(
   // The two restriction VIEWS read the array back through their own screens' option labels —
   // the diet for `diet`, the cap tags for `medical`, "None of these" when it holds neither.
   if (prompt.field === "diet") {
-    const diet = dietOf(p.restrictions);
+    const diets = dietsOf(p.restrictions);
     const opts = screenOptions(content, "diet");
-    return opts[diet]?.label ?? optionLabel("diet", diet, lang);
+    return diets.map((diet) => opts[diet]?.label ?? optionLabel("diet", diet, lang)).join(" · ");
   }
   if (prompt.field === "medical") {
     const opts = screenOptions(content, "medical");
-    const tags = medicalOf(p.restrictions);
-    if (tags.length === 0) return opts.none?.label ?? "none";
-    return tags.map((t) => opts[t]?.label ?? t).join(" · ");
+    const tags = medicalOptionsOf(p.restrictions);
+    const labels = tags.map((t) => opts[t]?.label ?? t);
+    if (p.medical_limitations) labels.push(p.medical_limitations);
+    return labels.length ? labels.join(" · ") : opts.none?.label ?? "none";
   }
   if (prompt.field === "barriers" || prompt.field === "situations") {
     const picked = p[prompt.field] ?? [];
@@ -958,7 +960,7 @@ export function planRows(
     { id: "fat", label: b.rows.fat, value: `${n(targets.fat_g)}${spellUnit(lang, "g")}` },
     {
       id: "diet", label: b.rows.diet,
-      value: screenOptions(content, "diet")[dietOf(p.restrictions)]?.label ?? dietOf(p.restrictions),
+      value: dietsOf(p.restrictions).map((diet) => screenOptions(content, "diet")[diet]?.label ?? diet).join(" · "),
     },
   ];
   const medOpts = screenOptions(content, "medical");

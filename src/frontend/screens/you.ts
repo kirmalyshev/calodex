@@ -16,9 +16,9 @@ import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
 import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers, listConjunction, numbers, spellUnit, weekdayDayMonthAt, wholeNumbers } from "../../shared/lang.ts";
 import {
-  countryLabel, countryOptions, screenOptions, screenOptionValues,
+  countryLabel, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
-import { MEDICAL_TAGS } from "../../shared/targets.ts";
+import { medicalOptionsOf } from "../../shared/restrictions.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import {
   weightDisplayValue, weightToKg, type UnitSystem,
@@ -29,7 +29,7 @@ import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { signupCopyFor } from "../../shared/app/signup-copy.ts";
 import { youCopyFor, youFacts } from "../../shared/app/you-copy.ts";
 import type {
-  ActivityLevel, CountryCode, Goal, MedicalTag, OnboardingContent,
+  ActivityLevel, CountryCode, Goal, MedicalOptionId, OnboardingContent,
 } from "@eait/shared";
 import type {
   DaysResponse, IdentitiesResponse, OnboardingContentResponse, PairCodeResponse,
@@ -454,7 +454,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     target: string;
     activity: ActivityLevel | null;
     country: string | null;
-    medical: readonly MedicalTag[];
+    medical: readonly MedicalOptionId[];
   }
 
   function openEditor(): void {
@@ -475,7 +475,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       target: p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "",
       activity: p.activity,
       country: p.country,
-      medical: p.restrictions.filter((t): t is MedicalTag => (MEDICAL_TAGS as readonly string[]).includes(t)),
+      medical: medicalOptionsOf(p.restrictions),
     };
     let open: RowId | null = null;
 
@@ -519,7 +519,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       draft.activity !== p.activity ||
       draft.country !== p.country ||
       draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "") ||
-      draft.medical.join(",") !== p.restrictions.filter((t) => (MEDICAL_TAGS as readonly string[]).includes(t)).join(",");
+      draft.medical.join(",") !== medicalOptionsOf(p.restrictions).join(",");
 
     const notice = el("div", "pnote");
     notice.setAttribute("role", "alert");
@@ -649,8 +649,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       }))));
 
       // Judged against — the declared caps, multi-pick; "none" is a drawn row that stores [].
-      body.append(editBlock("medical", screenOptionValues("medical", lang).map((t) => {
-        const on = t === "none" ? draft.medical.length === 0 : draft.medical.includes(t as MedicalTag);
+      body.append(editBlock("medical", medicalOptionValues(ob, lang).map((t) => {
+        const on = t === "none" ? draft.medical.length === 0 : draft.medical.includes(t as MedicalOptionId);
         return {
           value: t,
           label: medOpts[t]?.label ?? t,
@@ -658,7 +658,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
           onPick: () => {
             draft.medical = t === "none" ? [] : (on
               ? draft.medical.filter((x) => x !== t)
-              : [...draft.medical, t as MedicalTag]);
+              : [...draft.medical, t as MedicalOptionId]);
             drawRows();
           },
         };
@@ -679,7 +679,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       if (draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "")) {
         patchBody.target_weight_kg = draft.target === "" ? null : weightToKg(units(), Number(draft.target));
       }
-      const medNow = p.restrictions.filter((t) => (MEDICAL_TAGS as readonly string[]).includes(t));
+      const medNow = medicalOptionsOf(p.restrictions);
       if (draft.medical.join(",") !== medNow.join(",")) patchBody.medical = [...draft.medical];
       try {
         const res = await patchProfile(patchBody);

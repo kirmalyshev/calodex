@@ -8720,6 +8720,17 @@
         "additionalProperties": false,
         "description": "Per-dimension verdicts. Only dimensions relevant to the user's profile are ever set."
       },
+      "MedicalOptionId": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/MedicalTag"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "A medical answer: a capped tag, or an admin-managed `med_*` option from onboarding content."
+      },
       "MedicalTag": {
         "type": "string",
         "enum": [
@@ -10428,17 +10439,23 @@
                 "$ref": "#/components/schemas/Diet"
               },
               {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Diet"
+                }
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "WRITE-ONLY views of `restrictions` (onboarding v2). `diet` names the diet the user follows — `balanced` stores no tag — and `medical` names the declared caps, `[]` meaning none. The server merges each over the matching subset of `restrictions` and leaves every other entry alone, so a client never composes the array. Sending `restrictions` TOGETHER with either of these is refused as ambiguous: two spellings of the same column."
+            "description": "A string from an older client is accepted; new clients send the selected set."
           },
           "medical": {
             "anyOf": [
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/MedicalTag"
+                  "$ref": "#/components/schemas/MedicalOptionId"
                 }
               },
               {
@@ -11037,7 +11054,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Closed vocabulary — see `RESTRICTION_TAGS`. Two views of it: the diet it names (`dietOf`; \"balanced\" when no diet tag) and the medical caps it carries (`medicalOf`). Clients never compose it — PATCH writes `diet`/`medical` and the server merges."
+            "description": "Known vocabulary plus validated admin medical ids. Two views of it: the diets it names (`dietsOf`; \"balanced\" when no diet tag) and the medical choices it carries (`medicalOptionsOf`). Clients never compose it — PATCH writes `diet`/`medical` and the server merges."
           },
           "medical_limitations": {
             "type": [

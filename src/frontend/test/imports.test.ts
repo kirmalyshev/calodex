@@ -47,6 +47,7 @@ const WEB_MODULES = new Set([
   "scores.ts",         // the BMI edges and the bar's segments (#155) — pure, reads targets.ts
   "targets.ts",        // the weigh-in panel's live plan preview and its weight band (#474) —
                        // the one copy of the arithmetic, pure (import type only)
+  "restrictions.ts",   // the profile editor's medical set read (calodex_app#4020) — pure, reads targets.ts
   "health-copy.ts",    // the weigh-in's "couldn't load your weigh-ins" provenance line — a
                        // Localized table, reads health.ts + lang.ts only
   "onboarding.ts",     // the profile editor's option vocabulary and CLDR country names (#474)

@@ -2135,6 +2135,33 @@ describe("the v2 questions that write the new fields", () => {
     expect((await store.getProfile(await webUser(session)))!.restrictions).toEqual(["mediterranean"]);
   });
 
+  it("a diet submitted with every box unticked is Balanced, not a missing answer", async () => {
+    const session = await signIn("diet-none-ticked");
+    await walkTo(session, "diet");
+    const res = await post("/start/q", { prompt: "diet", answer: [] }, session);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location") ?? "").not.toContain("error");
+    expect((await store.getProfile(await webUser(session)))!.restrictions).toEqual([]);
+  });
+
+  it("posts several diets, localized medical choices, and the own-condition row", async () => {
+    const session = await signIn("diet-medical-set");
+    await walkTo(session, "diet");
+    // A browser without script keeps the pre-ticked Balanced beside the diets it adds.
+    const diet = await post("/start/q", { prompt: "diet", answer: ["balanced", "pescatarian", "vegetarian"] }, session);
+    expect(diet.status).toBe(303);
+    await walkTo(session, "medical");
+    const page = await get("/start/q", session);
+    const html = await page.text();
+    expect(html).toContain('name="medical_limitations"');
+    expect(html).toMatch(/name="medical_limitations"[^>]*placeholder="Your own condition"/);
+    const medical = await post("/start/q", { prompt: "medical", answer: ["med_bp", "med_joints"], medical_limitations: "Lactose intolerance" }, session);
+    expect(medical.status).toBe(303);
+    const p = (await store.getProfile(await webUser(session)))!;
+    expect(p.restrictions).toEqual(["pescatarian", "vegetarian", "med_bp", "med_joints"]);
+    expect(p.medical_limitations).toBe("Lactose intolerance");
+  });
+
   it("finishes onboarding on the LAST question's patch — medical — and the plan's gate holds", async () => {
     const session = await signIn();
     await answerAll(session, ANSWERS);
@@ -2164,16 +2191,18 @@ describe("the option grids", () => {
     for (const id of ["barriers", "situations", "medical"]) {
       expect(await walkTo(await signIn(`u-${id}`), id), id).toContain(`<span class="box" aria-hidden="true"></span>`);
     }
-    // A single choice marks no box at all, as the app's OptionRow draws it (#2565).
-    expect(await walkTo(await signIn("u-diet"), "diet")).not.toContain(`<span class="box" aria-hidden="true"></span>`);
+    // Diet is now a multi-select and uses the same checkbox as medical.
+    expect(await walkTo(await signIn("u-diet"), "diet")).toContain(`<span class="box" aria-hidden="true"></span>`);
   });
 
   it("draws the boards' columns: four tiles for activity, two for the lists", async () => {
     expect(await walkTo(await signIn(), "activity")).toContain(`<div class="opts c4">`);
     expect(await walkTo(await signIn(), "barriers")).toContain(`<div class="opts c2 tight">`);
-    for (const id of ["situations", "diet", "medical"]) {
+    for (const id of ["situations"]) {
       expect(await walkTo(await signIn(), id), id).toContain(`<div class="opts c2">`);
     }
+    expect(await walkTo(await signIn(), "diet")).toContain(`<div class="opts diet">`);
+    expect(await walkTo(await signIn(), "medical")).toContain(`<div class="opts medical">`);
   });
 });
 

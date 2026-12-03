@@ -38,6 +38,7 @@ import type { Barrier, Goal, Lang, Profile } from "./types.ts";
 import { genderedRussian, LANG_TAG, type CountForms } from "./lang.ts";
 import { ACTIVITY_LEVELS, BARRIERS, COUNTED_BEFORE, PACES, SEXES, SITUATIONS, STREAK_GOALS } from "./types.ts";
 import { DIETS, MEDICAL_TAGS } from "./targets.ts";
+import { isCustomMedicalTag, isMedicalOption } from "./restrictions.ts";
 import { lintCopy } from "./claims.ts";
 
 // ── Steps: the fields ────────────────────────────────────────────────────────────────────────
@@ -60,7 +61,7 @@ export const ONBOARDING_STEPS = [
 ] as const;
 /**
  * The answer keys, in flow order. Most name the profile column the answer lands in; `diet` and
- * `medical` name the SUBSET of `restrictions` they write — `dietOf`/`medicalOf` are the reads and
+ * `medical` name the SUBSET of `restrictions` they write — `dietsOf`/`medicalOptionsOf` are the reads and
  * the server merges each PATCH view inside that one column, so no client composes it.
  */
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -932,6 +933,15 @@ export function screenOptions(
   return content.screens.find((x) => x.id === id)?.options ?? {};
 }
 
+/** The admin's one medical list, alphabetized in the reader's language; none stays last. */
+export function medicalOptionValues(content: OnboardingContent, lang: Lang): string[] {
+  const opts = screenOptions(content, "medical");
+  const compare = new Intl.Collator(LANG_TAG[lang]).compare;
+  return Object.keys(opts).filter((id): boolean => isMedicalOption(id))
+    .sort((a, b) => compare(opts[a]!.label, opts[b]!.label) || a.localeCompare(b))
+    .concat("none");
+}
+
 export const SCREEN_OPTIONS: Partial<Record<OnboardingScreenId, readonly string[]>> = {
   goal: ["lose", "maintain", "gain"],
   sex: SEXES,
@@ -1086,7 +1096,8 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   // revision may never reuse a number that was already issued. v29 (ieat-app#3176): the plan
   // line and the baseline title drop their "Here is …" lead-in in every language — new words,
   // new number.
-  version: 29,
+  // v30 (#4020): diet is a set and the medical list gains three localized rows plus own text.
+  version: 30,
   welcome: {
     lines: [],
     cta: "Get started",
@@ -1234,7 +1245,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Do you follow a diet?"] },
+        diet: { lines: ["Do you follow a diet?", "Pick all that apply."] },
       },
       options: {
         balanced: { label: "Balanced" },
@@ -1249,12 +1260,15 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Any medical limits?"] },
+        medical: { lines: ["Any medical limits?"], placeholder: "Your own condition" },
       },
       options: {
         kidneys: { label: "Kidney condition" },
         ldl: { label: "High cholesterol" },
         lowsugar: { label: "Diabetes risk" },
+        med_bp: { label: "High blood pressure" },
+        med_iron: { label: "Iron deficiency" },
+        med_joints: { label: "Joint or knee pain" },
         none: { label: "None of these" },
       },
     },
@@ -1631,7 +1645,7 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
         push(`${at}.options is required for "${screenId}"`);
       } else {
         for (const key of Object.keys(opts)) {
-          if (!vocabulary.includes(key)) push(`${at}.options has unknown option "${key}"`);
+          if (!vocabulary.includes(key) && !(screenId === "medical" && isCustomMedicalTag(key))) push(`${at}.options has unknown option "${key}"`);
         }
         for (const key of vocabulary) {
           const o = opts[key] as Record<string, unknown> | undefined;
@@ -1644,6 +1658,16 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
           else if (o.label.length > MAX_LABEL) push(`${at}.options.${key}.label is over ${MAX_LABEL} characters`);
           if (o.hint !== undefined && (!isStr(o.hint) || o.hint.length > MAX_HINT)) {
             push(`${at}.options.${key}.hint must be a string under ${MAX_HINT} characters`);
+          }
+        }
+        if (screenId === "medical") {
+          if (Object.keys(opts).length > 32) push(`${at}.options has too many medical options`);
+          for (const [key, value] of Object.entries(opts)) {
+            if (!isCustomMedicalTag(key)) continue;
+            const option = value as Record<string, unknown> | null;
+            if (!option || !isStr(option.label) || option.label.trim() === "" || option.label.length > MAX_LABEL) {
+              push(`${at}.options.${key}.label is required under ${MAX_LABEL} characters`);
+            }
           }
         }
       }

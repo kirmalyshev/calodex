@@ -16,8 +16,21 @@ import {
   type CountrySignals,
   REPORTABLE_FIELDS, SCREEN_FIELDS, disabledScreens,
   WELCOME_IMAGE_KEYS, onboardingContentFor, screenForStep, usableContent, usableContentFor, validateOnboardingContent,
+  medicalOptionValues,
   type OnboardingContent, type Profile,
 } from "./index.ts";
+
+it("keeps one admin medical list, sorted by localized label with none last", () => {
+  const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+  const medical = content.screens.find((s) => s.id === "medical")!;
+  medical.options!.med_migraine = { label: "Migraine" };
+  expect(validateOnboardingContent(content).ok).toBe(true);
+  expect(medicalOptionValues(content, "en")).toEqual([
+    "lowsugar", "med_bp", "ldl", "med_iron", "med_joints", "kidneys", "med_migraine", "none",
+  ]);
+  medical.options!.bad = { label: "Bad" };
+  expect(validateOnboardingContent(content).ok).toBe(false);
+});
 
 function profile(over: Partial<Profile> = {}): Profile {
   return {

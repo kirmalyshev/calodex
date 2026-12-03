@@ -9,7 +9,8 @@ import type {
   MealRecord, Pace, Profile, Sex, Situation, Struggle, StreakGoal, Units,
 } from "./types.ts";
 import { FOCUS_MINUTES } from "./types.ts";
-import type { Diet, MedicalTag } from "./targets.ts";
+import type { Diet } from "./targets.ts";
+import type { MedicalOptionId } from "./restrictions.ts";
 import type { FirstVerdictArm, OnboardingContent, OnboardingEvent } from "./onboarding.ts";
 import type { ServedScreens } from "./screen-template.ts";
 import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
@@ -1175,14 +1176,15 @@ export interface PatchProfileRequest {
   country?: string | null;
   restrictions?: string[];
   /**
-   * WRITE-ONLY views of `restrictions` (onboarding v2). `diet` names the diet the user follows —
-   * `balanced` stores no tag — and `medical` names the declared caps, `[]` meaning none. The
+   * WRITE-ONLY views of `restrictions` (onboarding v2). `diet` names every selected diet —
+   * `balanced` stores no tag — and `medical` names declared conditions, `[]` meaning none. The
    * server merges each over the matching subset of `restrictions` and leaves every other entry
    * alone, so a client never composes the array. Sending `restrictions` TOGETHER with either of
    * these is refused as ambiguous: two spellings of the same column.
    */
-  diet?: Diet | null;
-  medical?: MedicalTag[] | null;
+  /** A string from an older client is accepted; new clients send the selected set. */
+  diet?: Diet | Diet[] | null;
+  medical?: MedicalOptionId[] | null;
   medical_limitations?: string | null;
   food_allergies?: string | null;
   product_limitations?: string | null;

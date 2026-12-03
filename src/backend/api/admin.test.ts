@@ -384,6 +384,16 @@ describe("the admin credential", () => {
 describe("editing the copy", () => {
   beforeEach(async () => { await mountWithAdmin(); });
 
+  it("lets the admin add one medical option to the served list, with a stable id", async () => {
+    const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    content.screens.find((s) => s.id === "medical")!.options!.med_migraine = { label: "Migraine" };
+    expect((await admin("PUT", "/admin/api/content", { content })).status).toBe(200);
+    const fetched = await (await admin("GET", "/admin/api/content")).json() as { content: OnboardingContent };
+    expect(fetched.content.screens.find((s) => s.id === "medical")!.options!.med_migraine?.label).toBe("Migraine");
+    content.screens.find((s) => s.id === "medical")!.options!.invalid = { label: "Invalid" };
+    expect((await admin("PUT", "/admin/api/content", { content })).status).toBe(422);
+  });
+
   it("saves a rewrite and serves it to the app", async () => {
     const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
     content.screens.find((s) => s.id === "goal")!.asks.goal!.lines = ["What brings you here?"];
@@ -681,6 +691,9 @@ describe("editing the system prompts", () => {
 // validation runs on the WRITE. A lock screen is the one surface where "we will fix it in the next
 // fetch" is not available — the message has already been delivered.
 describe("the admin page", () => {
+  it("offers a medical-list add control", () => {
+    expect(ADMIN_PAGE).toContain("+ medical choice");
+  });
   it("parses as JavaScript", () => {
     const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(ADMIN_PAGE)?.[1];
     expect(script).toBeTruthy();
