@@ -67,7 +67,7 @@ const EDGES: [OnboardingPlace, OnboardingPlace, string][] = [
   ["barrier", "goal", "its options gain one named by the goal"],
   ["barrier", "counted", "stepApplies: 'never' skips it; its copy variant"],
   ["situation", "counted", "its copy variant"],
-  ["snap", "counted", "its sub line reads counted_before"],
+  ["snap", "counted", "its body line reads counted_before"],
   ["made_for_you", "barrier", "one card per barrier pick"],
   ["made_for_you", "situation", "the design places it after the situation (#4021)"],
   ["made_for_you", "goal", "it quotes the kcal target (explainTargets)"],

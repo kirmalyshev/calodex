@@ -2548,7 +2548,9 @@ describe("the example meal over the admin API (#4021)", () => {
       expect(res.status).toBe(200);
       expect(((await res.json()) as Served).example.key).toBe("de");
       expect((await served("?lang=en")).title).toBe(DEFAULT_EXAMPLE_TABLE.default.title.en);
-      expect(warn).toHaveBeenCalled();
+      // Checked once per stored version, not per read: the claims sweep costs ~100 ms a call, and a
+      // bad row is one log line, not one per request.
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally { warn.mockRestore(); }
   });
 

@@ -15,11 +15,25 @@ import type { EngineDeps } from "./deps.ts";
 export async function onboardingExamples(deps: EngineDeps): Promise<{ table: ExampleTable; version: number }> {
   const stored = await deps.store.getOnboardingExamples();
   if (stored === null) return { table: DEFAULT_EXAMPLE_TABLE, version: 0 };
-  const errors = validateExampleTable(stored.table);
-  if (errors.length === 0) return stored;
-  console.error(`[eait] onboarding_examples: stored table refused (${errors.map((e) => e.split(":")[0]).join(", ")}), serving the seed`);
+  // The full check (the claims sweep over every word) costs ~100 ms, so it runs once per stored
+  // version per store, not per read; a save bumps the version, so a new table is checked again.
+  const seen = checked.get(deps.store);
+  const ok = seen?.version === stored.version ? seen.ok : validateOnce(deps.store, stored);
+  if (ok) return stored;
   // The version stays the row's, so the admin's next save of the seed replaces the bad row.
   return { table: DEFAULT_EXAMPLE_TABLE, version: stored.version };
+}
+
+/** Whether a stored version validated, per store; a refused one is logged here, once. */
+const checked = new WeakMap<object, { version: number; ok: boolean }>();
+
+function validateOnce(store: object, stored: { table: ExampleTable; version: number }): boolean {
+  const errors = validateExampleTable(stored.table);
+  if (errors.length > 0) {
+    console.error(`[eait] onboarding_examples: stored table refused (${errors.map((e) => e.split(":")[0]).join(", ")}), serving the seed`);
+  }
+  checked.set(store, { version: stored.version, ok: errors.length === 0 });
+  return errors.length === 0;
 }
 
 /**
@@ -29,7 +43,7 @@ export async function onboardingExamples(deps: EngineDeps): Promise<{ table: Exa
 export async function saveOnboardingExamples(
   deps: EngineDeps, raw: unknown, version: unknown,
 ): Promise<{ ok: true; table: ExampleTable; version: number } | { ok: false; errors: string[]; conflict?: true }> {
-  if (!Number.isInteger(version) || (version as number) < 0) return { ok: false, errors: ["version: the version the table was read at is required"] };
+  if (!Number.isInteger(version) || (version as number) < 0 || (version as number) > 2147483647) return { ok: false, errors: ["version: the version the table was read at is required"] };
   const shas = typeof raw === "object" && raw !== null
     ? Object.values(raw).flatMap((m) => (typeof (m as { photo?: unknown })?.photo === "string" ? [(m as { photo: string }).photo] : []))
     : [];

@@ -74,7 +74,7 @@ export const ORDER_AFTER: Readonly<Partial<Record<OnboardingPlace, readonly Onbo
   prelim: ["goal", "sex", "age", "height", "weight", "activity", "target", "pace"],
   barrier: ["goal", "counted"],
   situation: ["counted"],
-  snap: ["counted"], // its sub line reads counted_before (`snapBody`)
+  snap: ["counted"], // its body line reads counted_before (`snapBody`)
   made_for_you: ["barrier", "situation", "goal", "sex", "age", "height", "weight", "activity", "target", "pace"],
   diet: [...OTHER_QUESTIONS, ...BEATS_BEFORE_LAST],
   medical: [...OTHER_QUESTIONS, ...BEATS_BEFORE_LAST],
