@@ -407,6 +407,17 @@ export interface MealLabel {
   servings: number;
 }
 
+/**
+ * A recipe divided into portions (ieat-app#3877). `count` is how many portions the whole recipe
+ * makes; the meal's stored totals are ALWAYS the one portion the diary logged, so the whole
+ * recipe is `total × count`, derived rather than stored beside it. Distinct from `label.servings`,
+ * which is how many printed servings were EATEN: one number cannot mean both a divisor and a
+ * multiplier without changing meaning by meal kind.
+ */
+export interface MealPortions {
+  count: number;
+}
+
 /** A persisted meal row. */
 /** `minutes` is one of {@link FOCUS_MINUTES}. A second write replaces the first. */
 export interface MealFocus {
@@ -448,6 +459,8 @@ export interface MealRecord extends MealAnalysis {
   focus?: MealFocus | null;
   /** Set when the meal was read off a nutrition label (ieat-app#2087); null on every other meal. */
   label?: MealLabel | null;
+  /** Set when the meal is one portion of a recipe (ieat-app#3877); null while the recipe count is the default 1. */
+  portions?: MealPortions | null;
   /**
    * The row's own verdict line — "calories high · saturated fat high", `verdictInlineText` in the
    * account's language, joined server-side and empty when every verdict is on plan. Optional: the

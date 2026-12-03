@@ -16,7 +16,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { PgBoss, fromBunSql } from "pg-boss";
 import type { FunnelDimension, FunnelDimensions, FunnelFilters, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
 import type {
-  DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealQuestion,
+  DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion,
   MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
@@ -950,6 +950,8 @@ alter table meals add column if not exists question jsonb;
 alter table meals add column if not exists focus jsonb;
 -- Read off a nutrition label (ieat-app#2087): {servings}. Null on every other meal.
 alter table meals add column if not exists label jsonb;
+-- One portion of a recipe (ieat-app#3877): {count}. Null while the count is the default 1.
+alter table meals add column if not exists portions jsonb;
 
 -- The photo lives with the meal. user_id is on the row as well as reachable through the meal, so
 -- a read is meal_id AND user_id with no join, and the cascade from users erases it even if a
@@ -1930,6 +1932,7 @@ function toMeal(r: MealRow, restrictions: readonly string[]): MealRecord {
     photo_max_edge: (r.photo_max_edge === null || r.photo_max_edge === undefined ? null : num(r.photo_max_edge)),
     focus: json<MealFocus | null>(r.focus, null),
     label: json<MealLabel | null>(r.label, null),
+    portions: json<MealPortions | null>(r.portions, null),
   };
   return { ...meal, healthScore: healthScore(meal, restrictions) };
 }
@@ -1972,14 +1975,14 @@ const PROFILE_COLUMNS = [
 ] as const;
 
 /** The columns whose write moves `meals.version` (#2695): the numbers and what describes them. A write touching any of these invalidates a read taken before it. Must match `NUMBER_KEYS` in `store.memory.ts`. */
-const NUMBER_COLUMNS = new Set(["items", "kcal", "protein_g", "carbs_g", "fat_g", "satfat_g", "fiber_g", "sugar_g", "sodium_mg", "verdicts", "notes", "corrected", "model", "confidence"]);
+const NUMBER_COLUMNS = new Set(["items", "kcal", "protein_g", "carbs_g", "fat_g", "satfat_g", "fiber_g", "sugar_g", "sodium_mg", "verdicts", "notes", "corrected", "model", "confidence", "portions"]);
 
 /** The meal columns an update may write. Same rule, same reason. */
 const MEAL_COLUMNS: Record<string, string> = {
   items: "items", kcal: "kcal", protein_g: "protein_g", carbs_g: "carbs_g", fat_g: "fat_g",
   satfat_g: "satfat_g", fiber_g: "fiber_g", sugar_g: "sugar_g", sodium_mg: "sodium_mg",
   verdicts: "verdicts", notes: "notes", corrected: "corrected", date: "date",
-  question: "question", model: "model", confidence: "confidence", focus: "focus", label: "label",
+  question: "question", model: "model", confidence: "confidence", focus: "focus", label: "label", portions: "portions",
 };
 
 /**
@@ -5068,12 +5071,12 @@ export async function postgresStore(
       const rows = await sql`
         insert into meals (id, user_id, ts, date, is_food, items, kcal, protein_g, carbs_g, fat_g,
                            satfat_g, fiber_g, sugar_g, sodium_mg, verdicts, confidence, notes,
-                           corrected, model, question, label, photo_compression, photo_max_edge)
+                           corrected, model, question, label, portions, photo_compression, photo_max_edge)
         values (${m.id}, ${m.user_id}, ${m.ts}, ${m.date}, ${m.isFood},
                 ${m.items}, ${m.kcal}, ${m.protein_g}, ${m.carbs_g}, ${m.fat_g},
                 ${m.satfat_g}, ${m.fiber_g}, ${m.sugar_g}, ${m.sodium_mg},
                 ${m.verdicts}, ${m.confidence}, ${m.notes}, ${m.corrected},
-                ${m.model}, ${m.question ?? null}, ${m.label ?? null},
+                ${m.model}, ${m.question ?? null}, ${m.label ?? null}, ${m.portions ?? null},
                 ${m.photo_compression ?? null}, ${m.photo_max_edge ?? null})
         on conflict (id) do nothing returning id`;
       return rows.length > 0;

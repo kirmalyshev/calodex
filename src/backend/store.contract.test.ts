@@ -2106,6 +2106,17 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.getMeal(a, m.id))!.kcal).toBe(260);
     });
 
+    it("round-trips a meal's recipe portions and clears them at the default count", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const m = meal(u);
+      await s.insertMeal(m);
+      expect((await s.updateMeal(u, m.id, { portions: { count: 4 } }))!.portions).toEqual({ count: 4 });
+      expect((await s.getMeal(u, m.id))!.portions).toEqual({ count: 4 });
+      expect((await s.updateMeal(u, m.id, { portions: null }))!.portions).toBeNull();
+      expect((await s.getMeal(u, m.id))!.portions).toBeNull();
+    });
+
     it("computes the health score at read, and recomputes it after an edit (#118)", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;

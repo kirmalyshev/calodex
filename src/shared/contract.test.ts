@@ -42,6 +42,17 @@ describe("isEditMealRequest", () => {
     expect(isEditMealRequest({ items: [{ name: "egg", grams: 1, junk: "x" }] })).toBe(false);
     expect(isEditMealRequest([])).toBe(false);
   });
+
+  it("accepts a whole-number portions count by itself, and refuses every other shape", () => {
+    expect(isEditMealRequest({ portions: 4 })).toBe(true);
+    expect(isEditMealRequest({ portions: 1 })).toBe(true);
+    expect(isEditMealRequest({ portions: 0 })).toBe(false);
+    expect(isEditMealRequest({ portions: 1.5 })).toBe(false);
+    expect(isEditMealRequest({ portions: 21 })).toBe(false);
+    expect(isEditMealRequest({ portions: Number.NaN })).toBe(false);
+    expect(isEditMealRequest({ portions: 4, kcal: 500 })).toBe(false);
+    expect(isEditMealRequest({ portions: 4, items: [{ name: "rice", grams: 100 }] })).toBe(false);
+  });
 });
 
 // The first sync reads years of history off the phone, and the route takes at most

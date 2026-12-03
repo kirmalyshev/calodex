@@ -462,9 +462,7 @@ async function mayAsk(
  * total scaled by `servings / stored`. `null` when the meal was not read from a label. The totals
  * stay `per serving x servings` — per-serving is derived at read, so nothing can disagree.
  */
-function atServings(meal: MealRecord, servings: number) {
-  if (!meal.label) return null;
-  const f = servings / meal.label.servings;
+function scaledMeal(meal: MealRecord, f: number) {
   const r1 = (n: number) => Math.round(n * 10) / 10;
   return {
     items: meal.items.map((it) => ({
@@ -477,7 +475,33 @@ function atServings(meal: MealRecord, servings: number) {
     })),
     kcal: Math.round(meal.kcal * f), protein_g: r1(meal.protein_g * f), carbs_g: r1(meal.carbs_g * f), fat_g: r1(meal.fat_g * f),
     satfat_g: r1(meal.satfat_g * f), fiber_g: r1(meal.fiber_g * f), sugar_g: r1(meal.sugar_g * f), sodium_mg: Math.round(meal.sodium_mg * f),
+  };
+}
+
+type ScaledCount = ReturnType<typeof scaledMeal> & {
+  label?: { servings: number };
+  portions?: { count: number } | null;
+};
+
+function atServings(meal: MealRecord, servings: number): ScaledCount | null {
+  if (!meal.label) return null;
+  return {
+    ...scaledMeal(meal, servings / meal.label.servings),
     label: { servings },
+  };
+}
+
+/**
+ * Any meal as ONE portion of the recipe it came from (ieat-app#3877). The stored meal is always
+ * the portion the diary logged; moving the count from the stored `from` to `count` scales by
+ * `from / count`, because the whole recipe is the fixed quantity both counts divide. Count 1 is
+ * the default and clears the metadata rather than storing a row that says nothing.
+ */
+function atPortions(meal: MealRecord, count: number): ScaledCount {
+  const from = meal.portions?.count ?? 1;
+  return {
+    ...scaledMeal(meal, from / count),
+    portions: count === 1 ? null : { count },
   };
 }
 
@@ -509,6 +533,8 @@ export async function editMeal(
   const atN = request.servings === undefined ? null : atServings(existing, request.servings);
   // A serving count on a meal that was not read from a label has nothing to scale from.
   if (request.servings !== undefined && !atN) return { kind: "target-gone", on: "correction" };
+  const atP = request.portions === undefined ? null : atPortions(existing, request.portions);
+  const scaledCount = atN ?? atP;
   const { items: sentItems, ...sentTotals } = request;
   const patch: EditMealRequest = sentItems !== undefined && sentItems.length > 0 && sentItems.every((i) => i.grams === 0)
     ? sentTotals : request;
@@ -567,7 +593,7 @@ export async function editMeal(
   const micros = items === undefined ? {} : catalogMicros(items);
   const scaled = (sent: number | undefined, kept: number, catalog?: number): number =>
     sent ?? catalog ?? (items !== undefined ? scale(kept) : kept);
-  const merged = atN ? (({ label: _l, ...rest }) => rest)(atN) : {
+  const merged = scaledCount ? (({ label: _l, portions: _p, ...rest }) => rest)(scaledCount) : {
     items: items ?? existing.items,
     kcal: mergedKcal,
     protein_g: derived("protein_g", patch.protein_g, existing.protein_g),
@@ -585,6 +611,7 @@ export async function editMeal(
     ...merged,
     verdicts: await gatedVerdicts(deps, userId, merged),
     ...(atN ? { label: atN.label } : {}),
+    ...(atP ? { portions: atP.portions } : {}),
     corrected: true,
     // One question per meal, asked once. Cleared by the write that answers it — and by a manual
     // edit too, which is the same write: once the user has changed the numbers themselves, the
@@ -967,7 +994,7 @@ export async function rewriteMeal(
     sodium_mg: analysis.sodium_mg, notes: analysis.notes,
     verdicts: await gatedVerdicts(deps, userId, analysis),
     // A re-read replaces the values with a fresh machine estimate, so `corrected` resets to false and `question` clears.
-    confidence: analysis.confidence, corrected: false, model: deps.config.llmModel, question: null,
+    confidence: analysis.confidence, corrected: false, model: deps.config.llmModel, question: null, portions: null,
   }, existing.version);
   // The numbers changed while the re-read ran (#2695): the read is refused, never silently dropped
   // or laid over the edit. The photos a caller added are not stored and the caption line is not

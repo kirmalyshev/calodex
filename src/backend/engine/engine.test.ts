@@ -1323,6 +1323,56 @@ describe("editing the answer", () => {
     expect(out.analysis.satfat_g).toBe(42);
   });
 
+  it("scales any meal into one of the portions its recipe makes, and back", async () => {
+    const userId = await onboard();
+    const meal = await logged(userId);
+    const whole = meal.analysis;
+
+    const out = await editMeal(deps, userId, meal.mealId, { portions: 4 });
+    if (out.kind !== "updated") throw new Error("expected updated");
+    expect(out.analysis.kcal).toBe(Math.round(whole.kcal / 4));
+    expect(out.analysis.protein_g).toBeCloseTo(whole.protein_g / 4, 0);
+    expect(out.analysis.items[0]!.grams).toBeCloseTo(whole.items[0]!.grams / 4, 1);
+    expect(out.totals.kcal).toBe(out.analysis.kcal);
+    expect((await store.getMeal(userId, meal.mealId))!.portions).toEqual({ count: 4 });
+
+    const two = await editMeal(deps, userId, meal.mealId, { portions: 2 });
+    if (two.kind !== "updated") throw new Error("expected updated");
+    expect(two.analysis.kcal).toBe(Math.round(whole.kcal / 2));
+
+    const one = await editMeal(deps, userId, meal.mealId, { portions: 1 });
+    if (one.kind !== "updated") throw new Error("expected updated");
+    expect(Math.abs(one.analysis.kcal - whole.kcal)).toBeLessThanOrEqual(2);
+    expect((await store.getMeal(userId, meal.mealId))!.portions).toBeNull();
+  });
+
+  it("leaves the default one portion unchanged and stores no portions metadata", async () => {
+    const userId = await onboard();
+    const meal = await logged(userId);
+    const out = await editMeal(deps, userId, meal.mealId, { portions: 1 });
+    if (out.kind !== "updated") throw new Error("expected updated");
+    expect(out.analysis.kcal).toBe(meal.analysis.kcal);
+    expect(out.analysis.items.map((i) => i.grams)).toEqual(meal.analysis.items.map((i) => i.grams));
+    expect((await store.getMeal(userId, meal.mealId))!.portions).toBeNull();
+  });
+
+  it("keeps recipe portions independent from label servings", async () => {
+    const userId = await onboard();
+    const meal = await logged(userId);
+    await store.updateMeal(userId, meal.mealId, { label: { servings: 2 } });
+
+    const out = await editMeal(deps, userId, meal.mealId, { portions: 4 });
+    if (out.kind !== "updated") throw new Error("expected updated");
+    const stored = (await store.getMeal(userId, meal.mealId))!;
+    expect(stored.label).toEqual({ servings: 2 });
+    expect(stored.portions).toEqual({ count: 4 });
+    expect(stored.kcal).toBe(Math.round(meal.analysis.kcal / 4));
+
+    const servings = await editMeal(deps, userId, meal.mealId, { servings: 1 });
+    if (servings.kind !== "updated") throw new Error("expected updated");
+    expect((await store.getMeal(userId, meal.mealId))!.portions).toEqual({ count: 4 });
+  });
+
   it("cannot edit another user's meal", async () => {
     const a = await onboard();
     const b = await onboard();
