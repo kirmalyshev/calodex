@@ -656,7 +656,7 @@ function answerFor(
     if (answers.length === 0 || answers.some((v) => !(DIETS as readonly string[]).includes(v))) {
       return { kind: "missing" };
     }
-    return { kind: "patch", patch: { diet: answers.includes("balanced") ? ["balanced"] : answers as Diet[] } };
+    return { kind: "patch", patch: { diet: answers as Diet[] } }; // the engine reads balanced beside a diet as nothing
   }
   const value = answers[0];
   if (value === undefined || value === "") return { kind: "missing" };

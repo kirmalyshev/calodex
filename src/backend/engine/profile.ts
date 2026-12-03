@@ -15,7 +15,7 @@ import { MAX_PROFILE_TEXT,
   type ExitOfferSwitches, type Limits, type PaywallPromo, type ProfileRejected, type ProfileResponse, type WebPaywall,
   ROUTES,
 } from "@eait/shared";
-import { screenOptions } from "@eait/shared";
+import { isCustomMedicalTag, screenOptions } from "@eait/shared";
 import { onboardingContent } from "./onboarding.ts";
 import { FILLABLE_FIELDS, MICRO_GOAL_MAX, MIN_AGE, microGoals } from "@eait/shared";
 import type { ProfilePatch } from "../store.ts";
@@ -393,7 +393,9 @@ export async function patchProfile(
     // outside the list is meaningless to `targetsFor` and to the prompt anyway. Walking the
     // vocabulary rather than the body bounds, dedupes and orders the result in one step.
     const given = req.restrictions as unknown[];
-    patch.restrictions = RESTRICTION_TAGS.filter((t) => given.includes(t));
+    // An admin medical id is not in that vocabulary and an older client cannot know it, so it stays.
+    patch.restrictions = [...RESTRICTION_TAGS.filter((t) => given.includes(t)),
+      ...current.restrictions.filter(isCustomMedicalTag)];
   }
   if (req.diet !== undefined) {
     if (req.diet !== null && (Array.isArray(req.diet)
@@ -405,7 +407,8 @@ export async function patchProfile(
   if (req.medical !== undefined) {
     const allowed = screenOptions(await onboardingContent(deps, current.lang), "medical");
     if (req.medical !== null && (!Array.isArray(req.medical) ||
-        (req.medical as unknown[]).some((t) => typeof t !== "string" || t === "none" || !allowed[t]))) {
+        (req.medical as unknown[]).some((t) => typeof t !== "string" || t === "none" ||
+          !(Object.hasOwn(allowed, t) || (isCustomMedicalTag(t) && current.restrictions.includes(t)))))) {
       return reject("medical", "out-of-range");
     }
   }
@@ -413,7 +416,8 @@ export async function patchProfile(
     const diet = req.diet === undefined ? undefined : new Set(
       req.diet === null ? [] : Array.isArray(req.diet) ? req.diet : [req.diet],
     );
-    if (diet?.has("balanced")) diet.clear();
+    // Balanced is the empty set: alone it clears, beside another diet it adds nothing.
+    diet?.delete("balanced");
     const medical = req.medical === undefined
       ? undefined
       : new Set(req.medical ?? []);

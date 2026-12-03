@@ -2062,11 +2062,14 @@ describe("the v2 questions that write the new fields", () => {
   it("posts several diets, localized medical choices, and the own-condition row", async () => {
     const session = await signIn("diet-medical-set");
     await walkTo(session, "diet");
-    const diet = await post("/start/q", { prompt: "diet", answer: ["pescatarian", "vegetarian"] }, session);
+    // A browser without script keeps the pre-ticked Balanced beside the diets it adds.
+    const diet = await post("/start/q", { prompt: "diet", answer: ["balanced", "pescatarian", "vegetarian"] }, session);
     expect(diet.status).toBe(303);
     await walkTo(session, "medical");
     const page = await get("/start/q", session);
-    expect(await page.text()).toContain('name="medical_limitations"');
+    const html = await page.text();
+    expect(html).toContain('name="medical_limitations"');
+    expect(html).toMatch(/name="medical_limitations"[^>]*placeholder="Your own condition"/);
     const medical = await post("/start/q", { prompt: "medical", answer: ["bp", "joints"], medical_limitations: "Lactose intolerance" }, session);
     expect(medical.status).toBe(303);
     const p = (await store.getProfile(await webUser(session)))!;

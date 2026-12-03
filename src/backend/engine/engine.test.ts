@@ -894,6 +894,27 @@ describe("profile free text", () => {
     expect(medicalOf((await store.getProfile(userId))!.restrictions)).toEqual(["lowsugar"]);
   });
 
+  it("balanced is the empty set only alone: picked with vegan, vegan is stored", async () => {
+    const userId = await onboard({ restrictions: [] });
+    await patchProfile(deps, userId, { diet: ["balanced", "vegan"] });
+    expect(dietsOf((await store.getProfile(userId))!.restrictions)).toEqual(["vegan"]);
+  });
+
+  it("an id the admin has since removed may stay or go, and never blocks the patch", async () => {
+    const userId = await onboard({ restrictions: ["ldl"] });
+    await store.patchProfile(userId, { restrictions: ["ldl", "med_gone"] }); // stored when the admin still listed it
+    expect((await patchProfile(deps, userId, { medical: ["med_gone", "kidneys"] }))?.ok).toBe(true);
+    expect(medicalOf((await store.getProfile(userId))!.restrictions)).toEqual(["kidneys", "med_gone"]);
+    expect((await patchProfile(deps, userId, { medical: ["constructor"] } as never))?.ok).toBe(false);
+  });
+
+  it("an older client's restrictions patch keeps the admin medical ids it cannot know", async () => {
+    const userId = await onboard({ restrictions: ["ldl"] });
+    await store.patchProfile(userId, { restrictions: ["ldl", "med_gone"] }); // stored when the admin still listed it
+    await patchProfile(deps, userId, { restrictions: ["vegan"] });
+    expect((await store.getProfile(userId))!.restrictions).toEqual(["vegan", "med_gone"]);
+  });
+
   it("stores the admin medical choices and own text in one patch, and refuses unknown ids", async () => {
     const userId = await onboard({ restrictions: ["vegan", "ldl"] });
     const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);

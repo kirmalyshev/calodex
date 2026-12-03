@@ -103,6 +103,10 @@ const OPT_GRID: Partial<Record<string, string>> = { activity: " c4", barrier: " 
  * picked one in the accent. Goal and sex carry the words alone, struggles and diet an icon, the
  * multi-selects a checkbox, activity its count as a badge.
  */
+/** The own-condition row's words, from the served content; the headline when an older one has none. */
+const ownCondition = (v: QuestionView): string =>
+  v.content.screens.find((x) => x.id === "medical")?.asks?.medical?.placeholder ?? headline(v.lines);
+
 function optionControl(v: QuestionView): string {
   const place = v.prompt.place;
   const opts = screenOptions(v.content, place as OnboardingScreenId);
@@ -132,7 +136,7 @@ function optionControl(v: QuestionView): string {
     });
     return place === "medical" && o === "none"
       ? `<input class="medown" name="medical_limitations" type="text" maxlength="${MAX_PROFILE_TEXT}"` +
-        ` aria-label="${escape(headline(v.lines))}" value="${escape(v.profile.medical_limitations ?? "")}">` + row
+        ` placeholder="${escape(ownCondition(v))}" aria-label="${escape(ownCondition(v))}" value="${escape(v.profile.medical_limitations ?? "")}">` + row
       : row;
   }).join("") + `</div>`;
 }
