@@ -2070,10 +2070,10 @@ describe("the v2 questions that write the new fields", () => {
     const html = await page.text();
     expect(html).toContain('name="medical_limitations"');
     expect(html).toMatch(/name="medical_limitations"[^>]*placeholder="Your own condition"/);
-    const medical = await post("/start/q", { prompt: "medical", answer: ["bp", "joints"], medical_limitations: "Lactose intolerance" }, session);
+    const medical = await post("/start/q", { prompt: "medical", answer: ["med_bp", "med_joints"], medical_limitations: "Lactose intolerance" }, session);
     expect(medical.status).toBe(303);
     const p = (await store.getProfile(await webUser(session)))!;
-    expect(p.restrictions).toEqual(["bp", "joints", "pescatarian", "vegetarian"]);
+    expect(p.restrictions).toEqual(["pescatarian", "vegetarian", "med_bp", "med_joints"]);
     expect(p.medical_limitations).toBe("Lactose intolerance");
   });
 

@@ -26,7 +26,7 @@ it("keeps one admin medical list, sorted by localized label with none last", () 
   medical.options!.med_migraine = { label: "Migraine" };
   expect(validateOnboardingContent(content).ok).toBe(true);
   expect(medicalOptionValues(content, "en")).toEqual([
-    "lowsugar", "bp", "ldl", "iron", "joints", "kidneys", "med_migraine", "none",
+    "lowsugar", "med_bp", "ldl", "med_iron", "med_joints", "kidneys", "med_migraine", "none",
   ]);
   medical.options!.bad = { label: "Bad" };
   expect(validateOnboardingContent(content).ok).toBe(false);

@@ -232,11 +232,11 @@ describe("the answer a resumed run draws back", () => {
     expect(answerLabel(promptById("diet"), profile({ ...done }), { content, lang: "en" })).toBe("Balanced");
   });
 
-  it("reads medical back through `medicalOf` — diet tags never reach it", () => {
+  it("reads medical back through `medicalOptionsOf` — diet tags never reach it", () => {
     const done = { onboarded_at: "2026-01-01T00:00:00Z" };
     expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: ["vegan", "kidneys"] }), { content, lang: "en" }))
       .toBe("Kidney condition");
-    expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: ["bp"], medical_limitations: "Lactose intolerance" }), { content, lang: "en" }))
+    expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: ["med_bp"], medical_limitations: "Lactose intolerance" }), { content, lang: "en" }))
       .toBe("High blood pressure · Lactose intolerance");
     expect(answerLabel(promptById("medical"), profile({ ...done, restrictions: [] }), { content, lang: "en" }))
       .toBe("None of these");

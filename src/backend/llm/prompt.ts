@@ -34,7 +34,7 @@ import type { CountryCode, DietTag, FoodTargets, MedicalOptionId, MedicalTag, Me
 import type { PortionPrior } from "../store.ts";
 import {
   COACH_NUTRIENTS, COUNTRY_CODES, countryLabel, LANG_LABEL, MAX_SUGGESTION, MAX_SUGGESTIONS, MAX_USER_LINE,
-  dietsOf, isDietTag, isExcludingDiet, isMedicalTag, medicalOf, narrowLang,
+  dietsOf, isDietTag, isExcludingDiet, isMedicalOption, isMedicalTag, medicalOptionsOf, narrowLang,
 } from "@eait/shared";
 import type { CoachContext, CoachHistoryLine, RecentMeal } from "./port.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "./port.ts";
@@ -301,8 +301,8 @@ export function buildUserText(profile: Profile, targets: FoodTargets, opts: {
   // "mediterranean" would come to read like a doctor's note. A tag a binary this old does not
   // know still reaches the prompt as its own word, dropped nowhere.
   const diets = dietsOf(profile.restrictions);
-  const medical = medicalOf(profile.restrictions);
-  const otherTags = profile.restrictions.filter((r) => !isDietTag(r) && !isMedicalTag(r));
+  const medical = medicalOptionsOf(profile.restrictions);
+  const otherTags = profile.restrictions.filter((r) => !isDietTag(r) && !isMedicalOption(r));
   // Only the diets that close a plate reach the photo analyzer (#82): `balanced` is no
   // restriction and the pattern diets — whole-food, mediterranean, flexitarian — change nothing
   // about what a picture may contain, so naming one would only weigh the verdict against it.
@@ -713,11 +713,14 @@ const DIET_WORDS: Record<DietTag, string> = {
 };
 const MEDICAL_WORDS: Record<MedicalTag, string> = {
   kidneys: "kidney condition", ldl: "high cholesterol", lowsugar: "diabetes risk (low sugar)",
-  bp: "high blood pressure", iron: "iron deficiency", joints: "joint or knee pain",
+};
+/** The seed admin options' words; any other `med_*` id is read as its own slug. */
+const SEED_MEDICAL_WORDS: Record<string, string> = {
+  med_bp: "high blood pressure", med_iron: "iron deficiency", med_joints: "joint or knee pain",
 };
 const medicalWord = (id: MedicalOptionId): string =>
-  id.startsWith("med_") ? normalizePromptText(id.slice(4).replaceAll("_", " "), 60)
-    : MEDICAL_WORDS[id as MedicalTag];
+  isMedicalTag(id) ? MEDICAL_WORDS[id]
+    : SEED_MEDICAL_WORDS[id] ?? normalizePromptText(id.slice(4).replaceAll("_", " "), 60);
 
 /**
  * The context the coach reads before the history and the message. Structured, not a transcript:
@@ -739,17 +742,17 @@ export function buildCoachContext(c: CoachContext, message?: string): string {
   ];
 
   // Every declaration, named — a vegan told nothing is scored was still offered chicken. Diet is
-  // a PREFERENCE and medical a DECLARATION, so they are read apart through `dietsOf`/`medicalOf`
+  // a PREFERENCE and medical a DECLARATION, so they are read apart through `dietsOf`/`medicalOptionsOf`
   // and said apart: a diet tag must never reach the prompt as a medical fact. Then which of them
   // carry a cap, so the two sentences the prompt allows have their numbers.
-  const coachDiets = dietsOf(profile.restrictions).filter((d) => d !== "balanced");
+  const coachDiets = dietsOf(profile.restrictions).filter(isDietTag);
   if (coachDiets.length) {
-    lines.push(`Diet preference the user declared: ${coachDiets.map((d) => DIET_WORDS[d as DietTag]).join(", ")}.`);
+    lines.push(`Diet preference the user declared: ${coachDiets.map((d) => DIET_WORDS[d]).join(", ")}.`);
   }
   const declared = [
-    ...medicalOf(profile.restrictions).map(medicalWord),
+    ...medicalOptionsOf(profile.restrictions).map(medicalWord),
     ...profile.restrictions
-      .filter((r) => !isDietTag(r) && !isMedicalTag(r))
+      .filter((r) => !isDietTag(r) && !isMedicalOption(r))
       .map((r) => normalizePromptText(r, 30)),
   ];
   lines.push(`Declared restrictions: ${declared.length > 0 ? declared.join(", ") : "none"}.`);

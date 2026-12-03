@@ -37,7 +37,8 @@ import type { AdminWindowEcho } from "./dates.ts";
 import type { Barrier, Goal, Lang, Profile } from "./types.ts";
 import { genderedRussian, LANG_TAG, type CountForms } from "./lang.ts";
 import { ACTIVITY_LEVELS, BARRIERS, COUNTED_BEFORE, PACES, SEXES, SITUATIONS, STREAK_GOALS } from "./types.ts";
-import { DIETS, MEDICAL_TAGS, isCustomMedicalTag } from "./targets.ts";
+import { DIETS, MEDICAL_TAGS } from "./targets.ts";
+import { isCustomMedicalTag, isMedicalOption } from "./restrictions.ts";
 import { lintCopy } from "./claims.ts";
 
 // ── Steps: the fields ────────────────────────────────────────────────────────────────────────
@@ -60,7 +61,7 @@ export const ONBOARDING_STEPS = [
 ] as const;
 /**
  * The answer keys, in flow order. Most name the profile column the answer lands in; `diet` and
- * `medical` name the SUBSET of `restrictions` they write — `dietsOf`/`medicalOf` are the reads and
+ * `medical` name the SUBSET of `restrictions` they write — `dietsOf`/`medicalOptionsOf` are the reads and
  * the server merges each PATCH view inside that one column, so no client composes it.
  */
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -935,8 +936,7 @@ export function screenOptions(
 export function medicalOptionValues(content: OnboardingContent, lang: Lang): string[] {
   const opts = screenOptions(content, "medical");
   const compare = new Intl.Collator(LANG_TAG[lang]).compare;
-  return Object.keys(opts).filter((id) => id !== "none" &&
-    ((MEDICAL_TAGS as readonly string[]).includes(id) || isCustomMedicalTag(id)))
+  return Object.keys(opts).filter((id): boolean => isMedicalOption(id))
     .sort((a, b) => compare(opts[a]!.label, opts[b]!.label) || a.localeCompare(b))
     .concat("none");
 }
@@ -1265,9 +1265,9 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
         kidneys: { label: "Kidney condition" },
         ldl: { label: "High cholesterol" },
         lowsugar: { label: "Diabetes risk" },
-        bp: { label: "High blood pressure" },
-        iron: { label: "Iron deficiency" },
-        joints: { label: "Joint or knee pain" },
+        med_bp: { label: "High blood pressure" },
+        med_iron: { label: "Iron deficiency" },
+        med_joints: { label: "Joint or knee pain" },
         none: { label: "None of these" },
       },
     },

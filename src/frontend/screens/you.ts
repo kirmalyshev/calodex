@@ -18,7 +18,7 @@ import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers,
 import {
   countryLabel, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
-import { medicalOf } from "../../shared/targets.ts";
+import { medicalOptionsOf } from "../../shared/restrictions.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import {
   weightDisplayValue, weightToKg, type UnitSystem,
@@ -475,7 +475,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       target: p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "",
       activity: p.activity,
       country: p.country,
-      medical: medicalOf(p.restrictions),
+      medical: medicalOptionsOf(p.restrictions),
     };
     let open: RowId | null = null;
 
@@ -519,7 +519,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       draft.activity !== p.activity ||
       draft.country !== p.country ||
       draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "") ||
-      draft.medical.join(",") !== medicalOf(p.restrictions).join(",");
+      draft.medical.join(",") !== medicalOptionsOf(p.restrictions).join(",");
 
     const notice = el("div", "pnote");
     notice.setAttribute("role", "alert");
@@ -679,7 +679,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       if (draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "")) {
         patchBody.target_weight_kg = draft.target === "" ? null : weightToKg(units(), Number(draft.target));
       }
-      const medNow = medicalOf(p.restrictions);
+      const medNow = medicalOptionsOf(p.restrictions);
       if (draft.medical.join(",") !== medNow.join(",")) patchBody.medical = [...draft.medical];
       try {
         const res = await patchProfile(patchBody);

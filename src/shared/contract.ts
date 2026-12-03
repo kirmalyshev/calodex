@@ -9,7 +9,8 @@ import type {
   MealRecord, Pace, Profile, Sex, Situation, Struggle, StreakGoal, Units,
 } from "./types.ts";
 import { FOCUS_MINUTES } from "./types.ts";
-import type { Diet, MedicalOptionId } from "./targets.ts";
+import type { Diet } from "./targets.ts";
+import type { MedicalOptionId } from "./restrictions.ts";
 import type { FirstVerdictArm, OnboardingContent, OnboardingEvent } from "./onboarding.ts";
 import type { ServedScreens } from "./screen-template.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";

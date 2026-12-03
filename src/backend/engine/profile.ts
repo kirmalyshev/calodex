@@ -428,7 +428,7 @@ export async function patchProfile(
           ? medical === undefined ? current.restrictions.includes(t) : medical.has(t)
           : current.restrictions.includes(t));
     const custom = (medical === undefined ? current.restrictions : [...medical])
-      .filter((t) => t.startsWith("med_")).sort();
+      .filter(isCustomMedicalTag).sort();
     patch.restrictions = [...base, ...new Set(custom)];
   }
   for (const f of ["medical_limitations", "food_allergies", "product_limitations"] as const) {

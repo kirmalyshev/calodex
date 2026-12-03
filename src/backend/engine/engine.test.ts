@@ -14,7 +14,7 @@ import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { remember } from "./chat.ts";
 import { LANGS, LANGS_READY } from "@eait/shared";
-import { dietsOf, medicalOf } from "@eait/shared";
+import { dietsOf, medicalOptionsOf } from "@eait/shared";
 import { charge } from "./caps.ts";
 import { ALERT_EVERY_MS, alertProviderCredit } from "./alert.ts";
 import { redeemReferral } from "./referral.ts";
@@ -891,7 +891,7 @@ describe("profile free text", () => {
     const out = await patchProfile(deps, userId, { medical: ["lowsugar"], medical_limitations: "Gout" });
     expect(out?.ok).toBe(true);
     expect(dietsOf((await store.getProfile(userId))!.restrictions)).toEqual(["mediterranean", "vegetarian"]);
-    expect(medicalOf((await store.getProfile(userId))!.restrictions)).toEqual(["lowsugar"]);
+    expect(medicalOptionsOf((await store.getProfile(userId))!.restrictions)).toEqual(["lowsugar"]);
   });
 
   it("balanced is the empty set only alone: picked with vegan, vegan is stored", async () => {
@@ -904,7 +904,7 @@ describe("profile free text", () => {
     const userId = await onboard({ restrictions: ["ldl"] });
     await store.patchProfile(userId, { restrictions: ["ldl", "med_gone"] }); // stored when the admin still listed it
     expect((await patchProfile(deps, userId, { medical: ["med_gone", "kidneys"] }))?.ok).toBe(true);
-    expect(medicalOf((await store.getProfile(userId))!.restrictions)).toEqual(["kidneys", "med_gone"]);
+    expect(medicalOptionsOf((await store.getProfile(userId))!.restrictions)).toEqual(["kidneys", "med_gone"]);
     expect((await patchProfile(deps, userId, { medical: ["constructor"] } as never))?.ok).toBe(false);
   });
 
@@ -921,10 +921,10 @@ describe("profile free text", () => {
     content.screens.find((s) => s.id === "medical")!.options!.med_migraine = { label: "Migraine" };
     await store.putOnboardingContent("en", content, content.version);
     const out = await patchProfile(deps, userId, {
-      medical: ["bp", "joints", "med_migraine"], medical_limitations: "Lactose intolerance",
+      medical: ["med_bp", "med_joints", "med_migraine"], medical_limitations: "Lactose intolerance",
     });
     expect(out?.ok).toBe(true);
-    expect((await store.getProfile(userId))!.restrictions).toEqual(["bp", "joints", "vegan", "med_migraine"]);
+    expect((await store.getProfile(userId))!.restrictions).toEqual(["vegan", "med_bp", "med_joints", "med_migraine"]);
     expect((await store.getProfile(userId))!.medical_limitations).toBe("Lactose intolerance");
     const bad = await patchProfile(deps, userId, { medical: ["med_unknown"] });
     expect(bad && !bad.ok ? bad.rejected.field : "accepted").toBe("medical");

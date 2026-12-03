@@ -22,7 +22,7 @@ describe("every language's onboarding content", () => {
     const english = onboardingContentFor("en").screens.find((screen) => screen.id === "medical")?.options;
     for (const lang of LANGS_READY) {
       const options = onboardingContentFor(lang).screens.find((screen) => screen.id === "medical")?.options;
-      for (const key of ["bp", "iron", "joints"]) {
+      for (const key of ["med_bp", "med_iron", "med_joints"]) {
         const label = options?.[key]?.label;
         expect(label?.trim(), `${lang}.medical.${key}`).toBeTruthy();
         if (lang !== "en") expect(label, `${lang}.medical.${key} is untranslated`).not.toBe(english?.[key]?.label);

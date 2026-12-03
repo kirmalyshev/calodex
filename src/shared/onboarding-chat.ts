@@ -33,9 +33,10 @@
 
 import { onboardingContentFor } from "./onboarding-content.ts";
 import {
-  ageFrom, DIETS, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MEDICAL_TAGS, MIN_AGE, MIN_WEIGHT_KG, dietsOf,
-  explainTargets, medicalOf, minHealthyWeightKg,
+  ageFrom, DIETS, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MEDICAL_TAGS, MIN_AGE, MIN_WEIGHT_KG,
+  explainTargets, minHealthyWeightKg,
 } from "./targets.ts";
+import { dietsOf, medicalOptionsOf } from "./restrictions.ts";
 import { fill, kcalNumbers, numbers, spellUnit, wholeNumbers } from "./lang.ts";
 import { projectGoal, projectionMonth, previewProjection } from "./projection.ts";
 import { kgToLb, type UnitSystem } from "./ui/units.ts";
@@ -629,7 +630,7 @@ export function answerLabel(
   }
   if (prompt.field === "medical") {
     const opts = screenOptions(content, "medical");
-    const tags = medicalOf(p.restrictions);
+    const tags = medicalOptionsOf(p.restrictions);
     const labels = tags.map((t) => opts[t]?.label ?? t);
     if (p.medical_limitations) labels.push(p.medical_limitations);
     return labels.length ? labels.join(" · ") : opts.none?.label ?? "none";

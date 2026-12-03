@@ -25,7 +25,7 @@ import {
   chatCopyFor as CHAT,
   askPlaceholder, checkDirection, checkNumber, defaultUnits, dietsOf, disabledScreens, ftInToCm,
   heightToCm, isAnswered, promptsFor,
-  isRefusal, MAX_USER_LINE, medicalOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
+  isRefusal, MAX_USER_LINE, medicalOptionsOf, normalizeReferralCode, optionLabel, planGoalLine, projectGoal,
   promptById, reconcileGoalEdit,
   renderableVerdicts, resolveCountry, ROUTES, screenForStep,
   medicalOptionValues, screenOptions, screenOptionValues, suggestionFirst,
@@ -2230,7 +2230,7 @@ function currentAnswer(prompt: ChatPrompt, p: Profile): string[] {
   // empty set, and `diet` reads balanced when no diet tag survives.
   if (prompt.field === "diet") return dietsOf(p.restrictions);
   if (prompt.field === "medical") {
-    const tags = medicalOf(p.restrictions);
+    const tags = medicalOptionsOf(p.restrictions);
     return tags.length === 0 ? ["none"] : [...tags];
   }
   const value = prompt.field ? p[prompt.field as keyof Profile] : null;

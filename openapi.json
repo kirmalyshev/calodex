@@ -8667,17 +8667,15 @@
           {
             "type": "string"
           }
-        ]
+        ],
+        "description": "A medical answer: a capped tag, or an admin-managed `med_*` option from onboarding content."
       },
       "MedicalTag": {
         "type": "string",
         "enum": [
           "kidneys",
           "ldl",
-          "lowsugar",
-          "bp",
-          "iron",
-          "joints"
+          "lowsugar"
         ]
       },
       "MessageRequest": {
@@ -10988,7 +10986,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Known vocabulary plus validated admin medical ids. Two views of it: the diets it names (`dietsOf`; \"balanced\" when no diet tag) and the medical choices it carries (`medicalOf`). Clients never compose it — PATCH writes `diet`/`medical` and the server merges."
+            "description": "Known vocabulary plus validated admin medical ids. Two views of it: the diets it names (`dietsOf`; \"balanced\" when no diet tag) and the medical choices it carries (`medicalOptionsOf`). Clients never compose it — PATCH writes `diet`/`medical` and the server merges."
           },
           "medical_limitations": {
             "type": [

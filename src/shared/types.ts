@@ -215,7 +215,7 @@ export interface Profile {
   country: string | null;
   /**
    * Known vocabulary plus validated admin medical ids. Two views of it: the diets it names
-   * (`dietsOf`; "balanced" when no diet tag) and the medical choices it carries (`medicalOf`).
+   * (`dietsOf`; "balanced" when no diet tag) and the medical choices it carries (`medicalOptionsOf`).
    * Clients never compose it — PATCH writes `diet`/`medical` and the server merges.
    */
   restrictions: string[];
