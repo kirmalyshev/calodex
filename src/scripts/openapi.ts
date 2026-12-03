@@ -40,10 +40,15 @@ function operation(e: Endpoint) {
     ...[...e.path.matchAll(/\{(\w+)\}/g)].map((m) => ({
       name: m[1]!, in: "path", required: true, schema: { type: m[1] === "n" ? "integer" : "string" },
     })),
-    ...Object.entries(e.query ?? {}).map(([name, raw]) => ({
-      name, in: "query", required: raw.startsWith("required: "),
-      description: raw.replace(/^required: /, ""), schema: { type: "string" },
-    })),
+    ...Object.entries(e.query ?? {}).map(([name, raw]) => {
+      const description = typeof raw === "string" ? raw : raw.description;
+      const values = typeof raw === "string" ? undefined : raw.enum;
+      return {
+        name, in: "query", required: description.startsWith("required: "),
+        description: description.replace(/^required: /, ""),
+        schema: { type: "string", ...(values ? { enum: [...values] } : {}) },
+      };
+    }),
   ];
   if (e.stream) {
     parameters.push({

@@ -330,6 +330,12 @@ export type MealCardBasis = (typeof MEAL_CARD_BASES)[number];
 export const isMealCardBasis = (v: unknown): v is MealCardBasis =>
   typeof v === "string" && (MEAL_CARD_BASES as readonly string[]).includes(v);
 
+/** The dish-name switch on a share card. Absent means off; on the query only `0` and `1` are valid. */
+export const MEAL_CARD_NAME_FLAGS = ["0", "1"] as const;
+export type MealCardNameFlag = (typeof MEAL_CARD_NAME_FLAGS)[number];
+export const isMealCardNameFlag = (v: unknown): v is MealCardNameFlag =>
+  typeof v === "string" && (MEAL_CARD_NAME_FLAGS as readonly string[]).includes(v);
+
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
   health: "/health",

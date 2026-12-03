@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   CHANNEL_HEADER, DISTRIBUTION_CHANNELS, parseChannel,
   MAX_HEALTH_DAYS_PER_BATCH, MAX_ITEM_NAME, MAX_MEAL_AMOUNT, MAX_MEAL_ITEMS, healthDayBatches,
-  healthDaysFrom, healthSyncLanded, isEditMealRequest, isMealCardBasis, isPushOpenRequest, isRedateMealRequest, pushOpenFrom, ROUTES, webPushSubscription,
+  healthDaysFrom, healthSyncLanded, isEditMealRequest, isMealCardBasis, isMealCardNameFlag, isPushOpenRequest, isRedateMealRequest, pushOpenFrom, ROUTES, webPushSubscription,
 } from "./contract.ts";
 import { emptyHealthDay } from "./health.ts";
 
@@ -15,6 +15,16 @@ describe("isMealCardBasis", () => {
     expect(isMealCardBasis("per100g")).toBe(true);
     expect(isMealCardBasis("one")).toBe(false);
     expect(isMealCardBasis("")).toBe(false);
+  });
+});
+
+describe("isMealCardNameFlag", () => {
+  it("accepts only the share-card switch's two query values", () => {
+    expect(isMealCardNameFlag("0")).toBe(true);
+    expect(isMealCardNameFlag("1")).toBe(true);
+    expect(isMealCardNameFlag("true")).toBe(false);
+    expect(isMealCardNameFlag("2")).toBe(false);
+    expect(isMealCardNameFlag("")).toBe(false);
   });
 });
 

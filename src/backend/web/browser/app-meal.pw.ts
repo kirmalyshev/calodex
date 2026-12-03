@@ -357,6 +357,12 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
   const img = dialog.locator("img.mshareimg");
   await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalWidth: number }).naturalWidth)).toBe(1080);
   await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1920);
+  expect(await page.evaluate(() => localStorage.getItem("eait.meal-card-name"))).toBeNull();
+
+  const namedResponse = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=story&name=1`) && r.ok());
+  await dialog.getByRole("switch", { name: "Show meal name" }).click();
+  await namedResponse;
+  expect(await page.evaluate(() => localStorage.getItem("eait.meal-card-name"))).toBe("1");
 
   const postResponse = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=post`) && r.ok());
   await dialog.getByRole("button", { name: "Post 4:5" }).click();

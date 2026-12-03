@@ -1607,7 +1607,11 @@
             "required": true,
             "description": "story (1080×1920) or post (1080×1350).",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "story",
+                "post"
+              ]
             }
           },
           {
@@ -1616,7 +1620,12 @@
             "required": false,
             "description": "optional portions basis: portion (default), whole or per100g.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "portion",
+                "whole",
+                "per100g"
+              ]
             }
           },
           {
@@ -1625,7 +1634,11 @@
             "required": false,
             "description": "1 draws the dish name on the image; absent or 0 leaves it off.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
             }
           }
         ],
