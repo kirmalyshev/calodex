@@ -447,7 +447,7 @@ const failedCallback = (pathname: string): Response => seeOther(pathname);
 const countryAnswered = (p: Profile): boolean =>
   p.country !== null && !(p.filled_fields ?? []).includes("country");
 
-async function resumeTo(ctx: StartContext, userId: string, profile: Profile): Promise<string> {
+async function resumeTo(ctx: StartContext, userId: string, profile: Profile, loggedMeal?: boolean): Promise<string> {
   if (profile.onboarded_at === null) return `${START_PREFIX}/q`;
   // Still in the funnel: onboarded, the country unanswered and no meal yet. Anything else goes to
   // the product.
@@ -460,7 +460,7 @@ async function resumeTo(ctx: StartContext, userId: string, profile: Profile): Pr
   // walk in progress has no meal yet and still resumes here, and typing /start/country still
   // renders it. The assumption is that the web walk cannot log a meal before country: if it ever
   // can, this skips the question for that account.
-  if (!countryAnswered(profile) && !(await hasLoggedMeal(ctx.deps, userId))) {
+  if (!countryAnswered(profile) && !(loggedMeal ?? await hasLoggedMeal(ctx.deps, userId))) {
     return `${START_PREFIX}/country`;
   }
   return ctx.hasWebApp ? "/" : CHAT_PATH;
@@ -2068,7 +2068,8 @@ async function routeStart(
     if (profile.onboarded_at === null) return seeOther(`${START_PREFIX}/q`);
     // Where × goes is the flow's own next place (#3205): `resumeTo`'s answer — the country
     // question mid-funnel, the product past it. Sign-in is optional, so anonymity changes nothing.
-    const closeTo = await resumeTo(ctx, userId, profile);
+    const loggedMeal = await hasLoggedMeal(ctx.deps, userId);
+    const closeTo = await resumeTo(ctx, userId, profile, loggedMeal);
     // Everything sellable, priced and linked by the one function the in-app pay screen reads
     // (`ProfileResponse.paywall`), so this page and `#/pay` cannot drift. C is `exitOffer`: null
     // while the admin's web switch is off or no offer is configured (ieat-app#3155).
@@ -2118,7 +2119,7 @@ async function routeStart(
     const chainBefore = chainSplit !== -1 && chainValue.slice(0, chainSplit) === userId
       && Number.isInteger(chainNumber) && chainNumber >= 1 && chainNumber <= 3 ? chainNumber : 0;
     const chainReached = stepIndex === 0 || chainBefore >= OFFER_CHAIN_RANK[chain[stepIndex - 1]!];
-    const inPaywallRun = !countryAnswered(profile) && !(await hasLoggedMeal(ctx.deps, userId))
+    const inPaywallRun = !countryAnswered(profile) && !loggedMeal
       && !(await entitlementFor(ctx.deps, userId)).active;
     if (chainReached && inPaywallRun) {
       const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
