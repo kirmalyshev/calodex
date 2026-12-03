@@ -82,16 +82,16 @@ test("portions: the stepper writes the count, and the switch rescales kcal, macr
   await expect(stepper).toContainText("Recipe makes");
   await expect(stepper).toContainText("4 portions");
   await expect(page.locator(".msheet .kfig .num")).toHaveText(String(Math.round(meal.kcal)));
-  await expect(page.getByRole("button", { name: "1 of 4" })).toHaveClass("on");
+  await expect(page.getByRole("tab", { name: "1 of 4" })).toHaveClass("on");
 
   const grams = meal.items.reduce((sum, item) => sum + item.grams, 0);
-  await page.getByRole("button", { name: "Whole recipe" }).click();
+  await page.getByRole("tab", { name: "Whole recipe" }).click();
   await expect(page.locator(".msheet .kfig")).toContainText("whole recipe · 4 portions");
   await expect(page.locator(".msheet .kfig .num")).toHaveText(String(Math.round(meal.kcal * 4)));
   await expect(page.locator(".mcards")).toContainText(`${Math.round(meal.protein_g * 4)}g`);
   await expect(page.locator(".ing").first()).toContainText(`${Math.round(meal.items[0]!.grams * 4)}g`);
 
-  await page.getByRole("button", { name: "Per 100 g" }).click();
+  await page.getByRole("tab", { name: "Per 100 g" }).click();
   await expect(page.locator(".msheet .kfig")).toContainText("kcal · per 100 g");
   await expect(page.locator(".msheet .kfig .num")).toHaveText(String(Math.round(meal.kcal * 100 / grams)));
   await expect(page.locator(".mcards")).toContainText(`${Math.round(meal.protein_g * 100 / grams)}g`);
