@@ -39,6 +39,7 @@ import { payPlans as payPlansMarkup } from "../../shared/ui/kit.ts";
 import {
   COPY, CONFIRM, MEAL, el, clear, kcal, lang, names, refusalWords, render, sendOrKeep,
   setHeldProposal, textField,
+  sourcesRow,
 } from "../shell.ts";
 import { routeBase } from "../route.ts";
 import * as analytics from "../analytics.ts";
@@ -323,6 +324,7 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
       for (const v of words.verdictLabels) pills.append(el("span", `pill ${v.tone}`, v.label));
       card.append(pills);
     }
+    card.append(sourcesRow());
     dlg.append(card);
     const foot = el("div", "step-foot fhrow");
     const fix = el("button", "cta s", fm.correct) as HTMLButtonElement;

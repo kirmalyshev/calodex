@@ -42,6 +42,8 @@ const WEB_MODULES = new Set([
   "entitlement.ts",    // the Subscription row's state rule (#175) — pure, reads dates.ts
   "paywall.ts",        // the exit offer's percent/price formatters (#451) — pure, reads lang.ts
   "progress.ts",       // the card-state rule — pure, one contract type
+  "sources.ts",        // the published sources behind a meal result (calodex_app#4013) — pure data
+  "foods.ts",          // FOOD_SOURCES, the food tables those sources name — no imports
   "scores.ts",         // the BMI edges and the bar's segments (#155) — pure, reads targets.ts
   "targets.ts",        // the weigh-in panel's live plan preview and its weight band (#474) —
                        // the one copy of the arithmetic, pure (import type only)
