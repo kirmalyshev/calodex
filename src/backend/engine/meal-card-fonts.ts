@@ -53,11 +53,14 @@ const fontTtfPath = (key: PackKey, subset: string): string => join(FONT_DIR, key
 const inRanges = (ranges: Range[], cp: number): boolean =>
   ranges.some(([start, end]) => cp >= start && cp <= end);
 
-const subsetsForText = (info: PackInfo, text: string): string[] => {
+export type FallbackFontScanProbe = (codePoint: number) => void;
+
+const subsetsForText = (info: PackInfo, text: string, onCodePointScan?: FallbackFontScanProbe): string[] => {
   const needed = new Set<string>();
   const byCodePoint = new Map<number, string[]>();
   for (const ch of text) {
     const cp = ch.codePointAt(0)!;
+    onCodePointScan?.(cp);
     let matches = byCodePoint.get(cp);
     if (!matches) {
       matches = [];
@@ -71,20 +74,22 @@ const subsetsForText = (info: PackInfo, text: string): string[] => {
   return [...needed];
 };
 
-const has = (text: string, start: number, end: number): boolean => {
+const has = (text: string, start: number, end: number, onCodePointScan?: FallbackFontScanProbe): boolean => {
   for (const ch of text) {
     const cp = ch.codePointAt(0)!;
+    onCodePointScan?.(cp);
     if (cp >= start && cp <= end) return true;
   }
   return false;
 };
 
-const hasAny = (text: string, ranges: Range[]): boolean => ranges.some(([s, e]) => has(text, s, e));
+const hasAny = (text: string, ranges: Range[], onCodePointScan?: FallbackFontScanProbe): boolean =>
+  ranges.some(([s, e]) => has(text, s, e, onCodePointScan));
 
 /** The regional CJK face: script evidence first, then the profile's language for shared Han glyphs. */
-const cjkPack = (text: string, lang: Lang): PackKey => {
-  if (hasAny(text, [[0x3040, 0x30ff]])) return "jp";
-  if (hasAny(text, [[0xac00, 0xd7af], [0x1100, 0x11ff], [0x3130, 0x318f]])) return "kr";
+const cjkPack = (text: string, lang: Lang, onCodePointScan?: FallbackFontScanProbe): PackKey => {
+  if (hasAny(text, [[0x3040, 0x30ff]], onCodePointScan)) return "jp";
+  if (hasAny(text, [[0xac00, 0xd7af], [0x1100, 0x11ff], [0x3130, 0x318f]], onCodePointScan)) return "kr";
   if (lang === "ja") return "jp";
   if (lang === "ko") return "kr";
   if (lang === "zh-Hant") return "tc";
@@ -111,27 +116,44 @@ const HAN_RANGES: Range[] = [
 const CJK_PACKS: PackKey[] = ["jp", "sc", "tc", "kr"];
 
 /** The packs this exact card text needs. `base` rides along for Greek and Latin-edge fallback. */
-export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
+export const fallbackPacksForText = (text: string, lang: Lang, onCodePointScan?: FallbackFontScanProbe): PackKey[] => {
   const packs = new Set<PackKey>(["base"]);
-  if (hasAny(text, CJK_RANGES)) {
-    const primary = cjkPack(text, lang);
+  if (hasAny(text, CJK_RANGES, onCodePointScan)) {
+    const primary = cjkPack(text, lang, onCodePointScan);
     packs.add(primary);
     // A Han-only string carries no script evidence of its own (親子丼 can arrive from an English
     // profile), so let the other regional subsets act as fallback after the preferred one. The
     // primary stays first: a glyph it keeps renders in exactly the face the pre-subset renderer used.
-    if (hasAny(text, HAN_RANGES)) for (const key of CJK_PACKS) packs.add(key);
+    if (hasAny(text, HAN_RANGES, onCodePointScan)) for (const key of CJK_PACKS) packs.add(key);
   }
-  for (const [key, ranges] of SCRIPT_PACKS) if (hasAny(text, ranges)) packs.add(key);
+  for (const [key, ranges] of SCRIPT_PACKS) if (hasAny(text, ranges, onCodePointScan)) packs.add(key);
   return [...packs];
 };
 
+// Dish names are user input, so the memo is bounded: the newest 64 resolutions stay warm and an
+// older one is recomputed rather than the worker growing one entry per shared meal.
+const FALLBACK_RESOLUTION_CACHE_MAX = 64;
+const fallbackResolutionCache = new Map<string, string[]>();
+
 /** Plain-TTF paths for the subsets covering this card's exact text, generated at build time. */
-export const fallbackFontFiles = async (text: string, lang: Lang): Promise<string[]> => {
-  const out: string[] = [];
-  for (const key of fallbackPacksForText(text, lang)) {
-    const info = packInfo(key);
-    for (const subset of subsetsForText(info, text)) out.push(fontTtfPath(key, subset));
+export const fallbackFontFiles = async (
+  text: string, lang: Lang, onCodePointScan?: FallbackFontScanProbe,
+): Promise<string[]> => {
+  const cacheKey = `${lang}\n${text}`;
+  const cached = fallbackResolutionCache.get(cacheKey);
+  if (cached) {
+    fallbackResolutionCache.delete(cacheKey);
+    fallbackResolutionCache.set(cacheKey, cached);
+    return [...cached];
   }
+  const out: string[] = [];
+  for (const key of fallbackPacksForText(text, lang, onCodePointScan)) {
+    const info = packInfo(key);
+    for (const subset of subsetsForText(info, text, onCodePointScan)) out.push(fontTtfPath(key, subset));
+  }
+  const oldest = fallbackResolutionCache.keys().next().value;
+  if (fallbackResolutionCache.size >= FALLBACK_RESOLUTION_CACHE_MAX && oldest !== undefined) fallbackResolutionCache.delete(oldest);
+  fallbackResolutionCache.set(cacheKey, [...out]);
   return out;
 };
 
