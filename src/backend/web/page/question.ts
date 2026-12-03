@@ -8,10 +8,10 @@
 // field (the walk's `?draft=` and the toggle's POST are how a typed value crosses a unit change).
 
 import {
-  currentBrand,
+  currentBrand, MAX_PROFILE_TEXT,
   basalMetabolicRate, BANDS, capNote, chatCopyFor, cmToFtIn, countText, fill, heightDisplayValue, kcalNumbers, MIN_AGE,
   minHealthyWeightKg, numbers, ONBOARDING_NEUTRAL, paceEcho, paceHeading, pacePreview, PACES, rulerLabels, RULER_TICKS,
-  LB_PER_KG, lbToKg, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, suggestedTargetKg, targetGoalLine,
+  LB_PER_KG, medicalOptionValues, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, suggestedTargetKg,
   targetRange,
   weightDisplay, weightDisplayValue,
 } from "@eait/shared";
@@ -96,19 +96,24 @@ const TILE_ICON: Record<string, Record<string, string>> = {
 
 /** The boards' desktop columns (`.c2`, `.c4` in board-css); every other list stays one column.
  *  `tight` is the barrier list's 10px gap — the iOS `optsUnderSub` under its "Pick all that fit". */
-const OPT_GRID: Partial<Record<string, string>> = { activity: " c4", barrier: " c2 tight", situation: " c2", diet: " c2", medical: " c2" };
+const OPT_GRID: Partial<Record<string, string>> = { activity: " c4", barrier: " c2 tight", situation: " c2", diet: " diet", medical: " medical" };
 
 /**
  * Every option screen is the board's list (ieat-app#2050): one full-width row per answer, the
  * picked one in the accent. Goal and sex carry the words alone, struggles and diet an icon, the
  * multi-selects a checkbox, activity its count as a badge.
  */
+/** The own-condition row's words, from the served content; the headline when an older one has none. */
+const ownCondition = (v: QuestionView): string =>
+  v.content.screens.find((x) => x.id === "medical")?.asks?.medical?.placeholder ?? headline(v.lines);
+
 function optionControl(v: QuestionView): string {
   const place = v.prompt.place;
   const opts = screenOptions(v.content, place as OnboardingScreenId);
   // `screenOptionValues` is the list the prompt does not pin; `optionLabel` names what the
   // content does not label. The content's order is the order.
-  const values = [...(v.prompt.options ?? screenOptionValues(place as OnboardingScreenId, v.lang, v.profile.goal))];
+  const values = place === "medical" ? medicalOptionValues(v.content, v.lang)
+    : [...(v.prompt.options ?? screenOptionValues(place as OnboardingScreenId, v.lang, v.profile.goal))];
   const chosen = new Set(v.current);
   const multi = v.prompt.kind === "chips";
   // Nothing is preselected on the goal — the first answer is the whole plan's direction, and a
@@ -120,7 +125,7 @@ function optionControl(v: QuestionView): string {
       // The four bands: the count is the badge, the row's words are its hint ("No workouts").
       return optRow({ value: o, label: c?.hint ?? label, badge: label, checked: chosen.has(o) });
     }
-    return optRow({
+    const row = optRow({
       value: o,
       label,
       multi,
@@ -129,6 +134,10 @@ function optionControl(v: QuestionView): string {
       // it and storing nothing mean the same thing to the analyzer.
       checked: chosen.has(o) || (place === "diet" && chosen.size === 0 && o === "balanced"),
     });
+    return place === "medical" && o === "none"
+      ? `<input class="medown" name="medical_limitations" type="text" maxlength="${MAX_PROFILE_TEXT}"` +
+        ` placeholder="${escape(ownCondition(v))}" aria-label="${escape(ownCondition(v))}" value="${escape(v.profile.medical_limitations ?? "")}">` + row
+      : row;
   }).join("") + `</div>`;
 }
 
@@ -152,9 +161,6 @@ interface RulerCfg {
       tick (ieat-app#1201) — `target.nowLowest`, drawn at the floor's mark. */
   merged?: string | undefined;
   delta?: { dn: string; up: string } | undefined;
-  /** The target's goal line per ruler value (display units, one decimal) — the script swaps it as
-      the needle moves; a value with no honest date has no entry and draws nothing. */
-  goals?: Record<string, string> | undefined;
   settle?: boolean | undefined;
   /** `marks` draws the marker labels INSTEAD of the numbered scale — the target board, where the
       "lowest" and "now" words would overprint the numbers. */
@@ -231,8 +237,6 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
     (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}"` : "") +
     `>` +
     (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${bign}${ruler}${live}`) +
-    (cfg.goals ? `<p class="goal d d17 num" data-goals="${escape(JSON.stringify(cfg.goals))}">` +
-      `${escape(cfg.goals[String(Math.round(cfg.val * 10) / 10)] ?? "")}</p>` : "") +
     `</div>`;
 }
 
@@ -347,17 +351,6 @@ function weightControl(v: QuestionView): { seg: string; control: string } {
   return { seg: unitsSeg(v, "weight"), control: ctl + numAlt(v, numInput(v, val, min, max, weightStep(v.units)), spellUnit(v.lang, word)) };
 }
 
-/** The goal line for every stop on the target ruler (ieat-app#2050's 09). */
-function targetGoals(v: QuestionView, min: number, max: number): Record<string, string> {
-  const goals: Record<string, string> = {};
-  for (let d = min; d <= max + 1e-9; d += weightStep(v.units)) {
-    const key = Math.round(d * 10) / 10;
-    const line = targetGoalLine(v.profile, v.units === "imperial" ? lbToKg(key) : key, v.units, v.today, v.lang, v.content);
-    if (line !== null) goals[String(key)] = line;
-  }
-  return goals;
-}
-
 /** The ruler's lowest stop for a healthy minimum: a whole pound, up from the exact figure. */
 export const targetFloor = (minKg: number, units: UnitSystem): number =>
   units === "imperial" ? Math.ceil(minKg * LB_PER_KG) : minKg;
@@ -387,7 +380,6 @@ function targetControl(v: QuestionView): { seg: string; control: string } {
       ? { at: now, label: fill(v.content.target.markers.now, { weight: weightDisplay(nowKg!, v.units, v.lang) }) }
       : undefined,
     delta: { dn: v.content.target.markers.deltaDown, up: v.content.target.markers.deltaUp },
-    goals: targetGoals(v, min, max),
   });
   const alt = numAlt(v, numInput(v, Math.max(val, min), min, max, weightStep(v.units)), spellUnit(v.lang, word));
   return { seg: unitsSeg(v, "weight"), control: ctl + alt };
@@ -473,11 +465,14 @@ export function question(v: QuestionView): string {
   switch (place) {
     case "goal":
     case "sex":
-    case "diet":
     case "counted":
     case "situation":
     case "medical":
       return page(v, { control: optionControl(v) });
+    case "diet":
+      return page({ ...v, lines: v.lines.slice(0, 1) }, {
+        control: optionControl(v), sub: v.lines[1],
+      });
     case "activity": {
       const rest = basalMetabolicRate(v.profile, v.today);
       return page(v, {

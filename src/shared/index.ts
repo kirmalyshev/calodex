@@ -4,12 +4,14 @@
 
 export * from "./types.ts";
 export * from "./targets.ts";
+export * from "./restrictions.ts";
 export * from "./projection.ts";
 export * from "./results.ts";
 export * from "./onboarding.ts";
 export * from "./onboarding-chat-copy.ts";
 export * from "./onboarding-content.ts";
 export * from "./onboarding-chat.ts";
+export * from "./onboarding-example.ts";
 export * from "./onboarding-order.ts";
 export * from "./screen-template.ts";
 export * from "./contract.ts";

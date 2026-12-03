@@ -72,7 +72,6 @@ export const CONTROL_SCRIPT = `(function () {
     var val = num(ctl.dataset.val, min);
     var lbls = ctl.querySelector(".lbls"), tint = ctl.querySelector(".tint");
     var lo = ctl.querySelector(".lbl.lo"), hi = ctl.querySelector(".lbl.hi"), live = ctl.querySelector(".live");
-    var goal = ctl.querySelector(".goal"), goals = goal ? JSON.parse(goal.dataset.goals || "{}") : {};
     var mg = ctl.querySelector(".lbl.mg");
 
     function snap(v) { return Math.min(max, Math.max(min, Math.round(v / step) * step)); }
@@ -156,7 +155,6 @@ export const CONTROL_SCRIPT = `(function () {
         if (tpl) live.textContent = tpl.replace("{weight}", fmtN(Math.abs(d)) + (ctl.dataset.unitword || ""));
         live.className = "live" + (d < 0 ? " dn" : d > 0 ? " up" : "");
       }
-      if (goal) goal.textContent = goals[String(Math.round(val * 10) / 10)] || "";
       bigSet(ctl, fmt, val);
       inp.value = String(Math.round(val * 10) / 10);
       el.setAttribute("aria-valuenow", String(Math.round(val * 10) / 10));
@@ -308,19 +306,22 @@ export const CONTROL_SCRIPT = `(function () {
   });
 
   // ── "none" clears the rest (medical) — the server applies the same rule on the wire ─────────
-  var nones = main.querySelectorAll("input[type='checkbox'][name='answer'][value='none']");
+  var nones = main.querySelectorAll("input[type='checkbox'][name='answer'][value='none'], input[type='checkbox'][name='answer'][value='balanced']");
   nones.forEach(function (none) {
     var box = none.closest("form");
+    var own = none.value === "none" ? box.querySelector("input[name='medical_limitations']") : null;
     none.addEventListener("change", function () {
       if (!none.checked) return;
       box.querySelectorAll("input[name='answer']").forEach(function (c) {
         if (c !== none) c.checked = false;
       });
+      if (own) own.value = "";
     });
     box.querySelectorAll("input[name='answer']").forEach(function (c) {
       if (c === none) return;
       c.addEventListener("change", function () { if (c.checked) none.checked = false; });
     });
+    if (own) own.addEventListener("input", function () { if (own.value.trim()) none.checked = false; });
   });
 
   // ── the country's live filter (16-country) — the GET ?q= does the same with no script ──────

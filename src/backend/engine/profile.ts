@@ -15,6 +15,8 @@ import { MAX_PROFILE_TEXT,
   type ExitOfferSwitches, type Limits, type PaywallPromo, type ProfileRejected, type ProfileResponse, type WebPaywall,
   ROUTES,
 } from "@eait/shared";
+import { isCustomMedicalTag, screenOptions } from "@eait/shared";
+import { onboardingContent } from "./onboarding.ts";
 import { FILLABLE_FIELDS, MICRO_GOAL_MAX, MIN_AGE, microGoals } from "@eait/shared";
 import type { ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
@@ -391,32 +393,48 @@ export async function patchProfile(
     // outside the list is meaningless to `targetsFor` and to the prompt anyway. Walking the
     // vocabulary rather than the body bounds, dedupes and orders the result in one step.
     const given = req.restrictions as unknown[];
-    patch.restrictions = RESTRICTION_TAGS.filter((t) => given.includes(t));
+    // An admin medical id is not in that vocabulary and an older client cannot know it, so it stays.
+    patch.restrictions = [...RESTRICTION_TAGS.filter((t) => given.includes(t)),
+      ...current.restrictions.filter(isCustomMedicalTag)];
   }
   if (req.diet !== undefined) {
-    if (req.diet !== null && !(DIETS as readonly string[]).includes(req.diet)) {
+    if (req.diet !== null && (Array.isArray(req.diet)
+      ? req.diet.some((d) => !(DIETS as readonly string[]).includes(d))
+      : !(DIETS as readonly string[]).includes(req.diet))) {
       return reject("diet", "out-of-range");
     }
   }
   if (req.medical !== undefined) {
+    // The list the user was shown: control's, plus the arm they hold when an experiment runs.
+    const allowed = { ...screenOptions(await onboardingContent(deps, current.lang), "medical") };
+    const running = await deps.store.runningOnboardingExperiment(current.lang);
+    const held = running && await deps.store.onboardingAssignment(userId, running.id);
+    const arm = held ? running.variants.find((v) => v.content.version === held.variant_id) : undefined;
+    if (arm) Object.assign(allowed, screenOptions(arm.content, "medical"));
     if (req.medical !== null && (!Array.isArray(req.medical) ||
-        (req.medical as unknown[]).some((t) => !(MEDICAL_TAGS as readonly string[]).includes(t as string)))) {
+        (req.medical as unknown[]).some((t) => typeof t !== "string" || t === "none" ||
+          !(Object.hasOwn(allowed, t) || (isCustomMedicalTag(t) && current.restrictions.includes(t)))))) {
       return reject("medical", "out-of-range");
     }
   }
   if (req.diet !== undefined || req.medical !== undefined) {
-    const diet = req.diet === undefined
-      ? undefined
-      : req.diet === null || req.diet === "balanced" ? null : req.diet;
+    const diet = req.diet === undefined ? undefined : new Set(
+      req.diet === null ? [] : Array.isArray(req.diet) ? req.diet : [req.diet],
+    );
+    // Balanced is the empty set: alone it clears, beside another diet it adds nothing.
+    diet?.delete("balanced");
     const medical = req.medical === undefined
       ? undefined
       : new Set(req.medical ?? []);
-    patch.restrictions = RESTRICTION_TAGS.filter((t) =>
+    const base = RESTRICTION_TAGS.filter((t) =>
       isDietTag(t)
-        ? diet === undefined ? current.restrictions.includes(t) : t === diet
+        ? diet === undefined ? current.restrictions.includes(t) : diet.has(t)
         : isMedicalTag(t)
           ? medical === undefined ? current.restrictions.includes(t) : medical.has(t)
           : current.restrictions.includes(t));
+    const custom = (medical === undefined ? current.restrictions : [...medical])
+      .filter(isCustomMedicalTag).sort();
+    patch.restrictions = [...base, ...new Set(custom)];
   }
   for (const f of ["medical_limitations", "food_allergies", "product_limitations"] as const) {
     if (req[f] === undefined) continue;

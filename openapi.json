@@ -688,6 +688,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "description": "A CountryCode (#4021): picks the `example` meal's row. Absent or unknown falls back to `region`, then the default row.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6095,10 +6104,13 @@
           "pace",
           "prelim",
           "counted_before",
+          "snap",
           "barriers",
           "situations",
+          "made_for_you",
           "diet",
           "medical",
+          "example",
           "summary",
           "signup",
           "country",
@@ -6741,6 +6753,55 @@
         ],
         "additionalProperties": {},
         "description": "Every error body the API can produce, other than the refusals above."
+      },
+      "ExampleKey": {
+        "type": "string",
+        "enum": [
+          "default",
+          "al",
+          "at",
+          "au",
+          "bd",
+          "bg",
+          "br",
+          "ca",
+          "ch",
+          "cn",
+          "cz",
+          "de",
+          "dk",
+          "es",
+          "fi",
+          "fr",
+          "gb",
+          "gr",
+          "hr",
+          "hu",
+          "id",
+          "in",
+          "it",
+          "jp",
+          "kr",
+          "mx",
+          "my",
+          "nl",
+          "no",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sa",
+          "se",
+          "si",
+          "sk",
+          "th",
+          "tr",
+          "tw",
+          "ua",
+          "us",
+          "vn"
+        ],
+        "description": "A country's row, or the `default` behind every country without one. `other` is not a country."
       },
       "ExitOffer": {
         "type": "object",
@@ -8659,6 +8720,17 @@
         "additionalProperties": false,
         "description": "Per-dimension verdicts. Only dimensions relevant to the user's profile are ever set."
       },
+      "MedicalOptionId": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/MedicalTag"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "A medical answer: a capped tag, or an admin-managed `med_*` option from onboarding content."
+      },
       "MedicalTag": {
         "type": "string",
         "enum": [
@@ -9299,6 +9371,10 @@
               }
             ],
             "description": "The experiment and arm this answer's copy is (ieat-app#3196), for the client's analytics super properties; null when it served the live flow, including an arm held but not drawable here."
+          },
+          "example": {
+            "$ref": "#/components/schemas/ServedExample",
+            "description": "The `example` beat's meal (#4021), resolved for `?country=` (else `?region=`) and `lang`: the country's row or the default, every word in `lang`. Optional only because an older server omits it; the client then draws the seed it compiles in (`DEFAULT_EXAMPLE_TABLE`)."
           }
         },
         "required": [
@@ -9451,6 +9527,9 @@
           "welcome",
           "baseline",
           "prelim",
+          "snap",
+          "made_for_you",
+          "example",
           "summary",
           "signup",
           "paywall",
@@ -10360,17 +10439,23 @@
                 "$ref": "#/components/schemas/Diet"
               },
               {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Diet"
+                }
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "WRITE-ONLY views of `restrictions` (onboarding v2). `diet` names the diet the user follows — `balanced` stores no tag — and `medical` names the declared caps, `[]` meaning none. The server merges each over the matching subset of `restrictions` and leaves every other entry alone, so a client never composes the array. Sending `restrictions` TOGETHER with either of these is refused as ambiguous: two spellings of the same column."
+            "description": "A string from an older client is accepted; new clients send the selected set."
           },
           "medical": {
             "anyOf": [
               {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/MedicalTag"
+                  "$ref": "#/components/schemas/MedicalOptionId"
                 }
               },
               {
@@ -10969,7 +11054,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Closed vocabulary — see `RESTRICTION_TAGS`. Two views of it: the diet it names (`dietOf`; \"balanced\" when no diet tag) and the medical caps it carries (`medicalOf`). Clients never compose it — PATCH writes `diet`/`medical` and the server merges."
+            "description": "Known vocabulary plus validated admin medical ids. Two views of it: the diets it names (`dietsOf`; \"balanced\" when no diet tag) and the medical choices it carries (`medicalOptionsOf`). Clients never compose it — PATCH writes `diet`/`medical` and the server merges."
           },
           "medical_limitations": {
             "type": [
@@ -11903,6 +11988,78 @@
           "onboarding-done",
           "dropped"
         ]
+      },
+      "ServedExample": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/ExampleKey"
+          },
+          "photo": {
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kcal": {
+            "type": "number"
+          },
+          "protein_g": {
+            "type": "number"
+          },
+          "carbs_g": {
+            "type": "number"
+          },
+          "fat_g": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "grams": {
+                  "type": "number"
+                },
+                "kcal": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "grams",
+                "kcal"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerdictLabel"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "photo",
+          "alt",
+          "title",
+          "kcal",
+          "protein_g",
+          "carbs_g",
+          "fat_g",
+          "items",
+          "flags"
+        ],
+        "additionalProperties": false,
+        "description": "One meal resolved for one reader: every word in `lang`, the flags as the verdict copy says them."
       },
       "ServedScreen": {
         "type": "object",

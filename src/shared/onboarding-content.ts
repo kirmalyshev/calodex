@@ -142,7 +142,7 @@ const FR: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["Tu suis un régime particulier ?"] } },
+      asks: { diet: { lines: ["Tu suis un régime particulier ?", "Choisis tout ce qui s'applique."] } },
       options: {
         balanced: { label: "Équilibré" },
         wholefood: { label: "Aliments complets" },
@@ -155,11 +155,14 @@ const FR: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["Des contraintes de santé ?"] } },
+      asks: { medical: { lines: ["Des contraintes de santé ?"], placeholder: "Autre problème de santé" } },
       options: {
         kidneys: { label: "Maladie rénale" },
         ldl: { label: "Cholestérol élevé" },
         lowsugar: { label: "Risque de diabète" },
+        med_bp: { label: "Hypertension artérielle" },
+        med_iron: { label: "Carence en fer" },
+        med_joints: { label: "Douleurs articulaires ou aux genoux" },
         none: { label: "Rien de tout ça" },
       },
     },
@@ -401,7 +404,7 @@ const DE: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["Folgst du einer Ernährungsweise?"] } },
+      asks: { diet: { lines: ["Folgst du einer Ernährungsweise?", "Wähle alles aus, was zutrifft."] } },
       options: {
         balanced: { label: "Ausgewogen" },
         wholefood: { label: "Vollwertkost" },
@@ -414,11 +417,14 @@ const DE: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["Medizinische Einschränkungen?"] } },
+      asks: { medical: { lines: ["Medizinische Einschränkungen?"], placeholder: "Eigene Erkrankung" } },
       options: {
         kidneys: { label: "Nierenerkrankung" },
         ldl: { label: "Hoher Cholesterinwert" },
         lowsugar: { label: "Diabetesrisiko" },
+        med_bp: { label: "Bluthochdruck" },
+        med_iron: { label: "Eisenmangel" },
+        med_joints: { label: "Gelenk- oder Knieschmerzen" },
         none: { label: "Nichts davon" },
       },
     },
@@ -660,7 +666,7 @@ const IT: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["Segui una dieta?"] } },
+      asks: { diet: { lines: ["Segui una dieta?", "Seleziona tutte le opzioni pertinenti."] } },
       options: {
         balanced: { label: "Equilibrata" },
         wholefood: { label: "Cibi poco lavorati" },
@@ -673,11 +679,14 @@ const IT: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["Hai condizioni mediche da considerare?"] } },
+      asks: { medical: { lines: ["Hai condizioni mediche da considerare?"], placeholder: "Un’altra condizione medica" } },
       options: {
         kidneys: { label: "Malattia renale" },
         ldl: { label: "Colesterolo alto" },
         lowsugar: { label: "Rischio di diabete" },
+        med_bp: { label: "Pressione alta" },
+        med_iron: { label: "Carenza di ferro" },
+        med_joints: { label: "Dolore alle articolazioni o alle ginocchia" },
         none: { label: "Niente di tutto questo" },
       },
     },
@@ -919,7 +928,7 @@ const ES: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["¿Sigues alguna dieta?"] } },
+      asks: { diet: { lines: ["¿Sigues alguna dieta?", "Elige todas las opciones que correspondan."] } },
       options: {
         balanced: { label: "Equilibrada" },
         wholefood: { label: "Comida real" },
@@ -932,11 +941,14 @@ const ES: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["¿Alguna condición médica?"] } },
+      asks: { medical: { lines: ["¿Alguna condición médica?"], placeholder: "Otra condición médica" } },
       options: {
         kidneys: { label: "Enfermedad renal" },
         ldl: { label: "Colesterol alto" },
         lowsugar: { label: "Riesgo de diabetes" },
+        med_bp: { label: "Presión arterial alta" },
+        med_iron: { label: "Deficiencia de hierro" },
+        med_joints: { label: "Dolor articular o de rodilla" },
         none: { label: "Ninguna de estas" },
       },
     },
@@ -1178,7 +1190,7 @@ const VI: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["Bạn có theo chế độ ăn nào không?"] } },
+      asks: { diet: { lines: ["Bạn có theo chế độ ăn nào không?", "Chọn tất cả những mục phù hợp."] } },
       options: {
         balanced: { label: "Cân bằng" },
         wholefood: { label: "Thực phẩm toàn phần" },
@@ -1191,11 +1203,14 @@ const VI: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["Bạn có vấn đề sức khỏe nào cần lưu ý không?"] } },
+      asks: { medical: { lines: ["Bạn có vấn đề sức khỏe nào cần lưu ý không?"], placeholder: "Tình trạng sức khỏe khác của bạn" } },
       options: {
         kidneys: { label: "Bệnh thận" },
         ldl: { label: "Cholesterol cao" },
         lowsugar: { label: "Nguy cơ tiểu đường" },
+        med_bp: { label: "Huyết áp cao" },
+        med_iron: { label: "Thiếu sắt" },
+        med_joints: { label: "Đau khớp hoặc đau gối" },
         none: { label: "Không có gì trong số này" },
       },
     },
@@ -1437,7 +1452,7 @@ const ID: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["Apakah kamu menjalani diet?"] } },
+      asks: { diet: { lines: ["Apakah kamu menjalani diet?", "Pilih semua yang sesuai."] } },
       options: {
         balanced: { label: "Seimbang" },
         wholefood: { label: "Makanan utuh" },
@@ -1450,11 +1465,14 @@ const ID: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["Ada batasan medis?"] } },
+      asks: { medical: { lines: ["Ada batasan medis?"], placeholder: "Kondisi kesehatan lainnya" } },
       options: {
         kidneys: { label: "Penyakit ginjal" },
         ldl: { label: "Kolesterol tinggi" },
         lowsugar: { label: "Risiko diabetes" },
+        med_bp: { label: "Tekanan darah tinggi" },
+        med_iron: { label: "Kekurangan zat besi" },
+        med_joints: { label: "Nyeri sendi atau lutut" },
         none: { label: "Tidak ada" },
       },
     },
@@ -1696,7 +1714,7 @@ const RU: OnboardingContent = {
     },
     {
       id: "diet",
-      asks: { diet: { lines: ["Ты придерживаешься какой-то диеты?"] } },
+      asks: { diet: { lines: ["Ты придерживаешься какой-то диеты?", "Выбери все подходящие варианты."] } },
       options: {
         balanced: { label: "Сбалансированная" },
         wholefood: { label: "Цельные продукты" },
@@ -1709,11 +1727,14 @@ const RU: OnboardingContent = {
     },
     {
       id: "medical",
-      asks: { medical: { lines: ["Есть ли медицинские ограничения?"] } },
+      asks: { medical: { lines: ["Есть ли медицинские ограничения?"], placeholder: "Другое заболевание" } },
       options: {
         kidneys: { label: "Заболевание почек" },
         ldl: { label: "Высокий холестерин" },
         lowsugar: { label: "Риск диабета" },
+        med_bp: { label: "Высокое артериальное давление" },
+        med_iron: { label: "Дефицит железа" },
+        med_joints: { label: "Боль в суставах или коленях" },
         none: { label: "Ничего из этого" },
       },
     },
@@ -1909,7 +1930,7 @@ const SQ: OnboardingContent = {
   // revision may never reuse a number that was already issued. v29 (ieat-app#3176): the plan
   // line and the baseline title drop their "Here is …" lead-in in every language — new words,
   // new number.
-  version: 29,
+  version: DEFAULT_ONBOARDING_CONTENT.version,
   welcome: {
     lines: [],
     cta: "Fillo",
@@ -2057,7 +2078,7 @@ const SQ: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Ndjek një regjim ushqimor?"] },
+        diet: { lines: ["Ndjek një regjim ushqimor?", "Zgjidh të gjitha që vlejnë."] },
       },
       options: {
         balanced: { label: "E balancuar" },
@@ -2072,12 +2093,15 @@ const SQ: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Kufizime mjekësore?"] },
+        medical: { lines: ["Kufizime mjekësore?"], placeholder: "Gjendje tjetër shëndetësore" },
       },
       options: {
         kidneys: { label: "Sëmundje veshkash" },
         ldl: { label: "Kolesterol i lartë" },
         lowsugar: { label: "Rrezik diabeti" },
+        med_bp: { label: "Tension i lartë i gjakut" },
+        med_iron: { label: "Mungesë hekuri" },
+        med_joints: { label: "Dhimbje kyçesh ose gjunjësh" },
         none: { label: "Asnjë nga këto" },
       },
     },
@@ -2303,7 +2327,7 @@ const BG: OnboardingContent = {
   // revision may never reuse a number that was already issued. v29 (ieat-app#3176): the plan
   // line and the baseline title drop their "Here is …" lead-in in every language — new words,
   // new number.
-  version: 29,
+  version: DEFAULT_ONBOARDING_CONTENT.version,
   welcome: {
     lines: [],
     cta: "Започни",
@@ -2451,7 +2475,7 @@ const BG: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Спазваш ли определен режим на хранене?"] },
+        diet: { lines: ["Спазваш ли определен режим на хранене?", "Избери всички подходящи."] },
       },
       options: {
         balanced: { label: "Балансирано" },
@@ -2466,12 +2490,15 @@ const BG: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Имаш ли медицински ограничения?"] },
+        medical: { lines: ["Имаш ли медицински ограничения?"], placeholder: "Друго здравословно състояние" },
       },
       options: {
         kidneys: { label: "Бъбречно заболяване" },
         ldl: { label: "Висок холестерол" },
         lowsugar: { label: "Риск от диабет" },
+        med_bp: { label: "Високо кръвно налягане" },
+        med_iron: { label: "Недостиг на желязо" },
+        med_joints: { label: "Болки в ставите или коленете" },
         none: { label: "Нищо от тези" },
       },
     },
@@ -2829,7 +2856,7 @@ const TE: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["మీరు ఏదైనా డైట్ పాటిస్తారా?"] },
+        diet: { lines: ["మీరు ఏదైనా డైట్ పాటిస్తారా?", "వర్తించే అన్నింటినీ ఎంచుకోండి."] },
       },
       options: {
         balanced: { label: "సమతుల్య" },
@@ -2844,12 +2871,15 @@ const TE: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["ఏవైనా వైద్యపరమైన పరిమితులు?"] },
+        medical: { lines: ["ఏవైనా వైద్యపరమైన పరిమితులు?"], placeholder: "మీ ఇతర ఆరోగ్య సమస్య" },
       },
       options: {
         kidneys: { label: "కిడ్నీ సమస్య" },
         ldl: { label: "అధిక కొలెస్ట్రాల్" },
         lowsugar: { label: "డయాబెటిస్ ప్రమాదం" },
+        med_bp: { label: "అధిక రక్తపోటు" },
+        med_iron: { label: "ఇనుము లోపం" },
+        med_joints: { label: "కీళ్ల లేదా మోకాళ్ల నొప్పి" },
         none: { label: "వీటిలో ఏదీ కాదు" },
       },
     },
@@ -3198,7 +3228,7 @@ const TA: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["ஏதாவது உணவுமுறையைப் பின்பற்றுகிறீர்களா?"] },
+        diet: { lines: ["ஏதாவது உணவுமுறையைப் பின்பற்றுகிறீர்களா?", "பொருந்தும் அனைத்தையும் தேர்ந்தெடுக்கவும்."] },
       },
       options: {
         balanced: { label: "சமச்சீர்" },
@@ -3213,12 +3243,15 @@ const TA: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["ஏதாவது மருத்துவக் கட்டுப்பாடுகள்?"] },
+        medical: { lines: ["ஏதாவது மருத்துவக் கட்டுப்பாடுகள்?"], placeholder: "உங்களுக்கான வேறு உடல்நிலை" },
       },
       options: {
         kidneys: { label: "சிறுநீரகப் பிரச்சினை" },
         ldl: { label: "அதிக கொலஸ்ட்ரால்" },
         lowsugar: { label: "நீரிழிவு அபாயம்" },
+        med_bp: { label: "உயர் இரத்த அழுத்தம்" },
+        med_iron: { label: "இரும்புச்சத்து குறைபாடு" },
+        med_joints: { label: "மூட்டு அல்லது முழங்கால் வலி" },
         none: { label: "இவற்றில் எதுவும் இல்லை" },
       },
     },
@@ -3567,7 +3600,7 @@ const PA: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["ਤੁਹਾਡੀ ਡਾਇਟ ਕਿਹੋ ਜਿਹੀ ਹੈ?"] },
+        diet: { lines: ["ਤੁਹਾਡੀ ਡਾਇਟ ਕਿਹੋ ਜਿਹੀ ਹੈ?", "ਲਾਗੂ ਹੋਣ ਵਾਲੇ ਸਾਰੇ ਚੁਣੋ."] },
       },
       options: {
         balanced: { label: "ਸੰਤੁਲਿਤ" },
@@ -3582,12 +3615,15 @@ const PA: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["ਕੋਈ ਮੈਡੀਕਲ ਪਾਬੰਦੀ?"] },
+        medical: { lines: ["ਕੋਈ ਮੈਡੀਕਲ ਪਾਬੰਦੀ?"], placeholder: "ਤੁਹਾਡੀ ਹੋਰ ਸਿਹਤ ਸਮੱਸਿਆ" },
       },
       options: {
         kidneys: { label: "ਗੁਰਦੇ ਦੀ ਬਿਮਾਰੀ" },
         ldl: { label: "ਹਾਈ ਕੋਲੈਸਟ੍ਰੋਲ" },
         lowsugar: { label: "ਡਾਇਬਟੀਜ਼ ਦਾ ਜੋਖਮ" },
+        med_bp: { label: "ਉੱਚ ਬਲੱਡ ਪ੍ਰੈਸ਼ਰ" },
+        med_iron: { label: "ਆਇਰਨ ਦੀ ਘਾਟ" },
+        med_joints: { label: "ਜੋੜਾਂ ਜਾਂ ਗੋਡਿਆਂ ਵਿੱਚ ਦਰਦ" },
         none: { label: "ਇਨ੍ਹਾਂ ਵਿੱਚੋਂ ਕੋਈ ਨਹੀਂ" },
       },
     },
@@ -3936,7 +3972,7 @@ const OR: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["ଆପଣ କୌଣସି ଡାଏଟ୍ ମାନନ୍ତି କି?"] },
+        diet: { lines: ["ଆପଣ କୌଣସି ଡାଏଟ୍ ମାନନ୍ତି କି?", "ପ୍ରଯୁଜ୍ୟ ସମସ୍ତ ବିକଳ୍ପ ବାଛନ୍ତୁ."] },
       },
       options: {
         balanced: { label: "ସନ୍ତୁଳିତ" },
@@ -3951,12 +3987,15 @@ const OR: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["କୌଣସି ଚିକିତ୍ସା ସମ୍ବନ୍ଧୀୟ ସୀମା?"] },
+        medical: { lines: ["କୌଣସି ଚିକିତ୍ସା ସମ୍ବନ୍ଧୀୟ ସୀମା?"], placeholder: "ଆପଣଙ୍କ ଅନ୍ୟ ସ୍ୱାସ୍ଥ୍ୟ ସମସ୍ୟା" },
       },
       options: {
         kidneys: { label: "କିଡନୀ ସମସ୍ୟା" },
         ldl: { label: "ଅଧିକ କୋଲେଷ୍ଟେରଲ୍" },
         lowsugar: { label: "ମଧୁମେହ ଆଶଙ୍କା" },
+        med_bp: { label: "ଉଚ୍ଚ ରକ୍ତଚାପ" },
+        med_iron: { label: "ଲୌହ ଅଭାବ" },
+        med_joints: { label: "ଗଣ୍ଠି କିମ୍ବା ଆଣ୍ଠୁ ଯନ୍ତ୍ରଣା" },
         none: { label: "ଏଥିରୁ କୌଣସିଟି ନୁହେଁ" },
       },
     },
@@ -4305,7 +4344,7 @@ const MR: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["तुम्ही एखादा आहार पाळता का?"] },
+        diet: { lines: ["तुम्ही एखादा आहार पाळता का?", "लागू असलेले सर्व पर्याय निवडा."] },
       },
       options: {
         balanced: { label: "संतुलित" },
@@ -4320,12 +4359,15 @@ const MR: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["काही वैद्यकीय मर्यादा?"] },
+        medical: { lines: ["काही वैद्यकीय मर्यादा?"], placeholder: "तुमची इतर आरोग्य समस्या" },
       },
       options: {
         kidneys: { label: "किडनीचा आजार" },
         ldl: { label: "उच्च कोलेस्टेरॉल" },
         lowsugar: { label: "मधुमेहाचा धोका" },
+        med_bp: { label: "उच्च रक्तदाब" },
+        med_iron: { label: "लोहाची कमतरता" },
+        med_joints: { label: "सांधे किंवा गुडघेदुखी" },
         none: { label: "यापैकी काहीही नाही" },
       },
     },
@@ -4674,7 +4716,7 @@ const ML: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["നിങ്ങൾ ഏതെങ്കിലും ഡയറ്റ് പിന്തുടരുന്നുണ്ടോ?"] },
+        diet: { lines: ["നിങ്ങൾ ഏതെങ്കിലും ഡയറ്റ് പിന്തുടരുന്നുണ്ടോ?", "ബാധകമായവയെല്ലാം തിരഞ്ഞെടുക്കുക."] },
       },
       options: {
         balanced: { label: "സന്തുലിതം" },
@@ -4689,12 +4731,15 @@ const ML: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["എന്തെങ്കിലും ആരോഗ്യപരമായ നിയന്ത്രണങ്ങൾ?"] },
+        medical: { lines: ["എന്തെങ്കിലും ആരോഗ്യപരമായ നിയന്ത്രണങ്ങൾ?"], placeholder: "നിങ്ങളുടെ മറ്റൊരു ആരോഗ്യപ്രശ്നം" },
       },
       options: {
         kidneys: { label: "വൃക്കരോഗം" },
         ldl: { label: "ഉയർന്ന കൊളസ്ട്രോൾ" },
         lowsugar: { label: "പ്രമേഹ സാധ്യത" },
+        med_bp: { label: "ഉയർന്ന രക്തസമ്മർദ്ദം" },
+        med_iron: { label: "ഇരുമ്പിന്റെ കുറവ്" },
+        med_joints: { label: "സന്ധി അല്ലെങ്കിൽ മുട്ടുവേദന" },
         none: { label: "ഇവയൊന്നുമില്ല" },
       },
     },
@@ -5043,7 +5088,7 @@ const KN: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["ನೀವು ಯಾವುದಾದರೂ ಡಯಟ್ ಅನುಸರಿಸುತ್ತೀರಾ?"] },
+        diet: { lines: ["ನೀವು ಯಾವುದಾದರೂ ಡಯಟ್ ಅನುಸರಿಸುತ್ತೀರಾ?", "ಅನ್ವಯಿಸುವ ಎಲ್ಲವನ್ನೂ ಆಯ್ಕೆಮಾಡಿ."] },
       },
       options: {
         balanced: { label: "ಸಮತೋಲಿತ" },
@@ -5058,12 +5103,15 @@ const KN: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["ಯಾವುದಾದರೂ ವೈದ್ಯಕೀಯ ನಿರ್ಬಂಧಗಳು?"] },
+        medical: { lines: ["ಯಾವುದಾದರೂ ವೈದ್ಯಕೀಯ ನಿರ್ಬಂಧಗಳು?"], placeholder: "ನಿಮ್ಮ ಇನ್ನೊಂದು ಆರೋಗ್ಯ ಸಮಸ್ಯೆ" },
       },
       options: {
         kidneys: { label: "ಮೂತ್ರಪಿಂಡದ ಸಮಸ್ಯೆ" },
         ldl: { label: "ಅಧಿಕ ಕೊಲೆಸ್ಟ್ರಾಲ್" },
         lowsugar: { label: "ಮಧುಮೇಹದ ಅಪಾಯ" },
+        med_bp: { label: "ಅಧಿಕ ರಕ್ತದೊತ್ತಡ" },
+        med_iron: { label: "ಕಬ್ಬಿಣದ ಕೊರತೆ" },
+        med_joints: { label: "ಕೀಲು ಅಥವಾ ಮೊಣಕಾಲು ನೋವು" },
         none: { label: "ಇವುಗಳಲ್ಲಿ ಯಾವುದೂ ಇಲ್ಲ" },
       },
     },
@@ -5412,7 +5460,7 @@ const GU: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["શું તમે કોઈ ડાયટ અનુસરો છો?"] },
+        diet: { lines: ["શું તમે કોઈ ડાયટ અનુસરો છો?", "લાગુ પડતા બધા વિકલ્પો પસંદ કરો."] },
       },
       options: {
         balanced: { label: "સંતુલિત" },
@@ -5427,12 +5475,15 @@ const GU: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["કોઈ તબીબી મર્યાદા?"] },
+        medical: { lines: ["કોઈ તબીબી મર્યાદા?"], placeholder: "તમારી બીજી આરોગ્ય સમસ્યા" },
       },
       options: {
         kidneys: { label: "કિડનીની બીમારી" },
         ldl: { label: "ઊંચું કોલેસ્ટ્રોલ" },
         lowsugar: { label: "ડાયાબિટીસનું જોખમ" },
+        med_bp: { label: "ઉચ્ચ રક્તચાપ" },
+        med_iron: { label: "લોહતત્ત્વની ઊણપ" },
+        med_joints: { label: "સાંધા અથવા ઘૂંટણનો દુખાવો" },
         none: { label: "આમાંથી કંઈ નહીં" },
       },
     },
@@ -5781,7 +5832,7 @@ const BN: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["আপনি কি কোনো ডায়েট মেনে চলেন?"] },
+        diet: { lines: ["আপনি কি কোনো ডায়েট মেনে চলেন?", "প্রযোজ্য সবগুলো বেছে নিন।"] },
       },
       options: {
         balanced: { label: "সুষম" },
@@ -5796,12 +5847,15 @@ const BN: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["কোনো চিকিৎসাগত সীমাবদ্ধতা?"] },
+        medical: { lines: ["কোনো চিকিৎসাগত সীমাবদ্ধতা?"], placeholder: "আপনার অন্য স্বাস্থ্যসমস্যা" },
       },
       options: {
         kidneys: { label: "কিডনির সমস্যা" },
         ldl: { label: "উচ্চ কোলেস্টেরল" },
         lowsugar: { label: "ডায়াবেটিসের ঝুঁকি" },
+        med_bp: { label: "উচ্চ রক্তচাপ" },
+        med_iron: { label: "আয়রনের ঘাটতি" },
+        med_joints: { label: "জয়েন্ট বা হাঁটুর ব্যথা" },
         none: { label: "এগুলোর কোনোটিই নয়" },
       },
     },
@@ -6150,7 +6204,7 @@ const PT_PT: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Segues alguma dieta?"] },
+        diet: { lines: ["Segues alguma dieta?", "Seleciona todas as opções aplicáveis."] },
       },
       options: {
         balanced: { label: "Equilibrada" },
@@ -6165,12 +6219,15 @@ const PT_PT: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Alguma restrição médica?"] },
+        medical: { lines: ["Alguma restrição médica?"], placeholder: "Outra condição de saúde" },
       },
       options: {
         kidneys: { label: "Doença renal" },
         ldl: { label: "Colesterol alto" },
         lowsugar: { label: "Risco de diabetes" },
+        med_bp: { label: "Pressão arterial elevada" },
+        med_iron: { label: "Défice de ferro" },
+        med_joints: { label: "Dores nas articulações ou nos joelhos" },
         none: { label: "Nenhuma destas" },
       },
     },
@@ -6519,7 +6576,7 @@ const MS: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Adakah anda mengikut sesuatu diet?"] },
+        diet: { lines: ["Adakah anda mengikut sesuatu diet?", "Pilih semua yang berkenaan."] },
       },
       options: {
         balanced: { label: "Seimbang" },
@@ -6534,12 +6591,15 @@ const MS: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Ada batasan perubatan?"] },
+        medical: { lines: ["Ada batasan perubatan?"], placeholder: "Masalah kesihatan lain" },
       },
       options: {
         kidneys: { label: "Penyakit buah pinggang" },
         ldl: { label: "Kolesterol tinggi" },
         lowsugar: { label: "Risiko diabetes" },
+        med_bp: { label: "Tekanan darah tinggi" },
+        med_iron: { label: "Kekurangan zat besi" },
+        med_joints: { label: "Sakit sendi atau lutut" },
         none: { label: "Tiada antara ini" },
       },
     },
@@ -6888,7 +6948,7 @@ const CA: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Segueixes alguna dieta?"] },
+        diet: { lines: ["Segueixes alguna dieta?", "Tria totes les opcions que corresponguin."] },
       },
       options: {
         balanced: { label: "Equilibrada" },
@@ -6903,12 +6963,15 @@ const CA: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Alguna limitació mèdica?"] },
+        medical: { lines: ["Alguna limitació mèdica?"], placeholder: "Una altra afecció de salut" },
       },
       options: {
         kidneys: { label: "Malaltia renal" },
         ldl: { label: "Colesterol alt" },
         lowsugar: { label: "Risc de diabetis" },
+        med_bp: { label: "Pressió arterial alta" },
+        med_iron: { label: "Deficiència de ferro" },
+        med_joints: { label: "Dolor articular o de genoll" },
         none: { label: "Cap d'aquestes" },
       },
     },
@@ -7257,7 +7320,7 @@ const SL: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Ali slediš kakšni dieti?"] },
+        diet: { lines: ["Ali slediš kakšni dieti?", "Izberi vse, kar velja."] },
       },
       options: {
         balanced: { label: "Uravnotežena" },
@@ -7272,12 +7335,15 @@ const SL: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Kakšne zdravstvene omejitve?"] },
+        medical: { lines: ["Kakšne zdravstvene omejitve?"], placeholder: "Drugo zdravstveno stanje" },
       },
       options: {
         kidneys: { label: "Bolezen ledvic" },
         ldl: { label: "Visok holesterol" },
         lowsugar: { label: "Tveganje za sladkorno bolezen" },
+        med_bp: { label: "Visok krvni tlak" },
+        med_iron: { label: "Pomanjkanje železa" },
+        med_joints: { label: "Bolečine v sklepih ali kolenih" },
         none: { label: "Nič od tega" },
       },
     },
@@ -7626,7 +7692,7 @@ const HR: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Držiš li se neke prehrane?"] },
+        diet: { lines: ["Držiš li se neke prehrane?", "Odaberi sve što se odnosi na tebe."] },
       },
       options: {
         balanced: { label: "Uravnotežena" },
@@ -7641,12 +7707,15 @@ const HR: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Imaš li zdravstvena ograničenja?"] },
+        medical: { lines: ["Imaš li zdravstvena ograničenja?"], placeholder: "Drugo zdravstveno stanje" },
       },
       options: {
         kidneys: { label: "Bolest bubrega" },
         ldl: { label: "Visok kolesterol" },
         lowsugar: { label: "Rizik od dijabetesa" },
+        med_bp: { label: "Visok krvni tlak" },
+        med_iron: { label: "Nedostatak željeza" },
+        med_joints: { label: "Bolovi u zglobovima ili koljenima" },
         none: { label: "Ništa od navedenog" },
       },
     },
@@ -7995,7 +8064,7 @@ const SK: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Držíš nejakú diétu?"] },
+        diet: { lines: ["Držíš nejakú diétu?", "Vyber všetky možnosti, ktoré platia."] },
       },
       options: {
         balanced: { label: "Vyvážená" },
@@ -8010,12 +8079,15 @@ const SK: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Nejaké zdravotné obmedzenia?"] },
+        medical: { lines: ["Nejaké zdravotné obmedzenia?"], placeholder: "Iný zdravotný problém" },
       },
       options: {
         kidneys: { label: "Ochorenie obličiek" },
         ldl: { label: "Vysoký cholesterol" },
         lowsugar: { label: "Riziko cukrovky" },
+        med_bp: { label: "Vysoký krvný tlak" },
+        med_iron: { label: "Nedostatok železa" },
+        med_joints: { label: "Bolesť kĺbov alebo kolien" },
         none: { label: "Nič z toho" },
       },
     },
@@ -8364,7 +8436,7 @@ const NO: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Følger du et kosthold?"] },
+        diet: { lines: ["Følger du et kosthold?", "Velg alle som passer."] },
       },
       options: {
         balanced: { label: "Balansert" },
@@ -8379,12 +8451,15 @@ const NO: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Noen medisinske begrensninger?"] },
+        medical: { lines: ["Noen medisinske begrensninger?"], placeholder: "Annen helsetilstand" },
       },
       options: {
         kidneys: { label: "Nyresykdom" },
         ldl: { label: "Høyt kolesterol" },
         lowsugar: { label: "Diabetesrisiko" },
+        med_bp: { label: "Høyt blodtrykk" },
+        med_iron: { label: "Jernmangel" },
+        med_joints: { label: "Ledd- eller knesmerter" },
         none: { label: "Ingen av disse" },
       },
     },
@@ -8733,7 +8808,7 @@ const FI: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Noudatatko jotain ruokavaliota?"] },
+        diet: { lines: ["Noudatatko jotain ruokavaliota?", "Valitse kaikki sopivat vaihtoehdot."] },
       },
       options: {
         balanced: { label: "Monipuolinen" },
@@ -8748,12 +8823,15 @@ const FI: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Onko lääketieteellisiä rajoitteita?"] },
+        medical: { lines: ["Onko lääketieteellisiä rajoitteita?"], placeholder: "Muu terveydentila" },
       },
       options: {
         kidneys: { label: "Munuaissairaus" },
         ldl: { label: "Korkea kolesteroli" },
         lowsugar: { label: "Diabetesriski" },
+        med_bp: { label: "Korkea verenpaine" },
+        med_iron: { label: "Raudanpuute" },
+        med_joints: { label: "Nivel- tai polvikipu" },
         none: { label: "Ei mikään näistä" },
       },
     },
@@ -9102,7 +9180,7 @@ const DA: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Følger du en bestemt kost?"] },
+        diet: { lines: ["Følger du en bestemt kost?", "Vælg alle, der passer."] },
       },
       options: {
         balanced: { label: "Balanceret" },
@@ -9117,12 +9195,15 @@ const DA: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Nogen medicinske begrænsninger?"] },
+        medical: { lines: ["Nogen medicinske begrænsninger?"], placeholder: "Anden helbredstilstand" },
       },
       options: {
         kidneys: { label: "Nyresygdom" },
         ldl: { label: "Højt kolesterol" },
         lowsugar: { label: "Risiko for diabetes" },
+        med_bp: { label: "Forhøjet blodtryk" },
+        med_iron: { label: "Jernmangel" },
+        med_joints: { label: "Ledsmerter eller knæsmerter" },
         none: { label: "Ingen af disse" },
       },
     },
@@ -9471,7 +9552,7 @@ const HU: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Követsz valamilyen étrendet?"] },
+        diet: { lines: ["Követsz valamilyen étrendet?", "Válaszd ki az összes megfelelőt."] },
       },
       options: {
         balanced: { label: "Kiegyensúlyozott" },
@@ -9486,12 +9567,15 @@ const HU: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Van egészségügyi korlátozásod?"] },
+        medical: { lines: ["Van egészségügyi korlátozásod?"], placeholder: "Egyéb egészségügyi állapot" },
       },
       options: {
         kidneys: { label: "Vesebetegség" },
         ldl: { label: "Magas koleszterin" },
         lowsugar: { label: "Cukorbetegség kockázata" },
+        med_bp: { label: "Magas vérnyomás" },
+        med_iron: { label: "Vashiány" },
+        med_joints: { label: "Ízületi vagy térdfájdalom" },
         none: { label: "Egyik sem" },
       },
     },
@@ -9840,7 +9924,7 @@ const EL: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Ακολουθείς κάποια διατροφή;"] },
+        diet: { lines: ["Ακολουθείς κάποια διατροφή;", "Επίλεξε όλα όσα ισχύουν."] },
       },
       options: {
         balanced: { label: "Ισορροπημένη" },
@@ -9855,12 +9939,15 @@ const EL: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Κάποιοι ιατρικοί περιορισμοί;"] },
+        medical: { lines: ["Κάποιοι ιατρικοί περιορισμοί;"], placeholder: "Άλλη πάθηση" },
       },
       options: {
         kidneys: { label: "Πάθηση νεφρών" },
         ldl: { label: "Υψηλή χοληστερίνη" },
         lowsugar: { label: "Κίνδυνος διαβήτη" },
+        med_bp: { label: "Υψηλή αρτηριακή πίεση" },
+        med_iron: { label: "Έλλειψη σιδήρου" },
+        med_joints: { label: "Πόνος στις αρθρώσεις ή στα γόνατα" },
         none: { label: "Τίποτα από αυτά" },
       },
     },
@@ -10209,7 +10296,7 @@ const RO: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Urmezi o dietă?"] },
+        diet: { lines: ["Urmezi o dietă?", "Alege toate variantele potrivite."] },
       },
       options: {
         balanced: { label: "Echilibrată" },
@@ -10224,12 +10311,15 @@ const RO: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Ai limitări medicale?"] },
+        medical: { lines: ["Ai limitări medicale?"], placeholder: "Altă afecțiune" },
       },
       options: {
         kidneys: { label: "Afecțiune renală" },
         ldl: { label: "Colesterol ridicat" },
         lowsugar: { label: "Risc de diabet" },
+        med_bp: { label: "Tensiune arterială ridicată" },
+        med_iron: { label: "Deficit de fier" },
+        med_joints: { label: "Dureri articulare sau de genunchi" },
         none: { label: "Niciuna dintre acestea" },
       },
     },
@@ -10578,7 +10668,7 @@ const CS: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Držíš nějakou dietu?"] },
+        diet: { lines: ["Držíš nějakou dietu?", "Vyber všechny možnosti, které platí."] },
       },
       options: {
         balanced: { label: "Vyvážená" },
@@ -10593,12 +10683,15 @@ const CS: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Nějaká zdravotní omezení?"] },
+        medical: { lines: ["Nějaká zdravotní omezení?"], placeholder: "Jiný zdravotní problém" },
       },
       options: {
         kidneys: { label: "Onemocnění ledvin" },
         ldl: { label: "Vysoký cholesterol" },
         lowsugar: { label: "Riziko cukrovky" },
+        med_bp: { label: "Vysoký krevní tlak" },
+        med_iron: { label: "Nedostatek železa" },
+        med_joints: { label: "Bolesti kloubů nebo kolen" },
         none: { label: "Nic z toho" },
       },
     },
@@ -10947,7 +11040,7 @@ const HI: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["आपकी डाइट कैसी है?"] },
+        diet: { lines: ["आपकी डाइट कैसी है?", "लागू होने वाले सभी विकल्प चुनें।"] },
       },
       options: {
         balanced: { label: "संतुलित" },
@@ -10962,12 +11055,15 @@ const HI: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["कोई मेडिकल पाबंदी?"] },
+        medical: { lines: ["कोई मेडिकल पाबंदी?"], placeholder: "आपकी अन्य स्वास्थ्य समस्या" },
       },
       options: {
         kidneys: { label: "किडनी की बीमारी" },
         ldl: { label: "हाई कोलेस्ट्रॉल" },
         lowsugar: { label: "डायबिटीज़ का खतरा" },
+        med_bp: { label: "उच्च रक्तचाप" },
+        med_iron: { label: "आयरन की कमी" },
+        med_joints: { label: "जोड़ों या घुटनों में दर्द" },
         none: { label: "इनमें से कोई नहीं" },
       },
     },
@@ -11316,7 +11412,7 @@ const TH: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["คุณกินตามแนวทางอาหารแบบไหนไหม?"] },
+        diet: { lines: ["คุณกินตามแนวทางอาหารแบบไหนไหม?", "เลือกทุกข้อที่ตรงกับคุณ"] },
       },
       options: {
         balanced: { label: "สมดุล" },
@@ -11331,12 +11427,15 @@ const TH: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["มีข้อจำกัดทางการแพทย์ไหม?"] },
+        medical: { lines: ["มีข้อจำกัดทางการแพทย์ไหม?"], placeholder: "ภาวะสุขภาพอื่นของคุณ" },
       },
       options: {
         kidneys: { label: "โรคไต" },
         ldl: { label: "คอเลสเตอรอลสูง" },
         lowsugar: { label: "เสี่ยงเบาหวาน" },
+        med_bp: { label: "ความดันโลหิตสูง" },
+        med_iron: { label: "ภาวะขาดธาตุเหล็ก" },
+        med_joints: { label: "ปวดข้อหรือเข่า" },
         none: { label: "ไม่มีเลย" },
       },
     },
@@ -11685,7 +11784,7 @@ const SV: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Följer du någon kost?"] },
+        diet: { lines: ["Följer du någon kost?", "Välj alla som stämmer."] },
       },
       options: {
         balanced: { label: "Balanserad" },
@@ -11700,12 +11799,15 @@ const SV: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Några medicinska begränsningar?"] },
+        medical: { lines: ["Några medicinska begränsningar?"], placeholder: "Annat hälsotillstånd" },
       },
       options: {
         kidneys: { label: "Njursjukdom" },
         ldl: { label: "Högt kolesterol" },
         lowsugar: { label: "Risk för diabetes" },
+        med_bp: { label: "Högt blodtryck" },
+        med_iron: { label: "Järnbrist" },
+        med_joints: { label: "Led- eller knäsmärta" },
         none: { label: "Inget av detta" },
       },
     },
@@ -12054,7 +12156,7 @@ const UK: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Ти дотримуєшся якоїсь дієти?"] },
+        diet: { lines: ["Ти дотримуєшся якоїсь дієти?", "Вибери всі відповідні варіанти."] },
       },
       options: {
         balanced: { label: "Збалансована" },
@@ -12069,12 +12171,15 @@ const UK: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Є медичні обмеження?"] },
+        medical: { lines: ["Є медичні обмеження?"], placeholder: "Інший стан здоров’я" },
       },
       options: {
         kidneys: { label: "Захворювання нирок" },
         ldl: { label: "Високий холестерин" },
         lowsugar: { label: "Ризик діабету" },
+        med_bp: { label: "Високий артеріальний тиск" },
+        med_iron: { label: "Дефіцит заліза" },
+        med_joints: { label: "Біль у суглобах або колінах" },
         none: { label: "Нічого з цього" },
       },
     },
@@ -12423,7 +12528,7 @@ const NL: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Volg je een dieet?"] },
+        diet: { lines: ["Volg je een dieet?", "Kies alles wat van toepassing is."] },
       },
       options: {
         balanced: { label: "Gebalanceerd" },
@@ -12438,12 +12543,15 @@ const NL: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Medische beperkingen?"] },
+        medical: { lines: ["Medische beperkingen?"], placeholder: "Andere aandoening" },
       },
       options: {
         kidneys: { label: "Nieraandoening" },
         ldl: { label: "Hoog cholesterol" },
         lowsugar: { label: "Risico op diabetes" },
+        med_bp: { label: "Hoge bloeddruk" },
+        med_iron: { label: "IJzertekort" },
+        med_joints: { label: "Gewrichts- of kniepijn" },
         none: { label: "Geen van deze" },
       },
     },
@@ -12792,7 +12900,7 @@ const PL: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Stosujesz jakąś dietę?"] },
+        diet: { lines: ["Stosujesz jakąś dietę?", "Wybierz wszystkie pasujące opcje."] },
       },
       options: {
         balanced: { label: "Zbilansowana" },
@@ -12807,12 +12915,15 @@ const PL: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Masz ograniczenia zdrowotne?"] },
+        medical: { lines: ["Masz ograniczenia zdrowotne?"], placeholder: "Inna dolegliwość" },
       },
       options: {
         kidneys: { label: "Choroba nerek" },
         ldl: { label: "Wysoki cholesterol" },
         lowsugar: { label: "Ryzyko cukrzycy" },
+        med_bp: { label: "Wysokie ciśnienie krwi" },
+        med_iron: { label: "Niedobór żelaza" },
+        med_joints: { label: "Ból stawów lub kolan" },
         none: { label: "Żadne z tych" },
       },
     },
@@ -13161,7 +13272,7 @@ const TR: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Belirli bir diyet uyguluyor musun?"] },
+        diet: { lines: ["Belirli bir diyet uyguluyor musun?", "Geçerli olanların tümünü seç."] },
       },
       options: {
         balanced: { label: "Dengeli" },
@@ -13176,12 +13287,15 @@ const TR: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Tıbbi bir kısıtlaman var mı?"] },
+        medical: { lines: ["Tıbbi bir kısıtlaman var mı?"], placeholder: "Diğer sağlık durumun" },
       },
       options: {
         kidneys: { label: "Böbrek rahatsızlığı" },
         ldl: { label: "Yüksek kolesterol" },
         lowsugar: { label: "Diyabet riski" },
+        med_bp: { label: "Yüksek tansiyon" },
+        med_iron: { label: "Demir eksikliği" },
+        med_joints: { label: "Eklem veya diz ağrısı" },
         none: { label: "Hiçbiri" },
       },
     },
@@ -13530,7 +13644,7 @@ const ZH_HANT: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["你有遵循特定的飲食方式嗎？"] },
+        diet: { lines: ["你有遵循特定的飲食方式嗎？", "選取所有適用項目。"] },
       },
       options: {
         balanced: { label: "均衡飲食" },
@@ -13545,12 +13659,15 @@ const ZH_HANT: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["有任何醫療上的限制嗎？"] },
+        medical: { lines: ["有任何醫療上的限制嗎？"], placeholder: "其他健康狀況" },
       },
       options: {
         kidneys: { label: "腎臟疾病" },
         ldl: { label: "膽固醇偏高" },
         lowsugar: { label: "糖尿病風險" },
+        med_bp: { label: "高血壓" },
+        med_iron: { label: "缺鐵" },
+        med_joints: { label: "關節或膝蓋疼痛" },
         none: { label: "以上皆無" },
       },
     },
@@ -13899,7 +14016,7 @@ const ZH_HANS: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["你有遵循某种饮食方式吗？"] },
+        diet: { lines: ["你有遵循某种饮食方式吗？", "选择所有适用项。"] },
       },
       options: {
         balanced: { label: "均衡饮食" },
@@ -13914,12 +14031,15 @@ const ZH_HANS: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["有医疗方面的限制吗？"] },
+        medical: { lines: ["有医疗方面的限制吗？"], placeholder: "其他健康状况" },
       },
       options: {
         kidneys: { label: "肾脏疾病" },
         ldl: { label: "胆固醇偏高" },
         lowsugar: { label: "糖尿病风险" },
+        med_bp: { label: "高血压" },
+        med_iron: { label: "缺铁" },
+        med_joints: { label: "关节或膝盖疼痛" },
         none: { label: "以上都没有" },
       },
     },
@@ -14268,7 +14388,7 @@ const KO: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["따로 하는 식단이 있나요?"] },
+        diet: { lines: ["따로 하는 식단이 있나요?", "해당하는 항목을 모두 선택하세요."] },
       },
       options: {
         balanced: { label: "균형 잡힌 식단" },
@@ -14283,12 +14403,15 @@ const KO: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["의학적 제한이 있나요?"] },
+        medical: { lines: ["의학적 제한이 있나요?"], placeholder: "다른 건강 상태" },
       },
       options: {
         kidneys: { label: "신장 질환" },
         ldl: { label: "높은 콜레스테롤" },
         lowsugar: { label: "당뇨병 위험" },
+        med_bp: { label: "고혈압" },
+        med_iron: { label: "철분 부족" },
+        med_joints: { label: "관절이나 무릎 통증" },
         none: { label: "해당 없음" },
       },
     },
@@ -14637,7 +14760,7 @@ const JA: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["決まった食事スタイルはありますか？"] },
+        diet: { lines: ["決まった食事スタイルはありますか？", "当てはまるものをすべて選んでください。"] },
       },
       options: {
         balanced: { label: "バランス重視" },
@@ -14652,12 +14775,15 @@ const JA: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["医療上の制限はありますか？"] },
+        medical: { lines: ["医療上の制限はありますか？"], placeholder: "その他の健康上の状態" },
       },
       options: {
         kidneys: { label: "腎臓の疾患" },
         ldl: { label: "高コレステロール" },
         lowsugar: { label: "糖尿病のリスク" },
+        med_bp: { label: "高血圧" },
+        med_iron: { label: "鉄分不足" },
+        med_joints: { label: "関節や膝の痛み" },
         none: { label: "どれも当てはまらない" },
       },
     },
@@ -15006,7 +15132,7 @@ const PT_BR: OnboardingContent = {
     {
       id: "diet",
       asks: {
-        diet: { lines: ["Você segue alguma dieta?"] },
+        diet: { lines: ["Você segue alguma dieta?", "Selecione todas as opções aplicáveis."] },
       },
       options: {
         balanced: { label: "Equilibrada" },
@@ -15021,12 +15147,15 @@ const PT_BR: OnboardingContent = {
     {
       id: "medical",
       asks: {
-        medical: { lines: ["Alguma restrição médica?"] },
+        medical: { lines: ["Alguma restrição médica?"], placeholder: "Outra condição de saúde" },
       },
       options: {
         kidneys: { label: "Doença renal" },
         ldl: { label: "Colesterol alto" },
         lowsugar: { label: "Risco de diabetes" },
+        med_bp: { label: "Pressão alta" },
+        med_iron: { label: "Deficiência de ferro" },
+        med_joints: { label: "Dor nas articulações ou nos joelhos" },
         none: { label: "Nenhuma dessas" },
       },
     },
