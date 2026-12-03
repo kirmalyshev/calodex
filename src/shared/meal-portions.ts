@@ -2,6 +2,8 @@
 // portion the diary logged — the server alone scales it on a write. Whole-recipe and per-100g are
 // views of that stored portion, derived here once so the web and the phone cannot disagree.
 
+import { countText, fill, wholeNumbers, type Lang } from "./lang.ts";
+import { mealCopyFor } from "./app/meal-copy.ts";
 import type { MealItem, MealRecord } from "./types.ts";
 
 export type MealPortionBasis = "whole" | "portion" | "per100g";
@@ -40,3 +42,12 @@ export function mealPortionFactor(meal: PortionMeal, basis: MealPortionBasis): n
 /** One nutrient figure under `basis`. Rounding stays a rendering concern of the caller. */
 export const mealPortionAmount = (meal: PortionMeal, value: number, basis: MealPortionBasis): number =>
   value * mealPortionFactor(meal, basis);
+
+/** The localized words for one portioned meal's display basis, shared by the sheet, text and card. */
+export function mealPortionBasisText(meal: PortionMeal, basis: MealPortionBasis, lang: Lang): string {
+  const mc = mealCopyFor(lang);
+  const count = mealPortionCount(meal);
+  if (basis === "whole") return fill(mc.portionsBasisWhole, { count: countText(lang)(mc.portionsCount, count) });
+  if (basis === "per100g") return mc.portionsBasisPer100;
+  return fill(mc.portionsBasisOne, { n: wholeNumbers(lang)(count) });
+}
