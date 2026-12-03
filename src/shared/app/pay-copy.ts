@@ -292,7 +292,7 @@ export const PAY_COPY: Localized<PayCopy> = {
     plansUnlockTitle: "Unlock {app_name} to continue",
     planSave: "save {percent}",
     billedYearly: "{price} billed yearly",
-    perMonthShort: "{price}/mo",
+    perMonthShort: "{price}/month",
     tryTitle: "We want you to try {app_name} for free",
     tryToday: "Today",
     tryDay: "Day {day}",

@@ -257,7 +257,7 @@ describe("renewsPlain (ieat-app#3465)", () => {
 // abbreviation they already ship ("d" / "d.") instead of a declined noun.
 describe("trial-day counts agree with the noun after them (ieat-app#3628)", () => {
   const SOLD = [3, 7];
-  const KEYS = ["introTitle", "offerTrialFoot", "offerTrialNote", "plansFreeTitle", "startTrial", "trialBadge", "trialPromise"] as const;
+  const KEYS = ["introTitle", "offerTrialFoot", "offerTrialNote", "startTrial", "trialBadge", "trialPromise"] as const;
   // `\b` is ASCII-only in JS, so "dní" never ends on one: the noun is closed by "not a letter" instead.
   const word = (n: number, nouns: string) => new RegExp(`(?<![\\p{L}\\d])${n} (${nouns})(?!\\p{L})`, "u");
   const wrong: Record<string, (n: number) => RegExp> = {

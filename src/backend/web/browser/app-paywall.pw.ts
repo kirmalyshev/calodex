@@ -94,12 +94,11 @@ test("A · the plans on Cal AI's flow: the trial title, Yearly over Monthly, Con
   const monthly = cards.nth(1);
   await expect(yearly.locator(".band")).toHaveText(/^3 days free$/i);
   await expect(yearly.locator(".band")).toHaveCSS("text-transform", "uppercase");
-  await expect(yearly.locator(".nm")).toHaveText("Yearly · save 33%");
+  await expect(yearly.locator(".nm")).toContainText("Yearly · €3.33/month");
   await expect(yearly.locator(".billed")).toHaveText("€39.99 billed yearly · save 33%");
-  await expect(yearly.locator(".nm")).toContainText("Yearly · €3.33/mo");
   await expect(monthly.locator(".band")).toHaveCount(0);
-  await expect(monthly.locator(".nm")).toHaveText("Monthly");
-  await expect(monthly.locator(".nm")).toContainText("Monthly · €4.99/mo");
+  await expect(monthly.locator(".nm")).toContainText("Monthly · €4.99/month");
+  await expect(monthly.locator(".nm")).toContainText("Monthly · €4.99/month");
 
   // Yearly picked: Continue, the price-free renewsPlain under it (#3465), the link carries this
   // account's id.
@@ -134,11 +133,11 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
   await expect(page.locator(".pay h1")).toHaveText("Unlock Calodex to continue");
   const yearly = page.locator(".pay .plan2").first();
   await expect(yearly.locator(".band")).toHaveText("New Year −40%");
-  await expect(yearly.locator(".nm")).toHaveText("Yearly");
+  await expect(yearly.locator(".nm")).toContainText("Yearly · ");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
   await expect(yearly.locator(".billed")).toHaveText("€39.99 €23.99 billed yearly");
-  await expect(yearly.locator(".nm")).toContainText("€2.00/mo");
+  await expect(yearly.locator(".nm")).toContainText("€2.00/month");
   const cta = page.locator(".pay .cta.p").first();
   await expect(cta).toHaveText("Continue");
   await expect(cta).toHaveAttribute("href", "/start/checkout?plan=newyear");
@@ -195,10 +194,10 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await expect(page.locator("h1:visible")).toHaveText("Unlock Calodex to continue");
   const yearly = page.locator(".plan2").first();
   await expect(yearly.locator(".band")).toHaveText("New Year −40%");
-  await expect(yearly.locator(".nm")).toHaveText("Yearly");
+  await expect(yearly.locator(".nm")).toContainText("Yearly · ");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
-  await expect(yearly.locator(".nm")).toContainText("€2.00/mo");
+  await expect(yearly.locator(".nm")).toContainText("€2.00/month");
   await expect(page.locator(".note:visible")).toHaveText("€23.99 first year, then €39.99/year. Cancel any time.");
   // Continue submits the checked radio: yearly is plan=newyear.
   await expect(page.locator("input[name=plan]:checked")).toHaveAttribute("value", "newyear");
@@ -249,7 +248,7 @@ test("× walks A → B (try for free) → C (the special offer) → closes (#344
   await expect(page.locator(".pay .hero")).toHaveCount(1);
   const offerRow = page.locator(".pay .plan2").first();
   await expect(offerRow.locator(".band")).toHaveText(/^66% off$/i);
-  await expect(offerRow.locator(".nm")).toHaveText("Yearly");
+  await expect(offerRow.locator(".nm")).toContainText("Yearly · ");
   await expect(offerRow.locator(".billed s")).toHaveText("€59.88");
   await expect(offerRow.locator(".billed")).toHaveText("€59.88 €19.99 billed yearly");
   const claim = page.locator(".pay .cta.p").first();
@@ -272,7 +271,7 @@ test("A · the billed amount is dark and medium, never lighter than the per-mont
   await selling(page, "paywall-billed");
   const yearly = page.locator(".pay .plan2").first();
   const billed = yearly.locator(".billed");
-  await expect(billed).toHaveText("€39.99 billed yearly");
+  await expect(billed).toHaveText("€39.99 billed yearly · save 33%");
   // Kirill q54: the primary text colour at medium weight (the picked name's own colour), 13px like the per-month figure.
   await expect(billed).toHaveCSS("font-weight", "500");
   await expect(billed).toHaveCSS("font-size", "13px");
