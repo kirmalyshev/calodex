@@ -118,4 +118,9 @@ describe("MEAL_COPY", () => {
     expect(en.phoneAmount).toBe("Amount");
     expect(en.phoneRemoveIngredient).toBe("Remove ingredient");
   });
+
+  it("uses grammatical Dutch for the whole-recipe portions basis (#1036)", () => {
+    expect(mealCopyFor("nl").portionsWhole).toBe("Het hele recept");
+    expect(mealCopyFor("nl").portionsBasisWhole).toBe("het hele recept · {count}");
+  });
 });
