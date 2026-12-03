@@ -4668,6 +4668,29 @@ describe("refer a friend", () => {
     expect(await store.bonusUntil(userId)).not.toBeNull();
   });
 
+  it("shares the referral allowance with the API's redeem route", async () => {
+    router({ ...CONFIG, authRateLimitPerHour: 1 });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    const apiUser = await store.createUser("en");
+    await store.patchProfile(apiUser, { onboarded_at: new Date().toISOString() });
+    const bearer = await store.issueToken(apiUser);
+    const redeemed = await handle(new Request(`https://api.eait.fit${ROUTES.referralRedeem}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    }));
+    expect(redeemed.status).toBe(200);
+
+    const webUserId = await store.createUser("en");
+    await store.patchProfile(webUserId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(webUserId)}`;
+    await post("/start/country", { answer: "de" }, `${session}; eait_ref=${code}`);
+
+    expect((await store.referralOf(apiUser))!.applied).toBe(true);
+    expect((await store.referralOf(webUserId))!.applied).toBe(false);
+  });
+
 
   it("only redirects old links to it: before the country, onward; after it, into the product", async () => {
     const session = await answerAll(undefined, ANSWERS);
