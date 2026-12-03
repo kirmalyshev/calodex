@@ -32,7 +32,7 @@ import { ico } from "../shared/ui/kit.ts";
 import { joinsQueue } from "../shared/outbox.ts";
 import { keptState, outcomeUnknown } from "../shared/results.ts";
 import { LANG_TAG, UNIT_KCAL, kcalNumbers, narrowLang, wholeNumbers } from "../shared/lang.ts";
-import { DIARY_RANGE_MAX_DAYS, PHOTO_COMPRESSION_DEFAULT, PHOTO_MAX_EDGE_DEFAULT } from "../shared/contract.ts";
+import { DIARY_RANGE_MAX_DAYS, PHOTO_COMPRESSION_DEFAULT, PHOTO_MAX_EDGE_DEFAULT, mealCardQuery } from "../shared/contract.ts";
 import { localDate, windowStart } from "../shared/dates.ts";
 import { mealNames } from "../shared/meal-names.ts";
 import type { Lang } from "../shared/types.ts";
@@ -87,7 +87,7 @@ export const MEAL: (id: string) => `/meals/${string}` = (id) => `/meals/${encode
 // `POST /v1/meals/:id/photos` — another angle of a logged meal, stored not charged (#304).
 export const MEAL_PHOTOS: (id: string) => `/meals/${string}/photos` = (id) => `${MEAL(id)}/photos`;
 // `GET /v1/meals/:id/card?format=` — the server-rendered share card (#3876).
-export const MEAL_CARD: (id: string, format: "story" | "post", basis?: "portion" | "whole" | "per100g", name?: boolean) => `/meals/${string}/card?format=${string}` = (id, format, basis, name) => `${MEAL(id)}/card?format=${format}${basis !== undefined && basis !== "portion" ? `&basis=${basis}` : ""}${name ? "&name=1" : ""}`;
+export const MEAL_CARD: (id: string, format: "story" | "post", basis?: "portion" | "whole" | "per100g", name?: boolean) => `/meals/${string}/card?format=${string}` = (id, format, basis, name) => `${MEAL(id)}/card?${mealCardQuery(format, basis, name)}`;
 export const CONFIRM: (id: string) => `/meals/pending/${string}/confirm` = (id) => `${PENDING}/${encodeURIComponent(id)}/confirm`;
 
 export const root = (): HTMLElement => document.getElementById("app")!;

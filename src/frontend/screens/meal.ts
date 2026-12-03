@@ -649,7 +649,11 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
         void cardBlob(format, nameAtStart).then(async (blob) => {
           if (!img.isConnected || mode !== format || showName !== nameAtStart) return;
           img.src = await blobSrc(blob);
-        }).catch(() => { mode = "text"; draw(); });
+        }).catch(() => {
+          if (!img.isConnected || mode !== format || showName !== nameAtStart) return;
+          mode = "text";
+          draw();
+        });
       }
     };
     const choice = (m: Mode, label: string): HTMLButtonElement => {

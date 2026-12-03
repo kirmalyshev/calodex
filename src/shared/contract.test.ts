@@ -2,12 +2,23 @@ import { describe, expect, it } from "bun:test";
 import {
   CHANNEL_HEADER, DISTRIBUTION_CHANNELS, parseChannel,
   MAX_HEALTH_DAYS_PER_BATCH, MAX_ITEM_NAME, MAX_MEAL_AMOUNT, MAX_MEAL_ITEMS, healthDayBatches,
-  healthDaysFrom, healthSyncLanded, isEditMealRequest, isMealCardBasis, isMealCardNameFlag, isPushOpenRequest, isRedateMealRequest, pushOpenFrom, ROUTES, webPushSubscription,
+  healthDaysFrom, healthSyncLanded, isEditMealRequest, isMealCardBasis, isMealCardNameFlag, isPushOpenRequest, isRedateMealRequest, mealCardQuery, pushOpenFrom, ROUTES, webPushSubscription,
 } from "./contract.ts";
 import { emptyHealthDay } from "./health.ts";
 
 // The manual edit's body is the one place a client sends numbers the thread then repeats as Calodex's
 // sentence. A shape check at the boundary keeps "Updated — NaN kcal" out of a permanent line.
+
+describe("mealCardQuery", () => {
+  it("serializes the share-card query once: the default portion basis is absent and the name is opt-in", () => {
+    expect(mealCardQuery("story")).toBe("format=story");
+    expect(mealCardQuery("story", "portion", false)).toBe("format=story");
+    expect(mealCardQuery("post", "whole", false)).toBe("format=post&basis=whole");
+    expect(mealCardQuery("post", "per100g", true)).toBe("format=post&basis=per100g&name=1");
+    expect(mealCardQuery("story", "portion", true)).toBe("format=story&name=1");
+  });
+});
+
 describe("isMealCardBasis", () => {
   it("accepts the portions bases the share card can render", () => {
     expect(isMealCardBasis("portion")).toBe(true);
