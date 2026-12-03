@@ -786,7 +786,7 @@ describe("experiments (ieat-app#2669)", () => {
       const e = ordered();
       await store.putOnboardingExperiment(e as never);
       const defaultOrder = ["welcome", "goal", "sex", "age", "height", "weight", "activity", "baseline", "target",
-        "pace", "prelim", "counted", "barrier", "situation", "diet", "medical", "summary"];
+        "pace", "prelim", "counted", "snap", "barrier", "situation", "made_for_you", "diet", "medical", "example", "summary"];
       expect(await saveOnboardingVariantOrder(deps, e.id, 1, defaultOrder)).toEqual({ ok: true });
       expect((await store.listOnboardingExperiments()).find((x) => x.id === e.id)!.variants[1]!.order).toBeUndefined();
       // One beat short of the default is an order, and is kept.
