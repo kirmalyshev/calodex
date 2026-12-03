@@ -99,7 +99,7 @@ test("portions: the stepper writes the count, and the switch rescales kcal, macr
   // Share follows the same display basis: the card request carries it, and the text line is the
   // density the switch is showing rather than the stored portion.
   await page.locator(".mdetail .ib").last().click();
-  await page.locator(".mpopup").getByText("Share card", { exact: true }).click();
+  await page.locator(".mpopup").getByText("Share", { exact: true }).click();
   const shareDialog = page.getByRole("dialog", { name: "Share card" });
   const per100Card = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=post&basis=per100g`) && r.ok());
   await shareDialog.getByRole("button", { name: "Post 4:5" }).click();
@@ -272,9 +272,8 @@ test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navi
   const menu = page.locator(".mpopup");
   await expect(menu).toBeVisible();
   const labels = await menu.locator(".mi").allTextContents();
-  expect(labels[0]).toBe("Correct");
-  expect(labels[1]).toBe("Share");
-  expect(labels[2]).toBe("Share card");
+  expect(labels.slice(0, 2)).toEqual(["Correct", "Share"]);
+  expect(labels).not.toContain("Share card");
 
   // Path 1: browser has navigator.share — hands the single line there.
   await page.evaluate(() => {
@@ -286,6 +285,9 @@ test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navi
     });
   });
   await menu.getByText("Share", { exact: true }).click();
+  let shareDialog = page.locator(".msharecard");
+  await shareDialog.getByRole("button", { name: "Text" }).click();
+  await shareDialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __shared: string[] }).__shared.length)).toBe(1);
   const [sharedLine] = await page.evaluate(() => (globalThis as unknown as { __shared: string[] }).__shared);
   expect(sharedLine).toContain(`— ${Math.round(meal.kcal)}kcal · P ${Math.round(meal.protein_g)} · F ${Math.round(meal.fat_g)} · C ${Math.round(meal.carbs_g)} · ${me.referral.link}`);
@@ -304,13 +306,16 @@ test("⋯ → Share hands one line (dish + kcal + macros + own /r/ link) to navi
   });
   await page.locator(".mdetail .ib").last().click();
   await menu.getByText("Share", { exact: true }).click();
+  shareDialog = page.locator(".msharecard");
+  await shareDialog.getByRole("button", { name: "Text" }).click();
+  await shareDialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.locator(".toast")).toHaveText("Copied");
   const copied = await page.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied);
   expect(copied).toEqual([sharedLine]);
 });
 
 
-test("⋯ shows no Share card row in a locale the renderer cannot shape (ieat-app#3884)", async ({ inWebApp: page }) => {
+test("⋯ → Share is text-only in a locale the renderer cannot shape (ieat-app#3884)", async ({ inWebApp: page }) => {
   const token = await sessionToken(page);
   const setLang = async (lang: string): Promise<void> => {
     const res = await page.request.patch("/v1/profile", {
@@ -319,32 +324,34 @@ test("⋯ shows no Share card row in a locale the renderer cannot shape (ieat-ap
     });
     expect(res.status()).toBe(200);
   };
-  const menuLabels = async (): Promise<string[]> => {
+  const shareModes = async (): Promise<{ modes: number; nameSwitch: number }> => {
     await page.locator(".mdetail .ib").last().click();
-    const menu = page.locator(".mpopup");
-    await expect(menu).toBeVisible();
-    return await menu.locator(".mi").allTextContents();
+    await page.locator(".mpopup .mi").first().waitFor();
+    await page.locator(".mpopup .mi").nth(1).click();
+    const dialog = page.locator(".msharecard");
+    await expect(dialog).toBeVisible();
+    const out = { modes: await dialog.locator(".mshareseg button").count(), nameSwitch: await dialog.locator(".msharename").count() };
+    await dialog.locator(".mshareclose").click();
+    return out;
   };
 
   await openMeal(page);
   await setLang("hi");
   await page.reload();
   await expect(page.locator(".hsr")).toBeVisible();
-  const hi = await menuLabels();
-  expect(hi.some((l) => l.includes("कार्ड"))).toBe(false);
+  expect(await shareModes()).toEqual({ modes: 1, nameSwitch: 0 });
 
   await setLang("ja");
   await page.reload();
   await expect(page.locator(".hsr")).toBeVisible();
-  const ja = await menuLabels();
-  expect(ja.some((l) => l.includes("カードを共有"))).toBe(true);
+  expect(await shareModes()).toEqual({ modes: 3, nameSwitch: 1 });
 });
 
 test("⋯ → Share card previews the server's Story/Post PNGs and shares the file with the text line", async ({ inWebApp: page }) => {
   await openMeal(page);
   const meal = (await day(page)).meals[0]!;
   await page.locator(".mdetail .ib").last().click();
-  await page.locator(".mpopup").getByText("Share card", { exact: true }).click();
+  await page.locator(".mpopup").getByText("Share", { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Share card" });
   await expect(dialog).toBeVisible();
   const img = dialog.locator("img.mshareimg");
