@@ -133,7 +133,7 @@ export type OnboardingScreenId = (typeof ONBOARDING_SCREENS)[number];
  * ─────────────────────────────────────────────────────────────────────────────────────────────
  */
 export const ONBOARDING_INTERSTITIALS = [
-  "welcome", "baseline", "prelim", "summary", "signup", "paywall", "paywall_try", "paywall_offer", "health",
+  "welcome", "baseline", "prelim", "snap", "made_for_you", "example", "summary", "signup", "paywall", "paywall_try", "paywall_offer", "health",
 ] as const;
 export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
 
@@ -149,7 +149,7 @@ export type OnboardingInterstitial = (typeof ONBOARDING_INTERSTITIALS)[number];
  */
 export const ONBOARDING_PLACES = [
   "welcome", "goal", "sex", "age", "height", "weight", "activity", "baseline", "target",
-  "pace", "prelim", "counted", "barrier", "situation", "diet", "medical", "summary", "paywall", "paywall_try", "paywall_offer", "signup", "country", "health", "streak",
+  "pace", "prelim", "counted", "snap", "barrier", "situation", "made_for_you", "diet", "medical", "example", "summary", "paywall", "paywall_try", "paywall_offer", "signup", "country", "health", "streak",
 ] as const;
 export type OnboardingPlace = OnboardingScreenId | OnboardingInterstitial;
 

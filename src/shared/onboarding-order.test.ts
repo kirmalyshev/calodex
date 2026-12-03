@@ -67,6 +67,19 @@ const EDGES: [OnboardingPlace, OnboardingPlace, string][] = [
   ["barrier", "goal", "its options gain one named by the goal"],
   ["barrier", "counted", "stepApplies: 'never' skips it; its copy variant"],
   ["situation", "counted", "its copy variant"],
+  ["snap", "counted", "its line reads counted_before"],
+  ["made_for_you", "barrier", "one card per barrier pick"],
+  ["made_for_you", "situation", "the design places it after the situation (#4021)"],
+  ["made_for_you", "goal", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "sex", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "age", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "height", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "weight", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "activity", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "target", "it quotes the kcal target (explainTargets)"],
+  ["made_for_you", "pace", "it quotes the kcal target (explainTargets)"],
+  ["example", "diet", "the design places it after the last question (#4021)"],
+  ["example", "medical", "the design places it after the last question (#4021)"],
 ];
 
 // The plan is the end of the questions: every place between the welcome and the plan comes first.
@@ -76,7 +89,7 @@ const BEFORE_SUMMARY = DEFAULT_ORDER.filter((p) => !["welcome", "summary"].inclu
 // answered only once onboarding is complete (and a Balanced diet likewise), so a question after them
 // is one `resumeAt` rewinds past on every resume — and the app completes onboarding on that answer.
 const LAST_QUESTIONS: OnboardingPlace[] = ["diet", "medical"];
-const OTHER_QUESTIONS = BEFORE_SUMMARY.filter((p) => !LAST_QUESTIONS.includes(p) && !["baseline", "prelim"].includes(p));
+const OTHER_QUESTIONS = BEFORE_SUMMARY.filter((p) => !LAST_QUESTIONS.includes(p) && !["baseline", "prelim", "snap", "made_for_you", "example"].includes(p));
 
 describe("a hard edge", () => {
   for (const [later, earlier, why] of EDGES) {
@@ -139,17 +152,17 @@ describe("diet and medical", () => {
 });
 
 describe("the rules", () => {
-  it("are exactly the edges above, at ONBOARDING_ORDER_VERSION 3 — change either, bump the version", () => {
+  it("are exactly the edges above, at ONBOARDING_ORDER_VERSION 4 — change either, bump the version", () => {
     // A client validates against its OWN copy of these rules; one on the old copy must stop being
     // enrolled in an ordered arm, which only a version bump does (`onboarding-order.ts`).
     const expected: Partial<Record<OnboardingPlace, OnboardingPlace[]>> = {
-      summary: BEFORE_SUMMARY, diet: [...OTHER_QUESTIONS, "baseline", "prelim"], medical: [...OTHER_QUESTIONS, "baseline", "prelim"],
+      summary: BEFORE_SUMMARY, diet: [...OTHER_QUESTIONS, "baseline", "prelim", "snap", "made_for_you"], medical: [...OTHER_QUESTIONS, "baseline", "prelim", "snap", "made_for_you"],
     };
     for (const [later, earlier] of EDGES) (expected[later] ??= []).push(earlier);
     const sorted = (g: Partial<Record<string, readonly string[]>>) =>
       Object.fromEntries(Object.entries(g).map(([k, v]) => [k, [...v!].sort()]));
     expect(sorted(ORDER_AFTER)).toEqual(sorted(expected));
-    expect(ONBOARDING_ORDER_VERSION).toBe(3);
+    expect(ONBOARDING_ORDER_VERSION).toBe(4);
   });
 });
 
