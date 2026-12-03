@@ -252,4 +252,6 @@ a.hsp { color: inherit; text-decoration: none; }
 /* Kept turns above the composer (ieat-app#1546, web-today-composer-failed): her .me bubbles in a
    column, the 44 px left room the .bang badge hangs in. */
 .hkept { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 0 0 8px 44px; }
+/* #3942 (home-free-left.html): one muted line right-aligned over the log action while free analyses remain. */
+.free-left { margin: 0; padding: 6px 4px 0; text-align: right; }
 `;
