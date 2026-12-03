@@ -16,23 +16,28 @@ export async function onboardingExamples(deps: EngineDeps): Promise<{ table: Exa
   const stored = await deps.store.getOnboardingExamples();
   if (stored === null) return { table: DEFAULT_EXAMPLE_TABLE, version: 0 };
   // The full check (the claims sweep over every word) costs ~100 ms, so it runs once per stored
-  // version per store, not per read; a save bumps the version, so a new table is checked again.
-  const seen = checked.get(deps.store);
-  const ok = seen?.version === stored.version ? seen.ok : validateOnce(deps.store, stored);
-  if (ok) return stored;
+  // CONTENT per store, not per read. Keyed on a hash of the document, not the version: a hand edit or
+  // a re-inserted row can change the table under the same version.
+  if (isValid(deps.store, stored.table)) return stored;
   // The version stays the row's, so the admin's next save of the seed replaces the bad row.
   return { table: DEFAULT_EXAMPLE_TABLE, version: stored.version };
 }
 
-/** Whether a stored version validated, per store; a refused one is logged here, once. */
-const checked = new WeakMap<object, { version: number; ok: boolean }>();
+/** Whether a stored document validated, per store, by content hash; a refused one is logged once. */
+const checked = new WeakMap<object, Map<bigint | number, boolean>>();
 
-function validateOnce(store: object, stored: { table: ExampleTable; version: number }): boolean {
-  const errors = validateExampleTable(stored.table);
+function isValid(store: object, table: ExampleTable): boolean {
+  const key = Bun.hash(JSON.stringify(table));
+  let seen = checked.get(store);
+  if (!seen) checked.set(store, (seen = new Map()));
+  const known = seen.get(key);
+  if (known !== undefined) return known;
+  const errors = validateExampleTable(table);
   if (errors.length > 0) {
     console.error(`[eait] onboarding_examples: stored table refused (${errors.map((e) => e.split(":")[0]).join(", ")}), serving the seed`);
   }
-  checked.set(store, { version: stored.version, ok: errors.length === 0 });
+  // ponytail: one entry per distinct stored document; an admin saves a handful a year.
+  seen.set(key, errors.length === 0);
   return errors.length === 0;
 }
 
@@ -43,7 +48,7 @@ function validateOnce(store: object, stored: { table: ExampleTable; version: num
 export async function saveOnboardingExamples(
   deps: EngineDeps, raw: unknown, version: unknown,
 ): Promise<{ ok: true; table: ExampleTable; version: number } | { ok: false; errors: string[]; conflict?: true }> {
-  if (!Number.isInteger(version) || (version as number) < 0 || (version as number) > 2147483647) return { ok: false, errors: ["version: the version the table was read at is required"] };
+  if (!Number.isInteger(version) || (version as number) < 0 || (version as number) >= 2147483647) return { ok: false, errors: ["version: the version the table was read at is required"] };
   const shas = typeof raw === "object" && raw !== null
     ? Object.values(raw).flatMap((m) => (typeof (m as { photo?: unknown })?.photo === "string" ? [(m as { photo: string }).photo] : []))
     : [];

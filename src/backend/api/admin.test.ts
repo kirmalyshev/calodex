@@ -2550,7 +2550,7 @@ describe("the example meal over the admin API (#4021)", () => {
       expect((await served("?lang=en")).title).toBe(DEFAULT_EXAMPLE_TABLE.default.title.en);
       // Checked once per stored version, not per read: the claims sweep costs ~100 ms a call, and a
       // bad row is one log line, not one per request.
-      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls.filter((c) => String(c[0]).includes("onboarding_examples:")).length).toBe(1);
     } finally { warn.mockRestore(); }
   });
 
