@@ -336,6 +336,10 @@ export type MealCardNameFlag = (typeof MEAL_CARD_NAME_FLAGS)[number];
 export const isMealCardNameFlag = (v: unknown): v is MealCardNameFlag =>
   typeof v === "string" && (MEAL_CARD_NAME_FLAGS as readonly string[]).includes(v);
 
+/** The one query shape both share-sheet clients send. `portion` is the route's default and stays absent; the dish name is opt-in, so `name=0` is never emitted. */
+export const mealCardQuery = (format: MealCardFormat, basis?: MealCardBasis, name?: boolean): `format=${string}` =>
+  `format=${format}${basis !== undefined && basis !== "portion" ? `&basis=${basis}` : ""}${name ? "&name=1" : ""}`;
+
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */
   health: "/health",

@@ -347,6 +347,26 @@ test("⋯ → Share is text-only in a locale the renderer cannot shape (ieat-app
   expect(await shareModes()).toEqual({ modes: 3, nameSwitch: 1 });
 });
 
+
+test("a stale Story render failure cannot close the Post preview the user switched to", async ({ inWebApp: page }) => {
+  const meal = await openMeal(page);
+  await page.route(`**/v1/meals/${meal.id}/card?format=story**`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.abort();
+  });
+  await page.locator(".mdetail .ib").last().click();
+  await page.locator(".mpopup").getByText("Share", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Share card" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Post 4:5" }).click();
+  const img = dialog.locator("img.mshareimg");
+  await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1350);
+  await page.waitForTimeout(450);
+  await expect(img).toBeVisible();
+  await expect(dialog.locator(".msharetext")).toBeHidden();
+  await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1350);
+});
+
 test("⋯ → Share card previews the server's Story/Post PNGs and shares the file with the text line", async ({ inWebApp: page }) => {
   await openMeal(page);
   const meal = (await day(page)).meals[0]!;
