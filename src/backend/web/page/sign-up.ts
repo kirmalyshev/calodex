@@ -35,6 +35,8 @@ export interface SignUpView {
   privacyHref: string | null;
   /** True when the person arrives from their own plan: the heading is "Save your progress" (19). */
   fromPlan: boolean;
+  /** Where the back arrow goes; the plan unless a free code just unlocked the account (calodex_app#3899). */
+  backHref?: string;
   /** The "Save your plan" heading and line, from the onboarding content (ieat-app#2757); null off the plan. */
   signup: OnboardingSignupContent | null;
   lang: Lang;
@@ -60,7 +62,7 @@ export function signUp(v: SignUpView): string {
   return shell(v.signup ? v.signup.heading : SIGNUP_COPY.signUpHeading, `${wtop()}
 <div class="wmain one"><div class="wcol">
 <div class="sup">
-${v.fromPlan ? dash("signup", v.lang, { href: "/start/plan", label: pageCopyFor(v.lang).back }) : ""}
+${v.fromPlan ? dash("signup", v.lang, { href: v.backHref ?? "/start/plan", label: pageCopyFor(v.lang).back }) : ""}
 <h1>${escape(v.signup ? v.signup.heading : SIGNUP_COPY.signUpHeading)}</h1>
 ${v.signup ? `<p class="sub">${escape(v.signup.line)}</p>` : ""}
 ${v.error ? `<p class="notice" role="alert">${escape(v.error)}</p>` : ""}
