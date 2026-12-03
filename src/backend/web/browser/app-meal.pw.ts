@@ -106,6 +106,7 @@ test("portions: the stepper writes the count, and the switch rescales kcal, macr
   await per100Card;
   await shareDialog.getByRole("button", { name: "Text" }).click();
   await expect(shareDialog.locator(".msharetext")).toContainText(`${Math.round(meal.kcal * 100 / grams)}kcal`);
+  await expect(shareDialog.locator(".msharetext")).toContainText("per 100 g");
   await shareDialog.locator(".mshareclose").click();
 
   // The only write is the stepper, queued as the ordinary meal update the server then rescales.

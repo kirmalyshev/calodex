@@ -16,6 +16,19 @@ describe("formatMealShareText", () => {
     expect(out).not.toContain("\n");
   });
 
+  it("names the portions basis after kcal when the figures are not the logged plate", () => {
+    const out = formatMealShareText({
+      name: "Salmon, rice, greens",
+      kcal: 142,
+      protein_g: 9,
+      fat_g: 6,
+      carbs_g: 13,
+      basis: "per 100 g",
+      link: "https://calodex.app/r/K7M2QD",
+    }, "en");
+    expect(out).toBe("Salmon, rice, greens — 142kcal · per 100 g · P 9 · F 6 · C 13 · https://calodex.app/r/K7M2QD");
+  });
+
   it("omits the link cleanly when empty, whitespace or undefined", () => {
     const base = {
       name: "Salmon, rice, greens",
@@ -81,6 +94,7 @@ describe("formatMealShareText", () => {
         protein_g: 34,
         fat_g: 23,
         carbs_g: 48,
+        basis: "per portion · 1 of 4",
         link: "https://calodex.app/r/K7M2QD",
       }, lang);
       expect(out, lang).not.toContain("{");
@@ -90,6 +104,7 @@ describe("formatMealShareText", () => {
       expect(out, lang).toContain("34");
       expect(out, lang).toContain("23");
       expect(out, lang).toContain("48");
+      expect(out, lang).toContain("per portion · 1 of 4");
       expect(out, lang).toContain("https://calodex.app/r/K7M2QD");
     }
   });

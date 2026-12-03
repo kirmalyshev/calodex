@@ -17,14 +17,18 @@ export interface MealShareInput {
   carbs_g: number;
   /** The sharer's own referral link (`ReferralView.link`). Empty/blank/undefined omits the link tail. */
   link?: string | undefined;
+  /** The already-localized portions basis the figures are shown under (#3877); omitted for the logged plate. */
+  basis?: string | undefined;
 }
 
 export function formatMealShareText(meal: MealShareInput, lang: Lang): string {
   const mc = mealCopyFor(lang);
   const kn = kcalNumbers(lang);
   const n = wholeNumbers(lang);
-  const stats = fill(mc.shareLine, {
+  const basis = meal.basis?.trim() ?? "";
+  const stats = fill(basis.length > 0 ? mc.shareLineBasis : mc.shareLine, {
     kcal: kn(meal.kcal),
+    basis,
     p: n(meal.protein_g),
     f: n(meal.fat_g),
     c: n(meal.carbs_g),

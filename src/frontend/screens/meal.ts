@@ -25,7 +25,7 @@ import { dateMinus, isCalendarDate, localDate, localTime, weekStart } from "../.
 import { UNIT_KCAL, countText, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../shared/lang.ts";
 import { mealEditParams, mealEditRequest, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
 import { formatMealShareText } from "../../shared/meal-share.ts";
-import { mealPortionAmount, mealPortionBases, mealPortionCount, type MealPortionBasis } from "../../shared/meal-portions.ts";
+import { mealPortionAmount, mealPortionBases, mealPortionBasisText, mealPortionCount, type MealPortionBasis } from "../../shared/meal-portions.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { mealCardCopyFor, shareCardSupported } from "../../shared/app/meal-card-copy.ts";
 import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
@@ -125,6 +125,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     return formatMealShareText({
       name: names(meal.items), kcal: figures.kcal, protein_g: figures.protein_g,
       fat_g: figures.fat_g, carbs_g: figures.carbs_g, link: me?.referral?.link,
+      ...(mealPortionCount(meal) > 1 ? { basis: mealPortionBasisText(meal, figures.basis, lang) } : {}),
     }, lang);
   };
 
@@ -809,10 +810,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     const basis = portionBasis(meal);
     const figures = shareFigures(meal);
     const countString = countText(lang)(mc.portionsCount, count);
-    const basisLine = count <= 1 ? null
-      : basis === "whole" ? fill(mc.portionsBasisWhole, { count: countString })
-      : basis === "per100g" ? mc.portionsBasisPer100
-      : fill(mc.portionsBasisOne, { n: n(count) });
+    const basisLine = count <= 1 ? null : mealPortionBasisText(meal, basis, lang);
     if (count <= 1) {
       // A plate is the meal sheet it always was: title left, the one kcal figure right. The
       // portions stepper below it writes metadata; it does not redraw the default meal.
