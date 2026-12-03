@@ -11,8 +11,8 @@ import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-re
 import { UNIT_KCAL,
   countText, fill, kcalNumbers, light, macro, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
+  mealPortionAmount, mealPortionCount, mealPortionGrams,
 } from "@eait/shared";
-import { mealPortionAmount, mealPortionCount, mealPortionGrams } from "../../shared/meal-portions.ts";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
 
