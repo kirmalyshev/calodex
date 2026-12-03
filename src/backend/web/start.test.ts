@@ -2507,6 +2507,16 @@ describe("the soft offer after the plan", () => {
       expect(events.filter((e) => e.place === "paywall" && e.action === "view")).toEqual([]);
     });
 
+    it("counts the discount code's A → × → C chain when the trial step is skipped", async () => {
+      const { session, userId } = await walk();
+      await store.putPromoCode({ code: "TEN", kind: "discount", discountCode: "RC_TEN", percent: 10,
+        days: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null });
+      const a = await get("/start/offer?code=TEN", session);
+      expect((await get("/start/offer?step=offer&code=TEN", withChain(session, a))).status).toBe(200);
+      const events = await settledRows(userId);
+      expect(events.filter((e) => e.place === "paywall" && e.action === "view")).toHaveLength(1);
+      expect(events.filter((e) => e.place === "paywall_offer" && e.action === "view")).toHaveLength(1);
+    });
 
     it("× on A goes to B, not to the sign-up", async () => {
       const { session } = await walk();
