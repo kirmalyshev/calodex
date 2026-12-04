@@ -11,7 +11,7 @@ import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-re
 import { LANG_TAG, UNIT_KCAL,
   countText, fill, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
   type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
-  mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams,
+  mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams, itemCardKcal,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { referralView } from "./referral.ts";
@@ -366,7 +366,7 @@ export async function mealCard(
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     showName,
     items: meal.items.map((item) => {
-      const itemKcal = item.kcal ?? (item.kcal_per_100g !== undefined ? item.grams * item.kcal_per_100g / 100 : undefined);
+      const itemKcal = itemCardKcal(item);
       return {
         name: item.name,
         grams: item.grams * factor,

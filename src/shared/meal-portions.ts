@@ -15,6 +15,13 @@ export const mealPortionCount = (meal: Pick<MealRecord, "portions">): number =>
   meal.portions?.count ?? 1;
 
 /**
+ * One item's kcal as the share card draws it: the stored figure, else grams × density. The card and
+ * the phone's preview cache key (calodex_app follow-up to #4092) will read this, so they cannot derive it two ways.
+ */
+export const itemCardKcal = (item: Pick<MealItem, "grams" | "kcal" | "kcal_per_100g">): number | undefined =>
+  item.kcal ?? (item.kcal_per_100g !== undefined ? (item.grams * item.kcal_per_100g) / 100 : undefined);
+
+/**
  * The grams of ONE stored portion, or null when the meal does not honestly have them. `typed`
  * grams are a storage unit for numbers the user typed (#2088), never a weight; zero is no weight.
  */

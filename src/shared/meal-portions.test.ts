@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mealPortionAmount, mealPortionBases, mealPortionCount, mealPortionGrams } from "./meal-portions.ts";
+import { itemCardKcal, mealPortionAmount, mealPortionBases, mealPortionCount, mealPortionGrams } from "./meal-portions.ts";
 import type { MealItem, MealRecord } from "./types.ts";
 
 const item = (grams: number, extra: Partial<MealItem> = {}): MealItem => ({ name: "rice", grams, ...extra });
@@ -30,5 +30,15 @@ describe("meal portions display arithmetic", () => {
     expect(mealPortionAmount(m, 540, "portion")).toBe(540);
     expect(mealPortionAmount(m, 540, "whole")).toBe(2160);
     expect(mealPortionAmount(m, 540, "per100g")).toBeCloseTo(216, 5);
+  });
+});
+
+describe("itemCardKcal (#4092)", () => {
+  it("reads the stored kcal, else derives it from the item's density", () => {
+    expect(itemCardKcal(item(100, { kcal: 40 }))).toBe(40);
+    expect(itemCardKcal(item(150, { kcal_per_100g: 200 }))).toBe(300);
+    expect(itemCardKcal(item(150))).toBeUndefined();
+    // A stored zero is a figure, not absence: `??` keeps it, as the card always did.
+    expect(itemCardKcal(item(100, { kcal: 0, kcal_per_100g: 200 }))).toBe(0);
   });
 });
