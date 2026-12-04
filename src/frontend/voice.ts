@@ -75,8 +75,8 @@ export function attachMic(o: {
     Ctor = c;
     // The mic sits left of Send whatever the layout; the waveform leads the field.
     send.before(mic);
-    words.before(wave);
     o.cancelBefore.before(cancel);
+    words.before(wave);
     form.append(note);
     sync();
   });

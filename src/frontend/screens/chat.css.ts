@@ -113,7 +113,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .chat .cfield .ib.vmic .ico { width: 18px; height: 18px; background: var(--ink); }
 .chat .cfield .ib.vmic.p { background: radial-gradient(circle, var(--accent) 17px, transparent 17.5px); }
 .chat .cfield .ib.vmic.p .ico { width: 20px; height: 20px; background: var(--accent-ink); }
-.chat .cfield.listening textarea.box { padding-left: 30px; color: var(--ink); }
+.chat .cfield.listening textarea.box { padding-left: 44px; color: var(--ink); }
 .chat .cfield.beside textarea.box { padding-right: 96px; }
 .chat .cfield.beside .ib.vmic { right: 44px; background: none; }
 .chat .cfield.beside .ib.vmic .ico { width: 20px; height: 20px; background: var(--muted); }
@@ -123,6 +123,9 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .vmic-wave i { width: 2.5px; border-radius: 2px; background: var(--muted); }
 .vmic-wave i:nth-child(1) { height: 6px; } .vmic-wave i:nth-child(2) { height: 14px; } .vmic-wave i:nth-child(3) { height: 20px; }
 .vmic-wave i:nth-child(4) { height: 11px; } .vmic-wave i:nth-child(5) { height: 16px; } .vmic-wave i:nth-child(6) { height: 8px; }
+/* Home's row has no field box around the words: the waveform overlays the textarea's left inset. */
+.compose > .vmic-wave { margin: 0 -46px 0 4px; position: relative; z-index: 1; }
+.compose.listening > textarea.box { padding-left: 44px; }
 .compose .ib.vmic-x { border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--hair); }
 .compose .ib.vmic-x .ico { background: var(--ink); }
 .compose .ib[hidden], .vmic-wave[hidden], .vmic-note[hidden] { display: none; }
