@@ -20,5 +20,9 @@ test("the profile editor carries the Diet row, toggled by the shared rule", () =
   expect(src).toContain("patchBody.diet = [...draft.diet]");
   // Once in dirty() (enables Save), once in the save handler (builds the PATCH).
   expect(src.split('draft.diet.join(",") !== dietsOf(p.restrictions).join(",")').length - 1).toBe(2);
-  expect(src).toContain("diet: you.phone.dietLabel");
+  // The label is the onboarding content's own Diet row (one source, admin-editable).
+  expect(src).toContain("diet: ob.building.rows.diet");
+  // A diet the served content does not label is neither offered nor summarised.
+  expect(src).toContain('screenOptionValues("diet", lang).filter((d) => dietOpts[d])');
+  expect(src).toContain("draft.diet.flatMap((d) => dietOpts[d]?.label ?? [])");
 });

@@ -566,7 +566,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       target: you.phone.targetLabel,
       activity: open === "activity" ? you.phone.activitySection : you.phone.activityLabel,
       country: you.phone.countryRow,
-      diet: you.phone.dietLabel,
+      diet: ob.building.rows.diet,
       medical: you.phone.judgedAgainst,
     })[id];
 
