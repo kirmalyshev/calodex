@@ -533,18 +533,22 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const save = el("button", "cta p", you.phone.save) as HTMLButtonElement;
     save.type = "button";
 
-    /** One option line — the boards' accent ✓ where the disc would sit, `sel` when held. */
-    const optLine = (label: string, selected: boolean, onPick: () => void): HTMLElement => {
-      const b = el("button", `pickrow${selected ? " sel" : ""}`) as HTMLButtonElement;
+    /** One option line, `sel` when held: a multi-pick row draws the kit's check disc on every
+     *  option (`.opt .ck`, filled when held — the phone's `OptionRow multi`), a single-pick row
+     *  the boards' accent ✓ on the held one only. */
+    const optLine = (label: string, selected: boolean, onPick: () => void, multi: boolean): HTMLElement => {
+      const b = el("button", `pickrow${multi ? " opt" : ""}${selected ? " sel" : ""}`) as HTMLButtonElement;
       b.type = "button";
       b.append(el("span", "ot", label));
-      if (selected) b.append(el("span", "pck", "✓"));
+      if (multi) b.append(el("span", "ck"));
+      else if (selected) b.append(el("span", "pck", "✓"));
+      if (multi) b.setAttribute("aria-pressed", String(selected));
       b.addEventListener("click", onPick);
       return b;
     };
 
     /** An expandable block: the label row, then the option lines while it is the open one. */
-    const editBlock = (id: RowId, options: { value: string; label: string; selected: boolean; onPick: () => void }[]): HTMLElement => {
+    const editBlock = (id: RowId, multi: boolean, options: { value: string; label: string; selected: boolean; onPick: () => void }[]): HTMLElement => {
       const box = el("div", "pedit");
       const head = el("button", `prow${open === id ? " open" : ""}`) as HTMLButtonElement;
       head.type = "button";
@@ -554,7 +558,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       box.append(head);
       if (open === id) {
         const list = el("div", "peditopts");
-        for (const o of options) list.append(optLine(o.label, o.selected, o.onPick));
+        for (const o of options) list.append(optLine(o.label, o.selected, o.onPick, multi));
         box.append(list);
       }
       return box;
@@ -574,7 +578,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       clear(body);
       if (goalsPage) { drawGoalsPage(body, close); return; }
       // Goal — the onboarding's three, single pick.
-      body.append(editBlock("goal", screenOptionValues("goal", lang).map((g) => ({
+      body.append(editBlock("goal", false, screenOptionValues("goal", lang).map((g) => ({
         value: g,
         label: goalOpts[g]?.label ?? g,
         selected: draft.goal === g,
@@ -639,7 +643,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       body.append(tbox);
 
       // Exercise frequency — the onboarding's levels, single pick.
-      body.append(editBlock("activity", screenOptionValues("activity", lang).map((a) => ({
+      body.append(editBlock("activity", false, screenOptionValues("activity", lang).map((a) => ({
         value: a,
         label: fill(you.phone.activityOption, { n: activityOpts[a]?.label ?? a }),
         selected: draft.activity === a,
@@ -647,7 +651,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       }))));
 
       // Country — CLDR's names in the language's own order.
-      body.append(editBlock("country", countryOptions(lang).map((c) => ({
+      body.append(editBlock("country", false, countryOptions(lang).map((c) => ({
         value: c,
         label: countryLabel(c, lang),
         selected: draft.country === c,
@@ -656,7 +660,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
 
       // Diet — the onboarding's diets, multi-pick; Balanced alone clears the rest.
       // A diet the served content does not label is not offered (the phone's rule too).
-      body.append(editBlock("diet", screenOptionValues("diet", lang).filter((d) => dietOpts[d]).map((d) => ({
+      body.append(editBlock("diet", true, screenOptionValues("diet", lang).filter((d) => dietOpts[d]).map((d) => ({
         value: d,
         label: dietOpts[d]!.label,
         selected: draft.diet.includes(d as Diet),
@@ -664,7 +668,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       }))));
 
       // Judged against — the declared caps, multi-pick; "none" is a drawn row that stores [].
-      body.append(editBlock("medical", medicalOptionValues(ob, lang).map((t) => {
+      body.append(editBlock("medical", true, medicalOptionValues(ob, lang).map((t) => {
         const on = t === "none" ? draft.medical.length === 0 : draft.medical.includes(t as MedicalOptionId);
         return {
           value: t,

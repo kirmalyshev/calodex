@@ -662,7 +662,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // The field gives the words up NOW — her bubble already carries them ("web-chat-busy", #70) —
       // and takes them back only when the send throws before the turn ever took the line.
       if (files.length > 0) {
-        words.value = ""; arm();
+        words.value = ""; voice?.sent(); arm();
         try {
           const saved = await sendHers({
             id: crypto.randomUUID(), userId: uid ?? "", kind: "photo", text: text === "" ? null : text, photos: shrunk, compress, maxEdge,
@@ -673,7 +673,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           return saved;
         } catch (e) { words.value = text; arm(); throw e; }
       }
-      words.value = ""; arm();
+      words.value = ""; voice?.sent(); arm();
       try {
         return await sendHers({
           id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
