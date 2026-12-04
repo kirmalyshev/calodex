@@ -24,13 +24,13 @@ import { appleAdServices } from "./adservices.ts";
 import { posthogAnalytics } from "./analytics/posthog.ts";
 import { openRouterPorts } from "./llm/openrouter.ts";
 import { loadPrompts } from "./llm/prompt.ts";
-import { collectPushReceipts, drainJobs, mealSlotTick, pushTick, runCampaigns, startJobs, pruneAgedHealthDays, type EngineDeps } from "./engine/index.ts";
+import { saveSwitch, collectPushReceipts, drainJobs, mealSlotTick, pushTick, runCampaigns, startJobs, pruneAgedHealthDays, type EngineDeps } from "./engine/index.ts";
 import { refreshCatalog } from "./engine/catalog-refresh.ts";
 import { TURN_OUTCOME_TTL_MS } from "./engine/turns.ts";
 import { HEALTH_RETENTION_DAYS, localDate } from "@eait/shared";
 import { memoryStore } from "./store.memory.ts";
 import { postgresStore } from "./store.pg.ts";
-import type { Store } from "./store.ts";
+import { SWITCH_KEYS, type Store, type SwitchKey } from "./store.ts";
 import { createBot, superviseBot } from "./telegram/bot.ts";
 import { installBrandSource, withRequestBrand } from "./brand.ts";
 
@@ -84,8 +84,28 @@ if (grant !== null && !(Number.isInteger(grant) && grant >= 0)) {
   process.exit(1);
 }
 
-if ((cannedAuth || grant !== null) && !demo && !["127.0.0.1", "::1", "localhost"].includes(config.host)) {
-  console.error(`[eait] --auth demo and --grant on a real store bind loopback only — got EAIT__BACKEND__HOST=${config.host}`);
+/**
+ * `--switch <key>` (repeatable, calodex_app#4126): turns the named admin switch ON at boot, through
+ * `saveSwitch` — the engine's own path, never a parallel store write. It is how a demo backend
+ * reaches a flag (`voice.input` for the a11y walk and the voice flows) without a staff bearer. The
+ * same rule as `--grant`: a key the store does not know refuses to boot, and on a real store it
+ * binds loopback only. On a real store the write lands in THAT database as an admin_switches row
+ * and persists across boots (set_by is the nil uuid); every e2e and a11y backend uses its own
+ * worktree database, never a shared or prod one.
+ */
+const bootSwitches: SwitchKey[] = [];
+for (let i = 0; i < process.argv.length; i++) {
+  if (process.argv[i] !== "--switch") continue;
+  const key = process.argv[i + 1] ?? "";
+  if (!(SWITCH_KEYS as readonly string[]).includes(key)) {
+    console.error(`[eait] --switch: unknown switch "${key}" — the store's keys are ${SWITCH_KEYS.join(", ")}`);
+    process.exit(1);
+  }
+  bootSwitches.push(key as SwitchKey);
+}
+
+if ((cannedAuth || grant !== null || bootSwitches.length > 0) && !demo && !["127.0.0.1", "::1", "localhost"].includes(config.host)) {
+  console.error(`[eait] --auth demo, --grant and --switch on a real store bind loopback only — got EAIT__BACKEND__HOST=${config.host}`);
   process.exit(1);
 }
 
@@ -624,6 +644,18 @@ const handle: typeof router = demo
 
 // Every replica runs queued jobs: the claim is in Postgres, so which one takes a job does not matter.
 startJobs(deps);
+
+// `--switch` (calodex_app#4126), applied before the listener opens so the first request sees it.
+// `set_by` is a uuid on a real store, so a boot write names the nil id rather than an account.
+const BOOT_SET_BY = "00000000-0000-0000-0000-000000000000";
+for (const key of bootSwitches) {
+  const saved = await saveSwitch(deps, key, true, BOOT_SET_BY);
+  if (!saved.ok) {
+    console.error(`[eait] --switch ${key} was not saved: ${saved.errors.join("; ")}`);
+    process.exit(1);
+  }
+  console.log(`[eait] switch on at boot: ${key}`);
+}
 
 installBrandSource();
 const server = Bun.serve({
