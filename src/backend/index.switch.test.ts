@@ -6,6 +6,8 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 
 const ENTRY = join(import.meta.dir, "index.ts");
+// A real-store boot needs a URL to pass config; the guards under test exit before any connection.
+const REAL_STORE_ENV = { EAIT__BACKEND__DATABASE_URL: "postgres://x@127.0.0.1:1/x" };
 
 function spawn(args: string[], env: Record<string, string> = {}, port = 30000 + Math.floor(Math.random() * 20000)) {
   const p = Bun.spawn(["bun", ENTRY, ...args], {
@@ -64,7 +66,7 @@ test("--switch with a key the store does not know exits non-zero before serving"
 }, 20_000);
 
 test("--switch on a real store refuses a non-loopback host", async () => {
-  const { p } = spawn(["--switch", "voice.input"], { EAIT__BACKEND__HOST: "0.0.0.0" });
+  const { p } = spawn(["--switch", "voice.input"], { ...REAL_STORE_ENV, EAIT__BACKEND__HOST: "0.0.0.0" });
   expect(await p.exited).toBe(1);
   expect(await new Response(p.stderr).text()).toContain("bind loopback only");
 }, 20_000);
@@ -89,7 +91,7 @@ test("--switch is repeatable: the first of two keys is on, and the boot does not
 }, 20_000);
 
 test("--switch on a real store accepts a loopback host (the guard does not refuse it)", async () => {
-  const { p } = spawn(["--switch", "voice.input"], { EAIT__BACKEND__HOST: "127.0.0.1" });
+  const { p } = spawn(["--switch", "voice.input"], { ...REAL_STORE_ENV, EAIT__BACKEND__HOST: "127.0.0.1" });
   await Bun.sleep(2000);
   p.kill("SIGTERM");
   await p.exited;
