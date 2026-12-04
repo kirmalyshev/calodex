@@ -11,7 +11,11 @@
 // sends. Empty field: the mic takes Send's slot; words typed: it sits left of Send. Listening: ✕ in
 // the paperclip's slot, a waveform, ✓ in Send's slot (the boards `web-chat-voice-*`).
 //
-// The web mic is gated on on-device availability (SpeechRecognition.available({langs, processLocally:true}) === "available"), never on the user agent. Any browser that can transcribe on the device shows it (Android Chrome included, if it ever answers available); none that would send audio to a server does. Intent: audio never reaches a server.
+// The web mic is gated on on-device availability
+// (SpeechRecognition.available({langs, processLocally:true}) === "available"), never on the user
+// agent. Any browser that can transcribe on the device shows it (Android Chrome included, if it
+// ever answers available); none that would send audio to a server does. Intent: audio never
+// reaches a server.
 //
 // The waveform follows the input level: once the recognizer's `onstart` says the permission is
 // granted, `getUserMedia` feeds an `AnalyserNode` that drives the six bars (Chrome and Edge keep one
@@ -106,7 +110,7 @@ export function attachMic(o: {
     if (meter !== null) {
       clearInterval(meter.timer);
       for (const track of meter.stream.getTracks()) track.stop();
-      void meter.ctx.close();
+      meter.ctx.close().catch((err: unknown) => console.warn("voice: closing the level meter", err));
       meter = null;
     }
     for (const bar of wave.children) (bar as HTMLElement).style.height = "";
@@ -117,10 +121,22 @@ export function attachMic(o: {
     navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
       // The session ended while the stream was being opened: close it, draw nothing.
       if (session !== meterSession || !state.listening) { for (const track of stream.getTracks()) track.stop(); return; }
-      const ctx = new AudioContext();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      ctx.createMediaStreamSource(stream).connect(analyser);
+      let ctx: AudioContext | null = null;
+      let analyser: AnalyserNode;
+      try {
+        ctx = new AudioContext();
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        // Created after an await, a context may start suspended: the bars would stay flat.
+        void ctx.resume().catch(() => {});
+      } catch (err) {
+        // No audio graph: close what was opened, keep the bars static, keep dictating.
+        console.warn("voice: no level meter", err);
+        for (const track of stream.getTracks()) track.stop();
+        ctx?.close().catch(() => {});
+        return;
+      }
       const buf = new Uint8Array(analyser.fftSize);
       const bars = [...wave.children] as HTMLElement[];
       const timer = setInterval(() => {

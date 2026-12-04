@@ -207,6 +207,7 @@ test.describe("the flag on", () => {
     window.AudioContext = class {
       createAnalyser() { let t = 0; return { fftSize: 256, getByteTimeDomainData(b) { t++; for (let i = 0; i < b.length; i++) b[i] = 128 + Math.round(60 * Math.sin(i + t)); } }; }
       createMediaStreamSource() { return { connect() {} }; }
+      resume() { return Promise.resolve(); }
       close() { window.__ctxClosed++; return Promise.resolve(); }
     };`;
   const barHeights = (page: import("@playwright/test").Page) =>
@@ -233,6 +234,30 @@ test.describe("the flag on", () => {
     await expect.poll(() => page.evaluate("window.__gum")).toBe(1);
     await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
     await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("an AudioContext that throws closes the stream and keeps listening", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(METER("resolve") + `window.AudioContext = class { constructor() { throw new Error("no audio"); } };`);
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect.poll(() => page.evaluate("window.__trackStops")).toBe(1);
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("a stream that opens after ✕ is closed at once and draws nothing", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(METER("resolve") + `
+      navigator.mediaDevices.getUserMedia = () => { window.__gum++; return new Promise((res) => { window.__openStream = () => res({ getTracks: () => [{ stop: () => { window.__trackStops++; } }] }); }); };`);
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect.poll(() => page.evaluate("window.__gum")).toBe(1);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.evaluate("window.__openStream()");
+    await expect.poll(() => page.evaluate("window.__trackStops")).toBe(1);
+    expect(await page.evaluate("window.__ctxClosed")).toBe(0);
     expect(await barHeights(page)).toBe(",,,,,");
   });
 
