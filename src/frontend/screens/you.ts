@@ -221,6 +221,49 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     return b;
   }
 
+  /** The WAI radio pattern over the buttons one group holds: the checked radio is the group's one
+   *  Tab stop, and an arrow moves both selection and focus. `redrawnRoot` is the panel body when
+   *  picking redraws the rows — the fresh group's checked radio takes the focus the redraw dropped.
+   *  `selectOnly` is for a group whose click commits: its arrows move the held row, and Enter,
+   *  Space or a click commits it. */
+  const radioKeys = (group: HTMLElement, redrawnRoot?: HTMLElement, selectOnly = false): void => {
+    const radios = (): HTMLElement[] => [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const rove = (): void => {
+      const rs = radios();
+      const held = rs.find((r) => r.getAttribute("aria-checked") === "true") ?? rs[0];
+      for (const r of rs) r.tabIndex = r === held ? 0 : -1;
+    };
+    const select = (held: HTMLElement): void => {
+      for (const r of radios()) {
+        const on = r === held;
+        r.classList.toggle("sel", on);
+        r.setAttribute("aria-checked", String(on));
+        r.querySelector(".pck")?.remove();
+        if (on) r.append(el("span", "pck", "✓"));
+      }
+    };
+    rove();
+    group.addEventListener("keydown", (e) => {
+      if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const rs = radios();
+      const at = rs.indexOf(document.activeElement as HTMLElement);
+      if (at === -1 || rs.length === 0) return;
+      e.preventDefault();
+      const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+      const next = rs[(at + step + rs.length) % rs.length]!;
+      const label = group.getAttribute("aria-label");
+      next.focus();
+      if (selectOnly) { select(next); rove(); return; }
+      next.click();
+      if (group.isConnected) { rove(); return; }
+      if (redrawnRoot === undefined) return;
+      const fresh = [...redrawnRoot.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
+        .find((g) => g.getAttribute("aria-label") === label);
+      fresh?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+    });
+  };
+
   /** The units/language pickers — the phone's sheet as a panel: the options, the one held ticked
    *  and `sel` (600, as the editor's held row). One of them is held, so they are radios. */
   const pickPanel = (
@@ -244,6 +287,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       b.addEventListener("click", () => { close(); onPick(o.value); });
       body.append(b);
     }
+    radioKeys(body, undefined, true);
   };
 
   /** A PATCH whose failure lands as a line under the rows it was made on, the control re-armed. */
@@ -569,6 +613,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         const list = el("div", "peditopts");
         if (!multi) { list.setAttribute("role", "radiogroup"); list.setAttribute("aria-label", youRowLabel(id)); }
         for (const o of options) list.append(optLine(o.label, o.selected, o.onPick, multi));
+        if (!multi) radioKeys(list, body);
         box.append(list);
       }
       return box;
