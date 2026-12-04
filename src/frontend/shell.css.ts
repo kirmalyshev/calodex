@@ -252,6 +252,8 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
   font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); text-align: left;
   cursor: pointer; }
 .panel .pickrow .pck { margin-left: auto; font-weight: 700; color: var(--accent); }
+/* A multi-pick row carries .opt for the kit's check disc; held, it is bold as the board's .opt.sel. */
+.panel button.pickrow.opt.sel { font-weight: 600; }
 .panel .pickrow .ot { flex: 1; min-width: 0; }
 /* The one typed field a row opens (Target) — the register's input box beside its unit. */
 .pfieldrow { display: flex; align-items: center; gap: 10px; padding: 4px 0 8px; }

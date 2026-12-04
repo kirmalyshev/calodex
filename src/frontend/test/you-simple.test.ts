@@ -26,3 +26,20 @@ test("the profile editor carries the Diet row, toggled by the shared rule", () =
   expect(src).toContain('screenOptionValues("diet", lang).filter((d) => dietOpts[d])');
   expect(src).toContain("draft.diet.flatMap((d) => dietOpts[d]?.label ?? [])");
 });
+
+// The profile editor's multi-pick rows (calodex_app#4111): Diet and Judged against draw the
+// kit's check disc on every option (`.opt .ck`, filled on `.sel`), as the phone board does;
+// the single-pick rows (Goal, Exercise, Country) keep their accent ✓.
+test("multi-pick rows draw the kit's check disc, single-pick rows keep the ✓", () => {
+  expect(src).toContain('const b = el("button", `pickrow${multi ? " opt" : ""}${selected ? " sel" : ""}`)');
+  expect(src).toContain('if (multi) b.append(el("span", "ck"));');
+  expect(src).toContain('else if (selected) b.append(el("span", "pck", "✓"));');
+  expect(src).toContain('body.append(editBlock("diet", true,');
+  expect(src).toContain('body.append(editBlock("medical", true,');
+  for (const id of ["goal", "activity", "country"]) expect(src).toContain(`body.append(editBlock("${id}", false,`);
+});
+
+test("a held multi-pick row is bold, as the board's .opt.sel", async () => {
+  const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
+  expect(css).toContain(".panel button.pickrow.opt.sel { font-weight: 600; }");
+});
