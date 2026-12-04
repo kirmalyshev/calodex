@@ -16,7 +16,7 @@ export const mealPortionCount = (meal: Pick<MealRecord, "portions">): number =>
 
 /**
  * One item's kcal as the share card draws it: the stored figure, else grams × density. The card and
- * the phone's preview cache key both read this, so they cannot derive it two ways (#4092).
+ * the phone's preview cache key (calodex_app follow-up to #4092) will read this, so they cannot derive it two ways.
  */
 export const itemCardKcal = (item: Pick<MealItem, "grams" | "kcal" | "kcal_per_100g">): number | undefined =>
   item.kcal ?? (item.kcal_per_100g !== undefined ? (item.grams * item.kcal_per_100g) / 100 : undefined);

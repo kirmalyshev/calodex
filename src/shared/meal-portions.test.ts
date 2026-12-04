@@ -38,5 +38,7 @@ describe("itemCardKcal (#4092)", () => {
     expect(itemCardKcal(item(100, { kcal: 40 }))).toBe(40);
     expect(itemCardKcal(item(150, { kcal_per_100g: 200 }))).toBe(300);
     expect(itemCardKcal(item(150))).toBeUndefined();
+    // A stored zero is a figure, not absence: `??` keeps it, as the card always did.
+    expect(itemCardKcal(item(100, { kcal: 0, kcal_per_100g: 200 }))).toBe(0);
   });
 });
