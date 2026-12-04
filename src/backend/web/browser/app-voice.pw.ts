@@ -34,9 +34,9 @@ async function voiceOn(page: import("@playwright/test").Page, extra: Record<stri
   });
 }
 
-// A test that ends on a route change (Home refetches the profile) can finish while `voiceOn`'s handler
-// is mid-fetch; teardown then disposes the response under it. Drop the handlers quietly first.
-test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: "ignoreErrors" }); });
+// A test that ends on a route change (Home refetches the profile) could finish while `voiceOn`'s
+// handler is mid-fetch, and teardown disposed the response under it. Wait for in-flight handlers.
+test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.unrouteAll(); });
 
 test.describe("the flag off", () => {
   test("no mic is drawn even where the API exists", async ({ inWebApp: page }) => {
@@ -329,6 +329,8 @@ test.describe("the flag on", () => {
     await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
     await page.evaluate("location.hash = '#/'");
     await expect.poll(() => page.evaluate("window.__stops")).toBe(1);
+    // Home drawn: its profile refetch has landed before the test ends.
+    await expect(page.getByRole("button", { name: "Upload a photo" })).toBeVisible();
   });
 
   // The + menu is the phone's chooser and the phone has no Voice tile (ieat-app#3513): four tiles,
