@@ -34,35 +34,49 @@ test("multi-pick rows draw the kit's check disc, single-pick rows keep the ✓",
   expect(src).toContain('const b = el("button", `pickrow${multi ? " opt" : ""}${selected ? " sel" : ""}`)');
   expect(src).toContain('if (multi) b.append(el("span", "ck"));');
   expect(src).toContain('else if (selected) b.append(el("span", "pck", "✓"));');
-  // Held is announced, not only drawn: the disc is an empty span with no name of its own.
-  expect(src).toContain('b.setAttribute("aria-pressed", String(selected));');
   expect(src).toContain('body.append(editBlock("diet", true,');
   expect(src).toContain('body.append(editBlock("medical", true,');
   for (const id of ["goal", "activity", "country"]) expect(src).toContain(`body.append(editBlock("${id}", false,`);
 });
 
-test("option rows carry the board's .opt weights: 500, held 600", async () => {
-  const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
-  expect(css).toContain("font: inherit; font-size: 15px; font-weight: 500;");
-  expect(css).toContain(".panel button.pickrow.sel { font-weight: 600; }");
+/** The declarations of the one rule whose selector is exactly `selector` — so a weight is pinned
+ *  to the rule that draws it, not to whichever rule happens to carry the same text. */
+const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
+const rule = (selector: string): string => {
+  const at = css.split("\n").findIndex((l) => l.startsWith(`${selector} {`));
+  expect(at).toBeGreaterThan(-1);
+  const rest = css.split("\n").slice(at).join("\n");
+  return rest.slice(selector.length + 2, rest.indexOf("}"));
+};
+
+// calodex_app#4113, #4128: every option row — the units/language picker's and an expanded editor
+// block's — is the board's `.opt` weight, 500, and 600 when held; the editor's options sit 14px
+// in with a hairline between them.
+test("option rows carry the board's .opt weights and the editor's indent", () => {
+  expect(rule(".panel button.pickrow")).toContain("font-weight: 500;");
+  expect(rule(".panel button.pickrow.sel")).toContain("font-weight: 600;");
+  expect(rule(".panel .peditopts")).toContain("padding-bottom: 6px;");
+  expect(rule(".panel .peditopts button.pickrow")).toContain("padding: 10px 0 10px 14px; border-top: 1px solid var(--hair);");
+  expect(rule(".panel .peditopts button.pickrow:first-child")).toContain("border-top: 0;");
 });
 
-// calodex_app#4113: an expanded editor block's options are the board's indented `.opt` rows —
-// 14px in, a hairline between rows, 500 normally and 600 when held.
-test("expanded profile options carry the board's indent, hairlines and weights", async () => {
-  const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
-  expect(css).toContain(".panel .peditopts { padding-bottom: 6px; }");
-  expect(css).toContain(".panel .peditopts button.pickrow { padding: 10px 0 10px 14px; border-top: 1px solid var(--hair); }");
-  expect(css).toContain(".panel .peditopts button.pickrow:first-child { border-top: 0; }");
-  expect(css).toContain("font: inherit; font-size: 15px; font-weight: 500;");
-  expect(css).toContain(".panel button.pickrow.sel { font-weight: 600; }");
+// calodex_app#4128: the units/language picker's held row is `.sel` like the editor's, so it is
+// drawn 600 by the same rule instead of staying 500.
+test("the units/language picker marks its held row sel", () => {
+  expect(src).toContain('const b = el("button", `opt pickrow${held ? " sel" : ""}`)');
 });
 
-// calodex_app#4113: a single pick is announced as held or not held, in the editor and in the
-// units/language picker — the accent ✓ is a glyph, not a state.
-test("single-pick rows expose their held state", () => {
-  expect(src).toContain('b.setAttribute("aria-pressed", String(selected));');
-  expect(src).not.toContain('if (multi) b.setAttribute("aria-pressed", String(selected));');
-  expect(src).toContain("const held = o.value === current;");
-  expect(src).toContain('b.setAttribute("aria-pressed", String(held));');
+// calodex_app#4128: a single pick is a radio in a radiogroup named by its row — one held, and
+// choosing another is how it changes; `aria-pressed` would promise a toggle the user cannot undo.
+// A multi pick IS a toggle and keeps `aria-pressed`.
+test("single picks are radios in a named radiogroup, multi picks stay toggles", () => {
+  // The editor's option lines.
+  expect(src).toContain('if (multi) b.setAttribute("aria-pressed", String(selected));');
+  expect(src).toContain('else { b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(selected)); }');
+  expect(src).toContain('if (!multi) { list.setAttribute("role", "radiogroup"); list.setAttribute("aria-label", youRowLabel(id)); }');
+  // The units/language picker.
+  expect(src).toContain('body.setAttribute("role", "radiogroup");');
+  expect(src).toContain('body.setAttribute("aria-label", title);');
+  expect(src).toContain('b.setAttribute("aria-checked", String(held));');
+  expect(src).not.toContain('b.setAttribute("aria-pressed", String(held));');
 });
