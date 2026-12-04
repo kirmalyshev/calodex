@@ -18,9 +18,22 @@ test("the units picker is one tab stop, and an arrow chooses the next radio", as
   await expect(radios.nth(1)).not.toBeFocused();
 
   await radios.first().focus();
-  const sent = page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/v1/profile"));
   await page.keyboard.press("ArrowDown");
+  await expect(radios.nth(1)).toHaveAttribute("aria-checked", "true");
+  await expect(radios.nth(1)).toBeFocused();
+  expect(await radios.evaluateAll((els) => els.map((el) => el.getAttribute("tabindex")))).toEqual(["-1", "0"]);
+  await expect(page.getByRole("dialog", { name: "Units" })).toBeVisible();
+
+  for (const key of ["Control+ArrowDown", "Alt+ArrowDown", "Meta+ArrowDown"]) {
+    await page.keyboard.press(key);
+    await expect(radios.nth(1)).toHaveAttribute("aria-checked", "true");
+    await expect(radios.nth(1)).toBeFocused();
+  }
+
+  const sent = page.waitForRequest((r) => r.method() === "PATCH" && r.url().includes("/api/v1/profile"));
+  await page.keyboard.press("Enter");
   expect((await sent).postDataJSON()).toEqual({ units: "imperial" });
+  await expect(page.getByRole("dialog", { name: "Units" })).toHaveCount(0);
 });
 
 test("the editor's single picks move selection and focus together, wrapping at the ends", async ({ inWebApp: page }) => {
@@ -53,4 +66,9 @@ test("the editor's single picks move selection and focus together, wrapping at t
   await page.keyboard.press("ArrowDown");
   await expect(radios.nth(2)).toHaveAttribute("aria-checked", "true");
   await expect(radios.nth(2)).toBeFocused();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(radios.first()).toHaveAttribute("aria-checked", "true");
+  await expect(radios.first()).toBeFocused();
+  expect(await radios.evaluateAll((els) => els.map((el) => el.getAttribute("tabindex")))).toEqual(["0", "-1", "-1"]);
 });
