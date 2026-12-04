@@ -111,6 +111,7 @@ describe("YOU_COPY", () => {
     expect(en.phone.activitySection).toBe("Exercise frequency");
     expect(en.phone.activityOption).toBe("{n} workouts a week");
     expect(en.phone.countryRow).toBe("Country");
+    expect(en.phone.dietLabel).toBe("Diet");
     expect(en.phone.judgedAgainst).toBe("Judged against");
     // phone/you-saved.html
     expect(en.phone.activityLabel).toBe("Exercise");

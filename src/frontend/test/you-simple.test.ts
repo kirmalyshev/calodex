@@ -9,3 +9,14 @@ test("the running trial's length comes from its own product's plan", () => {
   expect(src).toContain('const yearly = !e.productId || /year/i.test(e.productId);');
   expect(src).toContain('me!.paywall?.yearly?.trialDays : me!.paywall?.monthly?.trialDays');
 });
+
+// The profile editor's Diet row (calodex_app#4027): the onboarding diets as one multi-select,
+// placed above "Judged against", toggled by the shared rule, saved as `diet` in the one PATCH.
+test("the profile editor carries the Diet row, toggled by the shared rule", () => {
+  const diet = src.indexOf('body.append(editBlock("diet"');
+  expect(diet).toBeGreaterThan(-1);
+  expect(diet).toBeLessThan(src.indexOf('body.append(editBlock("medical"'));
+  expect(src).toContain("draft.diet = toggleDiet(draft.diet, d as Diet)");
+  expect(src).toContain("patchBody.diet = [...draft.diet]");
+  expect(src).toContain("diet: you.phone.dietLabel");
+});
