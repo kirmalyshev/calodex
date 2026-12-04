@@ -512,7 +512,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
           ? fill(you.phone.activityOption, { n: activityOpts[draft.activity]?.label ?? draft.activity })
           : "";
         case "country": return draft.country !== null ? countryLabel(draft.country as CountryCode, lang) : "";
-        case "diet": return listConjunction(lang, draft.diet.map((d) => dietOpts[d]?.label ?? d));
+        case "diet": return listConjunction(lang, draft.diet.flatMap((d) => dietOpts[d]?.label ?? []));
         case "medical": return listConjunction(lang,
           draft.medical.map((t) => medOpts[t]?.label ?? t));
       }
@@ -655,9 +655,10 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       }))));
 
       // Diet — the onboarding's diets, multi-pick; Balanced alone clears the rest.
-      body.append(editBlock("diet", screenOptionValues("diet", lang).map((d) => ({
+      // A diet the served content does not label is not offered (the phone's rule too).
+      body.append(editBlock("diet", screenOptionValues("diet", lang).filter((d) => dietOpts[d]).map((d) => ({
         value: d,
-        label: dietOpts[d]?.label ?? d,
+        label: dietOpts[d]!.label,
         selected: draft.diet.includes(d as Diet),
         onPick: () => { draft.diet = toggleDiet(draft.diet, d as Diet); drawRows(); },
       }))));
