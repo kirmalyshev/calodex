@@ -69,8 +69,11 @@ export function voiceReduce(s: VoiceState, e: VoiceEvent): VoiceState {
     case "sent":
       return VOICE_IDLE;
     case "end":
-      // Nothing heard and nothing said yet is the quiet line — never over an error's note.
-      return { ...s, listening: false, note: s.heard === "" && s.note === null ? "nothing" : s.note };
+      // A session already resolved (✓, ✕, typing, an error, the clip) has said all it will; the
+      // recognizer's own `end` arrives after and must not write over that. Ending on its own with
+      // nothing heard is the quiet line.
+      if (!s.listening) return s;
+      return { ...s, listening: false, note: s.heard === "" ? "nothing" : null };
     case "error": {
       if (e.code === "aborted") return { ...s, listening: false };
       const note: VoiceNote =

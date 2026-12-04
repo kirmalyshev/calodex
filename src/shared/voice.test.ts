@@ -82,6 +82,15 @@ describe("voiceReduce (calodex_app#4104)", () => {
     expect(s).toMatchObject({ listening: false, note: null, text: "toast" });
   });
 
+  test("end after cancel writes no note: the session was already resolved", () => {
+    expect(run([{ type: "start", field: "a" }, { type: "cancel" }, { type: "end" }]).note).toBe(null);
+  });
+
+  test("end after stop or typing writes no note", () => {
+    expect(run([{ type: "start", field: "" }, { type: "stop" }, { type: "end" }]).note).toBe(null);
+    expect(run([{ type: "start", field: "" }, { type: "typed" }, { type: "end" }]).note).toBe(null);
+  });
+
   test("end never overwrites an error's note", () => {
     expect(run([{ type: "start", field: "" }, { type: "error", code: "network" }, { type: "end" }]).note).toBe("unavailable");
   });
