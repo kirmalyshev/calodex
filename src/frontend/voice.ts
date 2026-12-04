@@ -11,6 +11,7 @@
 // open questions (#570) one-line flips.
 import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { LANG_TAG } from "../shared/lang.ts";
+import { VOICE_CONTINUOUS, VOICE_IDLE, voiceReduce, type VoiceEvent, type VoiceNote, type VoiceState } from "../shared/voice.ts";
 import { el, lang } from "./shell.ts";
 
 /** Where the mic sits: in the send round's slot while the field is empty, or beside Send always. */
@@ -39,12 +40,13 @@ function recognizer(): (new () => Recognition) | null {
  * Add the mic to a composer whose `send` sits in `field` (the chat's `sendInside` row).
  * `armed()` is true when Send has something to send (words or attachments) — the mic then gives
  * the slot back; `onChange` is the caller's own redraw (it must call `sync`). Returns `sync`, to
- * call whenever `armed()` changes; `null` when there is no mic.
+ * call whenever `armed()` changes, and `sent`, to call once the composer sent; `null` when there
+ * is no mic.
  */
 export function attachMic(o: {
   form: HTMLElement; field: HTMLElement; words: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement;
   armed: () => boolean; onChange: () => void;
-}): { sync: () => void } | null {
+}): { sync: () => void; sent: () => void } | null {
   const Ctor = recognizer();
   if (Ctor === null) return null;
   const { form, field, words, send } = o;
@@ -63,58 +65,69 @@ export function attachMic(o: {
   form.append(note);
 
   const placeholder = words.placeholder;
+  // The rules are `@eait/shared`'s `voiceReduce` (calodex_app#4104), the same ones iOS follows;
+  // this file only wires the browser's recognizer to them and draws the result.
   let rec: Recognition | null = null;
-  let denied = false;
-  let heard = "";
+  let state: VoiceState = VOICE_IDLE;
+  const notes: Record<Exclude<VoiceNote, null>, () => string> = {
+    denied: () => t().composerMicDenied,
+    nothing: () => t().composerMicNothing,
+    unavailable: () => t().composerMicUnavailable,
+  };
 
-  const say = (line: string | null): void => { note.textContent = line ?? ""; note.hidden = line === null; };
   const sync = (): void => {
-    const listening = rec !== null;
+    const listening = state.listening;
     if (MIC_SLOT === "replaces-send") {
       const sending = !listening && o.armed();
       mic.hidden = sending;
       send.hidden = !sending;
     }
     mic.classList.toggle("p", listening);
-    glyph.className = `ico i-${listening ? "stop" : denied ? "mic-off" : "mic"}`;
-    mic.setAttribute("aria-label", listening ? t().composerMicStop : denied ? t().composerMicBlocked : t().composerMic);
+    glyph.className = `ico i-${listening ? "stop" : state.blocked ? "mic-off" : "mic"}`;
+    mic.setAttribute("aria-label", listening ? t().composerMicStop : state.blocked ? t().composerMicBlocked : t().composerMic);
     dot.hidden = !listening;
     field.classList.toggle("listening", listening);
     words.placeholder = listening && words.value === "" ? t().composerListening : placeholder;
+    note.textContent = state.note === null ? "" : notes[state.note]();
+    note.hidden = state.note === null;
   };
-  const stop = (): void => { rec?.stop(); };
+  const dispatch = (e: VoiceEvent): void => {
+    const was = state;
+    state = voiceReduce(state, e);
+    if (state === was) return;
+    if (state.text !== was.text) words.value = state.text;
+    // The reducer ended the session (✓, ✕, typing, the clip): the recognizer follows.
+    if (was.listening && !state.listening && rec !== null) { const r = rec; rec = null; r.stop(); }
+    o.onChange();
+  };
   const start = (): void => {
-    say(null);
     const r = new Ctor();
     r.lang = LANG_TAG[lang];
     r.interimResults = true;
-    r.continuous = false;
-    heard = "";
+    r.continuous = VOICE_CONTINUOUS;
     r.onresult = (e) => {
-      heard = Array.from(e.results, (x) => x[0]?.transcript ?? "").join("").trim();
-      words.value = heard;
-      o.onChange();
+      if (rec !== r) return;
+      dispatch({ type: "result", transcript: Array.from(e.results, (x) => x[0]?.transcript ?? "").join("") });
     };
-    r.onerror = (e) => {
-      if (e.error === "not-allowed") { denied = true; say(t().composerMicDenied); }
-      else if (e.error === "no-speech") say(t().composerMicNothing);
-      else if (e.error !== "aborted") say(t().composerMicUnavailable); // network, audio-capture, service-not-allowed
-    };
-    r.onend = () => {
-      rec = null;
-      if (heard === "" && note.hidden && !denied) say(t().composerMicNothing);
-      o.onChange();
-    };
+    r.onerror = (e) => { if (rec === r) { rec = null; dispatch({ type: "error", code: e.error }); } };
+    r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end" }); } };
     rec = r;
-    denied = false;
-    sync();
-    try { r.start(); } catch { rec = null; sync(); }
+    dispatch({ type: "start", field: words.value });
+    try { r.start(); } catch { rec = null; dispatch({ type: "error", code: "start-failed" }); }
   };
+  const stop = (): void => dispatch({ type: "stop" });
 
-  mic.addEventListener("click", () => (rec === null ? start() : stop()));
-  // Typing stops listening and keeps what is there; any keystroke clears the line under the composer.
-  words.addEventListener("input", () => { say(null); stop(); });
+  mic.addEventListener("click", () => (state.listening ? stop() : start()));
+  // Typing, blur and leaving the screen stop listening and keep what is there.
+  words.addEventListener("input", () => dispatch({ type: "typed" }));
+  words.addEventListener("blur", stop);
   words.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") stop(); });
+  const leave = (): void => {
+    if (form.isConnected && location.hash.startsWith("#/chat")) return;
+    removeEventListener("hashchange", leave);
+    stop();
+  };
+  addEventListener("hashchange", leave);
   sync();
-  return { sync };
+  return { sync, sent: () => dispatch({ type: "sent" }) };
 }
