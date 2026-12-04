@@ -61,6 +61,35 @@ test.describe("the flag on", () => {
     });
   }
 
+  // Safari, and a Chrome without the on-device API: a constructor with no `available()`.
+  test("no mic when the recognizer has no available()", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(`window.SpeechRecognition = window.webkitSpeechRecognition = class { start() {} stop() {} };`);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(page.locator(".vmic")).toHaveCount(0);
+  });
+
+  test("no mic when available() rejects, and the composer still sends", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(`window.SpeechRecognition = class { static available() { window.__asked = true; return Promise.reject(new Error("x")); } start() {} stop() {} };`);
+    await page.reload();
+    await expect.poll(() => page.evaluate("window.__asked")).toBe(true);
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(page.locator(".vmic")).toHaveCount(0);
+  });
+
+  test("a denied permission crosses the mic out and says where to turn it on", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(recognizer(`
+      start() { setTimeout(() => this.onerror({ error: "not-allowed" }), 20); }
+      stop() {}`));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.getByRole("button", { name: "Microphone blocked" })).toBeVisible();
+    await expect(page.locator(".vmic-note")).toContainText("Microphone access is off");
+  });
+
   test("no mic is drawn without the API", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");

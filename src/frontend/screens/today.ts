@@ -861,7 +861,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   const { words } = comp;
   // The same mic as Chat's (calodex_app#4105): ✓ keeps the words here, and Send logs them as today.
   const voice = me.voiceInputOnDevice === true
-    ? attachMic({ form: comp.form, field: words.parentElement!, words, send: comp.send, cancelBefore: words, armed: () => words.value.trim() !== "" })
+    ? attachMic({ form: comp.form, field: words.parentElement!, words, send: comp.send, armed: () => words.value.trim() !== "" })
     : null;
   words.addEventListener("paste", (e) => {
     const files = [...(e as ClipboardEvent).clipboardData?.files ?? []].filter((f) => f.type.startsWith("image/"));

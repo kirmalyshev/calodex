@@ -608,7 +608,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // to send, sits left of it otherwise — and only once the server's `voice.input` switch is on.
   const voice = me?.voiceInputOnDevice === true
     ? attachMic({
-      form: comp.form, field: cfield, words, send, add: comp.add, cancelBefore: cfield,
+      form: comp.form, field: cfield, words, send, add: comp.add,
       armed: () => attached.length > 0 || words.value.trim() !== "",
       onChange: () => arm(),
     })

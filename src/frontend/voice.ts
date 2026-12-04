@@ -41,19 +41,21 @@ async function onDeviceRecognizer(tag: string): Promise<RecognitionCtor | null> 
 }
 
 /**
- * Add the mic to a composer whose `send` sits in `field`. `add` is the paperclip (Chat) the ✕
- * takes the slot of, if any; the ✕ goes in front of `cancelBefore`. `armed()` is true when Send
+ * Add the mic to a composer whose `send` sits in `field` (Chat's `.cfield`, or Home's row, which
+ * the mic turns into one). `add` is the paperclip (Chat) the ✕ takes the slot of; the ✕ goes in
+ * front of the field. `armed()` is true when Send
  * has something to send (words or attachments); `onChange` is the caller's own redraw (it must
  * call `sync`). Returns `sync`, to call whenever `armed()` changes, and `sent`, to call once the
  * composer sent. The mic appears once the on-device check answers "available", never before.
  */
 export function attachMic(o: {
   form: HTMLElement; field: HTMLElement; words: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement;
-  add?: HTMLElement; cancelBefore: HTMLElement;
+  add?: HTMLElement;
   armed: () => boolean; onChange?: () => void;
 }): { sync: () => void; sent: () => void } {
   let Ctor: RecognitionCtor | null = null;
-  const { form, field, words, send } = o;
+  const { form, words, send } = o;
+  let field = o.field;
   const t = () => shellCopyFor(lang);
   const mic = el("button", "ib vmic") as HTMLButtonElement;
   mic.type = "button";
@@ -74,8 +76,16 @@ export function attachMic(o: {
     if (c === null) return;
     Ctor = c;
     // The mic sits left of Send whatever the layout; the waveform leads the field.
+    // Home's row keeps words and Send apart; with a mic it becomes Chat's field (the boards draw
+    // Home's listening row as Chat's), so a browser without the mic keeps today's composer.
+    if (!field.classList.contains("cfield")) {
+      const box = el("div", "cfield");
+      words.before(box);
+      box.append(words, send);
+      field = box;
+    }
     send.before(mic);
-    o.cancelBefore.before(cancel);
+    field.before(cancel);
     words.before(wave);
     form.append(note);
     sync();
