@@ -34,6 +34,8 @@ test("multi-pick rows draw the kit's check disc, single-pick rows keep the ✓",
   expect(src).toContain('const b = el("button", `pickrow${multi ? " opt" : ""}${selected ? " sel" : ""}`)');
   expect(src).toContain('if (multi) b.append(el("span", "ck"));');
   expect(src).toContain('else if (selected) b.append(el("span", "pck", "✓"));');
+  // Held is announced, not only drawn: the disc is an empty span with no name of its own.
+  expect(src).toContain('if (multi) b.setAttribute("aria-pressed", String(selected));');
   expect(src).toContain('body.append(editBlock("diet", true,');
   expect(src).toContain('body.append(editBlock("medical", true,');
   for (const id of ["goal", "activity", "country"]) expect(src).toContain(`body.append(editBlock("${id}", false,`);

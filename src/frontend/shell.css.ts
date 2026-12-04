@@ -244,15 +244,15 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .prow.open > span:first-child { font-weight: 600; }
 .panel button.prow:focus-visible, .panel button.pickrow:focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px; }
-/* An expanded row's options, and the picker panels' rows — the boards' accent ✓ where the held
-   one sits, no hairlines inside an expanded block; a picker row that wants one carries .opt,
-   which supplies it itself. */
+/* An expanded row's options, and the picker panels' rows — no hairlines (border 0 outranks the
+   kit's .opt hairline). A single-pick row draws the boards' accent ✓ where the held one sits; a
+   multi-pick row carries .opt for the kit's check disc (.opt .ck) instead. */
 .panel button.pickrow { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0;
   padding: 10px 0; min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); text-align: left;
   cursor: pointer; }
 .panel .pickrow .pck { margin-left: auto; font-weight: 700; color: var(--accent); }
-/* A multi-pick row carries .opt for the kit's check disc; held, it is bold as the board's .opt.sel. */
+/* A held multi-pick row is bold, as the board's .opt.sel: the pickrow's 400 outranks the kit's. */
 .panel button.pickrow.opt.sel { font-weight: 600; }
 .panel .pickrow .ot { flex: 1; min-width: 0; }
 /* The one typed field a row opens (Target) — the register's input box beside its unit. */
