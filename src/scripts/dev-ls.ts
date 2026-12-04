@@ -61,7 +61,7 @@ const CLEAR_BELOW = "\x1b[J";
 const ALT_ON = "\x1b[?1049h\x1b[?25l";
 const ALT_OFF = "\x1b[?25h\x1b[?1049l";
 
-function sh(cmd: string[], cwd?: string): string | null {
+export function sh(cmd: string[], cwd?: string): string | null {
   const r = Bun.spawnSync(cwd ? { cmd, cwd, stdout: "pipe", stderr: "pipe" } : { cmd, stdout: "pipe", stderr: "pipe" });
   return r.success ? r.stdout.toString() : null;
 }
@@ -99,7 +99,7 @@ function listeningPorts(): Set<number> {
   return out;
 }
 
-interface Row {
+export interface Row {
   path: string;
   branch: string;
   slot: number | null;
@@ -155,7 +155,7 @@ function portsOf(path: string, slot: number | null, branch: string): Record<Serv
   return { backend: plan.backendPort, web: plan.webPort };
 }
 
-function build(entries: WorktreeEntry[]): Row[] {
+export function build(entries: WorktreeEntry[]): Row[] {
   const commands = processCommands();
   const listening = listeningPorts();
   const pids: number[] = [];
@@ -296,7 +296,7 @@ function facts(rows: Row[]): [string, string] {
 
 // ── Acting on a row ──────────────────────────────────────────────────────────────────────────
 
-interface Step { label: string; cmd: string[]; cwd: string }
+export interface Step { label: string; cmd: string[]; cwd: string }
 
 /** The directory stands but its `.git` is gone — git refuses to remove such an entry by name. */
 const isHusk = (r: Row) => r.exists && !existsSync(join(r.path, ".git"));
@@ -314,7 +314,9 @@ function capabilitiesOf(path: string): { hasDev: boolean; hasEnvToClean: boolean
 
 /** null when git could not answer — which is NOT the same as a clean tree. */
 function dirtyCount(path: string): number | null {
-  const out = sh(["git", "-C", path, "status", "--porcelain"]);
+  // PINNED, because config can hide work: `status.showUntrackedFiles=no` in a user's gitconfig
+  // makes a tree full of new files read as clean, and retire then removes it.
+  const out = sh(["git", "-c", "status.showUntrackedFiles=normal", "-C", path, "status", "--porcelain", "--ignore-submodules=none"]);
   if (out === null) return null;
   const t = out.trim();
   return t === "" ? 0 : t.split("\n").length;
@@ -356,7 +358,7 @@ function dbNamesOf(path: string): string[] {
  * `eait__test` without a `.env.worktree` to read — correct for slot 0, which IS those databases,
  * and catastrophic here.
  */
-function retirePlan(r: Row, here: string): Step[] {
+export function retirePlan(r: Row, here: string): Step[] {
   // A worktree whose directory is gone has nothing to stop, drop or clean, and git will not remove
   // a registration whose tree is missing without being told to force it. One step, aimed at this
   // entry — not `git worktree prune`, which would also clear everyone else's.
@@ -380,7 +382,7 @@ function retirePlan(r: Row, here: string): Step[] {
  * database drop before it is irreversible. Dirty is refused because a worktree with uncommitted
  * work is the one case where the loss is unrecoverable and invisible from this table.
  */
-function retireBlocker(r: Row, mainPath: string, cwd: string): string | null {
+export function retireBlocker(r: Row, mainPath: string, cwd: string): string | null {
   if (r.path === mainPath) return "it is the main worktree";
   if (r.path === cwd || cwd.startsWith(r.path + "/")) return "you are standing in it";
   // A husk IS a refusal: `git worktree remove --force` fails validation while the directory stands
@@ -579,12 +581,16 @@ async function interactive(initial: Row[], mainPath: string): Promise<void> {
 
 // ── Entry ────────────────────────────────────────────────────────────────────────────────────
 
-const entries = parseWorktrees(sh(["git", "worktree", "list", "--porcelain"]) ?? "");
-if (entries.length === 0) {
-  console.error("dev-ls: not inside a git repository with worktrees");
-  process.exit(1);
-}
-const rows = build(entries);
+// Behind `import.meta.main` because `dev-clean.ts` imports the retire plan from here, and an import
+// must not draw the table.
+if (import.meta.main) {
+  const entries = parseWorktrees(sh(["git", "worktree", "list", "--porcelain"]) ?? "");
+  if (entries.length === 0) {
+    console.error("dev-ls: not inside a git repository with worktrees");
+    process.exit(1);
+  }
+  const rows = build(entries);
 
-if (PLAIN) console.log(render(rows, process.cwd()));
-else await interactive(rows, entries[0]!.path);
+  if (PLAIN) console.log(render(rows, process.cwd()));
+  else await interactive(rows, entries[0]!.path);
+}
