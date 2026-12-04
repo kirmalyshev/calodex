@@ -233,12 +233,15 @@ describe("profile", () => {
     const flags = async () => (await (await get(ROUTES.profile, token)).json() as VoiceFlags);
     expect(await flags()).toMatchObject({ voiceInputEnabled: false, voiceInputOnDevice: false });
 
+    // The PATCH answers the same pair — its view is assembled separately from GET's.
+    const patchedOff = await patch(ROUTES.profile, { height_cm: 170 }, token);
+    expect((await patchedOff.json()) as VoiceFlags).toMatchObject({ voiceInputEnabled: false, voiceInputOnDevice: false });
+
     await store.setSwitch("voice.input", true, crypto.randomUUID());
     expect(await flags()).toMatchObject({ voiceInputEnabled: false, voiceInputOnDevice: true });
 
-    // The PATCH answers the same pair — its view is assembled separately from GET's.
-    const patched = await patch(ROUTES.profile, { height_cm: 170 }, token);
-    expect((await patched.json()) as VoiceFlags).toMatchObject({ voiceInputEnabled: false, voiceInputOnDevice: true });
+    const patchedOn = await patch(ROUTES.profile, { height_cm: 171 }, token);
+    expect((await patchedOn.json()) as VoiceFlags).toMatchObject({ voiceInputEnabled: false, voiceInputOnDevice: true });
   });
 
   // The distribution channel (ieat-app#2899) rides on the profile read, best-effort.
