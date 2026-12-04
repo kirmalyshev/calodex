@@ -2445,7 +2445,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (meals.has(record.id)) return false;
       // `?? null` so a meal nobody was asked a question about reads back the same shape it does out
       // of Postgres, where an unwritten jsonb column is null and never an absent key.
-      meals.set(record.id, clone({ ...record, question: record.question ?? null, photo_compression: record.photo_compression ?? null, photo_max_edge: record.photo_max_edge ?? null }));
+      meals.set(record.id, clone({ ...record, question: record.question ?? null, photos_version: 0, photo_compression: record.photo_compression ?? null, photo_max_edge: record.photo_max_edge ?? null }));
       mealLoggedAt.set(record.id, new Date().toISOString());
       return true;
     },
@@ -2505,13 +2505,15 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const m = meals.get(mealId);
       if (!m || m.user_id !== userId || input.length === 0) return;
       const list = photos.get(mealId) ?? [];
+      let inserted = 0;
       for (const [i, p] of input.entries()) {
         if (list.some((q) => q.position === i)) continue;
+        inserted += 1;
         list.push({ userId, position: i, mime: p.mime, bytes: new Uint8Array(p.bytes) });
       }
       list.sort((a, b) => a.position - b.position);
       photos.set(mealId, list);
-      meals.set(mealId, { ...m, photos: list.length });
+      meals.set(mealId, { ...m, photos: list.length, photos_version: (m.photos_version ?? 0) + (inserted > 0 ? 1 : 0) });
     },
     async appendPhotos(userId, mealId, input, compression, maxEdge) {
       const m = meals.get(mealId);
@@ -2524,7 +2526,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       list.sort((a, b) => a.position - b.position);
       photos.set(mealId, list);
       meals.set(mealId, {
-        ...m, photos: list.length,
+        ...m, photos: list.length, photos_version: (m.photos_version ?? 0) + (input.length > 0 ? 1 : 0),
         // The appended angles were compressed to it — the row's value is the LAST send's.
         ...(compression === undefined ? {} : { photo_compression: compression }),
         ...(maxEdge === undefined ? {} : { photo_max_edge: maxEdge }),
@@ -3095,11 +3097,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const j = jobs.get(`${userId}\n${clientId}`);
       if (!j || j.leaseOwner !== owner || j.state !== "running" || j.mealId !== null || meals.has(meal.id)) return false;
       j.mealId = meal.id; j.updatedAt = now();
-      meals.set(meal.id, clone({ ...meal, question: meal.question ?? null, photo_compression: meal.photo_compression ?? null, photo_max_edge: meal.photo_max_edge ?? null }));
+      meals.set(meal.id, clone({ ...meal, question: meal.question ?? null, photos_version: 0, photo_compression: meal.photo_compression ?? null, photo_max_edge: meal.photo_max_edge ?? null }));
       const list = j.photos.map((p, position) => ({ userId, position, mime: p.mime, bytes: p.bytes }));
       j.photos = [];
       if (list.length > 0) photos.set(meal.id, list);
-      meals.set(meal.id, { ...meals.get(meal.id)!, photos: list.length });
+      meals.set(meal.id, { ...meals.get(meal.id)!, photos: list.length, photos_version: (meals.get(meal.id)!.photos_version ?? 0) + (list.length > 0 ? 1 : 0) });
       return true;
     },
 

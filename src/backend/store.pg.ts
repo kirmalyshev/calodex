@@ -969,6 +969,10 @@ create table if not exists meal_photos (
 );
 create index if not exists meal_photos_user_meal_idx on meal_photos(user_id, meal_id);
 alter table meals add column if not exists photos integer not null default 0;
+-- The stored-photo state's version (#4091). A same-count replacement moves it, so a share-card
+-- cache keyed on it cannot serve the photo it replaced. Integer rather than a timestamp: two
+-- writes in one clock tick still order, and a version never needs a clock comparison.
+alter table meals add column if not exists photos_version integer not null default 0;
 -- The JPEG quality the photos were sent with (ieat-app#3421). NULLABLE: a meal sent before the
 -- coefficient existed has no value, which is exactly what the row must say.
 alter table meals add column if not exists photo_compression double precision;
@@ -1938,6 +1942,7 @@ function toMeal(r: MealRow, restrictions: readonly string[]): MealRecord {
     model: (r.model ?? null) as string | null,
     question: json<MealQuestion | null>(r.question, null),
     photos: num(r.photos),
+    photos_version: num(r.photos_version),
     photo_compression: (r.photo_compression === null || r.photo_compression === undefined ? null : num(r.photo_compression)),
     photo_max_edge: (r.photo_max_edge === null || r.photo_max_edge === undefined ? null : num(r.photo_max_edge)),
     focus: json<MealFocus | null>(r.focus, null),
@@ -5176,15 +5181,24 @@ export async function postgresStore(
       await inTx(async (tx) => {
         const owned = await tx`select 1 from meals where id = ${mealId} and user_id = ${userId}`;
         if (owned.length === 0) return;
+        let inserted = 0;
         for (const [i, p] of input.entries()) {
-          await tx`
+          const rows = await tx`
             insert into meal_photos (id, meal_id, user_id, position, mime, bytes)
             values (${crypto.randomUUID()}, ${mealId}, ${userId}, ${i}, ${p.mime}, ${Buffer.from(p.bytes)})
-            on conflict (meal_id, position) do nothing`;
+            on conflict (meal_id, position) do nothing returning id`;
+          inserted += rows.length;
         }
-        await tx`
-          update meals set photos = (select count(*) from meal_photos where meal_id = ${mealId})
-          where id = ${mealId} and user_id = ${userId}`;
+        if (inserted > 0) {
+          await tx`
+            update meals set photos = (select count(*) from meal_photos where meal_id = ${mealId}),
+              photos_version = photos_version + 1
+            where id = ${mealId} and user_id = ${userId}`;
+        } else {
+          await tx`
+            update meals set photos = (select count(*) from meal_photos where meal_id = ${mealId})
+            where id = ${mealId} and user_id = ${userId}`;
+        }
       });
     },
     async appendPhotos(userId, mealId, input, compression, maxEdge) {
@@ -5217,7 +5231,8 @@ export async function postgresStore(
             where id = ${mealId} and user_id = ${userId}`;
         }
         const counted = await tx`
-          update meals set photos = (select count(*) from meal_photos where meal_id = ${mealId})
+          update meals set photos = (select count(*) from meal_photos where meal_id = ${mealId}),
+            photos_version = photos_version + ${input.length > 0 ? 1 : 0}
           where id = ${mealId} and user_id = ${userId} returning photos`;
         return Number(counted[0]?.photos ?? 0);
       });
@@ -6305,7 +6320,9 @@ export async function postgresStore(
         update meal_photos set meal_id = ${meal.id}
         where user_id = ${userId} and client_id = ${clientId} and meal_id is null`;
       await sql`
-        update meals set photos = (select count(*) from meal_photos where meal_id = ${meal.id})
+        update meals set photos = (select count(*) from meal_photos where meal_id = ${meal.id}),
+          photos_version = photos_version + case
+            when (select count(*) from meal_photos where meal_id = ${meal.id}) > 0 then 1 else 0 end
         where id = ${meal.id} and user_id = ${userId}`;
       return true;
     },

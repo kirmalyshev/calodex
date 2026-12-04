@@ -1563,6 +1563,29 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.getMeal(a, m.id))?.photos).toBe(1);
     });
 
+    it("versions the meal's photo state exactly when a write changes it (#4091)", async () => {
+      const s = await open();
+      const a = (await s.upsertDeviceUser(device(), "en")).userId;
+      const b = (await s.upsertDeviceUser(device(), "en")).userId;
+      const m = meal(a);
+      await s.insertMeal(m);
+      expect((await s.getMeal(a, m.id))?.photos_version).toBe(0);
+
+      await s.putPhotos(a, m.id, [{ mime: "image/jpeg", bytes: jpeg(1) }]);
+      expect((await s.getMeal(a, m.id))?.photos_version).toBe(1);
+
+      // A replay that changes no row is not a new photo state.
+      await s.putPhotos(a, m.id, [{ mime: "image/jpeg", bytes: jpeg(9) }]);
+      expect((await s.getMeal(a, m.id))?.photos_version).toBe(1);
+
+      expect(await s.appendPhotos(a, m.id, [{ mime: "image/png", bytes: jpeg(2) }])).toBe(2);
+      expect((await s.getMeal(a, m.id))?.photos_version).toBe(2);
+
+      // A write refused by scoping changes nothing and must not invalidate the share-card cache.
+      expect(await s.appendPhotos(b, m.id, [{ mime: "image/jpeg", bytes: jpeg(3) }])).toBe(0);
+      expect((await s.getMeal(a, m.id))?.photos_version).toBe(2);
+    });
+
     it("appends another angle AFTER the ones a meal holds, and is scoped like every other write", async () => {
       // #304: the pending screen's second photo cannot join the request already on the wire, so it
       // arrives after the card. `putPhotos` numbers from 0 and is idempotent per position, so it

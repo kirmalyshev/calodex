@@ -447,6 +447,12 @@ export interface MealRecord extends MealAnalysis {
   /** How many photos are stored for it. Absent on rows from before photos existed, and in fixtures — read as 0. */
   photos?: number;
   /**
+   * The version of the meal's stored-photo state, bumped by the store whenever a write changes
+   * those rows (#4091). Not a count of photos: a same-count replacement still moves it, so a card
+   * cache can key the photo it embeds. Absent in fixtures — read as 0.
+   */
+  photos_version?: number;
+  /**
    * The JPEG quality the photos were compressed to before they were sent (ieat-app#3421), the
    * admin's `photo.compression` at send time. Null on a meal sent before the coefficient existed,
    * on a photo-less meal, and on a send that carried none — it records WHAT WAS APPLIED, never

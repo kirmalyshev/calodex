@@ -2319,7 +2319,8 @@ export interface Store {
   // ── Photos ─────────────────────────────────────────────────────────────────────────────────
   /**
    * Keep a logged meal's photos, in upload order, and set `meals.photos` to the count. Writes
-   * NOTHING when the meal is not the caller's. Idempotent per position.
+   * NOTHING when the meal is not the caller's. Idempotent per position. A call that inserts a row
+   * bumps `meals.photos_version`; one that only replays existing positions does not (#4091).
    */
   putPhotos(userId: string, mealId: string, photos: { mime: string; bytes: Uint8Array }[]): Promise<void>;
   /**
@@ -2331,6 +2332,8 @@ export interface Store {
    * position, while appending is by definition not idempotent — calling it twice adds twice, which
    * is what a second photo of one plate means. Making `putPhotos` offset by the current count would
    * have given the log path the append behaviour too, silently.
+   *
+   * Appending rows bumps `meals.photos_version` too (#4091).
    *
    * `compression` (ieat-app#3421) is the coefficient the appended angles were sent with; the row's
    * `photo_compression` moves to it — the LAST send's is what the stored bytes carry. Omitted,
