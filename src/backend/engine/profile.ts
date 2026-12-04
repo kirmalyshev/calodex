@@ -190,7 +190,8 @@ export async function profileView(deps: EngineDeps, userId: string): Promise<Pro
     promo,
     coachName: threadCopyFor(profile.lang).coach.name,
     hasLoggedMeal: await hasLoggedMeal(deps, userId),
-    voiceInputEnabled: await switchOn(deps, "voice.input"),
+    voiceInputEnabled: false,
+    voiceInputOnDevice: await switchOn(deps, "voice.input"),
     donate: donateOf(deps.config),
     referral: await referralView(deps, userId),
     analytics: await analyticsServerContext(deps, userId, profile),
@@ -536,7 +537,8 @@ export async function patchProfile(
       coachName: threadCopyFor(profile.lang).coach.name,
       donate: donateOf(deps.config),
       hasLoggedMeal: await hasLoggedMeal(deps, userId),
-      voiceInputEnabled: await switchOn(deps, "voice.input"),
+      voiceInputEnabled: false,
+      voiceInputOnDevice: await switchOn(deps, "voice.input"),
       // The FIRST answer to the country question is where a pending friend's link is applied
       // (#3878: no step is asked). An empty link reads as
       // "no program" to every shipped build. A later edit, or the system's own fill, keeps the link:
