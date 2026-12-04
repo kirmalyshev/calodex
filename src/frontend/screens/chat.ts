@@ -604,11 +604,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
     voice?.sync();
   };
-  // The mic (#570, flagged by ieat-app#3494): takes Send's slot while there is nothing to send —
-  // and only once the server's `voice.input` switch is on. `null` elsewhere: no flag, no button.
-  const voice = me?.voiceInputEnabled === true
+  // The mic (#570, on-device only since calodex_app#4105): takes Send's slot while there is nothing
+  // to send, sits left of it otherwise — and only once the server's `voice.input` switch is on.
+  const voice = me?.voiceInputOnDevice === true
     ? attachMic({
-      form: comp.form, field: cfield, words, send,
+      form: comp.form, field: cfield, words, send, add: comp.add,
       armed: () => attached.length > 0 || words.value.trim() !== "",
       onChange: () => arm(),
     })

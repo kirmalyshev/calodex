@@ -1,29 +1,42 @@
-// The chat composer's mic (#570, flagged by ieat-app#3494): through the browser's own speech
-// recognition, and only once the server's `voice.input` switch is on — `voiceInputEnabled` rides
-// the profile, and an account the flag is off for draws no button whether the API is there or not.
+// The composers' mic (#570; on-device only since calodex_app#4105): through the browser's own speech
+// recognition, and only when BOTH hold — the server's `voice.input` switch (`voiceInputOnDevice` on
+// the profile) and `SpeechRecognition.available({ processLocally: true })` answering "available".
+// Anything else (no API, "downloadable", "unavailable") is today's composer, no button.
 // With a stubbed recognizer a result lands in the field and is NOT sent.
 import { expect, test } from "./fixtures.ts";
 
 const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
-const STUB = `
+/** A recognizer whose on-device pack is installed: `available()` answers "available". */
+const recognizer = (body: string, availability = "available") => `
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
-    start() { setTimeout(() => {
+    static available(o) { window.__asked = o; return Promise.resolve(${JSON.stringify(availability)}); }
+    ${body}
+  };`;
+const STUB = recognizer(`
+    start() { window.__local = this.processLocally; window.__continuous = this.continuous; setTimeout(() => {
       this.onresult({ results: [[{ transcript: "chicken salad and orange juice" }]] });
       this.onend();
     }, 20); }
-    stop() { this.onend(); }
-  };`;
+    stop() { this.onend(); }`);
+/** Hears `words`, then keeps listening until stopped — the continuous session the boards draw. */
+const hears = (words: string) => recognizer(`
+    start() { window.__starts = (window.__starts ?? 0) + 1; setTimeout(() => this.onresult({ results: [[{ transcript: ${JSON.stringify(words)} }]] }), 20); }
+    stop() { window.__stops = (window.__stops ?? 0) + 1; this.onend(); }`);
 
 // The admin's flip has no test backdoor: the profile answer itself is rewritten, the way
 // `withProfile` in app-referral.pw.ts does it — the screen reads the same contract field.
-async function voiceOn(page: import("@playwright/test").Page) {
+async function voiceOn(page: import("@playwright/test").Page, extra: Record<string, unknown> = {}) {
   await page.route("**/api/v1/profile", async (route) => {
     const res = await route.fetch();
     const body = await res.json() as Record<string, any>;
-    body.voiceInputEnabled = true;
+    Object.assign(body, { voiceInputOnDevice: true }, extra);
     await route.fulfill({ response: res, json: body });
   });
 }
+
+// A test that ends on a route change (Home refetches the profile) could finish while `voiceOn`'s
+// handler is mid-fetch, and teardown disposed the response under it. Wait for in-flight handlers.
+test.afterEach(async ({ page }) => { if (!page.isClosed()) await page.unrouteAll(); });
 
 test.describe("the flag off", () => {
   test("no mic is drawn even where the API exists", async ({ inWebApp: page }) => {
@@ -41,6 +54,46 @@ test.describe("the flag off", () => {
 
 test.describe("the flag on", () => {
   test.use({ userAgent: SAFARI });
+  for (const answer of ["downloadable", "downloading", "unavailable"]) {
+    test(`no mic when the on-device pack is ${answer}`, async ({ inWebApp: page }) => {
+      await voiceOn(page);
+      await page.addInitScript(recognizer("start() {} stop() {}", answer));
+      await page.reload();
+      await expect(page.locator(".thread, .chat").first()).toBeVisible();
+      await expect.poll(() => page.evaluate("window.__asked?.processLocally")).toBe(true);
+      await expect(page.locator(".vmic")).toHaveCount(0);
+    });
+  }
+
+  // Safari, and a Chrome without the on-device API: a constructor with no `available()`.
+  test("no mic when the recognizer has no available()", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(`window.SpeechRecognition = window.webkitSpeechRecognition = class { start() {} stop() {} };`);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(page.locator(".vmic")).toHaveCount(0);
+  });
+
+  test("no mic when available() rejects, and the composer still sends", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(`window.SpeechRecognition = class { static available() { window.__asked = true; return Promise.reject(new Error("x")); } start() {} stop() {} };`);
+    await page.reload();
+    await expect.poll(() => page.evaluate("window.__asked")).toBe(true);
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(page.locator(".vmic")).toHaveCount(0);
+  });
+
+  test("a denied permission crosses the mic out and says where to turn it on", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(recognizer(`
+      start() { setTimeout(() => this.onerror({ error: "not-allowed" }), 20); }
+      stop() {}`));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.getByRole("button", { name: "Microphone blocked" })).toBeVisible();
+    await expect(page.locator(".vmic-note")).toContainText("Microphone access is off");
+  });
+
   test("no mic is drawn without the API", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
@@ -58,6 +111,197 @@ test.describe("the flag on", () => {
     await expect(page.locator(".cfield textarea.box")).toHaveValue("chicken salad and orange juice");
     await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
     await expect(page.locator(".thread li.me")).toHaveCount(0);
+    expect(await page.evaluate("[window.__local, window.__continuous]")).toEqual([true, true]);
+  });
+
+  test("with words typed the mic sits left of Send, and the words are appended after a space", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("and a banana"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Flat white");
+    const mic = page.getByRole("button", { name: "Speak instead of typing" });
+    const send = page.getByRole("button", { name: "Send" });
+    await expect(mic).toBeVisible();
+    await expect(send).toBeVisible();
+    expect((await mic.boundingBox())!.x).toBeLessThan((await send.boundingBox())!.x);
+    await mic.click();
+    await expect(box).toHaveValue("Flat white and a banana");
+  });
+
+  test("listening: ✕ in the paperclip's slot, the waveform, ✓ in Send's; ✕ puts the field back", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("and a banana"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Flat white");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("Flat white and a banana");
+    await expect(page.getByRole("button", { name: "Add a photo" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Send" })).toBeHidden();
+    await expect(page.locator(".vmic-wave i")).toHaveCount(6);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(box).toHaveValue("Flat white");
+    await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+    await expect(page.locator(".vmic-wave")).toBeHidden();
+    expect(await page.evaluate("window.__stops")).toBe(1);
+  });
+
+  test("✓ keeps the words, and Esc is ✓", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await page.getByRole("button", { name: "Stop listening" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs two eggs");
+    await box.press("Escape");
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeHidden();
+    await expect(box).toHaveValue("two eggs two eggs");
+  });
+
+  test("from the keyboard, Shift+Tab reaches ✕ still listening, and ✕ restores", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Toast");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("Toast two eggs");
+    await box.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("Toast");
+  });
+
+  // Home awaits the save before it clears the field: a session still running then would write
+  // words into a field about to be wiped. The recognizer must already be stopped when the composer's submit runs.
+  test("Enter while listening on Home stops the session before the send", async ({ inWebApp: page }) => {
+    await voiceOn(page, { hasLoggedMeal: true });
+    await page.addInitScript(recognizer(`
+      start() { setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 20); }
+      stop() { window.__stopped = true; this.onend(); }`));
+    await page.reload();
+    await page.evaluate("location.hash = '#/'");
+    // A document listener runs after the form's own: it sees the state the composer's submit saw.
+    await page.evaluate("document.addEventListener('submit', () => { window.__stoppedAtSubmit = window.__stopped === true; })");
+    const box = page.locator("form.comp textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await expect(page.locator("form.comp .cfield")).toHaveClass(/\bon\b/);
+    await box.press("Enter");
+    await expect.poll(() => page.evaluate("window.__stoppedAtSubmit")).toBe(true);
+  });
+
+  // The waveform follows the input level (calodex_app#4105): `getUserMedia` after the recognizer's
+  // `onstart`, an AnalyserNode drives the bars, and the session's end closes every track and the context.
+  const METER = (gum: "resolve" | "reject") => recognizer(`
+      start() { setTimeout(() => this.onstart?.(), 10); setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 30); }
+      stop() { this.onend(); }`) + `
+    window.__gum = 0; window.__trackStops = 0; window.__ctxClosed = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.__gum++;
+      ${gum === "reject" ? 'throw new DOMException("no", "NotAllowedError");' : ""}
+      return { getTracks: () => [{ stop: () => { window.__trackStops++; } }] };
+    };
+    window.AudioContext = class {
+      createAnalyser() { let t = 0; return { fftSize: 256, getByteTimeDomainData(b) { t++; for (let i = 0; i < b.length; i++) b[i] = 128 + Math.round(60 * Math.sin(i + t)); } }; }
+      createMediaStreamSource() { return { connect() {} }; }
+      resume() { return Promise.resolve(); }
+      close() { window.__ctxClosed++; return Promise.resolve(); }
+    };`;
+  const barHeights = (page: import("@playwright/test").Page) =>
+    page.evaluate("[...document.querySelectorAll('.vmic-wave i')].map((b) => b.style.height).join(',')");
+
+  for (const end of ["Stop listening", "Cancel"]) {
+    test(`the bars follow the level, and ${end} closes the stream`, async ({ inWebApp: page }) => {
+      await voiceOn(page);
+      await page.addInitScript(METER("resolve"));
+      await page.reload();
+      await page.getByRole("button", { name: "Speak instead of typing" }).click();
+      await expect.poll(() => barHeights(page)).toMatch(/^\d+px(,\d+px){5}$/);
+      await page.getByRole("button", { name: end }).click();
+      await expect.poll(() => page.evaluate("[window.__gum, window.__trackStops, window.__ctxClosed]")).toEqual([1, 1, 1]);
+      expect(await barHeights(page)).toBe(",,,,,");
+    });
+  }
+
+  test("a refused getUserMedia keeps the bars static and keeps listening", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(METER("reject"));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect.poll(() => page.evaluate("window.__gum")).toBe(1);
+    await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("an AudioContext that throws closes the stream and keeps listening", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(METER("resolve") + `window.AudioContext = class { constructor() { throw new Error("no audio"); } };`);
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect.poll(() => page.evaluate("window.__trackStops")).toBe(1);
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("a stream that opens after ✕ is closed at once and draws nothing", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(METER("resolve") + `
+      navigator.mediaDevices.getUserMedia = () => { window.__gum++; return new Promise((res) => { window.__openStream = () => res({ getTracks: () => [{ stop: () => { window.__trackStops++; } }] }); }); };`);
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect.poll(() => page.evaluate("window.__gum")).toBe(1);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.evaluate("window.__openStream()");
+    await expect.poll(() => page.evaluate("window.__trackStops")).toBe(1);
+    expect(await page.evaluate("window.__ctxClosed")).toBe(0);
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("prefers-reduced-motion opens no stream and keeps the bars static", async ({ inWebApp: page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await voiceOn(page);
+    await page.addInitScript(METER("resolve"));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
+    expect(await page.evaluate("window.__gum")).toBe(0);
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("reaching the 500 clip stops listening", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("eggs ".repeat(120)));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.locator(".cfield textarea.box")).toHaveValue("eggs ".repeat(100));
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeHidden();
+    expect(await page.evaluate("window.__stops")).toBe(1);
+  });
+
+  test("Home gets the same mic: ✓ keeps the words in Home's field, Send logs them", async ({ inWebApp: page }) => {
+    // A logged meal already: Home's composer, not the first-meal ask card.
+    await voiceOn(page, { hasLoggedMeal: true });
+    await page.addInitScript(hears("two boiled eggs"));
+    await page.reload();
+    await page.evaluate("location.hash = '#/'");
+    const box = page.locator("form.comp textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two boiled eggs");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect(page.locator(".vmic-wave i")).toHaveCount(6);
+    await page.getByRole("button", { name: "Stop listening" }).click();
+    await expect(box).toHaveValue("two boiled eggs");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(box).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
   });
 
   // calodex_app#4104: the field's blur stops listening, so the stop press must not take focus from
@@ -66,11 +310,9 @@ test.describe("the flag on", () => {
   // by a restarting click would leave it listening, which is what this catches.
   test("stopping with the field focused stops, and does not restart", async ({ inWebApp: page }) => {
     await voiceOn(page);
-    await page.addInitScript(`
-      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    await page.addInitScript(recognizer(`
         start() { window.__starts = (window.__starts ?? 0) + 1; }
-        stop() { this.onend(); }
-      };`);
+        stop() { this.onend(); }`));
     await page.reload();
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await page.locator(".cfield textarea.box").focus();
@@ -81,16 +323,14 @@ test.describe("the flag on", () => {
 
   test("leaving the screen stops the recognizer", async ({ inWebApp: page }) => {
     await voiceOn(page);
-    await page.addInitScript(`
-      window.SpeechRecognition = window.webkitSpeechRecognition = class {
-        start() { setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 20); }
-        stop() { window.__stops = (window.__stops ?? 0) + 1; this.onend(); }
-      };`);
+    await page.addInitScript(hears("two eggs"));
     await page.reload();
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
     await page.evaluate("location.hash = '#/'");
     await expect.poll(() => page.evaluate("window.__stops")).toBe(1);
+    // Home drawn: its profile refetch has landed before the test ends.
+    await expect(page.getByRole("button", { name: "Upload a photo" })).toBeVisible();
   });
 
   // The + menu is the phone's chooser and the phone has no Voice tile (ieat-app#3513): four tiles,

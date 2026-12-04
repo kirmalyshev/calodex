@@ -1,68 +1,157 @@
-// The composer's mic (#570): the browser's own speech recognition.
+// The composers' mic (#570; on-device only, calodex_app#4105): the browser's own speech recognition,
+// told to stay on the device (`processLocally`).
 //
-// The button exists wherever `SpeechRecognition || webkitSpeechRecognition` exists (Kirill, 13 Oct:
-// Chrome too) AND the server's `voice.input` switch is on — the caller gates on the profile's
-// `voiceInputEnabled` (ieat-app#3494). The audio goes to the browser vendor — Google in Chrome,
-// Apple in Safari — which the privacy page says. Where the API is absent the composer is the plain
-// one, no button, no hint.
+// The button exists only where BOTH hold: the server's `voice.input` switch — the caller gates on
+// the profile's `voiceInputOnDevice` — and `SpeechRecognition.available({ langs, processLocally:
+// true })` answering "available", i.e. the language pack is already on the machine (Chrome/Edge).
+// "downloadable", "downloading", "unavailable", or no `available` at all (Safari, every mobile
+// browser, Firefox) is the plain composer: no button, no hint, no install prompt.
 //
 // The words land in the composer's own field and go out only when she presses Send; the mic never
-// sends. A stopped or interrupted transcript stays in the field. Two switches below keep Kirill's
-// open questions (#570) one-line flips.
+// sends. Empty field: the mic takes Send's slot; words typed: it sits left of Send. Listening: ✕ in
+// the paperclip's slot, a waveform, ✓ in Send's slot (the boards `web-chat-voice-*`).
+//
+// The web mic is gated on on-device availability
+// (SpeechRecognition.available({langs, processLocally:true}) === "available"), never on the user
+// agent. Any browser that can transcribe on the device shows it (Android Chrome included, if it
+// ever answers available); none that would send audio to a server does. Intent: audio never
+// reaches a server.
+//
+// The waveform follows the input level: once the recognizer's `onstart` says the permission is
+// granted, `getUserMedia` feeds an `AnalyserNode` that drives the six bars (Chrome and Edge keep one
+// `microphone` permission per origin, so this asks nothing new). The audio stays in the page — no
+// recorder, no upload — and every track and the `AudioContext` close when the session ends. A
+// rejected `getUserMedia` or `prefers-reduced-motion` leaves the bars static.
 import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { LANG_TAG } from "../shared/lang.ts";
 import { VOICE_CONTINUOUS, VOICE_IDLE, voiceReduce, type VoiceEvent, type VoiceNote, type VoiceState } from "../shared/voice.ts";
 import { el, lang } from "./shell.ts";
 
-/** Where the mic sits: in the send round's slot while the field is empty, or beside Send always. */
-export const MIC_SLOT: "replaces-send" | "beside-send" = "replaces-send";
-/** `true` withholds the button from Chromium-engine browsers (their audio goes to Google). Off by Kirill's call. */
-export const MIC_SAFARI_ONLY = false;
-
 interface Recognition {
-  lang: string; interimResults: boolean; continuous: boolean;
+  lang: string; interimResults: boolean; continuous: boolean; processLocally: boolean;
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
   start(): void; stop(): void;
 }
+interface RecognitionCtor {
+  new (): Recognition;
+  available?: (o: { langs: string[]; processLocally: boolean }) => Promise<string>;
+}
 
-function recognizer(): (new () => Recognition) | null {
-  const w = window as unknown as Record<string, (new () => Recognition) | undefined>;
+/** The recognizer, once its on-device pack for `tag` is installed; null otherwise. */
+async function onDeviceRecognizer(tag: string): Promise<RecognitionCtor | null> {
+  const w = window as unknown as Record<string, RecognitionCtor | undefined>;
   const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-  if (ctor === null) return null;
-  // MIC_SAFARI_ONLY: every Chromium-engine UA carries "Chrome", "Edg", "OPR", "Android" or "FxiOS"; Safari's has none.
-  if (MIC_SAFARI_ONLY && /chrome|chromium|crios|fxios|edg|opr|android/i.test(navigator.userAgent)) return null;
-  return ctor;
+  if (ctor === null || typeof ctor.available !== "function") return null;
+  try {
+    return (await ctor.available({ langs: [tag], processLocally: true })) === "available" ? ctor : null;
+  } catch (err) { console.error(err); return null; }
 }
 
 /**
- * Add the mic to a composer whose `send` sits in `field` (the chat's `sendInside` row).
- * `armed()` is true when Send has something to send (words or attachments) — the mic then gives
- * the slot back; `onChange` is the caller's own redraw (it must call `sync`). Returns `sync`, to
- * call whenever `armed()` changes, and `sent`, to call once the composer sent; `null` when there
- * is no mic.
+ * Add the mic to a composer whose `send` sits in `field` (Chat's `.cfield`, or Home's row, which
+ * the mic turns into one). `add` is the paperclip (Chat) the ✕ takes the slot of; the ✕ goes in
+ * front of the field. `armed()` is true when Send
+ * has something to send (words or attachments); `onChange` is the caller's own redraw (it must
+ * call `sync`). Returns `sync`, to call whenever `armed()` changes, and `sent`, to call once the
+ * composer sent. The mic appears once the on-device check answers "available", never before.
  */
 export function attachMic(o: {
   form: HTMLElement; field: HTMLElement; words: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement;
-  armed: () => boolean; onChange: () => void;
-}): { sync: () => void; sent: () => void } | null {
-  const Ctor = recognizer();
-  if (Ctor === null) return null;
-  const { form, field, words, send } = o;
+  add?: HTMLElement;
+  armed: () => boolean; onChange?: () => void;
+}): { sync: () => void; sent: () => void } {
+  let Ctor: RecognitionCtor | null = null;
+  const { form, words, send } = o;
+  let field = o.field;
   const t = () => shellCopyFor(lang);
   const mic = el("button", "ib vmic") as HTMLButtonElement;
   mic.type = "button";
   const glyph = el("i", "ico i-mic");
   mic.append(glyph);
-  const dot = el("i", "vmic-dot");
-  dot.hidden = true;
+  const cancel = el("button", "ib vmic-x") as HTMLButtonElement;
+  cancel.type = "button";
+  cancel.append(el("i", "ico i-x"));
+  cancel.hidden = true;
+  const wave = el("span", "vmic-wave");
+  wave.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 6; i++) wave.append(el("i", ""));
+  wave.hidden = true;
   const note = el("div", "comp-note vmic-note");
   note.setAttribute("role", "status");
   note.hidden = true;
-  field.append(dot, mic);
-  field.classList.toggle("beside", MIC_SLOT === "beside-send");
-  form.append(note);
+  void onDeviceRecognizer(LANG_TAG[lang]).then((c) => {
+    if (c === null) return;
+    Ctor = c;
+    // The mic sits left of Send whatever the layout; the waveform leads the field.
+    // Home's row keeps words and Send apart; with a mic it becomes Chat's field (the boards draw
+    // Home's listening row as Chat's), so a browser without the mic keeps today's composer.
+    if (!field.classList.contains("cfield")) {
+      const box = el("div", "cfield");
+      words.before(box);
+      box.append(words, send);
+      field = box;
+    }
+    send.before(mic);
+    field.before(cancel);
+    words.before(wave);
+    form.append(note);
+    sync();
+  });
+
+  // The level meter: one per session, torn down with it.
+  const SHAPE = [0.3, 0.7, 1, 0.55, 0.8, 0.4];
+  let meter: { stream: MediaStream; ctx: AudioContext; timer: ReturnType<typeof setInterval> } | null = null;
+  let meterSession = 0;
+  const stopMeter = (): void => {
+    meterSession++;
+    if (meter !== null) {
+      clearInterval(meter.timer);
+      for (const track of meter.stream.getTracks()) track.stop();
+      meter.ctx.close().catch((err: unknown) => console.warn("voice: closing the level meter", err));
+      meter = null;
+    }
+    for (const bar of wave.children) (bar as HTMLElement).style.height = "";
+  };
+  const startMeter = (): void => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.mediaDevices?.getUserMedia === undefined) return;
+    const session = meterSession;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      // The session ended while the stream was being opened: close it, draw nothing.
+      if (session !== meterSession || !state.listening) { for (const track of stream.getTracks()) track.stop(); return; }
+      let ctx: AudioContext | null = null;
+      let analyser: AnalyserNode;
+      try {
+        ctx = new AudioContext();
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        // Created after an await, a context may start suspended: the bars would stay flat.
+        void ctx.resume().catch(() => {});
+      } catch (err) {
+        // No audio graph: close what was opened, keep the bars static, keep dictating.
+        console.warn("voice: no level meter", err);
+        for (const track of stream.getTracks()) track.stop();
+        ctx?.close().catch(() => {});
+        return;
+      }
+      const buf = new Uint8Array(analyser.fftSize);
+      const bars = [...wave.children] as HTMLElement[];
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += ((v - 128) / 128) ** 2;
+        const level = Math.min(1, Math.sqrt(sum / buf.length) * 4);
+        bars.forEach((bar, i) => { bar.style.height = `${Math.round(4 + 16 * level * SHAPE[i]!)}px`; });
+      }, 60);
+      meter = { stream, ctx, timer };
+    }, (err) => {
+      // No stream (a refusal, no device): the bars stay as drawn and dictation goes on.
+      console.warn("voice: no level meter", err);
+    });
+  };
 
   const placeholder = words.placeholder;
   // The rules are `@eait/shared`'s `voiceReduce` (calodex_app#4104), the same ones iOS follows;
@@ -76,16 +165,21 @@ export function attachMic(o: {
   };
 
   const sync = (): void => {
+    if (Ctor === null) return;
     const listening = state.listening;
-    if (MIC_SLOT === "replaces-send") {
-      const sending = !listening && o.armed();
-      mic.hidden = sending;
-      send.hidden = !sending;
-    }
+    const armed = o.armed();
+    send.hidden = listening || !armed;
+    if (o.add !== undefined) o.add.hidden = listening;
+    cancel.hidden = !listening;
+    cancel.setAttribute("aria-label", t().composerMicCancel);
+    // Words typed: the mic sits left of Send; empty: it takes Send's slot; listening: it IS the ✓.
+    field.classList.toggle("beside", armed && !listening);
+    // Send's accent: Chat's `arm` sets the same; Home's field is ours, so it is set here too.
+    field.classList.toggle("on", armed);
     mic.classList.toggle("p", listening);
-    glyph.className = `ico i-${listening ? "stop" : state.blocked ? "mic-off" : "mic"}`;
+    glyph.className = `ico i-${listening ? "check" : state.blocked ? "mic-off" : "mic"}`;
     mic.setAttribute("aria-label", listening ? t().composerMicStop : state.blocked ? t().composerMicBlocked : t().composerMic);
-    dot.hidden = !listening;
+    wave.hidden = !listening;
     field.classList.toggle("listening", listening);
     words.placeholder = listening && words.value === "" ? t().composerListening : placeholder;
     note.textContent = state.note === null ? "" : notes[state.note]();
@@ -98,13 +192,16 @@ export function attachMic(o: {
     if (state.text !== was.text) words.value = state.text;
     // The reducer ended the session (✓, ✕, typing, the clip): the recognizer follows.
     if (was.listening && !state.listening && rec !== null) { const r = rec; rec = null; r.stop(); }
-    o.onChange();
+    if (was.listening && !state.listening) stopMeter();
+    (o.onChange ?? sync)();
   };
   const start = (): void => {
+    if (Ctor === null) return;
     const r = new Ctor();
     r.lang = LANG_TAG[lang];
     r.interimResults = true;
     r.continuous = VOICE_CONTINUOUS;
+    r.processLocally = true;
     r.onresult = (e) => {
       if (rec !== r) return;
       // A redraw that came from no route change (the `online` re-render) left this composer behind.
@@ -114,10 +211,13 @@ export function attachMic(o: {
       const segments = Array.from(e.results, (x) => (x[0]?.transcript ?? "").trim()).filter((x) => x !== "");
       dispatch({ type: "result", transcript: segments.join(" ") });
     };
+    r.onstart = () => { if (rec === r) startMeter(); };
     r.onerror = (e) => { if (rec === r) { rec = null; dispatch({ type: "error", code: e.error }); } };
     r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end" }); } };
     rec = r;
     dispatch({ type: "start", field: words.value });
+    // Esc and blur live on the field: a session started with focus elsewhere must still answer them.
+    words.focus();
     try { r.start(); } catch (err) { console.error(err); rec = null; dispatch({ type: "error", code: "start-failed" }); }
   };
   const stop = (): void => dispatch({ type: "stop" });
@@ -126,13 +226,20 @@ export function attachMic(o: {
   // click would then read "not listening" and start again instead of stopping.
   mic.addEventListener("mousedown", (e) => e.preventDefault());
   mic.addEventListener("click", () => (state.listening ? stop() : start()));
+  // ✕ is the ONE way to cancel: the field goes back to what it held at the tap.
+  cancel.addEventListener("mousedown", (e) => e.preventDefault());
+  cancel.addEventListener("click", () => dispatch({ type: "cancel" }));
   // Typing, blur and leaving the screen stop listening and keep what is there.
-  words.addEventListener("input", () => dispatch({ type: "typed" }));
-  words.addEventListener("blur", stop);
+  words.addEventListener("input", () => { dispatch({ type: "typed" }); sync(); });
+  // …except a blur onto the row's own ✕ or ✓: Shift+Tab to ✕ must reach it still listening.
+  words.addEventListener("blur", (e) => { const to = (e as FocusEvent).relatedTarget; if (to !== cancel && to !== mic) stop(); });
+  // Sending (Enter while listening included) ends the session first, so nothing heard after the
+  // press lands in a field the send is about to clear. Capture: before the composer's own submit.
+  form.addEventListener("submit", stop, { capture: true });
   words.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") stop(); });
   // Any route change redraws the composer, `#/chat?focus=` included: this one is leaving.
   const leave = (): void => { removeEventListener("hashchange", leave); stop(); };
   addEventListener("hashchange", leave);
   sync();
-  return { sync, sent: () => dispatch({ type: "sent" }) };
+  return { sync, sent: () => { dispatch({ type: "sent" }); sync(); } };
 }
