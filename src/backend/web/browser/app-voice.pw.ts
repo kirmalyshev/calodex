@@ -60,6 +60,27 @@ test.describe("the flag on", () => {
     await expect(page.locator(".thread li.me")).toHaveCount(0);
   });
 
+  // calodex_app#4104: the field's blur stops listening, so the stop press must not take focus from
+  // it — or the blur stops first and the click reads "not listening" and starts again.
+  test("stopping with the field focused stops, and keeps the words", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(`
+      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+        start() { window.__starts = (window.__starts ?? 0) + 1;
+          setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 20); }
+        stop() { this.onend(); }
+      };`);
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await box.focus();
+    await page.getByRole("button", { name: "Stop listening" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    expect(await page.evaluate("window.__starts")).toBe(1);
+  });
+
   // The + menu is the phone's chooser and the phone has no Voice tile (ieat-app#3513): four tiles,
   // the same four with the flag on — the mic lives only in the composer's send slot.
   test("the + menu shows the phone's four tiles, and no Voice", async ({ inWebApp: page }) => {

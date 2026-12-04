@@ -58,6 +58,10 @@ describe("voiceReduce (calodex_app#4104)", () => {
     expect(run([{ type: "start", field: "" }, { type: "result", transcript: "toast" }, { type: "cancel" }]).text).toBe("");
   });
 
+  test("stop while idle changes nothing", () => {
+    expect(voiceReduce(VOICE_IDLE, { type: "stop" })).toBe(VOICE_IDLE);
+  });
+
   test("stop keeps the text", () => {
     const s = run([{ type: "start", field: "a" }, { type: "result", transcript: "b" }, { type: "stop" }]);
     expect(s).toMatchObject({ listening: false, text: "a b" });
@@ -113,6 +117,25 @@ describe("voiceReduce (calodex_app#4104)", () => {
 
   test("aborted only stops, with no note", () => {
     expect(run([{ type: "start", field: "" }, { type: "error", code: "aborted" }])).toMatchObject({ listening: false, note: null });
+  });
+
+  test("an error after the session resolved writes nothing", () => {
+    expect(run([{ type: "start", field: "" }, { type: "stop" }, { type: "error", code: "network" }]).note).toBe(null);
+    expect(run([{ type: "start", field: "" }, { type: "cancel" }, { type: "error", code: "not-allowed" }]).blocked).toBe(false);
+  });
+
+  test.each([
+    ["not-allowed", "denied", true], ["no-speech", "nothing", false], ["speech-timeout", "nothing", false],
+    ["language-not-supported", "unavailable", false], ["network", "unavailable", false],
+    ["audio-capture", "unavailable", false], ["service-not-allowed", "unavailable", false], ["start-failed", "unavailable", false],
+  ] as const)("error %s is %s", (code, note, blocked) => {
+    expect(run([{ type: "start", field: "" }, { type: "error", code }])).toMatchObject({ listening: false, note, blocked });
+  });
+
+  test("sent while listening stops and returns to idle", () => {
+    const s = run([{ type: "start", field: "a" }, { type: "result", transcript: "b" }]);
+    expect(s.listening).toBe(true);
+    expect(voiceReduce(s, { type: "sent" })).toEqual(VOICE_IDLE);
   });
 
   test("a new start clears blocked and the note", () => {

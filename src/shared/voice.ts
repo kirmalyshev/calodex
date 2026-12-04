@@ -61,7 +61,7 @@ export function voiceReduce(s: VoiceState, e: VoiceEvent): VoiceState {
       return { ...s, heard, text, listening: text.length < MAX_USER_LINE };
     }
     case "stop":
-      return { ...s, listening: false };
+      return s.listening ? { ...s, listening: false } : s;
     case "cancel":
       return { ...s, listening: false, note: null, text: s.base };
     case "typed":
@@ -75,6 +75,8 @@ export function voiceReduce(s: VoiceState, e: VoiceEvent): VoiceState {
       if (!s.listening) return s;
       return { ...s, listening: false, note: s.heard === "" ? "nothing" : null };
     case "error": {
+      // Like `end`: a late error after ✓/✕/typing must not write a note over a finished session.
+      if (!s.listening) return s;
       if (e.code === "aborted") return { ...s, listening: false };
       const note: VoiceNote =
         e.code === "not-allowed" ? "denied"

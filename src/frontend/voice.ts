@@ -107,16 +107,22 @@ export function attachMic(o: {
     r.continuous = VOICE_CONTINUOUS;
     r.onresult = (e) => {
       if (rec !== r) return;
-      dispatch({ type: "result", transcript: Array.from(e.results, (x) => x[0]?.transcript ?? "").join("") });
+      // Continuous: one segment per phrase. Chrome leads each later one with a space, an on-device
+      // engine may not, so every segment is trimmed and joined with exactly one.
+      const segments = Array.from(e.results, (x) => (x[0]?.transcript ?? "").trim()).filter((x) => x !== "");
+      dispatch({ type: "result", transcript: segments.join(" ") });
     };
     r.onerror = (e) => { if (rec === r) { rec = null; dispatch({ type: "error", code: e.error }); } };
     r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end" }); } };
     rec = r;
     dispatch({ type: "start", field: words.value });
-    try { r.start(); } catch { rec = null; dispatch({ type: "error", code: "start-failed" }); }
+    try { r.start(); } catch (err) { console.error(err); rec = null; dispatch({ type: "error", code: "start-failed" }); }
   };
   const stop = (): void => dispatch({ type: "stop" });
 
+  // The press must not take focus from the field: its blur would stop listening first, and the
+  // click would then read "not listening" and start again instead of stopping.
+  mic.addEventListener("mousedown", (e) => e.preventDefault());
   mic.addEventListener("click", () => (state.listening ? stop() : start()));
   // Typing, blur and leaving the screen stop listening and keep what is there.
   words.addEventListener("input", () => dispatch({ type: "typed" }));
