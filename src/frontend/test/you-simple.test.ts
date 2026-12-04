@@ -41,8 +41,28 @@ test("multi-pick rows draw the kit's check disc, single-pick rows keep the ✓",
   for (const id of ["goal", "activity", "country"]) expect(src).toContain(`body.append(editBlock("${id}", false,`);
 });
 
-test("multi-pick rows carry the board's .opt weights: 500, held 600", async () => {
+test("option rows carry the board's .opt weights: 500, held 600", async () => {
   const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
-  expect(css).toContain(".panel button.pickrow.opt { font-weight: 500; }");
-  expect(css).toContain(".panel button.pickrow.opt.sel { font-weight: 600; }");
+  expect(css).toContain("font: inherit; font-size: 15px; font-weight: 500;");
+  expect(css).toContain(".panel button.pickrow.sel { font-weight: 600; }");
+});
+
+// calodex_app#4113: an expanded editor block's options are the board's indented `.opt` rows —
+// 14px in, a hairline between rows, 500 normally and 600 when held.
+test("expanded profile options carry the board's indent, hairlines and weights", async () => {
+  const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
+  expect(css).toContain(".panel .peditopts { padding-bottom: 6px; }");
+  expect(css).toContain(".panel .peditopts button.pickrow { padding: 10px 0 10px 14px; border-top: 1px solid var(--hair); }");
+  expect(css).toContain(".panel .peditopts button.pickrow:first-child { border-top: 0; }");
+  expect(css).toContain("font: inherit; font-size: 15px; font-weight: 500;");
+  expect(css).toContain(".panel button.pickrow.sel { font-weight: 600; }");
+});
+
+// calodex_app#4113: a single pick is announced as held or not held, in the editor and in the
+// units/language picker — the accent ✓ is a glyph, not a state.
+test("single-pick rows expose their held state", () => {
+  expect(src).toContain('b.setAttribute("aria-pressed", String(selected));');
+  expect(src).not.toContain('if (multi) b.setAttribute("aria-pressed", String(selected));');
+  expect(src).toContain("const held = o.value === current;");
+  expect(src).toContain('b.setAttribute("aria-pressed", String(held));');
 });
