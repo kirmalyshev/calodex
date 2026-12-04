@@ -128,11 +128,8 @@ export function attachMic(o: {
   words.addEventListener("input", () => dispatch({ type: "typed" }));
   words.addEventListener("blur", stop);
   words.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") stop(); });
-  const leave = (): void => {
-    if (form.isConnected && location.hash.startsWith("#/chat")) return;
-    removeEventListener("hashchange", leave);
-    stop();
-  };
+  // Any route change redraws the composer, `#/chat?focus=` included: this one is leaving.
+  const leave = (): void => { removeEventListener("hashchange", leave); stop(); };
   addEventListener("hashchange", leave);
   sync();
   return { sync, sent: () => dispatch({ type: "sent" }) };
