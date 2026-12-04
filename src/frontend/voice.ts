@@ -112,6 +112,8 @@ export function attachMic(o: {
     cancel.setAttribute("aria-label", t().composerMicCancel);
     // Words typed: the mic sits left of Send; empty: it takes Send's slot; listening: it IS the ✓.
     field.classList.toggle("beside", armed && !listening);
+    // Send's accent: Chat's `arm` sets the same; Home's field is ours, so it is set here too.
+    field.classList.toggle("on", armed);
     mic.classList.toggle("p", listening);
     glyph.className = `ico i-${listening ? "check" : state.blocked ? "mic-off" : "mic"}`;
     mic.setAttribute("aria-label", listening ? t().composerMicStop : state.blocked ? t().composerMicBlocked : t().composerMic);

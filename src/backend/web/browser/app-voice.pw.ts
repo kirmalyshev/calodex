@@ -174,16 +174,23 @@ test.describe("the flag on", () => {
     await expect(box).toHaveValue("Toast");
   });
 
-  test("Enter while listening stops the session before the send", async ({ inWebApp: page }) => {
-    await voiceOn(page);
-    await page.addInitScript(hears("two eggs"));
+  // Home awaits the save before it clears the field: a session still running then would write
+  // words into a field about to be wiped. The recognizer must already be stopped when the composer's submit runs.
+  test("Enter while listening on Home stops the session before the send", async ({ inWebApp: page }) => {
+    await voiceOn(page, { hasLoggedMeal: true });
+    await page.addInitScript(recognizer(`
+      start() { setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 20); }
+      stop() { window.__stopped = true; this.onend(); }`));
     await page.reload();
-    const box = page.locator(".cfield textarea.box");
+    await page.evaluate("location.hash = '#/'");
+    // A document listener runs after the form's own: it sees the state the composer's submit saw.
+    await page.evaluate("document.addEventListener('submit', () => { window.__stoppedAtSubmit = window.__stopped === true; })");
+    const box = page.locator("form.comp textarea.box");
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await expect(box).toHaveValue("two eggs");
+    await expect(page.locator("form.comp .cfield")).toHaveClass(/\bon\b/);
     await box.press("Enter");
-    await expect.poll(() => page.evaluate("window.__stops")).toBe(1);
-    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
+    await expect.poll(() => page.evaluate("window.__stoppedAtSubmit")).toBe(true);
   });
 
   test("reaching the 500 clip stops listening", async ({ inWebApp: page }) => {
