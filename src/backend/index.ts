@@ -89,7 +89,9 @@ if (grant !== null && !(Number.isInteger(grant) && grant >= 0)) {
  * `saveSwitch` — the engine's own path, never a parallel store write. It is how a demo backend
  * reaches a flag (`voice.input` for the a11y walk and the voice flows) without a staff bearer. The
  * same rule as `--grant`: a key the store does not know refuses to boot, and on a real store it
- * binds loopback only.
+ * binds loopback only. On a real store the write lands in THAT database as an admin_switches row
+ * and persists across boots (set_by is the nil uuid); every e2e and a11y backend uses its own
+ * worktree database, never a shared or prod one.
  */
 const bootSwitches: SwitchKey[] = [];
 for (let i = 0; i < process.argv.length; i++) {
