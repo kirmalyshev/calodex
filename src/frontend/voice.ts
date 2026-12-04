@@ -150,6 +150,8 @@ export function attachMic(o: {
     r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end" }); } };
     rec = r;
     dispatch({ type: "start", field: words.value });
+    // Esc and blur live on the field: a session started with focus elsewhere must still answer them.
+    words.focus();
     try { r.start(); } catch (err) { console.error(err); rec = null; dispatch({ type: "error", code: "start-failed" }); }
   };
   const stop = (): void => dispatch({ type: "stop" });
@@ -163,7 +165,11 @@ export function attachMic(o: {
   cancel.addEventListener("click", () => dispatch({ type: "cancel" }));
   // Typing, blur and leaving the screen stop listening and keep what is there.
   words.addEventListener("input", () => { dispatch({ type: "typed" }); sync(); });
-  words.addEventListener("blur", stop);
+  // …except a blur onto the row's own ✕ or ✓: Shift+Tab to ✕ must reach it still listening.
+  words.addEventListener("blur", (e) => { const to = (e as FocusEvent).relatedTarget; if (to !== cancel && to !== mic) stop(); });
+  // Sending (Enter while listening included) ends the session first, so nothing heard after the
+  // press lands in a field the send is about to clear. Capture: before the composer's own submit.
+  form.addEventListener("submit", stop, { capture: true });
   words.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape") stop(); });
   // Any route change redraws the composer, `#/chat?focus=` included: this one is leaving.
   const leave = (): void => { removeEventListener("hashchange", leave); stop(); };

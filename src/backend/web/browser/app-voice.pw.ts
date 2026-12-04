@@ -160,6 +160,32 @@ test.describe("the flag on", () => {
     await expect(box).toHaveValue("two eggs two eggs");
   });
 
+  test("from the keyboard, Shift+Tab reaches ✕ still listening, and ✕ restores", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Toast");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("Toast two eggs");
+    await box.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("Toast");
+  });
+
+  test("Enter while listening stops the session before the send", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await box.press("Enter");
+    await expect.poll(() => page.evaluate("window.__stops")).toBe(1);
+    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
+  });
+
   test("reaching the 500 clip stops listening", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript(hears("eggs ".repeat(120)));
