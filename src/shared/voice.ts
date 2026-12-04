@@ -63,6 +63,7 @@ export function voiceReduce(s: VoiceState, e: VoiceEvent): VoiceState {
     case "stop":
       return s.listening ? { ...s, listening: false } : s;
     case "cancel":
+      // Also after the session ended on an error: ✕ still means "put my field back", and clears the note.
       return { ...s, listening: false, note: null, text: s.base };
     case "typed":
       return { ...s, listening: false, note: null };

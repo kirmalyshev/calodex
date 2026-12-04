@@ -107,6 +107,8 @@ export function attachMic(o: {
     r.continuous = VOICE_CONTINUOUS;
     r.onresult = (e) => {
       if (rec !== r) return;
+      // A redraw that came from no route change (the `online` re-render) left this composer behind.
+      if (!form.isConnected) { stop(); return; }
       // Continuous: one segment per phrase. Chrome leads each later one with a space, an on-device
       // engine may not, so every segment is trimmed and joined with exactly one.
       const segments = Array.from(e.results, (x) => (x[0]?.transcript ?? "").trim()).filter((x) => x !== "");
