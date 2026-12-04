@@ -4265,16 +4265,29 @@ function contract(name: string, make: () => Promise<Store>) {
         // share no state, and serialising every round trip made the test itself a loaded-host
         // timeout rather than a check of the filter.
         const [app, tf, dv, none, moved] = await Promise.all([mk(), mk(), mk(), mk(), mk()]);
+        // Accounts other suites create in the same database after `since` are newer than these five,
+        // so they come first in the list. Twelve of them push these past any single page.
+        await Promise.all(Array.from({ length: 12 }, mk));
         await Promise.all([
           s.setChannel(app, "appstore"),
           s.setChannel(tf, "testflight"),
           s.setChannel(dv, "dev"),
           (async () => { await s.setChannel(moved, "testflight"); await s.setChannel(moved, "appstore"); })(),
         ]);
-        const listed = async (channel?: "appstore" | "testflight" | "dev" | "unknown") => new Set(
-          (await s.adminListUsers({ limit: 10, today: "2026-11-15", from: since, ...(channel ? { channel } : {}) })).rows
-            .map((r) => r.userId),
-        );
+        // Every page, not the first: the store is shared with other suites, so one page of ten can
+        // hold none of these accounts. The walk ends on the null cursor, never on a count.
+        const listed = async (channel?: "appstore" | "testflight" | "dev" | "unknown") => {
+          const ids = new Set<string>();
+          let cursor: string | undefined;
+          do {
+            const page = await s.adminListUsers({
+              limit: 10, today: "2026-11-15", from: since, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
+            });
+            for (const r of page.rows) ids.add(r.userId);
+            cursor = page.nextCursor ?? undefined;
+          } while (cursor !== undefined);
+          return ids;
+        };
         const [appstore, testflight, dev, unknown, all] = await Promise.all([
           listed("appstore"), listed("testflight"), listed("dev"), listed("unknown"), listed(),
         ]);
