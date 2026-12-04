@@ -96,3 +96,4 @@ export * from "./push.ts";
 export * from "./campaign.ts";
 export * from "./meal-reminders.ts";
 export * from "./analytics.ts";
+export * from "./voice.ts";
