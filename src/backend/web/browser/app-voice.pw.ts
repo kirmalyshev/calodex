@@ -193,6 +193,60 @@ test.describe("the flag on", () => {
     await expect.poll(() => page.evaluate("window.__stoppedAtSubmit")).toBe(true);
   });
 
+  // The waveform follows the input level (calodex_app#4105): `getUserMedia` after the recognizer's
+  // `onstart`, an AnalyserNode drives the bars, and the session's end closes every track and the context.
+  const METER = (gum: "resolve" | "reject") => recognizer(`
+      start() { setTimeout(() => this.onstart?.(), 10); setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 30); }
+      stop() { this.onend(); }`) + `
+    window.__gum = 0; window.__trackStops = 0; window.__ctxClosed = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.__gum++;
+      ${gum === "reject" ? 'throw new DOMException("no", "NotAllowedError");' : ""}
+      return { getTracks: () => [{ stop: () => { window.__trackStops++; } }] };
+    };
+    window.AudioContext = class {
+      createAnalyser() { let t = 0; return { fftSize: 256, getByteTimeDomainData(b) { t++; for (let i = 0; i < b.length; i++) b[i] = 128 + Math.round(60 * Math.sin(i + t)); } }; }
+      createMediaStreamSource() { return { connect() {} }; }
+      close() { window.__ctxClosed++; return Promise.resolve(); }
+    };`;
+  const barHeights = (page: import("@playwright/test").Page) =>
+    page.evaluate("[...document.querySelectorAll('.vmic-wave i')].map((b) => b.style.height).join(',')");
+
+  for (const end of ["Stop listening", "Cancel"]) {
+    test(`the bars follow the level, and ${end} closes the stream`, async ({ inWebApp: page }) => {
+      await voiceOn(page);
+      await page.addInitScript(METER("resolve"));
+      await page.reload();
+      await page.getByRole("button", { name: "Speak instead of typing" }).click();
+      await expect.poll(() => barHeights(page)).toMatch(/^\d+px(,\d+px){5}$/);
+      await page.getByRole("button", { name: end }).click();
+      await expect.poll(() => page.evaluate("[window.__gum, window.__trackStops, window.__ctxClosed]")).toEqual([1, 1, 1]);
+      expect(await barHeights(page)).toBe(",,,,,");
+    });
+  }
+
+  test("a refused getUserMedia keeps the bars static and keeps listening", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(METER("reject"));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect.poll(() => page.evaluate("window.__gum")).toBe(1);
+    await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeVisible();
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
+  test("prefers-reduced-motion opens no stream and keeps the bars static", async ({ inWebApp: page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await voiceOn(page);
+    await page.addInitScript(METER("resolve"));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");
+    expect(await page.evaluate("window.__gum")).toBe(0);
+    expect(await barHeights(page)).toBe(",,,,,");
+  });
+
   test("reaching the 500 clip stops listening", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript(hears("eggs ".repeat(120)));

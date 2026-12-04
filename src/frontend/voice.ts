@@ -11,8 +11,13 @@
 // sends. Empty field: the mic takes Send's slot; words typed: it sits left of Send. Listening: ✕ in
 // the paperclip's slot, a waveform, ✓ in Send's slot (the boards `web-chat-voice-*`).
 //
-// The waveform is drawn, not measured: an `AnalyserNode` needs `getUserMedia`, a second capture of
-// the microphone beside the recognizer's — and a second permission surface — for decoration.
+// The web mic is gated on on-device availability (SpeechRecognition.available({langs, processLocally:true}) === "available"), never on the user agent. Any browser that can transcribe on the device shows it (Android Chrome included, if it ever answers available); none that would send audio to a server does. Intent: audio never reaches a server.
+//
+// The waveform follows the input level: once the recognizer's `onstart` says the permission is
+// granted, `getUserMedia` feeds an `AnalyserNode` that drives the six bars (Chrome and Edge keep one
+// `microphone` permission per origin, so this asks nothing new). The audio stays in the page — no
+// recorder, no upload — and every track and the `AudioContext` close when the session ends. A
+// rejected `getUserMedia` or `prefers-reduced-motion` leaves the bars static.
 import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { LANG_TAG } from "../shared/lang.ts";
 import { VOICE_CONTINUOUS, VOICE_IDLE, voiceReduce, type VoiceEvent, type VoiceNote, type VoiceState } from "../shared/voice.ts";
@@ -23,6 +28,7 @@ interface Recognition {
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart: (() => void) | null;
   start(): void; stop(): void;
 }
 interface RecognitionCtor {
@@ -91,6 +97,46 @@ export function attachMic(o: {
     sync();
   });
 
+  // The level meter: one per session, torn down with it.
+  const SHAPE = [0.3, 0.7, 1, 0.55, 0.8, 0.4];
+  let meter: { stream: MediaStream; ctx: AudioContext; timer: ReturnType<typeof setInterval> } | null = null;
+  let meterSession = 0;
+  const stopMeter = (): void => {
+    meterSession++;
+    if (meter !== null) {
+      clearInterval(meter.timer);
+      for (const track of meter.stream.getTracks()) track.stop();
+      void meter.ctx.close();
+      meter = null;
+    }
+    for (const bar of wave.children) (bar as HTMLElement).style.height = "";
+  };
+  const startMeter = (): void => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.mediaDevices?.getUserMedia === undefined) return;
+    const session = meterSession;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      // The session ended while the stream was being opened: close it, draw nothing.
+      if (session !== meterSession || !state.listening) { for (const track of stream.getTracks()) track.stop(); return; }
+      const ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const bars = [...wave.children] as HTMLElement[];
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) sum += ((v - 128) / 128) ** 2;
+        const level = Math.min(1, Math.sqrt(sum / buf.length) * 4);
+        bars.forEach((bar, i) => { bar.style.height = `${Math.round(4 + 16 * level * SHAPE[i]!)}px`; });
+      }, 60);
+      meter = { stream, ctx, timer };
+    }, (err) => {
+      // No stream (a refusal, no device): the bars stay as drawn and dictation goes on.
+      console.warn("voice: no level meter", err);
+    });
+  };
+
   const placeholder = words.placeholder;
   // The rules are `@eait/shared`'s `voiceReduce` (calodex_app#4104), the same ones iOS follows;
   // this file only wires the browser's recognizer to them and draws the result.
@@ -130,6 +176,7 @@ export function attachMic(o: {
     if (state.text !== was.text) words.value = state.text;
     // The reducer ended the session (✓, ✕, typing, the clip): the recognizer follows.
     if (was.listening && !state.listening && rec !== null) { const r = rec; rec = null; r.stop(); }
+    if (was.listening && !state.listening) stopMeter();
     (o.onChange ?? sync)();
   };
   const start = (): void => {
@@ -148,6 +195,7 @@ export function attachMic(o: {
       const segments = Array.from(e.results, (x) => (x[0]?.transcript ?? "").trim()).filter((x) => x !== "");
       dispatch({ type: "result", transcript: segments.join(" ") });
     };
+    r.onstart = () => { if (rec === r) startMeter(); };
     r.onerror = (e) => { if (rec === r) { rec = null; dispatch({ type: "error", code: e.error }); } };
     r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end" }); } };
     rec = r;
