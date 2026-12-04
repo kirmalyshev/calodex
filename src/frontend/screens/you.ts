@@ -230,10 +230,12 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   ): void => {
     const { body, close } = openPanel(title);
     for (const o of options) {
+      const held = o.value === current;
       const b = el("button", "opt pickrow") as HTMLButtonElement;
       b.type = "button";
       b.append(el("span", "ot", o.label));
-      if (o.value === current) b.append(el("span", "pck", "✓"));
+      if (held) b.append(el("span", "pck", "✓"));
+      b.setAttribute("aria-pressed", String(held));
       b.addEventListener("click", () => { close(); onPick(o.value); });
       body.append(b);
     }
@@ -542,7 +544,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       b.append(el("span", "ot", label));
       if (multi) b.append(el("span", "ck"));
       else if (selected) b.append(el("span", "pck", "✓"));
-      if (multi) b.setAttribute("aria-pressed", String(selected));
+      b.setAttribute("aria-pressed", String(selected));
       b.addEventListener("click", onPick);
       return b;
     };

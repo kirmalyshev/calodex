@@ -244,19 +244,22 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .prow.open > span:first-child { font-weight: 600; }
 .panel button.prow:focus-visible, .panel button.pickrow:focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px; }
-/* An expanded row's options, and the picker panels' rows — no hairlines (border 0 outranks the
-   kit's .opt hairline). A single-pick row draws the boards' accent ✓ where the held one sits; a
-   multi-pick row carries .opt for the kit's check disc (.opt .ck) instead. */
+/* The picker panels' rows stay flush and hairline-free (border 0 outranks the kit's .opt
+   hairline); an expanded editor row's options are the board's indented rows below. A single-pick
+   row draws the boards' accent ✓ where the held one sits; a multi-pick row carries .opt for the
+   kit's check disc (.opt .ck) instead. Every option is the board's .opt weight 500, held 600. */
 .panel button.pickrow { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0;
   padding: 10px 0; min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
-  font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); text-align: left;
+  font: inherit; font-size: 15px; font-weight: 500; color: var(--ink); text-align: left;
   cursor: pointer; }
+.panel button.pickrow.sel { font-weight: 600; }
 .panel .pickrow .pck { margin-left: auto; font-weight: 700; color: var(--accent); }
-/* A multi-pick row's weights are the board's .opt (500) and .opt.sel (600): the pickrow's 400
-   outranks the kit's own. */
-.panel button.pickrow.opt { font-weight: 500; }
-.panel button.pickrow.opt.sel { font-weight: 600; }
 .panel .pickrow .ot { flex: 1; min-width: 0; }
+/* The board's expanded block: options 14px in, a hairline BETWEEN them (the first is clear), and
+   a small bottom pad before the next profile row. */
+.panel .peditopts { padding-bottom: 6px; }
+.panel .peditopts button.pickrow { padding: 10px 0 10px 14px; border-top: 1px solid var(--hair); }
+.panel .peditopts button.pickrow:first-child { border-top: 0; }
 /* The one typed field a row opens (Target) — the register's input box beside its unit. */
 .pfieldrow { display: flex; align-items: center; gap: 10px; padding: 4px 0 8px; }
 .pfield { font: inherit; font-size: 16px; padding: 8px 12px; border: 1px solid var(--line);
