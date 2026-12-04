@@ -71,9 +71,8 @@ test("--switch on a real store refuses a non-loopback host", async () => {
   expect(await new Response(p.stderr).text()).toContain("bind loopback only");
 }, 20_000);
 
-// Only the first key has a profile field; the second is checked by the boot not exiting.
-test("--switch is repeatable: the first of two keys is on, and the boot does not refuse the second", async () => {
-  const { p, base } = spawn(["--demo", "--switch", "voice.input", "--switch", "paywall.promo.newyear"]);
+test("--switch is repeatable: both named keys are on in the profile", async () => {
+  const { p, base } = spawn(["--demo", "--switch", "voice.input", "--switch", "paywall.exit-offer.ios"]);
   try {
     expect(await waitUp(base)).toBe(true);
     const device = await fetch(base + "/v1/auth/device", {
@@ -83,7 +82,9 @@ test("--switch is repeatable: the first of two keys is on, and the boot does not
     });
     const { token } = (await device.json()) as { token: string };
     const profile = await fetch(base + "/v1/profile", { headers: { authorization: `Bearer ${token}` } });
-    expect(((await profile.json()) as { voiceInputOnDevice: boolean }).voiceInputOnDevice).toBe(true);
+    const body = (await profile.json()) as { voiceInputOnDevice: boolean; exitOfferEnabled: { ios: boolean } };
+    expect(body.voiceInputOnDevice).toBe(true);
+    expect(body.exitOfferEnabled.ios).toBe(true); // the second key, read back through the same response
   } finally {
     p.kill("SIGTERM");
     await p.exited;
