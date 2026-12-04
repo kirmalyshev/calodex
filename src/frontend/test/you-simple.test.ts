@@ -77,6 +77,6 @@ test("single picks are radios in a named radiogroup, multi picks stay toggles", 
   // The units/language picker.
   expect(src).toContain('body.setAttribute("role", "radiogroup");');
   expect(src).toContain('body.setAttribute("aria-label", title);');
-  expect(src).toContain('b.setAttribute("aria-checked", String(held));');
+  expect(src).toContain('b.setAttribute("role", "radio");\n      b.setAttribute("aria-checked", String(held));');
   expect(src).not.toContain('b.setAttribute("aria-pressed", String(held));');
 });
