@@ -34,6 +34,10 @@ async function voiceOn(page: import("@playwright/test").Page, extra: Record<stri
   });
 }
 
+// A test that ends on a route change (Home refetches the profile) can finish while `voiceOn`'s handler
+// is mid-fetch; teardown then disposes the response under it. Drop the handlers quietly first.
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: "ignoreErrors" }); });
+
 test.describe("the flag off", () => {
   test("no mic is drawn even where the API exists", async ({ inWebApp: page }) => {
     await page.addInitScript(STUB);
