@@ -221,7 +221,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     return b;
   }
 
-  /** The units/language pickers — the phone's sheet as a panel: the options, the one held ticked. */
+  /** The units/language pickers — the phone's sheet as a panel: the options, the one held ticked
+   *  and `sel` (600, as the editor's held row). One of them is held, so they are radios. */
   const pickPanel = (
     title: string,
     options: readonly { value: string; label: string }[],
@@ -229,13 +230,17 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     onPick: (value: string) => void,
   ): void => {
     const { body, close } = openPanel(title);
+    // The body holds only the options, so it is the group (a wrapper would drop .pbody's gap).
+    body.setAttribute("role", "radiogroup");
+    body.setAttribute("aria-label", title);
     for (const o of options) {
       const held = o.value === current;
-      const b = el("button", "opt pickrow") as HTMLButtonElement;
+      const b = el("button", `opt pickrow${held ? " sel" : ""}`) as HTMLButtonElement;
       b.type = "button";
       b.append(el("span", "ot", o.label));
       if (held) b.append(el("span", "pck", "✓"));
-      b.setAttribute("aria-pressed", String(held));
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(held));
       b.addEventListener("click", () => { close(); onPick(o.value); });
       body.append(b);
     }
@@ -544,7 +549,9 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       b.append(el("span", "ot", label));
       if (multi) b.append(el("span", "ck"));
       else if (selected) b.append(el("span", "pck", "✓"));
-      b.setAttribute("aria-pressed", String(selected));
+      // A multi pick is a toggle; a single pick is one radio of its row's group.
+      if (multi) b.setAttribute("aria-pressed", String(selected));
+      else { b.setAttribute("role", "radio"); b.setAttribute("aria-checked", String(selected)); }
       b.addEventListener("click", onPick);
       return b;
     };
@@ -560,6 +567,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       box.append(head);
       if (open === id) {
         const list = el("div", "peditopts");
+        if (!multi) { list.setAttribute("role", "radiogroup"); list.setAttribute("aria-label", youRowLabel(id)); }
         for (const o of options) list.append(optLine(o.label, o.selected, o.onPick, multi));
         box.append(list);
       }
