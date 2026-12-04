@@ -1041,12 +1041,17 @@ export interface ProfileResponse {
    */
   hasLoggedMeal: boolean;
   /**
-   * The admin's `voice.input` switch (ieat-app#3494), read on every response like
-   * `exitOfferEnabled`: the chat composer's mic, one flag for the phone and the web. BOTH
-   * clients default OFF and draw no mic while it is — a server that predates the field sends
-   * none, which a client reads as off, the default anyway.
+   * The voice-input field read by app JS from before ieat-app#4033, which has no
+   * on-device-or-nothing refusal. It must never be true again; the server always sends false.
+   * A client that reads it draws no mic.
    */
   voiceInputEnabled: boolean;
+  /**
+   * `voice.input` for clients that enforce on-device recognition (the per-language probe plus
+   * the ieat-app#4033 refusal), read on every response like `exitOfferEnabled`. A server that
+   * predates the field sends none, which a client reads as off, the default anyway.
+   */
+  voiceInputOnDevice: boolean;
   /** {@link DonateLinks} — the operator's donation URLs, every one null when none are set. */
   donate: DonateLinks;
   /** {@link ReferralView} — this account's link and what it has done (#899). */
