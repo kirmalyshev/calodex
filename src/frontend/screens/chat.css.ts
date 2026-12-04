@@ -106,17 +106,26 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .chat .cfield.on .ib.p { --disc: var(--accent); }
 .chat .cfield.on .ib.p .ico { background: var(--accent-ink); }
 .chat .cfield textarea.box:focus-visible { outline-offset: -2px; }
-/* The mic (#570): Send's slot, an outline round while idle, the accent with a white square while listening. */
+/* The mic (#570, calodex_app#4105; boards web-chat-voice-*): Send's slot while the field is empty, a
+   plain muted glyph left of Send once there are words, the accent ✓ while listening. */
 .chat .cfield .ib.vmic { box-shadow: none; position: absolute; right: 0; top: 0; width: 44px; height: 44px; flex: none; border-radius: 50%;
   background: radial-gradient(circle, transparent 16px, var(--hair) 16.5px, var(--hair) 17.5px, transparent 18px); }
 .chat .cfield .ib.vmic .ico { width: 18px; height: 18px; background: var(--ink); }
 .chat .cfield .ib.vmic.p { background: radial-gradient(circle, var(--accent) 17px, transparent 17.5px); }
 .chat .cfield .ib.vmic.p .ico { width: 20px; height: 20px; background: var(--accent-ink); }
-.chat .cfield .vmic-dot { position: absolute; left: 14px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: #E5483F; }
 .chat .cfield.listening textarea.box { padding-left: 30px; color: var(--ink); }
 .chat .cfield.beside textarea.box { padding-right: 96px; }
-.chat .cfield.beside .ib.vmic { right: 44px; }
-.chat .cfield .ib[hidden], .chat .cfield .vmic-dot[hidden], .vmic-note[hidden] { display: none; }
+.chat .cfield.beside .ib.vmic { right: 44px; background: none; }
+.chat .cfield.beside .ib.vmic .ico { width: 20px; height: 20px; background: var(--muted); }
+.chat .cfield .vmic-wave { position: absolute; left: 14px; top: 12px; }
+/* The listening row, both composers: the waveform the boards draw, and ✕ as an outlined round. */
+.vmic-wave { display: inline-flex; align-items: center; gap: 1.5px; height: 20px; flex: none; }
+.vmic-wave i { width: 2.5px; border-radius: 2px; background: var(--muted); }
+.vmic-wave i:nth-child(1) { height: 6px; } .vmic-wave i:nth-child(2) { height: 14px; } .vmic-wave i:nth-child(3) { height: 20px; }
+.vmic-wave i:nth-child(4) { height: 11px; } .vmic-wave i:nth-child(5) { height: 16px; } .vmic-wave i:nth-child(6) { height: 8px; }
+.compose .ib.vmic-x { border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--hair); }
+.compose .ib.vmic-x .ico { background: var(--ink); }
+.compose .ib[hidden], .vmic-wave[hidden], .vmic-note[hidden] { display: none; }
 .vmic-note { font-size: 13px; color: var(--muted); padding: 6px 52px 0; }
 .chat .compose textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chips { display: flex; gap: 8px; padding: 0 0 8px; overflow: hidden; }

@@ -1,26 +1,35 @@
-// The chat composer's mic (#570, flagged by ieat-app#3494): through the browser's own speech
-// recognition, and only once the server's `voice.input` switch is on — `voiceInputEnabled` rides
-// the profile, and an account the flag is off for draws no button whether the API is there or not.
+// The composers' mic (#570; on-device only since calodex_app#4105): through the browser's own speech
+// recognition, and only when BOTH hold — the server's `voice.input` switch (`voiceInputOnDevice` on
+// the profile) and `SpeechRecognition.available({ processLocally: true })` answering "available".
+// Anything else (no API, "downloadable", "unavailable") is today's composer, no button.
 // With a stubbed recognizer a result lands in the field and is NOT sent.
 import { expect, test } from "./fixtures.ts";
 
 const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
-const STUB = `
+/** A recognizer whose on-device pack is installed: `available()` answers "available". */
+const recognizer = (body: string, availability = "available") => `
   window.SpeechRecognition = window.webkitSpeechRecognition = class {
-    start() { setTimeout(() => {
+    static available(o) { window.__asked = o; return Promise.resolve(${JSON.stringify(availability)}); }
+    ${body}
+  };`;
+const STUB = recognizer(`
+    start() { window.__local = this.processLocally; window.__continuous = this.continuous; setTimeout(() => {
       this.onresult({ results: [[{ transcript: "chicken salad and orange juice" }]] });
       this.onend();
     }, 20); }
-    stop() { this.onend(); }
-  };`;
+    stop() { this.onend(); }`);
+/** Hears `words`, then keeps listening until stopped — the continuous session the boards draw. */
+const hears = (words: string) => recognizer(`
+    start() { window.__starts = (window.__starts ?? 0) + 1; setTimeout(() => this.onresult({ results: [[{ transcript: ${JSON.stringify(words)} }]] }), 20); }
+    stop() { window.__stops = (window.__stops ?? 0) + 1; this.onend(); }`);
 
 // The admin's flip has no test backdoor: the profile answer itself is rewritten, the way
 // `withProfile` in app-referral.pw.ts does it — the screen reads the same contract field.
-async function voiceOn(page: import("@playwright/test").Page) {
+async function voiceOn(page: import("@playwright/test").Page, extra: Record<string, unknown> = {}) {
   await page.route("**/api/v1/profile", async (route) => {
     const res = await route.fetch();
     const body = await res.json() as Record<string, any>;
-    body.voiceInputEnabled = true;
+    Object.assign(body, { voiceInputOnDevice: true }, extra);
     await route.fulfill({ response: res, json: body });
   });
 }
@@ -41,6 +50,17 @@ test.describe("the flag off", () => {
 
 test.describe("the flag on", () => {
   test.use({ userAgent: SAFARI });
+  for (const answer of ["downloadable", "downloading", "unavailable"]) {
+    test(`no mic when the on-device pack is ${answer}`, async ({ inWebApp: page }) => {
+      await voiceOn(page);
+      await page.addInitScript(recognizer("start() {} stop() {}", answer));
+      await page.reload();
+      await expect(page.locator(".thread, .chat").first()).toBeVisible();
+      await expect.poll(() => page.evaluate("window.__asked?.processLocally")).toBe(true);
+      await expect(page.locator(".vmic")).toHaveCount(0);
+    });
+  }
+
   test("no mic is drawn without the API", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
@@ -58,6 +78,85 @@ test.describe("the flag on", () => {
     await expect(page.locator(".cfield textarea.box")).toHaveValue("chicken salad and orange juice");
     await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
     await expect(page.locator(".thread li.me")).toHaveCount(0);
+    expect(await page.evaluate("[window.__local, window.__continuous]")).toEqual([true, true]);
+  });
+
+  test("with words typed the mic sits left of Send, and the words are appended after a space", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("and a banana"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Flat white");
+    const mic = page.getByRole("button", { name: "Speak instead of typing" });
+    const send = page.getByRole("button", { name: "Send" });
+    await expect(mic).toBeVisible();
+    await expect(send).toBeVisible();
+    expect((await mic.boundingBox())!.x).toBeLessThan((await send.boundingBox())!.x);
+    await mic.click();
+    await expect(box).toHaveValue("Flat white and a banana");
+  });
+
+  test("listening: ✕ in the paperclip's slot, the waveform, ✓ in Send's; ✕ puts the field back", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("and a banana"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Flat white");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("Flat white and a banana");
+    await expect(page.getByRole("button", { name: "Add a photo" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Send" })).toBeHidden();
+    await expect(page.locator(".vmic-wave i")).toHaveCount(6);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(box).toHaveValue("Flat white");
+    await expect(page.getByRole("button", { name: "Add a photo" })).toBeVisible();
+    await expect(page.locator(".vmic-wave")).toBeHidden();
+    expect(await page.evaluate("window.__stops")).toBe(1);
+  });
+
+  test("✓ keeps the words, and Esc is ✓", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await page.getByRole("button", { name: "Stop listening" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs two eggs");
+    await box.press("Escape");
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeHidden();
+    await expect(box).toHaveValue("two eggs two eggs");
+  });
+
+  test("reaching the 500 clip stops listening", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("eggs ".repeat(120)));
+    await page.reload();
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.locator(".cfield textarea.box")).toHaveValue("eggs ".repeat(100));
+    await expect(page.getByRole("button", { name: "Stop listening" })).toBeHidden();
+    expect(await page.evaluate("window.__stops")).toBe(1);
+  });
+
+  test("Home gets the same mic: ✓ keeps the words in Home's field, Send logs them", async ({ inWebApp: page }) => {
+    // A logged meal already: Home's composer, not the first-meal ask card.
+    await voiceOn(page, { hasLoggedMeal: true });
+    await page.addInitScript(hears("two boiled eggs"));
+    await page.reload();
+    await page.evaluate("location.hash = '#/'");
+    const box = page.locator("form.comp textarea.box");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two boiled eggs");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect(page.locator(".vmic-wave i")).toHaveCount(6);
+    await page.getByRole("button", { name: "Stop listening" }).click();
+    await expect(box).toHaveValue("two boiled eggs");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(box).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
   });
 
   // calodex_app#4104: the field's blur stops listening, so the stop press must not take focus from
@@ -66,11 +165,9 @@ test.describe("the flag on", () => {
   // by a restarting click would leave it listening, which is what this catches.
   test("stopping with the field focused stops, and does not restart", async ({ inWebApp: page }) => {
     await voiceOn(page);
-    await page.addInitScript(`
-      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+    await page.addInitScript(recognizer(`
         start() { window.__starts = (window.__starts ?? 0) + 1; }
-        stop() { this.onend(); }
-      };`);
+        stop() { this.onend(); }`));
     await page.reload();
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await page.locator(".cfield textarea.box").focus();
@@ -81,11 +178,7 @@ test.describe("the flag on", () => {
 
   test("leaving the screen stops the recognizer", async ({ inWebApp: page }) => {
     await voiceOn(page);
-    await page.addInitScript(`
-      window.SpeechRecognition = window.webkitSpeechRecognition = class {
-        start() { setTimeout(() => this.onresult({ results: [[{ transcript: "two eggs" }]] }), 20); }
-        stop() { window.__stops = (window.__stops ?? 0) + 1; this.onend(); }
-      };`);
+    await page.addInitScript(hears("two eggs"));
     await page.reload();
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await expect(page.locator(".cfield textarea.box")).toHaveValue("two eggs");

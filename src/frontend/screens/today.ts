@@ -9,6 +9,7 @@
 // i18n catalog: a meal row's verdict line is `verdictInline`, the proposal's pills are
 // `verdictLabels`, and the score is the server's `dayHealthScore`, never recomputed here.
 
+import { attachMic } from "../voice.ts";
 import { dateMinus, isCalendarDate } from "../../shared/dates.ts";
 import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
@@ -858,6 +859,10 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
    *  also leaves the field the full column so its whole placeholder reads. */
   const comp = composerRow(L.webComposerPlaceholder, { camera: false, multiline: true });
   const { words } = comp;
+  // The same mic as Chat's (calodex_app#4105): ✓ keeps the words here, and Send logs them as today.
+  const voice = me.voiceInputOnDevice === true
+    ? attachMic({ form: comp.form, field: words.parentElement!, words, send: comp.send, cancelBefore: words, armed: () => words.value.trim() !== "" })
+    : null;
   words.addEventListener("paste", (e) => {
     const files = [...(e as ClipboardEvent).clipboardData?.files ?? []].filter((f) => f.type.startsWith("image/"));
     if (files.length === 0) return;
@@ -895,6 +900,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         kind: "text", text, photos: [],
       });
       words.value = "";
+      voice?.sent();
       return saved;
     });
   });
