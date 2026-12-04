@@ -18,7 +18,7 @@ import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers,
 import {
   countryLabel, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
-import { medicalOptionsOf } from "../../shared/restrictions.ts";
+import { dietsOf, medicalOptionsOf, toggleDiet } from "../../shared/restrictions.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import {
   weightDisplayValue, weightToKg, type UnitSystem,
@@ -29,7 +29,7 @@ import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { signupCopyFor } from "../../shared/app/signup-copy.ts";
 import { youCopyFor, youFacts } from "../../shared/app/you-copy.ts";
 import type {
-  ActivityLevel, CountryCode, Goal, MedicalOptionId, OnboardingContent,
+  ActivityLevel, CountryCode, Diet, Goal, MedicalOptionId, OnboardingContent,
 } from "@eait/shared";
 import type {
   DaysResponse, IdentitiesResponse, OnboardingContentResponse, PairCodeResponse,
@@ -447,13 +447,14 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   // the rows in one list, a tap expands the one it names, the Weight row is a DOOR to the
   // weigh-in, and a staged Save commits every change in one PATCH. ──────────────────────────────
 
-  type RowId = "goal" | "weight" | "target" | "activity" | "country" | "medical";
+  type RowId = "goal" | "weight" | "target" | "activity" | "country" | "diet" | "medical";
   interface Draft {
     goal: Goal | null;
     /** The display-units string, typed — converted on save, never stored. */
     target: string;
     activity: ActivityLevel | null;
     country: string | null;
+    diet: readonly Diet[];
     medical: readonly MedicalOptionId[];
   }
 
@@ -461,6 +462,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const ob = content ?? onboardingContentFor(lang);
     const goalOpts = screenOptions(ob, "goal");
     const activityOpts = screenOptions(ob, "activity");
+    const dietOpts = screenOptions(ob, "diet");
     const medOpts = screenOptions(ob, "medical");
     const p = me!.profile;
     const imperial = units() === "imperial";
@@ -475,6 +477,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       target: p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "",
       activity: p.activity,
       country: p.country,
+      diet: dietsOf(p.restrictions),
       medical: medicalOptionsOf(p.restrictions),
     };
     let open: RowId | null = null;
@@ -509,6 +512,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
           ? fill(you.phone.activityOption, { n: activityOpts[draft.activity]?.label ?? draft.activity })
           : "";
         case "country": return draft.country !== null ? countryLabel(draft.country as CountryCode, lang) : "";
+        case "diet": return listConjunction(lang, draft.diet.flatMap((d) => dietOpts[d]?.label ?? []));
         case "medical": return listConjunction(lang,
           draft.medical.map((t) => medOpts[t]?.label ?? t));
       }
@@ -519,6 +523,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       draft.activity !== p.activity ||
       draft.country !== p.country ||
       draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "") ||
+      draft.diet.join(",") !== dietsOf(p.restrictions).join(",") ||
       draft.medical.join(",") !== medicalOptionsOf(p.restrictions).join(",");
 
     const notice = el("div", "pnote");
@@ -561,6 +566,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       target: you.phone.targetLabel,
       activity: open === "activity" ? you.phone.activitySection : you.phone.activityLabel,
       country: you.phone.countryRow,
+      diet: ob.building.rows.diet,
       medical: you.phone.judgedAgainst,
     })[id];
 
@@ -648,6 +654,15 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         onPick: () => { draft.country = c; drawRows(); },
       }))));
 
+      // Diet — the onboarding's diets, multi-pick; Balanced alone clears the rest.
+      // A diet the served content does not label is not offered (the phone's rule too).
+      body.append(editBlock("diet", screenOptionValues("diet", lang).filter((d) => dietOpts[d]).map((d) => ({
+        value: d,
+        label: dietOpts[d]!.label,
+        selected: draft.diet.includes(d as Diet),
+        onPick: () => { draft.diet = toggleDiet(draft.diet, d as Diet); drawRows(); },
+      }))));
+
       // Judged against — the declared caps, multi-pick; "none" is a drawn row that stores [].
       body.append(editBlock("medical", medicalOptionValues(ob, lang).map((t) => {
         const on = t === "none" ? draft.medical.length === 0 : draft.medical.includes(t as MedicalOptionId);
@@ -679,6 +694,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       if (draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "")) {
         patchBody.target_weight_kg = draft.target === "" ? null : weightToKg(units(), Number(draft.target));
       }
+      if (draft.diet.join(",") !== dietsOf(p.restrictions).join(",")) patchBody.diet = [...draft.diet];
       const medNow = medicalOptionsOf(p.restrictions);
       if (draft.medical.join(",") !== medNow.join(",")) patchBody.medical = [...draft.medical];
       try {

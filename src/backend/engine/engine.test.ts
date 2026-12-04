@@ -894,6 +894,15 @@ describe("profile free text", () => {
     expect(medicalOptionsOf((await store.getProfile(userId))!.restrictions)).toEqual(["lowsugar"]);
   });
 
+  it("the profile editor's one PATCH swaps diet and medical together, neither overwrites the other", async () => {
+    const userId = await onboard({ restrictions: ["vegan", "kidneys"] });
+    const out = await patchProfile(deps, userId, { diet: ["mediterranean", "pescatarian"], medical: ["ldl"] });
+    expect(out?.ok).toBe(true);
+    const r = (await store.getProfile(userId))!.restrictions;
+    expect(dietsOf(r)).toEqual(["mediterranean", "pescatarian"]);
+    expect(medicalOptionsOf(r)).toEqual(["ldl"]);
+  });
+
   it("balanced is the empty set only alone: picked with vegan, vegan is stored", async () => {
     const userId = await onboard({ restrictions: [] });
     await patchProfile(deps, userId, { diet: ["balanced", "vegan"] });

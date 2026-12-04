@@ -1,7 +1,7 @@
 // The SET readers of the `restrictions` column. `targets.ts` keeps the single-tag cap vocabulary
 // (the calorie floor's file, untouched); this adds the multi-diet read and the admin-managed
 // medical option ids, which reach the coach prompt and never a cap.
-import { DIET_TAGS, MEDICAL_TAGS, isMedicalTag, type Diet, type MedicalTag } from "./targets.ts";
+import { DIETS, DIET_TAGS, MEDICAL_TAGS, isMedicalTag, type Diet, type MedicalTag } from "./targets.ts";
 
 /** A medical answer: a capped tag, or an admin-managed `med_*` option from onboarding content. */
 export type MedicalOptionId = MedicalTag | `med_${string}`;
@@ -16,6 +16,16 @@ export const isMedicalOption = (v: string): v is MedicalOptionId => isMedicalTag
 export function dietsOf(restrictions: readonly string[]): Diet[] {
   const picked = DIET_TAGS.filter((t) => restrictions.includes(t));
   return picked.length ? picked : ["balanced"];
+}
+
+/** Toggle one diet in a multi-select: Balanced alone clears the rest; unticking the last diet lands on Balanced. */
+export function toggleDiet(picked: readonly Diet[], value: Diet): Diet[] {
+  if (value === "balanced") return ["balanced"];
+  const next = new Set<Diet>(picked.filter((d) => d !== "balanced"));
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  const out = DIETS.filter((d) => next.has(d));
+  return out.length ? out : ["balanced"];
 }
 
 /** The medical answers stored: capped tags in vocabulary order, then `med_*` ids sorted. */
