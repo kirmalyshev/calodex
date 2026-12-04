@@ -6,12 +6,23 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 
 const ENTRY = join(import.meta.dir, "index.ts");
-// A real-store boot needs a URL to pass config; the guards under test exit before any connection.
-const REAL_STORE_ENV = { EAIT__BACKEND__DATABASE_URL: "postgres://x@127.0.0.1:1/x" };
+
+// The shell minus its own EAIT__BACKEND__* settings: a child reads only what each test names.
+const SHELL_ENV: Record<string, string> = Object.fromEntries(
+  Object.entries(process.env).filter(([k]) => !k.startsWith("EAIT__BACKEND__")) as [string, string][],
+);
+
+// A real-store boot needs every variable loadConfig requires. The guards under test exit before any
+// connection, so these dummies are never used.
+const REAL_STORE_ENV: Record<string, string> = {
+  ...SHELL_ENV,
+  EAIT__BACKEND__DATABASE_URL: "postgres://x@127.0.0.1:1/x",
+  EAIT__BACKEND__LLM_API_KEY: "dummy-not-used",
+};
 
 function spawn(args: string[], env: Record<string, string> = {}, port = 30000 + Math.floor(Math.random() * 20000)) {
   const p = Bun.spawn(["bun", ENTRY, ...args], {
-    env: { ...process.env, EAIT__BACKEND__PORT: String(port), ...env },
+    env: { ...SHELL_ENV, EAIT__BACKEND__PORT: String(port), ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
