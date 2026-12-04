@@ -41,7 +41,8 @@ test("multi-pick rows draw the kit's check disc, single-pick rows keep the ✓",
   for (const id of ["goal", "activity", "country"]) expect(src).toContain(`body.append(editBlock("${id}", false,`);
 });
 
-test("a held multi-pick row is bold, as the board's .opt.sel", async () => {
+test("multi-pick rows carry the board's .opt weights: 500, held 600", async () => {
   const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
+  expect(css).toContain(".panel button.pickrow.opt { font-weight: 500; }");
   expect(css).toContain(".panel button.pickrow.opt.sel { font-weight: 600; }");
 });

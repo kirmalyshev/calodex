@@ -252,7 +252,9 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
   font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); text-align: left;
   cursor: pointer; }
 .panel .pickrow .pck { margin-left: auto; font-weight: 700; color: var(--accent); }
-/* A held multi-pick row is bold, as the board's .opt.sel: the pickrow's 400 outranks the kit's. */
+/* A multi-pick row's weights are the board's .opt (500) and .opt.sel (600): the pickrow's 400
+   outranks the kit's own. */
+.panel button.pickrow.opt { font-weight: 500; }
 .panel button.pickrow.opt.sel { font-weight: 600; }
 .panel .pickrow .ot { flex: 1; min-width: 0; }
 /* The one typed field a row opens (Target) — the register's input box beside its unit. */
