@@ -11,6 +11,7 @@ import { SQL } from "bun";
 import { memoryStore } from "./store.memory.ts";
 import { postgresStore } from "./store.pg.ts";
 import type { NewJob, Store } from "./store.ts";
+import type { MealRecord } from "@eait/shared";
 
 const PG_URL = process.env.TEST_DATABASE_URL;
 const RUN = crypto.randomUUID().slice(0, 8);
@@ -20,6 +21,12 @@ const LEASE_MS = 30_000;
 const UNKNOWN = { kind: "unknown" };
 
 const device = () => crypto.randomUUID() + crypto.randomUUID();
+const mealRecord = (userId: string): MealRecord => ({
+  id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date: "2026-08-01",
+  isFood: true, items: [{ name: "Rice", grams: 200, name_en: "rice" }], kcal: 260, protein_g: 5,
+  carbs_g: 56, fat_g: 1, satfat_g: 0.2, fiber_g: 1, sugar_g: 0.1, sodium_mg: 5,
+  verdicts: { weight: "good" }, confidence: "high", notes: "", corrected: false, model: "test", healthScore: null,
+});
 const job = (over: Partial<NewJob> = {}): NewJob => ({
   clientId: crypto.randomUUID(), kind: KIND, requestVersion: 1, request: { n: 1 }, step: 2,
   photos: [{ mime: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 0xff, 1]) }], ...over,
@@ -53,6 +60,30 @@ function jobs(name: string, make: () => Promise<Store>) {
       expect(got).toMatchObject({ userId, clientId: j.clientId, kind: KIND, requestVersion: 1, request: { n: 1 },
         state: "queued", attempts: 0, step: 2, items: [], mealId: null, outcome: null });
       expect((await s.jobPhotos(userId, j.clientId)).map((p) => [...p.bytes])).toEqual([[0xff, 0xd8, 0xff, 1]]);
+    });
+
+    it("lands a meal with its adopted photos as photo-state version 1 (#4091)", async () => {
+      const { s, userId } = await fresh();
+      const j = job();
+      await s.enqueueJob(userId, j);
+      expect((await s.claimJob("land-owner", REGISTRY, LEASE_MS))?.clientId).toBe(j.clientId);
+      const m = mealRecord(userId);
+      expect(await s.landJobMeal(userId, j.clientId, "land-owner", m)).toBe(true);
+      expect(await s.getMeal(userId, m.id)).toMatchObject({ photos: 1, photos_version: 1 });
+      expect(await s.getPhotos(userId, m.id)).toHaveLength(1);
+      expect(await s.jobPhotos(userId, j.clientId)).toEqual([]);
+      expect(await s.landJobMeal(userId, j.clientId, "land-owner", m)).toBe(false);
+      expect((await s.getMeal(userId, m.id))?.photos_version).toBe(1);
+    });
+
+    it("lands a photoless job without inventing a photo-state write (#4091)", async () => {
+      const { s, userId } = await fresh();
+      const j = job({ photos: [] });
+      await s.enqueueJob(userId, j);
+      expect((await s.claimJob("land-owner", REGISTRY, LEASE_MS))?.clientId).toBe(j.clientId);
+      const m = mealRecord(userId);
+      expect(await s.landJobMeal(userId, j.clientId, "land-owner", m)).toBe(true);
+      expect(await s.getMeal(userId, m.id)).toMatchObject({ photos: 0, photos_version: 0 });
     });
 
     it("a charge made under a running job and a merge of that account never deadlock", async () => {
