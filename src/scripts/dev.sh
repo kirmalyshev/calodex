@@ -7,6 +7,11 @@
 #   ./dev restart [same flags]       bare: whatever `up` last asked for, including what has crashed
 #   ./dev status                     this worktree
 #   ./dev ls [--plain]               EVERY worktree on this machine, and what each is running
+#   ./dev clean [--yes]              retire every finished worktree: merged (or its PR merged or
+#                                    closed), clean, pushed, nothing running in it but its own
+#                                    stack, never the main checkout. Stops its stack, drops its two
+#                                    databases, removes it. A dry run listing KEEP/STALE and the
+#                                    reason for each; `--yes` applies, and fails if a step does.
 #   ./dev prompts [list|show|set]    read and edit the system prompts this instance sends; stored,
 #                                    so a save takes effect with no deploy and no restart. Run it
 #                                    with no command to list them.
@@ -534,6 +539,7 @@ case "${1:-}" in
   restart) shift; cmd_restart "$@" ;;
   status)  cmd_status ;;
   ls)      shift; exec bun src/scripts/dev-ls.ts "$@" ;;
+  clean)   shift; exec bun src/scripts/dev-clean.ts "$@" ;;
   logs)    shift; cmd_logs "$@" ;;
   db)      shift; exec sh src/scripts/db.sh "$@" ;;
   # BEFORE `ensure_env`, deliberately: this is what puts bun on the machine, so it cannot be a
