@@ -18,5 +18,7 @@ test("the profile editor carries the Diet row, toggled by the shared rule", () =
   expect(diet).toBeLessThan(src.indexOf('body.append(editBlock("medical"'));
   expect(src).toContain("draft.diet = toggleDiet(draft.diet, d as Diet)");
   expect(src).toContain("patchBody.diet = [...draft.diet]");
+  // Once in dirty() (enables Save), once in the save handler (builds the PATCH).
+  expect(src.split('draft.diet.join(",") !== dietsOf(p.restrictions).join(",")').length - 1).toBe(2);
   expect(src).toContain("diet: you.phone.dietLabel");
 });
