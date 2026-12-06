@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-render.ts";
 import { LANG_TAG, UNIT_KCAL,
   countText, fill, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
-  type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
+  type Lang, type MealCardBasis, type MealCardFormat, type MealCardOptions, type MealRecord,
   mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams, itemCardKcal,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
@@ -30,6 +30,12 @@ export interface MealCardInput {
   name: string;
   /** Whether the dish name is drawn. The share sheet default is false (#3989). */
   showName?: boolean | undefined;
+  /** The viewfinder corners; drawn unless false (q168). */
+  showFrame?: boolean | undefined;
+  /** The kcal badge; drawn unless false (q168). */
+  showKcal?: boolean | undefined;
+  /** A custom headline that replaces the dish name; already cleaned (q168). */
+  text?: string | undefined;
   /** Counted plate rows, already localised. At most the first three render. */
   items?: readonly MealCardItemInput[] | undefined;
   kcal: number;
@@ -264,12 +270,13 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   const basis = clipped(input.basis, 42);
   const link = clipped(input.link.replace(/^https?:\/\//, ""), 42);
   const kcalText = kcal(input.kcal);
-  const headlineSize = name.length <= 30 ? 96 : name.length <= 48 ? 72 : 56;
-  const lines = showName ? wrapLines(name, headlineSize, WIDTH - 128, 2) : [];
+  const head = input.text ? input.text : showName ? name : "";
+  const headlineSize = head.length <= 30 ? 96 : head.length <= 48 ? 72 : 56;
+  const lines = head ? wrapLines(head, headlineSize, WIDTH - 128, 2) : [];
   const lineHeight = Math.round(headlineSize * 1.02);
   const titleTop = 158;
   const titleBottom = lines.length ? titleTop + lines.length * lineHeight : 122;
-  const kcalY = showName
+  const kcalY = head
     ? titleBottom + (story ? 146 : 36)
     : story ? 380 : 300;
   const kcalWidth = Math.max(330, Math.ceil(estimatedWidth(kcalText, 112) + 250));
@@ -299,7 +306,7 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   <g font-family="Montserrat">
     <g transform="translate(64 54)"><svg width="68" height="68" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#16A06A"/><g transform="matrix(1.4 0 0 1.4 -241.2 -196.4)"><circle cx="410" cy="506" r="92" fill="#A8E6C8"/><circle cx="614" cy="500" r="96" fill="#D9483F"/><circle cx="512" cy="456" r="104" fill="#D48A1C"/><path d="M292 536H732A220 204 0 0 1 292 536Z" fill="#FFFFFF"/><rect x="432" y="728" width="160" height="34" rx="17" fill="#FFFFFF"/><path d="M560 420L740 262M600 438L772 300" stroke="#16A06A" stroke-width="50" stroke-linecap="round"/><path d="M560 420L740 262M600 438L772 300" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/></g></svg><text x="86" y="48" font-size="48" font-weight="800" letter-spacing="-1" fill="#FFFFFF">Calodex</text></g>
     ${title}
-    <g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><g transform="translate(30 36) scale(.66)"><path d="M50 24c4 12-4 18-9 24-4 5-7 10-7 17a16 16 0 0 0 32 0c0-7-3-12-7-16 1 6-2 9-6 9 0-12 4-24-3-34z" fill="none" stroke="#173f2b" stroke-width="6" stroke-linejoin="round"/></g><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>
+    ${input.showKcal === false ? "" : `<g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><g transform="translate(30 36) scale(.66)"><path d="M50 24c4 12-4 18-9 24-4 5-7 10-7 17a16 16 0 0 0 32 0c0-7-3-12-7-16 1 6-2 9-6 9 0-12 4-24-3-34z" fill="none" stroke="#173f2b" stroke-width="6" stroke-linejoin="round"/></g><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>`}
     ${(() => {
       let y = itemY;
       return items.map((item) => {
@@ -311,7 +318,7 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
     ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, upper(mc.macroProtein), pillMaxX)}
     ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, upper(mc.macroCarbs), pillMaxX)}
     ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, upper(mc.macroFat), pillMaxX)}
-    ${brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
+    ${input.showFrame === false ? "" : brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
     <text x="64" y="${height - 52}" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(basis)}</text>
     <text x="1016" y="${height - 52}" text-anchor="end" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(link)}</text>
   </g>
@@ -338,7 +345,7 @@ export function renderMealCardPng(
  */
 export async function mealCard(
   deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat,
-  basis: MealCardBasis = "portion", showName = false,
+  basis: MealCardBasis = "portion", showName = false, opts: MealCardOptions = {},
 ): Promise<MealCardImage | { kind: "card-language-unsupported" | "card-render-busy" | "bad-basis" } | null> {
   const meal: MealRecord | null = await deps.store.getMeal(userId, mealId);
   if (!meal) return null;
@@ -365,6 +372,9 @@ export async function mealCard(
     bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     showName,
+    ...(opts.frame === false ? { showFrame: false } : {}),
+    ...(opts.kcal === false ? { showKcal: false } : {}),
+    ...(opts.text ? { text: opts.text } : {}),
     items: meal.items.map((item) => {
       const itemKcal = itemCardKcal(item);
       return {

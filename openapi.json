@@ -1640,6 +1640,41 @@
                 "1"
               ]
             }
+          },
+          {
+            "name": "frame",
+            "in": "query",
+            "required": false,
+            "description": "0 removes the viewfinder corners; absent or 1 draws them.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "kcal",
+            "in": "query",
+            "required": false,
+            "description": "0 removes the kcal badge; absent or 1 draws it.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "text",
+            "in": "query",
+            "required": false,
+            "description": "optional custom headline that replaces the dish name; at most 80 characters.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

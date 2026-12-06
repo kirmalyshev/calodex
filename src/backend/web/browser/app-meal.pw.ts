@@ -344,7 +344,7 @@ test("⋯ → Share is text-only in a locale the renderer cannot shape (ieat-app
   await setLang("ja");
   await page.reload();
   await expect(page.locator(".hsr")).toBeVisible();
-  expect(await shareModes()).toEqual({ modes: 3, nameSwitch: 1 });
+  expect(await shareModes()).toEqual({ modes: 3, nameSwitch: 3 });
 });
 
 

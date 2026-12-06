@@ -2507,6 +2507,11 @@ describe("GET /v1/meals/:id/card", () => {
     expect(namedRes.status).toBe(200);
     const named = new Uint8Array(await namedRes.arrayBuffer());
     expect(Buffer.from(named).equals(Buffer.from(unnamed))).toBe(false);
+    const card = async (q: string) => new Uint8Array(await (await get(`${ROUTES.mealCard(logged.mealId)}?format=post${q}`, token)).arrayBuffer());
+    const plain = await card("");
+    for (const q of ["&frame=0", "&kcal=0", "&text=Sunday%20plate"]) expect(Buffer.from(await card(q)).equals(Buffer.from(plain))).toBe(false);
+    expect(Buffer.from(await card("&frame=1&kcal=1")).equals(Buffer.from(plain))).toBe(true);
+    for (const q of ["&frame=2", "&kcal=no", `&text=${"x".repeat(81)}`]) expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post${q}`, token)).status).toBe(400);
   });
 
   it("keeps /health under 200 ms while Japanese photo cards render", async () => {

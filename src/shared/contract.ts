@@ -336,9 +336,18 @@ export type MealCardNameFlag = (typeof MEAL_CARD_NAME_FLAGS)[number];
 export const isMealCardNameFlag = (v: unknown): v is MealCardNameFlag =>
   typeof v === "string" && (MEAL_CARD_NAME_FLAGS as readonly string[]).includes(v);
 
-/** The one query shape both share-sheet clients send. `portion` is the route's default and stays absent; the dish name is opt-in, so `name=0` is never emitted. */
-export const mealCardQuery = (format: MealCardFormat, basis?: MealCardBasis, name?: boolean): `format=${string}` =>
-  `format=${format}${basis !== undefined && basis !== "portion" ? `&basis=${basis}` : ""}${name ? "&name=1" : ""}`;
+/** What a share-sheet user can strip or add (q168). Frame and kcal are ON unless sent as `0`; `text` replaces the dish name as the headline. */
+export interface MealCardOptions { frame?: boolean | undefined; kcal?: boolean | undefined; text?: string | undefined }
+/** The custom headline's cap, in characters. The server refuses longer; clients clamp. */
+export const MEAL_CARD_TEXT_MAX = 80;
+/** A custom text as a card draws it: whitespace collapsed, trimmed; empty means none. */
+export const cleanMealCardText = (v: string): string => v.replaceAll(/[\p{Cc}\s]+/gu, " ").trim();
+
+/** The one query shape both share-sheet clients send. `portion` is the route's default and stays absent; the dish name is opt-in, so `name=0` is never emitted; frame and kcal are opt-out, so only `frame=0` / `kcal=0` are. */
+export const mealCardQuery = (format: MealCardFormat, basis?: MealCardBasis, name?: boolean, opts: MealCardOptions = {}): `format=${string}` => {
+  const text = opts.text === undefined ? "" : cleanMealCardText(opts.text).slice(0, MEAL_CARD_TEXT_MAX);
+  return `format=${format}${basis !== undefined && basis !== "portion" ? `&basis=${basis}` : ""}${name ? "&name=1" : ""}${opts.frame === false ? "&frame=0" : ""}${opts.kcal === false ? "&kcal=0" : ""}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
+};
 
 export const ROUTES = {
   /** Liveness, unauthenticated. Answers {@link LivenessResponse}. */

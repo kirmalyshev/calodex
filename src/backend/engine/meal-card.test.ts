@@ -85,6 +85,26 @@ const seedMeal = async (userId: string, withPhoto = true): Promise<string> => {
 
 beforeEach(() => { store = grantEveryAccount(memoryStore(), 1_000_000); });
 
+describe("share card options (q168)", () => {
+  it("removes the frame, removes the kcal badge, and draws a custom text instead of the dish name", () => {
+    const base = mealCardSvg(input(), "post");
+    expect(base).toContain("<path"); // frame corners + badge are drawn by default
+    const noFrame = mealCardSvg({ ...input(), showFrame: false }, "post");
+    expect(noFrame.length).toBeLessThan(base.length);
+    expect(noFrame).toContain("540");
+    const noKcal = mealCardSvg({ ...input(), showKcal: false }, "post");
+    expect(noKcal.length).toBeLessThan(base.length);
+    expect(noKcal).not.toContain(">540<");
+    expect(noKcal).toContain("34 G");
+    const texted = mealCardSvg({ ...input(), text: "A <3 & B" }, "post");
+    expect(texted).toContain("A &lt;3 &amp; B");
+    expect(texted).not.toContain("Salmon, rice,");
+    const both = mealCardSvg({ ...input(), showName: true, text: "Mine" }, "post");
+    expect(both).toContain(">Mine<");
+    expect(both).not.toContain("Salmon, rice,");
+  });
+});
+
 describe("the server-rendered meal share card (#3876)", () => {
   it("draws the dish, kcal, macros, mark and link — never verdicts, health score or goal", () => {
     const svg = mealCardSvg({ ...input({ mime: "image/png", bytes: png1x1() }), showName: true }, "story");

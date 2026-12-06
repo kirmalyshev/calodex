@@ -16,6 +16,10 @@ describe("mealCardQuery", () => {
     expect(mealCardQuery("post", "whole", false)).toBe("format=post&basis=whole");
     expect(mealCardQuery("post", "per100g", true)).toBe("format=post&basis=per100g&name=1");
     expect(mealCardQuery("story", "portion", true)).toBe("format=story&name=1");
+    expect(mealCardQuery("story", "portion", false, { frame: true, kcal: true, text: "" })).toBe("format=story");
+    expect(mealCardQuery("post", "portion", false, { frame: false, kcal: false })).toBe("format=post&frame=0&kcal=0");
+    expect(mealCardQuery("post", "portion", false, { text: "  Sunday \n plate & more  " })).toBe("format=post&text=Sunday%20plate%20%26%20more");
+    expect(mealCardQuery("post", "portion", false, { text: "x".repeat(200) })).toBe(`format=post&text=${"x".repeat(80)}`);
   });
 });
 

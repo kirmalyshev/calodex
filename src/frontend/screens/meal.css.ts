@@ -90,7 +90,7 @@ export const mealCss = `
 .msharestage.ispost .mshareimg{max-width:300px;max-height:min(48vh,375px)}
 .msharetext{width:100%;padding:14px 16px;border-radius:12px;background:var(--hair);font-size:14px;line-height:1.45}
 .msharetext[hidden],.mshareimg[hidden]{display:none}
-.msharename{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:600}
+.msharecontrols{display:flex;flex-direction:column;gap:2px}.msharetextin{min-height:44px;border:1px solid var(--hair);border-radius:12px;padding:0 12px;font:inherit;font-size:14px;background:transparent;color:inherit}.msharename{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:600}
 .mshareswt{width:46px;height:28px;border-radius:999px;flex:0 0 46px;position:relative;background:var(--hair);border:0;padding:0;cursor:pointer}
 .mshareswt[aria-checked="true"]{background:var(--accent)}
 .mshareswt i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(23,25,28,.25)}
