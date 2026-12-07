@@ -120,6 +120,24 @@ them.
   deletes the tests pinning it, in the same PR — never "the tests, later". A check that is
   un-required in the meantime names an issue and an expiry date.
 
+## Explicit state machines
+
+**Anything with three or more states holds its state in ONE value with named states and ONE
+transition table**, never in several booleans, nullable timestamps or flags in different files:
+those allow combinations nobody meant.
+
+- **Every writer checks the table and refuses a move it does not list.** For a column, the write
+  names the state it moves from (`… where status = ?`), so a second writer cannot slip in between.
+- **Data that exists in one state lives on that state**: a union variant, or a column that only the
+  transition sets and clears.
+- **A transition has no side effects**; the caller acts after the move.
+- **A late event of an older attempt is refused**: an attempt has an id and its events carry it.
+- **Flags independent of each other stay separate booleans.**
+
+It applies to state you add, and to state whose states or writers you change; older code is not
+claimed to comply. It is wrong the day a thing with three states is clearer, and no less safe,
+without a table. Why, and a reference example with tests: [`docs/state-machines.md`](docs/state-machines.md).
+
 ## The store port
 
 `src/backend/store.ts` is an interface with two implementations: `store.pg.ts` (Postgres via
