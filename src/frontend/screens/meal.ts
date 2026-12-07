@@ -122,10 +122,10 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       fat_g: mealPortionAmount(meal, meal.fat_g, basis),
     };
   };
-  const shareTextFor = (meal: MealRecord): string => {
+  const shareTextFor = (meal: MealRecord, withKcal = true): string => {
     const figures = shareFigures(meal);
     return formatMealShareText({
-      name: names(meal.items), kcal: figures.kcal, protein_g: figures.protein_g,
+      name: names(meal.items), kcal: withKcal ? figures.kcal : undefined, protein_g: figures.protein_g,
       fat_g: figures.fat_g, carbs_g: figures.carbs_g, link: me?.referral?.link,
       ...(mealPortionCount(meal) > 1 ? { basis: mealPortionBasisText(meal, figures.basis, lang) } : {}),
     }, lang);
@@ -643,7 +643,10 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       blobs.set(key, blob);
       return blob;
     };
+    // The switches are drawn only beside a card; a text-only language keeps its calories.
+    const caption = (): string => shareTextFor(meal, !cards || showKcal);
     const draw = (): void => {
+      textCard.textContent = caption();
       for (const b of [...seg.querySelectorAll("button")] as HTMLButtonElement[]) {
         b.classList.toggle("on", b.dataset.mode === mode);
       }
@@ -711,7 +714,6 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     });
     nameRow.append(textInput);
 
-    textCard.textContent = shareTextFor(meal);
     const share = el("button", "cta p", mc.phoneMenuShare) as HTMLButtonElement;
     share.type = "button";
     share.addEventListener("click", () => {
@@ -722,7 +724,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       const finish = (): void => { analytics.capture("meal_shared"); done(); closeOverlay(); };
       const fail = (): void => { done(); toast(COPY.somethingWrong); };
       const shareLine = (): void => {
-        const text = shareTextFor(meal);
+        const text = caption();
         if (typeof navigator.share === "function") {
           void navigator.share({ text }).then(finish, () => done());
         } else {
@@ -736,7 +738,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       void cardBlob(mode).then(async (blob) => {
         const file = new File([blob], `calodex-meal-${mode}.png`, { type: "image/png" });
         if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], text: shareTextFor(meal) }).then(finish, () => done());
+          await navigator.share({ files: [file], text: caption() }).then(finish, () => done());
           return;
         }
         // Desktop browsers without file sharing: the image as a download, the caption on the clipboard.
@@ -746,7 +748,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
         a.download = file.name;
         a.click();
         setTimeout(() => URL.revokeObjectURL(href), 1_000);
-        await navigator.clipboard?.writeText(shareTextFor(meal));
+        await navigator.clipboard?.writeText(caption());
         toast(mc.shareCopied);
         finish();
       }).catch(shareLine);

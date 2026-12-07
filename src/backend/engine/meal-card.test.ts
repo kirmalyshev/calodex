@@ -12,6 +12,7 @@ import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { FONT_FILES, mealCard, mealCardSvg, renderMealCardPng, type MealCardInput } from "./meal-card.ts";
 import { fallbackFontFiles, fallbackPacksForText, missingFallbackCoverage, type PackKey } from "./meal-card-fonts.ts";
+import { tofuCount } from "./meal-card-glyphs.ts";
 import { MealCardRenderBusyError } from "./meal-card-render.ts";
 import { CARD_REFERENCE_NAMES } from "./card-font-coverage.ts";
 import { shareCardSupported } from "@eait/shared";
@@ -86,6 +87,31 @@ const seedMeal = async (userId: string, withPhoto = true): Promise<string> => {
 beforeEach(() => { store = grantEveryAccount(memoryStore(), 1_000_000); });
 
 describe("share card options (q168)", () => {
+  it("drops every calorie figure, badge and ingredient rows, when calories are off", () => {
+    const svg = mealCardSvg({ ...input(), showKcal: false }, "post");
+    for (const figure of ["kcal", "285", "205", ">540<"]) expect(svg).not.toContain(figure);
+    expect(svg).toContain("140g");
+  });
+
+  const typed = ["Yum 🍣🔥 👨‍👩‍👧 🇩🇪 1️⃣", "طبق لذيذ Yum", "Dinner स्वादिष्ट खाना", "বাংলা ਪੰਜਾਬੀ ગુજરાતી ଓଡ଼ିଆ", "தமிழ் తెలుగు ಕನ್ನಡ മലയാളം", "親子丼 🍣"];
+
+  it("draws typed emoji, Arabic and Indic text with no missing glyph", async () => {
+    const plain = await renderMealCardPng({ ...input(), items: [] }, "post");
+    for (const text of typed) {
+      expect(tofuCount(text, FONT_FILES[3]!, "en"), text).toBe(0);
+      expect(mealCardSvg({ ...input(), items: [], text }, "post"), text).toContain("<path transform=");
+      const png = await renderMealCardPng({ ...input(), items: [], text }, "post");
+      expect(Buffer.from(png).equals(Buffer.from(plain)), text).toBe(false);
+    }
+    expect(mealCardSvg({ ...input(), items: [{ name: "Sushi 🍣", grams: 80, kcal: 70 }] }, "post")).toContain("<path transform=");
+  });
+
+  it("renders a text or dish name carrying characters XML cannot", async () => {
+    const bad = "a\uFFFEb\uFFFF\u0001\uD800c";
+    const png = await renderMealCardPng({ ...input(), text: bad, items: [{ name: bad, grams: 10, kcal: 5 }] }, "post");
+    expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
+  });
+
   it("removes the frame, removes the kcal badge, and draws a custom text instead of the dish name", () => {
     const base = mealCardSvg(input(), "post");
     expect(base).toContain("<path"); // frame corners + badge are drawn by default

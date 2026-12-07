@@ -16,13 +16,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import subsetFont from "subset-font";
-import { cardFontCoverageText, type CardFontPack } from "./card-font-coverage.ts";
+import { TYPED_SCRIPT_BLOCKS, cardFontCoverageText, type CardFontPack, type TypedScript } from "./card-font-coverage.ts";
 
 const require = createRequire(import.meta.url);
 const subsetFontVersion = (require("subset-font/package.json") as { version: string }).version;
 
 type PackKey = CardFontPack;
-const PACKS: Record<PackKey, { pkg: string; prefix: string; wght: number }> = {
+interface Pack { pkg: string; prefix: string; wght: number; file?: string }
+const PACKS: Record<PackKey, Pack> = {
   // resvg/fontdb reads a variable font as its DEFAULT instance rather than resolving the card's
   // SVG weights through the axis. Those defaults differ by family: Latin/Thai 400, CJK 100. Pinning
   // the same instance is what makes the static files pixel-identical rather than merely similar.
@@ -32,6 +33,12 @@ const PACKS: Record<PackKey, { pkg: string; prefix: string; wght: number }> = {
   tc: { pkg: "@fontsource-variable/noto-sans-tc", prefix: "noto-sans-tc", wght: 100 },
   kr: { pkg: "@fontsource-variable/noto-sans-kr", prefix: "noto-sans-kr", wght: 100 },
   thai: { pkg: "@fontsource-variable/noto-sans-thai", prefix: "noto-sans-thai", wght: 400 },
+  // The typed-script packs are ONE file each: fontdb picks a single face per family name, so a
+  // family cut into chunks would draw only the chunk it picked. Noto Emoji's fontsource build is cut
+  // into eleven, hence the whole static TTF from another package.
+  emoji: { pkg: "@expo-google-fonts/noto-emoji", prefix: "noto-emoji", wght: 400, file: "400Regular/NotoEmoji_400Regular.ttf" },
+  ...(Object.fromEntries(["arabic", "devanagari", "bengali", "gurmukhi", "gujarati", "oriya", "tamil", "telugu", "kannada", "malayalam"]
+    .map((s) => [s, { pkg: `@fontsource-variable/noto-sans-${s}`, prefix: `noto-sans-${s}`, wght: 400, file: `files/noto-sans-${s}-${s}-wght-normal.woff2` }])) as Record<Exclude<TypedScript, "emoji">, Pack>),
 };
 
 interface ManifestSubset { ranges: string; sha256: string }
@@ -78,10 +85,12 @@ export async function buildCardFonts(out = outRoot): Promise<{ files: number; by
   let decoded = 0;
   const manifest: Manifest = { version: 1, packs: {} as Manifest["packs"] };
   for (const [key, spec] of Object.entries(PACKS) as [PackKey, typeof PACKS[PackKey]][]) {
-    const unicode = require(`${spec.pkg}/unicode.json`) as Record<string, string>;
+    const unicode: Record<string, string> = spec.file
+      ? { all: TYPED_SCRIPT_BLOCKS[key as TypedScript].map(([start, end]) => `U+${start.toString(16)}-${end.toString(16)}`).join(",") }
+      : require(`${spec.pkg}/unicode.json`) as Record<string, string>;
     const packOut = join(out, key);
     mkdirSync(packOut, { recursive: true });
-    copyFileSync(require.resolve(`${spec.pkg}/LICENSE`), join(packOut, "LICENSE"));
+    copyFileSync(require.resolve(`${spec.pkg}/${key === "emoji" ? "LICENSE_FONT" : "LICENSE"}`), join(packOut, "LICENSE"));
     const subsets: Record<string, ManifestSubset> = {};
     const coverage = cardFontCoverageText(key);
     const expected = new Set<string>();
@@ -89,7 +98,9 @@ export async function buildCardFonts(out = outRoot): Promise<{ files: number; by
       if (!intersects(ranges, coverage)) continue;
       const id = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
       expected.add(`${id}.ttf`);
-      const source = require.resolve(`${spec.pkg}/files/${spec.prefix}-${id}-wght-normal.woff2`);
+      const source = spec.file
+        ? join(dirname(require.resolve(`${spec.pkg}/package.json`)), spec.file)
+        : require.resolve(`${spec.pkg}/files/${spec.prefix}-${id}-wght-normal.woff2`);
       const woff2 = readFileSync(source);
       const sha256 = createHash("sha256").update(`subset-font@${subsetFontVersion}:static-wght${spec.wght}-exact-v2\0`).update(woff2).update("\0coverage\0").update(coverage).digest("hex");
       const target = join(packOut, `${id}.ttf`);
@@ -101,7 +112,7 @@ export async function buildCardFonts(out = outRoot): Promise<{ files: number; by
         // the same default resvg used before.
         const ttf = Buffer.from(await subsetFont(woff2, coverage, {
           keepAllGlyphs: false,
-          variationAxes: { wght: spec.wght },
+          ...(source.endsWith(".woff2") ? { variationAxes: { wght: spec.wght } } : {}),
           targetFormat: "sfnt",
         }));
         const staging = `${target}.${process.pid}.tmp`;

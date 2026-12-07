@@ -17,9 +17,26 @@ import {
   LANGS, catalogText, shareCardSupported, type Lang,
 } from "@eait/shared";
 
-export type CardFontPack = "base" | "jp" | "sc" | "tc" | "kr" | "thai";
+/** Scripts nobody's product copy is drawn in, but anybody can type onto a card (calodex#1075). Each
+ * pack is its whole block. */
+export const TYPED_SCRIPT_BLOCKS = {
+  emoji: [[0x203c, 0x2049], [0x20e3, 0x20e3], [0x2139, 0x2bff], [0x1f000, 0x1faff], [0xfe0f, 0xfe0f], [0xe0020, 0xe007f]],
+  arabic: [[0x0600, 0x06ff], [0x0750, 0x077f], [0x08a0, 0x08ff], [0xfb50, 0xfdcf], [0xfdf0, 0xfdff], [0xfe70, 0xfeff]],
+  devanagari: [[0x0900, 0x097f], [0xa8e0, 0xa8ff]],
+  bengali: [[0x0980, 0x09ff]],
+  gurmukhi: [[0x0a00, 0x0a7f]],
+  gujarati: [[0x0a80, 0x0aff]],
+  oriya: [[0x0b00, 0x0b7f]],
+  tamil: [[0x0b80, 0x0bff]],
+  telugu: [[0x0c00, 0x0c7f]],
+  kannada: [[0x0c80, 0x0cff]],
+  malayalam: [[0x0d00, 0x0d7f]],
+} as const satisfies Record<string, readonly (readonly [number, number])[]>;
+export type TypedScript = keyof typeof TYPED_SCRIPT_BLOCKS;
 
-const SCRIPT_LANGS: Record<CardFontPack, readonly Lang[]> = {
+export type CardFontPack = "base" | "jp" | "sc" | "tc" | "kr" | "thai" | TypedScript;
+
+const SCRIPT_LANGS: Partial<Record<CardFontPack, readonly Lang[]>> = {
   base: LANGS.filter((lang) => shareCardSupported(lang) && !["ja", "ko", "zh-Hans", "zh-Hant", "th"].includes(lang)),
   jp: ["ja"],
   sc: ["zh-Hans"],
@@ -166,6 +183,11 @@ const standardInputCoverage = (pack: CardFontPack): string => {
     return `${CJK_PUNCTUATION_AND_FULLWIDTH}${nonHan}${CJK_MENU_TEXT}${KR_MENU_SYLLABLES}`;
   }
   if (pack === "thai") return codepoints(0x0e00, 0x0e7f);
+  if (pack !== "base") {
+    // The joiners and the dotted circle are what shaping these scripts reaches for; the digits are
+    // the base of a keycap emoji.
+    return `${pack === "emoji" ? "#*0123456789" : ""}\u200c\u200d\u25cc${TYPED_SCRIPT_BLOCKS[pack].map(([start, end]) => codepoints(start, end)).join("")}`;
+  }
   // Latin plate names are mostly Montserrat's, but the fallback scanner must not lose the edges
   // Montserrat does not draw: extended Latin and combining marks, Greek, Cyrillic, punctuation,
   // currency and letterlike symbols.
@@ -225,7 +247,7 @@ const sharedText = (): Map<Lang, string[]> => {
 export const cardFontCoverageText = (pack: CardFontPack): string => {
   const chunks: string[] = [];
   const tables = sharedText();
-  for (const lang of SCRIPT_LANGS[pack]) {
+  for (const lang of SCRIPT_LANGS[pack] ?? []) {
     chunks.push(...tables.get(lang) ?? []);
     const reference = CARD_REFERENCE_NAMES[lang];
     if (reference) chunks.push(reference);

@@ -4,7 +4,7 @@
 
 import { Resvg } from "@resvg/resvg-js";
 import type { MealCardFormat } from "@eait/shared";
-import { FONT_FILES, mealCardSvg, type MealCardInput } from "./meal-card.ts";
+import type { MealCardInput } from "./meal-card.ts";
 import { fallbackFontFiles } from "./meal-card-fonts.ts";
 
 export interface MealCardWorkerRequest {
@@ -24,9 +24,14 @@ const answer = (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]): void
   (postMessage as unknown as (message: MealCardWorkerResponse, transfer?: ArrayBuffer[]) => void)(message, transfer);
 };
 
+// Imported late: the card loads HarfBuzz's WASM at module level, and a worker that is still
+// awaiting an import has no `onmessage` yet, so its first job would be lost.
+const card = import("./meal-card.ts");
+
 self.onmessage = async (event: MessageEvent) => {
   const { id, input, format, extraFonts } = event.data as MealCardWorkerRequest;
   try {
+    const { FONT_FILES, mealCardSvg } = await card;
     const svg = mealCardSvg(input, format);
     // Scan the TEXT, never the raster: the embedded photo is millions of base64 characters and the
     // subset matcher walks every one of them synchronously. Embedded data URLs carry no renderable text.

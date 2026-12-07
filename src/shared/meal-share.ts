@@ -11,7 +11,8 @@ import type { Lang } from "./types.ts";
 export interface MealShareInput {
   /** Dish name (e.g. `mealNames(meal.items) || untitled`). Blank omits the leading dish + em-dash. */
   name: string;
-  kcal: number;
+  /** Absent when the sharer switched calories off: the line then carries none. */
+  kcal?: number | undefined;
   protein_g: number;
   fat_g: number;
   carbs_g: number;
@@ -26,8 +27,10 @@ export function formatMealShareText(meal: MealShareInput, lang: Lang): string {
   const kn = kcalNumbers(lang);
   const n = wholeNumbers(lang);
   const basis = meal.basis?.trim() ?? "";
-  const stats = fill(basis.length > 0 ? mc.shareLineBasis : mc.shareLine, {
-    kcal: kn(meal.kcal),
+  let template = basis.length > 0 ? mc.shareLineBasis : mc.shareLine;
+  if (meal.kcal === undefined) template = template.split(" · ").filter((part) => !part.includes("{kcal}")).join(" · ");
+  const stats = fill(template, {
+    kcal: meal.kcal === undefined ? "" : kn(meal.kcal),
     basis,
     p: n(meal.protein_g),
     f: n(meal.fat_g),

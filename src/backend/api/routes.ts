@@ -1187,7 +1187,7 @@ export function createRouter(
         if (kcal !== null && !isMealCardNameFlag(kcal)) return json({ error: "bad-kcal" }, 400);
         const rawText = url.searchParams.get("text");
         const text = rawText === null ? "" : cleanMealCardText(rawText);
-        if (rawText !== null && text.length > MEAL_CARD_TEXT_MAX) return json({ error: "bad-text" }, 400);
+        if (rawText !== null && [...text].length > MEAL_CARD_TEXT_MAX) return json({ error: "bad-text" }, 400);
         const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format, basis, name === "1", {
           ...(frame === "0" ? { frame: false } : {}), ...(kcal === "0" ? { kcal: false } : {}), ...(text ? { text } : {}),
         });

@@ -341,11 +341,27 @@ export interface MealCardOptions { frame?: boolean | undefined; kcal?: boolean |
 /** The custom headline's cap, in characters. The server refuses longer; clients clamp. */
 export const MEAL_CARD_TEXT_MAX = 80;
 /** A custom text as a card draws it: whitespace collapsed, trimmed; empty means none. */
-export const cleanMealCardText = (v: string): string => v.replaceAll(/[\p{Cc}\s]+/gu, " ").trim();
+export const cleanMealCardText = (v: string): string =>
+  v.replaceAll(/[\uD800-\uDFFF﷐-﷯￾￿]/gu, "").replaceAll(/[\p{Cc}\s]+/gu, " ").trim();
+/** What a reader calls one character: marks, joiners, skin tones and flag pairs stay with their base.
+ * A regex because Hermes has no `Intl.Segmenter`. */
+export const graphemes = (v: string): string[] =>
+  v.match(/[\u{1F1E6}-\u{1F1FF}]{2}|[^](?:‍[^]|[\p{M}‌\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}])*/gu) ?? [];
+/** At most {@link MEAL_CARD_TEXT_MAX} code points — the server's own count — cut between graphemes. */
+const clampMealCardText = (v: string): string => {
+  let out = "";
+  let used = 0;
+  for (const g of graphemes(v)) {
+    used += [...g].length;
+    if (used > MEAL_CARD_TEXT_MAX) break;
+    out += g;
+  }
+  return out.trim();
+};
 
 /** The one query shape both share-sheet clients send. `portion` is the route's default and stays absent; the dish name is opt-in, so `name=0` is never emitted; frame and kcal are opt-out, so only `frame=0` / `kcal=0` are. */
 export const mealCardQuery = (format: MealCardFormat, basis?: MealCardBasis, name?: boolean, opts: MealCardOptions = {}): `format=${string}` => {
-  const text = opts.text === undefined ? "" : cleanMealCardText(opts.text).slice(0, MEAL_CARD_TEXT_MAX);
+  const text = opts.text === undefined ? "" : clampMealCardText(cleanMealCardText(opts.text));
   return `format=${format}${basis !== undefined && basis !== "portion" ? `&basis=${basis}` : ""}${name ? "&name=1" : ""}${opts.frame === false ? "&frame=0" : ""}${opts.kcal === false ? "&kcal=0" : ""}${text ? `&text=${encodeURIComponent(text)}` : ""}`;
 };
 

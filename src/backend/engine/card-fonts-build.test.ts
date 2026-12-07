@@ -19,10 +19,10 @@ const sfntTables = (file: string): string[] => {
 };
 
 describe("the generated share-card fonts (#1024)", () => {
-  it("ships under 8 MB as static exact glyph subsets, not 34 MB of variable-weight TTFs", () => {
+  it("ships under 10 MB as static exact glyph subsets, not 34 MB of variable-weight TTFs", () => {
     const files = filesIn(CARD_FONT_OUTPUT_DIR);
     const ttfs = files.filter((file) => file.endsWith(".ttf"));
-    expect(treeBytes(CARD_FONT_OUTPUT_DIR)).toBeLessThan(8_000_000);
+    expect(treeBytes(CARD_FONT_OUTPUT_DIR)).toBeLessThan(10_000_000);
     expect(ttfs.length).toBeLessThan(468);
     for (const file of ttfs) expect(sfntTables(file), file).not.toContain("fvar");
 

@@ -1,3 +1,4 @@
+import { LANGS } from "./types.ts";
 import { describe, expect, it } from "bun:test";
 import { LANGS_READY } from "./lang.ts";
 import { formatMealShareText } from "./meal-share.ts";
@@ -108,4 +109,15 @@ describe("formatMealShareText", () => {
       expect(out, lang).toContain("https://calodex.app/r/K7M2QD");
     }
   });
+});
+
+it("carries no calorie figure in any language when kcal is absent", () => {
+  for (const lang of LANGS) {
+    for (const basis of [undefined, "per 100 g"]) {
+      const out = formatMealShareText({ name: "Dish", protein_g: 34, fat_g: 23, carbs_g: 48, basis }, lang);
+      expect(out, lang).not.toMatch(/kcal|ккал|\{/i);
+      expect(out, lang).toContain("34");
+      if (basis) expect(out, lang).toContain(basis);
+    }
+  }
 });

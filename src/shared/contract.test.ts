@@ -10,6 +10,18 @@ import { emptyHealthDay } from "./health.ts";
 // sentence. A shape check at the boundary keeps "Updated — NaN kcal" out of a permanent line.
 
 describe("mealCardQuery", () => {
+  const sent = (text: string): string => new URLSearchParams(mealCardQuery("post", "portion", false, { text })).get("text") ?? "";
+
+  it("clamps by grapheme and never splits one", () => {
+    expect(sent(`${"x".repeat(79)}🍣`)).toBe(`${"x".repeat(79)}🍣`);
+    expect(sent(`${"x".repeat(80)}🍣`)).toBe("x".repeat(80));
+    for (const cluster of ["👨‍👩‍👧", "🇩🇪", "👍🏽", "e\u0301"]) expect(sent(`${"x".repeat(79)}${cluster}`)).toBe("x".repeat(79));
+  });
+
+  it("drops noncharacters and lone surrogates", () => {
+    expect(sent("a\uFFFEb\uFFFF\uFDD0\uD800c")).toBe("abc");
+  });
+
   it("serializes the share-card query once: the default portion basis is absent and the name is opt-in", () => {
     expect(mealCardQuery("story")).toBe("format=story");
     expect(mealCardQuery("story", "portion", false)).toBe("format=story");
