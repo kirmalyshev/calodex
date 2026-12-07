@@ -9,7 +9,7 @@
 //
 // Every `ROUTES` key appears here or in `UNDOCUMENTED` with a reason, and the test says so.
 
-import { MEAL_CARD_BASES, MEAL_CARD_FORMATS, MEAL_CARD_NAME_FLAGS, REFUSAL_STATUS, ROUTES } from "./contract.ts";
+import { MEAL_CARD_BASES, MEAL_CARD_FORMATS, MEAL_CARD_NAME_FLAGS, MEAL_CARD_TEXT_MAX, REFUSAL_STATUS, ROUTES } from "./contract.ts";
 
 export type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -148,6 +148,9 @@ export const API: readonly Endpoint[] = [
       format: { description: "required: story (1080×1920) or post (1080×1350).", enum: MEAL_CARD_FORMATS },
       basis: { description: "optional portions basis: portion (default), whole or per100g.", enum: MEAL_CARD_BASES },
       name: { description: "1 draws the dish name on the image; absent or 0 leaves it off.", enum: MEAL_CARD_NAME_FLAGS },
+      frame: { description: "0 removes the viewfinder corners; absent or 1 draws them.", enum: MEAL_CARD_NAME_FLAGS },
+      kcal: { description: "0 removes the kcal badge; absent or 1 draws it.", enum: MEAL_CARD_NAME_FLAGS },
+      text: `optional custom headline that replaces the dish name; at most ${MEAL_CARD_TEXT_MAX} characters.`,
     },
     responses: { 200: { type: "string", format: "binary", mime: "image/png" }, 400: ERROR, 404: ERROR, 422: ERROR, 429: ERROR } },
   { route: "mealPhotos", method: "POST", path: "/v1/meals/{id}/photos", auth: "bearer",

@@ -9,11 +9,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MealCardRenderBusyError, renderMealCardOffThread } from "./meal-card-render.ts";
 import { LANG_TAG, UNIT_KCAL,
-  countText, fill, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
-  type Lang, type MealCardBasis, type MealCardFormat, type MealRecord,
+  countText, fill, graphemes, kcalNumbers, mealCardCopyFor, mealCopyFor, mealNames, shareCardSupported, spellUnit, wholeNumbers,
+  type Lang, type MealCardBasis, type MealCardFormat, type MealCardOptions, type MealRecord,
   mealPortionAmount, mealPortionCount, mealPortionFactor, mealPortionGrams, itemCardKcal,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
+import { needsShaping, shapedLine } from "./meal-card-glyphs.ts";
 import { referralView } from "./referral.ts";
 
 export interface MealCardItemInput {
@@ -30,6 +31,12 @@ export interface MealCardInput {
   name: string;
   /** Whether the dish name is drawn. The share sheet default is false (#3989). */
   showName?: boolean | undefined;
+  /** The viewfinder corners; drawn unless false (q168). */
+  showFrame?: boolean | undefined;
+  /** Every calorie figure, badge and ingredient rows; drawn unless false (q168). */
+  showKcal?: boolean | undefined;
+  /** A custom headline that replaces the dish name; already cleaned (q168). */
+  text?: string | undefined;
   /** Counted plate rows, already localised. At most the first three render. */
   items?: readonly MealCardItemInput[] | undefined;
   kcal: number;
@@ -119,7 +126,10 @@ export const rasterWithinCardLimits = (mime: string, bytes: Uint8Array): boolean
     && dimensions.width * dimensions.height <= CARD_PHOTO_MAX_PIXELS;
 };
 
+/** Every string enters the SVG here, so this is where what XML cannot carry is dropped: one such
+ * character in a dish name or a typed headline fails the whole render. */
 const esc = (s: string): string => s
+  .replaceAll(/[\x00-\x08\x0B\x0C\x0E-\x1F\uD800-\uDFFF\uFFFE\uFFFF]/gu, "")
   .replaceAll("&", "&amp;")
   .replaceAll("<", "&lt;")
   .replaceAll(">", "&gt;")
@@ -128,7 +138,7 @@ const esc = (s: string): string => s
 
 /** One line, bounded — SVG text does not wrap, and an unbounded dish name would cover the basis. */
 const clipped = (s: string, max: number): string => {
-  const chars = [...s.trim().replaceAll(/\s+/g, " ")];
+  const chars = graphemes(s.trim().replaceAll(/\s+/g, " "));
   return chars.length <= max ? chars.join("") : `${chars.slice(0, Math.max(1, max - 1)).join("").trimEnd()}…`;
 };
 
@@ -154,7 +164,7 @@ const splitUnbroken = (word: string, fontSize: number, maxWidth: number): string
   if (estimatedWidth(word, fontSize) <= maxWidth) return [word];
   const out: string[] = [];
   let line = "";
-  for (const ch of word) {
+  for (const ch of graphemes(word)) {
     if (line && estimatedWidth(`${line}${ch}`, fontSize) > maxWidth) {
       out.push(line);
       line = ch;
@@ -191,7 +201,7 @@ const wrapLines = (s: string, fontSize: number, maxWidth: number, maxLines: numb
 
 
 const clippedWidth = (s: string, maxWidth: number, fontSize: number): string => {
-  const chars = [...s.trim().replaceAll(/\s+/g, " ")];
+  const chars = graphemes(s.trim().replaceAll(/\s+/g, " "));
   if (estimatedWidth(chars.join(""), fontSize) <= maxWidth) return chars.join("");
   let out = "";
   for (const ch of chars) {
@@ -224,15 +234,17 @@ const pill = (cx: number, cy: number, value: string, unit: string, label: string
 const ingredientNameLines = (item: MealCardItemInput): string[] => item.hideName === true ? [] : wrapLines(item.name, 34, 334, 2);
 const ingredientCardHeight = (item: MealCardItemInput): number => item.hideName === true ? 76 : 112 + (ingredientNameLines(item).length - 1) * 38;
 
-const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lang): string => {
+const ingredientCard = (x: number, y: number, item: MealCardItemInput, lang: Lang, showKcal: boolean): string => {
   const names = ingredientNameLines(item);
   const grams = item.typed === true ? undefined : `${wholeNumbers(lang)(item.grams)}${spellUnit(lang, "g")}`;
-  const kcal = item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)}${UNIT_KCAL[lang]}`;
+  const kcal = !showKcal || item.kcal === undefined ? undefined : `${wholeNumbers(lang)(item.kcal)}${UNIT_KCAL[lang]}`;
   const line = kcal !== undefined && grams !== undefined ? `${kcal} · ${grams}` : kcal ?? grams ?? "";
   const fitted = clippedWidth(line, 334, 26);
   const height = ingredientCardHeight(item);
   const nameText = names.map((name, i) =>
-    `<text x="28" y="${48 + i * 38}" font-size="34" font-weight="700" fill="#173f2b">${esc(name)}</text>`
+    needsShaping(name)
+      ? shapedLine(name, FONT_FILES[3]!, lang, 28, 48 + i * 38, 34, 334, "#173f2b")
+      : `<text x="28" y="${48 + i * 38}" font-size="34" font-weight="700" fill="#173f2b">${esc(name)}</text>`
   ).join("\n    ");
   return `<g transform="translate(${x} ${y})">
     <rect width="390" height="${height}" rx="24" fill="#FFFFFF"/>
@@ -264,18 +276,20 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   const basis = clipped(input.basis, 42);
   const link = clipped(input.link.replace(/^https?:\/\//, ""), 42);
   const kcalText = kcal(input.kcal);
-  const headlineSize = name.length <= 30 ? 96 : name.length <= 48 ? 72 : 56;
-  const lines = showName ? wrapLines(name, headlineSize, WIDTH - 128, 2) : [];
+  const head = input.text ? input.text : showName ? name : "";
+  const headlineSize = head.length <= 30 ? 96 : head.length <= 48 ? 72 : 56;
+  const lines = head ? wrapLines(head, headlineSize, WIDTH - 128, 2) : [];
   const lineHeight = Math.round(headlineSize * 1.02);
   const titleTop = 158;
   const titleBottom = lines.length ? titleTop + lines.length * lineHeight : 122;
-  const kcalY = showName
+  const kcalY = head
     ? titleBottom + (story ? 146 : 36)
     : story ? 380 : 300;
   const kcalWidth = Math.max(330, Math.ceil(estimatedWidth(kcalText, 112) + 250));
   const sameText = (a: string, b: string): boolean => a.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase(LANG_TAG[input.lang]) === b.trim().replaceAll(/\s+/g, " ").toLocaleLowerCase(LANG_TAG[input.lang]);
   const items = (input.items ?? []).filter((item) => item.kcal !== undefined).slice(0, 3)
-    .map((item) => !showName && (input.items ?? []).length === 1 && sameText(item.name, name) ? { ...item, hideName: true } : item);
+    .map((item) => !showName && (input.items ?? []).length === 1 && sameText(item.name, name) ? { ...item, hideName: true } : item)
+    .filter((item) => !(input.showKcal === false && item.hideName === true && item.typed === true));
   const itemX = 620;
   const itemY = story ? 810 : 560;
   const pillMaxX = items.length ? itemX - 20 : WIDTH - 64;
@@ -290,7 +304,9 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
     ? `<image href="data:${raster.mime};base64,${Buffer.from(raster.bytes).toString("base64")}" x="0" y="0" width="${WIDTH}" height="${height}" preserveAspectRatio="xMidYMid slice"/>`
     : `<rect width="${WIDTH}" height="${height}" fill="#5f665e"/>`;
   const title = lines.map((line, i) =>
-    `<text x="64" y="${titleTop + lineHeight * (i + 1) - 18}" font-size="${headlineSize}" font-weight="800" letter-spacing="-3" fill="#FFFFFF">${esc(line)}</text>`
+    needsShaping(line)
+      ? shapedLine(line, FONT_FILES[3]!, input.lang, 64, titleTop + lineHeight * (i + 1) - 18, headlineSize, WIDTH - 128, "#FFFFFF")
+      : `<text x="64" y="${titleTop + lineHeight * (i + 1) - 18}" font-size="${headlineSize}" font-weight="800" letter-spacing="-3" fill="#FFFFFF">${esc(line)}</text>`
   ).join("\n    ");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">
   <defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#32281e" stop-opacity=".72"/><stop offset=".18" stop-color="#32281e" stop-opacity=".34"/><stop offset=".36" stop-color="#32281e" stop-opacity="0"/><stop offset=".68" stop-color="#0a0e0b" stop-opacity="0"/><stop offset="1" stop-color="#0a0e0b" stop-opacity=".58"/></linearGradient></defs>
@@ -299,11 +315,11 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
   <g font-family="Montserrat">
     <g transform="translate(64 54)"><svg width="68" height="68" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="224" fill="#16A06A"/><g transform="matrix(1.4 0 0 1.4 -241.2 -196.4)"><circle cx="410" cy="506" r="92" fill="#A8E6C8"/><circle cx="614" cy="500" r="96" fill="#D9483F"/><circle cx="512" cy="456" r="104" fill="#D48A1C"/><path d="M292 536H732A220 204 0 0 1 292 536Z" fill="#FFFFFF"/><rect x="432" y="728" width="160" height="34" rx="17" fill="#FFFFFF"/><path d="M560 420L740 262M600 438L772 300" stroke="#16A06A" stroke-width="50" stroke-linecap="round"/><path d="M560 420L740 262M600 438L772 300" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/></g></svg><text x="86" y="48" font-size="48" font-weight="800" letter-spacing="-1" fill="#FFFFFF">Calodex</text></g>
     ${title}
-    <g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><g transform="translate(30 36) scale(.66)"><path d="M50 24c4 12-4 18-9 24-4 5-7 10-7 17a16 16 0 0 0 32 0c0-7-3-12-7-16 1 6-2 9-6 9 0-12 4-24-3-34z" fill="none" stroke="#173f2b" stroke-width="6" stroke-linejoin="round"/></g><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>
+    ${input.showKcal === false ? "" : `<g transform="translate(110 ${kcalY})"><rect width="${kcalWidth}" height="138" rx="69" fill="rgba(255,255,255,.97)"/><g transform="translate(30 36) scale(.66)"><path d="M50 24c4 12-4 18-9 24-4 5-7 10-7 17a16 16 0 0 0 32 0c0-7-3-12-7-16 1 6-2 9-6 9 0-12 4-24-3-34z" fill="none" stroke="#173f2b" stroke-width="6" stroke-linejoin="round"/></g><text x="102" y="96" font-size="112" font-weight="800" letter-spacing="-5" fill="#173f2b">${esc(kcalText)}</text><text x="${kcalWidth - 44}" y="92" text-anchor="end" font-size="44" font-weight="700" fill="#55605a">${esc(UNIT_KCAL[input.lang])}</text></g>`}
     ${(() => {
       let y = itemY;
       return items.map((item) => {
-        const card = ingredientCard(itemX, y, item, input.lang);
+        const card = ingredientCard(itemX, y, item, input.lang, input.showKcal !== false);
         y += ingredientCardHeight(item) + 22;
         return card;
       }).join("\n    ");
@@ -311,7 +327,7 @@ export function mealCardSvg(input: MealCardInput, format: MealCardFormat): strin
     ${pill(WIDTH * macroPos[0]![0]! / 100, height * macroPos[0]![1]! / 100, whole(input.protein_g), gramUnit, upper(mc.macroProtein), pillMaxX)}
     ${pill(WIDTH * macroPos[1]![0]! / 100, height * macroPos[1]![1]! / 100, whole(input.carbs_g), gramUnit, upper(mc.macroCarbs), pillMaxX)}
     ${pill(WIDTH * macroPos[2]![0]! / 100, height * macroPos[2]![1]! / 100, whole(input.fat_g), gramUnit, upper(mc.macroFat), pillMaxX)}
-    ${brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
+    ${input.showFrame === false ? "" : brackets(110, story ? 460 : 350, 860, story ? 1120 : 830)}
     <text x="64" y="${height - 52}" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(basis)}</text>
     <text x="1016" y="${height - 52}" text-anchor="end" font-size="28" font-weight="600" fill="rgba(255,255,255,.92)">${esc(link)}</text>
   </g>
@@ -338,13 +354,13 @@ export function renderMealCardPng(
  */
 export async function mealCard(
   deps: EngineDeps, userId: string, mealId: string, format: MealCardFormat,
-  basis: MealCardBasis = "portion", showName = false,
+  basis: MealCardBasis = "portion", showName = false, opts: MealCardOptions = {},
 ): Promise<MealCardImage | { kind: "card-language-unsupported" | "card-render-busy" | "bad-basis" } | null> {
   const meal: MealRecord | null = await deps.store.getMeal(userId, mealId);
   if (!meal) return null;
   const profile = await deps.store.getProfile(userId);
   const lang = profile?.lang ?? "en";
-  // The renderer shapes no complex script; the Indic locales and Arabic share as text (#3884).
+  // The Indic and Arabic locales share as text (#3884): their card copy has not been laid out.
   // Judge that before the referral and photo reads: an unsupported language needs neither.
   if (!shareCardSupported(lang)) return { kind: "card-language-unsupported" };
   if (basis === "per100g" && mealPortionGrams(meal) === null) return { kind: "bad-basis" };
@@ -365,6 +381,9 @@ export async function mealCard(
     bytes = await renderMealCardPng({
     name: mealNames(meal.items) || meal.items.map((i) => i.name).join(", ") || "—",
     showName,
+    ...(opts.frame === false ? { showFrame: false } : {}),
+    ...(opts.kcal === false ? { showKcal: false } : {}),
+    ...(opts.text ? { text: opts.text } : {}),
     items: meal.items.map((item) => {
       const itemKcal = itemCardKcal(item);
       return {

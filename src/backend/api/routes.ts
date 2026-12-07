@@ -15,7 +15,7 @@
 //    encoder cannot drift.
 
 import {
-  IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, NDJSON, OUTCOME_UNKNOWN, isMealCardBasis, isMealCardNameFlag, isMealCardFormat, PHOTO_COMPRESSION_MAX, PHOTO_COMPRESSION_MIN, PHOTO_MAX_EDGE_MAX, PHOTO_MAX_EDGE_MIN, RATE_LIMITED, REFUSAL_STATUS, ROUTES, type JobsFilter, isEditMealRequest, isFocusMealRequest, isMealUpdateRequest, isRedateMealRequest, isSaveMealRequest, parseNumbersLogRequest,
+  IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, NDJSON, OUTCOME_UNKNOWN, isMealCardBasis, isMealCardNameFlag, cleanMealCardText, MEAL_CARD_TEXT_MAX, isMealCardFormat, PHOTO_COMPRESSION_MAX, PHOTO_COMPRESSION_MIN, PHOTO_MAX_EDGE_MAX, PHOTO_MAX_EDGE_MIN, RATE_LIMITED, REFUSAL_STATUS, ROUTES, type JobsFilter, isEditMealRequest, isFocusMealRequest, isMealUpdateRequest, isRedateMealRequest, isSaveMealRequest, parseNumbersLogRequest,
   type AuthDeviceRequest, type AuthDeviceResponse, type AuthEmailCodeRequest, type AuthEmailVerifyRequest, type AuthProviderRequest,
   type AppendLinesRequest, type AppendLinesResponse, type AuthProviderResponse, type IdentitiesResponse, type Lang, type RedateMealResponse, type SaveMealResponse, type SavedMealsResponse,
   type UnlinkResponse,
@@ -1181,7 +1181,16 @@ export function createRouter(
         if (!isMealCardBasis(basis)) return json({ error: "bad-basis" }, 400);
         const name = url.searchParams.get("name");
         if (name !== null && !isMealCardNameFlag(name)) return json({ error: "bad-name" }, 400);
-        const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format, basis, name === "1");
+        const frame = url.searchParams.get("frame");
+        if (frame !== null && !isMealCardNameFlag(frame)) return json({ error: "bad-frame" }, 400);
+        const kcal = url.searchParams.get("kcal");
+        if (kcal !== null && !isMealCardNameFlag(kcal)) return json({ error: "bad-kcal" }, 400);
+        const rawText = url.searchParams.get("text");
+        const text = rawText === null ? "" : cleanMealCardText(rawText);
+        if (rawText !== null && [...text].length > MEAL_CARD_TEXT_MAX) return json({ error: "bad-text" }, 400);
+        const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format, basis, name === "1", {
+          ...(frame === "0" ? { frame: false } : {}), ...(kcal === "0" ? { kcal: false } : {}), ...(text ? { text } : {}),
+        });
         if (!card) return json({ error: "not found" }, 404);
         if ("kind" in card && card.kind === "bad-basis") return json({ error: "bad-basis" }, 400);
         if ("kind" in card) return refusal(card);

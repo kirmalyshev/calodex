@@ -344,7 +344,7 @@ test("⋯ → Share is text-only in a locale the renderer cannot shape (ieat-app
   await setLang("ja");
   await page.reload();
   await expect(page.locator(".hsr")).toBeVisible();
-  expect(await shareModes()).toEqual({ modes: 3, nameSwitch: 1 });
+  expect(await shareModes()).toEqual({ modes: 3, nameSwitch: 3 });
 });
 
 
@@ -389,6 +389,14 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
   await expect.poll(() => img.evaluate((node) => (node as unknown as { naturalHeight: number }).naturalHeight)).toBe(1920);
   expect((await img.boundingBox())!.width).toBeCloseTo(176, 0);
   expect(await page.evaluate(() => localStorage.getItem("eait.meal-card-name"))).toBeNull();
+
+  // Calories off takes the figure out of the caption too, and back on restores it (calodex#1075).
+  const caption = dialog.locator(".msharetext");
+  await expect(caption).toContainText("kcal");
+  await dialog.getByRole("switch", { name: "Calories" }).click();
+  await expect(caption).not.toContainText("kcal");
+  await dialog.getByRole("switch", { name: "Calories" }).click();
+  await expect(caption).toContainText("kcal");
 
   const namedResponse = page.waitForResponse((r) => r.url().includes(`/v1/meals/${meal.id}/card?format=story&name=1`) && r.ok());
   await dialog.getByRole("switch", { name: "Show meal name" }).click();

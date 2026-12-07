@@ -13,4 +13,9 @@ describe("web share-card meal-name route", () => {
     expect(MEAL_CARD("meal id", "post", "per100g", false)).toBe("/meals/meal%20id/card?format=post&basis=per100g");
     expect(MEAL_CARD("meal id", "post")).toBe("/meals/meal%20id/card?format=post");
   });
+
+  test("MEAL_CARD carries the frame, calories and custom-text choices (q168)", () => {
+    expect(MEAL_CARD("m", "post", "portion", false, { frame: true, kcal: true, text: "" })).toBe("/meals/m/card?format=post");
+    expect(MEAL_CARD("m", "post", "portion", false, { frame: false, kcal: false, text: "Sunday plate" })).toBe("/meals/m/card?format=post&frame=0&kcal=0&text=Sunday%20plate");
+  });
 });

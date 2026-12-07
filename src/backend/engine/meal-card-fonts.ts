@@ -8,9 +8,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Lang } from "@eait/shared";
+import { TYPED_SCRIPT_BLOCKS, type CardFontPack, type TypedScript } from "./card-font-coverage.ts";
 
 type Range = readonly [number, number];
-export type PackKey = "base" | "jp" | "sc" | "tc" | "kr" | "thai";
+export type PackKey = CardFontPack;
 
 interface PackInfo {
   prefix: string;
@@ -91,11 +92,16 @@ const cjkPack = (text: string, lang: Lang): PackKey => {
   return "sc";
 };
 
-// Only scripts the renderer can actually draw get a fallback: the Indic blocks are deliberately
-// absent — those locales are refused the card entirely (`shareCardSupported`, ieat-app#3884).
+// Montserrat draws none of these. The Indic and Arabic profile LANGUAGES still get no card
+// (`shareCardSupported`, ieat-app#3884); typed text and dish names in them are drawn all the same.
 const SCRIPT_PACKS: [PackKey, Range[]][] = [
   ["thai", [[0x0e00, 0x0e7f]]],
+  ...(Object.entries(TYPED_SCRIPT_BLOCKS) as unknown as [TypedScript, Range[]][]),
 ];
+
+/** Whether a character belongs to a script `meal-card-glyphs.ts` shapes itself. */
+export const isTypedScript = (ch: string): boolean =>
+  Object.values(TYPED_SCRIPT_BLOCKS).some((ranges) => inRanges(ranges as unknown as Range[], ch.codePointAt(0)!));
 
 const CJK_RANGES: Range[] = [
   [0x2e80, 0x2eff], [0x3000, 0x30ff], [0x3130, 0x318f], [0x3400, 0x4dbf],
@@ -130,6 +136,10 @@ export const fallbackPacksForText = (text: string, lang: Lang): PackKey[] => {
 const FALLBACK_RESOLUTION_CACHE_MAX = 64;
 const fallbackResolutionCache = new Map<string, string[]>();
 
+/** The same resolution, uncached and synchronous, for one line being shaped. */
+export const fontFilesForText = (text: string, lang: Lang): string[] =>
+  fallbackPacksForText(text, lang).flatMap((key) => subsetsForText(packInfo(key), text).map((subset) => fontTtfPath(key, subset)));
+
 /** Plain-TTF paths for the subsets covering this card's exact text, generated at build time. */
 export const fallbackFontFiles = async (text: string, lang: Lang): Promise<string[]> => {
   const cacheKey = `${lang}\n${text}`;
@@ -139,11 +149,7 @@ export const fallbackFontFiles = async (text: string, lang: Lang): Promise<strin
     fallbackResolutionCache.set(cacheKey, cached);
     return [...cached];
   }
-  const out: string[] = [];
-  for (const key of fallbackPacksForText(text, lang)) {
-    const info = packInfo(key);
-    for (const subset of subsetsForText(info, text)) out.push(fontTtfPath(key, subset));
-  }
+  const out = fontFilesForText(text, lang);
   const oldest = fallbackResolutionCache.keys().next().value;
   if (fallbackResolutionCache.size >= FALLBACK_RESOLUTION_CACHE_MAX && oldest !== undefined) fallbackResolutionCache.delete(oldest);
   fallbackResolutionCache.set(cacheKey, [...out]);

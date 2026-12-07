@@ -10,12 +10,28 @@ import { emptyHealthDay } from "./health.ts";
 // sentence. A shape check at the boundary keeps "Updated — NaN kcal" out of a permanent line.
 
 describe("mealCardQuery", () => {
+  const sent = (text: string): string => new URLSearchParams(mealCardQuery("post", "portion", false, { text })).get("text") ?? "";
+
+  it("clamps by grapheme and never splits one", () => {
+    expect(sent(`${"x".repeat(79)}🍣`)).toBe(`${"x".repeat(79)}🍣`);
+    expect(sent(`${"x".repeat(80)}🍣`)).toBe("x".repeat(80));
+    for (const cluster of ["👨‍👩‍👧", "🇩🇪", "👍🏽", "e\u0301"]) expect(sent(`${"x".repeat(79)}${cluster}`)).toBe("x".repeat(79));
+  });
+
+  it("drops noncharacters and lone surrogates", () => {
+    expect(sent("a\uFFFEb\uFFFF\uFDD0\uD800c")).toBe("abc");
+  });
+
   it("serializes the share-card query once: the default portion basis is absent and the name is opt-in", () => {
     expect(mealCardQuery("story")).toBe("format=story");
     expect(mealCardQuery("story", "portion", false)).toBe("format=story");
     expect(mealCardQuery("post", "whole", false)).toBe("format=post&basis=whole");
     expect(mealCardQuery("post", "per100g", true)).toBe("format=post&basis=per100g&name=1");
     expect(mealCardQuery("story", "portion", true)).toBe("format=story&name=1");
+    expect(mealCardQuery("story", "portion", false, { frame: true, kcal: true, text: "" })).toBe("format=story");
+    expect(mealCardQuery("post", "portion", false, { frame: false, kcal: false })).toBe("format=post&frame=0&kcal=0");
+    expect(mealCardQuery("post", "portion", false, { text: "  Sunday \n plate & more  " })).toBe("format=post&text=Sunday%20plate%20%26%20more");
+    expect(mealCardQuery("post", "portion", false, { text: "x".repeat(200) })).toBe(`format=post&text=${"x".repeat(80)}`);
   });
 });
 
