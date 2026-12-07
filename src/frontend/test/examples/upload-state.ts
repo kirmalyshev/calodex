@@ -3,9 +3,10 @@
 
 /** One value. Data that exists in one state is a field of that variant and of no other. */
 export type UploadState =
-  | { kind: "idle" }
+  // `last` is the newest attempt ever started (0: none), so a dismissal cannot make an old id new again.
+  | { kind: "idle"; last: number }
   | { kind: "reading"; attempt: number }
-  | { kind: "logged"; mealId: string }
+  | { kind: "logged"; attempt: number; mealId: string }
   | { kind: "failed"; attempt: number; reason: string };
 
 export type UploadEvent =
@@ -27,20 +28,20 @@ type Table = {
 /** Every legal move. A pair that is not here is refused. */
 export const UPLOAD_TRANSITIONS: Table = {
   idle: {
-    picked: (_, e) => ({ kind: "reading", attempt: e.attempt }),
+    picked: (s, e) => (e.attempt > s.last ? { kind: "reading", attempt: e.attempt } : s),
   },
   reading: {
     // An answer to an older attempt is refused: it must not settle the one now running.
-    answered: (s, e) => (e.attempt === s.attempt ? { kind: "logged", mealId: e.mealId } : s),
+    answered: (s, e) => (e.attempt === s.attempt ? { kind: "logged", attempt: s.attempt, mealId: e.mealId } : s),
     broke: (s, e) => (e.attempt === s.attempt ? { kind: "failed", attempt: s.attempt, reason: e.reason } : s),
-    dismissed: () => ({ kind: "idle" }),
+    dismissed: (s) => ({ kind: "idle", last: s.attempt }),
   },
   logged: {
-    dismissed: () => ({ kind: "idle" }),
+    dismissed: (s) => ({ kind: "idle", last: s.attempt }),
   },
   failed: {
     retried: (s, e) => (e.attempt > s.attempt ? { kind: "reading", attempt: e.attempt } : s),
-    dismissed: () => ({ kind: "idle" }),
+    dismissed: (s) => ({ kind: "idle", last: s.attempt }),
   },
 };
 

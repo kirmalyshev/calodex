@@ -22,7 +22,8 @@ may follow which.
 5. **No side effects in a transition.** The caller sends the request after the move, and only when
    the state it got back is a new one.
 6. **An attempt id.** `answered` and `broke` name their attempt. The answer of attempt 1 arriving
-   during attempt 2 changes nothing.
+   during attempt 2 changes nothing. `idle` keeps the last id, so a dismissal cannot make an old one
+   new again.
 7. **A test of every pair**, with the legal moves written out a second time.
 
 ## A database column

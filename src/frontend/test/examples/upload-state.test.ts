@@ -3,9 +3,9 @@ import { uploadReduce, type UploadEvent, type UploadState } from "./upload-state
 
 // A `Record` per union, so a new state or event without a sample fails `typecheck`.
 const STATES: Record<UploadState["kind"], UploadState> = {
-  idle: { kind: "idle" },
+  idle: { kind: "idle", last: 0 },
   reading: { kind: "reading", attempt: 1 },
-  logged: { kind: "logged", mealId: "m1" },
+  logged: { kind: "logged", attempt: 1, mealId: "m1" },
   failed: { kind: "failed", attempt: 1, reason: "offline" },
 };
 
@@ -17,15 +17,17 @@ const EVENTS: Record<UploadEvent["type"], UploadEvent> = {
   dismissed: { type: "dismissed" },
 };
 
+const DISMISSED: UploadState = { kind: "idle", last: 1 };
+
 // The legal moves, written out a second time: a move added to the table alone fails here.
 const LEGAL: Record<string, UploadState> = {
   "idle picked": STATES.reading,
   "reading answered": STATES.logged,
   "reading broke": STATES.failed,
-  "reading dismissed": STATES.idle,
-  "logged dismissed": STATES.idle,
+  "reading dismissed": DISMISSED,
+  "logged dismissed": DISMISSED,
   "failed retried": { kind: "reading", attempt: 2 },
-  "failed dismissed": STATES.idle,
+  "failed dismissed": DISMISSED,
 };
 
 describe("every state against every event", () => {
@@ -52,7 +54,17 @@ describe("a late event of an older attempt is refused", () => {
     expect(uploadReduce(second, EVENTS.broke)).toBe(second);
   });
 
-  test("a retry that is not newer is refused", () => {
-    expect(uploadReduce(STATES.failed, { type: "retried", attempt: 1 })).toBe(STATES.failed);
+  const failed: UploadState = { kind: "failed", attempt: 2, reason: "offline" };
+
+  for (const attempt of [1, 2]) {
+    test(`retry ${attempt} after attempt 2 failed is refused`, () => {
+      expect(uploadReduce(failed, { type: "retried", attempt })).toBe(failed);
+    });
+  }
+
+  test("a dismissal does not make an old attempt new again", () => {
+    const idle = uploadReduce(failed, { type: "dismissed" });
+    for (const attempt of [1, 2]) expect(uploadReduce(idle, { type: "picked", attempt })).toBe(idle);
+    expect(uploadReduce(idle, { type: "picked", attempt: 3 })).toEqual({ kind: "reading", attempt: 3 });
   });
 });
