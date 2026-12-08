@@ -67,7 +67,7 @@ albums.ts     `AlbumBuffer`, carried over unchanged from the old @eait_bot.
   In both, the code is minted at the tap, because it lives for 5 min.
 - **The bot sends the turn's RESULT as plain text.** The coach's answers start with the localized coach
   name and a colon. Lines that the engine only writes to the thread are not sent here: the first
-  verdict, the "day so far" line, and the onboarding question. The app and the web show them. The bot never sends a focus meal, so
+  verdict, the "day so far" line, and the meal's follow-up question. The app and the web show them. The bot never sends a focus meal, so
   a correction typed here reaches the router without one.
 - **Albums are capped, not refused:** the bot reads the first `maxPhotosPerMeal` photos. A command
   that no handler takes points to the web and is never sent to the router as text.
