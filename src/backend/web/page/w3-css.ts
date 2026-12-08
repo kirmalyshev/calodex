@@ -111,7 +111,7 @@ export const W3_CSS = `
 .ob .pln .howc summary::-webkit-details-marker { display: none; }
 .ob .pln .howc[open] summary { margin-bottom: 12px; }
 .ob .pln .howc .pmeth { margin-top: 12px; }
-.ob .pln .howc .srcr { display: flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: none; font-weight: 600; }
+.ob .pln .srcr { display: flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: none; font-weight: 600; }
 
 /* ── 17, the loader: the ring fills while the computed numbers roll under it, then lifts ── */
 @keyframes k-ring { from { stroke-dashoffset: 408; } to { stroke-dashoffset: 0; } }
