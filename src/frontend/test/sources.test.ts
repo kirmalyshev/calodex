@@ -30,6 +30,13 @@ describe("How we calculate · Sources on the web (#4013)", () => {
     expect(await read("screens/meal.ts")).toContain('if (!old.startsWith("#/meal/") && old !== "#/sources") cameFrom = old || "#/";');
   });
 
+  test("the four scoped plan surfaces carry the row (#4185)", async () => {
+    expect(await read("screens/today.ts")).toContain("dayw.append(card, sourcesRow());");
+    const you = await read("screens/you.ts");
+    expect(you).toMatch(/el\("span", "pest"[^\n]*\),\n\s*sourcesRow\(\),/);
+    expect(you).toContain('optRow(sourcesCopyFor(lang).settingsEntry, "", () => { location.hash = "#/sources"; })');
+  });
+
   test("the row opens the #/sources route, and the route is bound", async () => {
     expect(await read("shell.ts")).toContain('a.href = "#/sources";');
     expect(await read("main.ts")).toContain('screen("#/sources", () => sourcesScreen());');

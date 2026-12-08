@@ -39,7 +39,7 @@ import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
   keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
   setRedraw,
-  takeCarried, takeTurn, type Frame,
+  sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
 import {
   PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall, freeAnalysesLeftOf,
@@ -800,7 +800,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     };
 
     show(page);
-    dayw.append(card);
+    dayw.append(card, sourcesRow());
     return dayw;
   };
 

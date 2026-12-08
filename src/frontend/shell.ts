@@ -1088,7 +1088,7 @@ export function start(): Promise<void> {
   return signIn().catch(() => {}).finally(() => { void render(); });
 }
 
-/** The row under a meal result that opens "How we calculate" (calodex_app#4013) — meal, score overlay, first meal. */
+/** The row that opens "How we calculate" (calodex_app#4013/#4185) — meal, score overlay, first meal, and the scoped plan surfaces. */
 export function sourcesRow(): HTMLAnchorElement {
   const a = el("a", "srcr t13", sourcesCopyFor(lang).entry) as HTMLAnchorElement;
   a.href = "#/sources";

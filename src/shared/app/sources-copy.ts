@@ -9,6 +9,8 @@ import type { SourceTopic } from "../sources.ts";
 export interface SourcesCopy {
   /** The row under a meal result that opens the page. */
   entry: string;
+  /** Settings' permanent entry. */
+  settingsEntry: string;
   /** The page title. */
   title: string;
   /** The Back control's aria-label. */
@@ -23,7 +25,7 @@ export interface SourcesCopy {
 
 export const SOURCES_COPY: Localized<SourcesCopy> = {
   en: {
-    entry: "How we calculate · Sources", title: "How we calculate", back: "Back",
+    entry: "How we calculate · Sources", settingsEntry: "Sources & methodology", title: "How we calculate", back: "Back",
     estimate: "Meal numbers are estimates, not medical advice.",
     topics: {
       target: { title: "Daily calorie target", body: "Your resting energy from age, height, weight and sex, times your activity. To weigh less, we take off at most a fifth of that; to weigh more, we add at most 15%. Both caps are our own rule. The target never goes below a minimum." },
@@ -35,7 +37,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, opens in a new window",
   },
   fr: {
-    entry: "Comment on calcule · Sources", title: "Comment on calcule", back: "Retour",
+    entry: "Comment on calcule · Sources", settingsEntry: "Sources et méthodologie", title: "Comment on calcule", back: "Retour",
     estimate: "Les chiffres des repas sont des estimations, pas un avis médical.",
     topics: {
       target: { title: "Objectif calorique du jour", body: "Ta dépense au repos selon ton âge, ta taille, ton poids et ton sexe, multipliée par ton activité. Pour peser moins, on retire au plus un cinquième ; pour peser plus, on ajoute au plus 15 %. Ces deux plafonds sont notre propre règle. L’objectif ne descend jamais sous un minimum." },
@@ -47,7 +49,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, s’ouvre dans une nouvelle fenêtre",
   },
   de: {
-    entry: "So rechnen wir · Quellen", title: "So rechnen wir", back: "Zurück",
+    entry: "So rechnen wir · Quellen", settingsEntry: "Quellen und Methodik", title: "So rechnen wir", back: "Zurück",
     estimate: "Die Zahlen zu Mahlzeiten sind Schätzungen, keine medizinische Beratung.",
     topics: {
       target: { title: "Tägliches Kalorienziel", body: "Dein Ruheumsatz aus Alter, Größe, Gewicht und Geschlecht, mal deine Aktivität. Um weniger zu wiegen, ziehen wir höchstens ein Fünftel davon ab; um mehr zu wiegen, legen wir höchstens 15 % drauf. Beide Grenzen sind unsere eigene Regel. Das Ziel fällt nie unter ein Minimum." },
@@ -59,7 +61,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, öffnet in einem neuen Fenster",
   },
   it: {
-    entry: "Come calcoliamo · Fonti", title: "Come calcoliamo", back: "Indietro",
+    entry: "Come calcoliamo · Fonti", settingsEntry: "Fonti e metodologia", title: "Come calcoliamo", back: "Indietro",
     estimate: "I numeri dei pasti sono stime, non consigli medici.",
     topics: {
       target: { title: "Obiettivo calorico giornaliero", body: "Il tuo dispendio a riposo da età, altezza, peso e sesso, moltiplicato per la tua attività. Per pesare meno togliamo al massimo un quinto; per pesare di più aggiungiamo al massimo il 15%. Entrambi i limiti sono una nostra regola. L’obiettivo non scende mai sotto un minimo." },
@@ -71,7 +73,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, si apre in una nuova finestra",
   },
   es: {
-    entry: "Cómo calculamos · Fuentes", title: "Cómo calculamos", back: "Atrás",
+    entry: "Cómo calculamos · Fuentes", settingsEntry: "Fuentes y metodología", title: "Cómo calculamos", back: "Atrás",
     estimate: "Los números de las comidas son estimaciones, no consejo médico.",
     topics: {
       target: { title: "Objetivo diario de calorías", body: "Tu gasto en reposo según edad, altura, peso y sexo, por tu actividad. Para pesar menos, restamos como máximo una quinta parte; para pesar más, sumamos como máximo un 15 %. Ambos topes son una regla nuestra. El objetivo nunca baja de un mínimo." },
@@ -83,7 +85,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, se abre en una ventana nueva",
   },
   vi: {
-    entry: "Cách chúng tôi tính · Nguồn", title: "Cách chúng tôi tính", back: "Quay lại",
+    entry: "Cách chúng tôi tính · Nguồn", settingsEntry: "Nguồn và phương pháp", title: "Cách chúng tôi tính", back: "Quay lại",
     estimate: "Số liệu bữa ăn là ước tính, không phải lời khuyên y tế.",
     topics: {
       target: { title: "Mục tiêu calo mỗi ngày", body: "Năng lượng nghỉ của bạn theo tuổi, chiều cao, cân nặng và giới tính, nhân với mức vận động. Với mục tiêu cân nặng thấp hơn, chúng tôi bớt tối đa một phần năm; với mục tiêu cân nặng cao hơn, chúng tôi thêm tối đa 15%. Cả hai mức trần là quy tắc riêng của chúng tôi. Mục tiêu không bao giờ thấp hơn một mức tối thiểu." },
@@ -95,7 +97,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, mở trong cửa sổ mới",
   },
   id: {
-    entry: "Cara kami menghitung · Sumber", title: "Cara kami menghitung", back: "Kembali",
+    entry: "Cara kami menghitung · Sumber", settingsEntry: "Sumber dan metodologi", title: "Cara kami menghitung", back: "Kembali",
     estimate: "Angka makanan adalah perkiraan, bukan saran medis.",
     topics: {
       target: { title: "Target kalori harian", body: "Energi istirahatmu dari usia, tinggi, berat, dan jenis kelamin, dikali aktivitasmu. Untuk target berat lebih rendah, kami kurangi paling banyak seperlimanya; untuk target berat lebih tinggi, kami tambah paling banyak 15%. Kedua batas itu aturan kami sendiri. Target tidak pernah di bawah batas minimum." },
@@ -107,7 +109,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, terbuka di jendela baru",
   },
   ru: {
-    entry: "Как мы считаем · Источники", title: "Как мы считаем", back: "Назад",
+    entry: "Как мы считаем · Источники", settingsEntry: "Источники и методология", title: "Как мы считаем", back: "Назад",
     estimate: "Цифры по еде — оценка, а не медицинская рекомендация.",
     topics: {
       target: { title: "Дневная норма калорий", body: "Расход в покое по возрасту, росту, весу и полу, умноженный на активность. Чтобы весить меньше, мы вычитаем не больше пятой части; чтобы весить больше — добавляем не больше 15%. Оба ограничения — наше собственное правило. Норма никогда не опускается ниже минимума." },
@@ -119,7 +121,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, откроется в новом окне",
   },
   sq: {
-    entry: "Si llogarisim · Burimet", title: "Si llogarisim", back: "Mbrapa",
+    entry: "Si llogarisim · Burimet", settingsEntry: "Burimet dhe metodologjia", title: "Si llogarisim", back: "Mbrapa",
     estimate: "Numrat e vakteve janë vlerësime, jo këshillë mjekësore.",
     topics: {
       target: { title: "Objektivi ditor i kalorive", body: "Energjia jote në pushim nga mosha, gjatësia, pesha dhe gjinia, shumëzuar me aktivitetin. Për të peshuar më pak, heqim jo më shumë se një të pestën; për të peshuar më shumë, shtojmë jo më shumë se 15%. Të dy kufijtë janë rregulli ynë. Objektivi nuk zbret kurrë nën një minimum." },
@@ -131,7 +133,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, hapet në një dritare të re",
   },
   bg: {
-    entry: "Как изчисляваме · Източници", title: "Как изчисляваме", back: "Назад",
+    entry: "Как изчисляваме · Източници", settingsEntry: "Източници и методология", title: "Как изчисляваме", back: "Назад",
     estimate: "Числата за храненията са оценки, а не медицински съвет.",
     topics: {
       target: { title: "Дневна цел за калории", body: "Разходът ти в покой по възраст, ръст, тегло и пол, умножен по активността ти. За по-ниско целево тегло изваждаме най-много една пета; за по-високо добавяме най-много 15%. И двете граници са наше собствено правило. Целта никога не пада под минимум." },
@@ -143,7 +145,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, отваря се в нов прозорец",
   },
   te: {
-    entry: "మేము ఎలా లెక్కిస్తాం · మూలాలు", title: "మేము ఎలా లెక్కిస్తాం", back: "వెనుకకు",
+    entry: "మేము ఎలా లెక్కిస్తాం · మూలాలు", settingsEntry: "మూలాలు మరియు పద్ధతి", title: "మేము ఎలా లెక్కిస్తాం", back: "వెనుకకు",
     estimate: "భోజన సంఖ్యలు అంచనాలు, వైద్య సలహా కాదు.",
     topics: {
       target: { title: "రోజువారీ కేలరీ లక్ష్యం", body: "మీ వయసు, ఎత్తు, బరువు, లింగం నుండి విశ్రాంతి శక్తి, మీ యాక్టివిటీతో గుణించి. తక్కువ బరువు లక్ష్యానికి గరిష్ఠంగా ఐదో వంతు తీసివేస్తాం; ఎక్కువ బరువు లక్ష్యానికి గరిష్ఠంగా 15% కలుపుతాం. ఈ రెండు పరిమితులు మా సొంత నియమం. లక్ష్యం ఎప్పుడూ కనిష్ఠ పరిమితి కంటే తగ్గదు." },
@@ -155,7 +157,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, కొత్త విండోలో తెరుచుకుంటుంది",
   },
   ta: {
-    entry: "நாங்கள் எப்படிக் கணக்கிடுகிறோம் · ஆதாரங்கள்", title: "நாங்கள் எப்படிக் கணக்கிடுகிறோம்", back: "பின் செல்",
+    entry: "நாங்கள் எப்படிக் கணக்கிடுகிறோம் · ஆதாரங்கள்", settingsEntry: "ஆதாரங்கள் மற்றும் முறையியல்", title: "நாங்கள் எப்படிக் கணக்கிடுகிறோம்", back: "பின் செல்",
     estimate: "உணவு எண்கள் மதிப்பீடுகள், மருத்துவ ஆலோசனை அல்ல.",
     topics: {
       target: { title: "தினசரி கலோரி இலக்கு", body: "உங்கள் வயது, உயரம், எடை, பாலினத்திலிருந்து ஓய்வு ஆற்றல், உங்கள் செயல்பாட்டால் பெருக்கி. குறைந்த எடை இலக்குக்கு அதிகபட்சம் ஐந்தில் ஒரு பங்கைக் கழிக்கிறோம்; அதிக எடை இலக்குக்கு அதிகபட்சம் 15% சேர்க்கிறோம். இந்த இரண்டு வரம்புகளும் எங்கள் சொந்த விதி. இலக்கு ஒருபோதும் குறைந்தபட்ச அளவுக்குக் கீழே போகாது." },
@@ -167,7 +169,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, புதிய சாளரத்தில் திறக்கும்",
   },
   pa: {
-    entry: "ਅਸੀਂ ਕਿਵੇਂ ਗਿਣਦੇ ਹਾਂ · ਸਰੋਤ", title: "ਅਸੀਂ ਕਿਵੇਂ ਗਿਣਦੇ ਹਾਂ", back: "ਪਿੱਛੇ",
+    entry: "ਅਸੀਂ ਕਿਵੇਂ ਗਿਣਦੇ ਹਾਂ · ਸਰੋਤ", settingsEntry: "ਸਰੋਤ ਅਤੇ ਢੰਗ-ਵਿਧੀ", title: "ਅਸੀਂ ਕਿਵੇਂ ਗਿਣਦੇ ਹਾਂ", back: "ਪਿੱਛੇ",
     estimate: "ਭੋਜਨ ਦੇ ਅੰਕ ਅੰਦਾਜ਼ੇ ਹਨ, ਡਾਕਟਰੀ ਸਲਾਹ ਨਹੀਂ।",
     topics: {
       target: { title: "ਰੋਜ਼ਾਨਾ ਕੈਲੋਰੀ ਟੀਚਾ", body: "ਤੁਹਾਡੀ ਉਮਰ, ਕੱਦ, ਭਾਰ ਅਤੇ ਲਿੰਗ ਤੋਂ ਆਰਾਮ ਦੀ ਊਰਜਾ, ਤੁਹਾਡੀ ਸਰਗਰਮੀ ਨਾਲ ਗੁਣਾ। ਘੱਟ ਭਾਰ ਦੇ ਟੀਚੇ ਲਈ ਅਸੀਂ ਵੱਧ ਤੋਂ ਵੱਧ ਪੰਜਵਾਂ ਹਿੱਸਾ ਘਟਾਉਂਦੇ ਹਾਂ; ਵੱਧ ਭਾਰ ਦੇ ਟੀਚੇ ਲਈ ਵੱਧ ਤੋਂ ਵੱਧ 15% ਜੋੜਦੇ ਹਾਂ। ਦੋਵੇਂ ਹੱਦਾਂ ਸਾਡਾ ਆਪਣਾ ਨਿਯਮ ਹਨ। ਟੀਚਾ ਕਦੇ ਵੀ ਘੱਟੋ-ਘੱਟ ਹੱਦ ਤੋਂ ਹੇਠਾਂ ਨਹੀਂ ਜਾਂਦਾ।" },
@@ -179,7 +181,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, ਨਵੀਂ ਵਿੰਡੋ ਵਿੱਚ ਖੁੱਲ੍ਹਦਾ ਹੈ",
   },
   or: {
-    entry: "ଆମେ କିପରି ହିସାବ କରୁ · ଉତ୍ସ", title: "ଆମେ କିପରି ହିସାବ କରୁ", back: "ପଛକୁ",
+    entry: "ଆମେ କିପରି ହିସାବ କରୁ · ଉତ୍ସ", settingsEntry: "ଉତ୍ସ ଏବଂ ପଦ୍ଧତି", title: "ଆମେ କିପରି ହିସାବ କରୁ", back: "ପଛକୁ",
     estimate: "ଭୋଜନ ସଂଖ୍ୟାଗୁଡ଼ିକ ଆକଳନ, ଡାକ୍ତରୀ ପରାମର୍ଶ ନୁହେଁ।",
     topics: {
       target: { title: "ଦୈନିକ କ୍ୟାଲୋରି ଲକ୍ଷ୍ୟ", body: "ଆପଣଙ୍କ ବୟସ, ଉଚ୍ଚତା, ଓଜନ ଓ ଲିଙ୍ଗରୁ ବିଶ୍ରାମ ଶକ୍ତି, ଆପଣଙ୍କ କାର୍ଯ୍ୟକଳାପ ସହ ଗୁଣନ। କମ୍ ଓଜନ ଲକ୍ଷ୍ୟ ପାଇଁ ଆମେ ସର୍ବାଧିକ ପାଞ୍ଚ ଭାଗରୁ ଏକ ଭାଗ କମାଉ; ଅଧିକ ଓଜନ ଲକ୍ଷ୍ୟ ପାଇଁ ସର୍ବାଧିକ 15% ଯୋଡୁ। ଦୁଇଟି ସୀମା ଆମର ନିଜ ନିୟମ। ଲକ୍ଷ୍ୟ କେବେ ସର୍ବନିମ୍ନ ସୀମାରୁ ତଳକୁ ଯାଏ ନାହିଁ।" },
@@ -191,7 +193,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, ନୂଆ ୱିଣ୍ଡୋରେ ଖୋଲିବ",
   },
   mr: {
-    entry: "आम्ही कसे मोजतो · स्रोत", title: "आम्ही कसे मोजतो", back: "मागे",
+    entry: "आम्ही कसे मोजतो · स्रोत", settingsEntry: "स्रोत आणि पद्धतशास्त्र", title: "आम्ही कसे मोजतो", back: "मागे",
     estimate: "जेवणाचे आकडे अंदाज आहेत, वैद्यकीय सल्ला नाही.",
     topics: {
       target: { title: "दैनिक कॅलरी लक्ष्य", body: "तुमचे वय, उंची, वजन आणि लिंग यावरून विश्रांतीतील ऊर्जा, तुमच्या हालचालींनी गुणून. कमी वजनाच्या लक्ष्यासाठी आम्ही जास्तीत जास्त पाचवा भाग वजा करतो; जास्त वजनाच्या लक्ष्यासाठी जास्तीत जास्त 15% जोडतो. या दोन्ही मर्यादा आमचा स्वतःचा नियम आहेत. लक्ष्य कधीच किमान मर्यादेच्या खाली जात नाही." },
@@ -203,7 +205,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, नवीन विंडोमध्ये उघडते",
   },
   ml: {
-    entry: "ഞങ്ങൾ എങ്ങനെ കണക്കാക്കുന്നു · ഉറവിടങ്ങൾ", title: "ഞങ്ങൾ എങ്ങനെ കണക്കാക്കുന്നു", back: "തിരികെ",
+    entry: "ഞങ്ങൾ എങ്ങനെ കണക്കാക്കുന്നു · ഉറവിടങ്ങൾ", settingsEntry: "ഉറവിടങ്ങളും രീതിശാസ്ത്രവും", title: "ഞങ്ങൾ എങ്ങനെ കണക്കാക്കുന്നു", back: "തിരികെ",
     estimate: "ഭക്ഷണ സംഖ്യകൾ ഏകദേശ കണക്കുകളാണ്, വൈദ്യോപദേശമല്ല.",
     topics: {
       target: { title: "ദിവസേനയുള്ള കലോറി ലക്ഷ്യം", body: "നിങ്ങളുടെ പ്രായം, ഉയരം, ഭാരം, ലിംഗം എന്നിവയിൽ നിന്നുള്ള വിശ്രമ ഊർജം, നിങ്ങളുടെ പ്രവർത്തനം കൊണ്ട് ഗുണിച്ച്. കുറഞ്ഞ ഭാര ലക്ഷ്യത്തിന് പരമാവധി അഞ്ചിലൊന്ന് കുറയ്ക്കും; കൂടിയ ഭാര ലക്ഷ്യത്തിന് പരമാവധി 15% കൂട്ടും. രണ്ട് പരിധികളും ഞങ്ങളുടെ സ്വന്തം നിയമമാണ്. ലക്ഷ്യം ഒരിക്കലും ഒരു കുറഞ്ഞ പരിധിക്ക് താഴെ പോകില്ല." },
@@ -215,7 +217,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, പുതിയ വിൻഡോയിൽ തുറക്കും",
   },
   kn: {
-    entry: "ನಾವು ಹೇಗೆ ಲೆಕ್ಕ ಹಾಕುತ್ತೇವೆ · ಮೂಲಗಳು", title: "ನಾವು ಹೇಗೆ ಲೆಕ್ಕ ಹಾಕುತ್ತೇವೆ", back: "ಹಿಂದೆ",
+    entry: "ನಾವು ಹೇಗೆ ಲೆಕ್ಕ ಹಾಕುತ್ತೇವೆ · ಮೂಲಗಳು", settingsEntry: "ಮೂಲಗಳು ಮತ್ತು ಕ್ರಮವಿಧಾನ", title: "ನಾವು ಹೇಗೆ ಲೆಕ್ಕ ಹಾಕುತ್ತೇವೆ", back: "ಹಿಂದೆ",
     estimate: "ಊಟದ ಸಂಖ್ಯೆಗಳು ಅಂದಾಜುಗಳು, ವೈದ್ಯಕೀಯ ಸಲಹೆ ಅಲ್ಲ.",
     topics: {
       target: { title: "ದೈನಂದಿನ ಕ್ಯಾಲೊರಿ ಗುರಿ", body: "ನಿಮ್ಮ ವಯಸ್ಸು, ಎತ್ತರ, ತೂಕ ಮತ್ತು ಲಿಂಗದಿಂದ ವಿಶ್ರಾಂತಿ ಶಕ್ತಿ, ನಿಮ್ಮ ಚಟುವಟಿಕೆಯಿಂದ ಗುಣಿಸಿ. ಕಡಿಮೆ ತೂಕದ ಗುರಿಗೆ ಗರಿಷ್ಠ ಐದನೇ ಒಂದು ಭಾಗ ಕಳೆಯುತ್ತೇವೆ; ಹೆಚ್ಚು ತೂಕದ ಗುರಿಗೆ ಗರಿಷ್ಠ 15% ಸೇರಿಸುತ್ತೇವೆ. ಎರಡೂ ಮಿತಿಗಳು ನಮ್ಮದೇ ನಿಯಮ. ಗುರಿ ಎಂದಿಗೂ ಕನಿಷ್ಠ ಮಿತಿಗಿಂತ ಕೆಳಗೆ ಹೋಗುವುದಿಲ್ಲ." },
@@ -227,7 +229,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, ಹೊಸ ವಿಂಡೋದಲ್ಲಿ ತೆರೆಯುತ್ತದೆ",
   },
   gu: {
-    entry: "અમે કેવી રીતે ગણીએ છીએ · સ્રોત", title: "અમે કેવી રીતે ગણીએ છીએ", back: "પાછળ",
+    entry: "અમે કેવી રીતે ગણીએ છીએ · સ્રોત", settingsEntry: "સ્રોતો અને પદ્ધતિશાસ્ત્ર", title: "અમે કેવી રીતે ગણીએ છીએ", back: "પાછળ",
     estimate: "ભોજનના આંકડા અંદાજ છે, તબીબી સલાહ નથી.",
     topics: {
       target: { title: "દૈનિક કેલરી લક્ષ્ય", body: "તમારી ઉંમર, ઊંચાઈ, વજન અને જાતિ પરથી આરામની ઊર્જા, તમારી પ્રવૃત્તિથી ગુણીને. ઓછા વજનના લક્ષ્ય માટે અમે વધુમાં વધુ પાંચમો ભાગ બાદ કરીએ છીએ; વધુ વજનના લક્ષ્ય માટે વધુમાં વધુ 15% ઉમેરીએ છીએ. બંને મર્યાદાઓ અમારો પોતાનો નિયમ છે. લક્ષ્ય ક્યારેય લઘુતમ મર્યાદાથી નીચે જતું નથી." },
@@ -239,7 +241,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, નવી વિન્ડોમાં ખૂલે છે",
   },
   bn: {
-    entry: "আমরা কীভাবে হিসাব করি · উৎস", title: "আমরা কীভাবে হিসাব করি", back: "ফিরে যান",
+    entry: "আমরা কীভাবে হিসাব করি · উৎস", settingsEntry: "উৎস ও পদ্ধতি", title: "আমরা কীভাবে হিসাব করি", back: "ফিরে যান",
     estimate: "খাবারের সংখ্যাগুলো অনুমান, চিকিৎসা পরামর্শ নয়।",
     topics: {
       target: { title: "দৈনিক ক্যালরি লক্ষ্য", body: "আপনার বয়স, উচ্চতা, ওজন ও লিঙ্গ থেকে বিশ্রামের শক্তি, আপনার সক্রিয়তা দিয়ে গুণ করে। কম ওজনের লক্ষ্যে আমরা সর্বোচ্চ এক-পঞ্চমাংশ বাদ দিই; বেশি ওজনের লক্ষ্যে সর্বোচ্চ 15% যোগ করি। দুটি সীমাই আমাদের নিজস্ব নিয়ম। লক্ষ্য কখনো একটি ন্যূনতম সীমার নিচে নামে না।" },
@@ -251,7 +253,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, নতুন উইন্ডোতে খোলে",
   },
   "pt-PT": {
-    entry: "Como calculamos · Fontes", title: "Como calculamos", back: "Voltar",
+    entry: "Como calculamos · Fontes", settingsEntry: "Fontes e metodologia", title: "Como calculamos", back: "Voltar",
     estimate: "Os números das refeições são estimativas, não conselhos médicos.",
     topics: {
       target: { title: "Objetivo diário de calorias", body: "O teu gasto em repouso a partir da idade, altura, peso e sexo, vezes a tua atividade. Para pesares menos, tiramos no máximo um quinto; para pesares mais, juntamos no máximo 15%. Os dois limites são uma regra nossa. O objetivo nunca desce abaixo de um mínimo." },
@@ -263,7 +265,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, abre numa nova janela",
   },
   ms: {
-    entry: "Cara kami mengira · Sumber", title: "Cara kami mengira", back: "Kembali",
+    entry: "Cara kami mengira · Sumber", settingsEntry: "Sumber dan metodologi", title: "Cara kami mengira", back: "Kembali",
     estimate: "Angka hidangan ialah anggaran, bukan nasihat perubatan.",
     topics: {
       target: { title: "Sasaran kalori harian", body: "Tenaga rehat anda daripada umur, tinggi, berat dan jantina, didarab dengan aktiviti anda. Untuk sasaran berat lebih rendah, kami tolak paling banyak satu perlima; untuk sasaran berat lebih tinggi, kami tambah paling banyak 15%. Kedua-dua had ialah peraturan kami sendiri. Sasaran tidak pernah di bawah had minimum." },
@@ -275,7 +277,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, dibuka dalam tetingkap baharu",
   },
   ca: {
-    entry: "Com calculem · Fonts", title: "Com calculem", back: "Enrere",
+    entry: "Com calculem · Fonts", settingsEntry: "Fonts i metodologia", title: "Com calculem", back: "Enrere",
     estimate: "Els números dels àpats són estimacions, no consells mèdics.",
     topics: {
       target: { title: "Objectiu diari de calories", body: "La teva despesa en repòs segons l’edat, l’alçada, el pes i el sexe, per la teva activitat. Per pesar menys, en traiem com a màxim una cinquena part; per pesar més, hi afegim com a màxim un 15 %. Tots dos topalls són una regla nostra. L’objectiu mai no baixa d’un mínim." },
@@ -287,7 +289,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, s’obre en una finestra nova",
   },
   sl: {
-    entry: "Kako računamo · Viri", title: "Kako računamo", back: "Nazaj",
+    entry: "Kako računamo · Viri", settingsEntry: "Viri in metodologija", title: "Kako računamo", back: "Nazaj",
     estimate: "Številke obrokov so ocene, ne zdravniški nasvet.",
     topics: {
       target: { title: "Dnevni cilj kalorij", body: "Tvoja poraba v mirovanju glede na starost, višino, težo in spol, pomnožena s tvojo aktivnostjo. Za nižjo ciljno težo odštejemo največ petino; za višjo dodamo največ 15 %. Obe meji sta naše lastno pravilo. Cilj nikoli ne pade pod minimum." },
@@ -299,7 +301,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, odpre se v novem oknu",
   },
   hr: {
-    entry: "Kako računamo · Izvori", title: "Kako računamo", back: "Natrag",
+    entry: "Kako računamo · Izvori", settingsEntry: "Izvori i metodologija", title: "Kako računamo", back: "Natrag",
     estimate: "Brojevi obroka su procjene, a ne liječnički savjet.",
     topics: {
       target: { title: "Dnevni cilj kalorija", body: "Tvoja potrošnja u mirovanju prema dobi, visini, težini i spolu, pomnožena s tvojom aktivnošću. Za nižu ciljnu težinu oduzimamo najviše petinu; za višu dodajemo najviše 15 %. Obje granice naše su vlastito pravilo. Cilj nikad ne pada ispod minimuma." },
@@ -311,7 +313,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, otvara se u novom prozoru",
   },
   sk: {
-    entry: "Ako počítame · Zdroje", title: "Ako počítame", back: "Späť",
+    entry: "Ako počítame · Zdroje", settingsEntry: "Zdroje a metodika", title: "Ako počítame", back: "Späť",
     estimate: "Čísla jedál sú odhady, nie lekárska rada.",
     topics: {
       target: { title: "Denný cieľ kalórií", body: "Tvoj výdaj v pokoji podľa veku, výšky, hmotnosti a pohlavia, vynásobený tvojou aktivitou. Pre nižšiu cieľovú hmotnosť uberieme najviac pätinu; pre vyššiu pridáme najviac 15 %. Obe hranice sú naše vlastné pravidlo. Cieľ nikdy neklesne pod minimum." },
@@ -323,7 +325,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, otvorí sa v novom okne",
   },
   no: {
-    entry: "Slik regner vi · Kilder", title: "Slik regner vi", back: "Tilbake",
+    entry: "Slik regner vi · Kilder", settingsEntry: "Kilder og metodikk", title: "Slik regner vi", back: "Tilbake",
     estimate: "Tallene for måltider er anslag, ikke medisinske råd.",
     topics: {
       target: { title: "Daglig kalorimål", body: "Hvileforbruket ditt ut fra alder, høyde, vekt og kjønn, ganget med aktiviteten din. For å veie mindre trekker vi fra høyst en femtedel; for å veie mer legger vi til høyst 15 %. Begge grensene er vår egen regel. Målet går aldri under et minimum." },
@@ -335,7 +337,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, åpnes i et nytt vindu",
   },
   fi: {
-    entry: "Näin laskemme · Lähteet", title: "Näin laskemme", back: "Takaisin",
+    entry: "Näin laskemme · Lähteet", settingsEntry: "Lähteet ja menetelmät", title: "Näin laskemme", back: "Takaisin",
     estimate: "Aterioiden luvut ovat arvioita, eivät lääketieteellisiä neuvoja.",
     topics: {
       target: { title: "Päivän kaloritavoite", body: "Lepokulutuksesi iästä, pituudesta, painosta ja sukupuolesta kerrottuna aktiivisuudellasi. Pienempää tavoitepainoa varten vähennämme enintään viidesosan; suurempaa varten lisäämme enintään 15 %. Molemmat rajat ovat oma sääntömme. Tavoite ei koskaan mene minimin alle." },
@@ -347,7 +349,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, avautuu uuteen ikkunaan",
   },
   da: {
-    entry: "Sådan regner vi · Kilder", title: "Sådan regner vi", back: "Tilbage",
+    entry: "Sådan regner vi · Kilder", settingsEntry: "Kilder og metode", title: "Sådan regner vi", back: "Tilbage",
     estimate: "Tallene for måltider er skøn, ikke lægelig rådgivning.",
     topics: {
       target: { title: "Dagligt kaloriemål", body: "Dit hvileforbrug ud fra alder, højde, vægt og køn, ganget med din aktivitet. For at veje mindre trækker vi højst en femtedel fra; for at veje mere lægger vi højst 15 % til. Begge lofter er vores egen regel. Målet kommer aldrig under et minimum." },
@@ -359,7 +361,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, åbner i et nyt vindue",
   },
   hu: {
-    entry: "Így számolunk · Források", title: "Így számolunk", back: "Vissza",
+    entry: "Így számolunk · Források", settingsEntry: "Források és módszertan", title: "Így számolunk", back: "Vissza",
     estimate: "Az étkezések számai becslések, nem orvosi tanácsok.",
     topics: {
       target: { title: "Napi kalóriacél", body: "A nyugalmi energiaigényed korból, magasságból, testsúlyból és nemből, szorozva az aktivitásoddal. Alacsonyabb céltestsúlyhoz legfeljebb az ötödét vonjuk le; magasabbhoz legfeljebb 15%-ot adunk hozzá. Mindkét korlát a saját szabályunk. A cél sosem megy egy minimum alá." },
@@ -371,7 +373,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, új ablakban nyílik meg",
   },
   el: {
-    entry: "Πώς υπολογίζουμε · Πηγές", title: "Πώς υπολογίζουμε", back: "Πίσω",
+    entry: "Πώς υπολογίζουμε · Πηγές", settingsEntry: "Πηγές και μεθοδολογία", title: "Πώς υπολογίζουμε", back: "Πίσω",
     estimate: "Οι αριθμοί των γευμάτων είναι εκτιμήσεις, όχι ιατρική συμβουλή.",
     topics: {
       target: { title: "Ημερήσιος στόχος θερμίδων", body: "Η ενέργειά σου σε ηρεμία από ηλικία, ύψος, βάρος και φύλο, επί τη δραστηριότητά σου. Για χαμηλότερο βάρος-στόχο αφαιρούμε το πολύ ένα πέμπτο· για υψηλότερο προσθέτουμε το πολύ 15%. Και τα δύο όρια είναι δικός μας κανόνας. Ο στόχος δεν πέφτει ποτέ κάτω από ένα ελάχιστο." },
@@ -383,7 +385,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, ανοίγει σε νέο παράθυρο",
   },
   ro: {
-    entry: "Cum calculăm · Surse", title: "Cum calculăm", back: "Înapoi",
+    entry: "Cum calculăm · Surse", settingsEntry: "Surse și metodologie", title: "Cum calculăm", back: "Înapoi",
     estimate: "Cifrele meselor sunt estimări, nu sfaturi medicale.",
     topics: {
       target: { title: "Ținta zilnică de calorii", body: "Consumul tău în repaus din vârstă, înălțime, greutate și sex, înmulțit cu activitatea ta. Pentru o greutate-țintă mai mică scădem cel mult o cincime; pentru una mai mare adăugăm cel mult 15%. Ambele plafoane sunt regula noastră. Ținta nu coboară niciodată sub un minim." },
@@ -395,7 +397,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, se deschide într-o fereastră nouă",
   },
   cs: {
-    entry: "Jak počítáme · Zdroje", title: "Jak počítáme", back: "Zpět",
+    entry: "Jak počítáme · Zdroje", settingsEntry: "Zdroje a metodika", title: "Jak počítáme", back: "Zpět",
     estimate: "Čísla jídel jsou odhady, ne lékařská rada.",
     topics: {
       target: { title: "Denní cíl kalorií", body: "Tvůj výdej v klidu podle věku, výšky, hmotnosti a pohlaví, vynásobený tvou aktivitou. Pro nižší cílovou hmotnost ubereme nejvýš pětinu; pro vyšší přidáme nejvýš 15 %. Obě hranice jsou naše vlastní pravidlo. Cíl nikdy neklesne pod minimum." },
@@ -407,7 +409,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, otevře se v novém okně",
   },
   hi: {
-    entry: "हम कैसे गिनते हैं · स्रोत", title: "हम कैसे गिनते हैं", back: "वापस",
+    entry: "हम कैसे गिनते हैं · स्रोत", settingsEntry: "स्रोत और कार्यप्रणाली", title: "हम कैसे गिनते हैं", back: "वापस",
     estimate: "भोजन के आंकड़े अनुमान हैं, चिकित्सा सलाह नहीं।",
     topics: {
       target: { title: "रोज़ का कैलोरी लक्ष्य", body: "आपकी उम्र, लंबाई, वज़न और लिंग से आराम की ऊर्जा, आपकी गतिविधि से गुणा। कम वज़न के लक्ष्य के लिए हम ज़्यादा से ज़्यादा पाँचवाँ हिस्सा घटाते हैं; ज़्यादा वज़न के लक्ष्य के लिए ज़्यादा से ज़्यादा 15% जोड़ते हैं। दोनों सीमाएँ हमारा अपना नियम हैं। लक्ष्य कभी एक न्यूनतम सीमा से नीचे नहीं जाता।" },
@@ -419,7 +421,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, नई विंडो में खुलता है",
   },
   th: {
-    entry: "เราคำนวณอย่างไร · แหล่งอ้างอิง", title: "เราคำนวณอย่างไร", back: "ย้อนกลับ",
+    entry: "เราคำนวณอย่างไร · แหล่งอ้างอิง", settingsEntry: "แหล่งอ้างอิงและวิธีการ", title: "เราคำนวณอย่างไร", back: "ย้อนกลับ",
     estimate: "ตัวเลขของมื้ออาหารเป็นค่าประมาณ ไม่ใช่คำแนะนำทางการแพทย์",
     topics: {
       target: { title: "เป้าหมายแคลอรี่ต่อวัน", body: "พลังงานขณะพักของคุณจากอายุ ส่วนสูง น้ำหนัก และเพศ คูณด้วยระดับกิจกรรม หากเป้าหมายคือน้ำหนักที่น้อยลง เราหักออกไม่เกินหนึ่งในห้า หากเป้าหมายคือน้ำหนักที่มากขึ้น เราเพิ่มไม่เกิน 15% เพดานทั้งสองเป็นกฎของเราเอง เป้าหมายจะไม่ต่ำกว่าขั้นต่ำ" },
@@ -431,7 +433,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite} เปิดในหน้าต่างใหม่",
   },
   sv: {
-    entry: "Så räknar vi · Källor", title: "Så räknar vi", back: "Tillbaka",
+    entry: "Så räknar vi · Källor", settingsEntry: "Källor och metodik", title: "Så räknar vi", back: "Tillbaka",
     estimate: "Siffrorna för måltider är uppskattningar, inte medicinska råd.",
     topics: {
       target: { title: "Dagligt kalorimål", body: "Din viloförbrukning utifrån ålder, längd, vikt och kön, gånger din aktivitet. För att väga mindre drar vi av högst en femtedel; för att väga mer lägger vi till högst 15 %. Båda taken är vår egen regel. Målet går aldrig under ett minimum." },
@@ -443,7 +445,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, öppnas i ett nytt fönster",
   },
   uk: {
-    entry: "Як ми рахуємо · Джерела", title: "Як ми рахуємо", back: "Назад",
+    entry: "Як ми рахуємо · Джерела", settingsEntry: "Джерела та методологія", title: "Як ми рахуємо", back: "Назад",
     estimate: "Цифри щодо їжі — оцінка, а не медична порада.",
     topics: {
       target: { title: "Денна норма калорій", body: "Витрата в спокої за віком, зростом, вагою і статтю, помножена на активність. Щоб важити менше, ми віднімаємо не більше п’ятої частини; щоб важити більше — додаємо не більше 15%. Обидва обмеження — наше власне правило. Норма ніколи не опускається нижче мінімуму." },
@@ -455,7 +457,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, відкриється в новому вікні",
   },
   nl: {
-    entry: "Zo rekenen we · Bronnen", title: "Zo rekenen we", back: "Terug",
+    entry: "Zo rekenen we · Bronnen", settingsEntry: "Bronnen en methodologie", title: "Zo rekenen we", back: "Terug",
     estimate: "Maaltijdcijfers zijn schattingen, geen medisch advies.",
     topics: {
       target: { title: "Dagelijks caloriedoel", body: "Je rustverbruik op basis van leeftijd, lengte, gewicht en geslacht, maal je activiteit. Om minder te wegen halen we er hooguit een vijfde af; om meer te wegen tellen we er hooguit 15% bij op. Beide grenzen zijn onze eigen regel. Het doel komt nooit onder een minimum." },
@@ -467,7 +469,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, opent in een nieuw venster",
   },
   pl: {
-    entry: "Jak liczymy · Źródła", title: "Jak liczymy", back: "Wstecz",
+    entry: "Jak liczymy · Źródła", settingsEntry: "Źródła i metodologia", title: "Jak liczymy", back: "Wstecz",
     estimate: "Liczby posiłków to szacunki, a nie porada medyczna.",
     topics: {
       target: { title: "Dzienny cel kalorii", body: "Twój wydatek spoczynkowy z wieku, wzrostu, wagi i płci, pomnożony przez twoją aktywność. Przy niższej wadze docelowej odejmujemy najwyżej jedną piątą; przy wyższej dodajemy najwyżej 15%. Oba limity to nasza własna reguła. Cel nigdy nie spada poniżej minimum." },
@@ -479,7 +481,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, otwiera się w nowym oknie",
   },
   tr: {
-    entry: "Nasıl hesaplıyoruz · Kaynaklar", title: "Nasıl hesaplıyoruz", back: "Geri",
+    entry: "Nasıl hesaplıyoruz · Kaynaklar", settingsEntry: "Kaynaklar ve metodoloji", title: "Nasıl hesaplıyoruz", back: "Geri",
     estimate: "Öğün sayıları tahmindir, tıbbi tavsiye değildir.",
     topics: {
       target: { title: "Günlük kalori hedefi", body: "Yaşından, boyundan, kilondan ve cinsiyetinden dinlenme enerjin, aktivitenle çarpılır. Daha düşük bir kilo hedefi için en fazla beşte birini düşeriz; daha yüksek bir kilo hedefi için en fazla %15 ekleriz. İki sınır da bizim kendi kuralımız. Hedef asla bir alt sınırın altına inmez." },
@@ -491,7 +493,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, yeni pencerede açılır",
   },
   "zh-Hant": {
-    entry: "我們如何計算 · 資料來源", title: "我們如何計算", back: "返回",
+    entry: "我們如何計算 · 資料來源", settingsEntry: "資料來源與方法", title: "我們如何計算", back: "返回",
     estimate: "餐點數字是估算，不是醫療建議。",
     topics: {
       target: { title: "每日熱量目標", body: "依你的年齡、身高、體重和性別算出靜止能量，乘以你的活動量。目標體重較低時，我們最多減去五分之一；目標體重較高時，最多加上15%。這兩個上限是我們自己的規則。目標永遠不會低於下限。" },
@@ -503,7 +505,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}，在新視窗中開啟",
   },
   "zh-Hans": {
-    entry: "我们如何计算 · 来源", title: "我们如何计算", back: "返回",
+    entry: "我们如何计算 · 来源", settingsEntry: "来源与方法", title: "我们如何计算", back: "返回",
     estimate: "餐食数字是估算，不是医疗建议。",
     topics: {
       target: { title: "每日热量目标", body: "根据你的年龄、身高、体重和性别算出静息能量，乘以你的活动量。目标体重较低时，我们最多减去五分之一；目标体重较高时，最多加上15%。这两个上限是我们自己的规则。目标永远不会低于下限。" },
@@ -515,7 +517,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}，在新窗口中打开",
   },
   ko: {
-    entry: "계산 방식 · 출처", title: "계산 방식", back: "뒤로",
+    entry: "계산 방식 · 출처", settingsEntry: "출처 및 방법론", title: "계산 방식", back: "뒤로",
     estimate: "식사 수치는 추정치이며 의학적 조언이 아니에요.",
     topics: {
       target: { title: "하루 칼로리 목표", body: "나이, 키, 체중, 성별로 구한 휴식 에너지에 활동량을 곱해요. 목표 체중이 더 낮으면 최대 5분의 1까지 빼고, 더 높으면 최대 15%까지 더해요. 두 상한 모두 저희 자체 규칙이에요. 목표는 최솟값 아래로 내려가지 않아요." },
@@ -527,7 +529,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}, 새 창에서 열림",
   },
   ja: {
-    entry: "計算方法・出典", title: "計算方法", back: "戻る",
+    entry: "計算方法・出典", settingsEntry: "出典と方法", title: "計算方法", back: "戻る",
     estimate: "食事の数値は推定で、医療上の助言ではありません。",
     topics: {
       target: { title: "1日のカロリー目標", body: "年齢・身長・体重・性別から安静時エネルギーを出し、活動量を掛けます。目標体重が低いときは最大で5分の1を引き、高いときは最大で15%を足します。どちらの上限も私たち独自のルールです。目標が下限を下回ることはありません。" },
@@ -539,7 +541,7 @@ export const SOURCES_COPY: Localized<SourcesCopy> = {
     opens: "{cite}、新しいウィンドウで開きます",
   },
   "pt-BR": {
-    entry: "Como calculamos · Fontes", title: "Como calculamos", back: "Voltar",
+    entry: "Como calculamos · Fontes", settingsEntry: "Fontes e metodologia", title: "Como calculamos", back: "Voltar",
     estimate: "Os números das refeições são estimativas, não conselho médico.",
     topics: {
       target: { title: "Meta diária de calorias", body: "Seu gasto em repouso a partir de idade, altura, peso e sexo, vezes a sua atividade. Para pesar menos, tiramos no máximo um quinto; para pesar mais, somamos no máximo 15%. Os dois limites são uma regra nossa. A meta nunca fica abaixo de um mínimo." },

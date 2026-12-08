@@ -38,6 +38,7 @@ import type {
 import { pushRows } from "./you-push.ts";
 import { mealReminderRows } from "./you-reminders.ts";
 import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
+import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import { microGoalsCopyFor } from "../../shared/app/micro-goals-copy.ts";
 import { MICRO_GOAL_MAX } from "../../shared/micro-goals.ts";
 import { api, apiSend, ApiError, signOut, Unauthenticated } from "../api.ts";
@@ -51,7 +52,7 @@ import * as analytics from "../analytics.ts";
 import {
   patchProfile,
   clear, COPY, el, forgetProfile, keptWords, lang, refusalWords, render, setHeldProposal,
-  setLastThread, type Frame,
+  setLastThread, sourcesRow, type Frame,
 } from "../shell.ts";
 import { goalPrefsCard } from "./goal.ts";
 
@@ -371,6 +372,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
           .catch((err: unknown) => { console.error(err); noticeBox.tell(refusalWords(err)); });
       });
     }));
+    card.append(optRow(sourcesCopyFor(lang).settingsEntry, "", () => { location.hash = "#/sources"; }));
 
     // The Support row (#200) — only while the operator configured a donation URL; the provider
     // names beside it are brands and stay untranslated.
@@ -921,6 +923,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       statRow(you.phone.yourPace, signedWhole(b.appliedDeltaKcal)),
       statRow(you.planLabel, fill(you.kcalADay, { kcal: nWhole(me!.targets.kcal) }), true),
       el("span", "pest", fill(you.floorMarker, { floor: nWhole(b.floorKcal) })),
+      sourcesRow(),
     );
     const change = el("button", "cta s", you.phone.changeAnswer) as HTMLButtonElement;
     change.type = "button";

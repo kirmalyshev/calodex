@@ -206,6 +206,21 @@ describe("the front door's two buttons", () => {
   });
 });
 
+describe("the plan page's citations row (#4185)", () => {
+  it("links the published sources page in a new tab when the web app serves it", () => {
+    const html = plan(planView("en", true));
+    expect(html).toContain('href="/#/sources" target="_blank" rel="noopener"');
+    expect(html).toContain("How we calculate · Sources");
+    expect(html.indexOf("How we calculate · Sources")).toBeGreaterThan(html.indexOf("</details>"));
+  });
+
+  it("renders no dead app link where there is no web app", () => {
+    const html = plan(planView("en", false));
+    expect(html).not.toContain('href="/#/sources"');
+    expect(html).not.toContain("How we calculate · Sources");
+  });
+});
+
 describe("the plan card's two figures", () => {
   // The stylesheet legitimately contains the string "kcal" — `--macro-kcal` is a token name (#78)
   // — and so does the markup: the kcal icon's class is `i-kcal`. The no-"kcal" assertions therefore
