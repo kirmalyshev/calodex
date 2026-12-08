@@ -692,7 +692,7 @@ describe("the mascot's new face (C5)", () => {
   });
 });
 
-// spud-mobile's ask on the contract (#42): the words after the plan, and the stepper's labels.
+// The mobile client's ask on the contract (#42): the words after the plan, and the stepper's labels.
 describe("the soft offer's headline", () => {
   const her = profile({
     goal: "lose", sex: "female", birth_year: 1994, height_cm: 172, weight_kg: 74,

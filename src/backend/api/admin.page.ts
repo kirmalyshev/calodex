@@ -4304,7 +4304,7 @@ details.how p { margin-top: 8px; }
     // "speaker" is the whole of who answered: null is the app's own voice — every line from
     // before the coach existed stays unlabelled rather than becoming his.
     who.textContent = e.role === "user" ? "them"
-      : (e.kind === "meal" ? "card" : (e.speaker || "spud"));
+      : (e.kind === "meal" ? "card" : (e.speaker || "app"));
     row.appendChild(who);
     var body = document.createElement("span");
     if (e.kind === "meal") {

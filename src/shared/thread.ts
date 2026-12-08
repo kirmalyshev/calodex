@@ -417,11 +417,11 @@ export function hasLiveSuggestions(visible: ThreadEntry[]): boolean {
 }
 
 /**
- * Who a row belongs to: the user, the coach on his answers, and the app's own voice on
+ * Who a row belongs to: the user, the coach on its answers, and the app's own voice on
  * everything else it says or shows. A stored row carrying `speaker: "gabie"` is the coach's —
  * the flag kept its name; the name drawn above it is `coach.name`'s, Calodex since #1041.
  */
-export function speakerOf(entry: ThreadEntry): "user" | "spud" | "gabie" {
+export function speakerOf(entry: ThreadEntry): "user" | "app" | "gabie" {
   if (entry.role === "user") return "user";
   // Every assistant line the chat and meal-edit engines write is the coach's — a live turn
   // result before its round trip, a card, a moment. What STORED lines say is read off the
@@ -429,9 +429,9 @@ export function speakerOf(entry: ThreadEntry): "user" | "spud" | "gabie" {
   // scripted beats carry none, so an older account's onboarding conversation stays unlabelled.
   if (entry.role === "assistant")
     return entry.stored
-      ? entry.result.kind === "answered" && entry.result.speaker === "gabie" ? "gabie" : "spud"
+      ? entry.result.kind === "answered" && entry.result.speaker === "gabie" ? "gabie" : "app"
       : "gabie";
-  if (entry.role === "card") return entry.speaker === "gabie" ? "gabie" : "spud";
+  if (entry.role === "card") return entry.speaker === "gabie" ? "gabie" : "app";
   return "gabie";
 }
 

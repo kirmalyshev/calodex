@@ -236,7 +236,7 @@ gets its meal names in that language.
   either surface until it went — typecheck green, every unit test passing, three countries still
   on the page. A client that falls back to `prompt.options ?? []` renders an empty screen.
 
-  *Chat:* `threadCopyFor` (incl. `coach.name` — Spud), `scriptedLine`, `firstVerdictLines`,
+  *Chat:* `threadCopyFor` (incl. `coach.name`), `scriptedLine`, `firstVerdictLines`,
   `startersFor`, `speakerOf`, `oneLiveProposal`, `verdictPillLabel`,
   `pendingLine` / `pendingSteps`.
 
@@ -348,7 +348,7 @@ will ever use it, it does not belong here — put it in that side and keep this 
   three layers and the line between them is the whole design. STEPS are the answer keys in
   `ONBOARDING_STEPS` — fixed in code. SCREENS are how those fields are grouped and the unit the
   copy is keyed by — fixed in code, and one may be switched off only when nothing on it reaches
-  `explainTargets` (today: only `country`). CONTENT is `asks` (what Spud says to pose each field,
+  `explainTargets` (today: only `country`). CONTENT is `asks` (the words posing each field,
   one entry per bubble), the option labels, the front door and the plan — fully editable in the
   backend admin. `validateOnboardingContent` enforces that boundary ON THE WRITE, so bad copy never
   reaches a phone; an admin can rewrite every question and cannot produce a target computed from a

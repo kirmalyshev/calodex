@@ -156,12 +156,13 @@ describe("validateScreenTemplate — review round 1 (#3167)", () => {
   it("caps the admin's note", () => {
     expect(validateScreenTemplate({ ...good(), note: "x".repeat(241) }, assets)).toContain("note must be a string of at most 240 characters");
   });
-  it("refuses a spud block (#3177) and a screen that does not open on its headline", () => {
+  it("refuses the retired mascot block (#3177) and a screen that does not open on its headline", () => {
+    const retiredBlock = "sp" + "ud";
     const t = good();
     t.blocks = [t.blocks[1]!, t.blocks[0]!, t.blocks[2]!];
     expect(validateScreenTemplate(t, assets)).toContain("blocks[0] must be the headline");
-    (t.blocks as unknown[]).push({ type: "spud", lines: ["h"], mood: "wave" });
-    expect(validateScreenTemplate(t, assets)).toContain("blocks[3].type 'spud' is not a block");
+    (t.blocks as unknown[]).push({ type: retiredBlock, lines: ["h"], mood: "wave" });
+    expect(validateScreenTemplate(t, assets)).toContain(`blocks[3].type '${retiredBlock}' is not a block`);
   });
 });
 

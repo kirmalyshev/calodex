@@ -99,7 +99,7 @@ ${posthogMeta(posthogKey)}<style nonce="${nonce}">
   --sans: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, Helvetica, Arial, sans-serif;
   --display: "Montserrat", var(--sans);
 }
-/* LIGHT, ALWAYS — the landing's rule, settled for this surface too (spud-web, #825): both surfaces
+/* LIGHT, ALWAYS — the landing's rule, settled for this surface too (web onboarding, #825): both surfaces
    are light and neither consults the OS, so there is no dark half of this stylesheet to keep in
    step. The tokens' dark block stays in shared/palette.ts for the app, not for this page. */
 /* THE ONE TYPEFACE is /start's own, from /start's own route: the backend serves the files kept

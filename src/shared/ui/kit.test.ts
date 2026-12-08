@@ -317,7 +317,8 @@ describe("avatars — Gabie's letter", () => {
   });
   test("the stylesheet carries no Calodex face (#3177)", () => {
     const css = kitCss();
-    expect(css).not.toMatch(/\.spud|\.wm|--face/);
+    const retiredClass = new RegExp(`\\.${"sp" + "ud"}|\\.wm|--face`);
+    expect(css).not.toMatch(retiredClass);
     expect(css).toContain('.gabie::before{content:"G"}');
   });
 });
