@@ -947,6 +947,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   function openSubscription(): void {
     const e = me!.entitlement;
     const sub = subscriptionState(e);
+    // Sent only while a promo code or the referral week is the one grant keeping the account in.
+    const bonus = e.bonusUntil ?? null;
     const { body } = openPanel(you.subscription);
     if (sub.kind === "trial") {
       const trialLen = trialLength();
@@ -968,12 +970,14 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       const yearly = /year/i.test(e.productId ?? "");
       const plan = yearly ? me!.paywall?.yearly : me!.paywall?.monthly;
       if (plan) body.append(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
+    } else if (bonus !== null) {
+      body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
     } else if (sub.kind === "until") {
       body.append(statRow(pay.renewsLabelPhone, weekdayDayMonthAt(lang, zone, new Date(sub.date))));
     } else if (sub.kind === "lifetime") {
       body.append(statRow(you.subscription, you.subscriptionLifetime));
     }
-    body.append(el("p", "t13 m mnote", you.web.subscriptionWithApple));
+    if (bonus === null) body.append(el("p", "t13 m mnote", you.web.subscriptionWithApple));
   }
 
   /**
