@@ -20,21 +20,43 @@ const REAL_STORE_ENV: Record<string, string> = {
   EAIT__BACKEND__LLM_API_KEY: "dummy-not-used",
 };
 
-function spawn(args: string[], env: Record<string, string> = {}, port = 30000 + Math.floor(Math.random() * 20000)) {
+async function listenBase(p: ReturnType<typeof Bun.spawn>): Promise<string | null> {
+  if (p.stdout === undefined || typeof p.stdout === "number") throw new Error("the server stdout was not piped");
+  const reader = p.stdout.getReader();
+  const decoder = new TextDecoder();
+  let out = "";
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const chunk = await Promise.race([
+      reader.read(),
+      Bun.sleep(deadline - Date.now()).then(() => "timeout" as const),
+    ]);
+    if (chunk === "timeout" || chunk.done) return null;
+    out += decoder.decode(chunk.value, { stream: true });
+    const listening = out.match(/\[eait\] listening on http:\/\/\S+:(\d+)/);
+    if (listening) return `http://127.0.0.1:${listening[1]}`;
+  }
+  return null;
+}
+
+function spawn(args: string[], env: Record<string, string> = {}) {
   const p = Bun.spawn(["bun", ENTRY, ...args], {
-    env: { ...SHELL_ENV, EAIT__BACKEND__PORT: String(port), ...env },
+    // Port zero is the operating system's own free-port allocation. A random high port is a
+    // collision waiting for a parallel CI worker; the listener's banner is the test's way back.
+    env: { ...SHELL_ENV, EAIT__BACKEND__PORT: "0", ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
-  return { p, base: `http://127.0.0.1:${port}` };
+  return { p, listening: listenBase(p) };
 }
 
-async function waitUp(base: string): Promise<boolean> {
-  for (let i = 0; i < 200; i++) {
-    if (await fetch(base + "/health").then((r) => r.status === 200, () => false)) return true;
-    await Bun.sleep(50);
-  }
-  return false;
+async function requireBase(handle: ReturnType<typeof spawn>): Promise<string> {
+  const base = await handle.listening;
+  if (base !== null) return base;
+  try { handle.p.kill("SIGTERM"); } catch { /* already exited */ }
+  await handle.p.exited.catch(() => 1);
+  const stderr = await new Response(handle.p.stderr).text();
+  throw new Error(`the server never printed its listener; stderr: ${stderr}`);
 }
 
 async function voiceInputOfNewAccount(base: string): Promise<boolean> {
@@ -49,10 +71,10 @@ async function voiceInputOfNewAccount(base: string): Promise<boolean> {
 }
 
 test("--switch voice.input: a new account's profile has voiceInputOnDevice true", async () => {
-  const { p, base } = spawn(["--demo", "--switch", "voice.input"]);
+  const server = spawn(["--demo", "--switch", "voice.input"]);
+  const { p } = server;
   try {
-    expect(await waitUp(base)).toBe(true);
-    expect(await voiceInputOfNewAccount(base)).toBe(true);
+    expect(await voiceInputOfNewAccount(await requireBase(server))).toBe(true);
   } finally {
     p.kill("SIGTERM");
     await p.exited;
@@ -60,10 +82,10 @@ test("--switch voice.input: a new account's profile has voiceInputOnDevice true"
 }, 20_000);
 
 test("without --switch the same demo answers voiceInputOnDevice false (the control)", async () => {
-  const { p, base } = spawn(["--demo"]);
+  const server = spawn(["--demo"]);
+  const { p } = server;
   try {
-    expect(await waitUp(base)).toBe(true);
-    expect(await voiceInputOfNewAccount(base)).toBe(false);
+    expect(await voiceInputOfNewAccount(await requireBase(server))).toBe(false);
   } finally {
     p.kill("SIGTERM");
     await p.exited;
@@ -83,9 +105,10 @@ test("--switch on a real store refuses a non-loopback host", async () => {
 }, 20_000);
 
 test("--switch is repeatable: both named keys are on in the profile", async () => {
-  const { p, base } = spawn(["--demo", "--switch", "voice.input", "--switch", "paywall.exit-offer.ios"]);
+  const server = spawn(["--demo", "--switch", "voice.input", "--switch", "paywall.exit-offer.ios"]);
+  const { p } = server;
   try {
-    expect(await waitUp(base)).toBe(true);
+    const base = await requireBase(server);
     const device = await fetch(base + "/v1/auth/device", {
       method: "POST",
       headers: { "content-type": "application/json" },

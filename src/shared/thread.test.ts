@@ -125,9 +125,9 @@ describe("mergeThread", () => {
 
 describe("fromHistory", () => {
   it("keeps who said an assistant line, so Gabie's answers wear her face after a reload", () => {
-    const [spud, gabie] = fromHistory([said("Logged."), said("About 40g.", "gabie")]);
-    expect(spud).toMatchObject({ role: "assistant", stored: true, result: { kind: "answered", text: "Logged.", speaker: null } });
-    expect(gabie).toMatchObject({ role: "assistant", stored: true, result: { kind: "answered", text: "About 40g.", speaker: "gabie" } });
+    const [appLine, coachLine] = fromHistory([said("Logged."), said("About 40g.", "gabie")]);
+    expect(appLine).toMatchObject({ role: "assistant", stored: true, result: { kind: "answered", text: "Logged.", speaker: null } });
+    expect(coachLine).toMatchObject({ role: "assistant", stored: true, result: { kind: "answered", text: "About 40g.", speaker: "gabie" } });
   });
 });
 
@@ -380,13 +380,13 @@ describe("speakerOf", () => {
     }
     // A live answer before its round trip is hers the same way.
     expect(speakerOf(spoke({ kind: "answered", text: "hi" }))).toBe("gabie");
-    // Stored history reads its own speaker: hers was written, Calodex's was not — an onboarding ask
-    // or a line the app appended by id carries no speaker and stays his.
+    // Stored history reads its own speaker: the coach's was written, the app's was not — an onboarding ask
+    // or a line the app appended by id carries no speaker and stays the app's.
     expect(speakerOf(fromHistory([said("hi", "gabie")])[0]!)).toBe("gabie");
-    expect(speakerOf(fromHistory([said("hi")])[0]!)).toBe("spud");
-    // A card the engine logged is hers; one stored before the column is history — Calodex's.
+    expect(speakerOf(fromHistory([said("hi")])[0]!)).toBe("app");
+    // A card the engine logged is the coach's; one stored before the column is history is the app's.
     expect(speakerOf(fromHistory([card(meal("m1", 300), null, "gabie")])[0]!)).toBe("gabie");
-    expect(speakerOf(fromHistory([card(meal("m1", 300))])[0]!)).toBe("spud");
+    expect(speakerOf(fromHistory([card(meal("m1", 300))])[0]!)).toBe("app");
     // A moment is chat-state, and the boards give it no face — hers.
     expect(speakerOf({ id: "e1", role: "error", kind: "offline" })).toBe("gabie");
   });
