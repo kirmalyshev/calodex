@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
 import {
   NO_ENTITLEMENT, blockedAsk, entitlementActive, entitlementLive, mayHaveSpentGrant, needsSubscription, referralBonusEnd,
-  subscriptionState, trialDaysLeft,
+  bonusGrant, subscriptionState, trialDaysLeft,
 } from "./entitlement.ts";
 
 const NOW = Date.parse("2026-08-24T12:00:00.000Z");
@@ -189,6 +189,18 @@ describe("trialDaysLeft", () => {
 // The Subscription row's state — one word per entitlement shape (#175), the web row's and the
 // phone board's. `trialDaysLeft` is the server's count; "until", never "renews", because the store
 // does not say whether a paid period renews.
+describe("bonusGrant", () => {
+  const until = "2027-01-07T00:00:00.000Z";
+  test("the server's own grant (promo code, referral week) is its end", () => {
+    expect(bonusGrant({ active: true, expiresAt: null, trial: false, bonusUntil: until })).toBe(until);
+  });
+  test("a store subscription, a lifetime unlock and a spent grant are not one", () => {
+    expect(bonusGrant({ active: true, expiresAt: until, trial: false })).toBeNull();
+    expect(bonusGrant({ active: true, expiresAt: null, trial: false })).toBeNull();
+    expect(bonusGrant({ active: false, expiresAt: null, trial: false, bonusUntil: until })).toBeNull();
+  });
+});
+
 describe("subscriptionState", () => {
   test("a live trial is its days-left count", () => {
     expect(subscriptionState({ active: true, expiresAt: "2026-10-01T00:00:00.000Z", trial: true, trialDaysLeft: 5 }))

@@ -80,3 +80,8 @@ test("single picks are radios in a named radiogroup, multi picks stay toggles", 
   expect(src).toContain('b.setAttribute("role", "radio");\n      b.setAttribute("aria-checked", String(held));');
   expect(src).not.toContain('b.setAttribute("aria-pressed", String(held));');
 });
+
+// calodex_app#4187: a promo-code grant is not Apple's — the panel names its end and sends nobody to the App Store.
+test("the subscription panel says nothing about Apple while a bonus grant is in force", () => {
+  expect(src).toContain("if (bonus === null) body.append(el(\"p\", \"t13 m mnote\", you.web.subscriptionWithApple));");
+});
