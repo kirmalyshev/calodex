@@ -1,7 +1,7 @@
 import {
   activityWords, fill, kcalNumbers, LANG_LABEL, maintainRange, LANGS_READY, PLAN_TIMELINE, PLAN_WATERFALL, planBalance, planCopyFor,
   planJourney, planWaterfall, projectionMonth, spellUnit, weightDeltaDisplay, weightDisplay,
-  wholeNumbers, youCopyFor,
+  sourcesCopyFor, wholeNumbers, youCopyFor,
   type FoodTargets, type GoalProjection, type Lang, type OnboardingContent, type Profile,
   type TargetBasis,
 } from "@eait/shared";
@@ -72,6 +72,7 @@ ${firstCard(v, COPY)}
 ${bars ? waterfallCard(v, bars) : ""}
 <p class="t12 m pmeth">${escape(COPY.method)}<br>${escape(COPY.methodSource)}</p>
 </details>
+${v.hasWebApp ? `<a class="srcr t13" href="/#/sources" target="_blank" rel="noopener">${escape(sourcesCopyFor(v.lang).entry)}</a>` : ""}
 </div>
 </div>
 ${v.hasWebApp ? "" : languagePicker(v.lang)}

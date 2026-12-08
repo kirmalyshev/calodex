@@ -105,3 +105,18 @@ test("earned weeks and the counts read as the board draws them", async ({ inWebA
   await expect(card).toContainText("2 free weeks earned");
   await expect(card).toContainText("2 friends joined · 1 subscribed");
 });
+
+// calodex_app#4187: a promo code or the invite week is not Apple's. The panel names its end — no
+// "Renews", and nothing about the App Store.
+test("the subscription panel of a bonus grant says until when, and nothing about Apple", async ({ inWebApp: page }) => {
+  const p = await withProfile(page, (body) => {
+    body.entitlement.active = true;
+    body.entitlement.expiresAt = null;
+    body.entitlement.bonusUntil = until.toISOString();
+  });
+  await page.getByRole("button", { name: /^Subscription/ }).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toContainText(`until ${bonusDate("en", String(p.timezone))}`);
+  await expect(panel).not.toContainText("Renews");
+  await expect(panel).not.toContainText("App Store");
+});
