@@ -12,7 +12,7 @@
 // recomputed view. Nothing here derives a target or counts a day.
 
 import { dateMinus, localDate, weekStart } from "../../shared/dates.ts";
-import { bonusGrant, subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
+import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
 import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers, listConjunction, numbers, spellUnit, weekdayDayMonthAt, wholeNumbers } from "../../shared/lang.ts";
 import {
@@ -947,7 +947,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   function openSubscription(): void {
     const e = me!.entitlement;
     const sub = subscriptionState(e);
-    const bonus = bonusGrant(e);
+    // Sent only while a promo code or the referral week is the one grant keeping the account in.
+    const bonus = e.bonusUntil ?? null;
     const { body } = openPanel(you.subscription);
     if (sub.kind === "trial") {
       const trialLen = trialLength();

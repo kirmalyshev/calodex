@@ -110,18 +110,9 @@ export type SubscriptionState =
   | { kind: "ended"; date: string | null }
   | { kind: "free" };
 
-/**
- * The end of the server's own grant (a promo code, the referral week) while it is what keeps the
- * account in, else null. The subscription IS active, so no surface offers to buy it, and there is
- * nothing in the store to manage (calodex_app#4187).
- */
-export const bonusGrant = (e: Entitlement): string | null =>
-  e.active && e.expiresAt === null ? e.bonusUntil ?? null : null;
-
 export const subscriptionState = (e: Entitlement): SubscriptionState => {
   if (e.trialDaysLeft != null) return { kind: "trial", daysLeft: e.trialDaysLeft };
-  const bonus = bonusGrant(e);
-  if (bonus !== null) return { kind: "until", date: bonus };
+  if (e.active && e.expiresAt === null && e.bonusUntil) return { kind: "until", date: e.bonusUntil };
   if (e.active) return e.expiresAt === null ? { kind: "lifetime" } : { kind: "until", date: e.expiresAt };
   if (e.lapsed === true) return { kind: "ended", date: e.expiresAt };
   return { kind: "free" };
