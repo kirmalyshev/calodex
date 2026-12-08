@@ -12,6 +12,7 @@ test("no source names the retired mascot", () => {
     .split("\0")
     .filter(Boolean);
   const offenders = tracked.filter((path) => {
+    if (needle.test(path)) return true;
     const bytes = readFileSync(join(repo, path));
     return !bytes.includes(0) && needle.test(bytes.toString("utf8"));
   });
