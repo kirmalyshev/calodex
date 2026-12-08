@@ -1,7 +1,7 @@
-// "How we calculate" (calodex_app#4013, App Review 1.4.1): the published sources behind every
-// number a meal result shows, reached from the row under the meal, the score overlay and the first
-// verdict. Each topic is a heading, one sentence, and its sources as real links; the food tables
-// are `FOOD_SOURCES`, named, never retyped. Back is history's, because three screens open it.
+// "How we calculate" (calodex_app#4013/#4185, App Review 1.4.1): the published sources behind
+// health numbers and advice, reached from the meal and plan surfaces that show them. Each topic is
+// a heading, one sentence, and its sources as real links; the food tables are `FOOD_SOURCES`,
+// named, never retyped. Back is history's, because several screens open it.
 
 import { FOOD_TABLES, SOURCE_TOPIC_ORDER, sourcesFor } from "../../shared/sources.ts";
 import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";

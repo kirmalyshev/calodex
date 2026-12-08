@@ -71,8 +71,8 @@ ${firstCard(v, COPY)}
 <details class="howc"><summary class="t13 m">ⓘ ${escape(COPY.howCalc)}</summary>
 ${bars ? waterfallCard(v, bars) : ""}
 <p class="t12 m pmeth">${escape(COPY.method)}<br>${escape(COPY.methodSource)}</p>
-<a class="srcr t13" href="/#/sources">${escape(sourcesCopyFor(v.lang).entry)}</a>
 </details>
+${v.hasWebApp ? `<a class="srcr t13" href="/#/sources" target="_blank" rel="noopener">${escape(sourcesCopyFor(v.lang).entry)}</a>` : ""}
 </div>
 </div>
 ${v.hasWebApp ? "" : languagePicker(v.lang)}

@@ -207,10 +207,17 @@ describe("the front door's two buttons", () => {
 });
 
 describe("the plan page's citations row (#4185)", () => {
-  it("links the published sources page from How we calculate", () => {
-    const html = plan(planView("en"));
-    expect(html).toContain('href="/#/sources"');
+  it("links the published sources page in a new tab when the web app serves it", () => {
+    const html = plan(planView("en", true));
+    expect(html).toContain('href="/#/sources" target="_blank" rel="noopener"');
     expect(html).toContain("How we calculate · Sources");
+    expect(html.indexOf("How we calculate · Sources")).toBeGreaterThan(html.indexOf("</details>"));
+  });
+
+  it("renders no dead app link where there is no web app", () => {
+    const html = plan(planView("en", false));
+    expect(html).not.toContain('href="/#/sources"');
+    expect(html).not.toContain("How we calculate · Sources");
   });
 });
 
