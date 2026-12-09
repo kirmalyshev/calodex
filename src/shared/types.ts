@@ -211,7 +211,7 @@ export interface Profile {
   addback_rollover: boolean;
   /** Offer a phone break after a logged meal (ieat-app#2129). Default true; the app Settings switch. */
   meal_focus_offer: boolean;
-  /** Purchase/food country: a curated code (`de`/`us`/…) or a raw string; null = unknown. */
+  /** Purchase/food country: an ISO code (`de`/`rs`/…) or a raw string; null = unknown. */
   country: string | null;
   /**
    * Known vocabulary plus validated admin medical ids. Two views of it: the diets it names

@@ -933,7 +933,7 @@ describe("resolving the country, and deciding whether to ask", () => {
     // `uk` is the TLD spelling, not the ISO code; the standard's own code is `gb`.
     expect(resolveCountry({ languages: ["en-UK"] })).toEqual({ country: "other", ask: true });
     // English cannot tell gb from us, so it suggests neither — and Spanish is the same shape now
-    // that Spain and Mexico are both curated. A coin flip offered first is not a suggestion.
+    // that Spain and Mexico are both large ISO markets. A coin flip offered first is not a suggestion.
     expect(resolveCountry({ languages: ["en"] })).toEqual({ country: "other", ask: true });
     expect(resolveCountry({ languages: ["es"] })).toEqual({ country: "other", ask: true });
   });
