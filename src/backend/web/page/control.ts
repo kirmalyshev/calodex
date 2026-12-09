@@ -359,7 +359,8 @@ export const CONTROL_SCRIPT = `(function () {
         // "Somewhere else" stays: a filter that hid it would dead-end a real place. A hidden
         // checked row still posts its answer — hiding is not unchecking.
         var match = q === "" || code === "other" ||
-          fold(row.textContent).indexOf(q) !== -1;
+          fold(row.querySelector("input[name='answer']").getAttribute("data-search-local")).indexOf(q) !== -1 ||
+          fold(row.querySelector("input[name='answer']").getAttribute("data-search-en")).indexOf(q) !== -1;
         row.classList.toggle("hide", !match);
       });
       // Typing picks: one real match (the sentinel never counts) is checked as it appears.

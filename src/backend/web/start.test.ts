@@ -3628,6 +3628,13 @@ describe("the session account, before and after sign-up (S8)", () => {
     expect(rendered).not.toContain("de");
     // The sentinel always stays — it is the honest answer to a search that finds nothing.
     expect(rendered.at(-1)).toBe("other");
+
+    // #4195 review: English is the search fallback in every locale, on the server and in the
+    // script's row data — a German reader who types what the issue reporter typed still finds it.
+    const german = await (await get("/start/country?q=serbia", signed, { "accept-language": "de" })).text();
+    const germanRendered = [...german.matchAll(/type="radio" name="answer" value="([a-z]+)"/g)].map((m) => m[1]);
+    expect(germanRendered).toEqual(["rs", "other"]);
+    expect(german).toMatch(/value="rs"[^>]*data-search-en="[^"]*Serbia/);
   });
 
   // The account-split sentence this screen used to carry is gone (#2565): the iOS country step
