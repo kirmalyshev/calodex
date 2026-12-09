@@ -86,6 +86,13 @@ describe("the Apple Health screens' own words (HEALTH_SCREEN_COPY)", () => {
     }
   });
 
+  it("names the pre-permission CTA in every language (#4222)", () => {
+    expect(healthScreenCopyFor("en").connect.allow).toBe("Allow Apple Health");
+    for (const lang of LANGS) {
+      expect(healthScreenCopyFor(lang).connect.allow.trim(), `${lang}.connect.allow`).toBeTruthy();
+    }
+  });
+
   it("titles the intake card by period, counted in the reader's own forms", () => {
     const s = healthScreenCopyFor("en");
     expect(s.intake.periods.days.one).toBe("the last 7 days");

@@ -1150,11 +1150,12 @@ export interface HealthScreenCopy {
   today: string;
   /**
    * health-connect: the pitch. `reads`/`writes`/`weightOnly` are the three rows' heads; `title`
-   * is the card's heading. The button under it is `ChatCopy.continueLabel`, never these words —
-   * App Review 5.1.1(iv) gives a screen ahead of the HealthKit sheet a Continue and nothing else.
+   * is the card's heading. `allow` is the onboarding pre-permission CTA (#4222); the pushed
+   * connect screen's own button remains `ChatCopy.continueLabel`.
    */
   connect: {
     title: string;
+    allow: string;
     reads: string;
     readsList: string;
     writes: string;
@@ -1280,6 +1281,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Today",
     connect: {
       title: "Connect Apple Health",
+      allow: "Allow Apple Health",
       reads: "Reads",
       readsList: "weight, body, energy, activity, sleep",
       writes: "Writes",
@@ -1367,6 +1369,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Aujourd'hui",
     connect: {
       title: "Connecter l'app Santé",
+      allow: "Autoriser l’app Santé",
       reads: "Lecture",
       readsList: "poids, corps, énergie, activité, sommeil",
       writes: "Écriture",
@@ -1454,6 +1457,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Heute",
     connect: {
       title: "Apple Health verbinden",
+      allow: "Apple Health zulassen",
       reads: "Liest",
       readsList: "Gewicht, Körper, Energie, Aktivität, Schlaf",
       writes: "Schreibt",
@@ -1541,6 +1545,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Oggi",
     connect: {
       title: "Collega Apple Health",
+      allow: "Consenti Apple Health",
       reads: "Legge",
       readsList: "peso, corpo, energia, attività, sonno",
       writes: "Scrive",
@@ -1628,6 +1633,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Hoy",
     connect: {
       title: "Conectar Apple Health",
+      allow: "Permitir Apple Health",
       reads: "Lee",
       readsList: "peso, cuerpo, energía, actividad, sueño",
       writes: "Escribe",
@@ -1715,6 +1721,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Hôm nay",
     connect: {
       title: "Kết nối Apple Health",
+      allow: "Cho phép Apple Health",
       reads: "Đọc",
       readsList: "cân nặng, cơ thể, năng lượng, vận động, giấc ngủ",
       writes: "Ghi",
@@ -1802,6 +1809,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Hari ini",
     connect: {
       title: "Hubungkan Apple Health",
+      allow: "Izinkan Apple Health",
       reads: "Membaca",
       readsList: "berat, tubuh, energi, aktivitas, tidur",
       writes: "Menulis",
@@ -1889,6 +1897,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Сегодня",
     connect: {
       title: "Подключить Apple Health",
+      allow: "Разрешить Apple Health",
       reads: "Читает",
       readsList: "вес, тело, энергию, активность, сон",
       writes: "Пишет",
@@ -1976,6 +1985,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Sot",
     connect: {
       title: "Lidh Apple Health",
+      allow: "Lejo Apple Health",
       reads: "Lexon",
       readsList: "peshë, trup, energji, aktivitet, gjumë",
       writes: "Shkruan",
@@ -2063,6 +2073,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Днес",
     connect: {
       title: "Свържи Apple Health",
+      allow: "Разреши Apple Health",
       reads: "Чете",
       readsList: "тегло, тяло, енергия, активност, сън",
       writes: "Записва",
@@ -2150,6 +2161,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "ఈరోజు",
     connect: {
       title: "ఆరోగ్యం యాప్‌ను కనెక్ట్ చేయండి",
+      allow: "Apple Healthని అనుమతించండి",
       reads: "చదువుతుంది",
       readsList: "బరువు, శరీరం, శక్తి, కార్యకలాపం, నిద్ర",
       writes: "రాస్తుంది",
@@ -2237,6 +2249,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "இன்று",
     connect: {
       title: "சுகாதாரத்துடன் இணை",
+      allow: "Apple Health ஐ அனுமதிக்கவும்",
       reads: "படிப்பது",
       readsList: "எடை, உடல், ஆற்றல், செயல்பாடு, தூக்கம்",
       writes: "எழுதுவது",
@@ -2324,6 +2337,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "ਅੱਜ",
     connect: {
       title: "ਸਿਹਤ ਨਾਲ ਕਨੈਕਟ ਕਰੋ",
+      allow: "Apple Health ਨੂੰ ਇਜਾਜ਼ਤ ਦਿਓ",
       reads: "ਪੜ੍ਹਦਾ ਹੈ",
       readsList: "ਭਾਰ, ਸਰੀਰ, ਊਰਜਾ, ਸਰਗਰਮੀ, ਨੀਂਦ",
       writes: "ਲਿਖਦਾ ਹੈ",
@@ -2411,6 +2425,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "ଆଜି",
     connect: {
       title: "ସ୍ୱାସ୍ଥ୍ୟ ସହ ସଂଯୋଗ କରନ୍ତୁ",
+      allow: "Apple Healthକୁ ଅନୁମତି ଦିଅନ୍ତୁ",
       reads: "ପଢ଼େ",
       readsList: "ଓଜନ, ଶରୀର, ଶକ୍ତି, ସକ୍ରିୟତା, ନିଦ",
       writes: "ଲେଖେ",
@@ -2498,6 +2513,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "आज",
     connect: {
       title: "आरोग्य कनेक्ट करा",
+      allow: "Apple Health ला परवानगी द्या",
       reads: "वाचते",
       readsList: "वजन, शरीर, ऊर्जा, ॲक्टिव्हिटी, झोप",
       writes: "लिहिते",
@@ -2585,6 +2601,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "ഇന്ന്",
     connect: {
       title: "ആരോഗ്യം കണക്റ്റ് ചെയ്യുക",
+      allow: "Apple Health-ന് അനുമതി നൽകുക",
       reads: "വായിക്കുന്നത്",
       readsList: "ഭാരം, ശരീരം, ഊർജം, പ്രവർത്തനം, ഉറക്കം",
       writes: "എഴുതുന്നത്",
@@ -2672,6 +2689,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "ಇಂದು",
     connect: {
       title: "ಆರೋಗ್ಯ ಆ್ಯಪ್‌ನೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಿ",
+      allow: "Apple Health ಗೆ ಅನುಮತಿ ನೀಡಿ",
       reads: "ಓದುತ್ತದೆ",
       readsList: "ತೂಕ, ದೇಹ, ಶಕ್ತಿ, ಚಟುವಟಿಕೆ, ನಿದ್ರೆ",
       writes: "ಬರೆಯುತ್ತದೆ",
@@ -2759,6 +2777,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "આજે",
     connect: {
       title: "હેલ્થ સાથે કનેક્ટ કરો",
+      allow: "Apple Health ને મંજૂરી આપો",
       reads: "વાંચે છે",
       readsList: "વજન, શરીર, ઊર્જા, પ્રવૃત્તિ, ઊંઘ",
       writes: "લખે છે",
@@ -2846,6 +2865,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "আজ",
     connect: {
       title: "স্বাস্থ্য অ্যাপ সংযুক্ত করুন",
+      allow: "Apple Health-কে অনুমতি দিন",
       reads: "পড়ে",
       readsList: "ওজন, শরীর, শক্তি, কার্যকলাপ, ঘুম",
       writes: "লেখে",
@@ -2933,6 +2953,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Hoje",
     connect: {
       title: "Ligar à app Saúde",
+      allow: "Permitir a app Saúde",
       reads: "Lê",
       readsList: "peso, corpo, energia, atividade, sono",
       writes: "Escreve",
@@ -3020,6 +3041,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Hari ini",
     connect: {
       title: "Sambungkan Kesihatan Apple",
+      allow: "Benarkan Apple Health",
       reads: "Membaca",
       readsList: "berat, badan, tenaga, aktiviti, tidur",
       writes: "Menulis",
@@ -3107,6 +3129,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Avui",
     connect: {
       title: "Connecta amb Salut",
+      allow: "Permet l’app Salut",
       reads: "Llegeix",
       readsList: "pes, cos, energia, activitat, son",
       writes: "Escriu",
@@ -3194,6 +3217,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Danes",
     connect: {
       title: "Poveži aplikacijo Zdravje",
+      allow: "Dovoli aplikacijo Zdravje",
       reads: "Bere",
       readsList: "težo, telo, energijo, aktivnost, spanje",
       writes: "Zapisuje",
@@ -3281,6 +3305,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Danas",
     connect: {
       title: "Poveži aplikaciju Zdravlje",
+      allow: "Dopusti aplikaciju Zdravlje",
       reads: "Čita",
       readsList: "težinu, tijelo, energiju, aktivnost, san",
       writes: "Upisuje",
@@ -3368,6 +3393,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Dnes",
     connect: {
       title: "Pripojiť aplikáciu Zdravie",
+      allow: "Povoliť aplikáciu Zdravie",
       reads: "Číta",
       readsList: "váhu, telo, energiu, aktivitu, spánok",
       writes: "Zapisuje",
@@ -3455,6 +3481,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "I dag",
     connect: {
       title: "Koble til Apple Helse",
+      allow: "Tillat Apple Helse",
       reads: "Leser",
       readsList: "vekt, kropp, energi, aktivitet, søvn",
       writes: "Skriver",
@@ -3542,6 +3569,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Tänään",
     connect: {
       title: "Yhdistä Terveys-appiin",
+      allow: "Salli Terveys-appi",
       reads: "Lukee",
       readsList: "paino, keho, energia, aktiivisuus, uni",
       writes: "Kirjoittaa",
@@ -3629,6 +3657,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "I dag",
     connect: {
       title: "Forbind Sundhed",
+      allow: "Tillad Sundhed",
       reads: "Læser",
       readsList: "vægt, krop, energi, aktivitet, søvn",
       writes: "Skriver",
@@ -3716,6 +3745,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Ma",
     connect: {
       title: "Egészség app csatlakoztatása",
+      allow: "Egészség app engedélyezése",
       reads: "Olvassa",
       readsList: "testsúly, test, energia, aktivitás, alvás",
       writes: "Írja",
@@ -3803,6 +3833,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Σήμερα",
     connect: {
       title: "Σύνδεση με την Υγεία",
+      allow: "Επίτρεψε την Υγεία",
       reads: "Διαβάζει",
       readsList: "βάρος, σώμα, ενέργεια, δραστηριότητα, ύπνο",
       writes: "Γράφει",
@@ -3890,6 +3921,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Azi",
     connect: {
       title: "Conectează aplicația Sănătate",
+      allow: "Permite aplicația Sănătate",
       reads: "Citește",
       readsList: "greutate, corp, energie, activitate, somn",
       writes: "Scrie",
@@ -3977,6 +4009,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Dnes",
     connect: {
       title: "Připojit aplikaci Zdraví",
+      allow: "Povolit aplikaci Zdraví",
       reads: "Čte",
       readsList: "váhu, tělo, energii, aktivitu, spánek",
       writes: "Zapisuje",
@@ -4064,6 +4097,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "आज",
     connect: {
       title: "स्वास्थ्य से कनेक्ट करें",
+      allow: "Apple Health की अनुमति दें",
       reads: "पढ़ता है",
       readsList: "वज़न, शरीर, ऊर्जा, गतिविधि, नींद",
       writes: "लिखता है",
@@ -4151,6 +4185,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "วันนี้",
     connect: {
       title: "เชื่อมต่อแอปสุขภาพ",
+      allow: "อนุญาต Apple Health",
       reads: "อ่าน",
       readsList: "น้ำหนัก ร่างกาย พลังงาน กิจกรรม การนอน",
       writes: "เขียน",
@@ -4238,6 +4273,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "I dag",
     connect: {
       title: "Anslut Hälsa",
+      allow: "Tillåt Hälsa",
       reads: "Läser",
       readsList: "vikt, kropp, energi, aktivitet, sömn",
       writes: "Skriver",
@@ -4325,6 +4361,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Сьогодні",
     connect: {
       title: "Підключити Apple Health",
+      allow: "Дозволити Apple Health",
       reads: "Читає",
       readsList: "вагу, тіло, енергію, активність, сон",
       writes: "Записує",
@@ -4412,6 +4449,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Vandaag",
     connect: {
       title: "Koppel Gezondheid",
+      allow: "Sta Gezondheid toe",
       reads: "Leest",
       readsList: "gewicht, lichaam, energie, activiteit, slaap",
       writes: "Schrijft",
@@ -4499,6 +4537,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Dziś",
     connect: {
       title: "Połącz z aplikacją Zdrowie",
+      allow: "Zezwól na aplikację Zdrowie",
       reads: "Odczytuje",
       readsList: "wagę, ciało, energię, aktywność, sen",
       writes: "Zapisuje",
@@ -4586,6 +4625,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Bugün",
     connect: {
       title: "Sağlık'ı bağla",
+      allow: "Sağlık’a izin ver",
       reads: "Okur",
       readsList: "kilo, vücut, enerji, aktivite, uyku",
       writes: "Yazar",
@@ -4673,6 +4713,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "今天",
     connect: {
       title: "連接「健康」",
+      allow: "允許「健康」",
       reads: "讀取",
       readsList: "體重、身體、能量、活動、睡眠",
       writes: "寫入",
@@ -4760,6 +4801,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "今天",
     connect: {
       title: "连接“健康”",
+      allow: "允许“健康”",
       reads: "读取",
       readsList: "体重、身体、能量、活动、睡眠",
       writes: "写入",
@@ -4847,6 +4889,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "오늘",
     connect: {
       title: "건강 앱 연결",
+      allow: "건강 앱 허용",
       reads: "읽기",
       readsList: "체중, 신체 측정값, 에너지, 활동, 수면",
       writes: "쓰기",
@@ -4934,6 +4977,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "今日",
     connect: {
       title: "ヘルスケアと連携",
+      allow: "ヘルスケアを許可",
       reads: "読み取り",
       readsList: "体重、身体、エネルギー、アクティビティ、睡眠",
       writes: "書き込み",
@@ -5021,6 +5065,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     today: "Hoje",
     connect: {
       title: "Conectar ao app Saúde",
+      allow: "Permitir o app Saúde",
       reads: "Lê",
       readsList: "peso, corpo, energia, atividade, sono",
       writes: "Grava",
