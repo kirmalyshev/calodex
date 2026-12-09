@@ -168,7 +168,8 @@ export async function onboardFast(page: Page) {
     headers: { authorization: `Bearer ${await sessionToken(page)}`, "content-type": "application/json" },
     data: {
       goal: "lose", sex: "male", birth_year: 1988, height_cm: 182, weight_kg: 98,
-      target_weight_kg: 92, activity: "some", pace: "steady", country: "de",
+      target_weight_kg: 92, activity: "some", pace: "steady", counted_before: "stopped",
+      barriers: ["too_long"], situations: ["evenings"], country: "de",
       // The streak goal ANSWERED (#3933): Home asks it of any account with a meal and none, so a
       // spec about anything else starts past the ask, as a returning account does.
       // `streakUnasked` puts the account before it.
