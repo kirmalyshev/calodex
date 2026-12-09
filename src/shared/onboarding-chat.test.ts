@@ -459,6 +459,9 @@ describe("the plan's computed words", () => {
     expect(capped.marker).toBe("cap");
     expect(capped.markerText).toContain("capped at");
     expect(capped.markerText).toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")} a week`);
+    const imperial = pacePreview({ ...her, units: "imperial" }, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
+    expect(imperial.markerText).toContain(`${weightDisplay(imperial.ratePerWeek!, "imperial", "en")} a week`);
+    expect(imperial.markerText).not.toContain("kg");
     // A profile light enough that the floor decides gets the floor's marker instead.
     const small = profile({ ...her, weight_kg: 55, target_weight_kg: 52, height_cm: 155 });
     const floored = pacePreview(small, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
