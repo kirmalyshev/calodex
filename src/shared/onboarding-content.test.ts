@@ -349,3 +349,16 @@ describe("pace heading and legacy revisions (ieat-app#3192)", () => {
     expect(ok((c) => { c.pace.heading.extra = "x"; }).ok).toBe(false);
   });
 });
+
+describe("country screen asks the country of residence (#4218)", () => {
+  it("title says live-in and a subtitle explains why, in every language", () => {
+    const get = (lang: Parameters<typeof onboardingContentFor>[0]) => onboardingContentFor(lang).screens.find((s) => s.id === "country")?.asks.country?.lines;
+    const en = get("en");
+    expect(en?.[0]).toBe("Which country do you live in?");
+    for (const lang of LANGS_READY) {
+      const lines = get(lang);
+      expect(lines?.[1]?.trim(), `${lang}.country subtitle`).toBeTruthy();
+      if (lang !== "en") expect(lines, `${lang}.country untranslated`).not.toEqual(en);
+    }
+  });
+});
