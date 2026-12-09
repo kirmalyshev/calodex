@@ -3599,6 +3599,8 @@ describe("the session account, before and after sign-up (S8)", () => {
     // `other` is last, and the resolved hint arrives preselected, in place — not re-ordered.
     const rendered = [...html.matchAll(/name="answer" value="([a-z]+)"/g)].map((m) => m[1]);
     expect(rendered.at(-1)).toBe("other");
+    expect(rendered).toHaveLength(COUNTRY_CODES.length);
+    expect(rendered).toContain("rs");
     expect(html).toContain('value="de" checked');
     // #4195: on WebKit the column's intrinsic size is the 720px ceiling of the country sheet,
     // so the search, the cards and Continue all overflow a 390px viewport unless the flex/grid

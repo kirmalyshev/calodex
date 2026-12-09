@@ -1,6 +1,7 @@
 // The country-name table is generated at build time (Node has full ICU) and checked in, because
 // Hermes has no Intl.DisplayNames. These fail when a language or a country is missing.
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { COUNTRY_NAMES } from "./country-names.generated.ts";
 import { countryLabel, countryMatches, countryOptions, countrySearchNames, COUNTRY_CODES } from "./onboarding.ts";
@@ -8,8 +9,22 @@ import { LANGS } from "./types.ts";
 
 const REGIONS = COUNTRY_CODES.filter((c) => c !== "other");
 
+describe("COUNTRY_CODES", () => {
+  test("is the complete ISO 3166-1 alpha-2 list, plus only the sentinel", () => {
+    // The canonical ISO list has 249 officially assigned alpha-2 codes. `XK` is deliberately
+    // absent: it is a user-assigned code in wide use for Kosovo, not an ISO 3166-1 assignment.
+    // The hash pins the whole set, so a dropped or invented code fails by changing it.
+    const regions = COUNTRY_CODES.filter((c) => c !== "other").toSorted();
+    expect(regions).toContain("rs");
+    expect(regions).not.toContain("xk");
+    expect(regions).toHaveLength(249);
+    expect(createHash("sha256").update(regions.join(" ")).digest("hex"))
+      .toBe("bcd3824f891409465c916fffe2c763f03fa4a7bd48e14fc6dd3aba57bd3a1620");
+  });
+});
+
 describe("COUNTRY_NAMES", () => {
-  test("has every language and every curated country, non-empty", () => {
+  test("has every language and every ISO country, non-empty", () => {
     for (const lang of LANGS) {
       for (const c of REGIONS) expect(COUNTRY_NAMES[lang]?.[c], `${lang}/${c}`).toBeTruthy();
     }
