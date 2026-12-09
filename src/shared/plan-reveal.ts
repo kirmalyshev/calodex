@@ -1,8 +1,10 @@
-// The plan reveal's geometry and clock (#402): journey curve and date axis, waterfall, maintain balance.
+// The plan reveal's geometry and clock (#402, calodex_app#4213): journey curve and date axis,
+// and the one-scale "How we got there" bar breakdown + weekly pace caption.
 
-import { LANG_TAG, latn, t } from "./lang.ts";
-import { PLAN_COPY } from "./app/plan-copy.ts";
-import type { TargetBasis } from "./targets.ts";
+import { fill, LANG_TAG, latn, numbers, spellUnit, t } from "./lang.ts";
+import { PLAN_COPY, planCopyFor } from "./app/plan-copy.ts";
+import { KCAL_PER_KG, type TargetBasis } from "./targets.ts";
+import { LB_PER_KG, type UnitSystem } from "./ui/units.ts";
 import type { Lang } from "./types.ts";
 
 /** Every delay of the reveal in seconds; it is all done by `lose.continue + .3`, 3.5 s. */
@@ -153,58 +155,89 @@ export function planJourney(
 
 // ── How we got there ─────────────────────────────────────────────────────────────────────────
 
-export interface PlanWaterfallBar {
-  id: "rest" | "days" | "pace" | "plan";
-  x: number;
-  y: number;
-  height: number;
-  /** The signed figure the bar stands for (kcal). */
-  value: number;
-  /** A pace bar that cuts hangs from the stack's top and grows down. */
-  down: boolean;
-  /** Where the figure sits, above the bar's top (the pace cut: above the stack). */
-  labelY: number;
-  /** Where the dashed step to the next bar sits. */
-  level: number;
-  delay: number;
+export interface PlanHowBars {
+  /** Whether the plan cuts below burn (`lose`), matches burn (`maintain`), or eats above burn (`gain`). */
+  kind: "lose" | "maintain" | "gain";
+  /** Basal metabolic rate in kcal (Rest segment of the burn bar). */
+  restKcal: number;
+  /** Daily activity delta in kcal (Activity segment of the burn bar; `restKcal + activityKcal === burnKcal`). */
+  activityKcal: number;
+  /** Maintenance burn = TDEE (`restKcal + activityKcal`). */
+  burnKcal: number;
+  /** Daily calorie target (`planKcal`). */
+  targetKcal: number;
+  /** Signed applied delta (`targetKcal - burnKcal`: negative on lose, 0 on maintain, positive on gain). */
+  deltaKcal: number;
+  /** Shared horizontal axis maximum (`Math.max(burnKcal, targetKcal)`), > 0. */
+  scaleKcal: number;
+  /** Fraction of `scaleKcal` spanned by the full burn bar (`1` on lose/maintain, `< 1` on gain). */
+  burnShare: number;
+  /** Fraction of `burnKcal` occupied by Rest (`restKcal / burnKcal`). */
+  restInBurnShare: number;
+  /** Fraction of `burnKcal` occupied by Activity (`activityKcal / burnKcal`). */
+  activityInBurnShare: number;
+  /** Fraction of `scaleKcal` occupied by the green target bar (`targetKcal / scaleKcal`). */
+  targetShare: number;
+  /** Fraction of `scaleKcal` occupied by the not-eaten hatched gap (`lose` only, `0` otherwise). */
+  gapShare: number;
+  /** Absolute not-eaten deficit in kcal (`-deltaKcal` on lose, `0` otherwise). */
+  gapKcal: number;
+  /** Absolute surplus in kcal (`deltaKcal` on gain, `0` otherwise). */
+  surplusKcal: number;
 }
 
-const W_BASE = 112;
-const W_HEIGHT = 88;
-const W_X = [8, 86, 164, 242] as const;
-export const PLAN_WATERFALL = { viewBox: "0 0 320 136", baseline: W_BASE, width: 70, labelBaseline: 132 } as const;
-
-/** The waterfall to scale from 0; null on the flat band, which has no arithmetic. */
-export function planWaterfall(basis: TargetBasis, planKcal: number): PlanWaterfallBar[] | null {
-  if (basis.bmr === null || basis.activityDeltaKcal === null) return null;
-  const rest = basis.bmr;
-  const days = basis.activityDeltaKcal;
-  const pace = basis.appliedDeltaKcal;
-  const peak = rest + days + Math.max(pace, 0);
-  const s = W_HEIGHT / peak;
-  const topRest = W_BASE - rest * s;
-  const topDays = topRest - days * s;
-  const [dRest, dDays, dPace, dPlan] = PLAN_TIMELINE.bars;
-  const cut = pace < 0;
-  const paceTop = cut ? topDays : topDays - pace * s;
-  const planTop = cut ? topDays - pace * s : paceTop;
-  return [
-    { id: "rest", x: W_X[0], y: topRest, height: rest * s, value: rest, down: false, labelY: topRest - 8, level: topRest, delay: dRest },
-    { id: "days", x: W_X[1], y: topDays, height: days * s, value: days, down: false, labelY: topDays - 8, level: topDays, delay: dDays },
-    { id: "pace", x: W_X[2], y: paceTop, height: Math.abs(pace) * s, value: pace, down: cut, labelY: (cut ? topDays : paceTop) - 8, level: cut ? planTop : paceTop, delay: dPace },
-    { id: "plan", x: W_X[3], y: planTop, height: planKcal * s, value: planKcal, down: false, labelY: planTop - 8, level: planTop, delay: dPlan },
-  ];
-}
-
-/** The maintain balance: two bars grown to one length, as shares of the longer. */
-export function planBalance(basis: TargetBasis, planKcal: number): {
-  burn: { rest: number; days: number; value: number };
-  share: { burn: number; plan: number };
-} | null {
+/**
+ * The B2a "How we got there" breakdown on one shared horizontal scale from 0 to `max(burn, target)`.
+ * Returns `null` when anthropometrics are incomplete (`usedFallbackBand`, `bmr`/`tdee` null) so
+ * surfaces never invent numbers the engine did not compute.
+ */
+export function planHowBars(basis: TargetBasis, planKcal = basis.planKcal): PlanHowBars | null {
   if (basis.bmr === null || basis.tdee === null || basis.activityDeltaKcal === null) return null;
-  const longer = Math.max(basis.tdee, planKcal);
+  if (basis.tdee <= 0 || planKcal <= 0) return null;
+  const restKcal = basis.bmr;
+  const activityKcal = basis.activityDeltaKcal;
+  const burnKcal = basis.tdee;
+  const targetKcal = planKcal;
+  const deltaKcal = targetKcal - burnKcal;
+  const scaleKcal = Math.max(burnKcal, targetKcal);
+  const kind: PlanHowBars["kind"] = deltaKcal < 0 ? "lose" : deltaKcal > 0 ? "gain" : "maintain";
+  const gapKcal = deltaKcal < 0 ? -deltaKcal : 0;
+  const surplusKcal = deltaKcal > 0 ? deltaKcal : 0;
   return {
-    burn: { rest: basis.bmr, days: basis.activityDeltaKcal, value: basis.tdee },
-    share: { burn: basis.tdee / longer, plan: planKcal / longer },
+    kind,
+    restKcal,
+    activityKcal,
+    burnKcal,
+    targetKcal,
+    deltaKcal,
+    scaleKcal,
+    burnShare: burnKcal / scaleKcal,
+    restInBurnShare: restKcal / burnKcal,
+    activityInBurnShare: activityKcal / burnKcal,
+    targetShare: targetKcal / scaleKcal,
+    gapShare: gapKcal / scaleKcal,
+    gapKcal,
+    surplusKcal,
   };
+}
+
+/**
+ * The single pace caption under the gap/surplus (`−0.5 kg / week`, `−1.1 lb / week`, `+0.2 kg / week`),
+ * computed from the plan's real applied calorie delta (`KCAL_PER_KG`). Returns `null` for maintain
+ * (`deltaKcal === 0`) or when the rate rounds to 0.0 in the user's units.
+ */
+export function planPaceLine(
+  deltaKcal: number,
+  units: UnitSystem | null | undefined,
+  lang: Lang,
+): string | null {
+  if (!Number.isFinite(deltaKcal) || deltaKcal === 0) return null;
+  const weeklyKg = (Math.abs(deltaKcal) * 7) / KCAL_PER_KG;
+  const imperial = units === "imperial";
+  const shown = Math.round((imperial ? weeklyKg * LB_PER_KG : weeklyKg) * 10) / 10;
+  if (shown <= 0) return null;
+  const sign = deltaKcal < 0 ? "−" : "+";
+  const unit = spellUnit(lang, imperial ? "lb" : "kg");
+  const rate = `${sign}${numbers(lang)(shown)} ${unit}`;
+  return fill(planCopyFor(lang).pacePerWeek, { rate });
 }
