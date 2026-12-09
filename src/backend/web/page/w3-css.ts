@@ -44,7 +44,6 @@ export const W3_CSS = `
 .ob .pln .ax { font-weight: 600; }
 .ob .pln .ax.end { fill: var(--ink); font-weight: 700; }
 .ob .pln .oc { padding: 16px 16px 14px; }
-.ob .pln .pmeth { margin: 0 4px; line-height: 1.45; }
 .ob .pln .oc .top { align-items: flex-end; }
 .ob .pln .oc .r { text-align: right; }
 .ob .pln .oc .r .row { justify-content: flex-end; gap: 6px; }
@@ -57,19 +56,6 @@ export const W3_CSS = `
 .ob .pln .mrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .ob .pln .mfig { gap: 5px; font-size: 17px; font-weight: 700; }
 .ob .pln .mfig .ico { width: 16px; height: 16px; }
-.ob .pln .wc { padding: 16px; }
-.ob .pln .wg { margin-top: 16px; }
-.ob .pln .fig { font-weight: 700; font-size: 13px; }
-.ob .pln .fig.big { font-size: 15px; }
-.ob .pln .bal { position: relative; margin-top: 16px; display: flex; flex-direction: column; gap: 6px; }
-.ob .pln .bal .semi:last-of-type { margin-top: 8px; }
-.ob .pln .brow { display: flex; gap: 2px; height: 34px; }
-.ob .pln .brow i { display: flex; align-items: center; height: 100%; padding: 0 10px; font-style: normal;
-  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ob .pln .brow .rest { background: var(--line); border-radius: 8px 0 0 8px; }
-.ob .pln .brow .days { background: color-mix(in srgb, var(--accent) 32%, transparent); color: var(--accent); border-radius: 0 8px 8px 0; }
-.ob .pln .brow .plan { background: var(--accent); color: #fff; border-radius: 8px; justify-content: flex-end; }
-.ob .pln .bal .tick { position: absolute; top: 20px; bottom: -4px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ink); }
 .ob .pln .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ob .pln .pfoot { width: 100%; max-width: none; align-self: stretch; position: sticky; bottom: var(--cbn); z-index: 1;
                     background: var(--bg); padding: 12px 0 16px; }
@@ -77,15 +63,41 @@ export const W3_CSS = `
 .ob .pln h2 { margin-top: 24px; }
 /* ── 18 / 18b (ieat-app#2050): the tick, the goal said as a sentence, the four cards ── */
 .ob .pln.ldg, .ob .pln.ldg * { animation-delay: calc(var(--d, 0s) + var(--ld)) !important; }
-/* The fold's contents start animating when it opens, long after the loader: no offset there. */
-.ob .pln.ldg .howc * { animation-delay: var(--d, 0s) !important; }
 .ob .pln .ok { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; margin: -30px auto 0; }
 .ob .pln .ok svg { width: 20px; height: 20px; stroke: #fff; stroke-width: 3; fill: none; }
 .ob .pln h1.hd { text-align: center; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; margin: 4px 0; text-wrap: balance; }
 .ob .pln .ct { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
 .ob .pln .cs { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
 .ob .pln .cs2 { font-size: 13px; color: var(--muted); margin: -6px 0 12px; }
-.ob .pln .card:not(.jc):not(.wc) { padding: 18px 20px; }
+.ob .pln .card:not(.jc):not(.phc) { padding: 18px 20px; }
+.ob .pln .phc { padding: 18px 18px 4px; }
+.ob .pln .phc.phc-nofoot { padding: 18px; }
+.ob .pln .ph-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.ob .pln .ph-head .ct { margin: 0; }
+.ob .pln .ph-ink { color: var(--ink); }
+.ob .pln .ph-acc { color: var(--accent); }
+.ob .pln .ph-seg-lbls { display: flex; gap: 3px; font-size: 11.5px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+.ob .pln .ph-seg-lbls > span { display: flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; }
+.ob .pln .ph-seg-lbls .ph-seg-r { justify-content: flex-end; }
+.ob .pln .ph-burn-track { display: flex; gap: 3px; height: 11px; }
+.ob .pln .ph-rest-bar { display: block; background: var(--line); border-radius: 5.5px 2px 2px 5.5px; }
+.ob .pln .ph-act-bar { display: block; background: color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 2px 5.5px 5.5px 2px; }
+.ob .pln .ph-main-bar { display: flex; gap: 3px; height: 56px; margin-top: 6px; }
+.ob .pln .ph-eat-bar { background: var(--accent); color: var(--accent-ink); border-radius: var(--r-card) 4px 4px var(--r-card); padding: 0 16px; display: flex; align-items: center; min-width: fit-content; }
+.ob .pln .ph-eat-bar.ph-eat-full { border-radius: var(--r-card); }
+.ob .pln .ph-eat-bar.ph-eat-gain { justify-content: space-between; gap: 8px; }
+.ob .pln .ph-eat-v { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.ob .pln .ph-eat-v b { font-size: 28px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+.ob .pln .ph-eat-v span { font-size: 14px; font-weight: 600; opacity: .88; }
+.ob .pln .ph-surplus { font-size: 15px; font-weight: 700; opacity: .88; white-space: nowrap; }
+.ob .pln .ph-gap-bar { background: var(--bg) repeating-linear-gradient(-45deg, color-mix(in srgb, var(--care) 16%, transparent) 0 4px, transparent 4px 9px); border: 1.5px dashed color-mix(in srgb, var(--care) 58%, transparent); border-radius: 4px var(--r-card) var(--r-card) 4px; color: var(--care); display: flex; align-items: center; justify-content: center; min-width: fit-content; padding: 0 6px; }
+.ob .pln .ph-gap-bar b { font-size: 15px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.ob .pln .ph-pace-cap { display: flex; justify-content: flex-end; margin-top: 7px; font-size: 12px; font-weight: 600; color: var(--care); }
+.ob .pln .ph-pace-cap.ph-pace-gain { color: var(--accent); }
+.ob .pln .ph-hr { height: 1px; background: var(--hair); margin: 14px 0 0; }
+.ob .pln .ph-src-quiet { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.ob .pln .ph-src-quiet:hover { color: var(--ink); }
+.ob .pln .ph-src-quiet svg { width: 14px; height: 14px; stroke: var(--faint); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ob .pln .kcb { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: var(--bg); }
 .ob .pln .kcb .tile { width: 48px; height: 48px; flex: none; border-radius: 50%; background: #FBEFD9; display: grid; place-items: center; }
 .ob .pln .kcb .tile .ico { width: 26px; height: 26px; color: #D48A1C; }
@@ -107,11 +119,6 @@ export const W3_CSS = `
 .ob .pln .st .ti .ico { width: 22px; height: 22px; }
 .ob .pln .tri { display: flex; gap: 1px; }
 .ob .pln .tri .ico { width: 14px !important; height: 14px !important; }
-.ob .pln .howc summary { list-style: none; cursor: pointer; text-align: center; padding: 6px 0; font-size: 15px; }
-.ob .pln .howc summary::-webkit-details-marker { display: none; }
-.ob .pln .howc[open] summary { margin-bottom: 12px; }
-.ob .pln .howc .pmeth { margin-top: 12px; }
-.ob .pln .srcr { display: flex; align-items: center; min-height: 44px; color: var(--accent); text-decoration: none; font-weight: 600; }
 
 /* ── 17, the loader: the ring fills while the computed numbers roll under it, then lifts ── */
 @keyframes k-ring { from { stroke-dashoffset: 408; } to { stroke-dashoffset: 0; } }

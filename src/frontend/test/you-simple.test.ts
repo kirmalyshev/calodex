@@ -78,6 +78,22 @@ test("the units/language picker marks its held row sel", () => {
   expect(src).toContain('const b = el("button", `opt pickrow${held ? " sel" : ""}`)');
 });
 
+// calodex_app#4213: Profile › "How we got there" uses the same B2a one-scale bars and quiet muted
+// Sources row as /start/plan and iOS (one product, one design) — no four-row list, no retired
+// "Your days" / "Your pace" labels, and zero raw hexes in the bar CSS.
+test("How we got there panel renders B2a bars from planHowBars and quiet Sources row (#4213)", () => {
+  expect(src).toContain("planHowBars(b, b.planKcal)");
+  expect(src).toContain("planPaceLine(bars.deltaKcal, me!.profile.units, lang)");
+  expect(src).not.toContain("you.phone.yourDays");
+  expect(src).not.toContain("you.phone.yourPace");
+  expect(src).toContain('src.className = "ph-src-quiet"');
+  expect(rule(".panel .ph-rest-bar")).toContain("background: var(--line);");
+  expect(rule(".panel .ph-act-bar")).toContain("var(--accent)");
+  expect(rule(".panel .ph-eat-bar")).toContain("background: var(--accent);");
+  expect(rule(".panel .ph-gap-bar")).toContain("var(--care)");
+  expect(rule(".panel .ph-src-quiet")).toContain("color: var(--muted);");
+});
+
 // calodex_app#4128: a single pick is a radio in a radiogroup named by its row — one held, and
 // choosing another is how it changes; `aria-pressed` would promise a toggle the user cannot undo.
 // A multi pick IS a toggle and keeps `aria-pressed`.
