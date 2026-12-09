@@ -471,6 +471,15 @@ describe("the plan's computed words", () => {
     }
   });
 
+  it("never names the cap without a rate where the projection honestly has none", () => {
+    const atTarget = { ...her, target_weight_kg: her.weight_kg };
+    expect(explainTargets({ ...atTarget, pace: "push" }, SEP_24).basis.shareCapApplied).toBe(true);
+    const preview = pacePreview(atTarget, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
+    expect(preview.ratePerWeek).toBeNull();
+    expect(preview.marker).toBeNull();
+    expect(preview.markerText).toBeNull();
+  });
+
   it("is null where the arithmetic honestly has nothing", () => {
     expect(pacePreview(profile({ ...her, target_weight_kg: null }), "steady", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)).toBeNull();
   });
