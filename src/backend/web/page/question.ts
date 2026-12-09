@@ -450,7 +450,7 @@ function paceControl(v: QuestionView, echo: string | null): string {
     return optRow({
       value: p,
       label: opts[p]?.label ?? p,
-      sub: [rateOf(i).disp, pr?.line, pr?.markerText].filter(Boolean).join(" · "),
+      sub: [pr?.marker === "cap" && pr.markerText !== null ? null : rateOf(i).disp, pr?.line, pr?.markerText].filter(Boolean).join(" · "),
       checked: i === selIdx,
     });
   }).join("");
