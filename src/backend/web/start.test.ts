@@ -8,7 +8,7 @@
 
 import { prelimCards } from "./page/moment.ts";
 import { frontDoor } from "./page/front-door.ts";
-import { say } from "./page/board.ts";
+import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_EXAMPLE_TABLE, DEFAULT_ONBOARDING_CONTENT, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
+  AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_EXAMPLE_TABLE, DEFAULT_ONBOARDING_CONTENT, EXAMPLE_SEED_PHOTOS, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
   UNDER_AGE_LINES, chatCopyFor, countryLabel, countryOptions, disabledScreens,
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst,
@@ -893,6 +893,9 @@ describe("the one control script", () => {
     // reduced-motion guard are its two signatures.
     expect(script).toContain("data-ctl");
     expect(script).toContain("prefers-reduced-motion");
+    // The example photo's fallback is an enhancement in the same script; removal must fail here.
+    expect(script).toContain("img[data-fallback]");
+    expect(script).toContain("naturalWidth");
     // The welcome's recorded loop is same-origin media, and the CSP says so.
     expect(csp).toContain("media-src 'self'");
   });
@@ -1385,7 +1388,14 @@ describe("the questions", () => {
     expect(example).toContain("What one photo gives you");
     expect(example).toContain("Salmon, rice, greens");
     expect(example).toContain("Saturated fat high");
-    expect(example).toContain(`src="${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.default.photo)}"`);
+    const photoUrl = `/api${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.default.photo)}`;
+    expect(example).toContain(`src="${photoUrl}"`);
+    expect(example).toContain(`data-fallback="${IMG_URL_DIR}/${EXAMPLE_SEED_PHOTOS[DEFAULT_EXAMPLE_TABLE.default.photo]}"`);
+    // The URL the page emits is the one this same origin answers: `/api` is stripped inside the
+    // router in development and at the edge in production, so this is the deployed path either way.
+    const photoRes = await get(photoUrl);
+    expect(photoRes.status).toBe(200);
+    expect(photoRes.headers.get("content-type")).toBe("image/webp");
     // Board 11e: a 170px banner, the title and the kcal on one row, macro tiles, the note centred,
     // the flags in the warn tone's own tokens.
     expect(example).toContain('<div class="vb-t"><span>Salmon, rice, greens</span><b class="num">540 <small>kcal</small></b></div>');
@@ -1408,7 +1418,8 @@ describe("the questions", () => {
     await store.patchProfile(await webUser(session), { country: "th" });
     const th = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
     expect(th).not.toContain("Prato feito");
-    expect(th).toContain(ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.th!.photo));
+    expect(th).toContain(`/api${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.th!.photo)}`);
+    expect(th).toContain(`data-fallback="${IMG_URL_DIR}/${EXAMPLE_SEED_PHOTOS[DEFAULT_EXAMPLE_TABLE.th!.photo]}"`);
   });
 
   // ieat-app#2979: the beat after the open question was read from the walk built BEFORE the answer.
