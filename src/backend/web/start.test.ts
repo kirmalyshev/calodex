@@ -3616,7 +3616,7 @@ describe("the session account, before and after sign-up (S8)", () => {
     // #4195: iOS Safari zooms a focused input whose computed font is under 16px and stays zoomed
     // after it, which is the "cards run past the right edge" the reporter saw after tapping Search.
     // The field therefore never computes below 16px; pinch zoom stays the user's own choice.
-    expect(html).toMatch(/\.ob \.cty \.srch input \{[^}]*font-size: max\(16px, 1em\)/);
+    expect(html).toMatch(/\.ob \.cty \.srch input \{[^}]*font-size: 16px/);
   });
 
   it("narrows the grid with ?q= for a browser without the one script", async () => {
