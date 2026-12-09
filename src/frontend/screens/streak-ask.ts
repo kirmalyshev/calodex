@@ -1,7 +1,7 @@
 // ── The streak goal, asked on Home (#3933) ──────────────────────────────────────────────────────
 //
 // The app's onboarding/streak (board 19c-streak) as a sheet over Home: the ask, the four goals with
-// their kg on THIS plan, 14 preselected; a row is the answer. It is asked while the goal is
+// their kg on THIS plan, none preselected; a row is the answer. It is asked while the goal is
 // unanswered, once per page load — every account type, paid or not, because every path after the
 // first verdict (the first-meal offer, the log's `#/pay?blocked`) ends on Home. The app's screen
 // has no way out, so the person picks; the web's Escape, or leaving Home, puts it off until the
@@ -10,7 +10,7 @@ import type { ProfileResponse, OnboardingContentResponse } from "@eait/shared/co
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import { screenOptions, type OnboardingContent } from "../../shared/onboarding.ts";
 import { streakDelta } from "../../shared/onboarding-chat.ts";
-import { DEFAULT_STREAK_GOAL, STREAK_GOALS } from "../../shared/types.ts";
+import { STREAK_GOALS } from "../../shared/types.ts";
 import { Unauthenticated, api } from "../api.ts";
 import { youCopyFor } from "../../shared/app/you-copy.ts";
 import { el, keptWords, lang, patchProfile, refreshProfile, render } from "../shell.ts";
@@ -71,10 +71,10 @@ export function openStreakAsk(me: ProfileResponse): boolean {
     notice.setAttribute("role", "alert");
     const rows = el("div", "opts fstreak");
     for (const days of STREAK_GOALS) {
-      const picked = days === DEFAULT_STREAK_GOAL;
-      const row = el("button", `opt${picked ? " sel" : ""}`) as HTMLButtonElement;
+      // Asked only while the goal is unanswered, so no row is selected: a tap answers (#4227).
+      const row = el("button", "opt") as HTMLButtonElement;
       row.type = "button";
-      row.setAttribute("aria-pressed", String(picked));
+      row.setAttribute("aria-pressed", "false");
       row.append(el("span", "ol", w.labels[days]!));
       const kg = streakDelta(me.profile, days, lang);
       if (kg !== null) row.append(el("span", "end num", kg));
