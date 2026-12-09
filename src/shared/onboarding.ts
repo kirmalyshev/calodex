@@ -713,14 +713,24 @@ export function countrySearchNames(code: Exclude<CountryCode, "other">, lang: La
   return local === en ? [local] : [local, en];
 }
 
-/** Lowercase, diacritics stripped — the fold a country search runs on both sides. */
-const foldName = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").replace(/&/g, "and");
+/**
+ * Lowercase, punctuation folded to the form a person types: diacritics stripped, curly apostrophes
+ * straightened, `&` read as `and`, hyphens read as spaces, and the `St`/`St.` prefix read as
+ * `saint`. `/start`'s inline script embeds this same function, so the server, the page and the
+ * clients cannot drift into three search dialects.
+ */
+export function countrySearchFold(s: string): string {
+  return s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[’‘]/g, "'").replace(/&/g, "and").replace(/-/g, " ")
+    .replace(/\bst\.?(?=\s|$)/g, "saint")
+    .replace(/\s+/g, " ").trim();
+}
 
 /** True when the query is inside the country's local or English name (`other` never matches). */
 export function countryMatches(code: CountryCode, lang: Lang, query: string): boolean {
   if (code === "other") return false;
-  const q = foldName(query.trim());
-  return q !== "" && countrySearchNames(code, lang).some((n) => foldName(n).includes(q));
+  const q = countrySearchFold(query);
+  return q !== "" && countrySearchNames(code, lang).some((n) => countrySearchFold(n).includes(q));
 }
 
 /**

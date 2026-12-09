@@ -98,6 +98,11 @@ describe("countryMatches", () => {
     expect(countryMatches("es", "es", "espana")).toBe(true);
     expect(countryMatches("ci", "en", "cote d'ivoire")).toBe(true);
     expect(countryMatches("ba", "en", "bosnia and")).toBe(true);
+    expect(countryMatches("lc", "en", "saint lucia")).toBe(true);
+    expect(countryMatches("lc", "en", "st lucia")).toBe(true);
+    expect(countryMatches("lc", "en", "st. lucia")).toBe(true);
+    expect(countryMatches("gw", "en", "guinea bissau")).toBe(true);
+    expect(countryMatches("cd", "en", "congo kinshasa")).toBe(true);
     expect(countryMatches("other", "en", "o")).toBe(false);
   });
 });
