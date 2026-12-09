@@ -247,6 +247,7 @@ export function demoPorts(): LlmPorts {
     const text = input.text.toLowerCase();
     const asks = /\?|how much|how many|what|why|should i|сколько|что|wie viel|was /.test(text);
 
+    // A canned router has no semantics to weigh, so the correction shapes it knows are triggers.
     if (input.focusMeal && /half|less|no |without|actually|instead|only|половин|без |wirklich/.test(text)) {
       const scale = /half|половин/.test(text) ? 0.5 : 0.8;
       // `verdicts` and `healthScore` are dropped deliberately: a real analyzer has neither, and a

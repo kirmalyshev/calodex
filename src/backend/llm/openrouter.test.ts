@@ -121,6 +121,14 @@ describe("routeText", () => {
     expect(out).toEqual({ intent: "answer", text: "You have had 0g of protein." });
   });
 
+  test("a note bound to the focus meal reaches the router as a correction note", async () => {
+    const { llm, bodies } = ports([{ intent: "answer", text: "ok" }]);
+    await llm.routeText({ ...CHIP_INPUT, focusMealNote: true });
+    const user = messagesOf(bodies[0]!)[1]!.content;
+    expect(user).toContain("written as a correction note on the meal in focus");
+    expect(user).toContain("bread with condensed milk");
+  });
+
   test("a router that supplies the analysis uses it — the parallel speculation is discarded", async () => {
     // #70: the `text-meal` analysis is fired beside the routing call, not after it. When the
     // router did the work itself the speculation is aborted on the spot — it bought one fetch

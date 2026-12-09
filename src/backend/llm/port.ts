@@ -258,6 +258,12 @@ export interface TextInput {
   /** The meal a correction would apply to. Absent means only a `mealIndex`-named one is. */
   focusMeal?: MealAnalysis;
   /**
+   * True only when these words were typed in the focus meal's own correction box. Chat's automatic
+   * focus must never set it: it is the difference between a correction note and a message that
+   * merely follows a meal.
+   */
+  focusMealNote?: boolean;
+  /**
    * Loads the focus meal's stored photos; present only when it has some. A loader rather than the
    * bytes because the port attaches them to the CORRECTION call only — a question asked while a
    * meal stands in focus must not read a row of them.

@@ -56,6 +56,12 @@ export interface HandleTextInput {
    * are refused when it is absent. Asserted by test.
    */
   focusMealId?: string;
+  /**
+   * Server-internal: true only when a meal-update job carries words typed in that meal's own
+   * correction box. Never accepted from the messages contract, where the same `focusMealId` is
+   * also chat's automatic focus.
+   */
+  focusMealNote?: boolean;
   /** The phone's id for this turn, stored on the user line: a second request carrying it is answered from the first (#708). */
   clientId?: string;
   /** When the words were sent. A queued turn reads "yesterday" against the day it was typed. */
@@ -194,6 +200,7 @@ export async function textTurn(
       },
       ...(onDelta !== undefined ? { onDelta } : {}),
       ...(focusAnalysis ? { focusMeal: focusAnalysis } : {}),
+      ...(input.focusMealNote === true ? { focusMealNote: true } : {}),
       ...(loadFocusImages ? { loadFocusImages } : {}),
       // A chip's words are two of them. "In oil" says nothing on its own, and without the question
       // beside it the router reads it as a new meal or as small talk.

@@ -165,6 +165,13 @@ describe("routeText", () => {
     const out = await ports("claude-cli", fake).routeText(ROUTE_INPUT);
     expect(out).toEqual({ intent: "answer", text: "You have had 0g of protein." });
   });
+
+  test("a note bound to the focus meal reaches the router as a correction note", async () => {
+    const fake = fixture();
+    fake.plan([{ match: "text side of a nutrition tracker", reply: JSON.stringify({ intent: "answer", text: "ok" }) }]);
+    await ports("claude-cli", fake).routeText({ ...ROUTE_INPUT, focusMeal: ANALYSIS, focusMealNote: true } as unknown as Parameters<ReturnType<typeof localAgentPorts>["routeText"]>[0]);
+    expect(fake.calls()[0]!.stdin).toContain("written as a correction note on the meal in focus");
+  });
 });
 
 describe("coach", () => {
