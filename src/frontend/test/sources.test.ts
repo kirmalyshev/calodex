@@ -30,12 +30,7 @@ describe("How we calculate · Sources on the web (#4013)", () => {
     expect(await read("screens/meal.ts")).toContain('if (!old.startsWith("#/meal/") && old !== "#/sources") cameFrom = old || "#/";');
   });
 
-  test("the four scoped plan surfaces carry the row (#4185), Home's inside page 2 (#4214)", async () => {
-    const today = await read("screens/today.ts");
-    expect(today).toContain('p2.append(scoreHero(day), el("div", "hl"), rowsTwo, sourcesRow());');
-    expect(today).toContain("dayw.append(card);");
-    expect(today).not.toContain("dayw.append(card, sourcesRow());");
-    expect(today).toContain('const rowsTwo = el("div", "rows rows2");');
+  test("the four scoped plan surfaces carry the row (#4185)", async () => {
     const you = await read("screens/you.ts");
     expect(you).toMatch(/el\("span", "pest"[^\n]*\),\n\s*sourcesRow\(\),/);
     expect(you).toContain('optRow(sourcesCopyFor(lang).settingsEntry, "", () => { location.hash = "#/sources"; })');

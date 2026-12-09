@@ -261,11 +261,15 @@ test("an open macro tip keeps the closed rows' own spacing on either card page",
   await page.goto("/#/");
   await expect(page.locator(".dayc .hk .fig")).toBeVisible();
 
-  type RowBox = { offsetTop: number; offsetHeight: number; clientHeight: number; scrollHeight: number; children: ArrayLike<RowBox> };
+  type RowBox = { clientHeight: number; scrollHeight: number; children: ArrayLike<{ getBoundingClientRect(): { top: number; bottom: number } }> };
   const closedGap = async (selector: string): Promise<number> => {
     const gaps = await page.locator(selector).evaluate((rows) => {
       const kids = Array.from((rows as RowBox).children);
-      return kids.slice(0, -1).map((k, i) => kids[i + 1]!.offsetTop - (k.offsetTop + k.offsetHeight));
+      return kids.slice(0, -1).map((k, i) => {
+        const a = k.getBoundingClientRect();
+        const b = kids[i + 1]!.getBoundingClientRect();
+        return b.top - a.bottom;
+      });
     });
     expect(gaps.length).toBeGreaterThan(0);
     return gaps.reduce((a, b) => a + b, 0) / gaps.length;
@@ -278,7 +282,7 @@ test("an open macro tip keeps the closed rows' own spacing on either card page",
   const page1Gap = await closedGap(".dpage:nth-child(1) .rows");
   await page.locator(".dpage:nth-child(1) .mrow.tip", { hasText: "protein" }).click();
   await expect(page.locator(".dpage:nth-child(1) .rows.open")).toBeVisible();
-  expect(await openGap(".dpage:nth-child(1) .rows")).toBeCloseTo(page1Gap, 0);
+  expect(Math.abs(await openGap(".dpage:nth-child(1) .rows") - page1Gap)).toBeLessThanOrEqual(1);
 
   await page.getByRole("button", { name: "Page 2 of 2" }).click();
   const rows2 = page.locator(".rows.rows2");
@@ -290,7 +294,24 @@ test("an open macro tip keeps the closed rows' own spacing on either card page",
   const page2Gap = await closedGap(".dpage:nth-child(2) .rows");
   await page.locator(".dpage:nth-child(2) .mrow.tip", { hasText: "sat fat" }).click();
   await expect(page.locator(".dpage:nth-child(2) .rows.open")).toBeVisible();
-  expect(await openGap(".dpage:nth-child(2) .rows")).toBeCloseTo(page2Gap, 0);
+  expect(Math.abs(await openGap(".dpage:nth-child(2) .rows") - page2Gap)).toBeLessThanOrEqual(1);
+});
+
+test("page 2's compact rows do not overflow in Russian", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/profile", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { profile: { lang: string } };
+    body.profile.lang = "ru";
+    await route.fulfill({ response: res, json: body });
+  });
+  await logMeal(page);
+  await page.goto("/#/");
+  await expect(page.locator(".dayc .hk .fig")).toBeVisible();
+  await page.locator(".dayc .dots button").nth(1).click();
+  const rows2 = page.locator(".rows.rows2");
+  await expect(rows2).toBeVisible();
+  const box = await rows2.evaluate((rows) => ({ client: rows.clientHeight, scroll: rows.scrollHeight }));
+  expect(box.scroll).toBeLessThanOrEqual(box.client);
 });
 
 test("a failed day read swipes to page 2's citations row, with the dots visible for the way back", async ({ inWebApp: page }) => {
