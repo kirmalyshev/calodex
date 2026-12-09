@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { COUNTRY_NAMES } from "./country-names.generated.ts";
-import { countryLabel, countryMatches, countryOptions, countrySearchNames, COUNTRY_CODES } from "./onboarding.ts";
+import { countryLabel, countryMatches, countryOptions, countrySearchFold, countrySearchNames, COUNTRY_CODES } from "./onboarding.ts";
 import { LANGS } from "./types.ts";
 
 const REGIONS = COUNTRY_CODES.filter((c) => c !== "other");
@@ -103,6 +103,13 @@ describe("countryMatches", () => {
     expect(countryMatches("lc", "en", "st. lucia")).toBe(true);
     expect(countryMatches("gw", "en", "guinea bissau")).toBe(true);
     expect(countryMatches("cd", "en", "congo kinshasa")).toBe(true);
+    expect(countryMatches("at", "en", "st")).toBe(true);
+    expect(countryMatches("ee", "en", "st")).toBe(true);
+    expect(countryMatches("pk", "en", "st")).toBe(true);
+    expect(countryMatches("lc", "en", "st")).toBe(false);
+    expect(countrySearchFold("st")).toBe("st");
+    expect(countrySearchFold("st.")).toBe("st.");
+    expect(countrySearchFold("एंडोरा")).toBe("एंडोरा");
     expect(countryMatches("other", "en", "o")).toBe(false);
   });
 });

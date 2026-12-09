@@ -714,15 +714,16 @@ export function countrySearchNames(code: Exclude<CountryCode, "other">, lang: La
 }
 
 /**
- * Lowercase, punctuation folded to the form a person types: diacritics stripped, curly apostrophes
- * straightened, `&` read as `and`, hyphens read as spaces, and the `St`/`St.` prefix read as
- * `saint`. `/start`'s inline script embeds this same function, so the server, the page and the
+ * Lowercase, punctuation folded to the form a person types: Latin/Greek/Cyrillic diacritics
+ * stripped without erasing Indic vowel signs, curly apostrophes straightened, `&` read as `and`,
+ * hyphens read as spaces, and a `St`/`St.` prefix with more text after it read as `saint`.
+ * `/start`'s inline script embeds this same function, so the server, the page and the
  * clients cannot drift into three search dialects.
  */
 export function countrySearchFold(s: string): string {
-  return s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/gu, "")
     .replace(/[’‘]/g, "'").replace(/&/g, "and").replace(/-/g, " ")
-    .replace(/\bst\.?(?!\S)/g, "saint")
+    .replace(/\bst\.?(?=\s+\S)/g, "saint")
     .replace(/\s+/g, " ").trim();
 }
 
