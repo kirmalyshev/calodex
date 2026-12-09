@@ -447,7 +447,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         // A row's footprint is offsetHeight + its (possibly negative) margins: the hover pill
         // and the open state pad a row 4 px and take it back in margin.
         const kids = [...rows.children] as HTMLElement[];
-        const free = rows.clientHeight - kids.reduce((s, k) => {
+        const rm = getComputedStyle(rows);
+        const free = rows.clientHeight - parseFloat(rm.paddingTop) - parseFloat(rm.paddingBottom) - kids.reduce((s, k) => {
           const m = getComputedStyle(k);
           return s + k.offsetHeight + parseFloat(m.marginTop) + parseFloat(m.marginBottom);
         }, 0);
@@ -688,18 +689,18 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     const p1 = el("div", "dpage");
     const p2 = el("div", "dpage");
     const rowsOne = el("div", "rows");
-    const rowsTwo = el("div", "rows");
+    const rowsTwo = el("div", "rows rows2");
     if (day === null) {
       for (const [icon, name] of [
         ["protein", L.macros.protein.name], ["carbs", L.macros.carbs.name], ["fat", L.macros.fat.name],
       ] as const) {
         rowsOne.append(macroRow({ icon, name, grams: fill(L.grams, { n: "—" }), share: 0 }));
       }
+      rowsTwo.append(macroRow({ icon: "satfat", name: L.macros.satFat.name, grams: fill(L.grams, { n: "—" }), share: 0 }));
       for (const [icon, name] of [
-        ["satfat", L.macros.satFat.name], ["fibre", L.macros.fibre.name],
-        ["sugar", L.macros.sugar.name], ["salt", L.macros.sodium.name],
+        ["fibre", L.macros.fibre.name], ["sugar", L.macros.sugar.name], ["salt", L.macros.sodium.name],
       ] as const) {
-        rowsTwo.append(macroRow({ icon, name, grams: fill(L.grams, { n: "—" }), share: 0 }));
+        rowsTwo.append(macroRow({ icon, name, grams: fill(L.grams, { n: "—" }) }));
       }
     } else {
       // Page 1's protein/carbs/fat; page 2's sat fat, fibre, sugar, sodium — the boards' order.
@@ -717,7 +718,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     }
     const gl = day === null ? null : goalLine(day, me.profile);
     p1.append(kcalHero(day, rich), ...(gl === null ? [] : [gl]), el("div", "hl"), rowsOne);
-    p2.append(scoreHero(day), el("div", "hl"), rowsTwo);
+    p2.append(scoreHero(day), el("div", "hl"), rowsTwo, sourcesRow());
     track.append(p1, p2);
 
     const dots = el("div", `dots${day === null ? " none" : ""}`);
@@ -751,7 +752,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     let drag: { x: number; id: number; moved: boolean } | null = null;
     let swallowClick = false;
     card.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || day === null) return;
+      if (e.button !== 0) return;
       drag = { x: e.clientX, id: e.pointerId, moved: false };
     });
     card.addEventListener("pointermove", (e) => {
@@ -787,20 +788,20 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     }, true);
     let cardWheelAt = 0;
     card.addEventListener("wheel", (e) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || day === null) return;
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       e.preventDefault();
       if (e.timeStamp - cardWheelAt > 260) show(e.deltaX > 0 ? 1 : 0);
       cardWheelAt = e.timeStamp;
     }, { passive: false });
     cardPan = (d) => {
       const to = page + d;
-      if (to < 0 || to > 1 || day === null) return false;
+      if (to < 0 || to > 1) return false;
       show(to as 0 | 1);
       return true;
     };
 
     show(page);
-    dayw.append(card, sourcesRow());
+    dayw.append(card);
     return dayw;
   };
 

@@ -221,6 +221,10 @@ test("a macro under its target reads 'left', over its cap reads 'over' — ringe
   // Page 2 — saturated fat, fibre, sugar, sodium — sits behind the second dot. Sat fat past its
   // cap reads "over" and fills ink, the row's over state.
   await page.getByRole("button", { name: "Page 2 of 2" }).click();
+  // Home's citations entry is inside that second page, never loose under the card (#4214).
+  await expect(page.locator(".dayw > .srcr")).toHaveCount(0);
+  await expect(page.locator(".dpage:nth-child(2) > .srcr")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "How we calculate · Sources" })).toBeVisible();
   const satfat = page.locator(".mrow.ov", { hasText: "sat fat" });
   await expect(satfat.locator("b")).toHaveText("10g over"); // the overage, not the total
   await expect(satfat.locator(".bar i")).toHaveAttribute("style", /var\(--ink\)/);

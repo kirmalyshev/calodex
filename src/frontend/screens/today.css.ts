@@ -125,6 +125,13 @@ button.hsc { cursor: pointer; }
   transition: opacity .15s ease; }
 .tipa.on .tipa-c { opacity: 1; }
 
+/* Page 2's rows squeeze into 116 px so the citations row's 44 px stays inside the card's
+   unchanged height (#4214): 12 px under the hairline, no bottom padding of its own — the row's
+   centred 44 px hit target is the visual space under the last nutrient. */
+.rows.rows2 { height: 116px; padding: 12px 20px 0; }
+.rows.rows2.open { height: auto; }
+.dpage > .srcr { margin: 0 20px; }
+
 /* The dots inside the card — two 6 px dots, the active one ink; .none keeps the space on the
    failed read (the card's height never changes) while the switcher stays out of the tab order. */
 .dayc .dots { display: flex; justify-content: center; gap: 12px; padding: 0 0 14px; }
