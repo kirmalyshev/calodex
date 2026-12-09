@@ -155,14 +155,14 @@ interface RulerCfg {
   /** The unit word the live delta and labels speak ("kg" | "lb" | "cm"). */
   unitWord: string;
   /** The target's chosen number is the goal weight, not the current marker. */
-  goalLabel?: string | undefined;
+  goalLabel?: string;
   /** The target ruler's refused zone and the "now" marker, in the control's own unit. */
   floor?: { at: number; label: string } | undefined;
   now?: { at: number; label: string } | undefined;
   /** The ONE label the floor/now pair merges into when the marks sit within one
       tick (ieat-app#1201) — `target.nowLowest`, drawn at the floor's mark. */
   merged?: string | undefined;
-  delta?: { dn: string; up: string } | undefined;
+  delta?: { dn: string; up: string; cap: string } | undefined;
   settle?: boolean | undefined;
   /** `marks` draws the marker labels INSTEAD of the numbered scale — the target board, where the
       "lowest" and "now" words would overprint the numbers. */
@@ -209,10 +209,10 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
   // draws the delta the page opened on, empty when the needle sits on `now`.
   const delta = cfg.delta && cfg.now ? cfg.val - cfg.now.at! : 0;
   const live = cfg.delta && cfg.now
-    ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}">${
+    ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}"><small>${escape(cfg.delta.cap)}</small><span class="v">${
         delta === 0 ? "" : escape(fill(delta < 0 ? cfg.delta!.dn : cfg.delta!.up, {
           weight: `${numfmt(v.lang, Math.abs(delta))}${cfg.unitWord}`,
-        }))}</div>`
+        }))}</span></div>`
     : "";
   // The board's tick scale: a short line per unit, a longer one per `majorEvery` — the vertical
   // ruler runs them 22/40 px deep from its right edge, the horizontal one 22/38 px up from its
@@ -236,7 +236,7 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
     ` data-major="${t.majorEvery}" data-step="${cfg.step}" data-fmt="${cfg.fmt}" data-unitword="${escape(cfg.unitWord)}"` +
     (cfg.floor ? ` data-floor="${cfg.floor.at}"` : "") +
     (cfg.now ? ` data-now="${cfg.now.at}"` : "") +
-    (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}"` : "") +
+    (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}" data-cap="${escape(cfg.delta.cap)}"` : "") +
     `>` +
     (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${cfg.goalLabel ? `<span class="goal-weight-label">${escape(cfg.goalLabel)}</span>` : ""}${bign}${ruler}${live}`) +
     `</div>`;
@@ -382,7 +382,7 @@ function targetControl(v: QuestionView): { seg: string; control: string } {
     now: now !== undefined
       ? { at: now, label: fill(v.content.target.markers.now, { weight: weightDisplay(nowKg!, v.units, v.lang) }) }
       : undefined,
-    delta: { dn: v.content.target.markers.deltaDown, up: v.content.target.markers.deltaUp },
+    delta: { dn: v.content.target.markers.deltaDown, up: v.content.target.markers.deltaUp, cap: v.content.target.markers.deltaCaption },
   });
   const alt = numAlt(v, numInput(v, Math.max(val, min), min, max, weightStep(v.units)), spellUnit(v.lang, word));
   return { seg: unitsSeg(v, "weight"), control: ctl + alt };

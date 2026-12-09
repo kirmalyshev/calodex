@@ -2365,6 +2365,11 @@ describe("the target-weight ruler", () => {
     expect(imperial).not.toContain(`data-step="0.5"`);
   });
 
+  it("captions the gain pill with the same small caption and a plus number", async () => {
+    const gain = await walkTo(await signIn(), "target_weight_kg", { goal: "gain", weight_kg: "60" });
+    expect(gain).toMatch(/<div class="live up"><small>Change to goal<\/small><span class="v">\+ [\d.]+kg<\//);
+  });
+
   /** 80kg at 170cm → the suggested target is 73.5, the healthy floor about 53.5. */
   it("opens on the shared suggestion under the board's own ask, stopping at the floor", async () => {
     const session = await signIn();
@@ -2383,11 +2388,11 @@ describe("the target-weight ruler", () => {
     expect(html).not.toContain("lowest we set");
     expect(html).toContain('data-now="80"');
     expect(html).toContain('<span class="goal-weight-label">Goal weight</span>');
-    expect(html).toContain('>Current · 80kg</span>');
+    expect(html).toContain('>80kg · now</span>');
     // The live delta says how far the needle sits from now, in the copy's own words — a
     // placeholder left unfilled would print "{weight}" raw inside the live line.
-    expect(html).toMatch(/<div class="live[^>]*>[^<]*6\.5kg<\//);
-    expect(html).not.toMatch(/<div class="live[^>]*>[^<]*\{weight\}/);
+    expect(html).toMatch(/<div class="live[^>]*><small>Change to goal<\/small><span class="v">[^<]*6\.5kg<\//);
+    expect(html).not.toMatch(/<div class="live[^>]*>[^<]*<small>[^<]*<\/small><span class="v">[^<]*\{weight\}/);
   });
 
   it("writes the typed answer straight through — there is no preview state", async () => {

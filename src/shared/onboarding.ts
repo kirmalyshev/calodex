@@ -524,7 +524,7 @@ export interface OnboardingBeatsContent {
  * All required — a ruler with no words is a dead control.
  */
 export interface OnboardingTargetContent {
-  markers: { lowest: string; now: string; nowLowest: string; deltaDown: string; deltaUp: string };
+  markers: { lowest: string; now: string; nowLowest: string; deltaDown: string; deltaUp: string; deltaCaption: string };
   suggestion: { down: string; up: string };
 }
 
@@ -1394,10 +1394,11 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · lowest we set",
-      now: "Current · {weight}",
-      nowLowest: "Current · {weight} · lowest we set",
-      deltaDown: "Change to goal · − {weight}",
-      deltaUp: "Change to goal · + {weight}",
+      now: "{weight} · now",
+      nowLowest: "{weight} · now · lowest we set",
+      deltaDown: "− {weight}",
+      deltaUp: "+ {weight}",
+      deltaCaption: "Change to goal",
     },
     suggestion: {
       down: "I suggest {weight}, about {pct}% down, a good first goal",
@@ -1900,11 +1901,12 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
     if (typeof markers !== "object" || markers === null) push("target.markers is required");
     else {
       for (const k of Object.keys(markers)) {
-        if (!["lowest", "now", "nowLowest", "deltaDown", "deltaUp"].includes(k)) push(`target.markers.${k} is not a used key`);
+        if (!["lowest", "now", "nowLowest", "deltaDown", "deltaUp", "deltaCaption"].includes(k)) push(`target.markers.${k} is not a used key`);
       }
       for (const k of ["lowest", "now", "nowLowest", "deltaDown", "deltaUp"]) {
         tmpl(markers[k], `target.markers.${k}`, { required: true, allowed: ["weight"], requiredPh: ["weight"] });
       }
+      tmpl(markers.deltaCaption, "target.markers.deltaCaption", { required: true, allowed: [] });
     }
     const suggestion = target.suggestion as Record<string, unknown> | undefined;
     if (typeof suggestion !== "object" || suggestion === null) push("target.suggestion is required");
@@ -2216,7 +2218,7 @@ function usableBlock<T extends { lines?: unknown }>(block: T | undefined, keys: 
 /** The target ruler's words — every marker and both suggestion lines whole, or the block falls back. */
 function usableTarget(t: OnboardingTargetContent | undefined): t is OnboardingTargetContent {
   if (typeof t !== "object" || t === null) return false;
-  return hasKeys(t.markers, ["lowest", "now", "nowLowest", "deltaDown", "deltaUp"])
+  return hasKeys(t.markers, ["lowest", "now", "nowLowest", "deltaDown", "deltaUp", "deltaCaption"])
     && hasKeys(t.suggestion, ["down", "up"]);
 }
 
