@@ -224,9 +224,9 @@ Rules:
 /**
  * The country, when it names a place the analyzer can use.
  *
- * `other` is what `countryFromRegion` answers for a region we have not tuned for, and — with the
- * country question shipped disabled — it is what every device outside the curated list leaves on
- * the profile without anybody being asked. It is a sentinel, not a place, and a bare
+ * `other` is what `countryFromRegion` answers for a region outside ISO 3166, and what a device
+ * that reports no region leaves on the profile when nobody is asked. It is a sentinel, not a
+ * place, and a bare
  * `if (profile.country)` is true for it: both prompts read one and told the model "the user shops
  * and eats in: other", over the exact line that decides which brands and portions are expected on
  * the plate. That is a WRONG hint where there was meant to be none, and it is what account
@@ -249,7 +249,7 @@ const foodCountry = (profile: Profile): string | null => {
   if (!code || code === "other") return null;
   return (COUNTRY_CODES as readonly string[]).includes(code)
     ? countryLabel(code as CountryCode, "en")
-    // A code no longer curated, or one the phone wrote before this list grew. Passed through
+    // A code outside the ISO list, or one the phone wrote before this list grew. Passed through
     // rather than dropped: a stale code is still a place the user told us about.
     : code;
 };

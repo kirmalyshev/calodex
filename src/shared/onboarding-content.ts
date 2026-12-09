@@ -2112,10 +2112,10 @@ const SQ: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -2509,10 +2509,10 @@ const BG: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -2890,10 +2890,10 @@ const TE: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -3262,10 +3262,10 @@ const TA: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -3634,10 +3634,10 @@ const PA: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -4006,10 +4006,10 @@ const OR: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -4378,10 +4378,10 @@ const MR: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -4750,10 +4750,10 @@ const ML: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -5122,10 +5122,10 @@ const KN: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -5494,10 +5494,10 @@ const GU: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -5866,10 +5866,10 @@ const BN: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -6238,10 +6238,10 @@ const PT_PT: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -6610,10 +6610,10 @@ const MS: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -6982,10 +6982,10 @@ const CA: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -7354,10 +7354,10 @@ const SL: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -7726,10 +7726,10 @@ const HR: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -8098,10 +8098,10 @@ const SK: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -8470,10 +8470,10 @@ const NO: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -8842,10 +8842,10 @@ const FI: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -9214,10 +9214,10 @@ const DA: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -9586,10 +9586,10 @@ const HU: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -9958,10 +9958,10 @@ const EL: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -10330,10 +10330,10 @@ const RO: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -10702,10 +10702,10 @@ const CS: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -11074,10 +11074,10 @@ const HI: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -11446,10 +11446,10 @@ const TH: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -11818,10 +11818,10 @@ const SV: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -12190,10 +12190,10 @@ const UK: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -12562,10 +12562,10 @@ const NL: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -12934,10 +12934,10 @@ const PL: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -13306,10 +13306,10 @@ const TR: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -13678,10 +13678,10 @@ const ZH_HANT: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -14050,10 +14050,10 @@ const ZH_HANS: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -14422,10 +14422,10 @@ const KO: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -14794,10 +14794,10 @@ const JA: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and
@@ -15166,10 +15166,10 @@ const PT_BR: OnboardingContent = {
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
-      // both surfaces: a device or a browser that reports a curated region answers the question and
-      // it is never put, and only the users whose region we have not tuned for are asked. That is
-      // roughly the cost of the old off-switch for almost everyone, and an answer for the people
-      // the guess was failing.
+      // both surfaces: a device or a browser that reports an ISO region answers the question and
+      // it is never put, and only the users whose region is absent or outside the standard are
+      // asked. That is roughly the cost of the old off-switch for almost everyone, and an answer
+      // for the people the guess was failing.
       //
       // IT WAS OFF, AND THAT SHIPPED `country = other` TO PROD. An account in Germany was analysed
       // against a country called "other" because the phone reported a region outside the three and

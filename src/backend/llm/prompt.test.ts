@@ -355,14 +355,14 @@ test("the router prompt carries the thread's tail, contained, before the message
 
 // ── The country that is not a place ──────────────────────────────────────────────────────────
 //
-// `other` is what `countryFromRegion` answers for a region we have not tuned for, and it is the
-// value a device outside the curated three leaves on the profile without anybody being asked. Both
+// `other` is what `countryFromRegion` answers for a region outside ISO 3166, and it is the value
+// a device that reports no region leaves on the profile without anybody being asked. Both
 // prompts read it with a bare `if (profile.country)`, so a truthy sentinel was rendered as a place:
 // "The user shops and eats in: other." That is not the absence of a hint, it is a fake one — the
 // model is told to judge brands and portions by a country called "other". Account c91f16b7 ate
 // German supermarket food against it and said so in prod (#359).
 
-test("the untuned country is left out of both prompts, and a real one still reaches them", () => {
+test("the sentinel country is left out of both prompts, and a real one still reaches them", () => {
   const withCountry = (country: string | null) => ({ ...PROFILE, country });
 
   expect(buildUserText(withCountry("other"), TARGETS)).not.toContain("shops and eats in");
@@ -374,13 +374,13 @@ test("the untuned country is left out of both prompts, and a real one still reac
   expect(buildUserText(withCountry(null), TARGETS)).not.toContain("shops and eats in");
 });
 
-// THE CODE IS NOT THE WORD, and growing the curated list is what made that bite. `de` and `us`
+// THE CODE IS NOT THE WORD, and growing the country list is what made that bite. `de` and `us`
 // read as countries; `it`, `at`, `id` and `ca` read as an English pronoun, a preposition, a
 // database column and an abbreviation — inside an English sentence, in the one line that decides
 // which brands and portions the model expects on the plate. "The user shops and eats in: it." is
 // not a hint about Italy. The code is what the profile stores and the NAME is what the prompt
 // says, and CLDR already holds every one of them.
-test("every curated country reaches the prompt as a word, not as a code", () => {
+test("every ISO country reaches the prompt as a word, not as a code", () => {
   for (const code of COUNTRY_CODES) {
     if (code === "other") continue;
     const text = buildUserText({ ...PROFILE, country: code }, TARGETS);

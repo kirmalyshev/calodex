@@ -6,7 +6,7 @@ import { escape, shell } from "./shell.ts";
 
 /**
  * The country screen (board `onboarding/web/16-country.html`), drawn for W3: the ask as a
- * say-line, the search field on top, the curated grid — flags, names, the resolved pick
+ * say-line, the search field on top, the ISO grid — flags, names, the resolved pick
  * preselected — and "Somewhere else" last, because it is a sentinel and not a region.
  *
  * The choice is a RADIO GRID plus Continue rather than one tap per option: the board draws the
