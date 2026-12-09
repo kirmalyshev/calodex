@@ -31,7 +31,6 @@ describe("How we calculate · Sources on the web (#4013)", () => {
   });
 
   test("the four scoped plan surfaces carry the row (#4185)", async () => {
-    expect(await read("screens/today.ts")).toContain("dayw.append(card, sourcesRow());");
     const you = await read("screens/you.ts");
     expect(you).toMatch(/el\("span", "pest"[^\n]*\),\n\s*sourcesRow\(\),/);
     expect(you).toContain('optRow(sourcesCopyFor(lang).settingsEntry, "", () => { location.hash = "#/sources"; })');

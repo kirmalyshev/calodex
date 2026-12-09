@@ -259,7 +259,7 @@ const FR: OnboardingContent = {
     loader: { goal: "Ton objectif", lose: "−{kg} d’ici {month}", gain: "+{kg} d’ici {month}" },
     chart: { estimateAria: "Poids estimé : {from} maintenant, {to} vers {month}" },
   },
-  signup: { heading: "Sauvegarde ton plan", line: "Ainsi ton plan et ton abonnement te suivent sur un nouveau téléphone, et tes repas sont conservés." },
+  signup: { heading: "Sauvegarde ton plan", line: "Ton plan et tes repas te suivent sur un nouveau téléphone." },
   health: { title: "Synchroniser avec Santé", body: "Ton poids et ton activité arrivent, tes repas partent vers Santé." },
   liveActivity: { titles: ["Questions", "Ton plan", "Presque fini"], go: "Continuer" },
   firstMeal: {
@@ -522,7 +522,7 @@ const DE: OnboardingContent = {
     loader: { goal: "Dein Ziel", lose: "−{kg} bis {month}", gain: "+{kg} bis {month}" },
     chart: { estimateAria: "Geschätztes Gewicht: jetzt {from}, {to} etwa im {month}" },
   },
-  signup: { heading: "Sichere deinen Plan", line: "So wandern dein Plan und dein Abo mit auf ein neues Handy, und deine Mahlzeiten bleiben erhalten." },
+  signup: { heading: "Sichere deinen Plan", line: "Dein Plan und deine Mahlzeiten ziehen mit dir auf ein neues Handy." },
   health: { title: "Mit Apple Health synchronisieren", body: "Gewicht und Aktivität kommen rein, deine Mahlzeiten gehen raus." },
   liveActivity: { titles: ["Fragen", "Dein Plan", "Fast geschafft"], go: "Weiter" },
   firstMeal: {
@@ -785,7 +785,7 @@ const IT: OnboardingContent = {
     loader: { goal: "Il tuo obiettivo", lose: "−{kg} entro {month}", gain: "+{kg} entro {month}" },
     chart: { estimateAria: "Peso stimato: {from} ora, {to} intorno a {month}" },
   },
-  signup: { heading: "Salva il tuo piano", line: "Così il tuo piano e il tuo abbonamento ti seguono su un nuovo telefono, e i tuoi pasti restano salvati." },
+  signup: { heading: "Salva il tuo piano", line: "Il tuo piano e i tuoi pasti ti seguono su un nuovo telefono." },
   health: { title: "Sincronizza con Apple Health", body: "Peso e attività in entrata, pasti in uscita." },
   liveActivity: { titles: ["Domande", "Il tuo piano", "Quasi fatto"], go: "Continua" },
   firstMeal: {
@@ -1048,7 +1048,7 @@ const ES: OnboardingContent = {
     loader: { goal: "Tu objetivo", lose: "−{kg} para {month}", gain: "+{kg} para {month}" },
     chart: { estimateAria: "Peso estimado: {from} ahora, {to} hacia {month}" },
   },
-  signup: { heading: "Guarda tu plan", line: "Así tu plan y tu suscripción te acompañan a un teléfono nuevo, y tus comidas se conservan." },
+  signup: { heading: "Guarda tu plan", line: "Tu plan y tus comidas te acompañan a un teléfono nuevo." },
   health: { title: "Sincronizar con Apple Health", body: "Entran tu peso y tu actividad; salen tus comidas." },
   liveActivity: { titles: ["Preguntas", "Tu plan", "Casi listo"], go: "Continuar" },
   firstMeal: {
@@ -1311,7 +1311,7 @@ const VI: OnboardingContent = {
     loader: { goal: "Mục tiêu của bạn", lose: "−{kg} trước {month}", gain: "+{kg} trước {month}" },
     chart: { estimateAria: "Cân nặng ước tính: {from} hiện tại, {to} vào khoảng {month}" },
   },
-  signup: { heading: "Lưu gói của bạn", line: "Để gói và đăng ký của bạn đi theo bạn sang điện thoại mới, và các bữa ăn của bạn được giữ lại." },
+  signup: { heading: "Lưu kế hoạch của bạn", line: "Kế hoạch và các bữa ăn của bạn sẽ theo bạn sang điện thoại mới." },
   health: { title: "Đồng bộ với Apple Health", body: "Nhận cân nặng và vận động, gửi bữa ăn sang Health." },
   liveActivity: { titles: ["Câu hỏi", "Kế hoạch", "Sắp xong"], go: "Tiếp tục" },
   firstMeal: {
@@ -1574,7 +1574,7 @@ const ID: OnboardingContent = {
     loader: { goal: "Tujuanmu", lose: "−{kg} sebelum {month}", gain: "+{kg} sebelum {month}" },
     chart: { estimateAria: "Perkiraan berat: {from} sekarang, {to} sekitar {month}" },
   },
-  signup: { heading: "Simpan paketmu", line: "Agar paket dan langgananmu mengikutimu ke ponsel baru, dan makananmu tetap tersimpan." },
+  signup: { heading: "Simpan rencanamu", line: "Rencana dan catatan makanmu ikut ke ponsel baru." },
   health: { title: "Sinkronkan dengan Apple Health", body: "Berat badan dan aktivitas masuk ke {app_name}, makanan dikirim ke Kesehatan." },
   liveActivity: { titles: ["Pertanyaan", "Rencanamu", "Hampir selesai"], go: "Lanjutkan" },
   firstMeal: {
@@ -1837,7 +1837,7 @@ const RU: OnboardingContent = {
     loader: { goal: "Твоя цель", lose: "−{kg} · ориентир — {month}", gain: "+{kg} · ориентир — {month}" },
     chart: { estimateAria: "Оценка веса: {from} сейчас, {to} — {month}" },
   },
-  signup: { heading: "Сохрани свой план", line: "Так твой план и подписка переедут с тобой на новый телефон, а приёмы пищи сохранятся." },
+  signup: { heading: "Сохрани свой план", line: "Твой план и приёмы пищи переедут с тобой на новый телефон." },
   health: { title: "Синхронизация с Apple Health", body: "Вес и активность — из «Здоровья», приёмы пищи — в «Здоровье»." },
   liveActivity: { titles: ["Вопросы", "Твой план", "Почти готово"], go: "Продолжить" },
   firstMeal: {
@@ -2235,7 +2235,7 @@ const SQ: OnboardingContent = {
     loader: { goal: "Synimi yt", lose: "−{kg} deri në {month}", gain: "+{kg} deri në {month}" },
     chart: { estimateAria: "Pesha e parashikuar: {from} tani, {to} rreth {month}" },
   },
-  signup: { heading: "Ruaje planin tënd", line: "Kështu plani dhe abonimi yt të ndjekin edhe në një telefon të ri, dhe vaktet ruhen." },
+  signup: { heading: "Ruaje planin tënd", line: "Plani dhe vaktet e tua të ndjekin edhe në një telefon të ri." },
   health: { title: "Sinkronizo me Apple Health", body: "Pesha dhe aktiviteti vijnë brenda. Vaktet e tua shkojnë te Health." },
   liveActivity: { titles: ["Pyetje", "Plani yt", "Pothuajse gati"], go: "Vazhdo" },
   firstMeal: {
@@ -2633,7 +2633,7 @@ const BG: OnboardingContent = {
     loader: { goal: "Целта ти", lose: "−{kg} до {month}", gain: "+{kg} до {month}" },
     chart: { estimateAria: "Очаквано тегло: {from} сега, {to} към {month}" },
   },
-  signup: { heading: "Запази плана си", line: "Така планът и абонаментът ти ще те следват и на нов телефон, а оброците ще се запазят." },
+  signup: { heading: "Запази плана си", line: "Планът и оброците ти ще те следват и на нов телефон." },
   health: { title: "Синхронизиране с Apple Health", body: "Теглото и активността влизат. Оброците ти отиват в Health." },
   liveActivity: { titles: ["Въпроси", "Твоят план", "Почти готово"], go: "Напред" },
   firstMeal: {
@@ -3006,7 +3006,7 @@ const TE: OnboardingContent = {
     loader: { goal: "మీ లక్ష్యం", lose: "−{kg} · {month} నాటికి", gain: "+{kg} · {month} నాటికి" },
     chart: { estimateAria: "అంచనా బరువు: ఇప్పుడు {from}, సుమారు {month} నాటికి {to}" },
   },
-  signup: { heading: "మీ ప్లాన్‌ను సేవ్ చేయండి", line: "కాబట్టి మీ ప్లాన్ మరియు మీ సబ్‌స్క్రిప్షన్ కొత్త ఫోన్‌కు మీతో పాటు వస్తాయి మరియు మీ భోజనాలు నిలబడి ఉంటాయి." },
+  signup: { heading: "మీ ప్లాన్‌ను సేవ్ చేయండి", line: "మీ ప్లాన్ మరియు భోజనాలు కొత్త ఫోన్‌కు మీతో పాటు వస్తాయి." },
   health: { title: "ఆరోగ్యం యాప్‌తో సింక్ చేయండి", body: "బరువు, కార్యకలాపం ఇక్కడికి వస్తాయి. మీ భోజనాలు ఆరోగ్యం యాప్‌కు వెళ్తాయి." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -3379,7 +3379,7 @@ const TA: OnboardingContent = {
     loader: { goal: "உங்கள் இலக்கு", lose: "−{kg} · {month} வரை", gain: "+{kg} · {month} வரை" },
     chart: { estimateAria: "மதிப்பிடப்பட்ட எடை: இப்போது {from}, {month} வாக்கில் {to}" },
   },
-  signup: { heading: "உங்கள் பிளானைச் சேமியுங்கள்", line: "அதனால் உங்கள் பிளானும் சந்தாவும் புதிய தொலைபேசியில் உங்களுடன் வரும், உங்கள் உணவுகளும் பாதுகாக்கப்படும்." },
+  signup: { heading: "உங்கள் பிளானைச் சேமியுங்கள்", line: "உங்கள் பிளானும் உணவுகளும் புதிய தொலைபேசியில் உங்களுடன் வரும்." },
   health: { title: "சுகாதாரத்துடன் ஒத்திசை", body: "எடையும் செயல்பாடும் இங்கே வரும். உங்கள் உணவுகள் சுகாதாரத்திற்குச் செல்லும்." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -3752,7 +3752,7 @@ const PA: OnboardingContent = {
     loader: { goal: "ਤੁਹਾਡਾ ਟੀਚਾ", lose: "−{kg} · {month} ਤੱਕ", gain: "+{kg} · {month} ਤੱਕ" },
     chart: { estimateAria: "ਅੰਦਾਜ਼ਨ ਭਾਰ: ਹੁਣ {from}, {month} ਦੇ ਆਸ-ਪਾਸ {to}" },
   },
-  signup: { heading: "ਆਪਣਾ ਪਲਾਨ ਸੇਵ ਕਰੋ", line: "ਤਾਂ ਜੋ ਤੁਹਾਡਾ ਪਲਾਨ ਅਤੇ ਤੁਹਾਡੀ ਸਬਸਕ੍ਰਿਪਸ਼ਨ ਨਵੇਂ ਫ਼ੋਨ 'ਤੇ ਤੁਹਾਡੇ ਨਾਲ ਆਵੇ, ਅਤੇ ਤੁਹਾਡੇ ਭੋਜਨ ਸੁਰੱਖਿਅਤ ਰਹਿਣ।" },
+  signup: { heading: "ਆਪਣਾ ਪਲਾਨ ਸੇਵ ਕਰੋ", line: "ਤੁਹਾਡਾ ਪਲਾਨ ਅਤੇ ਭੋਜਨ ਨਵੇਂ ਫ਼ੋਨ 'ਤੇ ਤੁਹਾਡੇ ਨਾਲ ਆਉਣਗੇ।" },
   health: { title: "ਸਿਹਤ ਨਾਲ ਸਿੰਕ ਕਰੋ", body: "ਭਾਰ ਅਤੇ ਸਰਗਰਮੀ ਇੱਥੇ ਆਉਂਦੇ ਹਨ। ਤੁਹਾਡੇ ਖਾਣੇ ਸਿਹਤ ਵਿੱਚ ਜਾਂਦੇ ਹਨ।" },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -4125,7 +4125,7 @@ const OR: OnboardingContent = {
     loader: { goal: "ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ", lose: "−{kg} · {month} ସୁଦ୍ଧା", gain: "+{kg} · {month} ସୁଦ୍ଧା" },
     chart: { estimateAria: "ଆନୁମାନିକ ଓଜନ: ଏବେ {from}, {month} ଆଖପାଖରେ {to}" },
   },
-  signup: { heading: "ଆପଣଙ୍କ ପ୍ଲାନ ସାଇତନ୍ତୁ", line: "ଯାହାଦ୍ୱାରା ଆପଣଙ୍କ ପ୍ଲାନ ଏବଂ ସବସ୍କ୍ରିପସନ ନୂଆ ଫୋନ୍‌କୁ ଆପଣଙ୍କ ସହ ଯିବ ଏବଂ ଆପଣଙ୍କ ଖାଦ୍ୟ ସୁରକ୍ଷିତ ରହିବ।" },
+  signup: { heading: "ଆପଣଙ୍କ ପ୍ଲାନ ସାଇତନ୍ତୁ", line: "ଆପଣଙ୍କ ପ୍ଲାନ ଏବଂ ଖାଦ୍ୟ ନୂଆ ଫୋନ୍‌କୁ ଆପଣଙ୍କ ସହ ଯିବ।" },
   health: { title: "ସ୍ୱାସ୍ଥ୍ୟ ସହ ସିଙ୍କ୍ କରନ୍ତୁ", body: "ଓଜନ ଓ ସକ୍ରିୟତା ଏଠାକୁ ଆସେ। ଆପଣଙ୍କ ଭୋଜନ ସ୍ୱାସ୍ଥ୍ୟକୁ ଯାଏ।" },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -4498,7 +4498,7 @@ const MR: OnboardingContent = {
     loader: { goal: "तुमचे ध्येय", lose: "−{kg} · {month} पर्यंत", gain: "+{kg} · {month} पर्यंत" },
     chart: { estimateAria: "अंदाजित वजन: आता {from}, {month} च्या सुमारास {to}" },
   },
-  signup: { heading: "तुमचा प्लान जतन करा", line: "म्हणजे तुमचा प्लान आणि तुमचं सबस्क्रिप्शन नवीन फोनवर तुमच्यासोबत जाईल आणि तुमचं जेवण जतन केलं जाईल." },
+  signup: { heading: "तुमचा प्लान जतन करा", line: "तुमचा प्लान आणि जेवण नवीन फोनवर तुमच्यासोबत जाईल." },
   health: { title: "आरोग्य ॲपसोबत सिंक करा", body: "वजन आणि ॲक्टिव्हिटी इथे येतात. तुमची जेवणे आरोग्य ॲपमध्ये जातात." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -4871,7 +4871,7 @@ const ML: OnboardingContent = {
     loader: { goal: "നിങ്ങളുടെ ലക്ഷ്യം", lose: "−{kg} · {month} ആകുമ്പോഴേക്കും", gain: "+{kg} · {month} ആകുമ്പോഴേക്കും" },
     chart: { estimateAria: "കണക്കാക്കിയ ഭാരം: ഇപ്പോൾ {from}, {month} ആകുമ്പോഴേക്കും {to}" },
   },
-  signup: { heading: "നിങ്ങളുടെ പ്ലാൻ സൂക്ഷിക്കൂ", line: "അതുവഴി നിങ്ങളുടെ പ്ലാനും സബ്സ്ക്രിപ്ഷനും പുതിയ ഫോണിലേക്ക് നിങ്ങളോടൊപ്പം വരും, നിങ്ങളുടെ ഭക്ഷണങ്ങളും സൂക്ഷിക്കപ്പെടും." },
+  signup: { heading: "നിങ്ങളുടെ പ്ലാൻ സൂക്ഷിക്കൂ", line: "നിങ്ങളുടെ പ്ലാനും ഭക്ഷണങ്ങളും പുതിയ ഫോണിലേക്ക് നിങ്ങളോടൊപ്പം വരും." },
   health: { title: "ആരോഗ്യം ആപ്പുമായി സിങ്ക് ചെയ്യുക", body: "ഭാരവും പ്രവർത്തനവും ഇങ്ങോട്ട് വരുന്നു. നിങ്ങളുടെ ഭക്ഷണങ്ങൾ ആരോഗ്യം ആപ്പിലേക്ക് പോകുന്നു." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -5244,7 +5244,7 @@ const KN: OnboardingContent = {
     loader: { goal: "ನಿಮ್ಮ ಗುರಿ", lose: "−{kg} · {month} ವೇಳೆಗೆ", gain: "+{kg} · {month} ವೇಳೆಗೆ" },
     chart: { estimateAria: "ಅಂದಾಜು ತೂಕ: ಈಗ {from}, ಸುಮಾರು {month} ವೇಳೆಗೆ {to}" },
   },
-  signup: { heading: "ನಿಮ್ಮ ಪ್ಲಾನ್ ಉಳಿಸಿ", line: "ಆದ್ದರಿಂದ ನಿಮ್ಮ ಪ್ಲಾನ್ ಮತ್ತು ನಿಮ್ಮ ಚಂದಾದಾರಿಕೆ ಹೊಸ ಫೋನ್‌ಗೆ ನಿಮ್ಮೊಂದಿಗೆ ಬರುತ್ತವೆ ಮತ್ತು ನಿಮ್ಮ ಊಟಗಳು ಉಳಿಸಲ್ಪಡುತ್ತವೆ." },
+  signup: { heading: "ನಿಮ್ಮ ಪ್ಲಾನ್ ಉಳಿಸಿ", line: "ನಿಮ್ಮ ಪ್ಲಾನ್ ಮತ್ತು ಊಟಗಳು ಹೊಸ ಫೋನ್‌ಗೆ ನಿಮ್ಮೊಂದಿಗೆ ಬರುತ್ತವೆ." },
   health: { title: "ಆರೋಗ್ಯ ಆ್ಯಪ್‌ನೊಂದಿಗೆ ಸಿಂಕ್ ಮಾಡಿ", body: "ತೂಕ ಮತ್ತು ಚಟುವಟಿಕೆ ಇಲ್ಲಿಗೆ ಬರುತ್ತವೆ. ನಿಮ್ಮ ಊಟಗಳು ಆರೋಗ್ಯ ಆ್ಯಪ್‌ಗೆ ಹೋಗುತ್ತವೆ." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -5617,7 +5617,7 @@ const GU: OnboardingContent = {
     loader: { goal: "તમારું ધ્યેય", lose: "−{kg} · {month} સુધીમાં", gain: "+{kg} · {month} સુધીમાં" },
     chart: { estimateAria: "અંદાજિત વજન: અત્યારે {from}, {month} આસપાસ {to}" },
   },
-  signup: { heading: "તમારો પ્લાન સાચવો", line: "જેથી તમારો પ્લાન અને તમારું સબ્સ્ક્રિપ્શન નવા ફોન પર તમારી સાથે રહે, અને તમારા ભોજન જળવાયેલા રહે." },
+  signup: { heading: "તમારો પ્લાન સાચવો", line: "તમારો પ્લાન અને ભોજન નવા ફોન પર તમારી સાથે રહેશે." },
   health: { title: "હેલ્થ સાથે સિંક કરો", body: "વજન અને પ્રવૃત્તિ અહીં આવે છે. તમારાં ભોજન હેલ્થમાં જાય છે." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -5990,7 +5990,7 @@ const BN: OnboardingContent = {
     loader: { goal: "আপনার লক্ষ্য", lose: "−{kg} · {month} নাগাদ", gain: "+{kg} · {month} নাগাদ" },
     chart: { estimateAria: "আনুমানিক ওজন: এখন {from}, {month} নাগাদ {to}" },
   },
-  signup: { heading: "আপনার প্ল্যান সংরক্ষণ করুন", line: "যাতে আপনার প্ল্যান এবং সাবস্ক্রিপশন নতুন ফোনে আপনার সাথে থাকে এবং আপনার খাবারগুলো সংরক্ষিত থাকে।" },
+  signup: { heading: "আপনার প্ল্যান সংরক্ষণ করুন", line: "আপনার প্ল্যান আর খাবারের রেকর্ড নতুন ফোনেও আপনার সঙ্গে থাকবে।" },
   health: { title: "স্বাস্থ্য অ্যাপের সঙ্গে সিঙ্ক করুন", body: "ওজন আর কার্যকলাপ এখানে আসে। আপনার খাবার যায় স্বাস্থ্য অ্যাপে।" },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -6363,7 +6363,7 @@ const PT_PT: OnboardingContent = {
     loader: { goal: "O teu objetivo", lose: "−{kg} até {month}", gain: "+{kg} até {month}" },
     chart: { estimateAria: "Peso estimado: {from} agora, {to} por volta de {month}" },
   },
-  signup: { heading: "Guarda o teu plano", line: "Assim o teu plano e a tua subscrição seguem-te para um telemóvel novo e as tuas refeições ficam guardadas." },
+  signup: { heading: "Guarda o teu plano", line: "O teu plano e as tuas refeições acompanham-te num telemóvel novo." },
   health: { title: "Sincronizar com a app Saúde", body: "O peso e a atividade entram. As tuas refeições vão para a app Saúde." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -6736,7 +6736,7 @@ const MS: OnboardingContent = {
     loader: { goal: "Matlamat anda", lose: "−{kg} menjelang {month}", gain: "+{kg} menjelang {month}" },
     chart: { estimateAria: "Anggaran berat: {from} sekarang, {to} sekitar {month}" },
   },
-  signup: { heading: "Simpan pelan anda", line: "Supaya pelan dan langganan anda mengikut anda ke telefon baharu, dan hidangan anda disimpan." },
+  signup: { heading: "Simpan pelan anda", line: "Pelan dan hidangan anda dibawa ke telefon baharu." },
   health: { title: "Segerakkan dengan Kesihatan Apple", body: "Berat dan aktiviti masuk. Hidangan anda dihantar ke Kesihatan." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -7109,7 +7109,7 @@ const CA: OnboardingContent = {
     loader: { goal: "La teva meta", lose: "−{kg} cap a {month}", gain: "+{kg} cap a {month}" },
     chart: { estimateAria: "Pes estimat: {from} ara, {to} cap a {month}" },
   },
-  signup: { heading: "Desa el teu pla", line: "Així el teu pla i la teva subscripció et segueixen a un telèfon nou, i els teus àpats es conserven." },
+  signup: { heading: "Desa el teu pla", line: "El teu pla i els teus àpats t'acompanyen a un telèfon nou." },
   health: { title: "Sincronitza amb Salut", body: "El pes i l'activitat entren. Els teus àpats van a Salut." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -7482,7 +7482,7 @@ const SL: OnboardingContent = {
     loader: { goal: "Tvoj cilj", lose: "−{kg} · predvidoma {month}", gain: "+{kg} · predvidoma {month}" },
     chart: { estimateAria: "Ocenjena teža: zdaj {from}; {to} · predvidoma {month}" },
   },
-  signup: { heading: "Shrani svoj paket", line: "Tako se tvoj paket in naročnina preselita s teboj na nov telefon, tvoji obroki pa ostanejo shranjeni." },
+  signup: { heading: "Shrani svoj načrt", line: "Tvoj načrt in obroki se preselijo s teboj na nov telefon." },
   health: { title: "Sinhronizacija z aplikacijo Zdravje", body: "Teža in aktivnost prideta noter. Tvoji obroki gredo v aplikacijo Zdravje." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -7855,7 +7855,7 @@ const HR: OnboardingContent = {
     loader: { goal: "Tvoj cilj", lose: "−{kg} · {month}", gain: "+{kg} · {month}" },
     chart: { estimateAria: "Procijenjena težina: sada {from}, {to} — procjena: {month}" },
   },
-  signup: { heading: "Spremi svoj plan", line: "Tako tvoj plan i pretplata idu s tobom na novi telefon, a tvoji obroci ostaju sačuvani." },
+  signup: { heading: "Spremi svoj plan", line: "Tvoj plan i obroci idu s tobom na novi telefon." },
   health: { title: "Sinkroniziraj s aplikacijom Zdravlje", body: "Težina i aktivnost stižu ovamo. Obroci idu u aplikaciju Zdravlje." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -8228,7 +8228,7 @@ const SK: OnboardingContent = {
     loader: { goal: "Tvoj cieľ", lose: "−{kg} · {month}", gain: "+{kg} · {month}" },
     chart: { estimateAria: "Odhadovaná váha: teraz {from}, {to} približne {month}" },
   },
-  signup: { heading: "Ulož si svoj plán", line: "Aby s tebou tvoj plán aj predplatné prešli na nový telefón a tvoje jedlá ostali uložené." },
+  signup: { heading: "Ulož si svoj plán", line: "Tvoj plán aj jedlá prejdú s tebou na nový telefón." },
   health: { title: "Synchronizácia s aplikáciou Zdravie", body: "Váha a aktivita prídu sem. Tvoje jedlá idú do aplikácie Zdravie." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -8601,7 +8601,7 @@ const NO: OnboardingContent = {
     loader: { goal: "Målet ditt", lose: "−{kg} innen {month}", gain: "+{kg} innen {month}" },
     chart: { estimateAria: "Anslått vekt: {from} nå, {to} rundt {month}" },
   },
-  signup: { heading: "Lagre planen din", line: "Slik følger planen og abonnementet ditt med over på en ny telefon, og måltidene dine blir lagret." },
+  signup: { heading: "Lagre planen din", line: "Planen og måltidene dine følger med over på en ny telefon." },
   health: { title: "Synkroniser med Apple Helse", body: "Vekt og aktivitet kommer inn. Måltidene dine går til Helse." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -8974,7 +8974,7 @@ const FI: OnboardingContent = {
     loader: { goal: "Tavoitteesi", lose: "−{kg} · {month}", gain: "+{kg} · {month}" },
     chart: { estimateAria: "Arvioitu paino: nyt {from}, {to} arviolta {month}" },
   },
-  signup: { heading: "Tallenna tilauksesi", line: "Näin suunnitelmasi ja tilauksesi siirtyvät mukanasi uuteen puhelimeen ja ateriasi säilyvät." },
+  signup: { heading: "Tallenna suunnitelmasi", line: "Suunnitelmasi ja ateriasi siirtyvät mukanasi uuteen puhelimeen." },
   health: { title: "Synkronoi Terveys-apin kanssa", body: "Paino ja aktiivisuus tulevat sisään. Ateriasi menevät Terveys-appiin." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -9347,7 +9347,7 @@ const DA: OnboardingContent = {
     loader: { goal: "Dit mål", lose: "−{kg} inden {month}", gain: "+{kg} inden {month}" },
     chart: { estimateAria: "Anslået vægt: {from} nu, {to} omkring {month}" },
   },
-  signup: { heading: "Gem din plan", line: "Så følger din plan og dit abonnement med over på en ny telefon, og dine måltider bliver gemt." },
+  signup: { heading: "Gem din plan", line: "Din plan og dine måltider følger med over på en ny telefon." },
   health: { title: "Synkroniser med Sundhed", body: "Vægt og aktivitet kommer ind. Dine måltider går til Sundhed." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
@@ -9720,7 +9720,7 @@ const HU: OnboardingContent = {
     loader: { goal: "A célod", lose: "−{kg} · határidő: {month}", gain: "+{kg} · határidő: {month}" },
     chart: { estimateAria: "Becsült testsúly: most {from}, kb. {month}: {to}" },
   },
-  signup: { heading: "Mentsd el a csomagodat", line: "Így a csomagod és az előfizetésed veled tart az új telefonodra, az ételeid pedig megmaradnak." },
+  signup: { heading: "Mentsd el a tervedet", line: "A terved és az ételeid veled tartanak az új telefonodra." },
   health: { title: "Szinkronizálás az Egészség appal", body: "A testsúly és az aktivitás beérkezik. Az étkezéseid az Egészség appba kerülnek." },
   liveActivity: { titles: ["Kérdések", "A terved", "Mindjárt kész"], go: "Tovább" },
   firstMeal: {
@@ -10093,7 +10093,7 @@ const EL: OnboardingContent = {
     loader: { goal: "Ο στόχος σου", lose: "−{kg} · {month}", gain: "+{kg} · {month}" },
     chart: { estimateAria: "Εκτιμώμενο βάρος: {from} τώρα, {to} περίπου έως {month}" },
   },
-  signup: { heading: "Αποθήκευσε το πλάνο σου", line: "Έτσι το πλάνο και η συνδρομή σου σε ακολουθούν σε νέο τηλέφωνο και τα γεύματά σου διατηρούνται." },
+  signup: { heading: "Αποθήκευσε το πλάνο σου", line: "Το πλάνο και τα γεύματά σου σε ακολουθούν σε νέο τηλέφωνο." },
   health: { title: "Συγχρονισμός με την Υγεία", body: "Το βάρος και η δραστηριότητα έρχονται εδώ. Τα γεύματά σου πάνε στην Υγεία." },
   liveActivity: { titles: ["Ερωτήσεις", "Το πλάνο σου", "Σχεδόν τελειώσαμε"], go: "Συνέχεια" },
   firstMeal: {
@@ -10466,7 +10466,7 @@ const RO: OnboardingContent = {
     loader: { goal: "Obiectivul tău", lose: "−{kg} până în {month}", gain: "+{kg} până în {month}" },
     chart: { estimateAria: "Greutate estimată: {from} acum, {to} cam în {month}" },
   },
-  signup: { heading: "Salvează-ți planul", line: "Ca planul și abonamentul tău să te urmeze pe un telefon nou, iar mesele tale să fie păstrate." },
+  signup: { heading: "Salvează-ți planul", line: "Planul și mesele tale te urmează pe un telefon nou." },
   health: { title: "Sincronizează cu Sănătate", body: "Greutatea și activitatea intră. Mesele tale ajung în Sănătate." },
   liveActivity: { titles: ["Întrebări", "Planul tău", "Aproape gata"], go: "Continuă" },
   firstMeal: {
@@ -10839,7 +10839,7 @@ const CS: OnboardingContent = {
     loader: { goal: "Tvůj cíl", lose: "−{kg} · orientačně {month}", gain: "+{kg} · orientačně {month}" },
     chart: { estimateAria: "Odhadovaná váha: teď {from}, odhad na {month}: {to}" },
   },
-  signup: { heading: "Ulož si svůj plán", line: "Aby s tebou tvůj plán i předplatné přešly na nový telefon a tvá jídla zůstala uložená." },
+  signup: { heading: "Ulož si svůj plán", line: "Tvůj plán i jídla přejdou s tebou na nový telefon." },
   health: { title: "Synchronizovat s aplikací Zdraví", body: "Váha a aktivita se načtou sem. Tvoje jídla jdou do aplikace Zdraví." },
   liveActivity: { titles: ["Otázky", "Tvůj plán", "Skoro hotovo"], go: "Pokračovat" },
   firstMeal: {
@@ -11212,7 +11212,7 @@ const HI: OnboardingContent = {
     loader: { goal: "आपका लक्ष्य", lose: "−{kg} · {month} तक", gain: "+{kg} · {month} तक" },
     chart: { estimateAria: "अनुमानित वज़न: अभी {from}, {month} के आसपास {to}" },
   },
-  signup: { heading: "अपना प्लान सेव करें", line: "ताकि आपका प्लान और आपकी सदस्यता नए फ़ोन पर आपके साथ चले, और आपके भोजन सुरक्षित रहें।" },
+  signup: { heading: "अपना प्लान सेव करें", line: "आपका प्लान और भोजन नए फ़ोन पर आपके साथ रहेंगे।" },
   health: { title: "स्वास्थ्य के साथ सिंक करें", body: "वज़न और गतिविधि यहाँ आते हैं। आपके भोजन स्वास्थ्य में जाते हैं।" },
   liveActivity: { titles: ["सवाल", "आपका प्लान", "लगभग हो गया"], go: "जारी रखें" },
   firstMeal: {
@@ -11585,7 +11585,7 @@ const TH: OnboardingContent = {
     loader: { goal: "เป้าหมายของคุณ", lose: "−{kg} ภายใน {month}", gain: "+{kg} ภายใน {month}" },
     chart: { estimateAria: "น้ำหนักโดยประมาณ: ตอนนี้ {from} ราว{month} {to}" },
   },
-  signup: { heading: "บันทึกแพลนของคุณ", line: "เพื่อให้แพลนและการสมัครสมาชิกของคุณติดตามคุณไปยังโทรศัพท์เครื่องใหม่ และมื้ออาหารของคุณจะถูกเก็บไว้" },
+  signup: { heading: "บันทึกแพลนของคุณ", line: "แพลนและมื้ออาหารของคุณจะตามไปยังโทรศัพท์เครื่องใหม่" },
   health: { title: "ซิงค์กับแอปสุขภาพ", body: "น้ำหนักและกิจกรรมเข้ามา มื้ออาหารของคุณส่งไปที่แอปสุขภาพ" },
   liveActivity: { titles: ["คำถาม", "แผนของคุณ", "ใกล้เสร็จแล้ว"], go: "ต่อไป" },
   firstMeal: {
@@ -11958,7 +11958,7 @@ const SV: OnboardingContent = {
     loader: { goal: "Ditt mål", lose: "−{kg} till {month}", gain: "+{kg} till {month}" },
     chart: { estimateAria: "Uppskattad vikt: {from} nu, {to} runt {month}" },
   },
-  signup: { heading: "Spara din plan", line: "Så följer din plan och din prenumeration med till en ny telefon, och dina måltider sparas." },
+  signup: { heading: "Spara din plan", line: "Din plan och dina måltider följer med till en ny telefon." },
   health: { title: "Synka med Hälsa", body: "Vikt och aktivitet kommer in. Dina måltider går till Hälsa." },
   liveActivity: { titles: ["Frågor", "Din plan", "Nästan klart"], go: "Fortsätt" },
   firstMeal: {
@@ -12331,7 +12331,7 @@ const UK: OnboardingContent = {
     loader: { goal: "Твоя мета", lose: "−{kg} · орієнтир — {month}", gain: "+{kg} · орієнтир — {month}" },
     chart: { estimateAria: "Оцінка ваги: {from} зараз, {to} — орієнтовно {month}" },
   },
-  signup: { heading: "Збережи свій план", line: "Так твій план і підписка перейдуть з тобою на новий телефон, а прийоми їжі збережуться." },
+  signup: { heading: "Збережи свій план", line: "Твій план і прийоми їжі перейдуть з тобою на новий телефон." },
   health: { title: "Синхронізація з Apple Health", body: "Вага й активність — зі «Здоров'я», прийоми їжі — у «Здоров'я»." },
   liveActivity: { titles: ["Запитання", "Твій план", "Майже готово"], go: "Продовжити" },
   firstMeal: {
@@ -12704,7 +12704,7 @@ const NL: OnboardingContent = {
     loader: { goal: "Je doel", lose: "−{kg} vóór {month}", gain: "+{kg} vóór {month}" },
     chart: { estimateAria: "Geschat gewicht: nu {from}, rond {month} {to}" },
   },
-  signup: { heading: "Bewaar je plan", line: "Zo gaan je plan en je abonnement mee naar een nieuwe telefoon en blijven je maaltijden bewaard." },
+  signup: { heading: "Bewaar je plan", line: "Je plan en maaltijden gaan mee naar een nieuwe telefoon." },
   health: { title: "Synchroniseren met Gezondheid", body: "Gewicht en activiteit komen binnen. Je maaltijden gaan naar Gezondheid." },
   liveActivity: { titles: ["Vragen", "Je plan", "Bijna klaar"], go: "Verder" },
   firstMeal: {
@@ -13077,7 +13077,7 @@ const PL: OnboardingContent = {
     loader: { goal: "Twój cel", lose: "−{kg} · orientacyjnie {month}", gain: "+{kg} · orientacyjnie {month}" },
     chart: { estimateAria: "Szacowana waga: teraz {from}, {to} — szacunkowo {month}" },
   },
-  signup: { heading: "Zapisz swój plan", line: "Dzięki temu Twój plan i subskrypcja przejdą z Tobą na nowy telefon, a posiłki zostaną zachowane." },
+  signup: { heading: "Zapisz swój plan", line: "Twój plan i posiłki przejdą z Tobą na nowy telefon." },
   health: { title: "Synchronizuj z aplikacją Zdrowie", body: "Waga i aktywność trafiają do {app_name}. Twoje posiłki trafiają do aplikacji Zdrowie." },
   liveActivity: { titles: ["Pytania", "Twój plan", "Prawie gotowe"], go: "Kontynuuj" },
   firstMeal: {
@@ -13450,7 +13450,7 @@ const TR: OnboardingContent = {
     loader: { goal: "Hedefin", lose: "−{kg} · {month}", gain: "+{kg} · {month}" },
     chart: { estimateAria: "Tahmini kilo: şu an {from}, {month} civarında {to}" },
   },
-  signup: { heading: "Planını kaydet", line: "Böylece planın ve aboneliğin yeni bir telefona taşınır, yemeklerin de korunur." },
+  signup: { heading: "Planını kaydet", line: "Planın ve yemeklerin yeni bir telefona taşınır." },
   health: { title: "Sağlık ile eşzamanla", body: "Kilo ve aktivite gelir. Öğünlerin Sağlık'a gider." },
   liveActivity: { titles: ["Sorular", "Planın", "Neredeyse bitti"], go: "Devam" },
   firstMeal: {
@@ -13823,7 +13823,7 @@ const ZH_HANT: OnboardingContent = {
     loader: { goal: "你的目標", lose: "{month}前 −{kg}", gain: "{month}前 +{kg}" },
     chart: { estimateAria: "預估體重：現在 {from}，約 {month} 達到 {to}" },
   },
-  signup: { heading: "儲存你的方案", line: "這樣，你的方案和訂閱會跟隨你到新機，你的餐食記錄也會保留。" },
+  signup: { heading: "儲存你的方案", line: "這樣，你的方案和餐食記錄會跟隨你到新手機。" },
   health: { title: "與「健康」同步", body: "體重和活動資料會匯入，你的餐點會寫入「健康」。" },
   liveActivity: { titles: ["問題", "你的計畫", "快完成了"], go: "繼續" },
   firstMeal: {
@@ -14196,7 +14196,7 @@ const ZH_HANS: OnboardingContent = {
     loader: { goal: "你的目标", lose: "−{kg}，预计{month}", gain: "+{kg}，预计{month}" },
     chart: { estimateAria: "预估体重：现在{from}，约{month}达到{to}" },
   },
-  signup: { heading: "保存你的方案", line: "这样，你的方案和订阅会跟随你到新手机，你的餐食记录也会保留。" },
+  signup: { heading: "保存你的方案", line: "这样，你的方案和餐食记录会跟随你到新手机。" },
   health: { title: "与“健康”同步", body: "体重和活动数据会同步进来，你的餐食会写入“健康”。" },
   liveActivity: { titles: ["问题", "你的计划", "快完成了"], go: "继续" },
   firstMeal: {
@@ -14569,7 +14569,7 @@ const KO: OnboardingContent = {
     loader: { goal: "내 목표", lose: "{month}까지 −{kg}", gain: "{month}까지 +{kg}" },
     chart: { estimateAria: "예상 체중: 현재 {from}, {month}쯤 {to}" },
   },
-  signup: { heading: "플랜 저장하기", line: "새 휴대폰으로 바꿔도 플랜과 구독이 그대로 따라오고, 식사 기록도 보관됩니다." },
+  signup: { heading: "플랜 저장하기", line: "새 휴대폰으로 바꿔도 플랜과 식사 기록이 그대로 따라옵니다." },
   health: { title: "건강 앱과 동기화", body: "체중과 활동은 가져오고, 식사는 건강 앱으로 보내요." },
   liveActivity: { titles: ["질문", "내 플랜", "거의 다 됐어요"], go: "계속" },
   firstMeal: {
@@ -14942,7 +14942,7 @@ const JA: OnboardingContent = {
     loader: { goal: "あなたの目標", lose: "{month}までに−{kg}", gain: "{month}までに+{kg}" },
     chart: { estimateAria: "体重の見込み：現在{from}、{month}ごろ{to}" },
   },
-  signup: { heading: "プランを保存", line: "新しいスマホに変えてもプランとサブスクリプションが引き継がれ、食事の記録も残ります。" },
+  signup: { heading: "プランを保存", line: "新しいスマホに変えてもプランと食事の記録が引き継がれます。" },
   health: { title: "ヘルスケアと同期", body: "体重とアクティビティを取り込み、食事をヘルスケアに書き込みます。" },
   liveActivity: { titles: ["質問", "あなたのプラン", "あと少し"], go: "続ける" },
   firstMeal: {
@@ -15315,7 +15315,7 @@ const PT_BR: OnboardingContent = {
     loader: { goal: "Sua meta", lose: "−{kg} até {month}", gain: "+{kg} até {month}" },
     chart: { estimateAria: "Peso estimado: {from} agora, {to} por volta de {month}" },
   },
-  signup: { heading: "Salve seu plano", line: "Assim seu plano e sua assinatura vão com você para um novo celular e suas refeições ficam salvas." },
+  signup: { heading: "Salve seu plano", line: "Seu plano e suas refeições vão com você para um novo celular." },
   health: { title: "Sincronizar com o Saúde", body: "Peso e atividade entram. Suas refeições vão para o Saúde." },
   liveActivity: { titles: ["Perguntas", "Seu plano", "Quase lá"], go: "Continuar" },
   firstMeal: {

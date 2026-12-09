@@ -1436,7 +1436,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
     loader: { goal: "Your goal", lose: "−{kg} by {month}", gain: "+{kg} by {month}" },
     chart: { estimateAria: "Estimated weight: {from} now, {to} around {month}" },
   },
-  signup: { heading: "Save your plan", line: "So your plan and your subscription follow you to a new phone, and your meals are kept." },
+  signup: { heading: "Save your plan", line: "Your plan and meals follow you to a new phone." },
   health: { title: "Sync with Apple Health", body: "Weight and activity come in. Your meals go to Health." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
