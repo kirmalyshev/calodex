@@ -92,7 +92,8 @@ test("a photo reaches the first verdict, a manual edit the recheck, Keep going t
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(streak).toBeVisible();
   await expect(streak.locator(".opt")).toHaveCount(4);
-  await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
+  // No default row: nothing is pressed until she answers (#4227).
+  await expect(streak.getByRole("button", { pressed: true })).toHaveCount(0);
   await expect(streak.locator(".opt .end").first()).toHaveText(/−\d/);
   await streak.getByRole("button", { name: /^30 days/ }).click();
   await expect(streak).toHaveCount(0);

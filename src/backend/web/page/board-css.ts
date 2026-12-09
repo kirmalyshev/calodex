@@ -147,8 +147,6 @@ export const BOARD_CSS = `
 /* ── the big number + pickers ── */
 .ob .bign { font-size: 56px; font-weight: 700; letter-spacing: -.03em; line-height: 1; display: flex;
             align-items: baseline; gap: 6px; justify-content: center; }
-.ob .goal-weight-label { display: block; text-align: center; font-size: 15px; color: var(--muted); margin-bottom: 2px; }
-.ob .live small { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1.2; color: var(--muted); }
 .ob .bign small { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
 .ob .vpick { display: flex; gap: 56px; align-items: center; justify-content: center; }
 

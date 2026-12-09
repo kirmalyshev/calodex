@@ -1709,6 +1709,55 @@ describe("the plan", () => {
     expect(html).not.toContain("Sodium");
   });
 
+  it("renders the B2a 'How we got there' one-scale card from explainTargets with no retired Mifflin prose (#4213)", async () => {
+    router({ ...CONFIG }, undefined, undefined, true);
+    const session = await signIn();
+    await answerAll(session, ANSWERS);
+    const profile = (await store.getProfile(await webUser(session)))!;
+    const { targets, basis } = explainTargets(profile);
+    const html = await (await get("/start/plan", session)).text();
+
+    // Always visible B2a card: no <details> fold, no Mifflin method paragraph, no separate bold srcr link.
+    expect(html).not.toContain('<details class="howc"');
+    expect(html).not.toContain("Mifflin");
+    expect(html).not.toContain("How we calculate your plan");
+    expect(html).not.toContain('class="srcr');
+
+    // Every number comes straight from explainTargets.
+    expect(html).toContain('class="card phc');
+    expect(html).toContain("How we got there");
+    expect(html).toContain(`You burn <b class="ph-ink"><span class="num">${basis.tdee}</span> kcal</b>`);
+    expect(html).toContain(`Rest <b class="num ph-ink">${basis.bmr}</b>`);
+    expect(html).toContain(`Activity <b class="num ph-acc">+${basis.activityDeltaKcal}</b>`);
+    expect(html).toContain(`<b class="num">${targets.kcal}</b><span>kcal</span>`);
+    expect(html).toContain(`−${Math.abs(basis.appliedDeltaKcal)}`);
+    expect(html).toContain("/ week");
+    // Quiet muted Sources row inside the card bottom (Apple 1.4.1).
+    expect(html).toContain('class="ph-src-quiet" href="/#/sources"');
+    expect(html).not.toContain("You eat");
+    expect(html).not.toContain("Daily target");
+  });
+
+  it("omits the hatched gap and pace line on maintain, and shows surplus on gain (#4213)", async () => {
+    router({ ...CONFIG }, undefined, undefined, true);
+    const sMaintain = await signIn("maintain-b2a");
+    await answerAll(sMaintain, { ...ANSWERS, goal: "maintain" });
+    const htmlM = await (await get("/start/plan", sMaintain)).text();
+    expect(htmlM).toContain('class="card phc');
+    expect(htmlM).not.toContain('class="ph-gap-bar"');
+    expect(htmlM).not.toContain('class="ph-pace-cap');
+
+    const sGain = await signIn("gain-b2a");
+    await answerAll(sGain, { ...ANSWERS, goal: "gain", target_weight_kg: "82" });
+    const pGain = (await store.getProfile(await webUser(sGain)))!;
+    const { basis: bGain } = explainTargets(pGain);
+    const htmlG = await (await get("/start/plan", sGain)).text();
+    expect(htmlG).toContain('class="card phc');
+    expect(htmlG).not.toContain('class="ph-gap-bar"');
+    expect(htmlG).toContain(`+${bGain.appliedDeltaKcal}`);
+    expect(htmlG).toContain('class="ph-pace-cap ph-pace-gain"');
+  });
+
 });
 
 describe("coming back", () => {
@@ -2394,29 +2443,6 @@ describe("the target-weight ruler", () => {
     expect(imperial).not.toContain(`data-step="0.5"`);
   });
 
-  it("hides the whole pill, caption with its number, while the needle sits on now", async () => {
-    const session = await signIn();
-    await walkTo(session, "target_weight_kg");
-    const userId = (await store.userIdForToken(session.split("=")[1]!))!;
-    await store.patchProfile(userId, { target_weight_kg: 80 });
-    const html = await (await get("/start/q?edit=target_weight_kg", session)).text();
-    expect(html).toContain('data-now="80"');
-    expect(html).toContain('data-val="80"');
-    expect(html).toMatch(/<div class="live" style="display:none"><small>Change to goal<\/small><span class="dv"><\/span>/);
-    expect(html).not.toContain("data-cap");
-  });
-
-  it("speaks the label and caption in the page's language", async () => {
-    const de = await walkTo(await signIn("de-label", "google", "de"), "target_weight_kg");
-    expect(de).toContain('<span class="goal-weight-label">Zielgewicht</span>');
-    expect(de).toContain("<small>Änderung bis zum Ziel</small>");
-  });
-
-  it("captions the gain pill with the same small caption and a plus number", async () => {
-    const gain = await walkTo(await signIn(), "target_weight_kg", { goal: "gain", weight_kg: "60" });
-    expect(gain).toMatch(/<div class="live up"><small>Change to goal<\/small><span class="dv">\+ [\d.]+kg<\//);
-  });
-
   /** 80kg at 170cm → the suggested target is 73.5, the healthy floor about 53.5. */
   it("opens on the shared suggestion under the board's own ask, stopping at the floor", async () => {
     const session = await signIn();
@@ -2434,12 +2460,10 @@ describe("the target-weight ruler", () => {
     expect(html).toContain('data-min="54"');
     expect(html).not.toContain("lowest we set");
     expect(html).toContain('data-now="80"');
-    expect(html).toContain('<span class="goal-weight-label">Goal weight</span>');
-    expect(html).toContain('>80kg · now</span>');
     // The live delta says how far the needle sits from now, in the copy's own words — a
     // placeholder left unfilled would print "{weight}" raw inside the live line.
-    expect(html).toMatch(/<div class="live[^>]*><small>Change to goal<\/small><span class="dv">[^<]*6\.5kg<\//);
-    expect(html).not.toMatch(/<div class="live[^>]*>[^<]*<small>[^<]*<\/small><span class="dv">[^<]*\{weight\}/);
+    expect(html).toMatch(/<div class="live[^>]*>[^<]*6\.5 kg<\//);
+    expect(html).not.toMatch(/<div class="live[^>]*>[^<]*\{weight\}/);
   });
 
   it("writes the typed answer straight through — there is no preview state", async () => {

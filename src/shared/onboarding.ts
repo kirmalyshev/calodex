@@ -524,7 +524,7 @@ export interface OnboardingBeatsContent {
  * All required — a ruler with no words is a dead control.
  */
 export interface OnboardingTargetContent {
-  markers: { lowest: string; now: string; nowLowest: string; deltaDown: string; deltaUp: string; deltaCaption: string };
+  markers: { lowest: string; now: string; nowLowest: string; deltaDown: string; deltaUp: string };
   suggestion: { down: string; up: string };
 }
 
@@ -1139,9 +1139,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   // new number.
   // v30 (#4020): diet is a set and the medical list gains three localized rows plus own text.
   // v31 (#4218): the country ask reads "Which country do you live in?" with a one-line why, in every language.
-  // v32 (#4229): `target.markers.deltaCaption` joins every table — a required key a stored v31
-  // revision lacks, so `usableTarget` retires it and every language falls back to this.
-  version: 32,
+  version: 31,
   welcome: {
     lines: [],
     cta: "Get started",
@@ -1401,7 +1399,6 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
       nowLowest: "{weight} · now · lowest we set",
       deltaDown: "− {weight}",
       deltaUp: "+ {weight}",
-      deltaCaption: "Change to goal",
     },
     suggestion: {
       down: "I suggest {weight}, about {pct}% down, a good first goal",
@@ -1904,12 +1901,11 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
     if (typeof markers !== "object" || markers === null) push("target.markers is required");
     else {
       for (const k of Object.keys(markers)) {
-        if (!["lowest", "now", "nowLowest", "deltaDown", "deltaUp", "deltaCaption"].includes(k)) push(`target.markers.${k} is not a used key`);
+        if (!["lowest", "now", "nowLowest", "deltaDown", "deltaUp"].includes(k)) push(`target.markers.${k} is not a used key`);
       }
       for (const k of ["lowest", "now", "nowLowest", "deltaDown", "deltaUp"]) {
         tmpl(markers[k], `target.markers.${k}`, { required: true, allowed: ["weight"], requiredPh: ["weight"] });
       }
-      tmpl(markers.deltaCaption, "target.markers.deltaCaption", { required: true, allowed: [] });
     }
     const suggestion = target.suggestion as Record<string, unknown> | undefined;
     if (typeof suggestion !== "object" || suggestion === null) push("target.suggestion is required");
@@ -2221,7 +2217,7 @@ function usableBlock<T extends { lines?: unknown }>(block: T | undefined, keys: 
 /** The target ruler's words — every marker and both suggestion lines whole, or the block falls back. */
 function usableTarget(t: OnboardingTargetContent | undefined): t is OnboardingTargetContent {
   if (typeof t !== "object" || t === null) return false;
-  return hasKeys(t.markers, ["lowest", "now", "nowLowest", "deltaDown", "deltaUp", "deltaCaption"])
+  return hasKeys(t.markers, ["lowest", "now", "nowLowest", "deltaDown", "deltaUp"])
     && hasKeys(t.suggestion, ["down", "up"]);
 }
 

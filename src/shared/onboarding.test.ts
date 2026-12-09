@@ -579,16 +579,6 @@ describe("the blocks around the questions (ieat-app#2757)", () => {
     expect(bad((c) => { c.target.suggestion.up = "try {wish}"; return c; }).join(" ")).toContain("{wish}");
   });
 
-  it("captions the target ruler's change pill and keeps the markers short", () => {
-    const m = DEFAULT_ONBOARDING_CONTENT.target.markers;
-    expect(DEFAULT_ONBOARDING_CONTENT.plan.info.goalWeight).toBe("Goal weight");
-    expect(m.deltaCaption).toBe("Change to goal");
-    // The pill's number stays "− 6kg" / "+ 6kg": the caption is its own element, not in the 28px string.
-    expect([m.now, m.nowLowest, m.deltaDown, m.deltaUp]).toEqual([
-      "{weight} · now", "{weight} · now · lowest we set", "− {weight}", "+ {weight}"]);
-    expect(bad((c) => { c.target.markers.deltaCaption = ""; return c; }).join(" ")).toContain("deltaCaption");
-  });
-
   it("lets the pace echo hide, never the required pace lines", () => {
     good((c) => { c.pace.echo = ""; return c; });
     expect(bad((c) => { c.pace.rateSuffix = ""; return c; }).join(" ")).toContain("pace.rateSuffix");

@@ -1,6 +1,6 @@
 import {
-  activityWords, fill, kcalNumbers, LANG_LABEL, maintainRange, LANGS_READY, PLAN_TIMELINE, PLAN_WATERFALL, planBalance, planCopyFor,
-  planJourney, planWaterfall, projectionMonth, spellUnit, weightDeltaDisplay, weightDisplay,
+  activityWords, fill, kcalNumbers, LANG_LABEL, LANGS_READY, PLAN_TIMELINE, planCopyFor,
+  planHowBars, planJourney, planPaceLine, projectionMonth, spellUnit, weightDeltaDisplay, weightDisplay,
   sourcesCopyFor, wholeNumbers, youCopyFor,
   type FoodTargets, type GoalProjection, type Lang, type OnboardingContent, type Profile,
   type TargetBasis,
@@ -34,8 +34,6 @@ export interface PlanView {
 }
 
 const T = PLAN_TIMELINE;
-/** A signed kcal delta with no thousands separator, like every kcal figure. */
-const signedKcal = (lang: Lang) => (x: number): string => (Math.round(x) < 0 ? "−" : "+") + kcalNumbers(lang)(Math.abs(x));
 const sec = (n: number): string => `${+n.toFixed(2)}s`;
 
 export function plan(v: PlanView): string {
@@ -44,9 +42,7 @@ export function plan(v: PlanView): string {
   const P = v.content.plan;
   const maintain = v.profile.goal === "maintain";
   const arrives = !maintain && v.projection !== null && !v.projection.beyondHorizon;
-  const bars = maintain ? null : planWaterfall(v.basis, v.targets.kcal);
-  const balance = maintain ? planBalance(v.basis, v.targets.kcal) : null;
-  const left = arrives ? journeyCard(v, COPY) : balance ? balanceCard(v, COPY, balance) : "";
+  const left = arrives ? journeyCard(v, COPY) : "";
   const goal = goalWords(v, COPY);
   const headline = maintain
     ? fill(P.goal.maintain, { kg: weightDisplay(v.profile.weight_kg!, v.profile.units, v.lang) })
@@ -68,11 +64,7 @@ ${everyDayCard(v, COPY)}</div>` : ""}
 ${left ? "" : everyDayCard(v, COPY)}
 ${infoCard(v, COPY, goal)}
 ${firstCard(v, COPY)}
-<details class="howc"><summary class="t13 m">ⓘ ${escape(COPY.howCalc)}</summary>
-${bars ? waterfallCard(v, bars) : ""}
-<p class="t12 m pmeth">${escape(COPY.method)}<br>${escape(COPY.methodSource)}</p>
-</details>
-${v.hasWebApp ? `<a class="srcr t13" href="/#/sources" target="_blank" rel="noopener">${escape(sourcesCopyFor(v.lang).entry)}</a>` : ""}
+${howGotThereCard(v, COPY)}
 </div>
 </div>
 ${v.hasWebApp ? "" : languagePicker(v.lang)}
@@ -219,56 +211,39 @@ ${ticks}
 </div>`;
 }
 
-/** Maintain: "You burn" (at rest | your days) and "Your plan" grown to the same length, an ink tick where they meet. */
-function balanceCard(v: PlanView, COPY: ReturnType<typeof planCopyFor>, b: NonNullable<ReturnType<typeof planBalance>>): string {
+/**
+ * How we got there (B2a, calodex_app#4213): thin burn bar (Rest + Activity) directly over the hero
+ * target bar and recessed hatched not-eaten gap on one shared scale, pace caption right-aligned
+ * under the gap, and one quiet muted `How we calculate · Sources` link at the card bottom.
+ */
+function howGotThereCard(v: PlanView, COPY: ReturnType<typeof planCopyFor>): string {
   const YOU = youCopyFor(v.lang).phone;
+  const bars = planHowBars(v.basis, v.basis.planKcal);
+  const sourcesLink = v.hasWebApp
+    ? `<div class="ph-hr"></div><a class="ph-src-quiet" href="/#/sources" target="_blank" rel="noopener"><span>${escape(sourcesCopyFor(v.lang).entry)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>`
+    : "";
+  if (bars === null) {
+    if (!v.hasWebApp) return "";
+    return `<div class="card phc rise" style="--d:.85s"><div class="ph-head"><span class="ct">${escape(YOU.basisTitle)}</span></div>${sourcesLink}</div>`;
+  }
   const kn = kcalNumbers(v.lang);
-  const sn = signedKcal(v.lang);
-  const [dRest, dDays] = T.maintain.burn;
-  const pct = (x: number) => `${+(x * 100).toFixed(2)}%`;
-  const seg = (flex: number, delay: number, dur: number, cls: string, text: string) =>
-    `<i class="gx ${cls}" style="--d:${sec(delay)};animation-duration:${sec(dur)};flex:${flex}">${escape(text)}</i>`;
-  return `<div class="card jc">
-<b class="d d22 goal">${escape(fill(v.content.plan.goal.maintain, { kg: weightDisplay(v.profile.weight_kg!, v.profile.units, v.lang) }))}</b>
-<div class="t13 m">${escape(fill(v.content.plan.goal.maintainRange, { range: maintainRange(v.profile.weight_kg!, v.profile.units, v.lang) }))}</div>
-<div class="bal">
-<span class="t13 semi">${escape(COPY.youBurn)}</span>
-<div class="brow" style="width:${pct(b.share.burn)}">${seg(b.burn.rest, dRest, 0.6, "rest", kn(b.burn.rest))}${seg(b.burn.days, dDays, 0.3, "days", sn(b.burn.days))}</div>
-<span class="t13 semi">${escape(COPY.yourPlan)}</span>
-<div class="brow" style="width:${pct(b.share.plan)}">${seg(1, T.maintain.plan, 1, "plan", kn(v.targets.kcal))}</div>
-<i class="pop tick" style="--d:${sec(T.maintain.tick)};left:${pct(b.share.burn)}"></i>
-</div>
-<span class="sr">${escape(YOU.atRest)} ${escape(kn(b.burn.rest))} ${escape(YOU.yourDays)} ${escape(sn(b.burn.days))}</span>
-</div>`;
-}
-
-/** How we got there: at rest, your days, your pace, your plan — to scale from 0, summing to the plan. */
-function waterfallCard(v: PlanView, bars: NonNullable<ReturnType<typeof planWaterfall>>): string {
-  const YOU = youCopyFor(v.lang).phone;
-  const COPY = planCopyFor(v.lang);
-  const kn = kcalNumbers(v.lang);
-  const sn = signedKcal(v.lang);
-  const W = PLAN_WATERFALL;
-  const names = { rest: YOU.atRest, days: YOU.yourDays, pace: YOU.yourPace, plan: COPY.yourPlan };
-  const aria = bars.map((b) => `${names[b.id]} ${b.id === "plan" || b.id === "rest" ? kn(b.value) : sn(b.value)}`).join(", ");
-  const parts = bars.map((b, i) => {
-    const plan = b.id === "plan";
-    const fill_ = plan ? "var(--accent)" : b.id === "rest" ? "var(--line)"
-      : b.id === "days" ? `var(--accent)" fill-opacity=".32` : b.down ? `var(--care)" fill-opacity=".22` : `var(--accent)" fill-opacity=".18`;
-    const tone = plan ? "var(--ink)" : b.id === "rest" ? "var(--ink)" : b.id === "days" || !b.down ? "var(--accent)" : "var(--care)";
-    const text = b.id === "rest" || plan ? kn(b.value) : sn(b.value);
-    const dur = plan ? ` animation-duration:.5s` : "";
-    const next = bars[i + 1];
-    const step = next && i < 2
-      ? `<line class="fade" style="--d:${sec(b.delay)}" x1="${b.x + W.width}" x2="${next.x}" y1="${b.level}" y2="${b.level}" stroke="var(--line)" stroke-dasharray="2 2"/>`
-      : "";
-    return `<rect class="gy${b.down ? " dn" : ""}" style="--d:${sec(b.delay)};${dur}" x="${b.x}" y="${+b.y.toFixed(1)}" width="${W.width}" height="${+b.height.toFixed(1)}" rx="6" fill="${fill_}"/>
-<text class="fade fig${plan ? " big" : ""}" style="--d:${sec(b.delay + T.figure)};fill:${tone}" x="${b.x + W.width / 2}" y="${+b.labelY.toFixed(1)}" text-anchor="middle">${escape(text)}</text>${step}
-<text x="${b.x + W.width / 2}" y="${W.labelBaseline}" text-anchor="middle"${plan ? ` class="ink"` : ""}>${escape(names[b.id])}</text>`;
-  }).join("\n");
-  return `<div class="card wc"><span class="lab">${escape(YOU.basisTitle)}</span>
-<div class="wg"><svg class="pgraph" viewBox="${W.viewBox}" width="100%" role="img" aria-label="${escape(aria)}"><line x1="2" x2="318" y1="${W.baseline}" y2="${W.baseline}" stroke="var(--hair)"/>
-${parts}
-</svg></div>
+  const kcalUnit = spellUnit(v.lang, "kcal");
+  const paceLine = planPaceLine(bars.deltaKcal, v.profile.units, v.lang);
+  const burnWidth = bars.burnShare < 1 ? ` style="width:${+(bars.burnShare * 100).toFixed(2)}%"` : "";
+  const mainBar = bars.kind === "lose"
+    ? `<div class="ph-eat-bar" style="flex:${bars.targetKcal}"><span class="ph-eat-v"><b class="num">${escape(kn(bars.targetKcal))}</b><span>${escape(kcalUnit)}</span></span></div><div class="ph-gap-bar" style="flex:${bars.gapKcal}"><b class="num">−${escape(kn(bars.gapKcal))}</b></div>`
+    : bars.kind === "gain"
+    ? `<div class="ph-eat-bar ph-eat-full ph-eat-gain" style="flex:1"><span class="ph-eat-v"><b class="num">${escape(kn(bars.targetKcal))}</b><span>${escape(kcalUnit)}</span></span><b class="num ph-surplus">+${escape(kn(bars.surplusKcal))}</b></div>`
+    : `<div class="ph-eat-bar ph-eat-full" style="flex:1"><span class="ph-eat-v"><b class="num">${escape(kn(bars.targetKcal))}</b><span>${escape(kcalUnit)}</span></span></div>`;
+  const paceHtml = paceLine !== null
+    ? `<div class="ph-pace-cap${bars.kind === "gain" ? " ph-pace-gain" : ""}">${escape(paceLine)}</div>`
+    : "";
+  const footCls = v.hasWebApp ? "" : " phc-nofoot";
+  return `<div class="card phc${footCls} rise" style="--d:.85s">
+<div class="ph-head"><span class="ct">${escape(YOU.basisTitle)}</span><span class="t12 m">${escape(COPY.youBurn)} <b class="ph-ink"><span class="num">${escape(kn(bars.burnKcal))}</span> ${escape(kcalUnit)}</b></span></div>
+<div class="ph-seg-lbls"${burnWidth}><span style="flex:${bars.restKcal}">${escape(COPY.rest)} <b class="num ph-ink">${escape(kn(bars.restKcal))}</b></span><span class="ph-seg-r" style="flex:${bars.activityKcal}">${escape(COPY.activity)} <b class="num ph-acc">+${escape(kn(bars.activityKcal))}</b></span></div>
+<div class="ph-burn-track"${burnWidth} aria-hidden="true"><i class="ph-rest-bar" style="flex:${bars.restKcal}"></i><i class="ph-act-bar" style="flex:${bars.activityKcal}"></i></div>
+<div class="ph-main-bar">${mainBar}</div>
+${paceHtml}${sourcesLink}
 </div>`;
 }

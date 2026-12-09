@@ -1516,7 +1516,6 @@ details.how p { margin-top: 8px; }
     field(card, 'Now-at-lowest mark — {weight} is computed', t.markers.nowLowest, function (v) { t.markers.nowLowest = v; });
     field(card, 'Down delta — {weight} is computed', t.markers.deltaDown, function (v) { t.markers.deltaDown = v; });
     field(card, 'Up delta — {weight} is computed', t.markers.deltaUp, function (v) { t.markers.deltaUp = v; });
-    field(card, 'Caption over the delta pill', t.markers.deltaCaption, function (v) { t.markers.deltaCaption = v; });
     field(card, 'Lose suggestion — {weight} and {pct} are computed', t.suggestion.down, function (v) { t.suggestion.down = v; }, true);
     field(card, 'Gain suggestion — {weight} and {pct} are computed', t.suggestion.up, function (v) { t.suggestion.up = v; }, true);
     return card;
