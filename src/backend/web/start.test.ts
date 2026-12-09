@@ -2294,7 +2294,22 @@ describe("the pace question names the goal (#3192)", () => {
     expect(html).toContain(`<span class="note">${capped.markerText}</span>`);
     const steadyRow = html.match(/<label class="opt"><input type="radio" name="answer" value="steady"[\s\S]*?<\/label>/)?.[0] ?? "";
     expect(steadyRow).toContain(capped.markerText!);
+    const shownRate = weightDisplay(capped.ratePerWeek!, profile.units, "en");
+    expect(steadyRow.split(shownRate).length - 1).toBe(1);
     expect(html).not.toContain("capped at the safe limit");
+  });
+
+  it("keeps the row's rate when the floor marker, which carries none, is the one shown", async () => {
+    const session = await signIn();
+    const small = { height_cm: "145", weight_kg: "45", target_weight_kg: "44" };
+    const html = await walkTo(session, "pace", small);
+    const profile = (await store.getProfile(await webUser(session)))!;
+    const floored = pacePreview(profile, "push", new Date(), "en", DEFAULT_ONBOARDING_CONTENT)!;
+    expect(floored.marker).toBe("floor");
+    const pushRow = html.match(/<label class="opt"><input type="radio" name="answer" value="push"[\s\S]*?<\/label>/)?.[0] ?? "";
+    const shownRate = weightDisplay(floored.ratePerWeek!, profile.units, "en");
+    expect(pushRow.split(shownRate).length - 1).toBe(1);
+    expect(pushRow).toContain(floored.markerText!);
   });
 });
 
