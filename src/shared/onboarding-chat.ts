@@ -878,6 +878,12 @@ export interface PacePreview {
   markerText: string | null;
 }
 
+/** The cap's sentence exists only for a positive computed rate: zero rounded is no cap to name. */
+export function capMarkerForRate(ratePerWeek: number | null, units: Units | null, lang: Lang, template: string): string | null {
+  if (ratePerWeek === null || ratePerWeek <= 0) return null;
+  return fill(template, { rate: weightDisplay(ratePerWeek, units, lang) });
+}
+
 export function pacePreview(
   p: Profile,
   pace: Pace,
@@ -892,23 +898,26 @@ export function pacePreview(
   // `result` is editable copy; `floorMarker`/`capMarker` stay code — the cap and floor's own
   // explanation is bound to `explainTargets`, not the content revision (ieat-app#2757).
   const copy = chatCopyFor(lang).pace;
+  const ratePerWeek = proj === null ? null : Math.round(proj.kgPerWeek * 10) / 10;
   // The floor wins when both bit: "every pace lands here" is the floor's story, and the cap's
   // marker under it would explain a number that the floor, not the cap, produced.
-  const marker = basis.floorApplied ? "floor" as const
-    : basis.shareCapApplied ? "cap" as const
-    : null;
+  // A capped pace can still have no honest projection — already at target, or before activity —
+  // and then there is no cap rate to name, so the marker and its text are absent together.
+  const capText = capMarkerForRate(ratePerWeek, p.units, lang, copy.capMarker);
+  const guard = basis.floorApplied
+    ? { marker: "floor" as const, markerText: fill(copy.floorMarker, { floor: kcalNumbers(lang)(basis.floorKcal) }) }
+    : basis.shareCapApplied && capText !== null
+      ? { marker: "cap" as const, markerText: capText }
+      : { marker: null, markerText: null };
   return {
-    ratePerWeek: proj === null ? null : Math.round(proj.kgPerWeek * 10) / 10,
+    ratePerWeek,
     // A stored revision may still carry a " · …{kcal}…" segment: that segment is cut, never shown (#3192).
     line: proj === null ? null : fill(content.pace.result.replace(/ · (?:(?! · ).)*?\{kcal\}(?:(?! · ).)*/, ""), {
       target: weightDisplay(p.target_weight_kg, p.units, lang),
       month: projectionMonth(today, proj.weeks, lang),
       kcal: kcalNumbers(lang)(targets.kcal),
     }),
-    marker,
-    markerText: marker === "floor"
-      ? fill(copy.floorMarker, { floor: kcalNumbers(lang)(basis.floorKcal) })
-      : marker === "cap" ? copy.capMarker : null,
+    ...guard,
   };
 }
 
