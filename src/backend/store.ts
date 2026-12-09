@@ -223,11 +223,6 @@ export interface PendingMeal {
   analysis: MealAnalysis;
   date: string;
   expiresAt: number;
-  /**
-   * The photo meal this proposal split from, when one was in focus. Internal lineage, never a
-   * client assertion: confirmation reads it scoped to this user and copies the still-present photos.
-   */
-  sourceMealId?: string;
 }
 
 /** The columns a profile patch may touch. Mirrors `PatchProfileRequest` minus the control flags. */
@@ -2289,12 +2284,8 @@ export interface Store {
   putOffProducts(rows: OffProduct[]): Promise<number>;
 
   // ── Meals ──────────────────────────────────────────────────────────────────────────────────
-  /**
-   * False when a meal with this id already exists — a confirm racing itself; the first one won.
-   * `photos`, when passed, are written with the meal as ONE store operation: a split proposal's
-   * confirm must never land a meal whose photographs a later, separate write lost.
-   */
-  insertMeal(record: MealRecord, photos?: { mime: string; bytes: Uint8Array }[]): Promise<boolean>;
+  /** False when a meal with this id already exists — a confirm racing itself; the first one won. */
+  insertMeal(record: MealRecord): Promise<boolean>;
   /** Scoped: another user's meal id resolves to null, not to their row. */
   getMeal(userId: string, mealId: string): Promise<MealRecord | null>;
   /** Scoped, several at once; ids that are not this user's are simply absent. Any order. */

@@ -1109,16 +1109,9 @@ export async function confirmPendingMeal(
   });
 
   let record: MealRecord;
-  let splitPhotos: { mime: string; bytes: Uint8Array }[] = [];
   try {
     const verdicts = await gatedVerdicts(deps, userId, pending.analysis);
     const restrictions = (await deps.store.getProfile(userId))?.restrictions ?? [];
-    // The lineage is internal and user-scoped here like every meal read: a source id belonging to
-    // somebody else resolves absent, exactly as if that meal were gone.
-    const splitSource = pending.sourceMealId ? await deps.store.getMeal(userId, pending.sourceMealId) : null;
-    splitPhotos = splitSource && (splitSource.photos ?? 0) > 0
-      ? (await deps.store.getPhotos(userId, splitSource.id)).map((p) => ({ mime: p.mime, bytes: p.bytes }))
-      : [];
     record = {
       ...pending.analysis,
       id: pendingId,
@@ -1126,8 +1119,6 @@ export async function confirmPendingMeal(
       ts: new Date().toISOString(),
       date: pending.date,
       verdicts,
-      ...(splitSource?.photo_compression !== undefined ? { photo_compression: splitSource.photo_compression } : {}),
-      ...(splitSource?.photo_max_edge !== undefined ? { photo_max_edge: splitSource.photo_max_edge } : {}),
       // A pending row written before #118 carries no score — it is computed here, never trusted
       // off the stored proposal.
       healthScore: healthScore({ ...pending.analysis, verdicts }, restrictions),
@@ -1141,7 +1132,7 @@ export async function confirmPendingMeal(
   }
   let inserted: boolean;
   try {
-    inserted = await deps.store.insertMeal(record, splitPhotos);
+    inserted = await deps.store.insertMeal(record);
   } catch (e) {
     // The insert can commit and still throw (a statement timeout, a deadline abort, #2695). A meal
     // under this id means the proposal must NOT come back, or a later "no" answers "cancelled" over

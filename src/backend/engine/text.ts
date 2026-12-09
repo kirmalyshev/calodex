@@ -322,14 +322,7 @@ export async function textTurn(
         // offering its button at it, so the two must be the same instant rather than two calls to
         // the clock a few milliseconds apart.
         const expiresAt = Date.now() + deps.config.pendingTtlMs;
-        await deps.store.putPending({
-          id: pendingId, userId, analysis, date, expiresAt,
-          // A correction note can still settle as a proposal when the router misreads it; that
-          // proposal is a split off the plate it was written on, so its lineage lets confirm keep
-          // the photograph. Chat's automatic focus is not that signal: a plain meal typed there
-          // must never inherit the newest photo meal's photographs.
-          ...(input.focusMealNote === true && focus !== null && (focus.photos ?? 0) > 0 ? { sourceMealId: focus.id } : {}),
-        });
+        await deps.store.putPending({ id: pendingId, userId, analysis, date, expiresAt });
         return {
           kind: "proposed", pendingId, analysis, date, expiresAt: new Date(expiresAt).toISOString(),
           // The card's verdict words, in the account's language, composed where the verdict was.

@@ -3426,18 +3426,18 @@ describe("a remove that arrives before its job (ieat-app#2684)", () => {
   });
 });
 
-describe("a split proposal from a photo meal", () => {
+describe("a split proposal from a correction note", () => {
   const settle = async (userId: string, clientId: string) => {
     const until = Date.now() + 10_000;
     for (;;) {
       const j = await photoJob(deps, userId, clientId);
-      if (!j || j.kind === "settled") return j;
+      if (j?.kind === "settled") return j;
       if (Date.now() > until) throw new Error("job never settled");
       await new Promise((r) => setTimeout(r, 15));
     }
   };
 
-  it("keeps the meal's photos when its correction note still settles as a proposal", async () => {
+  it("logs without the bound meal's photos", async () => {
     const userId = await onboard();
     const first = await logPhotoMeal(deps, userId, photo(4));
     if (first.kind !== "logged") throw new Error("expected logged");
@@ -3448,11 +3448,10 @@ describe("a split proposal from a photo meal", () => {
     if (!j || j.kind !== "settled" || j.result.kind !== "proposed") throw new Error(`expected proposed, got ${JSON.stringify(j)}`);
     const confirmed = await confirmPendingMeal(deps, userId, j.result.pendingId);
     if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
-    expect((await store.getMeal(userId, confirmed.mealId))?.photos).toBe(1);
-    const copied = await store.getPhotos(userId, confirmed.mealId);
-    expect(copied).toHaveLength(1);
-    expect(Array.from(copied[0]!.bytes)).toEqual(Array.from(jpeg(4)));
-    // A split is a copy, not a move: the meal it came from keeps its own photo.
+    // A correction edits its meal in place. A proposal is a separate meal, and the plate's
+    // photograph stays with the meal it was taken of.
+    expect((await store.getMeal(userId, confirmed.mealId))?.photos ?? 0).toBe(0);
+    expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
     expect((await store.getMeal(userId, first.mealId))?.photos).toBe(1);
     await drainJobs(deps, 1000);
   });
@@ -3467,40 +3466,5 @@ describe("a split proposal from a photo meal", () => {
     if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
     expect((await store.getMeal(userId, confirmed.mealId))?.photos ?? 0).toBe(0);
     expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
-  });
-
-  it("still logs the proposal without photos when the source meal is gone at confirm", async () => {
-    const userId = await onboard();
-    const first = await logPhotoMeal(deps, userId, photo(4));
-    if (first.kind !== "logged") throw new Error("expected logged");
-    startJobs(deps);
-    const clientId = crypto.randomUUID();
-    await queueMealUpdate(deps, userId, { kind: "note", mealId: first.mealId, text: "Хлеб со сгущёнкой", clientId });
-    const j = await settle(userId, clientId);
-    if (!j || j.kind !== "settled" || j.result.kind !== "proposed") throw new Error(`expected proposed, got ${JSON.stringify(j)}`);
-    expect(await store.deleteMeal(userId, first.mealId)).toBe(true);
-    const confirmed = await confirmPendingMeal(deps, userId, j.result.pendingId);
-    if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
-    expect((await store.getMeal(userId, confirmed.mealId))?.photos ?? 0).toBe(0);
-    expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
-    await drainJobs(deps, 1000);
-  });
-
-  it("never copies another account's photographs, however the lineage row was written", async () => {
-    const victim = await onboard();
-    const attacker = await onboard();
-    const theirs = await logPhotoMeal(deps, victim, photo(4));
-    if (theirs.kind !== "logged") throw new Error("expected logged");
-    const split = await handleText(deps, attacker, { text: "a coffee" });
-    if (split.kind !== "proposed") throw new Error(`expected proposed, got ${split.kind}`);
-    const pendingId = crypto.randomUUID();
-    await store.putPending({
-      id: pendingId, userId: attacker, analysis: split.analysis, date: split.date,
-      expiresAt: Date.now() + 60_000, sourceMealId: theirs.mealId,
-    });
-    const confirmed = await confirmPendingMeal(deps, attacker, pendingId);
-    if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
-    expect((await store.getMeal(attacker, confirmed.mealId))?.photos ?? 0).toBe(0);
-    expect(await store.getPhotos(attacker, confirmed.mealId)).toEqual([]);
   });
 });
