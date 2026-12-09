@@ -345,7 +345,7 @@ export const CONTROL_SCRIPT = `(function () {
     var fold = function (s) {
       // The backslash is doubled because this IS a template literal — the page's own JS regex
       // must read \p{M}, and an uncooked \p would reach the browser as plain p.
-      return (s || "").toLowerCase().normalize("NFD").replace(/\\p{M}/gu, "");
+      return (s || "").toLowerCase().normalize("NFD").replace(/\\p{M}/gu, "").replace(/[’‘]/g, "'").replace(/&/g, "and");
     };
     var ctyHits = function () {
       return ctyRows.filter(function (row) { return !row.classList.contains("hide"); })

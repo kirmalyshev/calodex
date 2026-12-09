@@ -8,11 +8,17 @@ test("the profile country editor filters the ISO list", async ({ inWebApp: page 
   await page.getByRole("button", { name: /^Country/ }).click();
   const group = page.getByRole("radiogroup", { name: "Country" });
   await expect(group.getByRole("radio")).toHaveCount(250);
+  // Germany is the held fixture country, far enough down the ISO list that opening the row scrolls it into view.
+  await expect.poll(() => group.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 
   await page.getByRole("searchbox").fill("serbia");
   await expect(group.getByRole("radio")).toHaveCount(2);
   await expect(page.getByRole("radio", { name: "Serbia" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Somewhere else" })).toBeVisible();
+
+  // The hidden held country must not keep the group's one Tab stop: Tab leaves the search for Serbia.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: "Serbia" })).toBeFocused();
 
   await page.getByRole("radio", { name: "Serbia" }).click();
   await expect(page.getByRole("radio", { name: "Serbia" })).toHaveAttribute("aria-checked", "true");

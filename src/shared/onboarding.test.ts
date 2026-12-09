@@ -950,7 +950,7 @@ describe("resolving the country, and deciding whether to ask", () => {
     expect(resolveCountry({ email: "someone@gmail.com" })).toEqual({ country: "other", ask: true });
     // Generic-use ccTLDs are not a country hint: most `.io`, `.me`, `.ai`, `.co`, `.tv` and `.am`
     // registrations are products, people or media outside those territories.
-    for (const tld of ["ac", "ai", "am", "cc", "co", "fm", "io", "ly", "me", "sh", "to", "tv", "ws"]) {
+    for (const tld of ["ac", "ai", "am", "bz", "cc", "cf", "co", "cx", "fm", "ga", "gg", "gq", "io", "is", "la", "ly", "me", "ml", "nu", "pw", "sh", "so", "st", "tk", "to", "tv", "vc", "ws"]) {
       expect(resolveCountry({ email: `someone@example.${tld}` })).toEqual({ country: "other", ask: true });
     }
     expect(resolveCountry({ email: "x@privaterelay.appleid.com" })).toEqual({ country: "other", ask: true });

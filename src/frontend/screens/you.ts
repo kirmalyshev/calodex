@@ -227,7 +227,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
    *  picking redraws the rows — the fresh group's checked radio takes the focus the redraw dropped.
    *  `selectOnly` is for a group whose click commits: its arrows move the held row, and Enter,
    *  Space or a click commits it. */
-  const radioKeys = (group: HTMLElement, redrawnRoot?: HTMLElement, selectOnly = false): void => {
+  const radioKeys = (group: HTMLElement, redrawnRoot?: HTMLElement, selectOnly = false): (() => void) => {
     const radios = (): HTMLElement[] => [...group.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hidden);
     const rove = (): void => {
       const rs = radios();
@@ -263,6 +263,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         .find((g) => g.getAttribute("aria-label") === label);
       fresh?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
     });
+    return rove;
   };
 
   /** The units/language pickers — the phone's sheet as a panel: the options, the one held ticked
@@ -633,6 +634,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         const list = el("div", `peditopts${searchable ? " scroll" : ""}`);
         if (!multi) { list.setAttribute("role", "radiogroup"); list.setAttribute("aria-label", youRowLabel(id)); }
         const rows = options.map((o) => ({ o, node: optLine(o.label, o.selected, o.onPick, multi) }));
+        let rove: (() => void) | null = null;
         const applyFilter = (): void => {
           if (!field) return;
           countryQuery = field.value;
@@ -640,12 +642,17 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
             node.hidden = !(o.value === "other" || countryQuery.trim() === "" ||
               countryMatches(o.value as CountryCode, lang, field.value));
           }
+          rove?.();
         };
         for (const { node } of rows) list.append(node);
         applyFilter();
         field?.addEventListener("input", applyFilter);
-        if (!multi) radioKeys(list, body);
+        rove = !multi ? radioKeys(list, body) : null;
         box.append(list);
+        const held = rows.find(({ o, node }) => o.selected && !node.hidden);
+        if (held) requestAnimationFrame(() => {
+          list.scrollTop = Math.max(0, held.node.offsetTop - list.offsetTop - list.clientHeight / 2);
+        });
       }
       return box;
     };

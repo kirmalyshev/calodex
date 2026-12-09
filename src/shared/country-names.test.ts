@@ -84,7 +84,14 @@ describe("countryMatches", () => {
     expect(countryMatches("at", "ru", "france")).toBe(false);
     expect(countryMatches("at", "de", "osterreich")).toBe(true);
     expect(countryMatches("es", "es", "espana")).toBe(true);
+    expect(countryMatches("ci", "en", "cote d'ivoire")).toBe(true);
+    expect(countryMatches("ba", "en", "bosnia and")).toBe(true);
     expect(countryMatches("other", "en", "o")).toBe(false);
+    expect(COUNTRY_NAMES.en.cn).toBe("China");
+    expect(COUNTRY_NAMES.de.cn).toBe("China");
+    expect(COUNTRY_NAMES.ru.cn).toBe("Китай");
+    expect(COUNTRY_NAMES["zh-Hans"].cn).toBe("中国");
+    expect(COUNTRY_NAMES.fi.cn).toBe("Kiina");
   });
 });
 

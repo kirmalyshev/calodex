@@ -714,7 +714,7 @@ export function countrySearchNames(code: Exclude<CountryCode, "other">, lang: La
 }
 
 /** Lowercase, diacritics stripped — the fold a country search runs on both sides. */
-const foldName = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+const foldName = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[’‘]/g, "'").replace(/&/g, "and");
 
 /** True when the query is inside the country's local or English name (`other` never matches). */
 export function countryMatches(code: CountryCode, lang: Lang, query: string): boolean {
@@ -916,7 +916,7 @@ const LANGUAGE_COUNTRY: Record<string, CountryCode | undefined> = {
  * direction — it asks rather than preselecting a wrong country.
  */
 const GENERIC_USE_CCTLDS = new Set([
-  "ac", "ai", "am", "cc", "co", "fm", "io", "ly", "me", "sh", "to", "tv", "ws",
+  "ac", "ai", "am", "bz", "cc", "cf", "co", "cx", "fm", "ga", "gg", "gq", "io", "is", "la", "ly", "me", "ml", "nu", "pw", "sh", "so", "st", "tk", "to", "tv", "vc", "ws",
 ]);
 
 function suggestFromEmail(email: string | null | undefined): CountryCode {
