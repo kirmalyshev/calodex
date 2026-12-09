@@ -2291,7 +2291,8 @@ describe("the pace question names the goal (#3192)", () => {
     expect(capped.marker).toBe("cap");
     expect(capped.markerText).toContain("capped at");
     expect(html).toContain(`<span class="note">${capped.markerText}</span>`);
-    expect(html.split(capped.markerText!).length - 1).toBeGreaterThanOrEqual(2);
+    const steadyRow = html.match(/<label class="opt"><input type="radio" name="answer" value="steady"[\s\S]*?<\/label>/)?.[0] ?? "";
+    expect(steadyRow).toContain(capped.markerText!);
     expect(html).not.toContain("capped at the safe limit");
   });
 });
