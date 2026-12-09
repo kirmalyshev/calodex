@@ -1138,7 +1138,8 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   // line and the baseline title drop their "Here is …" lead-in in every language — new words,
   // new number.
   // v30 (#4020): diet is a set and the medical list gains three localized rows plus own text.
-  version: 30,
+  // v31 (#4218): the country ask reads "Which country do you live in?" with a one-line why, in every language.
+  version: 31,
   welcome: {
     lines: [],
     cta: "Get started",
