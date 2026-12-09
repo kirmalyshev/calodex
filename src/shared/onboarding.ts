@@ -722,7 +722,7 @@ export function countrySearchNames(code: Exclude<CountryCode, "other">, lang: La
 export function countrySearchFold(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[’‘]/g, "'").replace(/&/g, "and").replace(/-/g, " ")
-    .replace(/\bst\.?(?=\s|$)/g, "saint")
+    .replace(/\bst\.?(?!\S)/g, "saint")
     .replace(/\s+/g, " ").trim();
 }
 
