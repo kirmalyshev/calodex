@@ -19,7 +19,7 @@ import {
   MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MIN_AGE, MIN_WEIGHT_KG, DIETS, MEDICAL_TAGS,
   answerLabel, askLines, askPlaceholder, capNote, chatCopyFor, checkDirection, checkNumber,
   countryLabel, dietsOf, explainTargets, isAnswered, medicalOf, minHealthyKg, offerHeadline,
-  madeForYouCards, pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
+  capMarkerForRate, madeForYouCards, pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
   planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine,
   streakDelta, weightDeltaDisplay, weightDisplay,
   type ChatPromptId, type Profile,
@@ -457,7 +457,11 @@ describe("the plan's computed words", () => {
   it("says which guard decided the pace's number, with its marker", () => {
     const capped = pacePreview(her, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(capped.marker).toBe("cap");
-    expect(capped.markerText).toContain("capped at the safe limit");
+    expect(capped.markerText).toContain("capped at");
+    expect(capped.markerText).toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")} a week`);
+    const imperial = pacePreview({ ...her, units: "imperial" }, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
+    expect(imperial.markerText).toContain(`${weightDisplay(imperial.ratePerWeek!, "imperial", "en")} a week`);
+    expect(imperial.markerText).not.toContain("kg");
     // A profile light enough that the floor decides gets the floor's marker instead.
     const small = profile({ ...her, weight_kg: 55, target_weight_kg: 52, height_cm: 155 });
     const floored = pacePreview(small, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
@@ -465,6 +469,21 @@ describe("the plan's computed words", () => {
       expect(floored.markerText).toContain("never below");
       expect(floored.markerText).not.toContain("{floor}");
     }
+  });
+
+  it("never names a zero cap rate", () => {
+    const template = chatCopyFor("en").pace.capMarker;
+    expect(capMarkerForRate(0, null, "en", template)).toBeNull();
+    expect(capMarkerForRate(0.4, null, "en", template)).toBe("capped at 0.4kg a week");
+  });
+
+  it("never names the cap without a rate where the projection honestly has none", () => {
+    const atTarget = { ...her, target_weight_kg: her.weight_kg };
+    expect(explainTargets({ ...atTarget, pace: "push" }, SEP_24).basis.shareCapApplied).toBe(true);
+    const preview = pacePreview(atTarget, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
+    expect(preview.ratePerWeek).toBeNull();
+    expect(preview.marker).toBeNull();
+    expect(preview.markerText).toBeNull();
   });
 
   it("is null where the arithmetic honestly has nothing", () => {

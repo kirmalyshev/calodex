@@ -92,6 +92,7 @@ describe("every language's chat copy", () => {
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{month}");
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{kcal}");
       expect(copy.pace.rate, `${lang}.pace.rate`).toContain("{rate}");
+      expect(copy.pace.capMarker, `${lang}.pace.capMarker`).toContain("{rate}");
       expect(copy.pace.floorMarker, `${lang}.pace.floorMarker`).toContain("{floor}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{delta}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{month}");
@@ -105,6 +106,11 @@ describe("every language's chat copy", () => {
       expect(copy.echo.rest, `${lang}.echo.rest`).toContain("{rest}");
       expect(copy.echo.days, `${lang}.echo.days`).toContain("{burn}");
     }
+  });
+
+  it("keeps the Korean and Gujarati cap rates free of attached particles or endings", () => {
+    expect(chatCopyFor("ko").pace.capMarker).toBe("주당 최대 {rate}");
+    expect(chatCopyFor("gu").pace.capMarker).toBe("પ્રતિ અઠવાડિયું સૌથી વધુ {rate}");
   });
 });
 
