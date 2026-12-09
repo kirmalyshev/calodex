@@ -35,3 +35,11 @@ describe("the streak ask on Home (#3933)", () => {
     expect(sheet).not.toMatch(/querySelector[A-Za-z]*\(\s*"\.fscrim"/);
   });
 });
+
+// #4227: nothing is preselected, so the sheet's first draw has no selected row to focus. Focus lands on the first option.
+test("no row is pressed and focus lands on the first option, never a preselected one (#4227)", async () => {
+  const text = await src("streak-ask.ts");
+  expect(text).not.toMatch(/aria-pressed",\s*"true"/);
+  expect(text).not.toContain('".opt.sel"');
+  expect(text).toMatch(/\?\?\s*next\.querySelector<HTMLElement>\(\s*"\.opt"\s*\)/);
+});

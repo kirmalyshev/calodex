@@ -91,7 +91,8 @@ test("entitled: Home before any meal, then #/log logs it, Agree goes Home, and H
   const streak = askDialog(page);
   await expect(streak).toBeVisible();
   await expect(streak).toHaveCount(1);
-  await expect(streak.getByRole("button", { pressed: true })).toHaveText(/^14 days/);
+  // No default row: nothing is pressed until she answers (#4227).
+  await expect(streak.getByRole("button", { pressed: true })).toHaveCount(0);
   // The sheet is modal: ← is not the day strip's behind it.
   const viewed = await page.locator(".week .dy.now").getAttribute("data-date");
   await page.keyboard.press("ArrowLeft");
