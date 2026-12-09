@@ -39,6 +39,18 @@ test("multi-pick rows draw the kit's check disc, single-pick rows keep the ✓",
   for (const id of ["goal", "activity", "country"]) expect(src).toContain(`body.append(editBlock("${id}", false,`);
 });
 
+
+// #4195 review: the ISO country list is too long for an unfiltered inline editor. The country
+// block keeps the search inside the open row, matches the shared local+English names, keeps the
+// content's own sentinel label, and scrolls its own list instead of burying the rows below.
+test("the profile country editor filters the ISO list", () => {
+  expect(src).toContain('countryMatches(o.value as CountryCode, lang, field.value)');
+  expect(src).toContain('field.type = "search";');
+  expect(src).toContain('ob.screens.find((s) => s.id === "country")?.asks.country?.placeholder');
+  expect(src).toContain('screenOptions(ob, "country").other?.label');
+  expect(rule(".panel .peditopts.scroll")).toContain("max-height: 280px;");
+});
+
 /** The declarations of the one rule whose selector is exactly `selector` — so a weight is pinned
  *  to the rule that draws it, not to whichever rule happens to carry the same text. */
 const css = await Bun.file(new URL("../shell.css.ts", import.meta.url)).text();
