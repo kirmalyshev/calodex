@@ -2365,6 +2365,18 @@ describe("the target-weight ruler", () => {
     expect(imperial).not.toContain(`data-step="0.5"`);
   });
 
+  it("hides the whole pill, caption with its number, while the needle sits on now", async () => {
+    const session = await signIn();
+    await walkTo(session, "target_weight_kg");
+    const userId = (await store.userIdForToken(session.split("=")[1]!))!;
+    await store.patchProfile(userId, { target_weight_kg: 80 });
+    const html = await (await get("/start/q?edit=target_weight_kg", session)).text();
+    expect(html).toContain('data-now="80"');
+    expect(html).toContain('data-val="80"');
+    expect(html).toMatch(/<div class="live" style="display:none"><small>Change to goal<\/small><span class="dv"><\/span>/);
+    expect(html).not.toContain("data-cap");
+  });
+
   it("captions the gain pill with the same small caption and a plus number", async () => {
     const gain = await walkTo(await signIn(), "target_weight_kg", { goal: "gain", weight_kg: "60" });
     expect(gain).toMatch(/<div class="live up"><small>Change to goal<\/small><span class="dv">\+ [\d.]+kg<\//);

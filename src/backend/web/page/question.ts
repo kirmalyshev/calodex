@@ -154,8 +154,6 @@ interface RulerCfg {
   smalls: string;
   /** The unit word the live delta and labels speak ("kg" | "lb" | "cm"). */
   unitWord: string;
-  /** The target's chosen number is the goal weight, not the current marker. */
-  goalLabel?: string;
   /** The target ruler's refused zone and the "now" marker, in the control's own unit. */
   floor?: { at: number; label: string } | undefined;
   now?: { at: number; label: string } | undefined;
@@ -174,7 +172,10 @@ function numfmt(lang: Lang, v: number): string {
   return Math.abs(v % 1) < 1e-9 ? String(Math.round(v)) : numbers(lang)(v);
 }
 
-function rulerControl(v: QuestionView, cfg: RulerCfg): string {
+/** The target ruler: its number is the GOAL weight, so it alone carries the label over it. */
+type TargetRulerCfg = RulerCfg & { goalLabel: string };
+
+function rulerControl(v: QuestionView, cfg: RulerCfg | TargetRulerCfg): string {
   const t = cfg.ticks;
   const tickMinor = `repeating-linear-gradient(${cfg.vertical ? "180deg" : "90deg"},var(--line) 0 1.5px,transparent 1.5px ${t.pxPerUnit}px)`;
   const tickMajor = `repeating-linear-gradient(${cfg.vertical ? "180deg" : "90deg"},var(--ink) 0 1.5px,transparent 1.5px ${t.pxPerUnit * t.majorEvery}px)`;
@@ -209,7 +210,7 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
   // draws the delta the page opened on, empty when the needle sits on `now`.
   const delta = cfg.delta && cfg.now ? cfg.val - cfg.now.at! : 0;
   const live = cfg.delta && cfg.now
-    ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}"><small>${escape(cfg.delta.cap)}</small><span class="dv">${
+    ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}"${delta === 0 ? ' style="display:none"' : ""}><small>${escape(cfg.delta.cap)}</small><span class="dv">${
         delta === 0 ? "" : escape(fill(delta < 0 ? cfg.delta!.dn : cfg.delta!.up, {
           weight: `${numfmt(v.lang, Math.abs(delta))}${cfg.unitWord}`,
         }))}</span></div>`
@@ -236,9 +237,9 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
     ` data-major="${t.majorEvery}" data-step="${cfg.step}" data-fmt="${cfg.fmt}" data-unitword="${escape(cfg.unitWord)}"` +
     (cfg.floor ? ` data-floor="${cfg.floor.at}"` : "") +
     (cfg.now ? ` data-now="${cfg.now.at}"` : "") +
-    (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}" data-cap="${escape(cfg.delta.cap)}"` : "") +
+    (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}"` : "") +
     `>` +
-    (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${cfg.goalLabel ? `<span class="goal-weight-label">${escape(cfg.goalLabel)}</span>` : ""}${bign}${ruler}${live}`) +
+    (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${"goalLabel" in cfg ? `<span class="goal-weight-label">${escape(cfg.goalLabel)}</span>` : ""}${bign}${ruler}${live}`) +
     `</div>`;
 }
 
