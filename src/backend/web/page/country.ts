@@ -60,7 +60,7 @@ export function country(v: CountryView): string {
     const flag = c === "other" ? "…" : (countryFlag(c) ?? "");
     return `    <label class="opt"><input type="radio" name="answer" value="${escape(c)}"` +
       `${c === v.selected ? " checked" : ""}` +
-      `${c === "other" ? "" : ` data-search-local="${escape(countrySearchNames(c, v.lang)[0])}" data-search-en="${escape(countryLabel(c, "en"))}"`}>` +
+      `${c === "other" ? "" : ` data-search-local="${escape(countrySearchNames(c, v.lang)[0]!)}" data-search-en="${escape(countryLabel(c, "en"))}"`}>` +
       `<span class="flag${c === "other" ? " any" : ""}">${escape(flag)}</span>` +
       `<span>${escape(label)}</span><span class="ck"></span></label>`;
   }).join("\n");
