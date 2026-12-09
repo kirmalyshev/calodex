@@ -1316,7 +1316,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Where do you eat?"], placeholder: "Search" },
+        country: { lines: ["Which country do you live in?", "It helps us recognise the foods and brands where you shop."], placeholder: "Search" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on

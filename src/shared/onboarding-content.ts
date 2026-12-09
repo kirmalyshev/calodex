@@ -168,7 +168,7 @@ const FR: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["Où manges-tu ?"], placeholder: "Rechercher" } },
+      asks: { country: { lines: ["Dans quel pays vis-tu ?", "Cela nous aide à reconnaître les aliments et les marques de chez toi."], placeholder: "Rechercher" } },
       enabled: true,
       options: { other: { label: "Ailleurs" } },
     },
@@ -430,7 +430,7 @@ const DE: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["Wo isst du?"], placeholder: "Suchen" } },
+      asks: { country: { lines: ["In welchem Land lebst du?", "So erkennen wir die Lebensmittel und Marken, die du dort kaufst."], placeholder: "Suchen" } },
       enabled: true,
       options: { other: { label: "Woanders" } },
     },
@@ -692,7 +692,7 @@ const IT: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["Dove mangi?"], placeholder: "Cerca" } },
+      asks: { country: { lines: ["In che paese vivi?", "Ci aiuta a riconoscere i cibi e le marche che trovi lì."], placeholder: "Cerca" } },
       enabled: true,
       options: { other: { label: "Altrove" } },
     },
@@ -954,7 +954,7 @@ const ES: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["¿Dónde comes?"], placeholder: "Buscar" } },
+      asks: { country: { lines: ["¿En qué país vives?", "Nos ayuda a reconocer los alimentos y las marcas de tu zona."], placeholder: "Buscar" } },
       enabled: true,
       options: { other: { label: "En otro sitio" } },
     },
@@ -1216,7 +1216,7 @@ const VI: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["Bạn ăn ở đâu?"], placeholder: "Tìm kiếm" } },
+      asks: { country: { lines: ["Bạn sống ở quốc gia nào?", "Điều này giúp chúng tôi nhận ra các món ăn và thương hiệu ở nơi bạn mua sắm."], placeholder: "Tìm kiếm" } },
       enabled: true,
       options: { other: { label: "Nơi khác" } },
     },
@@ -1478,7 +1478,7 @@ const ID: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["Kamu makan di mana?"], placeholder: "Cari" } },
+      asks: { country: { lines: ["Kamu tinggal di negara mana?", "Ini membantu kami mengenali makanan dan merek di tempat kamu berbelanja."], placeholder: "Cari" } },
       enabled: true,
       options: { other: { label: "Di tempat lain" } },
     },
@@ -1740,7 +1740,7 @@ const RU: OnboardingContent = {
     },
     {
       id: "country",
-      asks: { country: { lines: ["Где ты ешь?"], placeholder: "Поиск" } },
+      asks: { country: { lines: ["В какой стране ты живёшь?", "Так мы лучше узнаём продукты и бренды, которые продаются у тебя."], placeholder: "Поиск" } },
       enabled: true,
       options: { other: { label: "Где-то ещё" } },
     },
@@ -2108,7 +2108,7 @@ const SQ: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Ku ha?"], placeholder: "Kërko" },
+        country: { lines: ["Në cilin vend jeton?", "Na ndihmon të njohim ushqimet dhe markat ku bën pazar."], placeholder: "Kërko" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -2505,7 +2505,7 @@ const BG: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Къде ядеш?"], placeholder: "Търси" },
+        country: { lines: ["В коя държава живееш?", "Така по-добре разпознаваме храните и марките там, където пазаруваш."], placeholder: "Търси" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -2886,7 +2886,7 @@ const TE: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["మీరు ఎక్కడ తింటారు?"], placeholder: "వెతకండి" },
+        country: { lines: ["మీరు ఏ దేశంలో నివసిస్తున్నారు?", "మీరు షాపింగ్ చేసే చోట ఉండే ఆహారాలు, బ్రాండ్లను గుర్తించడానికి ఇది మాకు సహాయపడుతుంది."], placeholder: "వెతకండి" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -3258,7 +3258,7 @@ const TA: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["நீங்கள் எங்கே சாப்பிடுகிறீர்கள்?"], placeholder: "தேடு" },
+        country: { lines: ["நீங்கள் எந்த நாட்டில் வசிக்கிறீர்கள்?", "நீங்கள் வாங்கும் இடத்திலுள்ள உணவுகளையும் பிராண்டுகளையும் அடையாளம் காண இது உதவுகிறது."], placeholder: "தேடு" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -3630,7 +3630,7 @@ const PA: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["ਤੁਸੀਂ ਕਿੱਥੇ ਖਾਂਦੇ ਹੋ?"], placeholder: "ਖੋਜੋ" },
+        country: { lines: ["ਤੁਸੀਂ ਕਿਹੜੇ ਦੇਸ਼ ਵਿੱਚ ਰਹਿੰਦੇ ਹੋ?", "ਇਹ ਤੁਹਾਡੇ ਖਰੀਦਦਾਰੀ ਵਾਲੀ ਥਾਂ ਦੇ ਖਾਣਿਆਂ ਅਤੇ ਬ੍ਰਾਂਡਾਂ ਨੂੰ ਪਛਾਣਨ ਵਿੱਚ ਸਾਡੀ ਮਦਦ ਕਰਦਾ ਹੈ।"], placeholder: "ਖੋਜੋ" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -4002,7 +4002,7 @@ const OR: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["ଆପଣ କେଉଁଠାରେ ଖାଆନ୍ତି?"], placeholder: "ଖୋଜନ୍ତୁ" },
+        country: { lines: ["ଆପଣ କେଉଁ ଦେଶରେ ରୁହନ୍ତି?", "ଆପଣ କିଣାକିଣି କରୁଥିବା ସ୍ଥାନର ଖାଦ୍ୟ ଓ ବ୍ରାଣ୍ଡ ଚିହ୍ନିବାରେ ଏହା ଆମକୁ ସାହାଯ୍ୟ କରେ।"], placeholder: "ଖୋଜନ୍ତୁ" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -4374,7 +4374,7 @@ const MR: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["तुम्ही कुठे जेवता?"], placeholder: "शोधा" },
+        country: { lines: ["तुम्ही कोणत्या देशात राहता?", "तुम्ही जिथे खरेदी करता तिथले पदार्थ आणि ब्रँड ओळखायला यामुळे आम्हाला मदत होते."], placeholder: "शोधा" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -4746,7 +4746,7 @@ const ML: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["നിങ്ങൾ എവിടെയാണ് ഭക്ഷണം കഴിക്കുന്നത്?"], placeholder: "തിരയുക" },
+        country: { lines: ["നിങ്ങൾ ഏത് രാജ്യത്താണ് താമസിക്കുന്നത്?", "നിങ്ങൾ വാങ്ങുന്ന സ്ഥലത്തെ ഭക്ഷണങ്ങളും ബ്രാൻഡുകളും തിരിച്ചറിയാൻ ഇത് ഞങ്ങളെ സഹായിക്കുന്നു."], placeholder: "തിരയുക" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -5118,7 +5118,7 @@ const KN: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["ನೀವು ಎಲ್ಲಿ ಊಟ ಮಾಡುತ್ತೀರಿ?"], placeholder: "ಹುಡುಕಿ" },
+        country: { lines: ["ನೀವು ಯಾವ ದೇಶದಲ್ಲಿ ವಾಸಿಸುತ್ತೀರಿ?", "ನೀವು ಖರೀದಿಸುವ ಸ್ಥಳದ ಆಹಾರ ಮತ್ತು ಬ್ರ್ಯಾಂಡ್‌ಗಳನ್ನು ಗುರುತಿಸಲು ಇದು ನಮಗೆ ಸಹಾಯ ಮಾಡುತ್ತದೆ."], placeholder: "ಹುಡುಕಿ" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -5490,7 +5490,7 @@ const GU: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["તમે ક્યાં જમો છો?"], placeholder: "શોધો" },
+        country: { lines: ["તમે કયા દેશમાં રહો છો?", "તમે જ્યાં ખરીદી કરો છો ત્યાંના ખોરાક અને બ્રાન્ડ ઓળખવામાં તે અમને મદદ કરે છે."], placeholder: "શોધો" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -5862,7 +5862,7 @@ const BN: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["আপনি কোথায় খান?"], placeholder: "খুঁজুন" },
+        country: { lines: ["আপনি কোন দেশে থাকেন?", "আপনি যেখানে কেনাকাটা করেন সেখানকার খাবার ও ব্র্যান্ড চিনতে এটি আমাদের সাহায্য করে।"], placeholder: "খুঁজুন" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -6234,7 +6234,7 @@ const PT_PT: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Onde comes?"], placeholder: "Pesquisar" },
+        country: { lines: ["Em que país vives?", "Ajuda-nos a reconhecer os alimentos e as marcas de onde fazes compras."], placeholder: "Pesquisar" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -6606,7 +6606,7 @@ const MS: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Di mana anda makan?"], placeholder: "Cari" },
+        country: { lines: ["Anda tinggal di negara mana?", "Ini membantu kami mengenali makanan dan jenama di tempat anda membeli-belah."], placeholder: "Cari" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -6978,7 +6978,7 @@ const CA: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["On menges?"], placeholder: "Cerca" },
+        country: { lines: ["En quin país vius?", "Ens ajuda a reconèixer els aliments i les marques d'on fas la compra."], placeholder: "Cerca" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -7350,7 +7350,7 @@ const SL: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Kje ješ?"], placeholder: "Iskanje" },
+        country: { lines: ["V kateri državi živiš?", "Pomaga nam prepoznati hrano in znamke, ki jih kupuješ."], placeholder: "Iskanje" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -7722,7 +7722,7 @@ const HR: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Gdje jedeš?"], placeholder: "Traži" },
+        country: { lines: ["U kojoj zemlji živiš?", "Pomaže nam prepoznati hranu i marke koje kupuješ."], placeholder: "Traži" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -8094,7 +8094,7 @@ const SK: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Kde ješ?"], placeholder: "Hľadať" },
+        country: { lines: ["V ktorej krajine žiješ?", "Pomáha nám rozpoznať potraviny a značky, ktoré kupuješ."], placeholder: "Hľadať" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -8466,7 +8466,7 @@ const NO: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Hvor spiser du?"], placeholder: "Søk" },
+        country: { lines: ["Hvilket land bor du i?", "Det hjelper oss å kjenne igjen maten og merkene der du handler."], placeholder: "Søk" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -8838,7 +8838,7 @@ const FI: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Missä syöt?"], placeholder: "Hae" },
+        country: { lines: ["Missä maassa asut?", "Se auttaa meitä tunnistamaan ruoat ja merkit, joita ostat."], placeholder: "Hae" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -9210,7 +9210,7 @@ const DA: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Hvor spiser du?"], placeholder: "Søg" },
+        country: { lines: ["Hvilket land bor du i?", "Det hjælper os med at genkende maden og mærkerne, hvor du handler."], placeholder: "Søg" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -9582,7 +9582,7 @@ const HU: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Hol eszel?"], placeholder: "Keresés" },
+        country: { lines: ["Melyik országban élsz?", "Segít felismernünk az ételeket és márkákat, amiket te is vásárolsz."], placeholder: "Keresés" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -9954,7 +9954,7 @@ const EL: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Πού τρως;"], placeholder: "Αναζήτηση" },
+        country: { lines: ["Σε ποια χώρα ζεις;", "Μας βοηθά να αναγνωρίζουμε τα τρόφιμα και τις μάρκες που αγοράζεις."], placeholder: "Αναζήτηση" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -10326,7 +10326,7 @@ const RO: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Unde mănânci?"], placeholder: "Caută" },
+        country: { lines: ["În ce țară locuiești?", "Ne ajută să recunoaștem alimentele și mărcile de unde faci cumpărături."], placeholder: "Caută" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -10698,7 +10698,7 @@ const CS: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Kde jíš?"], placeholder: "Hledat" },
+        country: { lines: ["V jaké zemi žiješ?", "Pomáhá nám rozpoznat potraviny a značky, které nakupuješ."], placeholder: "Hledat" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -11070,7 +11070,7 @@ const HI: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["आप कहाँ खाते हैं?"], placeholder: "खोजें" },
+        country: { lines: ["आप किस देश में रहते हैं?", "इससे हमें आपके यहाँ मिलने वाले खाद्य पदार्थ और ब्रांड पहचानने में मदद मिलती है।"], placeholder: "खोजें" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -11442,7 +11442,7 @@ const TH: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["คุณกินข้าวที่ไหน?"], placeholder: "ค้นหา" },
+        country: { lines: ["คุณอาศัยอยู่ในประเทศไหน?", "ช่วยให้เราจดจำอาหารและแบรนด์ที่คุณซื้อได้ดีขึ้น"], placeholder: "ค้นหา" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -11814,7 +11814,7 @@ const SV: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Var äter du?"], placeholder: "Sök" },
+        country: { lines: ["I vilket land bor du?", "Det hjälper oss att känna igen maten och märkena där du handlar."], placeholder: "Sök" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -12186,7 +12186,7 @@ const UK: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Де ти їси?"], placeholder: "Пошук" },
+        country: { lines: ["У якій країні ти живеш?", "Так ми краще розпізнаємо продукти й бренди, які продаються у тебе."], placeholder: "Пошук" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -12558,7 +12558,7 @@ const NL: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Waar eet je?"], placeholder: "Zoek" },
+        country: { lines: ["In welk land woon je?", "Zo herkennen we de producten en merken waar jij boodschappen doet."], placeholder: "Zoek" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -12930,7 +12930,7 @@ const PL: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Gdzie jesz?"], placeholder: "Szukaj" },
+        country: { lines: ["W jakim kraju mieszkasz?", "Pomaga nam rozpoznawać produkty i marki z miejsca, w którym robisz zakupy."], placeholder: "Szukaj" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -13302,7 +13302,7 @@ const TR: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Nerede yemek yiyorsun?"], placeholder: "Ara" },
+        country: { lines: ["Hangi ülkede yaşıyorsun?", "Alışveriş yaptığın yerdeki yiyecekleri ve markaları tanımamıza yardımcı olur."], placeholder: "Ara" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -13674,7 +13674,7 @@ const ZH_HANT: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["你在哪裡吃飯？"], placeholder: "搜尋" },
+        country: { lines: ["你住在哪個國家？", "這能幫助我們辨識你購物地點的食物與品牌。"], placeholder: "搜尋" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -14046,7 +14046,7 @@ const ZH_HANS: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["你在哪里吃饭？"], placeholder: "搜索" },
+        country: { lines: ["你住在哪个国家？", "这能帮助我们识别你购物地点的食物和品牌。"], placeholder: "搜索" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -14418,7 +14418,7 @@ const KO: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["어디서 식사하세요?"], placeholder: "검색" },
+        country: { lines: ["어느 나라에 사세요?", "장보는 곳의 음식과 브랜드를 알아보는 데 도움이 됩니다."], placeholder: "검색" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -14790,7 +14790,7 @@ const JA: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["どこで食事をしますか？"], placeholder: "検索" },
+        country: { lines: ["どの国に住んでいますか？", "お買い物をする地域の食品やブランドを認識するのに役立ちます。"], placeholder: "検索" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
@@ -15162,7 +15162,7 @@ const PT_BR: OnboardingContent = {
     {
       id: "country",
       asks: {
-        country: { lines: ["Onde você come?"], placeholder: "Buscar" },
+        country: { lines: ["Em que país você mora?", "Isso nos ajuda a reconhecer os alimentos e as marcas de onde você faz compras."], placeholder: "Buscar" },
       },
       // ON, AND ASKED OF ALMOST NOBODY. `enabled` is the admin's switch — "this question may be
       // asked at all" — and it is no longer what decides who meets it. `resolveCountry` does, on
