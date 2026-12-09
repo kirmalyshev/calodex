@@ -4,7 +4,7 @@
 // toggle really re-renders the ruler in the other system, a pick on a card checks the radio inside
 // it, and a browser with no script at all still reaches the plan. Markup and arithmetic are unit-tested in `start.test.ts`.
 
-import { expect, onboard, sessionToken, signIn, test } from "./fixtures.ts";
+import { expect, onboard, onboardFast, sessionToken, signIn, test } from "./fixtures.ts";
 
 test.describe("the welcome", () => {
   // kirmalyshev-org/calodex_app#3898: the picker belongs to the web page's header where the demo
@@ -79,6 +79,30 @@ test.describe("the welcome", () => {
     await expect(page.locator(".whero .wchip")).toHaveCount(4);
     expect((await page.request.get("/start/assets/img/hero.webp")).status()).toBe(200);
     await ctx.close();
+  });
+});
+
+test.describe("the example meal", () => {
+  // kirmalyshev-org/calodex_app#4194: the card's asset is the web origin's `/api/v1` path, and a
+  // failed upload fetch swaps in the default seed photo rather than the broken-image glyph.
+  test("loads its photo through the web API path, falling back to the seed image", async ({ page, browser }) => {
+    await signIn(page, `pw-example-${Date.now()}`);
+    await onboardFast(page);
+    await page.goto("/start/q?show=example");
+    const img = page.locator(".vb-ex img");
+    await expect(img).toHaveAttribute("src", /^\/api\/v1\/onboarding\/assets\//);
+    await expect(img).toHaveJSProperty("naturalWidth", 320);
+
+    const failed = await browser.newContext();
+    const broken = await failed.newPage();
+    await signIn(broken, `pw-example-fallback-${Date.now()}`);
+    await onboardFast(broken);
+    await broken.route("**/api/v1/onboarding/assets/*", (route) => route.abort());
+    await broken.goto("/start/q?show=example");
+    const fallback = broken.locator(".vb-ex img");
+    await expect(fallback).toHaveAttribute("src", "/start/assets/img/schnitzel-sq.webp");
+    await expect.poll(async () => fallback.evaluate((el) => (el as { naturalWidth: number }).naturalWidth)).toBeGreaterThan(0);
+    await failed.close();
   });
 });
 
