@@ -105,13 +105,13 @@ export function openStreakAsk(me: ProfileResponse): boolean {
   };
 
   const show = (w: Words): void => {
-    // A redraw keeps the row the person had moved to; the first draw focuses the preselected one.
+    // A redraw keeps the row the person had moved to; the first draw focuses the first option (nothing is preselected).
     const rowsOf = (s: HTMLElement | null): HTMLElement[] => [...(s?.querySelectorAll<HTMLElement>(".opt") ?? [])];
     const focused = rowsOf(sheet).indexOf(document.activeElement as HTMLElement);
     const next = draw(w);
     if (sheet !== null) sheet.replaceWith(next); else document.body.append(next);
     sheet = next;
-    (rowsOf(next)[focused] ?? next.querySelector<HTMLElement>(".opt.sel"))?.focus();
+    (rowsOf(next)[focused] ?? next.querySelector<HTMLElement>(".opt"))?.focus();
   };
   const same = (a: Words, b: Words): boolean =>
     a.ask === b.ask && STREAK_GOALS.every((d) => a.labels[d] === b.labels[d]);
