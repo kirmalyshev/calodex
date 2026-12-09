@@ -467,4 +467,5 @@ test("the router treats replacing what is on the plate as a correction, even whe
   expect(SYSTEM_ROUTE).toContain('prefer "correction" unless the words clearly describe an additional or separate eating occasion');
   expect(SYSTEM_ROUTE).toContain("replacing an ingredient, topping, spread or preparation");
   expect(SYSTEM_ROUTE).toContain("bread with condensed milk");
+  expect(SYSTEM_ROUTE).toContain('When no meal is in focus, prefer "meal"');
 });
