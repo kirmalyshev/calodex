@@ -209,7 +209,7 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
   const live = cfg.delta && cfg.now
     ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}">${
         delta === 0 ? "" : escape(fill(delta < 0 ? cfg.delta!.dn : cfg.delta!.up, {
-          weight: `${numfmt(v.lang, Math.abs(delta))}${cfg.unitWord}`,
+          weight: `${numfmt(v.lang, Math.abs(delta))} ${cfg.unitWord}`,
         }))}</div>`
     : "";
   // The board's tick scale: a short line per unit, a longer one per `majorEvery` — the vertical
