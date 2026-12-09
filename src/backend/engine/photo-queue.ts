@@ -144,7 +144,7 @@ const HANDLERS: Record<JobKind, JobHandler> = {
           // The router's answer is step 2's start, the stored write step 3's.
           result = await textTurn({
             ...deps, llm: after(deps.llm, "routeText", to(2)), store: after(after(noteStore, "updateMeal", to(3)), "updateMealIfVersion", to(3)),
-          }, userId, { text: input.text, ...(boundId !== undefined ? { focusMealId: boundId } : {}), clientId,
+          }, userId, { text: input.text, ...(boundId !== undefined ? { focusMealId: boundId, focusMealNote: true } : {}), clientId,
             ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}), job: charge });
           break;
         }

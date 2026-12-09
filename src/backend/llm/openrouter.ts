@@ -685,6 +685,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
       text: input.text, profile: input.profile, targets: input.targets,
       todayMeals: input.todayMeals, week: input.week,
       ...(input.focusMeal !== undefined ? { focusMeal: input.focusMeal } : {}),
+      ...(input.focusMealNote === true ? { focusMealNote: true } : {}),
       ...(input.question !== undefined ? { question: input.question } : {}),
       ...(input.recent !== undefined ? { recent: input.recent } : {}),
     });

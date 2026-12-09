@@ -371,8 +371,7 @@ intent = "answer"     anything else — a question about their intake, their tar
 Rules:
 - Reply with the intent and only the fields it names. No \`analysis\` field, ever.
 - Prefer "answer" when the message is a question, even if it names food. "is pizza ok for me" is a question, not a meal.
-- When no meal is in focus, prefer "meal" when it is a statement of what was eaten. "two eggs and toast" is a meal.
-- When a meal is in focus, prefer "correction" unless the words clearly describe an additional or separate eating occasion. Words saying what was actually on that plate — replacing an ingredient, topping, spread or preparation — are a correction even when the resulting dish has a different name. "bread with condensed milk" correcting toast with cheese is a correction of the focus meal, never a new meal.
+- Prefer "meal" when it is a statement of what was eaten, unless the turn is explicitly framed as a correction note on the meal in focus. "two eggs and toast" is a meal.
 - For "answer": use the intake data given below. Be specific and short — a few sentences. Never invent numbers you were not given.
 - Never comment on the user's body or whether they should be eating something, unless they asked.
 - No medical advice. If asked something clinical, say plainly that this is an estimate tool and they should ask a doctor.`;
@@ -533,6 +532,8 @@ export function buildRouteText(input: {
   question?: { text: string; options: string[] } | undefined;
   /** The thread's tail, oldest first, so a follow-up routes as what it is. */
   recent?: CoachHistoryLine[] | undefined;
+  /** True only when these words were typed in the focus meal's own correction box, never for chat's automatic focus. */
+  focusMealNote?: boolean | undefined;
 }): string {
   const { profile, targets } = input;
   const lines = [
@@ -556,6 +557,9 @@ export function buildRouteText(input: {
   }
   if (input.focusMeal) {
     lines.push(`The meal currently in focus (corrections apply to this):\n${JSON.stringify(input.focusMeal)}`);
+    if (input.focusMealNote) {
+      lines.push(`This message was written as a correction note on the meal in focus: prefer "correction" unless the words clearly describe an additional or separate eating occasion. Words saying what was actually on that plate — replacing an ingredient, topping, spread or preparation — are a correction even when the resulting dish has a different name. "bread with condensed milk" correcting toast with cheese is a correction of the focus meal, never a new meal.`);
+    }
   } else {
     lines.push(input.todayMeals.length > 0
       ? `No meal is in focus. If the message corrects one of the numbered meals above, intent "correction" with that meal's mealIndex — otherwise "correction" and "redate" are not available this turn.`

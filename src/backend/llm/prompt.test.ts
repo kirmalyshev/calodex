@@ -463,9 +463,18 @@ describe("the language line, which is the only thing steering the largest text s
   });
 });
 
-test("the router treats replacing what is on the plate as a correction, even when the dish changes", () => {
-  expect(SYSTEM_ROUTE).toContain('prefer "correction" unless the words clearly describe an additional or separate eating occasion');
-  expect(SYSTEM_ROUTE).toContain("replacing an ingredient, topping, spread or preparation");
-  expect(SYSTEM_ROUTE).toContain("bread with condensed milk");
-  expect(SYSTEM_ROUTE).toContain('When no meal is in focus, prefer "meal"');
+test("only a note written on the meal steers the router toward correction", () => {
+  expect(SYSTEM_ROUTE).toContain('Prefer "meal" when it is a statement of what was eaten, unless the turn is explicitly framed as a correction note on the meal in focus');
+  expect(SYSTEM_ROUTE).not.toMatch(/prefer "correction"/i);
+  expect(SYSTEM_ROUTE).not.toContain("replacing an ingredient, topping, spread or preparation");
+  const input = {
+    text: "bread with condensed milk", profile: PROFILE, targets: TARGETS, todayMeals: [], week: [],
+    focusMeal: { items: [] },
+  };
+  expect(buildRouteText(input)).not.toContain("written as a correction note");
+  const bound = buildRouteText({ ...input, focusMealNote: true });
+  expect(bound).toContain("written as a correction note on the meal in focus");
+  expect(bound).toContain('prefer "correction" unless the words clearly describe an additional or separate eating occasion');
+  expect(bound).toContain("replacing an ingredient, topping, spread or preparation");
+  expect(bound).toContain("bread with condensed milk");
 });

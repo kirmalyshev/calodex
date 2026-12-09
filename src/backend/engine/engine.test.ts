@@ -3305,13 +3305,36 @@ describe("a note job that names no meal (#1347)", () => {
 
   it("a topping correction of the bound photo meal lands on that meal", async () => {
     const userId = await onboard();
-    const res = await logged(deps, userId);
-    startJobs(deps);
+    const base = demoPorts();
+    let sawBoundNote = false;
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        if (input.text !== "Хлеб со сгущёнкой") return base.routeText(input);
+        // The test double models the router's contract: the correction shape is available only on
+        // a note bound to the meal. Without that signal it misroutes exactly as the report did.
+        if (!input.focusMealNote || !input.focusMeal) {
+          const analysis = await base.analyzePhoto({ images: [], profile: input.profile, targets: input.targets, localTime: "12:00", repertoire: [] });
+          return { intent: "meal", analysis, dayOffset: 0 };
+        }
+        sawBoundNote = true;
+        const { verdicts: _drop, healthScore: _dropScore, ...meal } = input.focusMeal;
+        const items = meal.items.map((item, index) => index === 0
+          ? { ...item, name: "Bread with condensed milk", name_en: "bread with condensed milk" }
+          : item);
+        return { intent: "correction", analysis: { ...meal, items } };
+      },
+    };
+    const d = makeDeps({}, llm);
+    const res = await logged(d, userId);
+    startJobs(d);
     const clientId = crypto.randomUUID();
-    await queueMealUpdate(deps, userId, { kind: "note", mealId: res.mealId, text: "Хлеб со сгущёнкой", clientId });
+    await queueMealUpdate(d, userId, { kind: "note", mealId: res.mealId, text: "Хлеб со сгущёнкой", clientId });
     const j = await settle(userId, clientId);
     expect(j).toMatchObject({ kind: "settled", result: { kind: "updated", mealId: res.mealId } });
-    await drainJobs(deps, 1000);
+    expect(sawBoundNote).toBe(true);
+    expect((await store.getMeal(userId, res.mealId))!.items.some((i) => i.name_en === "bread with condensed milk")).toBe(true);
+    await drainJobs(d, 1000);
   });
 });
 
@@ -3404,13 +3427,26 @@ describe("a remove that arrives before its job (ieat-app#2684)", () => {
 });
 
 describe("a split proposal from a photo meal", () => {
-  it("keeps the meal's photos when the proposal is confirmed", async () => {
+  const settle = async (userId: string, clientId: string) => {
+    const until = Date.now() + 10_000;
+    for (;;) {
+      const j = await photoJob(deps, userId, clientId);
+      if (!j || j.kind === "settled") return j;
+      if (Date.now() > until) throw new Error("job never settled");
+      await new Promise((r) => setTimeout(r, 15));
+    }
+  };
+
+  it("keeps the meal's photos when its correction note still settles as a proposal", async () => {
     const userId = await onboard();
     const first = await logPhotoMeal(deps, userId, photo(4));
     if (first.kind !== "logged") throw new Error("expected logged");
-    const split = await handleText(deps, userId, { text: "a coffee", focusMealId: first.mealId });
-    if (split.kind !== "proposed") throw new Error(`expected proposed, got ${split.kind}`);
-    const confirmed = await confirmPendingMeal(deps, userId, split.pendingId);
+    startJobs(deps);
+    const clientId = crypto.randomUUID();
+    await queueMealUpdate(deps, userId, { kind: "note", mealId: first.mealId, text: "Хлеб со сгущёнкой", clientId });
+    const j = await settle(userId, clientId);
+    if (!j || j.kind !== "settled" || j.result.kind !== "proposed") throw new Error(`expected proposed, got ${JSON.stringify(j)}`);
+    const confirmed = await confirmPendingMeal(deps, userId, j.result.pendingId);
     if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
     expect((await store.getMeal(userId, confirmed.mealId))?.photos).toBe(1);
     const copied = await store.getPhotos(userId, confirmed.mealId);
@@ -3418,6 +3454,36 @@ describe("a split proposal from a photo meal", () => {
     expect(Array.from(copied[0]!.bytes)).toEqual(Array.from(jpeg(4)));
     // A split is a copy, not a move: the meal it came from keeps its own photo.
     expect((await store.getMeal(userId, first.mealId))?.photos).toBe(1);
+    await drainJobs(deps, 1000);
+  });
+
+  it("does not give a plain chat meal the automatically focused meal's photos", async () => {
+    const userId = await onboard();
+    const first = await logPhotoMeal(deps, userId, photo(4));
+    if (first.kind !== "logged") throw new Error("expected logged");
+    const split = await handleText(deps, userId, { text: "a coffee", focusMealId: first.mealId });
+    if (split.kind !== "proposed") throw new Error(`expected proposed, got ${split.kind}`);
+    const confirmed = await confirmPendingMeal(deps, userId, split.pendingId);
+    if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
+    expect((await store.getMeal(userId, confirmed.mealId))?.photos ?? 0).toBe(0);
+    expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
+  });
+
+  it("still logs the proposal without photos when the source meal is gone at confirm", async () => {
+    const userId = await onboard();
+    const first = await logPhotoMeal(deps, userId, photo(4));
+    if (first.kind !== "logged") throw new Error("expected logged");
+    startJobs(deps);
+    const clientId = crypto.randomUUID();
+    await queueMealUpdate(deps, userId, { kind: "note", mealId: first.mealId, text: "Хлеб со сгущёнкой", clientId });
+    const j = await settle(userId, clientId);
+    if (!j || j.kind !== "settled" || j.result.kind !== "proposed") throw new Error(`expected proposed, got ${JSON.stringify(j)}`);
+    expect(await store.deleteMeal(userId, first.mealId)).toBe(true);
+    const confirmed = await confirmPendingMeal(deps, userId, j.result.pendingId);
+    if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
+    expect((await store.getMeal(userId, confirmed.mealId))?.photos ?? 0).toBe(0);
+    expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
+    await drainJobs(deps, 1000);
   });
 
   it("never copies another account's photographs, however the lineage row was written", async () => {

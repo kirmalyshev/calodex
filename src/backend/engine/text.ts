@@ -56,6 +56,12 @@ export interface HandleTextInput {
    * are refused when it is absent. Asserted by test.
    */
   focusMealId?: string;
+  /**
+   * Server-internal: true only when a meal-update job carries words typed in that meal's own
+   * correction box. Never accepted from the messages contract, where the same `focusMealId` is
+   * also chat's automatic focus.
+   */
+  focusMealNote?: boolean;
   /** The phone's id for this turn, stored on the user line: a second request carrying it is answered from the first (#708). */
   clientId?: string;
   /** When the words were sent. A queued turn reads "yesterday" against the day it was typed. */
@@ -194,6 +200,7 @@ export async function textTurn(
       },
       ...(onDelta !== undefined ? { onDelta } : {}),
       ...(focusAnalysis ? { focusMeal: focusAnalysis } : {}),
+      ...(input.focusMealNote === true ? { focusMealNote: true } : {}),
       ...(loadFocusImages ? { loadFocusImages } : {}),
       // A chip's words are two of them. "In oil" says nothing on its own, and without the question
       // beside it the router reads it as a new meal or as small talk.
@@ -317,10 +324,11 @@ export async function textTurn(
         const expiresAt = Date.now() + deps.config.pendingTtlMs;
         await deps.store.putPending({
           id: pendingId, userId, analysis, date, expiresAt,
-          // A split off a photo meal carries the meal it split from, so confirming it can keep the
-          // photograph. A standalone typed meal — or one typed while a photoless meal is in focus —
-          // has no such lineage.
-          ...(focus !== null && (focus.photos ?? 0) > 0 ? { sourceMealId: focus.id } : {}),
+          // A correction note can still settle as a proposal when the router misreads it; that
+          // proposal is a split off the plate it was written on, so its lineage lets confirm keep
+          // the photograph. Chat's automatic focus is not that signal: a plain meal typed there
+          // must never inherit the newest photo meal's photographs.
+          ...(input.focusMealNote === true && focus !== null && (focus.photos ?? 0) > 0 ? { sourceMealId: focus.id } : {}),
         });
         return {
           kind: "proposed", pendingId, analysis, date, expiresAt: new Date(expiresAt).toISOString(),
