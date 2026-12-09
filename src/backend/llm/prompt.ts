@@ -372,6 +372,7 @@ Rules:
 - Reply with the intent and only the fields it names. No \`analysis\` field, ever.
 - Prefer "answer" when the message is a question, even if it names food. "is pizza ok for me" is a question, not a meal.
 - Prefer "meal" when it is a statement of what was eaten. "two eggs and toast" is a meal.
+- When a meal is in focus, prefer "correction" unless the words clearly describe an additional or separate eating occasion. Words saying what was actually on that plate — replacing an ingredient, topping, spread or preparation — are a correction even when the resulting dish has a different name. "bread with condensed milk" correcting toast with cheese is a correction of the focus meal, never a new meal.
 - For "answer": use the intake data given below. Be specific and short — a few sentences. Never invent numbers you were not given.
 - Never comment on the user's body or whether they should be eating something, unless they asked.
 - No medical advice. If asked something clinical, say plainly that this is an estimate tool and they should ask a doctor.`;

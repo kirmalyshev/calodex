@@ -2441,12 +2441,16 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return onboardingVersionHighwater;
     },
 
-    async insertMeal(record) {
+    async insertMeal(record, withPhotos = []) {
       if (meals.has(record.id)) return false;
       // `?? null` so a meal nobody was asked a question about reads back the same shape it does out
       // of Postgres, where an unwritten jsonb column is null and never an absent key.
       meals.set(record.id, clone({ ...record, question: record.question ?? null, photo_compression: record.photo_compression ?? null, photo_max_edge: record.photo_max_edge ?? null }));
       mealLoggedAt.set(record.id, new Date().toISOString());
+      if (withPhotos.length > 0) {
+        photos.set(record.id, withPhotos.map((p, position) => ({ userId: record.user_id, position, mime: p.mime, bytes: new Uint8Array(p.bytes) })));
+        meals.set(record.id, { ...meals.get(record.id)!, photos: withPhotos.length });
+      }
       return true;
     },
 

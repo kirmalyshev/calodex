@@ -982,6 +982,9 @@ create table if not exists pendings (
   date       text not null,
   expires_at timestamptz not null
 );
+-- The photo meal a split proposal came from (#4199). Nullable by design: a plain typed meal has
+-- none. Deliberately not a foreign key — deleting the source meal must never delete the proposal.
+alter table pendings add column if not exists source_meal_id uuid;
 
 -- Browser pairing codes, as SHA-256 hashes. Issue #209.
 --
@@ -5097,7 +5100,7 @@ export async function postgresStore(
       };
     },
 
-    async insertMeal(m) {
+    async insertMeal(m, photos = []) {
       // The jsonb columns bind as OBJECTS — `JSON.stringify` stored their text as jsonb strings; see `putNotificationCopy`.
       const rows = await sql`
         insert into meals (id, user_id, ts, date, is_food, items, kcal, protein_g, carbs_g, fat_g,
@@ -5110,7 +5113,20 @@ export async function postgresStore(
                 ${m.model}, ${m.question ?? null}, ${m.label ?? null}, ${m.portions ?? null},
                 ${m.photo_compression ?? null}, ${m.photo_max_edge ?? null})
         on conflict (id) do nothing returning id`;
-      return rows.length > 0;
+      if (rows.length === 0) return false;
+      // Inside this method's own store transaction (see the wrapper below), so the meal never
+      // commits without the photographs its caller said it carries.
+      for (const [i, p] of photos.entries()) {
+        await sql`
+          insert into meal_photos (id, meal_id, user_id, position, mime, bytes)
+          values (${crypto.randomUUID()}, ${m.id}, ${m.user_id}, ${i}, ${p.mime}, ${Buffer.from(p.bytes)})`;
+      }
+      if (photos.length > 0) {
+        await sql`
+          update meals set photos = (select count(*) from meal_photos where meal_id = ${m.id})
+          where id = ${m.id} and user_id = ${m.user_id}`;
+      }
+      return true;
     },
 
     async getMeals(userId, mealIds) {
@@ -5354,8 +5370,8 @@ export async function postgresStore(
     async putPending(p: PendingMeal) {
       // `analysis` bound as the object — see `insertMeal` for why `JSON.stringify` stored text.
       await sql`
-        insert into pendings (id, user_id, analysis, date, expires_at)
-        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()}
+        insert into pendings (id, user_id, analysis, date, expires_at, source_meal_id)
+        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()}, ${p.sourceMealId ?? null}
         where not exists (select 1 from meals where id = ${p.id} and user_id = ${p.userId})`;
     },
 
@@ -5389,6 +5405,7 @@ export async function postgresStore(
       return {
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date), expiresAt,
+        ...(r.source_meal_id ? { sourceMealId: String(r.source_meal_id) } : {}),
       };
     },
 
@@ -5400,6 +5417,7 @@ export async function postgresStore(
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date),
         expiresAt: new Date(r.expires_at as string).getTime(),
+        ...(r.source_meal_id ? { sourceMealId: String(r.source_meal_id) } : {}),
       }));
     },
 

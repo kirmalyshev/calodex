@@ -1539,6 +1539,20 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getPhoto(a, m.id, 2)).toBeNull();
     });
 
+    it("inserts a meal with its photos as one write", async () => {
+      const s = await open();
+      const a = (await s.upsertDeviceUser(device(), "en")).userId;
+      const m = meal(a);
+      expect(await s.insertMeal(m, [
+        { mime: "image/jpeg", bytes: jpeg(5) },
+        { mime: "image/png", bytes: jpeg(6) },
+      ])).toBe(true);
+      expect((await s.getMeal(a, m.id))?.photos).toBe(2);
+      const got = await s.getPhotos(a, m.id);
+      expect(got.map((p) => [p.position, p.mime])).toEqual([[0, "image/jpeg"], [1, "image/png"]]);
+      expect(Array.from(got[0]!.bytes)).toEqual(Array.from(jpeg(5)));
+    });
+
     it("writes nothing for a meal that is not the caller's", async () => {
       const s = await open();
       const a = (await s.upsertDeviceUser(device(), "en")).userId;
@@ -2992,6 +3006,16 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.putPending(dead);
       expect((await s.getPending(u, live.id))?.id).toBe(live.id);
       expect(await s.getPending(u, dead.id)).toBeNull();
+    });
+
+    it("keeps the meal a proposal split from", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const sourceMealId = crypto.randomUUID();
+      const row = { id: crypto.randomUUID(), userId: u, analysis: meal(u), date: "2026-08-01", expiresAt: Date.now() + 60_000, sourceMealId };
+      await s.putPending(row);
+      expect((await s.getPending(u, row.id))?.sourceMealId).toBe(sourceMealId);
+      expect((await s.pendingsFor(u))[0]?.sourceMealId).toBe(sourceMealId);
     });
 
     it("lists an account's live proposals, oldest first, and nobody else's (#530)", async () => {

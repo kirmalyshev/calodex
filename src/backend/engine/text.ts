@@ -315,7 +315,13 @@ export async function textTurn(
         // offering its button at it, so the two must be the same instant rather than two calls to
         // the clock a few milliseconds apart.
         const expiresAt = Date.now() + deps.config.pendingTtlMs;
-        await deps.store.putPending({ id: pendingId, userId, analysis, date, expiresAt });
+        await deps.store.putPending({
+          id: pendingId, userId, analysis, date, expiresAt,
+          // A split off a photo meal carries the meal it split from, so confirming it can keep the
+          // photograph. A standalone typed meal — or one typed while a photoless meal is in focus —
+          // has no such lineage.
+          ...(focus !== null && (focus.photos ?? 0) > 0 ? { sourceMealId: focus.id } : {}),
+        });
         return {
           kind: "proposed", pendingId, analysis, date, expiresAt: new Date(expiresAt).toISOString(),
           // The card's verdict words, in the account's language, composed where the verdict was.
