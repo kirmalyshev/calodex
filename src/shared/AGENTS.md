@@ -151,6 +151,7 @@ gets its meal names in that language.
     (`bun src/scripts/country-names.ts`). Hermes has no `Intl.DisplayNames`. `country-names.test.ts`
     fails on a missing language or country. The snapshot is one host's ICU, so there is deliberately
     no equality-with-runtime test.
+  - `country-names.ts` deliberately overrides the host ICU for `cn`, `us`, `id` and `mx` where it would rename established shipped names.
   - Search: `countrySearchNames` is the local plus the English name.
   - Sort: `countryOptions` sorts with `Intl.Collator`, because Austria files under Ö in German and
     А in Russian.
