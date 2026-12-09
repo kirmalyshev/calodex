@@ -51,7 +51,7 @@ export const BOARD_CSS = `
 .ob .mt6 { margin-top: 6px; }
 .ob .cen { text-align: center; }
 .ob .semi { font-weight: 600; }
-.ob .wcol { display: flex; flex-direction: column; gap: 18px; width: 100%; min-width: 0; min-height: 0; padding: 8px 40px 40px; }
+.ob .wcol { display: flex; flex-direction: column; gap: 18px; width: 100%; min-height: 0; padding: 8px 40px 40px; }
 .ob .wcol form { display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; }
 .ob .wcol .cta { max-width: 360px; align-self: center; }
 

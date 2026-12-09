@@ -205,7 +205,7 @@ export const W3_CSS = `
   border-radius: var(--r-ctl); font-size: 14px; line-height: 1.45; }
 
 /* ── the country (16-country): search over the flag grid ── */
-.ob .cty { max-width: 720px; margin: 0 auto; width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.ob .cty { max-width: 720px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 14px; }
 .ob .cty .say.sayi { gap: 10px; }
 .ob .cty .say.sayi .appicon { width: 24px; height: 24px; flex: 0 0 24px; }
 .ob .cty .say .q { font-size: 20px; letter-spacing: -.01em; }
@@ -218,10 +218,10 @@ export const W3_CSS = `
 .ob .cty .srch .srchgo { border: 0; background: none; padding: 0; margin: 0; cursor: pointer;
   color: var(--muted); display: inline-flex; width: auto; font: inherit; border-radius: 0; }
 .ob .cty .srch input { flex: 1; border: 0; background: none; font: inherit; color: var(--ink);
-  font-size: 15px; outline: none; min-width: 0; }
+  font-size: max(16px, 1em); outline: none; }
 .ob .cty form { display: flex; flex-direction: column; gap: 14px; }
 .ob .cty .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ob .cty .opt { width: auto; min-width: 0; min-height: 52px; padding: 10px 16px; font-size: 15px; font-weight: 500; border-radius: 14px; }
+.ob .cty .opt { min-height: 52px; padding: 10px 16px; font-size: 15px; font-weight: 500; border-radius: 14px; }
 .ob .cty .opt .flag { font-size: 22px; width: 28px; flex: 0 0 28px; text-align: center; }
 .ob .cty .opt .flag.any { color: var(--muted); font-weight: 600; }
 .ob .cty .opt.hide { display: none; }

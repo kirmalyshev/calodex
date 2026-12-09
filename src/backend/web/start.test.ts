@@ -3602,14 +3602,10 @@ describe("the session account, before and after sign-up (S8)", () => {
     expect(rendered).toHaveLength(COUNTRY_CODES.length);
     expect(rendered).toContain("rs");
     expect(html).toContain('value="de" checked');
-    // #4195: on WebKit the column's intrinsic size is the 720px ceiling of the country sheet,
-    // so the search, the cards and Continue all overflow a 390px viewport unless the flex/grid
-    // chain is allowed to shrink. `min-width: 0` is the behaviour here, not a cosmetic detail.
-    expect(html).toMatch(/\.ob \.wcol \{[^}]*min-width: 0/);
-    expect(html).toMatch(/\.ob \.cty \{[^}]*min-width: 0/);
-    expect(html).toMatch(/\.ob \.cty \.srch input \{[^}]*min-width: 0/);
-    expect(html).toMatch(/\.ob \.cty \.opt \{[^}]*min-width: 0/);
-    expect(html).toMatch(/\.ob \.cty \.opt \{[^}]*width: auto/);
+    // #4195: iOS Safari zooms a focused input whose computed font is under 16px and stays zoomed
+    // after it, which is the "cards run past the right edge" the reporter saw after tapping Search.
+    // The field therefore never computes below 16px; pinch zoom stays the user's own choice.
+    expect(html).toMatch(/\.ob \.cty \.srch input \{[^}]*font-size: max\(16px, 1em\)/);
   });
 
   it("narrows the grid with ?q= for a browser without the one script", async () => {
