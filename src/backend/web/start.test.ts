@@ -910,8 +910,9 @@ describe("the one control script", () => {
     const html = await res.text();
     const script = inlineScript(html);
     expect(() => new Function(script)).not.toThrow();
-    // And the specific folding regex is the doubled-backslash one, surviving to the wire.
+    // And the shared fold's mark sweep, with its Indic exception, survives to the wire.
     expect(script).toContain("\\p{M}");
+    expect(script).toContain("charCodeAt");
   });
 });
 
@@ -3610,7 +3611,13 @@ describe("the session account, before and after sign-up (S8)", () => {
     // `other` is last, and the resolved hint arrives preselected, in place — not re-ordered.
     const rendered = [...html.matchAll(/name="answer" value="([a-z]+)"/g)].map((m) => m[1]);
     expect(rendered.at(-1)).toBe("other");
+    expect(rendered).toHaveLength(COUNTRY_CODES.length);
+    expect(rendered).toContain("rs");
     expect(html).toContain('value="de" checked');
+    // #4195: iOS Safari zooms a focused input whose computed font is under 16px and stays zoomed
+    // after it, which is the "cards run past the right edge" the reporter saw after tapping Search.
+    // The field therefore never computes below 16px; pinch zoom stays the user's own choice.
+    expect(html).toMatch(/\.ob \.cty \.srch input \{[^}]*font-size: 16px/);
   });
 
   it("narrows the grid with ?q= for a browser without the one script", async () => {
@@ -3622,6 +3629,13 @@ describe("the session account, before and after sign-up (S8)", () => {
     expect(rendered).not.toContain("de");
     // The sentinel always stays — it is the honest answer to a search that finds nothing.
     expect(rendered.at(-1)).toBe("other");
+
+    // #4195 review: English is the search fallback in every locale, on the server and in the
+    // script's row data — a German reader who types what the issue reporter typed still finds it.
+    const german = await (await get("/start/country?q=serbia", signed, { "accept-language": "de" })).text();
+    const germanRendered = [...german.matchAll(/type="radio" name="answer" value="([a-z]+)"/g)].map((m) => m[1]);
+    expect(germanRendered).toEqual(["rs", "other"]);
+    expect(german).toMatch(/value="rs"[^>]*data-search-en="[^"]*Serbia/);
   });
 
   // The account-split sentence this screen used to carry is gone (#2565): the iOS country step

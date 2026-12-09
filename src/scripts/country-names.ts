@@ -4,12 +4,33 @@ import { COUNTRY_CODES } from "../shared/onboarding.ts";
 import { LANG_TAG } from "../shared/lang.ts";
 import { LANGS } from "../shared/types.ts";
 
+// macOS ICU 78 names the political subdivision rather than the country in many languages
+// ("China mainland", and a broken "Kiina, Manner-" in Finnish). The product name stays the
+// established short country name the table already shipped; the rest remains the host CLDR.
+const CN_NAMES: Record<string, string> = {
+  en: "China", fr: "Chine", de: "China", it: "Cina", es: "China", vi: "Trung Quốc", id: "Tiongkok", ru: "Китай",
+  "pt-BR": "China", ja: "中国", ko: "중국", "zh-Hans": "中国", "zh-Hant": "中國", tr: "Çin", pl: "Chiny", nl: "China",
+  uk: "Китай", sv: "Kina", th: "จีน", hi: "चीन", cs: "Čína", ro: "China", el: "Κίνα", hu: "Kína", da: "Kina",
+  fi: "Kiina", no: "Kina", sk: "Čína", hr: "Kina", sl: "Kitajska", ca: "Xina", ms: "China", "pt-PT": "China",
+  bn: "চীন", gu: "ચીન", kn: "ಚೀನಾ", ml: "ചൈന", mr: "चीन", or: "ଚୀନ୍‌", pa: "ਚੀਨ", ta: "சீனா", te: "చైనా",
+  ar: "الصين", bg: "Китай", sq: "Kinë",
+};
+
+// The same host variant renames three established names outside China. Keep every one the table
+// already shipped; adding the ISO list is not a rename of the countries it already carried.
+const ESTABLISHED_NAMES: Record<string, Record<string, string>> = {
+  cn: CN_NAMES,
+  us: { ru: "Соединенные Штаты", hi: "संयुक्त राज्य" },
+  id: { hi: "इंडोनेशिया" },
+  mx: { hi: "मैक्सिको" },
+};
+
 const regions = COUNTRY_CODES.filter((c) => c !== "other");
 const table = Object.fromEntries(
   LANGS.map((lang) => {
     const dn = new Intl.DisplayNames([LANG_TAG[lang]], { type: "region" });
     return [lang, Object.fromEntries(regions.map((c) => {
-      const name = dn.of(c.toUpperCase());
+      const name = ESTABLISHED_NAMES[c]?.[lang] ?? dn.of(c.toUpperCase());
       // No full ICU, or a missing entry: `of` answers the bare code, or undefined JSON would drop.
       if (!name || name === c.toUpperCase()) throw new Error(`no CLDR name for ${lang}/${c} — needs full ICU`);
       return [c, name];

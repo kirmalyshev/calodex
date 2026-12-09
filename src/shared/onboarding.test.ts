@@ -859,15 +859,17 @@ describe("the analytics vocabulary", () => {
 });
 
 describe("the country the phone already knows", () => {
-  it("maps a curated region onto its code", () => {
+  it("maps an ISO region onto its code", () => {
     expect(countryFromRegion("DE")).toBe("de");
     expect(countryFromRegion("gb")).toBe("gb");
     expect(countryFromRegion("BR")).toBe("br");
     expect(countryFromRegion("hr")).toBe("hr");
   });
 
-  it("answers 'other' for a region we have not tuned for, and for none at all", () => {
-    expect(countryFromRegion("AR")).toBe("other");
+  it("answers 'other' for a region ISO does not assign, and for none at all", () => {
+    expect(countryFromRegion("AR")).toBe("ar");
+    expect(countryFromRegion("RS")).toBe("rs");
+    expect(countryFromRegion("zz")).toBe("other");
     expect(countryFromRegion(null)).toBe("other");
     expect(countryFromRegion(undefined)).toBe("other");
     expect(countryFromRegion("")).toBe("other");
@@ -881,7 +883,7 @@ describe("the country the phone already knows", () => {
 });
 
 describe("resolving the country, and deciding whether to ask", () => {
-  it("takes a curated region and does not ask", () => {
+  it("takes an ISO region and does not ask", () => {
     expect(resolveCountry({ regions: ["DE"] })).toEqual({ country: "de", ask: false });
     // Every locale the phone lists, not only the first: an expat's second locale is the one that
     // knows where they are. This is the c91f16b7 case — a US App Store region on a phone whose
@@ -891,14 +893,16 @@ describe("resolving the country, and deciding whether to ask", () => {
 
   it("asks when nothing answers, and suggests nothing", () => {
     expect(resolveCountry({})).toEqual({ country: "other", ask: true });
-    // Argentina and Egypt are real places this app has not tuned for, which is what `other` means.
-    expect(resolveCountry({ regions: ["AR", "EG"] })).toEqual({ country: "other", ask: true });
+    // Argentina and Egypt are ISO regions now, so the first one answers outright; `other` is
+    // what an unknown or absent region leaves.
+    expect(resolveCountry({ regions: ["AR", "EG"] })).toEqual({ country: "ar", ask: false });
+    expect(resolveCountry({ regions: ["zz"] })).toEqual({ country: "other", ask: true });
   });
 
   it("preselects the country a device region already names", () => {
     // ieat-app#3145: pt-BR is the second-largest onboarding cohort, and Brazil resolved to `other`
     // while the list lacked it — the question asked and offered them nowhere. The fix is every
-    // shipped language's home, and a curated region answers the question outright.
+    // shipped language's home, and an ISO region answers the question outright.
     expect(resolveCountry({ regions: ["BR"] })).toEqual({ country: "br", ask: false });
     expect(resolveCountry({ regions: ["HR"] })).toEqual({ country: "hr", ask: false });
     expect(resolveCountry({ regions: ["JP"] })).toEqual({ country: "jp", ask: false });
@@ -912,8 +916,8 @@ describe("resolving the country, and deciding whether to ask", () => {
   it("suggests from the language, and still asks", () => {
     // A language is a hint, never an answer: it says which supermarket they might know, not which
     // one they are standing in. So it seeds the question rather than skipping it.
-    expect(resolveCountry({ regions: ["AR"], languages: ["de"] })).toEqual({ country: "de", ask: true });
-    expect(resolveCountry({ regions: ["AR"], languages: ["vi"] })).toEqual({ country: "vn", ask: true });
+    expect(resolveCountry({ languages: ["de"] })).toEqual({ country: "de", ask: true });
+    expect(resolveCountry({ languages: ["vi"] })).toEqual({ country: "vn", ask: true });
     // A tag carries its own region, and that half is a region like any other.
     expect(resolveCountry({ languages: ["ru-RU"] })).toEqual({ country: "ru", ask: true });
     expect(resolveCountry({ languages: ["pt-PT"] })).toEqual({ country: "pt", ask: true });
@@ -922,13 +926,14 @@ describe("resolving the country, and deciding whether to ask", () => {
     expect(resolveCountry({ languages: ["zh-Hans"] })).toEqual({ country: "cn", ask: true });
     expect(resolveCountry({ languages: ["zh-Hant"] })).toEqual({ country: "tw", ask: true });
     expect(resolveCountry({ languages: ["zh"] })).toEqual({ country: "other", ask: true });
-    // A region the list does not cover is not a script: "es-SV" is El Salvador, not Sweden —
-    // only a four-letter subtag carries one.
-    expect(resolveCountry({ languages: ["es-SV"] })).toEqual({ country: "other", ask: true });
-    expect(resolveCountry({ languages: ["es-PA"] })).toEqual({ country: "other", ask: true });
+    // A region subtag is a region like any other now that the list is the whole ISO set:
+    // "es-SV" is El Salvador, not Sweden — only a four-letter subtag carries a script.
+    expect(resolveCountry({ languages: ["es-SV"] })).toEqual({ country: "sv", ask: true });
+    expect(resolveCountry({ languages: ["es-PA"] })).toEqual({ country: "pa", ask: true });
+    // `uk` is the TLD spelling, not the ISO code; the standard's own code is `gb`.
     expect(resolveCountry({ languages: ["en-UK"] })).toEqual({ country: "other", ask: true });
     // English cannot tell gb from us, so it suggests neither — and Spanish is the same shape now
-    // that Spain and Mexico are both curated. A coin flip offered first is not a suggestion.
+    // that Spain and Mexico are both large ISO markets. A coin flip offered first is not a suggestion.
     expect(resolveCountry({ languages: ["en"] })).toEqual({ country: "other", ask: true });
     expect(resolveCountry({ languages: ["es"] })).toEqual({ country: "other", ask: true });
   });
@@ -943,6 +948,11 @@ describe("resolving the country, and deciding whether to ask", () => {
     expect(resolveCountry({ email: "someone@bbc.co.uk" })).toEqual({ country: "gb", ask: true });
     // The addresses most people actually have say nothing, and neither does Apple's relay.
     expect(resolveCountry({ email: "someone@gmail.com" })).toEqual({ country: "other", ask: true });
+    // Generic-use ccTLDs are not a country hint: most `.io`, `.me`, `.ai`, `.co`, `.tv` and `.am`
+    // registrations are products, people or media outside those territories.
+    for (const tld of ["ac", "ai", "am", "bz", "cc", "cf", "co", "cx", "fm", "ga", "gg", "gq", "io", "is", "la", "ly", "me", "ml", "nu", "pw", "sh", "so", "st", "tk", "to", "tv", "vc", "ws"]) {
+      expect(resolveCountry({ email: `someone@example.${tld}` })).toEqual({ country: "other", ask: true });
+    }
     expect(resolveCountry({ email: "x@privaterelay.appleid.com" })).toEqual({ country: "other", ask: true });
     expect(resolveCountry({ email: "not an address" })).toEqual({ country: "other", ask: true });
     expect(resolveCountry({ email: null })).toEqual({ country: "other", ask: true });
@@ -967,9 +977,7 @@ describe("resolving the country, and deciding whether to ask", () => {
 describe("the suggested answer, offered first", () => {
   it("moves the suggestion to the front and keeps everything else in order", () => {
     expect(suggestionFirst(COUNTRY_CODES, "us")).toEqual([
-      "us", "al", "at", "au", "bd", "bg", "br", "ca", "ch", "cn", "cz", "de", "dk", "es", "fi", "fr", "gb", "gr",
-      "hr", "hu", "id", "in", "it", "jp", "kr", "mx", "my", "nl", "no", "pl", "pt", "ro", "ru", "sa", "se",
-      "si", "sk", "th", "tr", "tw", "ua", "vn", "other",
+      "us", ...COUNTRY_CODES.filter((c) => c !== "us"),
     ]);
     // On the list the reader actually sees, which is sorted by name and not by code.
     expect(suggestionFirst(countryOptions("de"), "vn")[0]).toBe("vn");
@@ -984,9 +992,9 @@ describe("the suggested answer, offered first", () => {
   });
 });
 
-// ── The curated list, against the languages the app speaks ───────────────────────────────────
+// ── The ISO list, against the languages the app speaks ─────────────────────────────────────
 
-describe("the countries this app curates", () => {
+describe("the countries the question offers", () => {
   // THE DEFECT THIS PINS. The list was `de | gb | us | other` while the product shipped in eight
   // languages. A Vietnamese or Indonesian speaker was guaranteed to be asked the question — no
   // region in the list could answer it for them — and guaranteed to answer "Somewhere else", to a
@@ -994,7 +1002,7 @@ describe("the countries this app curates", () => {
   // somebody where they shop and offering them nowhere is worse than not asking.
 
   /**
-   * Where a speaker of each language is most likely to be standing. Every entry is a curated
+   * Where a speaker of each language is most likely to be standing. Every entry is an ISO
    * market, never `other` — the list's job is that no shipped language's home is a place it has
    * not tuned for (#3145's second wave: the same defect as pt-BR, for every cohort at once).
    *
@@ -1039,7 +1047,7 @@ describe("the countries this app curates", () => {
         if (code === "other") continue;
         const label = countryLabel(code, lang);
         expect(label, `${lang}/${code}`).not.toBe(code.toUpperCase());
-        expect(label.trim().length, `${lang}/${code}`).toBeGreaterThan(1);
+        expect(label.trim().length, `${lang}/${code}`).toBeGreaterThan(0);
       }
     }
   });

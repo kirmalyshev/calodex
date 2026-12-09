@@ -1,4 +1,4 @@
-import { countryFlag, countryLabel, type CountryCode, type Lang } from "@eait/shared";
+import { countryFlag, countryLabel, countryMatches, countrySearchNames, type CountryCode, type Lang } from "@eait/shared";
 import { brandSvg } from "@eait/shared/ui/icons";
 import { pageCopyFor } from "../copy.ts";
 import { ctaSubmit, wtop } from "./board.ts";
@@ -6,7 +6,7 @@ import { escape, shell } from "./shell.ts";
 
 /**
  * The country screen (board `onboarding/web/16-country.html`), drawn for W3: the ask as a
- * say-line, the search field on top, the curated grid — flags, names, the resolved pick
+ * say-line, the search field on top, the ISO grid — flags, names, the resolved pick
  * preselected — and "Somewhere else" last, because it is a sentinel and not a region.
  *
  * The choice is a RADIO GRID plus Continue rather than one tap per option: the board draws the
@@ -39,12 +39,10 @@ export interface CountryView {
 
 export function country(v: CountryView): string {
   const PAGE_COPY = pageCopyFor(v.lang);
-  const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-  const q = fold(v.query.trim());
   // The GET filter narrows the rendered list to the query plus `other`, which is the choice
   // that still answers when nothing matches — a filter that hid it would dead-end a real place.
-  const filtered = q === "" ? v.options : v.options.filter((c) =>
-    c === "other" || fold(countryLabel(c, v.lang)).includes(q),
+  const filtered = v.query.trim() === "" ? v.options : v.options.filter((c) =>
+    c === "other" || countryMatches(c, v.lang, v.query),
   );
   // The resolved pick pins to the top, checked — iOS leads the grid with the locale's country,
   // dark-ringed and ticked, ahead of the alphabetical rest. Never the sentinel: "Somewhere
@@ -61,7 +59,8 @@ export function country(v: CountryView): string {
     // The sentinel draws an ellipsis where a flag would sit — it is a region of no kind.
     const flag = c === "other" ? "…" : (countryFlag(c) ?? "");
     return `    <label class="opt"><input type="radio" name="answer" value="${escape(c)}"` +
-      `${c === v.selected ? " checked" : ""}>` +
+      `${c === v.selected ? " checked" : ""}` +
+      `${c === "other" ? "" : ` data-search-local="${escape(countrySearchNames(c, v.lang)[0]!)}" data-search-en="${escape(countryLabel(c, "en"))}"`}>` +
       `<span class="flag${c === "other" ? " any" : ""}">${escape(flag)}</span>` +
       `<span>${escape(label)}</span><span class="ck"></span></label>`;
   }).join("\n");

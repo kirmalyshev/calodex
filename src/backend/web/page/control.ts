@@ -20,6 +20,8 @@
 // what it does. Every `data-` attribute is read as untrusted text the server wrote: all of them
 // parse to a number or they are ignored.
 
+import { countrySearchFold } from "@eait/shared";
+
 export const CONTROL_SCRIPT = `(function () {
   var main = document.querySelector("main.ob");
   if (!main) return;
@@ -342,11 +344,9 @@ export const CONTROL_SCRIPT = `(function () {
   var ctySrch = main.querySelector(".cty .srch input");
   if (ctySrch) {
     var ctyRows = Array.prototype.slice.call(main.querySelectorAll(".cty .opt"));
-    var fold = function (s) {
-      // The backslash is doubled because this IS a template literal — the page's own JS regex
-      // must read \p{M}, and an uncooked \p would reach the browser as plain p.
-      return (s || "").toLowerCase().normalize("NFD").replace(/\\p{M}/gu, "");
-    };
+    // The shared fold itself, embedded source and all: server filtering, this script and the
+    // clients run one implementation rather than three copies that drift.
+    var fold = ${countrySearchFold.toString()};
     var ctyHits = function () {
       return ctyRows.filter(function (row) { return !row.classList.contains("hide"); })
         .map(function (row) { return row.querySelector("input[name='answer']"); })
@@ -359,20 +359,30 @@ export const CONTROL_SCRIPT = `(function () {
         // "Somewhere else" stays: a filter that hid it would dead-end a real place. A hidden
         // checked row still posts its answer — hiding is not unchecking.
         var match = q === "" || code === "other" ||
-          fold(row.textContent).indexOf(q) !== -1;
+          fold(row.querySelector("input[name='answer']").getAttribute("data-search-local")).indexOf(q) !== -1 ||
+          fold(row.querySelector("input[name='answer']").getAttribute("data-search-en")).indexOf(q) !== -1;
         row.classList.toggle("hide", !match);
       });
       // Typing picks: one real match (the sentinel never counts) is checked as it appears.
       var hits = ctyHits();
       if (q !== "" && hits.length === 1) hits[0].checked = true;
     });
-    // Enter picks the first visible match instead of re-GETting the form; the no-script
-    // path still takes the magnifier's GET.
+    // Enter picks an exact full-name hit before the first substring hit, instead of re-GETting
+    // the form; the no-script path still takes the magnifier's GET.
     ctySrch.addEventListener("keydown", function (e) {
       if (e.key !== "Enter") return;
       e.preventDefault();
+      var q = fold(ctySrch.value);
       var hits = ctyHits();
-      if (hits.length) hits[0].checked = true;
+      // A whole name means its country even when a longer name sorted first: "Netherlands" is not
+      // Caribbean Netherlands, and "Sudan" is not South Sudan. Only without one does the first
+      // hit win.
+      var exact = hits.filter(function (inp) {
+        return fold(inp.getAttribute("data-search-local")) === q ||
+          fold(inp.getAttribute("data-search-en")) === q;
+      })[0];
+      var pick = exact || hits[0];
+      if (pick) pick.checked = true;
     });
   }
 

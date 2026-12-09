@@ -16,7 +16,7 @@ import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
 import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers, listConjunction, numbers, spellUnit, weekdayDayMonthAt, wholeNumbers } from "../../shared/lang.ts";
 import {
-  countryLabel, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
+  countryLabel, countryMatches, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
 import { dietsOf, medicalOptionsOf, toggleDiet } from "../../shared/restrictions.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
@@ -227,8 +227,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
    *  picking redraws the rows — the fresh group's checked radio takes the focus the redraw dropped.
    *  `selectOnly` is for a group whose click commits: its arrows move the held row, and Enter,
    *  Space or a click commits it. */
-  const radioKeys = (group: HTMLElement, redrawnRoot?: HTMLElement, selectOnly = false): void => {
-    const radios = (): HTMLElement[] => [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const radioKeys = (group: HTMLElement, redrawnRoot?: HTMLElement, selectOnly = false): (() => void) => {
+    const radios = (): HTMLElement[] => [...group.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => !r.hidden);
     const rove = (): void => {
       const rs = radios();
       const held = rs.find((r) => r.getAttribute("aria-checked") === "true") ?? rs[0];
@@ -263,6 +263,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         .find((g) => g.getAttribute("aria-label") === label);
       fresh?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
     });
+    return rove;
   };
 
   /** The units/language pickers — the phone's sheet as a panel: the options, the one held ticked
@@ -534,6 +535,14 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       medical: medicalOptionsOf(p.restrictions),
     };
     let open: RowId | null = null;
+    let countryQuery = "";
+    const toggleRow = (id: RowId): void => {
+      const countryOpen = open === "country";
+      open = open === id ? null : id;
+      // A filtered search is state of the open row, not a draft: closing Country starts it clean.
+      if (countryOpen) countryQuery = "";
+      drawRows();
+    };
 
     // The weigh-in log — for the Weight row's provenance word. The row reads the profile's own
     // weight first; the landed read adds the source, and a weigh-in SAVED over this panel
@@ -564,7 +573,11 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         case "activity": return draft.activity !== null
           ? fill(you.phone.activityOption, { n: activityOpts[draft.activity]?.label ?? draft.activity })
           : "";
-        case "country": return draft.country !== null ? countryLabel(draft.country as CountryCode, lang) : "";
+        case "country": return draft.country !== null
+          ? draft.country === "other"
+            ? screenOptions(ob, "country").other?.label ?? draft.country
+            : countryLabel(draft.country as CountryCode, lang)
+          : "";
         case "diet": return listConjunction(lang, draft.diet.flatMap((d) => dietOpts[d]?.label ?? []));
         case "medical": return listConjunction(lang,
           draft.medical.map((t) => medOpts[t]?.label ?? t));
@@ -603,20 +616,50 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     };
 
     /** An expandable block: the label row, then the option lines while it is the open one. */
-    const editBlock = (id: RowId, multi: boolean, options: { value: string; label: string; selected: boolean; onPick: () => void }[]): HTMLElement => {
+    const editBlock = (id: RowId, multi: boolean, options: { value: string; label: string; selected: boolean; onPick: () => void }[], searchable = false): HTMLElement => {
       const box = el("div", "pedit");
       const head = el("button", `prow${open === id ? " open" : ""}`) as HTMLButtonElement;
       head.type = "button";
       head.setAttribute("aria-expanded", String(open === id));
       head.append(el("span", "", youRowLabel(id)), el("b", "num pv", rowValue(id)));
-      head.addEventListener("click", () => { open = open === id ? null : id; drawRows(); });
+      head.addEventListener("click", () => toggleRow(id));
       box.append(head);
       if (open === id) {
-        const list = el("div", "peditopts");
+        let field: HTMLInputElement | null = null;
+        if (searchable) {
+          field = document.createElement("input");
+          field.type = "search";
+          field.className = "pfield psearch";
+          field.value = countryQuery;
+          const placeholder = ob.screens.find((s) => s.id === "country")?.asks.country?.placeholder ?? "";
+          field.placeholder = placeholder;
+          field.setAttribute("aria-label", placeholder);
+          const frow = el("div", "pfieldrow");
+          frow.append(field);
+          box.append(frow);
+        }
+        const list = el("div", `peditopts${searchable ? " scroll" : ""}`);
         if (!multi) { list.setAttribute("role", "radiogroup"); list.setAttribute("aria-label", youRowLabel(id)); }
-        for (const o of options) list.append(optLine(o.label, o.selected, o.onPick, multi));
-        if (!multi) radioKeys(list, body);
+        const rows = options.map((o) => ({ o, node: optLine(o.label, o.selected, o.onPick, multi) }));
+        let rove: (() => void) | null = null;
+        const applyFilter = (): void => {
+          if (!field) return;
+          countryQuery = field.value;
+          for (const { o, node } of rows) {
+            node.hidden = !(o.value === "other" || countryQuery.trim() === "" ||
+              countryMatches(o.value as CountryCode, lang, field.value));
+          }
+          rove?.();
+        };
+        for (const { node } of rows) list.append(node);
+        applyFilter();
+        field?.addEventListener("input", applyFilter);
+        rove = !multi ? radioKeys(list, body) : null;
         box.append(list);
+        const held = rows.find(({ o, node }) => o.selected && !node.hidden);
+        if (held) requestAnimationFrame(() => {
+          list.scrollTop = Math.max(0, held.node.offsetTop - list.offsetTop - list.clientHeight / 2);
+        });
       }
       return box;
     };
@@ -681,7 +724,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       thead.type = "button";
       thead.setAttribute("aria-expanded", String(open === "target"));
       thead.append(el("span", "", you.phone.targetLabel), el("b", "num pv", rowValue("target")));
-      thead.addEventListener("click", () => { open = open === "target" ? null : "target"; drawRows(); });
+      thead.addEventListener("click", () => toggleRow("target"));
       tbox.append(thead);
       if (open === "target") {
         const field = document.createElement("input");
@@ -707,13 +750,14 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         onPick: () => { draft.activity = a as ActivityLevel; drawRows(); },
       }))));
 
-      // Country — CLDR's names in the language's own order.
+      // Country — CLDR's names in the language's own order, filtered because the ISO list is long.
+      // The sentinel keeps the content's own voice here too; `countryLabel("other")` is only a key.
       body.append(editBlock("country", false, countryOptions(lang).map((c) => ({
         value: c,
-        label: countryLabel(c, lang),
+        label: c === "other" ? screenOptions(ob, "country").other?.label ?? c : countryLabel(c, lang),
         selected: draft.country === c,
         onPick: () => { draft.country = c; drawRows(); },
-      }))));
+      })), true));
 
       // Diet — the onboarding's diets, multi-pick; Balanced alone clears the rest.
       // A diet the served content does not label is not offered (the phone's rule too).

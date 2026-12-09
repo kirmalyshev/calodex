@@ -515,7 +515,7 @@ describe("experiments (ieat-app#2669)", () => {
 
   it("enforces the countries, hours and surfaces rules", async () => {
     const e = await startExperiment(experiment({ rules: { countries: ["de"], surfaces: ["app"] } }));
-    // The device region maps through countryFromRegion: a region outside the curated list is
+    // The device region maps through countryFromRegion: a region outside the ISO list is
     // "other" and matches nothing; a web surface is ruled out outright.
     expect(await assignVariant(deps, userId, { ...signals, region: "JP" })).toBeNull();
     expect(await assignVariant(deps, userId, { ...signals, surface: "web" })).toBeNull();

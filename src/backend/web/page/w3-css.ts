@@ -218,7 +218,7 @@ export const W3_CSS = `
 .ob .cty .srch .srchgo { border: 0; background: none; padding: 0; margin: 0; cursor: pointer;
   color: var(--muted); display: inline-flex; width: auto; font: inherit; border-radius: 0; }
 .ob .cty .srch input { flex: 1; border: 0; background: none; font: inherit; color: var(--ink);
-  font-size: 15px; outline: none; }
+  font-size: 16px; outline: none; }
 .ob .cty form { display: flex; flex-direction: column; gap: 14px; }
 .ob .cty .opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ob .cty .opt { min-height: 52px; padding: 10px 16px; font-size: 15px; font-weight: 500; border-radius: 14px; }

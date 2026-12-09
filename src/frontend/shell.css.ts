@@ -260,11 +260,15 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .peditopts { padding-bottom: 6px; }
 .panel .peditopts button.pickrow { padding: 10px 0 10px 14px; border-top: 1px solid var(--hair); }
 .panel .peditopts button.pickrow:first-child { border-top: 0; }
+/* A long option list (Country) scrolls inside the open row, so the rows below stay in reach. */
+.panel .peditopts.scroll { max-height: 280px; overflow-y: auto; }
+.panel button.pickrow[hidden] { display: none; }
 /* The one typed field a row opens (Target) — the register's input box beside its unit. */
 .pfieldrow { display: flex; align-items: center; gap: 10px; padding: 4px 0 8px; }
 .pfield { font: inherit; font-size: 16px; padding: 8px 12px; border: 1px solid var(--line);
   border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); width: 120px;
   min-height: 40px; }
+.pfield.psearch { width: 100%; }
 /* The refused save's boxed line (you-profile-failed / you-weight-failed): one hairline ring, an
    ink title, a muted body — the design's .notice, which this stylesheet's red .notice is not. */
 .pnote { box-shadow: 0 0 0 1px var(--hair); border-radius: var(--r-card); padding: 12px 14px;
