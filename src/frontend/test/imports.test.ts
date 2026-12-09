@@ -58,6 +58,7 @@ const WEB_MODULES = new Set([
                            // and every language's chat copy (onboarding-chat-copy.ts)
   "milestones.ts",     // the 36 badges: ids, names, criteria — pure, reads dates.ts only
   "micro-goals.ts",    // fibre/sugar/sodium goal limits (#914) — pure, types only
+  "plan-reveal.ts",    // the B2a "How we got there" bar geometry and pace line (calodex_app#4213) — pure
 ]);
 
 /** Where a shared module may never let the bundle reach. */

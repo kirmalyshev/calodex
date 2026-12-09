@@ -13,4 +13,15 @@ describe("PLAN_COPY", () => {
       expect(`${lang}: ${planCopyFor(lang).firstStep}`).toContain("{kcal}");
     }
   });
+
+  it("carries Rest and the weekly pace template with {rate} in every language, with no retired Mifflin prose", () => {
+    for (const lang of LANGS) {
+      const copy = planCopyFor(lang);
+      expect(copy.rest.length, lang).toBeGreaterThan(0);
+      expect(copy.pacePerWeek, lang).toContain("{rate}");
+      expect("method" in copy, lang).toBe(false);
+      expect("methodSource" in copy, lang).toBe(false);
+      expect("howCalc" in copy, lang).toBe(false);
+    }
+  });
 });

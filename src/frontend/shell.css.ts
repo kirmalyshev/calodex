@@ -294,6 +294,33 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 /* The Basis floor marker — the boards' .est, muted. The class is panel-scoped because chat's
    own unscoped .est is the warn amber, a different register entirely. */
 .panel .pest { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--muted); }
+/* "How we got there" B2a one-scale breakdown (calodex_app#4213) — Register P tokens only. */
+.panel .ph-visual { display: flex; flex-direction: column; }
+.panel .ph-burn-head { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.panel .ph-ink { color: var(--ink); }
+.panel .ph-acc { color: var(--accent); }
+.panel .ph-seg-lbls { display: flex; gap: 3px; font-size: 11.5px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+.panel .ph-seg-lbls > span { display: flex; align-items: baseline; gap: 4px; min-width: 0; white-space: nowrap; flex-basis: 0%; }
+.panel .ph-seg-lbls .ph-seg-r { justify-content: flex-end; }
+.panel .ph-burn-track { display: flex; gap: 3px; height: 11px; }
+.panel .ph-rest-bar { display: block; background: var(--line); border-radius: 5.5px 2px 2px 5.5px; flex-basis: 0%; }
+.panel .ph-act-bar { display: block; background: color-mix(in srgb, var(--accent) 32%, transparent); border-radius: 2px 5.5px 5.5px 2px; flex-basis: 0%; }
+.panel .ph-main-bar { display: flex; gap: 3px; height: 56px; margin-top: 6px; }
+.panel .ph-eat-bar { background: var(--accent); color: var(--accent-ink); border-radius: var(--r-card) 4px 4px var(--r-card); padding: 0 16px; display: flex; align-items: center; min-width: fit-content; flex-basis: 0%; }
+.panel .ph-eat-bar.ph-eat-full { border-radius: var(--r-card); }
+.panel .ph-eat-bar.ph-eat-gain { justify-content: space-between; gap: 8px; }
+.panel .ph-eat-v { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.panel .ph-eat-v b { font-size: 28px; font-weight: 700; letter-spacing: -.03em; line-height: 1; }
+.panel .ph-eat-v span { font-size: 14px; font-weight: 600; opacity: .88; }
+.panel .ph-surplus { font-size: 15px; font-weight: 700; opacity: .88; white-space: nowrap; }
+.panel .ph-gap-bar { background: var(--bg) repeating-linear-gradient(-45deg, color-mix(in srgb, var(--care) 16%, transparent) 0 4px, transparent 4px 9px); border: 1.5px dashed color-mix(in srgb, var(--care) 58%, transparent); border-radius: 4px var(--r-card) var(--r-card) 4px; color: var(--care); display: flex; align-items: center; justify-content: center; min-width: fit-content; padding: 0 6px; flex-basis: 0%; }
+.panel .ph-gap-bar b { font-size: 15px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.panel .ph-pace-cap { display: flex; justify-content: flex-end; margin-top: 7px; font-size: 12px; font-weight: 600; color: var(--care); }
+.panel .ph-pace-cap.ph-pace-gain { color: var(--accent); }
+.panel .ph-hr { height: 1px; background: var(--hair); margin: 2px 0 -4px; }
+.panel .ph-src-quiet { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; }
+.panel .ph-src-quiet:hover { color: var(--ink); }
+.panel .ph-src-quiet .ico { width: 14px; height: 14px; color: var(--faint); flex: none; }
 /* The Subscription panel's inner flat card (the trial) and its progress bar — the board's
    14/16 padding and 8px track. */
 .panel .card.flat { margin: 0; padding: 14px 16px; }

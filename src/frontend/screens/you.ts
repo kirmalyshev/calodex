@@ -25,6 +25,8 @@ import {
 } from "../../shared/ui/units.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
+import { planCopyFor } from "../../shared/app/plan-copy.ts";
+import { planHowBars, planPaceLine } from "../../shared/plan-reveal.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { signupCopyFor } from "../../shared/app/signup-copy.ts";
 import { youCopyFor, youFacts } from "../../shared/app/you-copy.ts";
@@ -947,27 +949,87 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   };
 
   /**
-   * "How we got there" (web/you-basis.html) — the plan's arithmetic as the board's four lines:
-   * at rest, your days, your pace, then the plan set a notch heavier, the floor marker under
-   * them. EVERY FIGURE IS `basis`'s — `explainTargets`' account of the server computation;
-   * `appliedDeltaKcal` is the pace AFTER the share cap and the floor, the delta the person can
-   * ask "why" about. "Change an answer" opens the same editor the plan card's edit does,
-   * stacked over this panel the way the phone pushes /you/profile over /you/basis.
+   * "How we got there" (calodex_app#4213, B2a) — thin burn bar (Rest + Activity) directly over the
+   * green target bar and recessed hatched not-eaten gap on one shared scale, pace caption right-
+   * aligned under the gap, floor marker, and the quiet muted Sources row. EVERY FIGURE IS `basis`'s
+   * (`explainTargets`), never invented on the client; a null basis (incomplete anthropometrics)
+   * falls back to the plan total row without fabricating a breakdown.
    */
   function openBasis(): void {
     const b = me!.basis;
     const { body } = openPanel(you.phone.basisTitle);
-    // The board writes a signed figure as the sign, a space, the digits — "+ 299", "− 359" —
-    // and a null basis (no sex/age ever answered) still gets its row, its figure an en dash:
-    // inventing the number is the one thing this screen is for NOT doing.
-    const signedWhole = (v: number): string => `${v < 0 ? "−" : "+"} ${nWhole(Math.abs(v))}`;
+    const bars = planHowBars(b, b.planKcal);
+    const planCopy = planCopyFor(lang);
+    const kcalUnit = spellUnit(lang, "kcal");
+
+    if (bars !== null) {
+      const burnHead = el("div", "ph-burn-head");
+      const burnTxt = el("span", "t12 m");
+      const burnVal = el("b", "ph-ink");
+      burnVal.append(el("span", "num", nWhole(bars.burnKcal)), ` ${kcalUnit}`);
+      burnTxt.append(`${planCopy.youBurn} `, burnVal);
+      burnHead.append(burnTxt);
+
+      const segLbls = el("div", "ph-seg-lbls");
+      const restLbl = el("span", "");
+      restLbl.style.flex = String(bars.restKcal);
+      restLbl.append(`${planCopy.rest} `, el("b", "num ph-ink", nWhole(bars.restKcal)));
+      const actLbl = el("span", "ph-seg-r");
+      actLbl.style.flex = String(bars.activityKcal);
+      actLbl.append(`${planCopy.activity} `, el("b", "num ph-acc", `+${nWhole(bars.activityKcal)}`));
+      segLbls.append(restLbl, actLbl);
+
+      const burnTrack = el("div", "ph-burn-track");
+      burnTrack.setAttribute("aria-hidden", "true");
+      const restBar = el("i", "ph-rest-bar");
+      restBar.style.flex = String(bars.restKcal);
+      const actBar = el("i", "ph-act-bar");
+      actBar.style.flex = String(bars.activityKcal);
+      burnTrack.append(restBar, actBar);
+
+      if (bars.burnShare < 1) {
+        const w = `${+(bars.burnShare * 100).toFixed(2)}%`;
+        segLbls.style.width = w;
+        burnTrack.style.width = w;
+      }
+
+      const mainBar = el("div", "ph-main-bar");
+      const eatBar = el("div", `ph-eat-bar${bars.kind === "lose" ? "" : " ph-eat-full"}${bars.kind === "gain" ? " ph-eat-gain" : ""}`);
+      eatBar.style.flex = bars.kind === "lose" ? String(bars.targetKcal) : "1";
+      const eatV = el("span", "ph-eat-v");
+      eatV.append(el("b", "num", nWhole(bars.targetKcal)), el("span", "", kcalUnit));
+      eatBar.append(eatV);
+      if (bars.kind === "gain") {
+        eatBar.append(el("b", "num ph-surplus", `+${nWhole(bars.surplusKcal)}`));
+        mainBar.append(eatBar);
+      } else if (bars.kind === "lose") {
+        const gapBar = el("div", "ph-gap-bar");
+        gapBar.style.flex = String(bars.gapKcal);
+        gapBar.append(el("b", "num", `−${nWhole(bars.gapKcal)}`));
+        mainBar.append(eatBar, gapBar);
+      } else {
+        mainBar.append(eatBar);
+      }
+
+      const visual = el("div", "ph-visual");
+      visual.append(burnHead, segLbls, burnTrack, mainBar);
+      const paceLine = planPaceLine(bars.deltaKcal, me!.profile.units, lang);
+      if (paceLine !== null) {
+        visual.append(el("div", `ph-pace-cap${bars.kind === "gain" ? " ph-pace-gain" : ""}`, paceLine));
+      }
+      body.append(visual);
+    } else {
+      body.append(statRow(you.planLabel, fill(you.kcalADay, { kcal: nWhole(b.planKcal) }), true));
+    }
+
+    const src = sourcesRow();
+    src.className = "ph-src-quiet";
+    src.replaceChildren(el("span", "", sourcesCopyFor(lang).entry), kitEl(ico("chevron-right")));
+
     body.append(
-      statRow(you.phone.atRest, b.bmr !== null ? nWhole(b.bmr) : "–"),
-      statRow(you.phone.yourDays, b.activityDeltaKcal !== null ? signedWhole(b.activityDeltaKcal) : "–"),
-      statRow(you.phone.yourPace, signedWhole(b.appliedDeltaKcal)),
-      statRow(you.planLabel, fill(you.kcalADay, { kcal: nWhole(me!.targets.kcal) }), true),
       el("span", "pest", fill(you.floorMarker, { floor: nWhole(b.floorKcal) })),
-      sourcesRow(),
+      el("div", "ph-hr"),
+      src,
     );
     const change = el("button", "cta s", you.phone.changeAnswer) as HTMLButtonElement;
     change.type = "button";
