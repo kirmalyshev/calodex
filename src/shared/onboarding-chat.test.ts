@@ -19,7 +19,7 @@ import {
   MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, MIN_AGE, MIN_WEIGHT_KG, DIETS, MEDICAL_TAGS,
   answerLabel, askLines, askPlaceholder, capNote, chatCopyFor, checkDirection, checkNumber,
   countryLabel, dietsOf, explainTargets, isAnswered, medicalOf, minHealthyKg, offerHeadline,
-  madeForYouCards, pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
+  capMarkerForRate, madeForYouCards, pacePreview, planHeadline, planRows, promptsFor, reconcileGoalEdit, resumeAt,
   planGoalLine, screenForStep, screenOptionValues, screenOptions, switchedLine,
   streakDelta, weightDeltaDisplay, weightDisplay,
   type ChatPromptId, type Profile,
@@ -469,6 +469,12 @@ describe("the plan's computed words", () => {
       expect(floored.markerText).toContain("never below");
       expect(floored.markerText).not.toContain("{floor}");
     }
+  });
+
+  it("never names a zero cap rate", () => {
+    const template = chatCopyFor("en").pace.capMarker;
+    expect(capMarkerForRate(0, null, "en", template)).toBeNull();
+    expect(capMarkerForRate(0.4, null, "en", template)).toBe("capped at 0.4kg a week");
   });
 
   it("never names the cap without a rate where the projection honestly has none", () => {

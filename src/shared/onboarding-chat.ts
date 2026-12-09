@@ -878,6 +878,12 @@ export interface PacePreview {
   markerText: string | null;
 }
 
+/** The cap's sentence exists only for a positive computed rate: zero rounded is no cap to name. */
+export function capMarkerForRate(ratePerWeek: number | null, units: Units | null, lang: Lang, template: string): string | null {
+  if (ratePerWeek === null || ratePerWeek <= 0) return null;
+  return fill(template, { rate: weightDisplay(ratePerWeek, units, lang) });
+}
+
 export function pacePreview(
   p: Profile,
   pace: Pace,
@@ -897,10 +903,11 @@ export function pacePreview(
   // marker under it would explain a number that the floor, not the cap, produced.
   // A capped pace can still have no honest projection — already at target, or before activity —
   // and then there is no cap rate to name, so the marker and its text are absent together.
+  const capText = capMarkerForRate(ratePerWeek, p.units, lang, copy.capMarker);
   const guard = basis.floorApplied
     ? { marker: "floor" as const, markerText: fill(copy.floorMarker, { floor: kcalNumbers(lang)(basis.floorKcal) }) }
-    : basis.shareCapApplied && ratePerWeek !== null
-      ? { marker: "cap" as const, markerText: fill(copy.capMarker, { rate: weightDisplay(ratePerWeek, p.units, lang) }) }
+    : basis.shareCapApplied && capText !== null
+      ? { marker: "cap" as const, markerText: capText }
       : { marker: null, markerText: null };
   return {
     ratePerWeek,
