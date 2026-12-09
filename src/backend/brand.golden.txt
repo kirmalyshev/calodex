@@ -98,7 +98,7 @@ shared.chatCopyFor id 94cc86f2c0037533
 shared.chatCopyFor ru 8c20c93be7b95884
 shared.chatCopyFor pt-BR 331eb488b9977a3c
 shared.chatCopyFor ja dbf1d6c14a25acb4
-shared.chatCopyFor ko a0a31aeb80fe1c59
+shared.chatCopyFor ko 36fe81a130e8e66a
 shared.chatCopyFor zh-Hans 1be7d60dbffdcf69
 shared.chatCopyFor zh-Hant 547adcf00f760204
 shared.chatCopyFor tr f00fe7366e311acc
@@ -122,7 +122,7 @@ shared.chatCopyFor ca ad2efac29f9de108
 shared.chatCopyFor ms cd0419b70a76fca8
 shared.chatCopyFor pt-PT a4afe23009e13083
 shared.chatCopyFor bn a9550a9cc0a3a4da
-shared.chatCopyFor gu eedbf53ff47c4941
+shared.chatCopyFor gu 8ebe15ea8894abfe
 shared.chatCopyFor kn 6ed6a96dde8c5f20
 shared.chatCopyFor ml f0c2beffd7d8c5a1
 shared.chatCopyFor mr 21eda85fdc3dd330
