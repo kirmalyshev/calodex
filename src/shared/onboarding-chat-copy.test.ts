@@ -107,6 +107,11 @@ describe("every language's chat copy", () => {
       expect(copy.echo.days, `${lang}.echo.days`).toContain("{burn}");
     }
   });
+
+  it("keeps the Korean and Gujarati cap rates free of attached particles or endings", () => {
+    expect(chatCopyFor("ko").pace.capMarker).toBe("주당 최대 {rate}");
+    expect(chatCopyFor("gu").pace.capMarker).toBe("પ્રતિ અઠવાડિયું સૌથી વધુ {rate}");
+  });
 });
 
 describe("the readers of those tables", () => {

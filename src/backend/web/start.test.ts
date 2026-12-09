@@ -2287,6 +2287,7 @@ describe("the pace question names the goal (#3192)", () => {
     const session = await signIn();
     const html = await walkTo(session, "pace");
     const profile = (await store.getProfile(await webUser(session)))!;
+    expect(explainTargets({ ...profile, pace: "steady" }).basis.shareCapApplied).toBe(true);
     const capped = pacePreview(profile, "steady", new Date(), "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(capped.marker).toBe("cap");
     expect(capped.markerText).toContain("capped at");
