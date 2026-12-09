@@ -11311,7 +11311,7 @@
               "string",
               "null"
             ],
-            "description": "Purchase/food country: a curated code (`de`/`us`/…) or a raw string; null = unknown."
+            "description": "Purchase/food country: an ISO code (`de`/`rs`/…) or a raw string; null = unknown."
           },
           "restrictions": {
             "type": "array",
