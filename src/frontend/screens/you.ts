@@ -536,6 +536,13 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     };
     let open: RowId | null = null;
     let countryQuery = "";
+    const toggleRow = (id: RowId): void => {
+      const countryOpen = open === "country";
+      open = open === id ? null : id;
+      // A filtered search is state of the open row, not a draft: closing Country starts it clean.
+      if (countryOpen) countryQuery = "";
+      drawRows();
+    };
 
     // The weigh-in log — for the Weight row's provenance word. The row reads the profile's own
     // weight first; the landed read adds the source, and a weigh-in SAVED over this panel
@@ -615,7 +622,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       head.type = "button";
       head.setAttribute("aria-expanded", String(open === id));
       head.append(el("span", "", youRowLabel(id)), el("b", "num pv", rowValue(id)));
-      head.addEventListener("click", () => { open = open === id ? null : id; drawRows(); });
+      head.addEventListener("click", () => toggleRow(id));
       box.append(head);
       if (open === id) {
         let field: HTMLInputElement | null = null;
@@ -717,7 +724,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       thead.type = "button";
       thead.setAttribute("aria-expanded", String(open === "target"));
       thead.append(el("span", "", you.phone.targetLabel), el("b", "num pv", rowValue("target")));
-      thead.addEventListener("click", () => { open = open === "target" ? null : "target"; drawRows(); });
+      thead.addEventListener("click", () => toggleRow("target"));
       tbox.append(thead);
       if (open === "target") {
         const field = document.createElement("input");

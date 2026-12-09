@@ -22,4 +22,12 @@ test("the profile country editor filters the ISO list", async ({ inWebApp: page 
 
   await page.getByRole("radio", { name: "Serbia" }).click();
   await expect(page.getByRole("radio", { name: "Serbia" })).toHaveAttribute("aria-checked", "true");
+
+  // Closing the row clears the query: reopening starts from the whole ISO list again.
+  const countryRow = page.getByRole("button", { name: /^Country/ });
+  await countryRow.click();
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await countryRow.click();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await expect(page.getByRole("radiogroup", { name: "Country" }).getByRole("radio")).toHaveCount(250);
 });

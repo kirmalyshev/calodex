@@ -714,15 +714,19 @@ export function countrySearchNames(code: Exclude<CountryCode, "other">, lang: La
 }
 
 /**
- * Lowercase, punctuation folded to the form a person types: Latin/Greek/Cyrillic diacritics
- * stripped without erasing Indic vowel signs, curly apostrophes straightened, `&` read as `and`,
- * hyphens read as spaces, and a `St`/`St.` prefix with more text after it read as `saint`.
- * `/start`'s inline script embeds this same function, so the server, the page and the
- * clients cannot drift into three search dialects.
+ * Lowercase, punctuation folded to the form a person types: combining marks stripped except in
+ * the Indic blocks (whose vowel signs are letters of the word, not decoration), apostrophes
+ * straightened, `&` read as `and`, hyphens read as spaces, and a `St`/`St.` prefix with more text
+ * after it read as `saint`. `/start`'s inline script embeds this same function, so the server,
+ * the page and the clients cannot drift into three search dialects.
  */
 export function countrySearchFold(s: string): string {
-  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/gu, "")
-    .replace(/[’‘]/g, "'").replace(/&/g, "and").replace(/-/g, " ")
+  return s.toLowerCase().normalize("NFD")
+    .replace(/\p{M}/gu, function (mark) {
+      var code = mark.charCodeAt(0);
+      return code >= 0x0900 && code <= 0x0dff ? mark : "";
+    })
+    .replace(/[’‘\u02bc]/g, "'").replace(/&/g, "and").replace(/-/g, " ")
     .replace(/\bst\.?(?=\s+\S)/g, "saint")
     .replace(/\s+/g, " ").trim();
 }

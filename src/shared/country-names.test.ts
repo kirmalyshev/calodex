@@ -110,6 +110,13 @@ describe("countryMatches", () => {
     expect(countrySearchFold("st")).toBe("st");
     expect(countrySearchFold("st.")).toBe("st.");
     expect(countrySearchFold("एंडोरा")).toBe("एंडोरा");
+    expect(countryMatches("ad", "ar", "اندورا")).toBe(true);
+    expect(countryMatches("ax", "ar", "جزر الاند")).toBe(true);
+    expect(countryMatches("ad", "hi", "एंडोरा")).toBe(true);
+    expect(countryMatches("ad", "hi", "एडर")).toBe(false);
+    expect(countryMatches("vn", "uk", "В'єтнам")).toBe(true);
+    expect(countryMatches("vn", "uk", "Вʼєтнам")).toBe(true);
+    expect(countryMatches("vn", "uk", "В’єтнам")).toBe(true);
     expect(countryMatches("other", "en", "o")).toBe(false);
   });
 });

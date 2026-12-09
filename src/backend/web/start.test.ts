@@ -910,8 +910,9 @@ describe("the one control script", () => {
     const html = await res.text();
     const script = inlineScript(html);
     expect(() => new Function(script)).not.toThrow();
-    // And the shared fold's combining-mark range survives to the wire.
-    expect(script).toContain("\\u0300-\\u036f");
+    // And the shared fold's mark sweep, with its Indic exception, survives to the wire.
+    expect(script).toContain("\\p{M}");
+    expect(script).toContain("charCodeAt");
   });
 });
 
