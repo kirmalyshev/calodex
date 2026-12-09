@@ -175,7 +175,12 @@ function numfmt(lang: Lang, v: number): string {
 /** The target ruler: its number is the GOAL weight, so it alone carries the label over it. */
 type TargetRulerCfg = RulerCfg & { goalLabel: string };
 
-function rulerControl(v: QuestionView, cfg: RulerCfg | TargetRulerCfg): string {
+function targetRulerControl(v: QuestionView, cfg: TargetRulerCfg): string {
+  return rulerControl(v, cfg, `<span class="goal-weight-label">${escape(cfg.goalLabel)}</span>`);
+}
+
+/** `head` is markup drawn over the number: only the target ruler passes one. */
+function rulerControl(v: QuestionView, cfg: RulerCfg, head = ""): string {
   const t = cfg.ticks;
   const tickMinor = `repeating-linear-gradient(${cfg.vertical ? "180deg" : "90deg"},var(--line) 0 1.5px,transparent 1.5px ${t.pxPerUnit}px)`;
   const tickMajor = `repeating-linear-gradient(${cfg.vertical ? "180deg" : "90deg"},var(--ink) 0 1.5px,transparent 1.5px ${t.pxPerUnit * t.majorEvery}px)`;
@@ -239,7 +244,7 @@ function rulerControl(v: QuestionView, cfg: RulerCfg | TargetRulerCfg): string {
     (cfg.now ? ` data-now="${cfg.now.at}"` : "") +
     (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}"` : "") +
     `>` +
-    (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${"goalLabel" in cfg ? `<span class="goal-weight-label">${escape(cfg.goalLabel)}</span>` : ""}${bign}${ruler}${live}`) +
+    (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${head}${bign}${ruler}${live}`) +
     `</div>`;
 }
 
@@ -375,7 +380,7 @@ function targetControl(v: QuestionView): { seg: string; control: string } {
   const min = minHealthy !== null ? targetFloor(minHealthy, v.units) : Math.round(disp(30));
   const max = Math.round(disp(Math.max(range?.max ?? 0, (nowKg ?? 0) + 20, val + 10)));
   const now = nowKg !== null ? disp(nowKg) : undefined;
-  const ctl = rulerControl(v, {
+  const ctl = targetRulerControl(v, {
     ticks: t, val: Math.max(val, min), min, max, step: weightStep(v.units),
     fmt: "int", vertical: false, smalls: spellUnit(v.lang, word), unitWord: spellUnit(v.lang, word), settle: true,
     goalLabel: v.content.plan.info.goalWeight,

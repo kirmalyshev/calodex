@@ -2377,6 +2377,12 @@ describe("the target-weight ruler", () => {
     expect(html).not.toContain("data-cap");
   });
 
+  it("speaks the label and caption in the page's language", async () => {
+    const de = await walkTo(await signIn("de-label", "google", "de"), "target_weight_kg");
+    expect(de).toContain('<span class="goal-weight-label">Zielgewicht</span>');
+    expect(de).toContain("<small>Änderung bis zum Ziel</small>");
+  });
+
   it("captions the gain pill with the same small caption and a plus number", async () => {
     const gain = await walkTo(await signIn(), "target_weight_kg", { goal: "gain", weight_kg: "60" });
     expect(gain).toMatch(/<div class="live up"><small>Change to goal<\/small><span class="dv">\+ [\d.]+kg<\//);
