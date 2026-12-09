@@ -10309,6 +10309,9 @@
               },
               "deltaUp": {
                 "type": "string"
+              },
+              "deltaCaption": {
+                "type": "string"
               }
             },
             "required": [
@@ -10316,7 +10319,8 @@
               "now",
               "nowLowest",
               "deltaDown",
-              "deltaUp"
+              "deltaUp",
+              "deltaCaption"
             ],
             "additionalProperties": false
           },
