@@ -948,6 +948,11 @@ describe("resolving the country, and deciding whether to ask", () => {
     expect(resolveCountry({ email: "someone@bbc.co.uk" })).toEqual({ country: "gb", ask: true });
     // The addresses most people actually have say nothing, and neither does Apple's relay.
     expect(resolveCountry({ email: "someone@gmail.com" })).toEqual({ country: "other", ask: true });
+    // Generic-use ccTLDs are not a country hint: most `.io`, `.me`, `.ai`, `.co`, `.tv` and `.am`
+    // registrations are products, people or media outside those territories.
+    for (const tld of ["io", "me", "ai", "co", "tv", "am"]) {
+      expect(resolveCountry({ email: `someone@example.${tld}` })).toEqual({ country: "other", ask: true });
+    }
     expect(resolveCountry({ email: "x@privaterelay.appleid.com" })).toEqual({ country: "other", ask: true });
     expect(resolveCountry({ email: "not an address" })).toEqual({ country: "other", ask: true });
     expect(resolveCountry({ email: null })).toEqual({ country: "other", ask: true });

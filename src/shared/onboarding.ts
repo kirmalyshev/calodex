@@ -882,8 +882,8 @@ function suggestCountry(signals: CountrySignals): CountryCode {
  * the only reader a bare `pt` hints at is the one whose tag never said, and Portugal is the
  * smaller half of that guess by twenty to one.
  *
- * Getting it wrong costs one position in a sorted list — `suggestionFirst` reorders and never
- * pre-selects — which is why a dominant guess is worth making and a coin flip is not.
+ * Getting it wrong costs one position in a sorted list on the app, while the web preselects the
+ * guess for explicit confirmation — which is why a dominant guess is worth making and a coin flip is not.
  */
 const LANGUAGE_COUNTRY: Record<string, CountryCode | undefined> = {
   de: "de", fr: "fr", it: "it", vi: "vn", id: "id", ru: "ru", hr: "hr", ca: "es",
@@ -908,9 +908,21 @@ const LANGUAGE_COUNTRY: Record<string, CountryCode | undefined> = {
  * country-coded ones, which is why this is a TLD read and not a directory of providers. Add a
  * provider only when a real address has been seen to miss.
  */
+/**
+ * ccTLDs whose registrations are broadly generic rather than territorial. `.io` is a technology
+ * suffix, `.me` a personal one, `.tv` media, `.co` company, and so on: reading them as Anguilla,
+ * Montenegro or Tuvalu would make most guesses wrong, and the web confirms a wrong guess with one
+ * tap. A real geographic address in one of these territories loses the hint, which is the safer
+ * direction — it asks rather than preselecting a wrong country.
+ */
+const GENERIC_USE_CCTLDS = new Set([
+  "ac", "ai", "am", "cc", "co", "fm", "io", "ly", "me", "sh", "to", "tv", "ws",
+]);
+
 function suggestFromEmail(email: string | null | undefined): CountryCode {
   const domain = (email ?? "").trim().toLowerCase().split("@")[1] ?? "";
   const tld = domain.split(".").pop() ?? "";
+  if (GENERIC_USE_CCTLDS.has(tld)) return "other";
   // `.uk` is the country's own top level; `gb` is the code the profile stores.
   return countryFromRegion(tld === "uk" ? "gb" : tld);
 }
