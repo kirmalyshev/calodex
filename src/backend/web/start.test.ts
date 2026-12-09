@@ -19,7 +19,7 @@ import {
   AMBIGUOUS_AGE, COUNTRY_CODES, DEFAULT_EXAMPLE_TABLE, DEFAULT_ONBOARDING_CONTENT, EXAMPLE_SEED_PHOTOS, DEFAULT_ORDER, LANGS, LANGS_READY, LANG_LABEL, ONBOARDING_PLACES, ONBOARDING_STEPS, REMOVABLE_PLACES, UNDER_AGE_CARD, promptById, servedOrder, stepApplies, validateOnboardingOrder, type OnboardingPlace,
   UNDER_AGE_LINES, chatCopyFor, countryLabel, countryOptions, disabledScreens,
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
-  projectGoal, projectionMonth, resolveCountry, suggestionFirst,
+  projectGoal, projectionMonth, resolveCountry, suggestionFirst, pacePreview,
   screenForStep, screenOptions,
   kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, type Profile,
 } from "@eait/shared";
@@ -2282,6 +2282,18 @@ describe("the pace question names the goal (#3192)", () => {
       expect(pace).toContain(text);
     });
   }
+
+  it("prints the cap's computed rate in the pill and the no-script rows", async () => {
+    const session = await signIn();
+    const html = await walkTo(session, "pace");
+    const profile = (await store.getProfile(await webUser(session)))!;
+    const capped = pacePreview(profile, "steady", new Date(), "en", DEFAULT_ONBOARDING_CONTENT)!;
+    expect(capped.marker).toBe("cap");
+    expect(capped.markerText).toContain("capped at");
+    expect(html).toContain(`<span class="note">${capped.markerText}</span>`);
+    expect(html).toContain(capped.markerText!);
+    expect(html).not.toContain("capped at the safe limit");
+  });
 });
 
 describe("the unit toggle", () => {
