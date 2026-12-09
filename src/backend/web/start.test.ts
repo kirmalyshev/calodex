@@ -1419,6 +1419,7 @@ describe("the questions", () => {
     const th = await (await get("/start/q?show=example", session, { "accept-language": "pt-BR,pt;q=0.9" })).text();
     expect(th).not.toContain("Prato feito");
     expect(th).toContain(`/api${ROUTES.onboardingAsset(DEFAULT_EXAMPLE_TABLE.th!.photo)}`);
+    expect(th).toContain(`data-fallback="${IMG_URL_DIR}/${EXAMPLE_SEED_PHOTOS[DEFAULT_EXAMPLE_TABLE.th!.photo]}"`);
   });
 
   // ieat-app#2979: the beat after the open question was read from the walk built BEFORE the answer.

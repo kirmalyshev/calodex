@@ -100,7 +100,7 @@ test.describe("the example meal", () => {
     await broken.route("**/api/v1/onboarding/assets/*", (route) => route.abort());
     await broken.goto("/start/q?show=example");
     const fallback = broken.locator(".vb-ex img");
-    await expect(fallback).toHaveAttribute("src", "/start/assets/img/salmon-sq.webp");
+    await expect(fallback).toHaveAttribute("src", "/start/assets/img/schnitzel-sq.webp");
     await expect.poll(async () => fallback.evaluate((el) => (el as { naturalWidth: number }).naturalWidth)).toBeGreaterThan(0);
     await failed.close();
   });
