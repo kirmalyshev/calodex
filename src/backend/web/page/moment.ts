@@ -5,7 +5,7 @@
 // their own: Continue is a link back into the walk.
 
 import {
-  ROUTES, madeForYouCards, snapBody, spellUnit, wholeNumbers, type ServedExample,
+  DEFAULT_EXAMPLE_TABLE, EXAMPLE_SEED_PHOTOS, ROUTES, madeForYouCards, snapBody, spellUnit, wholeNumbers, type ServedExample,
 } from "@eait/shared";
 import {
   bmi, BMI_AXIS, BMI_SEGMENTS, bmiRange, bmiRangeLabel, chatCopyFor, explainTargets, fill, kcalNumbers, numbers, UNIT_KCAL,
@@ -111,8 +111,14 @@ function exampleCard(ex: ServedExample, lang: Lang): string {
   const g = spellUnit(lang, "g");
   const n = wholeNumbers(lang);
   const k = kcalNumbers(lang);
+  // `/start` shares the web application's origin, where the API is exposed under `/api` (#393):
+  // the contract path alone is the API host's spelling and the app edge never forwards it.
+  const photo = `/api${ROUTES.onboardingAsset(ex.photo)}`;
+  // The same fallback the phone draws (#4021): the served example's seed photo as a static
+  // /start asset — the default seed when the photo is an admin upload — swapped in by CONTROL_SCRIPT.
+  const fallback = `${IMG_URL_DIR}/${EXAMPLE_SEED_PHOTOS[ex.photo] ?? EXAMPLE_SEED_PHOTOS[DEFAULT_EXAMPLE_TABLE.default.photo]}`;
   const macro = (label: string, grams: number) => `<i>${escape(label)}<b class="num">${escape(n(grams))}${escape(g)}</b></i>`;
-  return `<div class="vb-exw"><div class="vb-ex"><img src="${escape(ROUTES.onboardingAsset(ex.photo))}" alt="${escape(ex.alt)}"><div class="vb-b">` +
+  return `<div class="vb-exw"><div class="vb-ex"><img src="${escape(photo)}" data-fallback="${escape(fallback)}" alt="${escape(ex.alt)}"><div class="vb-b">` +
     `<div class="vb-t"><span>${escape(ex.title)}</span><b class="num">${escape(k(ex.kcal))} <small>${escape(UNIT_KCAL[lang])}</small></b></div>` +
     `<div class="vb-m">${macro(c.protein, ex.protein_g)}${macro(c.carbs, ex.carbs_g)}${macro(c.fat, ex.fat_g)}</div>` +
     ex.items.map((i) => `<div class="vb-xi"><span>${escape(i.name)} <small class="num">${escape(n(i.grams))}${escape(g)}</small></span><span class="num">${escape(k(i.kcal))}</span></div>`).join("") +
