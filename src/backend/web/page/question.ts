@@ -209,7 +209,7 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
   // draws the delta the page opened on, empty when the needle sits on `now`.
   const delta = cfg.delta && cfg.now ? cfg.val - cfg.now.at! : 0;
   const live = cfg.delta && cfg.now
-    ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}"><small>${escape(cfg.delta.cap)}</small><span class="v">${
+    ? `<div class="live${delta < 0 ? " dn" : delta > 0 ? " up" : ""}"><small>${escape(cfg.delta.cap)}</small><span class="dv">${
         delta === 0 ? "" : escape(fill(delta < 0 ? cfg.delta!.dn : cfg.delta!.up, {
           weight: `${numfmt(v.lang, Math.abs(delta))}${cfg.unitWord}`,
         }))}</span></div>`
