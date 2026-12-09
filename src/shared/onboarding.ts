@@ -1394,10 +1394,10 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · lowest we set",
-      now: "{weight} · now",
-      nowLowest: "{weight} · now · lowest we set",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Current · {weight}",
+      nowLowest: "Current · {weight} · lowest we set",
+      deltaDown: "Change to goal · − {weight}",
+      deltaUp: "Change to goal · + {weight}",
     },
     suggestion: {
       down: "I suggest {weight}, about {pct}% down, a good first goal",

@@ -579,6 +579,13 @@ describe("the blocks around the questions (ieat-app#2757)", () => {
     expect(bad((c) => { c.target.suggestion.up = "try {wish}"; return c; }).join(" ")).toContain("{wish}");
   });
 
+  it("names the current weight and the change to the goal on the target ruler", () => {
+    expect(DEFAULT_ONBOARDING_CONTENT.plan.info.goalWeight).toBe("Goal weight");
+    expect(DEFAULT_ONBOARDING_CONTENT.target.markers.now).toBe("Current · {weight}");
+    expect(DEFAULT_ONBOARDING_CONTENT.target.markers.deltaDown).toBe("Change to goal · − {weight}");
+    expect(DEFAULT_ONBOARDING_CONTENT.target.markers.deltaUp).toBe("Change to goal · + {weight}");
+  });
+
   it("lets the pace echo hide, never the required pace lines", () => {
     good((c) => { c.pace.echo = ""; return c; });
     expect(bad((c) => { c.pace.rateSuffix = ""; return c; }).join(" ")).toContain("pace.rateSuffix");

@@ -154,6 +154,8 @@ interface RulerCfg {
   smalls: string;
   /** The unit word the live delta and labels speak ("kg" | "lb" | "cm"). */
   unitWord: string;
+  /** The target's chosen number is the goal weight, not the current marker. */
+  goalLabel?: string | undefined;
   /** The target ruler's refused zone and the "now" marker, in the control's own unit. */
   floor?: { at: number; label: string } | undefined;
   now?: { at: number; label: string } | undefined;
@@ -236,7 +238,7 @@ function rulerControl(v: QuestionView, cfg: RulerCfg): string {
     (cfg.now ? ` data-now="${cfg.now.at}"` : "") +
     (cfg.delta ? ` data-dn="${escape(cfg.delta.dn)}" data-up="${escape(cfg.delta.up)}"` : "") +
     `>` +
-    (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${bign}${ruler}${live}`) +
+    (cfg.vertical ? `<div class="vpick">${bign}${ruler}</div>` : `${cfg.goalLabel ? `<span class="goal-weight-label">${escape(cfg.goalLabel)}</span>` : ""}${bign}${ruler}${live}`) +
     `</div>`;
 }
 
@@ -375,6 +377,7 @@ function targetControl(v: QuestionView): { seg: string; control: string } {
   const ctl = rulerControl(v, {
     ticks: t, val: Math.max(val, min), min, max, step: weightStep(v.units),
     fmt: "int", vertical: false, smalls: spellUnit(v.lang, word), unitWord: spellUnit(v.lang, word), settle: true,
+    goalLabel: v.content.plan.info.goalWeight,
     marks: true,
     now: now !== undefined
       ? { at: now, label: fill(v.content.target.markers.now, { weight: weightDisplay(nowKg!, v.units, v.lang) }) }

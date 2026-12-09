@@ -2382,6 +2382,8 @@ describe("the target-weight ruler", () => {
     expect(html).toContain('data-min="54"');
     expect(html).not.toContain("lowest we set");
     expect(html).toContain('data-now="80"');
+    expect(html).toContain('<span class="goal-weight-label">Goal weight</span>');
+    expect(html).toContain('>Current · 80kg</span>');
     // The live delta says how far the needle sits from now, in the copy's own words — a
     // placeholder left unfilled would print "{weight}" raw inside the live line.
     expect(html).toMatch(/<div class="live[^>]*>[^<]*6\.5kg<\//);

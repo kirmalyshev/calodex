@@ -223,10 +223,10 @@ const FR: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · le plus bas qu'on fixe",
-      now: "{weight} · maintenant",
-      nowLowest: "{weight} · maintenant · le plus bas qu'on fixe",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Actuel · {weight}",
+      nowLowest: "Actuel · {weight} · le plus bas qu'on fixe",
+      deltaDown: "Écart vers l'objectif · − {weight}",
+      deltaUp: "Écart vers l'objectif · + {weight}",
     },
     suggestion: { down: "Je te propose {weight}, soit environ {pct} % de moins — un bon premier objectif", up: "Je te propose {weight}, soit environ {pct} % de plus — un bon premier objectif" },
   },
@@ -485,10 +485,10 @@ const DE: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · unser Minimum",
-      now: "{weight} · jetzt",
-      nowLowest: "{weight} · jetzt · unser Minimum",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Aktuell · {weight}",
+      nowLowest: "Aktuell · {weight} · unser Minimum",
+      deltaDown: "Änderung bis zum Ziel · − {weight}",
+      deltaUp: "Änderung bis zum Ziel · + {weight}",
     },
     suggestion: { down: "Ich schlage {weight} vor, etwa {pct}% weniger — ein gutes erstes Ziel", up: "Ich schlage {weight} vor, etwa {pct}% mehr — ein gutes erstes Ziel" },
   },
@@ -747,10 +747,10 @@ const IT: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · il minimo che fissiamo",
-      now: "{weight} · ora",
-      nowLowest: "{weight} · ora · il minimo che fissiamo",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Attuale · {weight}",
+      nowLowest: "Attuale · {weight} · il minimo che fissiamo",
+      deltaDown: "Variazione verso l'obiettivo · − {weight}",
+      deltaUp: "Variazione verso l'obiettivo · + {weight}",
     },
     suggestion: { down: "Ti suggerisco {weight}, circa il {pct}% in meno — un buon primo obiettivo", up: "Ti suggerisco {weight}, circa il {pct}% in più — un buon primo obiettivo" },
   },
@@ -1009,10 +1009,10 @@ const ES: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · el mínimo que fijamos",
-      now: "{weight} · ahora",
-      nowLowest: "{weight} · ahora · el mínimo que fijamos",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Actual · {weight}",
+      nowLowest: "Actual · {weight} · el mínimo que fijamos",
+      deltaDown: "Cambio hasta la meta · − {weight}",
+      deltaUp: "Cambio hasta la meta · + {weight}",
     },
     suggestion: { down: "Te sugiero {weight}, alrededor de un {pct}% menos — una buena primera meta", up: "Te sugiero {weight}, alrededor de un {pct}% más — una buena primera meta" },
   },
@@ -1271,10 +1271,10 @@ const VI: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · mức thấp nhất có thể đặt",
-      now: "{weight} · hiện tại",
-      nowLowest: "{weight} · hiện tại · mức thấp nhất có thể đặt",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Hiện tại · {weight}",
+      nowLowest: "Hiện tại · {weight} · mức thấp nhất có thể đặt",
+      deltaDown: "Thay đổi đến mục tiêu · − {weight}",
+      deltaUp: "Thay đổi đến mục tiêu · + {weight}",
     },
     suggestion: { down: "Mình gợi ý {weight}, tức xuống khoảng {pct}% — một mục tiêu đầu tiên hợp lý", up: "Mình gợi ý {weight}, tức lên khoảng {pct}% — một mục tiêu đầu tiên hợp lý" },
   },
@@ -1533,10 +1533,10 @@ const ID: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · batas terendah kami",
-      now: "{weight} · sekarang",
-      nowLowest: "{weight} · sekarang · batas terendah kami",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Saat ini · {weight}",
+      nowLowest: "Saat ini · {weight} · batas terendah kami",
+      deltaDown: "Perubahan ke target · − {weight}",
+      deltaUp: "Perubahan ke target · + {weight}",
     },
     suggestion: { down: "Kusarankan {weight}, turun sekitar {pct}% — target pertama yang bagus", up: "Kusarankan {weight}, naik sekitar {pct}% — target pertama yang bagus" },
   },
@@ -1795,10 +1795,10 @@ const RU: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · минимум, который мы задаём",
-      now: "{weight} · сейчас",
-      nowLowest: "{weight} · сейчас · минимум, который мы задаём",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Сейчас · {weight}",
+      nowLowest: "Сейчас · {weight} · минимум, который мы задаём",
+      deltaDown: "До цели · − {weight}",
+      deltaUp: "До цели · + {weight}",
     },
     suggestion: { down: "Предлагаю {weight} — примерно на {pct}% меньше, хорошая первая цель", up: "Предлагаю {weight} — примерно на {pct}% больше, хорошая первая цель" },
   },
@@ -2186,10 +2186,10 @@ const SQ: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · më e ulëta që vendosim",
-      now: "{weight} · tani",
-      nowLowest: "{weight} · tani · më e ulëta që vendosim",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Aktuale · {weight}",
+      nowLowest: "Aktuale · {weight} · më e ulëta që vendosim",
+      deltaDown: "Ndryshimi drejt qëllimit · − {weight}",
+      deltaUp: "Ndryshimi drejt qëllimit · + {weight}",
     },
     suggestion: {
       down: "Të sugjeroj {weight}, rreth {pct}% poshtë — synim i mirë i parë",
@@ -2583,10 +2583,10 @@ const BG: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · минимумът, който задаваме",
-      now: "{weight} · сега",
-      nowLowest: "{weight} · сега · минимумът, който задаваме",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Сега · {weight}",
+      nowLowest: "Сега · {weight} · минимумът, който задаваме",
+      deltaDown: "Промяна до целта · − {weight}",
+      deltaUp: "Промяна до целта · + {weight}",
     },
     suggestion: {
       down: "Предлагам {weight} — около {pct}% надолу, добра първа цел",
@@ -2961,10 +2961,10 @@ const TE: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · మేము పెట్టే కనిష్ఠం",
-      now: "{weight} · ఇప్పుడు",
-      nowLowest: "{weight} · ఇప్పుడు · మేము పెట్టే కనిష్ఠం",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "ప్రస్తుతం · {weight}",
+      nowLowest: "ప్రస్తుతం · {weight} · మేము పెట్టే కనిష్ఠం",
+      deltaDown: "లక్ష్యం వరకు మార్పు · − {weight}",
+      deltaUp: "లక్ష్యం వరకు మార్పు · + {weight}",
     },
     suggestion: { down: "{weight} సూచిస్తున్నాను, సుమారు {pct}% తక్కువ, మంచి మొదటి లక్ష్యం", up: "{weight} సూచిస్తున్నాను, సుమారు {pct}% ఎక్కువ, మంచి మొదటి లక్ష్యం" },
   },
@@ -3333,10 +3333,10 @@ const TA: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · நாங்கள் அமைக்கும் குறைந்தபட்சம்",
-      now: "{weight} · இப்போது",
-      nowLowest: "{weight} · இப்போது · நாங்கள் அமைக்கும் குறைந்தபட்சம்",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "தற்போது · {weight}",
+      nowLowest: "தற்போது · {weight} · நாங்கள் அமைக்கும் குறைந்தபட்சம்",
+      deltaDown: "இலக்கு வரை மாற்றம் · − {weight}",
+      deltaUp: "இலக்கு வரை மாற்றம் · + {weight}",
     },
     suggestion: { down: "நான் பரிந்துரைப்பது {weight}, சுமார் {pct}% குறைவு, நல்ல முதல் இலக்கு", up: "நான் பரிந்துரைப்பது {weight}, சுமார் {pct}% அதிகம், நல்ல முதல் இலக்கு" },
   },
@@ -3705,10 +3705,10 @@ const PA: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · ਸਾਡਾ ਘੱਟੋ-ਘੱਟ",
-      now: "{weight} · ਹੁਣ",
-      nowLowest: "{weight} · ਹੁਣ · ਸਾਡਾ ਘੱਟੋ-ਘੱਟ",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "ਮੌਜੂਦਾ · {weight}",
+      nowLowest: "ਮੌਜੂਦਾ · {weight} · ਸਾਡਾ ਘੱਟੋ-ਘੱਟ",
+      deltaDown: "ਟੀਚੇ ਤੱਕ ਬਦਲਾਅ · − {weight}",
+      deltaUp: "ਟੀਚੇ ਤੱਕ ਬਦਲਾਅ · + {weight}",
     },
     suggestion: { down: "ਮੇਰਾ ਸੁਝਾਅ ਹੈ {weight}, ਲਗਭਗ {pct}% ਘੱਟ, ਇੱਕ ਚੰਗਾ ਪਹਿਲਾ ਟੀਚਾ", up: "ਮੇਰਾ ਸੁਝਾਅ ਹੈ {weight}, ਲਗਭਗ {pct}% ਵੱਧ, ਇੱਕ ਚੰਗਾ ਪਹਿਲਾ ਟੀਚਾ" },
   },
@@ -4077,10 +4077,10 @@ const OR: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · ଆମର ସର୍ବନିମ୍ନ",
-      now: "{weight} · ଏବେ",
-      nowLowest: "{weight} · ଏବେ · ଆମର ସର୍ବନିମ୍ନ",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "ବର୍ତ୍ତମାନ · {weight}",
+      nowLowest: "ବର୍ତ୍ତମାନ · {weight} · ଆମର ସର୍ବନିମ୍ନ",
+      deltaDown: "ଲକ୍ଷ୍ୟ ପର୍ଯ୍ୟନ୍ତ ପରିବର୍ତ୍ତନ · − {weight}",
+      deltaUp: "ଲକ୍ଷ୍ୟ ପର୍ଯ୍ୟନ୍ତ ପରିବର୍ତ୍ତନ · + {weight}",
     },
     suggestion: { down: "ମୋ ପରାମର୍ଶ {weight}, ପ୍ରାୟ {pct}% କମ୍, ଏକ ଭଲ ପ୍ରଥମ ଲକ୍ଷ୍ୟ", up: "ମୋ ପରାମର୍ଶ {weight}, ପ୍ରାୟ {pct}% ଅଧିକ, ଏକ ଭଲ ପ୍ରଥମ ଲକ୍ଷ୍ୟ" },
   },
@@ -4449,10 +4449,10 @@ const MR: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · आमचे किमान",
-      now: "{weight} · आता",
-      nowLowest: "{weight} · आता · आमचे किमान",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "सध्या · {weight}",
+      nowLowest: "सध्या · {weight} · आमचे किमान",
+      deltaDown: "ध्येयापर्यंत बदल · − {weight}",
+      deltaUp: "ध्येयापर्यंत बदल · + {weight}",
     },
     suggestion: { down: "माझी सूचना: {weight}, सुमारे {pct}% कमी, एक चांगले पहिले ध्येय", up: "माझी सूचना: {weight}, सुमारे {pct}% जास्त, एक चांगले पहिले ध्येय" },
   },
@@ -4821,10 +4821,10 @@ const ML: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · ഞങ്ങൾ വയ്ക്കുന്ന ഏറ്റവും കുറഞ്ഞത്",
-      now: "{weight} · ഇപ്പോൾ",
-      nowLowest: "{weight} · ഇപ്പോൾ · ഞങ്ങൾ വയ്ക്കുന്ന ഏറ്റവും കുറഞ്ഞത്",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "നിലവിലെ · {weight}",
+      nowLowest: "നിലവിലെ · {weight} · ഞങ്ങൾ വയ്ക്കുന്ന ഏറ്റവും കുറഞ്ഞത്",
+      deltaDown: "ലക്ഷ്യം വരെയുള്ള മാറ്റം · − {weight}",
+      deltaUp: "ലക്ഷ്യം വരെയുള്ള മാറ്റം · + {weight}",
     },
     suggestion: { down: "ഞാൻ നിർദ്ദേശിക്കുന്നത് {weight}, ഏകദേശം {pct}% കുറവ്, ഒരു നല്ല ആദ്യ ലക്ഷ്യം", up: "ഞാൻ നിർദ്ദേശിക്കുന്നത് {weight}, ഏകദേശം {pct}% കൂടുതൽ, ഒരു നല്ല ആദ്യ ലക്ഷ്യം" },
   },
@@ -5193,10 +5193,10 @@ const KN: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · ನಮ್ಮ ಕನಿಷ್ಠ",
-      now: "{weight} · ಈಗ",
-      nowLowest: "{weight} · ಈಗ · ನಮ್ಮ ಕನಿಷ್ಠ",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "ಪ್ರಸ್ತುತ · {weight}",
+      nowLowest: "ಪ್ರಸ್ತುತ · {weight} · ನಮ್ಮ ಕನಿಷ್ಠ",
+      deltaDown: "ಗುರಿಯವರೆಗಿನ ಬದಲಾವಣೆ · − {weight}",
+      deltaUp: "ಗುರಿಯವರೆಗಿನ ಬದಲಾವಣೆ · + {weight}",
     },
     suggestion: { down: "ನನ್ನ ಸಲಹೆ {weight}, ಸುಮಾರು {pct}% ಕಡಿಮೆ, ಉತ್ತಮ ಮೊದಲ ಗುರಿ", up: "ನನ್ನ ಸಲಹೆ {weight}, ಸುಮಾರು {pct}% ಹೆಚ್ಚು, ಉತ್ತಮ ಮೊದಲ ಗುರಿ" },
   },
@@ -5565,10 +5565,10 @@ const GU: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · અમારું ન્યૂનતમ",
-      now: "{weight} · અત્યારે",
-      nowLowest: "{weight} · અત્યારે · અમારું ન્યૂનતમ",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "હાલનું · {weight}",
+      nowLowest: "હાલનું · {weight} · અમારું ન્યૂનતમ",
+      deltaDown: "ધ્યેય સુધીનો ફેરફાર · − {weight}",
+      deltaUp: "ધ્યેય સુધીનો ફેરફાર · + {weight}",
     },
     suggestion: { down: "મારું સૂચન {weight} છે, લગભગ {pct}% ઓછું, એક સારું પહેલું ધ્યેય", up: "મારું સૂચન {weight} છે, લગભગ {pct}% વધુ, એક સારું પહેલું ધ્યેય" },
   },
@@ -5937,10 +5937,10 @@ const BN: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · আমাদের সর্বনিম্ন",
-      now: "{weight} · এখন",
-      nowLowest: "{weight} · এখন · আমাদের সর্বনিম্ন",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "বর্তমান · {weight}",
+      nowLowest: "বর্তমান · {weight} · আমাদের সর্বনিম্ন",
+      deltaDown: "লক্ষ্য পর্যন্ত পরিবর্তন · − {weight}",
+      deltaUp: "লক্ষ্য পর্যন্ত পরিবর্তন · + {weight}",
     },
     suggestion: { down: "আমার পরামর্শ {weight}, প্রায় {pct}% কম, প্রথম লক্ষ্য হিসেবে ভালো", up: "আমার পরামর্শ {weight}, প্রায় {pct}% বেশি, প্রথম লক্ষ্য হিসেবে ভালো" },
   },
@@ -6309,10 +6309,10 @@ const PT_PT: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · o mínimo que definimos",
-      now: "{weight} · agora",
-      nowLowest: "{weight} · agora · o mínimo que definimos",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Atual · {weight}",
+      nowLowest: "Atual · {weight} · o mínimo que definimos",
+      deltaDown: "Mudança até à meta · − {weight}",
+      deltaUp: "Mudança até à meta · + {weight}",
     },
     suggestion: { down: "Sugiro {weight}, cerca de {pct}% a menos, um bom primeiro objetivo", up: "Sugiro {weight}, cerca de {pct}% a mais, um bom primeiro objetivo" },
   },
@@ -6681,10 +6681,10 @@ const MS: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · terendah yang kami tetapkan",
-      now: "{weight} · sekarang",
-      nowLowest: "{weight} · sekarang · terendah yang kami tetapkan",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Semasa · {weight}",
+      nowLowest: "Semasa · {weight} · terendah yang kami tetapkan",
+      deltaDown: "Perubahan ke matlamat · − {weight}",
+      deltaUp: "Perubahan ke matlamat · + {weight}",
     },
     suggestion: { down: "Saya cadangkan {weight}, kira-kira {pct}% kurang, matlamat pertama yang baik", up: "Saya cadangkan {weight}, kira-kira {pct}% lebih, matlamat pertama yang baik" },
   },
@@ -7053,10 +7053,10 @@ const CA: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · el mínim que fixem",
-      now: "{weight} · ara",
-      nowLowest: "{weight} · ara · el mínim que fixem",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Actual · {weight}",
+      nowLowest: "Actual · {weight} · el mínim que fixem",
+      deltaDown: "Canvi fins a la meta · − {weight}",
+      deltaUp: "Canvi fins a la meta · + {weight}",
     },
     suggestion: { down: "Et proposo {weight}, un {pct} % menys: un bon primer objectiu", up: "Et proposo {weight}, un {pct} % més: un bon primer objectiu" },
   },
@@ -7425,10 +7425,10 @@ const SL: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · najnižje, kar nastavimo",
-      now: "{weight} · zdaj",
-      nowLowest: "{weight} · zdaj · najnižje, kar nastavimo",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Trenutno · {weight}",
+      nowLowest: "Trenutno · {weight} · najnižje, kar nastavimo",
+      deltaDown: "Sprememba do cilja · − {weight}",
+      deltaUp: "Sprememba do cilja · + {weight}",
     },
     suggestion: { down: "Predlagam {weight}, približno {pct} % manj, dober prvi cilj", up: "Predlagam {weight}, približno {pct} % več, dober prvi cilj" },
   },
@@ -7797,10 +7797,10 @@ const HR: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · najniže što postavljamo",
-      now: "{weight} · sada",
-      nowLowest: "{weight} · sada · najniže što postavljamo",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Trenutno · {weight}",
+      nowLowest: "Trenutno · {weight} · najniže što postavljamo",
+      deltaDown: "Promjena do cilja · − {weight}",
+      deltaUp: "Promjena do cilja · + {weight}",
     },
     suggestion: { down: "Predlažem {weight}, oko {pct}% manje — dobar prvi cilj", up: "Predlažem {weight}, oko {pct}% više — dobar prvi cilj" },
   },
@@ -8169,10 +8169,10 @@ const SK: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · najnižšia, akú nastavíme",
-      now: "{weight} · teraz",
-      nowLowest: "{weight} · teraz · najnižšia, akú nastavíme",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Aktuálne · {weight}",
+      nowLowest: "Aktuálne · {weight} · najnižšia, akú nastavíme",
+      deltaDown: "Zmena k cieľu · − {weight}",
+      deltaUp: "Zmena k cieľu · + {weight}",
     },
     suggestion: { down: "Navrhujem {weight}, asi o {pct} % menej, dobrý prvý cieľ", up: "Navrhujem {weight}, asi o {pct} % viac, dobrý prvý cieľ" },
   },
@@ -8541,10 +8541,10 @@ const NO: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · laveste vi setter",
-      now: "{weight} · nå",
-      nowLowest: "{weight} · nå · laveste vi setter",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Nåværende · {weight}",
+      nowLowest: "Nåværende · {weight} · laveste vi setter",
+      deltaDown: "Endring til målet · − {weight}",
+      deltaUp: "Endring til målet · + {weight}",
     },
     suggestion: { down: "Jeg foreslår {weight}, rundt {pct} % ned, et godt første mål", up: "Jeg foreslår {weight}, rundt {pct} % opp, et godt første mål" },
   },
@@ -8913,10 +8913,10 @@ const FI: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · alin, jonka asetamme",
-      now: "{weight} · nyt",
-      nowLowest: "{weight} · nyt · alin, jonka asetamme",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Nykyinen · {weight}",
+      nowLowest: "Nykyinen · {weight} · alin, jonka asetamme",
+      deltaDown: "Muutos tavoitteeseen · − {weight}",
+      deltaUp: "Muutos tavoitteeseen · + {weight}",
     },
     suggestion: { down: "Ehdotan {weight}, noin {pct} % vähemmän, hyvä ensimmäinen tavoite", up: "Ehdotan {weight}, noin {pct} % enemmän, hyvä ensimmäinen tavoite" },
   },
@@ -9285,10 +9285,10 @@ const DA: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · laveste vi sætter",
-      now: "{weight} · nu",
-      nowLowest: "{weight} · nu · laveste vi sætter",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Nuværende · {weight}",
+      nowLowest: "Nuværende · {weight} · laveste vi sætter",
+      deltaDown: "Ændring til målet · − {weight}",
+      deltaUp: "Ændring til målet · + {weight}",
     },
     suggestion: { down: "Jeg foreslår {weight}, cirka {pct} % ned, et godt første mål", up: "Jeg foreslår {weight}, cirka {pct} % op, et godt første mål" },
   },
@@ -9657,10 +9657,10 @@ const HU: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · legalacsonyabb cél",
-      now: "{weight} · most",
-      nowLowest: "{weight} · most · legalacsonyabb cél",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Jelenlegi · {weight}",
+      nowLowest: "Jelenlegi · {weight} · legalacsonyabb cél",
+      deltaDown: "Változás a célig · − {weight}",
+      deltaUp: "Változás a célig · + {weight}",
     },
     suggestion: { down: "Javaslatom: {weight}, kb. {pct}%-kal kevesebb, jó első cél", up: "Javaslatom: {weight}, kb. {pct}%-kal több, jó első cél" },
   },
@@ -10029,10 +10029,10 @@ const EL: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · το κατώτατο που ορίζουμε",
-      now: "{weight} · τώρα",
-      nowLowest: "{weight} · τώρα · το κατώτατο που ορίζουμε",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Τρέχον · {weight}",
+      nowLowest: "Τρέχον · {weight} · το κατώτατο που ορίζουμε",
+      deltaDown: "Αλλαγή μέχρι τον στόχο · − {weight}",
+      deltaUp: "Αλλαγή μέχρι τον στόχο · + {weight}",
     },
     suggestion: { down: "Προτείνω {weight}, περίπου {pct}% λιγότερο, ένας καλός πρώτος στόχος", up: "Προτείνω {weight}, περίπου {pct}% περισσότερο, ένας καλός πρώτος στόχος" },
   },
@@ -10401,10 +10401,10 @@ const RO: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · minimul nostru",
-      now: "{weight} · acum",
-      nowLowest: "{weight} · acum · minimul nostru",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Actual · {weight}",
+      nowLowest: "Actual · {weight} · minimul nostru",
+      deltaDown: "Schimbare până la țintă · − {weight}",
+      deltaUp: "Schimbare până la țintă · + {weight}",
     },
     suggestion: { down: "Îți sugerez {weight}, cu aproximativ {pct}% mai puțin, un prim obiectiv bun", up: "Îți sugerez {weight}, cu aproximativ {pct}% mai mult, un prim obiectiv bun" },
   },
@@ -10773,10 +10773,10 @@ const CS: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · nejnižší, co nastavíme",
-      now: "{weight} · teď",
-      nowLowest: "{weight} · teď · nejnižší, co nastavíme",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Aktuální · {weight}",
+      nowLowest: "Aktuální · {weight} · nejnižší, co nastavíme",
+      deltaDown: "Změna k cíli · − {weight}",
+      deltaUp: "Změna k cíli · + {weight}",
     },
     suggestion: { down: "Navrhuji {weight}, zhruba o {pct} % méně, dobrý první cíl", up: "Navrhuji {weight}, zhruba o {pct} % více, dobrý první cíl" },
   },
@@ -11145,10 +11145,10 @@ const HI: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · हमारा न्यूनतम",
-      now: "{weight} · अभी",
-      nowLowest: "{weight} · अभी · हमारा न्यूनतम",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "अभी · {weight}",
+      nowLowest: "अभी · {weight} · हमारा न्यूनतम",
+      deltaDown: "लक्ष्य तक बदलाव · − {weight}",
+      deltaUp: "लक्ष्य तक बदलाव · + {weight}",
     },
     suggestion: { down: "मेरा सुझाव है {weight}, लगभग {pct}% कम, एक अच्छा पहला लक्ष्य", up: "मेरा सुझाव है {weight}, लगभग {pct}% ज़्यादा, एक अच्छा पहला लक्ष्य" },
   },
@@ -11517,10 +11517,10 @@ const TH: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · ต่ำสุดที่เราตั้งให้",
-      now: "{weight} · ตอนนี้",
-      nowLowest: "{weight} · ตอนนี้ · ต่ำสุดที่เราตั้งให้",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "ปัจจุบัน · {weight}",
+      nowLowest: "ปัจจุบัน · {weight} · ต่ำสุดที่เราตั้งให้",
+      deltaDown: "การเปลี่ยนแปลงถึงเป้าหมาย · − {weight}",
+      deltaUp: "การเปลี่ยนแปลงถึงเป้าหมาย · + {weight}",
     },
     suggestion: { down: "เราแนะนำ {weight} น้อยลงประมาณ {pct}% เป็นเป้าหมายแรกที่ดี", up: "เราแนะนำ {weight} มากขึ้นประมาณ {pct}% เป็นเป้าหมายแรกที่ดี" },
   },
@@ -11889,10 +11889,10 @@ const SV: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · lägsta vi sätter",
-      now: "{weight} · nu",
-      nowLowest: "{weight} · nu · lägsta vi sätter",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Nuvarande · {weight}",
+      nowLowest: "Nuvarande · {weight} · lägsta vi sätter",
+      deltaDown: "Ändring till målet · − {weight}",
+      deltaUp: "Ändring till målet · + {weight}",
     },
     suggestion: { down: "Jag föreslår {weight}, cirka {pct} % ner, ett bra första mål", up: "Jag föreslår {weight}, cirka {pct} % upp, ett bra första mål" },
   },
@@ -12261,10 +12261,10 @@ const UK: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · мінімум, який ми ставимо",
-      now: "{weight} · зараз",
-      nowLowest: "{weight} · зараз · мінімум, який ми ставимо",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Зараз · {weight}",
+      nowLowest: "Зараз · {weight} · мінімум, який ми ставимо",
+      deltaDown: "До цілі · − {weight}",
+      deltaUp: "До цілі · + {weight}",
     },
     suggestion: { down: "Пропоную {weight} — приблизно на {pct}% менше, гарна перша мета", up: "Пропоную {weight} — приблизно на {pct}% більше, гарна перша мета" },
   },
@@ -12633,10 +12633,10 @@ const NL: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · ons minimum",
-      now: "{weight} · nu",
-      nowLowest: "{weight} · nu · ons minimum",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Huidig · {weight}",
+      nowLowest: "Huidig · {weight} · ons minimum",
+      deltaDown: "Verandering tot doel · − {weight}",
+      deltaUp: "Verandering tot doel · + {weight}",
     },
     suggestion: { down: "Ik stel {weight} voor, zo'n {pct}% eraf, een goed eerste doel", up: "Ik stel {weight} voor, zo'n {pct}% erbij, een goed eerste doel" },
   },
@@ -13005,10 +13005,10 @@ const PL: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · nasze minimum",
-      now: "{weight} · teraz",
-      nowLowest: "{weight} · teraz · nasze minimum",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Obecnie · {weight}",
+      nowLowest: "Obecnie · {weight} · nasze minimum",
+      deltaDown: "Zmiana do celu · − {weight}",
+      deltaUp: "Zmiana do celu · + {weight}",
     },
     suggestion: { down: "Proponuję {weight}, około {pct}% mniej — dobry pierwszy cel", up: "Proponuję {weight}, około {pct}% więcej — dobry pierwszy cel" },
   },
@@ -13377,10 +13377,10 @@ const TR: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · koyduğumuz en düşük",
-      now: "{weight} · şu an",
-      nowLowest: "{weight} · şu an · koyduğumuz en düşük",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Mevcut · {weight}",
+      nowLowest: "Mevcut · {weight} · koyduğumuz en düşük",
+      deltaDown: "Hedefe değişim · − {weight}",
+      deltaUp: "Hedefe değişim · + {weight}",
     },
     suggestion: { down: "{weight} öneriyorum, yaklaşık %{pct} aşağı, iyi bir ilk hedef", up: "{weight} öneriyorum, yaklaşık %{pct} yukarı, iyi bir ilk hedef" },
   },
@@ -13749,10 +13749,10 @@ const ZH_HANT: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · 我們設定的最低值",
-      now: "{weight} · 目前",
-      nowLowest: "{weight} · 目前 · 我們設定的最低值",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "目前 · {weight}",
+      nowLowest: "目前 · {weight} · 我們設定的最低值",
+      deltaDown: "距離目標的變化 · − {weight}",
+      deltaUp: "距離目標的變化 · + {weight}",
     },
     suggestion: { down: "我建議 {weight}，約減少 {pct}%，是不錯的第一個目標", up: "我建議 {weight}，約增加 {pct}%，是不錯的第一個目標" },
   },
@@ -14121,10 +14121,10 @@ const ZH_HANS: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · 我们设定的最低值",
-      now: "{weight} · 当前",
-      nowLowest: "{weight} · 当前 · 我们设定的最低值",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "当前 · {weight}",
+      nowLowest: "当前 · {weight} · 我们设定的最低值",
+      deltaDown: "距离目标的变化 · − {weight}",
+      deltaUp: "距离目标的变化 · + {weight}",
     },
     suggestion: { down: "我建议{weight}，约减少{pct}%，是不错的第一个目标", up: "我建议{weight}，约增加{pct}%，是不错的第一个目标" },
   },
@@ -14493,10 +14493,10 @@ const KO: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · 설정 가능한 최저치",
-      now: "{weight} · 현재",
-      nowLowest: "{weight} · 현재 · 설정 가능한 최저치",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "현재 · {weight}",
+      nowLowest: "현재 · {weight} · 설정 가능한 최저치",
+      deltaDown: "목표까지 변화 · − {weight}",
+      deltaUp: "목표까지 변화 · + {weight}",
     },
     suggestion: { down: "{weight}를 추천해요. 약 {pct}% 감소로, 첫 목표로 좋아요", up: "{weight}를 추천해요. 약 {pct}% 증가로, 첫 목표로 좋아요" },
   },
@@ -14865,10 +14865,10 @@ const JA: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · 設定できる下限",
-      now: "{weight} · 現在",
-      nowLowest: "{weight} · 現在 · 設定できる下限",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "現在 · {weight}",
+      nowLowest: "現在 · {weight} · 設定できる下限",
+      deltaDown: "目標までの変化 · − {weight}",
+      deltaUp: "目標までの変化 · + {weight}",
     },
     suggestion: { down: "おすすめは{weight}。約{pct}%減で、最初の目標にちょうどいいです", up: "おすすめは{weight}。約{pct}%増で、最初の目標にちょうどいいです" },
   },
@@ -15237,10 +15237,10 @@ const PT_BR: OnboardingContent = {
   target: {
     markers: {
       lowest: "{weight} · o mínimo que definimos",
-      now: "{weight} · agora",
-      nowLowest: "{weight} · agora · o mínimo que definimos",
-      deltaDown: "− {weight}",
-      deltaUp: "+ {weight}",
+      now: "Atual · {weight}",
+      nowLowest: "Atual · {weight} · o mínimo que definimos",
+      deltaDown: "Mudança até a meta · − {weight}",
+      deltaUp: "Mudança até a meta · + {weight}",
     },
     suggestion: { down: "Sugiro {weight}, cerca de {pct}% a menos, uma boa primeira meta", up: "Sugiro {weight}, cerca de {pct}% a mais, uma boa primeira meta" },
   },
