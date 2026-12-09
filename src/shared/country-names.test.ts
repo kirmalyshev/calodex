@@ -42,6 +42,18 @@ describe("COUNTRY_NAMES", () => {
     }
   });
 
+  test("keeps the established names the host ICU would rename", () => {
+    expect(COUNTRY_NAMES.en.cn).toBe("China");
+    expect(COUNTRY_NAMES.de.cn).toBe("China");
+    expect(COUNTRY_NAMES.ru.cn).toBe("Китай");
+    expect(COUNTRY_NAMES["zh-Hans"].cn).toBe("中国");
+    expect(COUNTRY_NAMES.fi.cn).toBe("Kiina");
+    expect(COUNTRY_NAMES.ru.us).toBe("Соединенные Штаты");
+    expect(COUNTRY_NAMES.hi.us).toBe("संयुक्त राज्य");
+    expect(COUNTRY_NAMES.hi.id).toBe("इंडोनेशिया");
+    expect(COUNTRY_NAMES.hi.mx).toBe("मैक्सिको");
+  });
+
   // Not an equality test: the snapshot is whatever ICU the generating host had, and spellings differ
   // by ICU version (ru "Соединённые" vs "Соединенные"), so no checked-in table equals every runtime.
   test("the generator runs and covers every language and country", async () => {
@@ -87,11 +99,6 @@ describe("countryMatches", () => {
     expect(countryMatches("ci", "en", "cote d'ivoire")).toBe(true);
     expect(countryMatches("ba", "en", "bosnia and")).toBe(true);
     expect(countryMatches("other", "en", "o")).toBe(false);
-    expect(COUNTRY_NAMES.en.cn).toBe("China");
-    expect(COUNTRY_NAMES.de.cn).toBe("China");
-    expect(COUNTRY_NAMES.ru.cn).toBe("Китай");
-    expect(COUNTRY_NAMES["zh-Hans"].cn).toBe("中国");
-    expect(COUNTRY_NAMES.fi.cn).toBe("Kiina");
   });
 });
 

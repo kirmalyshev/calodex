@@ -16,12 +16,21 @@ const CN_NAMES: Record<string, string> = {
   ar: "الصين", bg: "Китай", sq: "Kinë",
 };
 
+// The same host variant renames three established names outside China. Keep every one the table
+// already shipped; adding the ISO list is not a rename of the countries it already carried.
+const ESTABLISHED_NAMES: Record<string, Record<string, string>> = {
+  cn: CN_NAMES,
+  us: { ru: "Соединенные Штаты", hi: "संयुक्त राज्य" },
+  id: { hi: "इंडोनेशिया" },
+  mx: { hi: "मैक्सिको" },
+};
+
 const regions = COUNTRY_CODES.filter((c) => c !== "other");
 const table = Object.fromEntries(
   LANGS.map((lang) => {
     const dn = new Intl.DisplayNames([LANG_TAG[lang]], { type: "region" });
     return [lang, Object.fromEntries(regions.map((c) => {
-      const name = c === "cn" && CN_NAMES[lang] ? CN_NAMES[lang] : dn.of(c.toUpperCase());
+      const name = ESTABLISHED_NAMES[c]?.[lang] ?? dn.of(c.toUpperCase());
       // No full ICU, or a missing entry: `of` answers the bare code, or undefined JSON would drop.
       if (!name || name === c.toUpperCase()) throw new Error(`no CLDR name for ${lang}/${c} — needs full ICU`);
       return [c, name];
