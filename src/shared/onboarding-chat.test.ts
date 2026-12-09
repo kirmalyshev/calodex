@@ -457,7 +457,8 @@ describe("the plan's computed words", () => {
   it("says which guard decided the pace's number, with its marker", () => {
     const capped = pacePreview(her, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(capped.marker).toBe("cap");
-    expect(capped.markerText).toContain("capped at the safe limit");
+    expect(capped.markerText).toContain("capped at");
+    expect(capped.markerText).toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")} a week`);
     // A profile light enough that the floor decides gets the floor's marker instead.
     const small = profile({ ...her, weight_kg: 55, target_weight_kg: 52, height_cm: 155 });
     const floored = pacePreview(small, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;

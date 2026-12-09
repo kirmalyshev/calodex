@@ -897,8 +897,9 @@ export function pacePreview(
   const marker = basis.floorApplied ? "floor" as const
     : basis.shareCapApplied ? "cap" as const
     : null;
+  const ratePerWeek = proj === null ? null : Math.round(proj.kgPerWeek * 10) / 10;
   return {
-    ratePerWeek: proj === null ? null : Math.round(proj.kgPerWeek * 10) / 10,
+    ratePerWeek,
     // A stored revision may still carry a " · …{kcal}…" segment: that segment is cut, never shown (#3192).
     line: proj === null ? null : fill(content.pace.result.replace(/ · (?:(?! · ).)*?\{kcal\}(?:(?! · ).)*/, ""), {
       target: weightDisplay(p.target_weight_kg, p.units, lang),
@@ -908,7 +909,9 @@ export function pacePreview(
     marker,
     markerText: marker === "floor"
       ? fill(copy.floorMarker, { floor: kcalNumbers(lang)(basis.floorKcal) })
-      : marker === "cap" ? copy.capMarker : null,
+      : marker === "cap" && ratePerWeek !== null
+        ? fill(copy.capMarker, { rate: weightDisplay(ratePerWeek, p.units, lang) })
+        : null,
   };
 }
 

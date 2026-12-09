@@ -92,6 +92,7 @@ describe("every language's chat copy", () => {
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{month}");
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{kcal}");
       expect(copy.pace.rate, `${lang}.pace.rate`).toContain("{rate}");
+      expect(copy.pace.capMarker, `${lang}.pace.capMarker`).toContain("{rate}");
       expect(copy.pace.floorMarker, `${lang}.pace.floorMarker`).toContain("{floor}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{delta}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{month}");
