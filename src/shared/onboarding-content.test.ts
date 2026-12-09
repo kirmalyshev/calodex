@@ -20,6 +20,9 @@ import { chatCopyFor } from "./onboarding-chat-copy.ts";
 describe("every language's onboarding content", () => {
   it("describes saving the plan and meals at sign-up without implying a purchase", () => {
     expect(onboardingContentFor("en").signup.line).toBe("Your plan and meals follow you to a new phone.");
+    expect(onboardingContentFor("vi").signup.heading).toBe("Lưu kế hoạch của bạn");
+    expect(onboardingContentFor("id").signup.heading).toBe("Simpan rencanamu");
+    expect(onboardingContentFor("sl").signup.heading).toBe("Shrani svoj načrt");
     const subscriptionWords = /subscription|abonn|abo|susc|đăng ký|langgan|подпис|abonim|సబ్‌స్క్రి|சந்தா|ਸਬਸ|ସବସ|सब्स|सदस्य|സബ്സ|ಚಂದಾದಾ|સબ્સ|সাবস্ক|naroč|pretplat|predplat|tilauk|előfiz|συνδρο|สมัคร|prenumer|subskryp|订阅|訂閱|구독|サブスク|assinatura/iu;
     for (const lang of LANGS_READY) {
       expect(onboardingContentFor(lang).signup.heading, `${lang}.signup.heading`).not.toMatch(subscriptionWords);

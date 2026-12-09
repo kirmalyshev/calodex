@@ -1306,7 +1306,7 @@ const VI: OnboardingContent = {
     loader: { goal: "Mục tiêu của bạn", lose: "−{kg} trước {month}", gain: "+{kg} trước {month}" },
     chart: { estimateAria: "Cân nặng ước tính: {from} hiện tại, {to} vào khoảng {month}" },
   },
-  signup: { heading: "Lưu gói của bạn", line: "Kế hoạch và các bữa ăn của bạn sẽ theo bạn sang điện thoại mới." },
+  signup: { heading: "Lưu kế hoạch của bạn", line: "Kế hoạch và các bữa ăn của bạn sẽ theo bạn sang điện thoại mới." },
   health: { title: "Đồng bộ với Apple Health", body: "Nhận cân nặng và vận động, gửi bữa ăn sang Health." },
   liveActivity: { titles: ["Câu hỏi", "Kế hoạch", "Sắp xong"], go: "Tiếp tục" },
   firstMeal: {
@@ -1568,7 +1568,7 @@ const ID: OnboardingContent = {
     loader: { goal: "Tujuanmu", lose: "−{kg} sebelum {month}", gain: "+{kg} sebelum {month}" },
     chart: { estimateAria: "Perkiraan berat: {from} sekarang, {to} sekitar {month}" },
   },
-  signup: { heading: "Simpan paketmu", line: "Paket dan makananmu ikut ke ponsel baru." },
+  signup: { heading: "Simpan rencanamu", line: "Rencana dan catatan makanmu ikut ke ponsel baru." },
   health: { title: "Sinkronkan dengan Apple Health", body: "Berat badan dan aktivitas masuk ke {app_name}, makanan dikirim ke Kesehatan." },
   liveActivity: { titles: ["Pertanyaan", "Rencanamu", "Hampir selesai"], go: "Lanjutkan" },
   firstMeal: {
@@ -7460,7 +7460,7 @@ const SL: OnboardingContent = {
     loader: { goal: "Tvoj cilj", lose: "−{kg} · predvidoma {month}", gain: "+{kg} · predvidoma {month}" },
     chart: { estimateAria: "Ocenjena teža: zdaj {from}; {to} · predvidoma {month}" },
   },
-  signup: { heading: "Shrani svoj paket", line: "Tvoj paket in obroki se preselijo s teboj na nov telefon." },
+  signup: { heading: "Shrani svoj načrt", line: "Tvoj načrt in obroki se preselijo s teboj na nov telefon." },
   health: { title: "Sinhronizacija z aplikacijo Zdravje", body: "Teža in aktivnost prideta noter. Tvoji obroki gredo v aplikacijo Zdravje." },
   liveActivity: { titles: ["Questions", "Your plan", "Almost done"], go: "Continue" },
   firstMeal: {
