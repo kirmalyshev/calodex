@@ -250,6 +250,74 @@ test("a macro past its target reads 'over', under a cap reads 'left' — and no 
   await expect(page.getByText(/tap a meal/i)).toHaveCount(0);
 });
 
+test("an open macro tip keeps the closed rows' own spacing on either card page", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  await page.route("**/api/v1/diary/day?*", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as DayResponse;
+    body.targets.satfat_g = 20;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.goto("/#/");
+  await expect(page.locator(".dayc .hk .fig")).toBeVisible();
+
+  type RowBox = { offsetTop: number; offsetHeight: number; clientHeight: number; scrollHeight: number; children: ArrayLike<RowBox> };
+  const closedGap = async (selector: string): Promise<number> => {
+    const gaps = await page.locator(selector).evaluate((rows) => {
+      const kids = Array.from((rows as RowBox).children);
+      return kids.slice(0, -1).map((k, i) => kids[i + 1]!.offsetTop - (k.offsetTop + k.offsetHeight));
+    });
+    expect(gaps.length).toBeGreaterThan(0);
+    return gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  };
+  const openGap = async (selector: string): Promise<number> =>
+    page.locator(selector).evaluate((rows) => parseFloat(
+      (globalThis as unknown as { getComputedStyle(x: unknown): { gap: string } }).getComputedStyle(rows).gap,
+    ));
+
+  const page1Gap = await closedGap(".dpage:nth-child(1) .rows");
+  await page.locator(".dpage:nth-child(1) .mrow.tip", { hasText: "protein" }).click();
+  await expect(page.locator(".dpage:nth-child(1) .rows.open")).toBeVisible();
+  expect(await openGap(".dpage:nth-child(1) .rows")).toBeCloseTo(page1Gap, 0);
+
+  await page.getByRole("button", { name: "Page 2 of 2" }).click();
+  const rows2 = page.locator(".rows.rows2");
+  const before = await rows2.evaluate((rows) => {
+    const box = rows as RowBox;
+    return { client: box.clientHeight, scroll: box.scrollHeight };
+  });
+  expect(before.scroll).toBeLessThanOrEqual(before.client);
+  const page2Gap = await closedGap(".dpage:nth-child(2) .rows");
+  await page.locator(".dpage:nth-child(2) .mrow.tip", { hasText: "sat fat" }).click();
+  await expect(page.locator(".dpage:nth-child(2) .rows.open")).toBeVisible();
+  expect(await openGap(".dpage:nth-child(2) .rows")).toBeCloseTo(page2Gap, 0);
+});
+
+test("a failed day read swipes to page 2's citations row, with the dots visible for the way back", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  await page.route("**/api/v1/diary/day?*", async (route) => {
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "failed" }) });
+  });
+  await page.goto("/#/");
+  await expect(page.locator(".herr")).toBeVisible();
+  await expect(page.locator(".dayc .dots")).not.toHaveClass(/none/);
+
+  const card = page.locator(".dayc");
+  const box = await card.boundingBox();
+  if (box === null) throw new Error("the dashed card has no box");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.82, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.18, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator(".dpage:nth-child(2)")).toHaveAttribute("aria-hidden", "false");
+  await expect(page.getByRole("link", { name: "How we calculate · Sources" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Page 1 of 2" }).click();
+  await expect(page.locator(".dpage:nth-child(1)")).toHaveAttribute("aria-hidden", "false");
+  await expect(page.locator(".dpage:nth-child(2)")).toHaveAttribute("aria-hidden", "true");
+});
+
 test("a meal row opens its own detail on the viewed day", async ({ inWebApp: page }) => {
   await logMeal(page);
   const res = await page.request.get("/api/v1/diary/day", {

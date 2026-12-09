@@ -678,7 +678,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
 
   /** The F day card — the two-page track, the dots inside, the pan and the tip hooks. A drawn
    *  page keeps across draws (`page` is the screen's), and the failed read keeps the card's
-   *  shape with every figure a dash and the switcher hidden (`.dots none`). */
+   *  shape with every figure a dash. The dots stay visible there: page 2 is swipeable because
+   *  its citations row answers on every Home state, so the way back is visible too. */
   const dayCard = (day: DayResponse | null, rich: boolean): HTMLElement => {
     // A redraw discards the card whole — the tip refs would point at detached nodes.
     tipEl = null;
@@ -721,7 +722,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     p2.append(scoreHero(day), el("div", "hl"), rowsTwo, sourcesRow());
     track.append(p1, p2);
 
-    const dots = el("div", `dots${day === null ? " none" : ""}`);
+    const dots = el("div", "dots");
     const show = (to: 0 | 1): void => {
       page = to;
       track.style.transition = "";

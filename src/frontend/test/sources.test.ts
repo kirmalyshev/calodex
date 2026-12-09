@@ -36,11 +36,6 @@ describe("How we calculate · Sources on the web (#4013)", () => {
     expect(today).toContain("dayw.append(card);");
     expect(today).not.toContain("dayw.append(card, sourcesRow());");
     expect(today).toContain('const rowsTwo = el("div", "rows rows2");');
-    const css = await read("screens/today.css.ts");
-    expect(css).toContain(".rows.rows2 { height: 116px; padding: 12px 20px 0; }");
-    expect(css.indexOf(".rows.rows2.open { height: auto; }")).toBeGreaterThan(css.indexOf(".rows.rows2 { height: 116px; padding: 12px 20px 0; }"));
-    expect(today).not.toContain("if (e.button !== 0 || day === null) return;");
-    expect(today).not.toContain("if (to < 0 || to > 1 || day === null) return false;");
     const you = await read("screens/you.ts");
     expect(you).toMatch(/el\("span", "pest"[^\n]*\),\n\s*sourcesRow\(\),/);
     expect(you).toContain('optRow(sourcesCopyFor(lang).settingsEntry, "", () => { location.hash = "#/sources"; })');

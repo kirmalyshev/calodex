@@ -127,13 +127,14 @@ button.hsc { cursor: pointer; }
 
 /* Page 2's rows squeeze into 116 px so the citations row's 44 px stays inside the card's
    unchanged height (#4214): 12 px under the hairline, no bottom padding of its own — the row's
-   centred 44 px hit target is the visual space under the last nutrient. */
+   centred 44 px hit target is the visual space under the last nutrient. The fit assumes at most
+   one bar row (sat fat); the diary browser spec asserts the closed rows do not overflow. */
 .rows.rows2 { height: 116px; padding: 12px 20px 0; }
 .rows.rows2.open { height: auto; }
 .dpage > .srcr { margin: 0 20px; }
 
-/* The dots inside the card — two 6 px dots, the active one ink; .none keeps the space on the
-   failed read (the card's height never changes) while the switcher stays out of the tab order. */
+/* The dots inside the card — two 6 px dots, the active one ink. They stay visible on the
+   dashed read: page 2 is reachable there, so the way back is too. */
 .dayc .dots { display: flex; justify-content: center; gap: 12px; padding: 0 0 14px; }
 .dayc .dots button { width: 6px; height: 6px; border: 0; background: none; padding: 0;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
@@ -144,7 +145,6 @@ button.hsc { cursor: pointer; }
   pointer-events: none; }
 .dayc .dots button.on i { background: var(--ink); }
 .dayc .dots button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.dayc .dots.none { visibility: hidden; }
 
 /* THE DIARY COLUMN — the boards' .hsec title, the .dlist meal card, the .hnote line, the
    .hempty panel (solid, the log-a-meal door), the .herr retry. The column is a 16-gap flex
