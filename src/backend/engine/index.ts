@@ -16,7 +16,7 @@ export {
   toAnalysis, type LogPhotoInput,
 } from "./meals.ts";
 export { handleText, type HandleTextInput } from "./text.ts";
-export { mealCard } from "./meal-card-lazy.ts";
+export { mealCard, preloadMealCardAtBoot } from "./meal-card-lazy.ts";
 export type { MealCardImage, MealCardInput } from "./meal-card.ts";
 export { drainJobs, startJobs, followPhotoJob, listJobs, photoJob, queuePhoto, queueMealUpdate, removePhotoJob } from "./photo-queue.ts";
 export { deleteLine, deleteMealById, editLine, type EditLineInput } from "./lines.ts";

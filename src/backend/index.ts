@@ -24,7 +24,7 @@ import { appleAdServices } from "./adservices.ts";
 import { posthogAnalytics } from "./analytics/posthog.ts";
 import { openRouterPorts } from "./llm/openrouter.ts";
 import { loadPrompts } from "./llm/prompt.ts";
-import { saveSwitch, collectPushReceipts, drainJobs, mealSlotTick, pushTick, runCampaigns, startJobs, pruneAgedHealthDays, type EngineDeps } from "./engine/index.ts";
+import { saveSwitch, collectPushReceipts, drainJobs, mealSlotTick, preloadMealCardAtBoot, pushTick, runCampaigns, startJobs, pruneAgedHealthDays, type EngineDeps } from "./engine/index.ts";
 import { refreshCatalog } from "./engine/catalog-refresh.ts";
 import { TURN_OUTCOME_TTL_MS } from "./engine/turns.ts";
 import { HEALTH_RETENTION_DAYS, localDate } from "@eait/shared";
@@ -641,6 +641,11 @@ const handle: typeof router = demo
         : Response.json({ userId });
     }
   : router;
+
+// A real server carries the card renderer in its image, so a missing font or harfbuzz asset is a
+// boot failure the healthcheck must see. The demo binary deliberately skips it: Xcode Cloud runs
+// that backend without the generated font tree, and the a11y walk never asks for a card.
+await preloadMealCardAtBoot(demo);
 
 // Every replica runs queued jobs: the claim is in Postgres, so which one takes a job does not matter.
 startJobs(deps);
