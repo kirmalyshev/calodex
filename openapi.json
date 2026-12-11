@@ -8139,11 +8139,11 @@
           },
           "photoCompression": {
             "type": "number",
-            "description": "The JPEG quality every client encodes a photo at before sending it (ieat-app#3421), from `PHOTO_COMPRESSION_MIN` through `PHOTO_COMPRESSION_MAX` — ONE coefficient, set by the admin and held by the server, read by every client that sends a photo. Sent rather than compiled in because that is the whole feature: the admin changes it once and the phones and the browser follow on their next profile fetch, with no binary and no deploy between them."
+            "description": "The JPEG quality of the copy the model reads (ieat-app#3421), from `PHOTO_COMPRESSION_MIN` through `PHOTO_COMPRESSION_MAX` — ONE coefficient, set by the admin and applied by the server (#4309). Clients keep their own copy at `PHOTO_KEEP_QUALITY`; builds from before #4309 still encode at this one."
           },
           "photoMaxEdge": {
             "type": "number",
-            "description": "The longest edge, in px, every client resizes a photo to before sending it (ieat-app#3421), from `PHOTO_MAX_EDGE_MIN` through `PHOTO_MAX_EDGE_MAX`. The second knob beside `photoCompression`, sent for the same reason: the admin changes it once and every client follows."
+            "description": "The longest edge, in px, of the copy the model reads (ieat-app#3421), from `PHOTO_MAX_EDGE_MIN` through `PHOTO_MAX_EDGE_MAX`. The second knob beside `photoCompression`, with the same readers."
           }
         },
         "required": [
@@ -8639,14 +8639,14 @@
               "number",
               "null"
             ],
-            "description": "The JPEG quality the photos were compressed to before they were sent (ieat-app#3421), the admin's `photo.compression` at send time. Null on a meal sent before the coefficient existed, on a photo-less meal, and on a send that carried none — it records WHAT WAS APPLIED, never what the admin currently asks for."
+            "description": "The JPEG quality of the photos the model read (ieat-app#3421, #4309): the server's model copy, or an old build's own resize. Null on a meal from before the coefficient existed, on a photo-less meal, and when the model got a client's full-quality photo as sent. WHAT WAS APPLIED, never what the admin asks for."
           },
           "photo_max_edge": {
             "type": [
               "number",
               "null"
             ],
-            "description": "The longest edge, in px, the photos were resized to before they were sent (ieat-app#3421), recorded like `photo_compression`: what was applied, null when nothing was resized."
+            "description": "The longest edge, in px, of the photos the model read, recorded like `photo_compression`: null when nothing was resized."
           },
           "focus": {
             "anyOf": [

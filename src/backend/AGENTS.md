@@ -236,6 +236,10 @@ naming it too.
   minted per exchange from the `.p8`, and the Service ID (not the bundle id) is what its token
   carries as `aud`.
 
+- **The store keeps the photo as sent; the model reads a smaller copy (#4309).** `engine/model-copy.ts`
+  makes it (`photo.max_edge_px`, `photo.compression`) for a new read and for a correction that re-reads
+  stored photos. Every new path that hands photo bytes to `deps.llm` goes through it. Clients keep
+  `PHOTO_KEEP_MAX_EDGE` (12 MP), so a stored photo is about 2-3 MB.
 - **Photos live with the meal.** A logged meal's photos are stored in `meal_photos` (bytea, cascade
   from `meals` and `users`), written by `logPhotoMeal` AFTER the caps are charged and the meal is
   inserted, and never for a refused or failed turn. Every read is `meal_id = ? AND user_id = ?`

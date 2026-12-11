@@ -1,6 +1,7 @@
 // The photo queue (#1318): a photo joins at the top of today's list and reads itself server-side.
 // A meal update (#1347) is the same job: its meal's row turns into the queued row in place.
 
+import { MAX_UPLOAD_BYTES, PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../shared/contract.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
 import { updateCopyFor } from "../shared/app/update-copy.ts";
 import { mealCopyFor } from "../shared/app/meal-copy.ts";
@@ -13,8 +14,7 @@ import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
 import {
   cachedProfile, el, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
-  photoCompression, photoMaxEdge,
-} from "./shell.ts";
+  } from "./shell.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
@@ -89,10 +89,10 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   // The coefficient the bytes are encoded at, kept on the job: the form reports what WAS APPLIED,
   // whatever the admin has set by the time the send lands — and nothing when a pick went up
   // untouched (`appliedAt`).
-  const quality = photoCompression();
+  const quality = PHOTO_KEEP_QUALITY;
   const images = files.filter((f) => f.type.startsWith("image/"));
-  const edge = photoMaxEdge();
-  const photos = await shrinkPhotos(images, quality, edge);
+  const edge = PHOTO_KEEP_MAX_EDGE;
+  const photos = await shrinkPhotos(images, quality, edge, cachedProfile()?.limits.maxUploadBytes ?? MAX_UPLOAD_BYTES);
   const compress = appliedAt(images, photos, quality);
   const maxEdge = appliedAt(images, photos, edge);
   if (photos.length === 0) return;

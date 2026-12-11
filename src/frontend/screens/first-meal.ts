@@ -19,6 +19,7 @@
 
 // The one-meal flow's Calodex lines are onboarding CONTENT (ieat-app#2757): the compiled-in revision
 // draws first, and the served one (the admin's words, or an experiment's) replaces it when it lands.
+import { PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../../shared/contract.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import { usableFirstMeal } from "../../shared/onboarding.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
@@ -193,9 +194,9 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
       const files = picked;
       run(async () => {
         // What goes up is the resized frame — the byte cap weighs it, not what was picked.
-        const shrunk = await shrinkPhotos(files, me.limits.photoCompression, me.limits.photoMaxEdge);
-        const compress = appliedAt(files, shrunk, me.limits.photoCompression);
-        const maxEdge = appliedAt(files, shrunk, me.limits.photoMaxEdge);
+        const shrunk = await shrinkPhotos(files, PHOTO_KEEP_QUALITY, PHOTO_KEEP_MAX_EDGE, me.limits.maxUploadBytes);
+        const compress = appliedAt(files, shrunk, PHOTO_KEEP_QUALITY);
+        const maxEdge = appliedAt(files, shrunk, PHOTO_KEEP_MAX_EDGE);
         if (shrunk.reduce((n, f) => n + f.size, 0) > maxUploadBytes) { say(COPY.photoTooLarge); return; }
         lastPhotoUrl = await new Promise<string | null>((resolve) => {
           const r = new FileReader();

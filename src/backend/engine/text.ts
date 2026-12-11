@@ -7,6 +7,7 @@
 // worse than the rows do. A question then goes to the coach (`coach.ts`), which is the one intent
 // that may spend more calls: the thread, the plan, and two tools over the user's own rows.
 
+import { modelCopy } from "./model-copy.ts";
 import {
   type HandleTextResult, type MealAnalysis, type MealProposed, type MealRecord, type MealRedated,
   type PhotoEvent, type Profile, explainTargets, streamCopyFor,
@@ -121,8 +122,12 @@ export async function textTurn(
     ? toAnalysis(focus)
     : focusPending?.analysis ?? null;
   // The stored photos, for the correction call only — `routeText` decides where they go.
+  /** A meal's stored originals as the model reads them (#4309). */
+  const modelPhotos = async (mealId: string) =>
+    (await modelCopy(deps, (await deps.store.getPhotos(userId, mealId)).map((p) => p.bytes))).images;
+
   const loadFocusImages = focus && (focus.photos ?? 0) > 0
-    ? () => deps.store.getPhotos(userId, focus.id).then((ps) => ps.map((p) => p.bytes))
+    ? () => modelPhotos(focus.id)
     : undefined;
 
   // The framing below is only ever attached to a turn that IS the answer, and the chips send an
@@ -195,7 +200,7 @@ export async function textTurn(
         if (!m) return null;
         return {
           analysis: toAnalysis(m),
-          images: (m.photos ?? 0) > 0 ? await deps.store.getPhotos(userId, m.id).then((ps) => ps.map((p) => p.bytes)) : [],
+          loadImages: async () => (m.photos ?? 0) > 0 ? modelPhotos(m.id) : [],
         };
       },
       ...(onDelta !== undefined ? { onDelta } : {}),

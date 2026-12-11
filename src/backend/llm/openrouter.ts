@@ -787,7 +787,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
       // The stored photographs ride along as image parts, and ONLY here: the routing call above
       // runs on every text turn from a meal screen and must not pay for images. A meal with none
       // sends the plain string it always did.
-      const images = input.loadFocusImages ? await input.loadFocusImages() : (resolved?.images ?? []);
+      const images = input.loadFocusImages ? await input.loadFocusImages() : (await resolved?.loadImages() ?? []);
       const correction = buildTextCorrectionText({
         text: input.text, profile: input.profile, targets: input.targets,
         focusMeal: correctionFocus,

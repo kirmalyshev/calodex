@@ -64,7 +64,7 @@ export const FONT_FILES = ["montserrat-400.ttf", "montserrat-500.ttf", "montserr
 /** A stored photo is user-controlled input. resvg decodes whatever dimensions its header claims, so
  * the dimensions are read before embedding: beyond either bound the card falls back to no-photo. */
 export const CARD_PHOTO_MAX_EDGE = 4096;
-export const CARD_PHOTO_MAX_PIXELS = 16_000_000;
+export const CARD_PHOTO_MAX_PIXELS = 4032 * 4032;
 
 interface RasterDimensions { width: number; height: number }
 

@@ -226,17 +226,16 @@ export interface Limits {
    */
   emailSignIn: boolean;
   /**
-   * The JPEG quality every client encodes a photo at before sending it (ieat-app#3421), from
+   * The JPEG quality of the copy the model reads (ieat-app#3421), from
    * `PHOTO_COMPRESSION_MIN` through `PHOTO_COMPRESSION_MAX` — ONE coefficient, set by the admin and
-   * held by the server, read by every client that sends a photo. Sent rather than compiled in
-   * because that is the whole feature: the admin changes it once and the phones and the browser
-   * follow on their next profile fetch, with no binary and no deploy between them.
+   * applied by the server (#4309). Clients keep their own copy at `PHOTO_KEEP_QUALITY`; builds from
+   * before #4309 still encode at this one.
    */
   photoCompression: number;
   /**
-   * The longest edge, in px, every client resizes a photo to before sending it (ieat-app#3421), from
+   * The longest edge, in px, of the copy the model reads (ieat-app#3421), from
    * `PHOTO_MAX_EDGE_MIN` through `PHOTO_MAX_EDGE_MAX`. The second knob beside `photoCompression`,
-   * sent for the same reason: the admin changes it once and every client follows.
+   * with the same readers.
    */
   photoMaxEdge: number;
 }
@@ -251,8 +250,20 @@ export const MAX_PHOTOS_PER_MEAL = 4;
  * did (ieat-app#3421).
  */
 export const PHOTO_COMPRESSION_DEFAULT = 0.8;
-/** The default for `Limits.photoMaxEdge`: the longest edge every client resized to before the knob existed. */
+/** The default for `Limits.photoMaxEdge`. */
 export const PHOTO_MAX_EDGE_DEFAULT = 768;
+/**
+ * What a client keeps of a photo (#4309): the user's own copy, in original quality. The model reads a
+ * smaller copy the SERVER makes (`photoMaxEdge`, `photoCompression`). 4032 px is a 12 MP frame, which
+ * leaves `MAX_PHOTOS_PER_MEAL` of them under `MAX_UPLOAD_BYTES`; the re-encode also drops EXIF.
+ */
+export const PHOTO_KEEP_MAX_EDGE = 4032;
+export const PHOTO_KEEP_QUALITY = 0.9;
+/** One kept frame's byte budget: `MAX_PHOTOS_PER_MEAL` of them fit `MAX_UPLOAD_BYTES`. A client steps the quality down to meet it. */
+export const PHOTO_KEEP_MAX_BYTES = 4_500_000;
+/** What one of `count` frames may weigh under the server's `Limits.maxUploadBytes`, with 5% left for the form around them. */
+export const photoByteBudget = (maxUploadBytes: number, count: number): number =>
+  Math.min(PHOTO_KEEP_MAX_BYTES, Math.floor((maxUploadBytes * 0.95) / Math.max(1, count)));
 /** The largest longest-edge the admin may set. */
 export const PHOTO_MAX_EDGE_MAX = 2048;
 /** The smallest longest-edge the admin may set. */
@@ -2251,6 +2262,12 @@ export const MIN_MODEL_CALL_TIMEOUT_MS = 10_000;
  * the queue, and the stream framing either side of the model calls.
  */
 const TRANSFER_MARGIN_MS = 20_000;
+
+/**
+ * The extra wait a send owes for the bytes it uploads (#4309): a kept photo is megabytes, and the fixed
+ * margin above was sized for tens of kilobytes. 100 KB/s is a slow mobile uplink.
+ */
+export const uploadAllowanceMs = (bytes: number): number => Math.ceil(bytes / 100);
 
 /**
  * How many per-call budgets one turn can spend, PER ROUTE.

@@ -94,6 +94,9 @@ function plateFor(seed: number): AnalyzedMeal {
   };
 }
 
+/** The caption that answers the rough plate with its oil question, whatever bytes the photo arrived as (#4309). */
+const DEMO_OIL_CAPTION = "my lunch";
+
 /**
  * The caption that makes this analyzer say there is no food in the picture.
  *
@@ -201,7 +204,9 @@ export function demoPorts(): LlmPorts {
         // plate is one `mayAsk` would rightly never ask.
         ? { ...plateFor(hash(caption + input.images.length + (input.images[0]?.byteLength ?? 0))),
             confidence: "low" as const, question: DEMO_GRAMS_Q }
-        : plateFor(hash(caption + input.images.length + (input.images[0]?.byteLength ?? 0))));
+        : caption.includes(DEMO_OIL_CAPTION)
+          ? { ...plateFor(hash(caption)), confidence: "low" as const, question: { text: "Was it cooked in oil, or dry?", options: ["In oil", "Dry"] } }
+          : plateFor(hash(caption + input.images.length + (input.images[0]?.byteLength ?? 0))));
     // `prompt.photo-lean` (#607): the canned port honours the same flag the real one does — it
     // streams the lean shape, so `--demo` walks the same item events, and answers it widened.
     if (input.lean) {

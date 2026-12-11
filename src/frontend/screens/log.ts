@@ -15,6 +15,7 @@
 // Edit and Correct open the meal's fix panel — `#/meal/<id>?fix` (#188): the edit is Cal AI's
 // one-field sheet over the meal detail, never the chat.
 
+import { PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../../shared/contract.ts";
 import { logCopyFor, verdictDetailLine } from "../../shared/app/log-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { isMeal, outcomeUnknown } from "../../shared/results.ts";
@@ -181,15 +182,15 @@ export function logScreen(frame: Frame): HTMLElement {
 
   const takeFiles = async (files: File[]): Promise<PreparedPick | null> => {
     // Resized BEFORE the byte check: the cap weighs what goes up, not what was picked.
-    const shrunk = await shrinkPhotos(files, me.limits.photoCompression, me.limits.photoMaxEdge);
+    const shrunk = await shrinkPhotos(files, PHOTO_KEEP_QUALITY, PHOTO_KEEP_MAX_EDGE, me.limits.maxUploadBytes);
     if (shrunk.reduce((sum, f) => sum + f.size, 0) > me.limits.maxUploadBytes) {
       tell(COPY.photoTooLarge);
       return null;
     }
     return {
       photos: shrunk,
-      compress: appliedAt(files, shrunk, me.limits.photoCompression),
-      edge: appliedAt(files, shrunk, me.limits.photoMaxEdge),
+      compress: appliedAt(files, shrunk, PHOTO_KEEP_QUALITY),
+      edge: appliedAt(files, shrunk, PHOTO_KEEP_MAX_EDGE),
     };
   };
   const chooseFiles = (files: File[]): void => {

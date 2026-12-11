@@ -18,6 +18,7 @@ import { dietsOf, medicalOptionsOf } from "@eait/shared";
 import { charge } from "./caps.ts";
 import { ALERT_EVERY_MS, alertProviderCredit } from "./alert.ts";
 import { redeemReferral } from "./referral.ts";
+import { modelCopy } from "./model-copy.ts";
 import {
   appendLines, applyCorrection, attachPhotos, cancelPendingMeal, chatHistory, confirmPendingMeal, day, drainJobs, editMeal, handleText,
   logNumbersMeal, logPhotoMeal, patchProfile, photoJob, profileView, queuePhoto, queueMealUpdate, removePhotoJob, reanalyzeMeal, redateMeal, startJobs, stepApplies, week, type EngineDeps,
@@ -3466,5 +3467,108 @@ describe("a split proposal from a correction note", () => {
     if (confirmed.kind !== "logged") throw new Error(`expected logged, got ${confirmed.kind}`);
     expect((await store.getMeal(userId, confirmed.mealId))?.photos ?? 0).toBe(0);
     expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
+  });
+});
+
+/** A real, decodable JPEG: the model-copy step needs pixels, which the magic-byte fakes lack. */
+const picture = async (width: number, height: number) => new Bun.Image(await Bun.file(new URL("../../shared/assets/img/salmon.webp", import.meta.url)).bytes())
+  .resize(width, height, { fit: "fill" }).jpeg({ quality: 90 }).bytes();
+const edges = async (b: Uint8Array) => { const m = await new Bun.Image(b).metadata(); return [m.width, m.height]; };
+
+describe("the model gets a compressed copy, the store keeps the original (#4309)", () => {
+  it("resizes only what the analyzer reads and records the size it was given", async () => {
+    const seen: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { seen.push(...i.images); return real.analyzePhoto(i, d); } });
+    const userId = await onboard();
+    const original = await picture(1500, 2000);
+    const res = await logPhotoMeal(deps, userId, { images: [async () => original] });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect(await edges(seen[0]!)).toEqual([576, 768]);
+    const [stored] = await store.getPhotos(userId, res.mealId);
+    expect(stored!.bytes).toEqual(original);
+    const meal = (await store.getMeal(userId, res.mealId))!;
+    expect([meal.photo_max_edge, meal.photo_compression]).toEqual([768, 0.8]);
+  });
+
+  it("sends a photo already inside the edge untouched, with the client's own record", async () => {
+    const seen: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { seen.push(...i.images); return real.analyzePhoto(i, d); } });
+    const userId = await onboard();
+    const small = await picture(576, 768);
+    const res = await logPhotoMeal(deps, userId, { images: [async () => small], compression: 0.7, maxEdge: 768 });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect(seen[0]).toEqual(small);
+    const meal = (await store.getMeal(userId, res.mealId))!;
+    expect([meal.photo_max_edge, meal.photo_compression]).toEqual([768, 0.7]);
+  });
+});
+
+describe("a correction re-reads stored originals as copies too (#4309)", () => {
+  it("shrinks the focus meal's photos before the router can send them", async () => {
+    let focus: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, routeText: async (i) => { focus = (await i.loadFocusImages?.()) ?? []; return real.routeText(i); } });
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, { images: [async () => picture(1500, 2000)] });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    await handleText(deps, userId, { text: "that was in oil", focusMealId: res.mealId });
+    expect(await edges(focus[0]!)).toEqual([576, 768]);
+  });
+});
+
+describe("the model copy's bounds (#4309 review)", () => {
+  /** A PNG header claiming 16000x16000, with no pixels behind it: refused from the header alone. */
+  const bomb = () => {
+    const b = new Uint8Array(33);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const v = new DataView(b.buffer);
+    v.setUint32(16, 16000); v.setUint32(20, 16000); b.set([8, 6], 24);
+    return b;
+  };
+
+  it("refuses an image over the pixel ceiling before decoding or charging", async () => {
+    let calls = 0;
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { calls++; return real.analyzePhoto(i, d); } });
+    const userId = await onboard();
+    const charged = spyOn(store, "recordAnalysis");
+    const res = await logPhotoMeal(deps, userId, { images: [async () => bomb()] });
+    expect([res.kind, calls, charged.mock.calls.length]).toEqual(["unsupported-image", 0, 0]);
+  });
+
+  it("decodes a resolved meal's photos only when asked, and hands over the copy", async () => {
+    let got: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, routeText: async (i) => { got = (await (await i.resolveMeal?.(0))?.loadImages()) ?? got; return real.routeText(i); } });
+    const userId = await onboard();
+    await logPhotoMeal(deps, userId, { images: [async () => picture(1500, 2000)] });
+    await handleText(deps, userId, { text: "that was in oil" });
+    expect(await edges(got[0]!)).toEqual([576, 768]);
+  });
+
+  it("refuses an over-ceiling attached photo and never forwards a stored one to the model", async () => {
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, photo());
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect((await attachPhotos(deps, userId, res.mealId, [bomb()])).kind).toBe("unsupported-image");
+    expect((await modelCopy(deps, [bomb()])).images).toEqual([]);
+  });
+
+  it("re-reads a meal around a stored photo that is over the ceiling", async () => {
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, { images: [async () => picture(600, 800)] });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    // As a `/start` upload from before the ceiling existed would sit.
+    await store.appendPhotos(userId, res.mealId, [{ mime: "image/png", bytes: bomb() }]);
+    expect((await reanalyzeMeal(deps, userId, res.mealId)).kind).toBe("updated");
+  });
+
+  it("turns an EXIF-rotated JPEG upright in the model's copy", async () => {
+    const jpg = await picture(2000, 1000);
+    const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    const rotated = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, exif.length + 2, ...exif, ...jpg.slice(2)]);
+    expect(await edges((await modelCopy(deps, [rotated])).images[0]!)).toEqual([384, 768]);
   });
 });

@@ -453,7 +453,7 @@ export function localAgentPorts(opts: Options): LlmPorts {
     if (out.intent === "correction" && (!out.analysis || emptyEstimate(out.analysis)) && correctionFocus) {
       // The stored photographs ride along, and only here — the routing call above runs on every
       // text turn from a meal screen and must not pay for images.
-      const images = input.loadFocusImages ? await input.loadFocusImages() : (resolved?.images ?? []);
+      const images = input.loadFocusImages ? await input.loadFocusImages() : (await resolved?.loadImages() ?? []);
       const correction = buildTextCorrectionText({
         text: input.text, profile: input.profile, targets: input.targets,
         focusMeal: correctionFocus,

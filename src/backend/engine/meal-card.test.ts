@@ -421,6 +421,11 @@ describe("the server-rendered meal share card (#3876)", () => {
     ]);
     expect(mealCardSvg(input({ mime: "image/jpeg", bytes: hugeJpeg }), "post")).not.toContain("<image");
     expect(mealCardSvg(input({ mime: "image/png", bytes: png1x1() }), "post")).toContain("<image");
+    // The largest square the clients keep (#4309) still gets its photo.
+    const kept = png1x1();
+    new DataView(kept.buffer, kept.byteOffset).setUint32(16, 4032);
+    new DataView(kept.buffer, kept.byteOffset).setUint32(20, 4032);
+    expect(mealCardSvg(input({ mime: "image/png", bytes: kept }), "post")).toContain("<image");
   });
 
   it("times a stuck render out, replaces its worker, and bounds the waiting queue", async () => {
