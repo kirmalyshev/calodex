@@ -987,7 +987,10 @@ export async function rewriteMeal(
   const read = await analyzePhotos(deps, userId, profile, today,
     async () => {
       addedBytes = await added();
-      return [...(await deps.store.getPhotos(userId, existing.id)).map((p) => p.bytes), ...addedBytes];
+      // A stored photo over the ceiling (from before it existed) is left out, not a refusal of the meal.
+      const stored = (await deps.store.getPhotos(userId, existing.id)).map((p) => p.bytes);
+      const over = await Promise.all(stored.map(overPixelCeiling));
+      return [...stored.filter((_, i) => !over[i]), ...addedBytes];
     },
     caption, onEvent, new Date(), Date.now(), job, "reread");
   if (read.kind !== "read") return read;

@@ -3533,8 +3533,9 @@ describe("the model copy's bounds (#4309 review)", () => {
     const real = demoPorts();
     deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { calls++; return real.analyzePhoto(i, d); } });
     const userId = await onboard();
+    const charged = spyOn(store, "recordAnalysis");
     const res = await logPhotoMeal(deps, userId, { images: [async () => bomb()] });
-    expect([res.kind, calls]).toEqual(["unsupported-image", 0]);
+    expect([res.kind, calls, charged.mock.calls.length]).toEqual(["unsupported-image", 0, 0]);
   });
 
   it("decodes a resolved meal's photos only when asked, and hands over the copy", async () => {
@@ -3553,6 +3554,15 @@ describe("the model copy's bounds (#4309 review)", () => {
     if (res.kind !== "logged") throw new Error(res.kind);
     expect((await attachPhotos(deps, userId, res.mealId, [bomb()])).kind).toBe("unsupported-image");
     expect((await modelCopy(deps, [bomb()])).images).toEqual([]);
+  });
+
+  it("re-reads a meal around a stored photo that is over the ceiling", async () => {
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, { images: [async () => picture(600, 800)] });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    // As a `/start` upload from before the ceiling existed would sit.
+    await store.appendPhotos(userId, res.mealId, [{ mime: "image/png", bytes: bomb() }]);
+    expect((await reanalyzeMeal(deps, userId, res.mealId)).kind).toBe("updated");
   });
 
   it("turns an EXIF-rotated JPEG upright in the model's copy", async () => {
