@@ -33,7 +33,7 @@ import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { scriptedLine } from "@eait/shared";
-import { modelCopy, type ModelCopy } from "./model-copy.ts";
+import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, emptyEstimate, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
@@ -167,6 +167,7 @@ export async function analyzePhotos(
   const images = await read();
   if (images.length === 0) return { kind: "no-photo" };
   if (images.some((b) => imageMime(b) === null)) return { kind: "unsupported-image" };
+  if ((await Promise.all(images.map(overPixelCeiling))).includes(true)) return { kind: "unsupported-image" };
 
   // Recorded BEFORE the call. A failed model call still costs money, so a cap that only counts
   // successes is a cap a retry loop walks straight through.

@@ -18,6 +18,7 @@ import { dietsOf, medicalOptionsOf } from "@eait/shared";
 import { charge } from "./caps.ts";
 import { ALERT_EVERY_MS, alertProviderCredit } from "./alert.ts";
 import { redeemReferral } from "./referral.ts";
+import { modelCopy } from "./model-copy.ts";
 import {
   appendLines, applyCorrection, attachPhotos, cancelPendingMeal, chatHistory, confirmPendingMeal, day, drainJobs, editMeal, handleText,
   logNumbersMeal, logPhotoMeal, patchProfile, photoJob, profileView, queuePhoto, queueMealUpdate, removePhotoJob, reanalyzeMeal, redateMeal, startJobs, stepApplies, week, type EngineDeps,
@@ -3514,5 +3515,42 @@ describe("a correction re-reads stored originals as copies too (#4309)", () => {
     if (res.kind !== "logged") throw new Error(res.kind);
     await handleText(deps, userId, { text: "that was in oil", focusMealId: res.mealId });
     expect(await edges(focus[0]!)).toEqual([576, 768]);
+  });
+});
+
+describe("the model copy's bounds (#4309 review)", () => {
+  /** A PNG header claiming 16000x16000, with no pixels behind it: refused from the header alone. */
+  const bomb = () => {
+    const b = new Uint8Array(33);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const v = new DataView(b.buffer);
+    v.setUint32(16, 16000); v.setUint32(20, 16000); b.set([8, 6], 24);
+    return b;
+  };
+
+  it("refuses an image over the pixel ceiling before decoding or charging", async () => {
+    let calls = 0;
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { calls++; return real.analyzePhoto(i, d); } });
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, { images: [async () => bomb()] });
+    expect([res.kind, calls]).toEqual(["unsupported-image", 0]);
+  });
+
+  it("decodes a resolved meal's photos only when asked, and hands over the copy", async () => {
+    let got: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, routeText: async (i) => { got = (await (await i.resolveMeal?.(0))?.loadImages()) ?? got; return real.routeText(i); } });
+    const userId = await onboard();
+    await logPhotoMeal(deps, userId, { images: [async () => picture(1500, 2000)] });
+    await handleText(deps, userId, { text: "that was in oil" });
+    expect(await edges(got[0]!)).toEqual([576, 768]);
+  });
+
+  it("turns an EXIF-rotated JPEG upright in the model's copy", async () => {
+    const jpg = await picture(2000, 1000);
+    const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+    const rotated = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, exif.length + 2, ...exif, ...jpg.slice(2)]);
+    expect(await edges((await modelCopy(deps, [rotated])).images[0]!)).toEqual([384, 768]);
   });
 });

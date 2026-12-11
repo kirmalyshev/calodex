@@ -258,7 +258,10 @@ export function createRouter(
    * on the meal; anything else — absent, not a number, out of range — is recorded as NONE rather
    * than refused, because the photo is still a photo and the field is a measurement of it.
    */
-  const compressionField = (v: unknown): { compression?: number } => {
+  // A client that resized past the model's range keeps its own copy (#4309): neither coefficient describes
+  // what the model read, so neither is recorded and the engine's model copy is the only record.
+  const compressionField = (v: unknown, edge: unknown): { compression?: number } => {
+    if (Number(edge) > PHOTO_MAX_EDGE_MAX) return {};
     const n = typeof v === "string" ? Number(v) : NaN;
     return Number.isFinite(n) && n >= PHOTO_COMPRESSION_MIN && n <= PHOTO_COMPRESSION_MAX ? { compression: n } : {};
   };
@@ -931,7 +934,7 @@ export function createRouter(
           receivedAt,
           ...(typeof caption === "string" && caption ? { caption } : {}),
           ...labelFields(form.get("label")),
-          ...compressionField(form.get("compression")),
+          ...compressionField(form.get("compression"), form.get("maxEdge")),
           ...maxEdgeField(form.get("maxEdge")),
           ...turnFields(turnKey(req) ?? form.get("clientId"), form.get("capturedAt")),
         };
@@ -959,7 +962,7 @@ export function createRouter(
           receivedAt,
           ...(typeof caption === "string" && caption ? { caption } : {}),
           ...labelFields(form.get("label")),
-          ...compressionField(form.get("compression")),
+          ...compressionField(form.get("compression"), form.get("maxEdge")),
           ...maxEdgeField(form.get("maxEdge")),
           ...fields, clientId: fields.clientId,
         }), 202);
@@ -1158,7 +1161,7 @@ export function createRouter(
         if (files.reduce((n, f) => n + f.size, 0) > deps.config.maxUploadBytes) return json({ error: "too large" }, 413);
 
         const images = await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())));
-        const { compression } = compressionField(form.get("compression"));
+        const { compression } = compressionField(form.get("compression"), form.get("maxEdge"));
         const { maxEdge } = maxEdgeField(form.get("maxEdge"));
         const result = await attachPhotos(deps, userId, decodeURIComponent(attachMatch[1]!), images, compression, maxEdge);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
@@ -1309,7 +1312,7 @@ export function createRouter(
         if (files.reduce((n, f) => n + f.size, 0) > deps.config.maxUploadBytes) return json({ error: "too large" }, 413);
         const text = form.get("text");
         if (typeof text === "string" && text.length > MAX_USER_LINE) return json({ error: "text too long" }, 400);
-        const input = { text: typeof text === "string" ? text : "", images: files.map((f) => async () => new Uint8Array(await f.arrayBuffer())), ...compressionField(form.get("compression")), ...maxEdgeField(form.get("maxEdge")) };
+        const input = { text: typeof text === "string" ? text : "", images: files.map((f) => async () => new Uint8Array(await f.arrayBuffer())), ...compressionField(form.get("compression"), form.get("maxEdge")), ...maxEdgeField(form.get("maxEdge")) };
         const id = decodeURIComponent(messageMatch[1]!);
         if (wantsStream(req)) return stream(req, pathname, (line) => editLine(deps, userId, id, input, line));
         const result = await editLine(deps, userId, id, input);

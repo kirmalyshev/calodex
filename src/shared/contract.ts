@@ -260,6 +260,8 @@ export const PHOTO_MAX_EDGE_DEFAULT = 768;
  */
 export const PHOTO_KEEP_MAX_EDGE = 4032;
 export const PHOTO_KEEP_QUALITY = 0.9;
+/** One kept frame's byte budget: `MAX_PHOTOS_PER_MEAL` of them fit `MAX_UPLOAD_BYTES`. A client steps the quality down to meet it. */
+export const PHOTO_KEEP_MAX_BYTES = 4_500_000;
 /** The largest longest-edge the admin may set. */
 export const PHOTO_MAX_EDGE_MAX = 2048;
 /** The smallest longest-edge the admin may set. */

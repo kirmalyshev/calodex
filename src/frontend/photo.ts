@@ -7,6 +7,8 @@
 // (Safari) sends JPEG out the other side instead of eating the 415, and a format the browser
 // cannot decode falls back to the original file for the server's own sniff to answer.
 
+import { PHOTO_KEEP_MAX_BYTES } from "../shared/contract.ts";
+
 /** The frame a w×h image is drawn into: the longest edge capped at `edge`, aspect kept. */
 export function fitWithin(
   width: number, height: number, edge: number,
@@ -20,9 +22,9 @@ export function fitWithin(
 /**
  * One picked file as it should go up: at most `edge` px on the long edge (the server's
  * `PHOTO_KEEP_MAX_EDGE`), JPEG at `quality` (`PHOTO_KEEP_QUALITY`) — ieat-app#3421, both read by
- * the caller so the values sent on the form and the values the bytes were made at can never disagree. A file already
- * small enough is re-encoded too, which drops its EXIF (GPS included); anything the browser cannot decode — or canvas refuses —
- * is too: the upload proceeds with the original bytes and the server's `imageMime` sniff answers
+ * the caller so the values sent on the form and the values the bytes were made at can never disagree. A small file is
+ * re-encoded too, which drops its EXIF (GPS included). Only a file the browser cannot decode
+ * or canvas refuses, goes up as picked: the upload proceeds with the original bytes and the server's `imageMime` sniff answers
  * for it, exactly as before this step existed.
  */
 export async function shrinkPhoto(file: File, quality: number, edge: number): Promise<File> {
@@ -41,7 +43,11 @@ export async function shrinkPhoto(file: File, quality: number, edge: number): Pr
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(bitmap, 0, 0, width, height);
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+      let blob: Blob | null = null;
+      for (const q of [quality, 0.8, 0.65, 0.5]) {
+        blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", q));
+        if (blob === null || blob.size <= PHOTO_KEEP_MAX_BYTES) break;
+      }
       if (blob === null) return file;
       return new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
     } finally {

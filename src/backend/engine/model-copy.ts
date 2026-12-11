@@ -7,6 +7,20 @@
 import type { EngineDeps } from "./deps.ts";
 import { adminValueOf } from "./values.ts";
 
+/** The server never decodes more pixels than this: 48 MP covers a phone's largest frame, and 20 MB of PNG can claim far more. */
+const MAX_PHOTO_PIXELS = 50_000_000;
+const open = (bytes: Uint8Array) => new Bun.Image(bytes, { maxPixels: MAX_PHOTO_PIXELS });
+
+/** Read from the header alone, so an oversized upload is refused before it is decoded or charged. */
+export async function overPixelCeiling(bytes: Uint8Array): Promise<boolean> {
+  try {
+    await open(bytes).metadata();
+    return false;
+  } catch (e) {
+    return /maxPixels/.test((e as Error)?.message ?? "");
+  }
+}
+
 export interface ModelCopy {
   images: Uint8Array[];
   /** The values at least one image was re-encoded at; absent when all went as sent. */
@@ -21,7 +35,7 @@ export async function modelCopy(deps: EngineDeps, originals: Uint8Array[]): Prom
   // One at a time: a 12 MP decode is tens of megabytes of pixels.
   for (const original of originals) {
     try {
-      const image = new Bun.Image(original);
+      const image = open(original);
       const { width, height } = await image.metadata();
       if (Math.max(width, height) > maxEdge) {
         images.push(await image.resize(maxEdge, maxEdge, { fit: "inside" }).jpeg({ quality: Math.round(compression * 100) }).bytes());

@@ -447,13 +447,12 @@ export interface MealRecord extends MealAnalysis {
   /** How many photos are stored for it. Absent on rows from before photos existed, and in fixtures — read as 0. */
   photos?: number;
   /**
-   * The JPEG quality the photos were compressed to before they were sent (ieat-app#3421), the
-   * admin's `photo.compression` at send time. Null on a meal sent before the coefficient existed,
-   * on a photo-less meal, and on a send that carried none — it records WHAT WAS APPLIED, never
-   * what the admin currently asks for.
+   * The JPEG quality of the photos the model read (ieat-app#3421, #4309): the server's model copy, or an
+   * old build's own resize. Null on a meal from before the coefficient existed, on a photo-less meal, and
+   * when the model got a client's full-quality photo as sent. WHAT WAS APPLIED, never what the admin asks for.
    */
   photo_compression?: number | null;
-  /** The longest edge, in px, the photos were resized to before they were sent (ieat-app#3421), recorded like `photo_compression`: what was applied, null when nothing was resized. */
+  /** The longest edge, in px, of the photos the model read, recorded like `photo_compression`: null when nothing was resized. */
   photo_max_edge?: number | null;
   /** The phone break taken after this meal (ieat-app#2129): how long, and whether it was held to the end. Null until one is recorded; absent on bare rows. */
   focus?: MealFocus | null;

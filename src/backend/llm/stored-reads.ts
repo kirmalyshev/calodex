@@ -13,7 +13,7 @@ const READS = (): Record<Meal, AnalyzedMeal> => (reads ??= JSON.parse(readFileSy
 
 /** The licensed photos by the size the phone sends them at (768 px long edge, the monorepo's
  * `lib/capture.ts`): 933x1400 and 1400x788. Their bytes are re-encoded, so never known. */
-const PHOTOS: Record<string, Meal> = { "512x768": "grainbowl", "768x433": "salmon" };
+const PHOTOS: Record<string, Meal> = { "512x768": "grainbowl", "768x433": "salmon", "768x432": "salmon" };
 
 /** The capture's typed meal, in each language the walk types it in. */
 export const SENTENCES: Partial<Record<Lang, string>> = {

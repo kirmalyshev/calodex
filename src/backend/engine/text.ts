@@ -200,7 +200,7 @@ export async function textTurn(
         if (!m) return null;
         return {
           analysis: toAnalysis(m),
-          images: (m.photos ?? 0) > 0 ? await modelPhotos(m.id) : [],
+          loadImages: async () => (m.photos ?? 0) > 0 ? modelPhotos(m.id) : [],
         };
       },
       ...(onDelta !== undefined ? { onDelta } : {}),

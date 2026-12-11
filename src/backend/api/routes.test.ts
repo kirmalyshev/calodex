@@ -497,6 +497,20 @@ describe("photo", () => {
     expect((await store.getMeal(userId, badLogged.mealId))!.photo_compression ?? null).toBeNull();
   });
 
+  it("records neither coefficient when a client keeps its own full-size copy (#4309)", async () => {
+    const token = await session();
+    const userId = (await store.userIdForToken(token))!;
+    const f = new FormData();
+    f.append("photo", new File([jpegBytes(1)], "a.jpg", { type: "image/jpeg" }));
+    f.append("compression", "0.9");
+    f.append("maxEdge", "4032");
+    const res = await handle(new Request(url(ROUTES.photo), {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: f,
+    }));
+    const meal = (await store.getMeal(userId, ((await res.json()) as { mealId: string }).mealId))!;
+    expect([meal.photo_compression ?? null, meal.photo_max_edge ?? null]).toEqual([null, null]);
+  });
+
   it("attaches another angle to a logged meal, and charges nothing for it (#304)", async () => {
     const token = await session();
     const logged = await (await handle(photoRequest(token))).json() as { mealId: string };

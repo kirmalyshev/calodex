@@ -274,7 +274,7 @@ export interface TextInput {
    * stored photos, for the correction call behind a send that names no meal (#1347). Null when the
    * index does not land on a logged row.
    */
-  resolveMeal?: (index: number) => Promise<{ analysis: MealAnalysis; images: Uint8Array[] } | null>;
+  resolveMeal?: (index: number) => Promise<{ analysis: MealAnalysis; loadImages: () => Promise<Uint8Array[]> } | null>;
   /**
    * The question Calodex asked about that meal, still unanswered.
    *

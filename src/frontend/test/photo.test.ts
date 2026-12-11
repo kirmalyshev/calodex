@@ -6,7 +6,7 @@
 // (`src/mobile/lib/capture.ts`), because both feed the same billed analysis.
 
 import { describe, expect, it } from "bun:test";
-import { PHOTO_MAX_EDGE_DEFAULT } from "../../shared/contract.ts";
+import { PHOTO_KEEP_MAX_BYTES, PHOTO_MAX_EDGE_DEFAULT } from "../../shared/contract.ts";
 import { appliedAt, fitWithin, shrinkPhoto } from "../photo.ts";
 
 // The edge is the server's `Limits.photoMaxEdge` now; its default is what every client used before (ieat-app#3421).
@@ -51,6 +51,21 @@ describe("fitWithin", () => {
     try {
       const f = new File(["with-gps"], "a.jpg", { type: "image/jpeg" });
       expect(await (await shrinkPhoto(f, 0.9, 4032)).text()).toBe("clean");
+    } finally {
+      [g.createImageBitmap, g.document] = before;
+    }
+  });
+
+  it("steps the quality down until a frame fits its share of the upload cap (#4309)", async () => {
+    const g = globalThis as unknown as Record<string, unknown>;
+    const before = [g.createImageBitmap, g.document];
+    g.createImageBitmap = async () => ({ width: 100, height: 50, close() {} });
+    g.document = { createElement: () => ({
+      getContext: () => ({ fillRect() {}, drawImage() {} }),
+      toBlob: (done: (b: Blob) => void, _type: string, q: number) => done(new Blob([new Uint8Array(q > 0.75 ? PHOTO_KEEP_MAX_BYTES + 1 : 10)])),
+    }) };
+    try {
+      expect((await shrinkPhoto(new File(["x"], "a.jpg", { type: "image/jpeg" }), 0.9, 4032)).size).toBe(10);
     } finally {
       [g.createImageBitmap, g.document] = before;
     }
