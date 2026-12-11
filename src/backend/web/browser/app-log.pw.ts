@@ -163,8 +163,8 @@ test("a re-pick after the Analyse tap does not replace the photo being sent", as
   await page.evaluate("window.__eaitReleaseBitmap()");
 
   await expect(page.getByText("Your first macros")).toBeVisible();
-  expect(uploaded).toContain('filename="first.png"');
-  expect(uploaded).not.toContain('filename="second.png"');
+  expect(uploaded).toContain('filename="first.jpg"');
+  expect(uploaded).not.toContain('filename="second.jpg"');
 });
 
 test("a photo dropped onto the zone is analysed like a picked one", async ({ inWebApp: page }) => {
@@ -179,7 +179,7 @@ test("a photo dropped onto the zone is analysed like a picked one", async ({ inW
     zone.dispatchEvent(new DragEvent("dragover", { bubbles: true, dataTransfer: dt }));
     zone.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: dt }));
   })()`);
-  await expect(page.locator(".drop")).toContainText("dropped.png");
+  await expect(page.locator(".drop")).toContainText("dropped.jpg");
   await page.getByRole("button", { name: "Analyse" }).click();
   await expect(page.getByText(/Logged ·/)).toBeVisible();
   expect((await server<DayResponse>(page, "/diary/day")).meals).toHaveLength(2);
@@ -188,7 +188,7 @@ test("a photo dropped onto the zone is analysed like a picked one", async ({ inW
 test("the rough-guess card asks the server's question and chips correct the meal", async ({ inWebApp: page }) => {
   await logMeal(page);
   await uploadView(page);
-  // "my lunch" is the demo caption whose seed lands confidence "low" — the engine then attaches
+  // "my lunch" is the demo caption that answers confidence "low" — the engine then attaches
   // its MealQuestion ("Was it cooked in oil, or dry?" / In oil · Dry) to the logged result.
   await pick(page, "my lunch");
 
