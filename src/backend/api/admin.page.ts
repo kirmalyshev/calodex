@@ -3811,7 +3811,7 @@ details.how p { margin-top: 8px; }
   // server enforces the range, so a refused save is worded, never clamped silently.
 
   var VALUE_LABELS = { "photo.compression": "Photo compression", "photo.max_edge_px": "Photo max edge (px)" };
-  var VALUE_WHAT = { "photo.compression": "JPEG quality every client sends at (0.1–1, default 0.8)", "photo.max_edge_px": "Longest edge every client resizes a photo to (512–2048 px, default 768)" };
+  var VALUE_WHAT = { "photo.compression": "JPEG quality of the copy the model reads (0.1–1, default 0.8)", "photo.max_edge_px": "Longest edge of the copy the model reads (512–2048 px, default 768)" };
 
   function renderValues(res) {
     var host = $("values");

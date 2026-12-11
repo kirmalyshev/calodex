@@ -3468,3 +3468,51 @@ describe("a split proposal from a correction note", () => {
     expect(await store.getPhotos(userId, confirmed.mealId)).toEqual([]);
   });
 });
+
+/** A real, decodable JPEG: the model-copy step needs pixels, which the magic-byte fakes lack. */
+const picture = async (width: number, height: number) => new Bun.Image(await Bun.file(new URL("../../shared/assets/img/salmon.webp", import.meta.url)).bytes())
+  .resize(width, height, { fit: "fill" }).jpeg({ quality: 90 }).bytes();
+const edges = async (b: Uint8Array) => { const m = await new Bun.Image(b).metadata(); return [m.width, m.height]; };
+
+describe("the model gets a compressed copy, the store keeps the original (#4309)", () => {
+  it("resizes only what the analyzer reads and records the size it was given", async () => {
+    const seen: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { seen.push(...i.images); return real.analyzePhoto(i, d); } });
+    const userId = await onboard();
+    const original = await picture(1500, 2000);
+    const res = await logPhotoMeal(deps, userId, { images: [async () => original] });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect(await edges(seen[0]!)).toEqual([576, 768]);
+    const [stored] = await store.getPhotos(userId, res.mealId);
+    expect(stored!.bytes).toEqual(original);
+    const meal = (await store.getMeal(userId, res.mealId))!;
+    expect([meal.photo_max_edge, meal.photo_compression]).toEqual([768, 0.8]);
+  });
+
+  it("sends a photo already inside the edge untouched, with the client's own record", async () => {
+    const seen: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, analyzePhoto: (i, d) => { seen.push(...i.images); return real.analyzePhoto(i, d); } });
+    const userId = await onboard();
+    const small = await picture(576, 768);
+    const res = await logPhotoMeal(deps, userId, { images: [async () => small], compression: 0.7, maxEdge: 768 });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect(seen[0]).toEqual(small);
+    const meal = (await store.getMeal(userId, res.mealId))!;
+    expect([meal.photo_max_edge, meal.photo_compression]).toEqual([768, 0.7]);
+  });
+});
+
+describe("a correction re-reads stored originals as copies too (#4309)", () => {
+  it("shrinks the focus meal's photos before the router can send them", async () => {
+    let focus: Uint8Array[] = [];
+    const real = demoPorts();
+    deps = makeDeps({}, { ...real, routeText: async (i) => { focus = (await i.loadFocusImages?.()) ?? []; return real.routeText(i); } });
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, { images: [async () => picture(1500, 2000)] });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    await handleText(deps, userId, { text: "that was in oil", focusMealId: res.mealId });
+    expect(await edges(focus[0]!)).toEqual([576, 768]);
+  });
+});

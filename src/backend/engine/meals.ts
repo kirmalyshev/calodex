@@ -33,6 +33,7 @@ import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { scriptedLine } from "@eait/shared";
+import { modelCopy, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, emptyEstimate, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
@@ -120,6 +121,8 @@ export interface PhotoRead {
   fromLabel: boolean;
   question: ReturnType<typeof prepareAnalysis>["question"];
   images: Uint8Array[];
+  /** What the model's copy was made at (#4309); absent when every photo went to it as sent. */
+  modelCopy?: ModelCopy["applied"];
   analysisId: string;
 }
 
@@ -201,12 +204,13 @@ export async function analyzePhotos(
   // `itemScanner`, which accepts the lean shape it produces.
   const lean = await switchOn(deps, "prompt.photo-lean");
 
+  const copy = await modelCopy(deps, images);
   let analysis: AnalyzedMeal;
   const rawAnswer: { a: RawAnswer | null } = { a: null };
   clock.calledAt = Date.now();
   try {
     analysis = await deps.llm.analyzePhoto({
-      images, profile, targets, onCost, onCall,
+      images: copy.images, profile, targets, onCost, onCall,
       // The model's own output, for the review row below (ieat-app#3422). It hears the accepted
       // reply once — a schema retry's text is a failed answer, not the one the meal was made from.
       onRaw: (a) => { rawAnswer.a = a; },
@@ -296,7 +300,7 @@ export async function analyzePhotos(
     // The model claimed food and itemised none of it — a failed read, not an empty plate (#248).
     return { kind: "analysis-failed" };
   }
-  return { kind: "read", analysis, question: prepared.question, images, analysisId, fromLabel: label === true || (label !== false && labelMark === "read") };
+  return { kind: "read", analysis, question: prepared.question, images, ...(copy.applied ? { modelCopy: copy.applied } : {}), analysisId, fromLabel: label === true || (label !== false && labelMark === "read") };
 }
 
 export async function logPhotoMeal(
@@ -360,8 +364,8 @@ export async function logPhotoTurn(
     // past every condition `mayAsk` just applied.
     question,
     // The coefficient the photos were sent with (ieat-app#3421); null on a send that carried none.
-    photo_compression: input.compression ?? null,
-    photo_max_edge: input.maxEdge ?? null,
+    photo_compression: read.modelCopy?.compression ?? input.compression ?? null,
+    photo_max_edge: read.modelCopy?.maxEdge ?? input.maxEdge ?? null,
   };
   let stored = true;
   if (job) {
@@ -1010,7 +1014,7 @@ export async function rewriteMeal(
   // Stored AFTER the numbers that describe them, never for a refused turn. A store failure is a
   // log line, as `putPhotos` is in `logPhotoMeal`.
   if (addedBytes.length > 0) {
-    await deps.store.appendPhotos(userId, existing.id, addedBytes.map((b) => ({ mime: imageMime(b)!, bytes: b })), compression, maxEdge)
+    await deps.store.appendPhotos(userId, existing.id, addedBytes.map((b) => ({ mime: imageMime(b)!, bytes: b })), read.modelCopy?.compression ?? compression, read.modelCopy?.maxEdge ?? maxEdge)
       .catch((e: unknown) => console.error(`[eait] photos not appended: ${(e as Error)?.message ?? e}`));
   }
   const totals = sumTotals(await deps.store.mealsForDate(userId, updated.date));

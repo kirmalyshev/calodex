@@ -7,6 +7,7 @@
 // when the server sends `focus`; and the kept turns' photos dimmed under an "couldn't reach"
 // line that offers `Send again`. The turn machinery is `shell.ts`'s — this file is the drawing.
 
+import { PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../../shared/contract.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
@@ -34,8 +35,7 @@ import { updateFor } from "../queue.ts";
 import {
   COPY, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, UNKNOWN, clear, composerRow, el, flush,
   failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
-  MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, photoCompression, photoMaxEdge,
-  setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, type Frame,
+  MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, type Frame,
 } from "../shell.ts";
 import {
   PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall,
@@ -640,8 +640,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     turn(async () => {
       liveAnswer = null;
       // What goes up is the resized frame — the byte cap weighs it, not what was picked.
-      const quality = photoCompression();
-      const edge = photoMaxEdge();
+      const quality = PHOTO_KEEP_QUALITY;
+      const edge = PHOTO_KEEP_MAX_EDGE;
       const shrunk = await shrinkPhotos(files, quality, edge);
       const compress = appliedAt(files, shrunk, quality);
       const maxEdge = appliedAt(files, shrunk, edge);

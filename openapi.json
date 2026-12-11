@@ -8139,11 +8139,11 @@
           },
           "photoCompression": {
             "type": "number",
-            "description": "The JPEG quality every client encodes a photo at before sending it (ieat-app#3421), from `PHOTO_COMPRESSION_MIN` through `PHOTO_COMPRESSION_MAX` — ONE coefficient, set by the admin and held by the server, read by every client that sends a photo. Sent rather than compiled in because that is the whole feature: the admin changes it once and the phones and the browser follow on their next profile fetch, with no binary and no deploy between them."
+            "description": "The JPEG quality of the copy the model reads (ieat-app#3421), from `PHOTO_COMPRESSION_MIN` through `PHOTO_COMPRESSION_MAX` — ONE coefficient, set by the admin and held by the server, read by every client that sends a photo. Sent rather than compiled in because that is the whole feature: the admin changes it once and the phones and the browser follow on their next profile fetch, with no binary and no deploy between them."
           },
           "photoMaxEdge": {
             "type": "number",
-            "description": "The longest edge, in px, every client resizes a photo to before sending it (ieat-app#3421), from `PHOTO_MAX_EDGE_MIN` through `PHOTO_MAX_EDGE_MAX`. The second knob beside `photoCompression`, sent for the same reason: the admin changes it once and every client follows."
+            "description": "The longest edge, in px, of the copy the model reads (ieat-app#3421), from `PHOTO_MAX_EDGE_MIN` through `PHOTO_MAX_EDGE_MAX`. The second knob beside `photoCompression`, sent for the same reason: the admin changes it once and every client follows."
           }
         },
         "required": [

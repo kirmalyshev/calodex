@@ -226,7 +226,7 @@ export interface Limits {
    */
   emailSignIn: boolean;
   /**
-   * The JPEG quality every client encodes a photo at before sending it (ieat-app#3421), from
+   * The JPEG quality of the copy the model reads (ieat-app#3421), from
    * `PHOTO_COMPRESSION_MIN` through `PHOTO_COMPRESSION_MAX` — ONE coefficient, set by the admin and
    * held by the server, read by every client that sends a photo. Sent rather than compiled in
    * because that is the whole feature: the admin changes it once and the phones and the browser
@@ -234,7 +234,7 @@ export interface Limits {
    */
   photoCompression: number;
   /**
-   * The longest edge, in px, every client resizes a photo to before sending it (ieat-app#3421), from
+   * The longest edge, in px, of the copy the model reads (ieat-app#3421), from
    * `PHOTO_MAX_EDGE_MIN` through `PHOTO_MAX_EDGE_MAX`. The second knob beside `photoCompression`,
    * sent for the same reason: the admin changes it once and every client follows.
    */
@@ -251,8 +251,15 @@ export const MAX_PHOTOS_PER_MEAL = 4;
  * did (ieat-app#3421).
  */
 export const PHOTO_COMPRESSION_DEFAULT = 0.8;
-/** The default for `Limits.photoMaxEdge`: the longest edge every client resized to before the knob existed. */
+/** The default for `Limits.photoMaxEdge`. */
 export const PHOTO_MAX_EDGE_DEFAULT = 768;
+/**
+ * What a client keeps of a photo (#4309): the user's own copy, in original quality. The model reads a
+ * smaller copy the SERVER makes (`photoMaxEdge`, `photoCompression`). 4032 px is a 12 MP frame, which
+ * leaves `MAX_PHOTOS_PER_MEAL` of them under `MAX_UPLOAD_BYTES`; the re-encode also drops EXIF.
+ */
+export const PHOTO_KEEP_MAX_EDGE = 4032;
+export const PHOTO_KEEP_QUALITY = 0.9;
 /** The largest longest-edge the admin may set. */
 export const PHOTO_MAX_EDGE_MAX = 2048;
 /** The smallest longest-edge the admin may set. */
