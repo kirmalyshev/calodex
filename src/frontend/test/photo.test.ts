@@ -40,6 +40,22 @@ describe("fitWithin", () => {
     expect(await shrinkPhoto(f, 0.8, undefined as unknown as number)).toBe(f);
   });
 
+  it("re-encodes a photo already inside the ceiling, so its EXIF never leaves the browser (#4309)", async () => {
+    const g = globalThis as unknown as Record<string, unknown>;
+    const before = [g.createImageBitmap, g.document];
+    g.createImageBitmap = async () => ({ width: 100, height: 50, close() {} });
+    g.document = { createElement: () => ({
+      getContext: () => ({ fillRect() {}, drawImage() {} }),
+      toBlob: (done: (b: Blob) => void) => done(new Blob(["clean"])),
+    }) };
+    try {
+      const f = new File(["with-gps"], "a.jpg", { type: "image/jpeg" });
+      expect(await (await shrinkPhoto(f, 0.9, 4032)).text()).toBe("clean");
+    } finally {
+      [g.createImageBitmap, g.document] = before;
+    }
+  });
+
   it("never enlarges", () => {
     const { width, height } = fitWithin(100, 50, UPLOAD_EDGE);
     expect(Math.max(width, height)).toBe(100);
