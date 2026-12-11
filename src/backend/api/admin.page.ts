@@ -429,6 +429,7 @@ tr.tot td { font-weight: 600; background: var(--bg); }
 .srow .t b { display: block; font-weight: 600; }
 .srow .t > span { font-size: 12px; color: var(--muted); }
 .srow input[type=number] { width: 96px; }
+.srow > .chip { justify-self: start; }
 @media (max-width: 600px) { .srow .t { grid-column: 1 / -1; } }
 .nv.food { max-width: 720px; }
 .pb.flips { gap: 6px; }

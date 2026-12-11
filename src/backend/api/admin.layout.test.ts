@@ -53,6 +53,8 @@ test("admin setting labels, inputs, and controls fit at desktop and phone widths
               cardRight: card.right,
             };
           }));
+        const chips = await page.locator("#switches .chip").evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().width));
+        for (const chip of chips) expect(chip).toBeLessThan(80);
         for (const row of rows) {
           expect(row.labelWidth).toBeGreaterThan(width === 390 ? 270 : 300);
           expect(row.controlRight).toBeLessThanOrEqual(row.cardRight);
