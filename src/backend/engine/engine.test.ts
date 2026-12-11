@@ -3547,6 +3547,14 @@ describe("the model copy's bounds (#4309 review)", () => {
     expect(await edges(got[0]!)).toEqual([576, 768]);
   });
 
+  it("refuses an over-ceiling attached photo and never forwards a stored one to the model", async () => {
+    const userId = await onboard();
+    const res = await logPhotoMeal(deps, userId, photo());
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect((await attachPhotos(deps, userId, res.mealId, [bomb()])).kind).toBe("unsupported-image");
+    expect((await modelCopy(deps, [bomb()])).images).toEqual([]);
+  });
+
   it("turns an EXIF-rotated JPEG upright in the model's copy", async () => {
     const jpg = await picture(2000, 1000);
     const exif = [0x45, 0x78, 0x69, 0x66, 0, 0, 0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];

@@ -7,7 +7,7 @@
 // when the server sends `focus`; and the kept turns' photos dimmed under an "couldn't reach"
 // line that offers `Send again`. The turn machinery is `shell.ts`'s — this file is the drawing.
 
-import { PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../../shared/contract.ts";
+import { MAX_UPLOAD_BYTES, PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../../shared/contract.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
@@ -642,7 +642,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // What goes up is the resized frame — the byte cap weighs it, not what was picked.
       const quality = PHOTO_KEEP_QUALITY;
       const edge = PHOTO_KEEP_MAX_EDGE;
-      const shrunk = await shrinkPhotos(files, quality, edge);
+      const shrunk = await shrinkPhotos(files, quality, edge, me?.limits.maxUploadBytes ?? MAX_UPLOAD_BYTES);
       const compress = appliedAt(files, shrunk, quality);
       const maxEdge = appliedAt(files, shrunk, edge);
       if (me !== null && shrunk.reduce((n, f) => n + f.size, 0) > me.limits.maxUploadBytes) throw new Said(COPY.photoTooLarge);

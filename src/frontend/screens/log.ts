@@ -182,7 +182,7 @@ export function logScreen(frame: Frame): HTMLElement {
 
   const takeFiles = async (files: File[]): Promise<PreparedPick | null> => {
     // Resized BEFORE the byte check: the cap weighs what goes up, not what was picked.
-    const shrunk = await shrinkPhotos(files, PHOTO_KEEP_QUALITY, PHOTO_KEEP_MAX_EDGE);
+    const shrunk = await shrinkPhotos(files, PHOTO_KEEP_QUALITY, PHOTO_KEEP_MAX_EDGE, me.limits.maxUploadBytes);
     if (shrunk.reduce((sum, f) => sum + f.size, 0) > me.limits.maxUploadBytes) {
       tell(COPY.photoTooLarge);
       return null;

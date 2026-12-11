@@ -262,6 +262,9 @@ export const PHOTO_KEEP_MAX_EDGE = 4032;
 export const PHOTO_KEEP_QUALITY = 0.9;
 /** One kept frame's byte budget: `MAX_PHOTOS_PER_MEAL` of them fit `MAX_UPLOAD_BYTES`. A client steps the quality down to meet it. */
 export const PHOTO_KEEP_MAX_BYTES = 4_500_000;
+/** What one of `count` frames may weigh under the server's `Limits.maxUploadBytes`, with 5% left for the form around them. */
+export const photoByteBudget = (maxUploadBytes: number, count: number): number =>
+  Math.min(PHOTO_KEEP_MAX_BYTES, Math.floor((maxUploadBytes * 0.95) / Math.max(1, count)));
 /** The largest longest-edge the admin may set. */
 export const PHOTO_MAX_EDGE_MAX = 2048;
 /** The smallest longest-edge the admin may set. */

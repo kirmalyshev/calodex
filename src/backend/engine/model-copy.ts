@@ -34,6 +34,8 @@ export async function modelCopy(deps: EngineDeps, originals: Uint8Array[]): Prom
   let resized = false;
   // One at a time: a 12 MP decode is tens of megabytes of pixels.
   for (const original of originals) {
+    // A stored photo over the ceiling (from before it existed) reaches the model neither resized nor as sent.
+    if (await overPixelCeiling(original)) continue;
     try {
       const image = open(original);
       const { width, height } = await image.metadata();

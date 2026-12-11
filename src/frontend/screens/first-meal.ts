@@ -194,7 +194,7 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
       const files = picked;
       run(async () => {
         // What goes up is the resized frame — the byte cap weighs it, not what was picked.
-        const shrunk = await shrinkPhotos(files, PHOTO_KEEP_QUALITY, PHOTO_KEEP_MAX_EDGE);
+        const shrunk = await shrinkPhotos(files, PHOTO_KEEP_QUALITY, PHOTO_KEEP_MAX_EDGE, me.limits.maxUploadBytes);
         const compress = appliedAt(files, shrunk, PHOTO_KEEP_QUALITY);
         const maxEdge = appliedAt(files, shrunk, PHOTO_KEEP_MAX_EDGE);
         if (shrunk.reduce((n, f) => n + f.size, 0) > maxUploadBytes) { say(COPY.photoTooLarge); return; }

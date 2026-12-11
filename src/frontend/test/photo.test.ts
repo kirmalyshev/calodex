@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { PHOTO_KEEP_MAX_BYTES, PHOTO_MAX_EDGE_DEFAULT } from "../../shared/contract.ts";
-import { appliedAt, fitWithin, shrinkPhoto } from "../photo.ts";
+import { appliedAt, fitWithin, shrinkPhoto, shrinkPhotos } from "../photo.ts";
 
 // The edge is the server's `Limits.photoMaxEdge` now; its default is what every client used before (ieat-app#3421).
 const UPLOAD_EDGE = PHOTO_MAX_EDGE_DEFAULT;
@@ -66,6 +66,22 @@ describe("fitWithin", () => {
     }) };
     try {
       expect((await shrinkPhoto(new File(["x"], "a.jpg", { type: "image/jpeg" }), 0.9, 4032)).size).toBe(10);
+    } finally {
+      [g.createImageBitmap, g.document] = before;
+    }
+  });
+
+  it("splits the server's upload cap between the frames of one send (#4309)", async () => {
+    const g = globalThis as unknown as Record<string, unknown>;
+    const before = [g.createImageBitmap, g.document];
+    g.createImageBitmap = async () => ({ width: 100, height: 50, close() {} });
+    g.document = { createElement: () => ({
+      getContext: () => ({ fillRect() {}, drawImage() {} }),
+      toBlob: (done: (b: Blob) => void, _type: string, q: number) => done(new Blob([new Uint8Array(q > 0.75 ? 600 : 100)])),
+    }) };
+    try {
+      const f = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
+      expect((await shrinkPhotos([f(), f()], 0.9, 4032, 1000)).map((s) => s.size)).toEqual([100, 100]);
     } finally {
       [g.createImageBitmap, g.document] = before;
     }

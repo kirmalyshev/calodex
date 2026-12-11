@@ -919,7 +919,7 @@ export async function attachPhotos(
   if (images.length === 0) return { kind: "attached", mealId, photos: existing.photos ?? 0 };
 
   const typed = images.map((bytes) => ({ mime: imageMime(bytes), bytes }));
-  if (typed.some((p) => p.mime === null)) return { kind: "unsupported-image" };
+  if (typed.some((p) => p.mime === null) || (await Promise.all(images.map(overPixelCeiling))).includes(true)) return { kind: "unsupported-image" };
 
   const limit = deps.config.maxPhotosPerMeal;
   const held = existing.photos ?? 0;
