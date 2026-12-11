@@ -430,7 +430,7 @@ tr.tot td { font-weight: 600; background: var(--bg); }
 .srow .t > span { font-size: 12px; color: var(--muted); }
 .srow input[type=number] { width: 96px; }
 .srow > .chip { justify-self: start; }
-@media (max-width: 600px) { .srow .t { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .srow { grid-template-columns: minmax(0, 1fr) auto; } .srow .t { grid-column: 1 / -1; } }
 .nv.food { max-width: 720px; }
 .pb.flips { gap: 6px; }
 @media (max-width: 760px) { #head-window { order: 3; width: 100%; margin-left: 0; } #range-zone, #range-note { white-space: normal; } .abar.wide { width: 72px; flex-basis: 72px; } #view-numbers .ph b, #view-pushes .ph b, #view-funnel .ph b { white-space: nowrap; } #pushes-zone { display: none; } #view-promo-codes .row.flexwrap > * { flex: 1 1 100%; } }
