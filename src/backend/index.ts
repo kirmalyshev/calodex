@@ -71,6 +71,12 @@ const cannedAuth = authArg === "demo";
 
 const config: Config = demo ? demoConfig() : loadConfig();
 
+// A real server carries the card renderer in its image, so a missing font or harfbuzz asset is a
+// boot failure — here, before migrations, leadership or the listener, so a broken image in a restart
+// loop repeats none of them. The demo binary skips it: Xcode Cloud runs that backend without the
+// generated font tree, and the a11y walk never asks for a card.
+await preloadMealCardAtBoot(demo);
+
 /**
  * `--grant N`: every account this process CREATES is granted N analyses through the admin's own
  * path (`dev/grant.ts`). There is no default sample (ieat-app#2364), so a demo grants a huge one
@@ -641,11 +647,6 @@ const handle: typeof router = demo
         : Response.json({ userId });
     }
   : router;
-
-// A real server carries the card renderer in its image, so a missing font or harfbuzz asset is a
-// boot failure the healthcheck must see. The demo binary deliberately skips it: Xcode Cloud runs
-// that backend without the generated font tree, and the a11y walk never asks for a card.
-await preloadMealCardAtBoot(demo);
 
 // Every replica runs queued jobs: the claim is in Postgres, so which one takes a job does not matter.
 startJobs(deps);

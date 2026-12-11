@@ -2,7 +2,7 @@
 // that may cost a backend its boot: a server that never renders a card — the a11y demo binary is
 // one — still has to answer every other route. So the engine surface loads that module on the
 // first card request, not when `engine/index.ts` is imported. A REAL server preloads it before it
-// opens its listener: there the generated assets are part of the image, and a missing one is a
+// opens its database or listener: there the generated assets are part of the image, and a missing one is a
 // boot failure the healthcheck must see rather than a surprise on the first share.
 
 type Renderer = Pick<typeof import("./meal-card.ts"), "mealCard">;
