@@ -11,7 +11,7 @@
 
 import { createOutbox, type Outbox, type Queued } from "../shared/outbox.ts";
 import {
-  PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs,
+  PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs, uploadAllowanceMs,
 } from "../shared/contract.ts";
 import type { RefusedTurn } from "../shared/results.ts";
 import type { IDEMPOTENCY_KEY, MessageRequest, MessageResponse, OUTCOME_UNKNOWN, PhotoLast, ROUTES } from "@eait/shared/contract";
@@ -43,7 +43,8 @@ export const setModelCallTimeout = (ms: number): void => { modelCallTimeoutMs = 
  * unknown it is and the drain moves on; a LIVE send that outlives it is kept held the same way.
  */
 export const sendDeadlineMs = (entry: WebQueued): number =>
-  clientModelTimeoutMs(modelCallTimeoutMs, entry.kind === "photo" ? PHOTO_MODEL_CALLS : TEXT_MODEL_CALLS);
+  clientModelTimeoutMs(modelCallTimeoutMs, entry.kind === "photo" ? PHOTO_MODEL_CALLS : TEXT_MODEL_CALLS)
+  + (entry.kind === "photo" ? uploadAllowanceMs(entry.photos.reduce((n, f) => n + f.size, 0)) : 0);
 
 /**
  * ONE SEND, live and queued alike. A refusal the stream carries in-band is thrown as the `ApiError`

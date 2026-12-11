@@ -20,8 +20,8 @@ export function fitWithin(
 }
 
 /**
- * One picked file as it should go up: at most `edge` px on the long edge (the server's
- * `PHOTO_KEEP_MAX_EDGE`), JPEG at `quality` (`PHOTO_KEEP_QUALITY`) — ieat-app#3421, both read by
+ * One picked file as it should go up: at most `edge` px on the long edge (`PHOTO_KEEP_MAX_EDGE`),
+ * JPEG at `quality` (`PHOTO_KEEP_QUALITY`) — ieat-app#3421, both read by
  * the caller so the values sent on the form and the values the bytes were made at can never disagree. A small file is
  * re-encoded too, which drops its EXIF (GPS included). Only a file the browser cannot decode
  * or canvas refuses, goes up as picked: the upload proceeds with the original bytes and the server's `imageMime` sniff answers
