@@ -423,11 +423,13 @@ tr.tot td { font-weight: 600; background: var(--bg); }
 .fl-copy { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
 .fl-copy summary { cursor: pointer; }
 .fl-copy pre { margin: 4px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--hair); color: var(--ink); white-space: pre-wrap; font: inherit; }
-.srow { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--hair); }
+.srow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--hair); }
 .srow:last-child { border-bottom: 0; }
-.srow .t { flex: 1; min-width: 0; }
+.srow .t { min-width: 0; overflow-wrap: anywhere; }
 .srow .t b { display: block; font-weight: 600; }
 .srow .t > span { font-size: 12px; color: var(--muted); }
+.srow input[type=number] { width: 96px; }
+@media (max-width: 600px) { .srow .t { grid-column: 1 / -1; } }
 .nv.food { max-width: 720px; }
 .pb.flips { gap: 6px; }
 @media (max-width: 760px) { #head-window { order: 3; width: 100%; margin-left: 0; } #range-zone, #range-note { white-space: normal; } .abar.wide { width: 72px; flex-basis: 72px; } #view-numbers .ph b, #view-pushes .ph b, #view-funnel .ph b { white-space: nowrap; } #pushes-zone { display: none; } #view-promo-codes .row.flexwrap > * { flex: 1 1 100%; } }
@@ -3831,7 +3833,7 @@ details.how p { margin-top: 8px; }
       input.setAttribute("min", edge ? "512" : "0.1");
       input.setAttribute("max", edge ? "2048" : "1");
       input.value = String(v.value);
-      var save = el("button", "asw", "save");
+      var save = el("button", "primary small", "Save");
       save.addEventListener("click", function () {
         save.disabled = true;
         $("value-status").textContent = "saving…";
