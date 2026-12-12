@@ -110,7 +110,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // The composer's state is LIVE, not a draw-time snapshot (#4336): the mic reads both through
   // getters, so a job landing or the focus changing cannot leave it open in a locked box.
-  const mealUpdating = (): boolean => focusMeal !== null && updateFor(focusMeal.id) !== undefined;
+  // The lock is the iOS filter (chat.tsx): only a job still READING or WAITING owns the box —
+  // a failed, refused or answered one is over, and the composer answers again (v-rv1106).
+  const mealUpdating = (): boolean => {
+    if (focusMeal === null) return false;
+    const job = updateFor(focusMeal.id);
+    return job !== undefined && (job.state === "reading" || job.state === "waiting");
+  };
   const composerPlaceholder = (): string => mealUpdating() ? updateCopyFor(lang).mealUpdating
     : focusMeal !== null ? mealCopyFor(lang).composeHint
     : lastThreadEntries().length === 0 || coachName() === null ? copy().composerAsk

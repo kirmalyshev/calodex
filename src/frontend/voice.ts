@@ -188,12 +188,14 @@ export function attachMic(o: {
     const listening = state.listening;
     const active = enabled();
     const armed = o.armed();
-    show(send, !listening && armed);
+    // The slot is never empty (v-rv1106, as iOS does): a locked composer shows Send DISABLED
+    // rather than nothing, so the lock reads as a locked send instead of a missing control.
+    show(send, !listening && (armed || !active));
     if (o.add !== undefined) show(o.add, !listening);
     show(cancel, listening);
     cancel.setAttribute("aria-label", t().composerMicCancel);
     // Words typed: the mic sits left of Send; empty: it takes Send's slot; listening: it IS the ✓.
-    field.classList.toggle("beside", armed && !listening);
+    field.classList.toggle("beside", armed && !listening && active);
     // Send's accent: Chat's `arm` sets the same; Home's field is ours, so it is set here too.
     field.classList.toggle("on", armed);
     mic.classList.toggle("p", listening);
