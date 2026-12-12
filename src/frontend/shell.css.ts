@@ -159,7 +159,7 @@ h2 { font-size: 17px; }
    boards' field as a real input — at 16 px, not the board's 15:
    the floor that keeps iOS from zooming on focus (the a11y gate measures the box). */
 .comp { margin-top: 14px; position: sticky; bottom: 0; background: var(--bg); padding: 6px 0 4px; }
-.compose { display: flex; gap: 10px; align-items: center; }
+.compose { display: flex; gap: 8px; align-items: center; }
 .ib { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; display: flex; align-items: center;
   justify-content: center; background: var(--surface); box-shadow: 0 0 0 1px var(--hair);
   border: 0; padding: 0; cursor: pointer; color: var(--ink); }
@@ -181,6 +181,7 @@ h2 { font-size: 17px; }
 .compose .box::placeholder { color: var(--faint); }
 .compose .box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .comp-note { display: flex; align-items: center; gap: 6px; padding-top: 6px; }
+.comp-note:not(.vmic-note):not(:has(> :not([hidden]))) { display: none; }
 .comp-note .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
 /* The composer's cancel is the same small text button a thread line's actions wear. */
 .act { background: none; border: 0; color: var(--muted); cursor: pointer;

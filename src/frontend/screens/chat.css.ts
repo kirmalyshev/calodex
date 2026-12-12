@@ -90,13 +90,13 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 
 /* The composer sits ON the ground (the boards' pinned row): .comp's own --bg cover is the
    page's, not the chat's. */
-.chat .comp { background: transparent; }
+.chat .comp { background: var(--chat-ground); }
 /* the composer, option A (ieat-app#1633): a bare paperclip left of ONE field at radius 17 with the
    round send INSIDE its right end — grey while empty, the accent once there are words or files — and
    the attached files as chips above (name, type · size, × with a 44 tap area). */
 .chat .compose { gap: 8px; }
 .chat .compose .ib:first-child { background: none; box-shadow: none; }
-.chat .compose .ib:first-child .ico { color: var(--muted); }
+.chat .compose .ib:first-child .ico { background: var(--muted); }
 .compose .cfield { flex: 1; min-width: 0; position: relative; display: flex; }
 .compose .cfield textarea.box { flex: 1; min-height: 44px; border-radius: 17px; padding: 11px 52px 11px 16px; }
 /* the board's 34 round disc inside a 44 tap box (the a11y gate measures the box) */
@@ -109,10 +109,10 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* The mic (#570, calodex_app#4105; boards web-chat-voice-*): Send's slot while the field is empty, a
    plain muted glyph left of Send once there are words, the accent ✓ while listening. */
 .compose .cfield .ib.vmic { box-shadow: none; position: absolute; right: 0; top: 0; width: 44px; height: 44px; flex: none; border-radius: 50%;
-  background: radial-gradient(circle, transparent 16px, var(--hair) 16.5px, var(--hair) 17.5px, transparent 18px); }
+  background: radial-gradient(circle, transparent 15px, var(--hair) 15.5px, var(--hair) 16.5px, transparent 17px); }
 .compose .cfield .ib.vmic .ico { width: 18px; height: 18px; background: var(--ink); }
 .compose .cfield .ib.vmic.p { background: radial-gradient(circle, var(--accent) 17px, transparent 17.5px); }
-.compose .cfield .ib.vmic.p .ico { width: 20px; height: 20px; background: var(--accent-ink); }
+.compose .cfield .ib.vmic.p .ico { width: 18px; height: 18px; background: var(--accent-ink); }
 .compose .cfield.listening textarea.box { padding-left: 44px; color: var(--ink); }
 .compose .cfield.beside textarea.box { padding-right: 96px; }
 .compose .cfield.beside .ib.vmic { right: 44px; background: none; }
@@ -126,8 +126,19 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .compose .ib.vmic-x { border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--hair); }
 .compose .ib.vmic-x .ico { background: var(--ink); }
 .compose .ib[hidden], .vmic-wave[hidden], .vmic-note[hidden] { display: none; }
-.vmic-note { font-size: 13px; color: var(--muted); padding: 6px 52px 0; }
-.chat .compose textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The control pairs crossfade in the pair's own slot (STATES rows 484-486). visibility is the
+   hidden state, so a fading control neither clicks nor reads while it leaves; the global
+   reduced-motion rule turns the fade instant. */
+.compose .cfield .ib.p, .compose .cfield .ib.vmic, .chat .compose .ib:first-child, .chat .compose .ib.vmic-x {
+  transition: opacity .15s var(--ease), visibility .15s; }
+.compose .ib.vhidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.chat .compose { position: relative; }
+/* the crossfade's pair holds the paperclip's own slot: centred in the row whatever its height
+   (multiline anchoring is q4334a's card, WEB-8 — the cancel must not pre-empt it) */
+.chat .compose .ib.vmic-x { position: absolute; left: 0; top: 0; bottom: 0; margin: auto 0; }
+.vmic-note { font-size: 13px; color: var(--muted); padding: 6px 4px 0; }
+.chat .vmic-note { padding: 6px 52px 0; }
+.compose .cfield textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chips { display: flex; gap: 8px; padding: 0 0 8px; overflow: hidden; }
 .chips[hidden] { display: none; }
 .chip { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px 0 10px; border-radius: 16px;
