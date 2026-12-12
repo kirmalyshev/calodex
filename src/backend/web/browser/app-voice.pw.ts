@@ -178,6 +178,24 @@ test.describe("the flag on", () => {
     await expect(box).toHaveValue("Toast");
   });
 
+  // calodex_app#4352: the visible half of the paperclip↔✕ crossfade is the row's one IN-FLOW
+  // control. An absolutely-positioned ✕ is not the textarea's previous flex item in Chrome's
+  // visual reading order (Linux CI), however DOM order treats it elsewhere.
+  test("the visible paperclip-cancel half is the composer's in-flow control", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
+    const positions = () => page.evaluate(`(() => {
+      const q = (s) => getComputedStyle(document.querySelector(s)).position;
+      return { clip: q(".compose .ib:has(.i-paperclip)"), cancel: q(".compose .ib.vmic-x") };
+    })()`) as Promise<{ clip: string; cancel: string }>;
+    await expect.poll(positions).toEqual({ clip: "static", cancel: "absolute" });
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect.poll(positions).toEqual({ clip: "absolute", cancel: "static" });
+  });
+
   // Home awaits the save before it clears the field: a session still running then would write
   // words into a field about to be wiped. The recognizer must already be stopped when the composer's submit runs.
   test("Enter while listening on Home stops the session before the send", async ({ inWebApp: page }) => {
