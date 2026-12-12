@@ -504,6 +504,62 @@ test("a kept correction waits while its meal updates, then goes", async ({ inWeb
   await expect.poll(() => posts).toBe(1);
 });
 
+test("Resend of a timed-out proposal waits while its meal updates, and keeps the proposal", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ proposals: [{
+      kind: "proposed", pendingId: "p1", date: "2026-09-27",
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      analysis: { isFood: true, kcal: 214, protein_g: 9, carbs_g: 34, fat_g: 5, satfat_g: 3,
+        fiber_g: 2, sugar_g: 12, sodium_mg: 80,
+        items: [{ name: "banana", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+      verdictLabels: [], verdictInline: "",
+    }] }),
+  }));
+  // Her words with nothing under them: the line the timed-out proposal turns into a failed send.
+  await page.route("**/api/v1/messages?*", (r) => r.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ entries: [{ id: "u1", ts: new Date().toISOString(), role: "user", kind: "text", text: "a banana", pendingId: "p1" }], before: null }),
+  }));
+  let releaseUpdate!: () => void;
+  const heldUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve; });
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await heldUpdate;
+    await route.fallback();
+  });
+  // Reload so the pending read-back goes through the route, then start the update in this tab.
+  await page.goto(`/#/meal/${mealId}`);
+  await page.reload();
+  try {
+    await page.locator(".mdetail .ib").last().click();
+    const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+    await page.locator(".mpopup").getByText("Re-read the photo").click();
+    await queued;
+    const chat = `#/chat?focus=${mealId}`;
+    await page.evaluate((hash) => { Reflect.get(globalThis, "location").hash = hash; }, chat);
+    await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+
+    let posts = 0;
+    page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posts++; });
+    const offer = page.getByRole("button", { name: "Resend · Delete" });
+    await expect(offer).toBeVisible();
+    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click({ force: true });
+    // The update ends and draws the thread again. Not a re-entry: that reads the proposal back from
+    // the server and would hide a dropped one. Still held, so the line still offers Delete.
+    releaseUpdate();
+    await expect(page.getByPlaceholder("This meal is updating")).toHaveCount(0);
+    await expect(offer).toBeVisible();
+    expect(posts).toBe(0);
+  } finally {
+    releaseUpdate();
+  }
+});
+
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
   // `chat-expired`'s draw: the card stays, its buttons are gone, the line says why. The read-back
   // is stubbed to a proposal already past its expiresAt — what the server would answer a reload.
