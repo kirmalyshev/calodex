@@ -451,10 +451,34 @@ test.describe("the flag on", () => {
     const failed = page.waitForResponse((r) => r.url().endsWith("/meals/update/queue") && r.status() === 500);
     release();
     await failed;
-    await page.waitForTimeout(50);
-    await box.fill("half the rice");
-    await expect(send).toBeEnabled();
+    // The job settles through its own polling, not on the response itself: refill and re-check
+    // until the next keystroke after that settle lands.
+    await expect(async () => {
+      await box.fill("half the rice");
+      await expect(send).toBeEnabled();
+    }).toPass();
     await expect(page.locator(".vmic")).toBeVisible();
+  });
+
+  // calodex_app#4347, v-rv1107: the lock is not only the meal-update job. While THIS composer's
+  // own turn is out its send is disabled, so the mic that would fill its box is locked out too.
+  test("the mic stays locked while its own turn is out", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.route("**/api/v1/messages", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      // Held open: the turn stays out for the whole assertion.
+    });
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const mic = page.locator(".vmic");
+    await expect(mic).toBeVisible();
+    await box.fill("two boiled eggs");
+    await send.click();
+    await expect(box).toHaveValue("");
+    await expect(send).toBeDisabled();
+    await expect(mic).toBeHidden();
   });
 
   // calodex_app#4336 X-1 (web half): the control pairs crossfade over 150 ms instead of
