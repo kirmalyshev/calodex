@@ -2041,14 +2041,16 @@ details.how p { margin-top: 8px; }
     });
     emptyRow(body, 5, "No days to show yet.");
     if (shown.length) {
-      var priced = shown.filter(function (d) { return d.costUsd !== null; });
+      // The total is the WHOLE window, not the rows on screen: "Show all" changes the rows, never
+      // the sums, and the KPI above reads the same window (ieat-app#4333).
+      var priced = days.filter(function (d) { return d.costUsd !== null; });
       var tot = document.createElement("tr");
       tot.className = "tot";
-      [shown.length + " days",
-        String(sum(shown, function (d) { return d.signups; })),
-        String(sum(shown, function (d) { return d.activations; })),
-        String(sum(shown, function (d) { return d.analyses; })),
-        spend({ costUsd: priced.length ? sum(priced, function (d) { return d.costUsd; }) : null, unpriced: sum(shown, function (d) { return d.unpriced; }) })
+      ["Total · " + N + " days",
+        String(sum(days, function (d) { return d.signups; })),
+        String(sum(days, function (d) { return d.activations; })),
+        String(sum(days, function (d) { return d.analyses; })),
+        spend({ costUsd: priced.length ? sum(priced, function (d) { return d.costUsd; }) : null, unpriced: sum(days, function (d) { return d.unpriced; }) })
       ].forEach(function (t, i) { td(tot, t, i, 1); });
       body.appendChild(tot);
     }
