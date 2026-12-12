@@ -58,7 +58,7 @@ export {
   newEmailCode, normalizeEmail, sendEmailCode, verifyEmailCode,
 } from "./email.ts";
 export {
-  addOnboardingVariant, assignVariant, createOnboardingExperiment, onboardingContent, welcomePlateFor,
+  addOnboardingVariant, assignVariant, createOnboardingExperiment, onboardingContent, welcomeHeroFor,
   onboardingContentFor, onboardingExperiments, onboardingServedFor, serveOnboarding, orderRefusalText, saveOnboardingContent,
   saveOnboardingVariant, saveOnboardingVariantFirstVerdict, saveOnboardingVariantOrder,
   resetOnboardingContent, recordOnboardingEvents, sanitizeExperimentRules, setOnboardingExperiment,

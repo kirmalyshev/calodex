@@ -12,7 +12,7 @@ import {
   ONBOARDING_PLACES, countryFromRegion, entitlementActive, entitlementLive, isReportableField, isTimezone, TEMPLATE_REF,
   localDate, localTime,
   onboardingContentFor as compiledContentFor, storedContentSet, usableContent, usableContentFor,
-  DEFAULT_ORDER, FIRST_VERDICT_ARMS, FIRST_VERDICT_VERSION, isFirstVerdictArm, ONBOARDING_ORDER_VERSION, servedOrder, validateOnboardingContent, welcomePlateIn, validateOnboardingOrder,
+  DEFAULT_ORDER, FIRST_VERDICT_ARMS, FIRST_VERDICT_VERSION, isFirstVerdictArm, ONBOARDING_ORDER_VERSION, servedOrder, validateOnboardingContent, welcomeImageIn, welcomePlateIn, DEFAULT_WELCOME_IMAGE, validateOnboardingOrder,
   type AdminWindowEcho, type ContentValidation, type CountryCode, type FunnelRow, type Lang, type OnboardingContent, type OnboardingContentSet,
   type DistributionChannel, type FirstVerdictArm, type OnboardingEvent, type OnboardingFunnel, type OnboardingPlace, type OrderRefusal,
 } from "@eait/shared";
@@ -349,17 +349,40 @@ async function missingPlatePhoto(deps: EngineDeps, content: OnboardingContent): 
   return missing ? `${missing[0]}.photo: no such image — upload it first` : null;
 }
 
-/** The live copy with its plate resolved for one reader. An experiment arm never carries its own:
- *  welcome and every paywall must draw one plate (#2857), and only this copy reaches them all. */
+/** The live copy with its plate resolved for one reader: the uploaded one, else their country's
+ *  bundled one. An experiment arm never carries its own upload: welcome and every paywall must draw
+ *  one plate (#2857), and only the live copy reaches them all. */
 function withPlate(content: OnboardingContent, control: OnboardingContent, region: string | null | undefined): OnboardingContent {
   const { plate: _own, plates: _map, ...welcome } = content.welcome;
   const plate = welcomePlateIn(control.welcome, region);
-  return { ...content, welcome: plate ? { ...welcome, plate } : welcome };
+  const image = welcomeImageIn(welcome.image, region);
+  return {
+    ...content,
+    welcome: plate ? { ...welcome, plate } : image === DEFAULT_WELCOME_IMAGE ? welcome : { ...welcome, image },
+  };
 }
 
-/** The uploaded plate for a surface that reads no onboarding copy (the paywalls). Enrols nobody. */
-export async function welcomePlateFor(deps: EngineDeps, lang: Lang, region: string | null | undefined) {
-  return welcomePlateIn((await onboardingContent(deps, lang)).welcome, region);
+/** The arm this account already holds, read without assigning one. A failed read is control. */
+async function assignedArm(deps: EngineDeps, userId: string, lang: Lang): Promise<OnboardingVariant | undefined> {
+  if (!(await switchOn(deps, "onboarding.experiments"))) return undefined;
+  try {
+    const experiment = await deps.store.runningOnboardingExperiment(lang);
+    const stored = experiment && await deps.store.onboardingAssignment(userId, experiment.id);
+    return stored ? experiment.variants.find((v) => v.content.version === stored.variant_id) : undefined;
+  } catch (err) {
+    console.error(`[eait] onboarding experiment read failed for ${lang}`, err);
+    return undefined;
+  }
+}
+
+/** The same plate for a surface that reads no onboarding copy (the paywalls): an upload, and the
+ *  bundled hero when it is not the default. Enrols nobody. */
+export async function welcomeHeroFor(deps: EngineDeps, userId: string, lang: Lang, region: string | null | undefined) {
+  const { welcome } = await onboardingContent(deps, lang);
+  const plate = welcomePlateIn(welcome, region);
+  const arm = await assignedArm(deps, userId, lang);
+  const image = welcomeImageIn(arm ? arm.content.welcome.image : welcome.image, region);
+  return { ...(plate ? { plate } : {}), ...(image === DEFAULT_WELCOME_IMAGE ? {} : { image }) };
 }
 
 /** Restore the shipped copy for one language. The undo button for an edit that went wrong. */

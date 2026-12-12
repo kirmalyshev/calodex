@@ -16,11 +16,6 @@
 import { t, type CountForms, type Lang, type Localized } from "@eait/shared";
 
 export interface PageCopy {
-  /**
-   * The welcome demo's accessible name (00-welcome): the recorded loop is a video, so its
-   * content is announced rather than read. Describes the final frame — the computed card.
-   */
-  welcomeDemoAlt: string;
   chatHeading: string;
   chatEmpty: string;
   chatMealGone: string;
@@ -172,8 +167,6 @@ export interface PageCopy {
 }
 
 const EN: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} in use: a photo of a grain bowl, three ingredients read with their kcal, and the macros: {kcal}kcal, calories on plan",
   chatHeading: "Your chat",
   chatEmpty: "Nothing here yet. What you say in the app shows up here, and the other way round.",
   chatMealGone: "That meal is no longer in the diary.",
@@ -272,8 +265,6 @@ const EN: PageCopy = {
 };
 
 const FR: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} en action : la photo d'un bowl de céréales, trois ingrédients lus avec leurs kcal, et les macros : {kcal}kcal, calories dans le plan",
   chatHeading: "Ton chat",
   chatEmpty: "Rien ici pour l'instant. Ce que tu dis dans l'app apparaît ici, et inversement.",
   chatMealGone: "Ce repas n'est plus dans le journal.",
@@ -360,8 +351,6 @@ const FR: PageCopy = {
 };
 
 const DE: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} in Aktion: ein Foto einer Getreidebowl, drei Zutaten mit ihren kcal erkannt, und die Makros: {kcal}kcal, Kalorien im Plan",
   chatHeading: "Dein Chat",
   chatEmpty: "Hier ist noch nichts. Was du in der App sagst, taucht hier auf — und umgekehrt.",
   chatMealGone: "Diese Mahlzeit ist nicht mehr im Tagebuch.",
@@ -448,8 +437,6 @@ const DE: PageCopy = {
 };
 
 const IT: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} in uso: la foto di una bowl di cereali, tre ingredienti letti con le loro kcal e i macro: {kcal}kcal, calorie nel piano",
   chatHeading: "La tua chat",
   chatEmpty: "Qui non c'è ancora niente. Quello che dici nell'app compare qui, e viceversa.",
   chatMealGone: "Quel pasto non è più nel diario.",
@@ -536,8 +523,6 @@ const IT: PageCopy = {
 };
 
 const ES: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} en uso: la foto de un bowl de granos, tres ingredientes leídos con sus kcal y los macros: {kcal}kcal, calorías dentro del plan",
   chatHeading: "Tu chat",
   chatEmpty: "Aquí todavía no hay nada. Lo que dices en la app aparece aquí, y al revés.",
   chatMealGone: "Esa comida ya no está en el diario.",
@@ -624,8 +609,6 @@ const ES: PageCopy = {
 };
 
 const VI: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} đang dùng: ảnh một bát ngũ cốc, ba nguyên liệu được đọc kèm kcal, và macro: {kcal}kcal, calo đúng kế hoạch",
   chatHeading: "Khung chat của bạn",
   chatEmpty: "Ở đây chưa có gì. Những gì bạn nói trong ứng dụng sẽ hiện ở đây, và ngược lại.",
   chatMealGone: "Bữa đó không còn trong nhật ký nữa.",
@@ -712,8 +695,6 @@ const VI: PageCopy = {
 };
 
 const ID: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} sedang dipakai: foto semangkuk biji-bijian, tiga bahan terbaca dengan kcal-nya, dan makronya: {kcal}kcal, kalori sesuai rencana",
   chatHeading: "Chat-mu",
   chatEmpty: "Belum ada apa-apa di sini. Apa yang kamu tulis di aplikasi muncul di sini, dan sebaliknya.",
   chatMealGone: "Makanan itu sudah tidak ada di buku harian.",
@@ -800,8 +781,6 @@ const ID: PageCopy = {
 };
 
 const RU: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} в работе: фото боула, три ингредиента распознаны с ккал, и макросы: {kcal}ккал, калории в пределах плана",
   chatHeading: "Твой чат",
   chatEmpty: "Здесь пока пусто. Что ты говоришь в приложении, появляется тут, и наоборот.",
   chatMealGone: "Этого приёма пищи больше нет в дневнике.",
@@ -888,8 +867,6 @@ const RU: PageCopy = {
 };
 
 const SQ: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} në veprim: një foto e një tasu me drithëra, tre përbërës të lexuar me kcal-të e tyre, dhe makrot: {kcal}kcal, kalori brenda planit",
   chatHeading: "Biseda jote",
   chatEmpty: "S'ka asgjë këtu ende. Çka shkruan në aplikacion shfaqet këtu — dhe anasjelltas.",
   chatMealGone: "Ai vakt s'është më në ditar.",
@@ -988,8 +965,6 @@ const SQ: PageCopy = {
 };
 
 const BG: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} в действие: снимка на купа със зърнени, три съставки, разпознати с калориите си, и макросите: {kcal}ккал, калории в рамките на плана",
   chatHeading: "Твоят чат",
   chatEmpty: "Тук още е празно. Каквото пишеш в приложението, се появява тук — и обратно.",
   chatMealGone: "Този оброк вече го няма в дневника.",
@@ -1088,8 +1063,6 @@ const BG: PageCopy = {
 };
 
 const TE: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} వాడుకలో: గ్రెయిన్ బౌల్ ఫోటో, మూడు పదార్థాలు వాటి kcalతో గుర్తించబడ్డాయి, మాక్రోలు: {kcal}kcal, కేలరీలు ప్లాన్ ప్రకారం",
   chatHeading: "మీ చాట్",
   chatEmpty: "ఇక్కడ ఇంకా ఏమీ లేదు. యాప్‌లో మీరు చెప్పేది ఇక్కడ కనిపిస్తుంది, ఇక్కడ చెప్పేది యాప్‌లో కనిపిస్తుంది.",
   chatMealGone: "ఆ భోజనం ఇప్పుడు డైరీలో లేదు.",
@@ -1188,8 +1161,6 @@ const TE: PageCopy = {
 };
 
 const TA: PageCopy = {
-  welcomeDemoAlt:
-    "பயன்பாட்டில் {app_name}: ஒரு தானிய பவுலின் புகைப்படம், அவற்றின் kcal உடன் படிக்கப்பட்ட மூன்று பொருட்கள், மேக்ரோக்கள்: {kcal}kcal, கலோரிகள் திட்டப்படி",
   chatHeading: "உங்கள் அரட்டை",
   chatEmpty: "இங்கே இன்னும் எதுவும் இல்லை. ஆப்பில் நீங்கள் சொல்வது இங்கே தெரியும், இங்கே சொல்வது ஆப்பிலும் தெரியும்.",
   chatMealGone: "அந்த உணவு இப்போது நாட்குறிப்பில் இல்லை.",
@@ -1288,8 +1259,6 @@ const TA: PageCopy = {
 };
 
 const PA: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ਵਰਤੋਂ ਵਿੱਚ: ਇੱਕ ਗ੍ਰੇਨ ਬਾਊਲ ਦੀ ਫ਼ੋਟੋ, ਤਿੰਨ ਸਮੱਗਰੀਆਂ ਆਪਣੀਆਂ kcal ਨਾਲ ਪੜ੍ਹੀਆਂ ਗਈਆਂ, ਅਤੇ ਮੈਕਰੋ: {kcal}kcal, ਕੈਲੋਰੀਆਂ ਪਲਾਨ ਮੁਤਾਬਕ",
   chatHeading: "ਤੁਹਾਡੀ ਚੈਟ",
   chatEmpty: "ਇੱਥੇ ਅਜੇ ਕੁਝ ਨਹੀਂ। ਐਪ ਵਿੱਚ ਕਹੀਆਂ ਗੱਲਾਂ ਇੱਥੇ ਦਿਖਦੀਆਂ ਹਨ, ਅਤੇ ਉਲਟ ਵੀ।",
   chatMealGone: "ਉਹ ਖਾਣਾ ਹੁਣ ਡਾਇਰੀ ਵਿੱਚ ਨਹੀਂ ਹੈ।",
@@ -1388,8 +1357,6 @@ const PA: PageCopy = {
 };
 
 const OR: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ବ୍ୟବହାରରେ: ଏକ ଗ୍ରେନ୍ ବୋଲ୍‌ର ଫଟୋ, ତିନୋଟି ଉପାଦାନ ସେମାନଙ୍କ kcal ସହ ପଢ଼ାଯାଇଛି, ଏବଂ ମାକ୍ରୋ: {kcal}kcal, କ୍ୟାଲୋରୀ ପ୍ଲାନ୍ ଅନୁସାରେ",
   chatHeading: "ଆପଣଙ୍କ ଚାଟ୍",
   chatEmpty: "ଏଠାରେ ଏପର୍ଯ୍ୟନ୍ତ କିଛି ନାହିଁ। ଆପ୍‌ରେ ଯାହା କୁହନ୍ତି ତାହା ଏଠାରେ ଦେଖାଯାଏ, ଏବଂ ଓଲଟା ମଧ୍ୟ।",
   chatMealGone: "ସେହି ଭୋଜନ ଆଉ ଡାଏରୀରେ ନାହିଁ।",
@@ -1488,8 +1455,6 @@ const OR: PageCopy = {
 };
 
 const MR: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} वापरात: ग्रेन बाऊलचा फोटो, kcal सह ओळखलेले तीन घटक, आणि मॅक्रो: {kcal}kcal, कॅलरी प्लॅननुसार",
   chatHeading: "तुमची चॅट",
   chatEmpty: "इथे अजून काही नाही. तुम्ही ॲपमध्ये जे लिहिता ते इथे दिसते, आणि उलटही.",
   chatMealGone: "ते जेवण आता डायरीत नाही.",
@@ -1588,8 +1553,6 @@ const MR: PageCopy = {
 };
 
 const ML: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ഉപയോഗത്തിൽ: ഒരു ഗ്രെയിൻ ബൗളിന്റെ ഫോട്ടോ, kcal സഹിതം വായിച്ചെടുത്ത മൂന്ന് ചേരുവകൾ, മാക്രോകൾ: {kcal}kcal, കലോറി പ്ലാൻ അനുസരിച്ച്",
   chatHeading: "നിങ്ങളുടെ ചാറ്റ്",
   chatEmpty: "ഇവിടെ ഇതുവരെ ഒന്നുമില്ല. ആപ്പിൽ നിങ്ങൾ പറയുന്നത് ഇവിടെ കാണാം, ഇവിടെ പറയുന്നത് ആപ്പിലും.",
   chatMealGone: "ആ ഭക്ഷണം ഇപ്പോൾ ഡയറിയിൽ ഇല്ല.",
@@ -1688,8 +1651,6 @@ const ML: PageCopy = {
 };
 
 const KN: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ಬಳಕೆಯಲ್ಲಿ: ಧಾನ್ಯದ ಬೌಲ್‌ನ ಫೋಟೋ, kcal ಸಹಿತ ಓದಿದ ಮೂರು ಪದಾರ್ಥಗಳು, ಮತ್ತು ಮ್ಯಾಕ್ರೋಗಳು: {kcal}kcal, ಕ್ಯಾಲೊರಿ ಪ್ಲಾನ್‌ಗೆ ತಕ್ಕಂತೆ",
   chatHeading: "ನಿಮ್ಮ ಚಾಟ್",
   chatEmpty: "ಇಲ್ಲಿ ಇನ್ನೂ ಏನೂ ಇಲ್ಲ. ಆ್ಯಪ್‌ನಲ್ಲಿ ನೀವು ಹೇಳಿದ್ದು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ, ಇಲ್ಲಿ ಹೇಳಿದ್ದು ಅಲ್ಲಿ.",
   chatMealGone: "ಆ ಊಟ ಈಗ ಡೈರಿಯಲ್ಲಿ ಇಲ್ಲ.",
@@ -1788,8 +1749,6 @@ const KN: PageCopy = {
 };
 
 const GU: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ઉપયોગમાં: ગ્રેન બાઉલનો ફોટો, ત્રણ સામગ્રીઓ તેમની kcal સાથે વાંચેલી, અને મૅક્રો: {kcal}kcal, કેલરી પ્લાન મુજબ",
   chatHeading: "તમારી ચેટ",
   chatEmpty: "અહીં હજી કંઈ નથી. ઍપમાં તમે જે કહો તે અહીં દેખાય છે, અને ઊલટું પણ.",
   chatMealGone: "તે ભોજન હવે ડાયરીમાં નથી.",
@@ -1888,8 +1847,6 @@ const GU: PageCopy = {
 };
 
 const BN: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ব্যবহারে: একটি গ্রেইন বোলের ছবি, kcal সহ পড়া তিনটি উপাদান, আর ম্যাক্রো: {kcal}kcal, ক্যালরি প্ল্যান অনুযায়ী",
   chatHeading: "আপনার চ্যাট",
   chatEmpty: "এখানে এখনও কিছু নেই। অ্যাপে যা বলবেন তা এখানে দেখা যাবে, আর উল্টোটাও।",
   chatMealGone: "সেই খাবারটি আর ডায়েরিতে নেই।",
@@ -1988,8 +1945,6 @@ const BN: PageCopy = {
 };
 
 const PT_PT: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} em uso: foto de uma taça de cereais, três ingredientes lidos com as respetivas kcal e os macros: {kcal}kcal, calorias dentro do plano",
   chatHeading: "O teu chat",
   chatEmpty: "Ainda nada aqui. O que dizes na app aparece aqui, e vice-versa.",
   chatMealGone: "Essa refeição já não está no diário.",
@@ -2088,8 +2043,6 @@ const PT_PT: PageCopy = {
 };
 
 const MS: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} digunakan: foto semangkuk bijirin, tiga bahan dibaca bersama kcal masing-masing, dan makro: {kcal}kcal, kalori mengikut pelan",
   chatHeading: "Sembang anda",
   chatEmpty: "Belum ada apa-apa di sini. Apa yang anda katakan dalam aplikasi muncul di sini, dan sebaliknya.",
   chatMealGone: "Hidangan itu tiada lagi dalam diari.",
@@ -2188,8 +2141,6 @@ const MS: PageCopy = {
 };
 
 const CA: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} en acció: una foto d'un bol de cereals, tres ingredients llegits amb les seves kcal i els macros: {kcal}kcal, calories dins del pla",
   chatHeading: "El teu xat",
   chatEmpty: "Encara no hi ha res. El que dius a l'app apareix aquí, i a l'inrevés.",
   chatMealGone: "Aquest àpat ja no és al diari.",
@@ -2288,8 +2239,6 @@ const CA: PageCopy = {
 };
 
 const SL: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} v uporabi: fotografija sklede z žitaricami, tri prepoznane sestavine z njihovimi kcal in makrohranila: {kcal}kcal, kalorije v skladu z načrtom",
   chatHeading: "Tvoj klepet",
   chatEmpty: "Tu še ni ničesar. Kar napišeš v aplikaciji, se prikaže tukaj, in obratno.",
   chatMealGone: "Tega obroka ni več v dnevniku.",
@@ -2388,8 +2337,6 @@ const SL: PageCopy = {
 };
 
 const HR: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} u radu: fotografija zdjelice sa žitaricama, tri prepoznata sastojka s kcal i makronutrijenti: {kcal}kcal, kalorije u planu",
   chatHeading: "Tvoj chat",
   chatEmpty: "Ovdje još nema ničega. Ono što napišeš u aplikaciji pojavljuje se ovdje, i obrnuto.",
   chatMealGone: "Taj obrok više nije u dnevniku.",
@@ -2488,8 +2435,6 @@ const HR: PageCopy = {
 };
 
 const SK: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} v akcii: fotka misky s obilninami, tri rozpoznané ingrediencie s ich kcal a makrá: {kcal}kcal, kalórie v rámci plánu",
   chatHeading: "Tvoj chat",
   chatEmpty: "Zatiaľ tu nič nie je. Čo napíšeš v aplikácii, objaví sa tu, a naopak.",
   chatMealGone: "Toto jedlo už v denníku nie je.",
@@ -2588,8 +2533,6 @@ const SK: PageCopy = {
 };
 
 const NO: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} i bruk: et bilde av en kornbolle, tre ingredienser med kcal for hver, og makroene: {kcal}kcal, kalorier innenfor planen",
   chatHeading: "Chatten din",
   chatEmpty: "Ingenting her ennå. Det du sier i appen, dukker opp her, og omvendt.",
   chatMealGone: "Det måltidet er ikke lenger i dagboken.",
@@ -2688,8 +2631,6 @@ const NO: PageCopy = {
 };
 
 const FI: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} käytössä: kuva viljakulhosta, kolme tunnistettua ainesosaa kaloreineen ja makrot: {kcal}kcal, kalorit suunnitelman mukaiset",
   chatHeading: "Keskustelusi",
   chatEmpty: "Täällä ei ole vielä mitään. Mitä sanot sovelluksessa, näkyy täällä – ja toisin päin.",
   chatMealGone: "Ateria ei ole enää päiväkirjassa.",
@@ -2788,8 +2729,6 @@ const FI: PageCopy = {
 };
 
 const DA: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} i brug: et foto af en kornbowl, tre ingredienser aflæst med deres kcal, og makroerne: {kcal}kcal, kalorier inden for planen",
   chatHeading: "Din chat",
   chatEmpty: "Intet her endnu. Det, du siger i appen, dukker op her, og omvendt.",
   chatMealGone: "Det måltid er ikke længere i dagbogen.",
@@ -2888,8 +2827,6 @@ const DA: PageCopy = {
 };
 
 const HU: PageCopy = {
-  welcomeDemoAlt:
-    "{Az} {app_name} használat közben: egy gabonás tál fotója, három felismert hozzávaló a kcal-értékükkel, és a makrók: {kcal}kcal, a kalória a terven belül",
   chatHeading: "A csevegésed",
   chatEmpty: "Itt még nincs semmi. Amit az appban mondasz, itt is megjelenik, és fordítva.",
   chatMealGone: "Ez az étkezés már nincs a naplóban.",
@@ -2988,8 +2925,6 @@ const HU: PageCopy = {
 };
 
 const EL: PageCopy = {
-  welcomeDemoAlt:
-    "Το {app_name} σε χρήση: φωτογραφία ενός μπολ με δημητριακά, τρία συστατικά αναγνωρισμένα με τις kcal τους και τα μακροθρεπτικά: {kcal}kcal, θερμίδες εντός πλάνου",
   chatHeading: "Η συνομιλία σου",
   chatEmpty: "Τίποτα εδώ ακόμη. Ό,τι λες στην εφαρμογή εμφανίζεται εδώ, και αντίστροφα.",
   chatMealGone: "Αυτό το γεύμα δεν είναι πια στο ημερολόγιο.",
@@ -3088,8 +3023,6 @@ const EL: PageCopy = {
 };
 
 const RO: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} în acțiune: fotografia unui bol cu cereale, trei ingrediente citite cu kcal-urile lor și macronutrienții: {kcal}kcal, calorii în plan",
   chatHeading: "Chatul tău",
   chatEmpty: "Nimic aici încă. Ce spui în aplicație apare aici și invers.",
   chatMealGone: "Masa aceea nu mai e în jurnal.",
@@ -3188,8 +3121,6 @@ const RO: PageCopy = {
 };
 
 const CS: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} v akci: fotka misky s obilovinami, tři rozpoznané ingredience s jejich kcal a makra: {kcal}kcal, kalorie v rámci plánu",
   chatHeading: "Tvůj chat",
   chatEmpty: "Zatím tu nic není. Co napíšeš v aplikaci, objeví se tady, a naopak.",
   chatMealGone: "Toto jídlo už v deníku není.",
@@ -3288,8 +3219,6 @@ const CS: PageCopy = {
 };
 
 const HI: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} इस्तेमाल में: एक ग्रेन बाउल की फ़ोटो, तीन सामग्रियाँ अपनी kcal के साथ पढ़ी गईं, और मैक्रो: {kcal}kcal, कैलोरी प्लान के अनुसार",
   chatHeading: "आपकी चैट",
   chatEmpty: "यहाँ अभी कुछ नहीं है। ऐप में कही गई बातें यहाँ दिखती हैं, और उल्टा भी।",
   chatMealGone: "वह भोजन अब डायरी में नहीं है।",
@@ -3388,8 +3317,6 @@ const HI: PageCopy = {
 };
 
 const TH: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} ขณะใช้งาน: รูปชามธัญพืช อ่านส่วนผสมได้สามอย่างพร้อม kcal และมาโคร: {kcal}kcal แคลอรีตามแผน",
   chatHeading: "แชทของคุณ",
   chatEmpty: "ยังไม่มีอะไรที่นี่ สิ่งที่คุณพูดในแอปจะแสดงที่นี่ และในทางกลับกัน",
   chatMealGone: "มื้อนั้นไม่อยู่ในไดอารี่แล้ว",
@@ -3488,8 +3415,6 @@ const TH: PageCopy = {
 };
 
 const SV: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} i bruk: ett foto av en bowl med fullkorn, tre ingredienser avlästa med sina kcal, och makrona: {kcal}kcal, kalorier enligt plan",
   chatHeading: "Din chatt",
   chatEmpty: "Inget här än. Det du säger i appen syns här, och tvärtom.",
   chatMealGone: "Den måltiden finns inte längre i dagboken.",
@@ -3588,8 +3513,6 @@ const SV: PageCopy = {
 };
 
 const UK: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} у дії: фото боулу зі злаками, три інгредієнти розпізнано з їхніми ккал, і макроси: {kcal}ккал, калорії в межах плану",
   chatHeading: "Твій чат",
   chatEmpty: "Тут поки порожньо. Що ти пишеш у програмі, з'являється тут, і навпаки.",
   chatMealGone: "Цього прийому їжі вже немає в щоденнику.",
@@ -3688,8 +3611,6 @@ const UK: PageCopy = {
 };
 
 const NL: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} in gebruik: een foto van een graanbowl, drie ingrediënten herkend met hun kcal, en de macro's: {kcal}kcal, calorieën binnen plan",
   chatHeading: "Je chat",
   chatEmpty: "Hier staat nog niets. Wat je in de app zegt, verschijnt hier, en andersom.",
   chatMealGone: "Die maaltijd staat niet meer in het dagboek.",
@@ -3788,8 +3709,6 @@ const NL: PageCopy = {
 };
 
 const PL: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} w użyciu: zdjęcie miski z kaszą, trzy rozpoznane składniki z kcal i makroskładniki: {kcal}kcal, kalorie zgodne z planem",
   chatHeading: "Twój czat",
   chatEmpty: "Jeszcze nic tu nie ma. To, co piszesz w aplikacji, pojawia się tutaj, i na odwrót.",
   chatMealGone: "Tego posiłku nie ma już w dzienniku.",
@@ -3888,8 +3807,6 @@ const PL: PageCopy = {
 };
 
 const TR: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} kullanımda: bir tahıl kâsesinin fotoğrafı, kcal değerleriyle okunan üç malzeme ve makrolar: {kcal}kcal, kaloriler planda",
   chatHeading: "Sohbetin",
   chatEmpty: "Burada henüz bir şey yok. Uygulamada söylediklerin burada görünür, buradakiler de orada.",
   chatMealGone: "Bu öğün artık günlükte yok.",
@@ -3988,8 +3905,6 @@ const TR: PageCopy = {
 };
 
 const ZH_HANT: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} 使用畫面：一張穀物碗的照片，辨識出三種食材及其熱量，以及營養素：{kcal}大卡，熱量符合計畫",
   chatHeading: "你的聊天",
   chatEmpty: "這裡還沒有內容。你在 App 裡說的話會出現在這裡，反之亦然。",
   chatMealGone: "這份餐點已不在日記中。",
@@ -4088,8 +4003,6 @@ const ZH_HANT: PageCopy = {
 };
 
 const ZH_HANS: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} 使用示例：一张谷物碗的照片，识别出三种食材及其千卡，以及宏量营养素：{kcal}千卡，热量在计划内",
   chatHeading: "你的聊天",
   chatEmpty: "这里还什么都没有。你在 App 里说的话会显示在这里，反之亦然。",
   chatMealGone: "这餐已经不在日记里了。",
@@ -4188,8 +4101,6 @@ const ZH_HANS: PageCopy = {
 };
 
 const KO: PageCopy = {
-  welcomeDemoAlt:
-    "사용 중인 {app_name}: 그레인 볼 사진, kcal와 함께 인식된 재료 세 가지, 그리고 매크로: {kcal}kcal, 칼로리는 플랜 범위 안",
   chatHeading: "내 채팅",
   chatEmpty: "아직 아무것도 없어요. 앱에서 한 말이 여기에 나타나고, 여기서 한 말도 앱에 나타나요.",
   chatMealGone: "이 식사는 더 이상 다이어리에 없어요.",
@@ -4288,8 +4199,6 @@ const KO: PageCopy = {
 };
 
 const JA: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name}の使用例：グレインボウルの写真、読み取った3つの食材とそれぞれのkcal、マクロ栄養素：{kcal}kcal、カロリーはプラン通り",
   chatHeading: "あなたのチャット",
   chatEmpty: "まだ何もありません。アプリで話したことがここに表示され、ここで話したこともアプリに表示されます。",
   chatMealGone: "その食事はもう日記にありません。",
@@ -4388,8 +4297,6 @@ const JA: PageCopy = {
 };
 
 const PT_BR: PageCopy = {
-  welcomeDemoAlt:
-    "{app_name} em uso: foto de um bowl de grãos, três ingredientes lidos com suas kcal e os macros: {kcal}kcal, calorias dentro do plano",
   chatHeading: "Seu chat",
   chatEmpty: "Nada aqui ainda. O que você diz no app aparece aqui, e vice-versa.",
   chatMealGone: "Essa refeição não está mais no diário.",

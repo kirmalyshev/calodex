@@ -37,7 +37,7 @@ import type { Store } from "../store.ts";
 import {
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
-  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomePlateFor,
+  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
   EMAIL_ADDRESS, normalizeEmail,
   changeWeighIn, recordHealthDays, recordOnboardingEvents, signInWithProvider, week, weights, milestones, markSeen, type EngineDeps,
@@ -857,9 +857,9 @@ export function createRouter(
           } else if (sent !== null) console.log("[eait] profile: ignored an unknown channel");
           const view = await profileView(deps, userId);
           if (!view) return json({ error: "not-onboarded" }, 403);
-          const welcomePlate = await welcomePlateFor(deps, view.profile.lang,
+          const hero = await welcomeHeroFor(deps, userId, view.profile.lang,
             regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? ""));
-          return json(welcomePlate ? { ...view, welcomePlate } : view);
+          return json({ ...view, ...(hero.plate ? { welcomePlate: hero.plate } : {}), ...(hero.image ? { welcomeImage: hero.image } : {}) });
         }
         if (req.method === "PATCH") {
           const body = await req.json() as PatchProfileRequest;

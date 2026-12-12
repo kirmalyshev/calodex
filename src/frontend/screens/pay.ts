@@ -13,7 +13,7 @@
 
 import { ROUTES } from "../../shared/contract.ts";
 import { fill } from "../../shared/lang.ts";
-import { WELCOME_PLATES } from "../../shared/onboarding.ts";
+import { WELCOME_IMAGE_FILES, WELCOME_PLATES } from "../../shared/onboarding.ts";
 import { paywallPercent, zeroLike, type ExitOffer, type PaywallPlan, type WebPaywall } from "../../shared/paywall.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { redeemCopyFor } from "../../shared/app/redeem-copy.ts";
@@ -28,7 +28,6 @@ import { clearPostAnalysisPaywall, parsePayHash } from "../free-analyses.ts";
 /** The pay sheet's hero — the welcome plate the phone's sheet draws on A (ieat-app#3465), served
     by the backend off shared/assets/img on this origin. The alt names the plate's own figures
     (#2862/#2863). */
-const HERO_SRC = "/start/assets/img/frenchtoast.webp";
 
 /** The exit offer's once-per-account flag, keyed by the account id — a second account on this
     browser still gets its one show. Not the bearer: a flag authenticates nothing. A read that
@@ -180,8 +179,9 @@ export function payScreen(frame: Frame): HTMLElement {
   const img = el("img", "") as HTMLImageElement;
   // An uploaded plate for this country replaces the toast and its figures (calodex_app#4321).
   const plate = frame.me?.welcomePlate;
-  img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : HERO_SRC;
-  img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES["french-toast"], lang);
+  const bundled = frame.me?.welcomeImage ?? "french-toast";
+  img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : `/start/assets/img/${WELCOME_IMAGE_FILES[bundled]}`;
+  img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES[bundled], lang);
   hero.append(img);
   const dropHero = (): void => { hero.remove(); };
 

@@ -1,3 +1,4 @@
+import { existsSync } from "fs";
 // Onboarding: the shape, the sequence, and the boundary an admin cannot cross.
 //
 // The tests that matter here are the refusals. Editable copy is a feature with an obvious failure
@@ -15,7 +16,7 @@ import {
   suggestionFirst, LANGS, type CountryCode,
   type CountrySignals,
   REPORTABLE_FIELDS, SCREEN_FIELDS, disabledScreens,
-  WELCOME_IMAGE_KEYS, onboardingContentFor, screenForStep, usableContent, usableContentFor, validateOnboardingContent,
+  WELCOME_IMAGE_KEYS, WELCOME_IMAGE_FILES, WELCOME_PLATES, welcomeImageIn, onboardingContentFor, screenForStep, usableContent, usableContentFor, validateOnboardingContent,
   medicalOptionValues,
   type OnboardingContent, type Profile,
 } from "./index.ts";
@@ -1137,6 +1138,28 @@ describe("the paywall's B and C steps are their own funnel places (ieat-app#3719
     for (const p of ["paywall_try", "paywall_offer"] as const) {
       expect(ONBOARDING_INTERSTITIALS).toContain(p);
       expect(DASH_PLACES).not.toContain(p);
+    }
+  });
+});
+
+describe("the bundled plate per country (calodex_app#4321)", () => {
+  it("gives DE, BR and TH their dish and everybody else the French toast", () => {
+    expect(welcomeImageIn(undefined, "DE")).toBe("cordon-bleu");
+    expect(welcomeImageIn("not-a-plate", "br")).toBe("chicken-rice");
+    expect(welcomeImageIn(undefined, "TH")).toBe("krapao");
+    for (const region of ["US", "", null, undefined, "xx"]) expect(welcomeImageIn(undefined, region)).toBe("french-toast");
+  });
+
+  it("keeps a hero an arm or an admin chose", () => {
+    expect(welcomeImageIn("grain-bowl", "DE")).toBe("grain-bowl");
+    expect(welcomeImageIn("french-toast", "DE")).toBe("french-toast");
+  });
+
+  it("has figures that close on their kcal and a file for every key", () => {
+    for (const key of WELCOME_IMAGE_KEYS) {
+      const p = WELCOME_PLATES[key];
+      expect(Math.abs(p.proteinG * 4 + p.carbsG * 4 + p.fatG * 9 - p.kcal)).toBeLessThanOrEqual(10);
+      expect(existsSync(new URL(`./assets/img/${WELCOME_IMAGE_FILES[key]}`, import.meta.url))).toBe(true);
     }
   });
 });

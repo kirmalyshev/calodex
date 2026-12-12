@@ -392,10 +392,10 @@ export const isFirstVerdictArm = (v: unknown): v is FirstVerdictArm =>
  * A KEY, never a URL: the images are bundled in the app (`lib/hero.ts` → `WELCOME_IMAGES`, which
  * also carries each one's chip figures — nutrient numbers shown as fact, so they live in code a
  * reviewer reads, not in an admin field). An absent `image` means the app's default, and an app
- * that does not know a key draws its default too. A new image is a new entry here plus its asset
- * in the app repo — both ship through a PR.
+ * that does not know a key draws its default too. A new image is a new entry here, its file under
+ * `assets/img` (the web) and its asset in the app repo — all ship through a PR.
  */
-export const WELCOME_IMAGE_KEYS = ["french-toast", "grain-bowl"] as const;
+export const WELCOME_IMAGE_KEYS = ["french-toast", "grain-bowl", "cordon-bleu", "chicken-rice", "krapao"] as const;
 export type WelcomeImageKey = (typeof WELCOME_IMAGE_KEYS)[number];
 
 /**
@@ -424,7 +424,32 @@ export const WELCOME_PLATES: Record<WelcomeImageKey, WelcomePlate> = {
     // quinoa 120 g, broccoli, pepper, cucumber, carrot, tomato, celery, 10 g olive oil.
     kcal: 345, proteinG: 8, carbsG: 50, fatG: 12,
   },
+  // The three country plates (calodex_app#4321) are estimates from each photo, shown to Kirill
+  // on the boards: no analyzer read and no weighed portion behind them.
+  "cordon-bleu": { kcal: 890, proteinG: 50, carbsG: 75, fatG: 43 },
+  "chicken-rice": { kcal: 870, proteinG: 57, carbsG: 68, fatG: 40 },
+  krapao: { kcal: 710, proteinG: 39, carbsG: 64, fatG: 33 },
 };
+
+/** Each hero's photo under `assets/img`, for the web surfaces. The app bundles its own copy. */
+export const WELCOME_IMAGE_FILES = {
+  "french-toast": "frenchtoast.webp",
+  "grain-bowl": "hero.webp",
+  "cordon-bleu": "plate-de.webp",
+  "chicken-rice": "plate-br.webp",
+  krapao: "plate-th.webp",
+} as const satisfies Record<WelcomeImageKey, string>;
+
+/** The bundled plate a country sees (calodex_app#4321). A country not here sees the default. */
+export const COUNTRY_WELCOME_IMAGES: Partial<Record<CountryCode, WelcomeImageKey>> = {
+  de: "cordon-bleu", br: "chicken-rice", th: "krapao",
+};
+
+/** The bundled hero for a reader in `region`. A hero an arm or an admin chose outranks the country's. */
+export function welcomeImageIn(image: string | undefined, region: string | null | undefined): WelcomeImageKey {
+  const chosen = image !== undefined && Object.hasOwn(WELCOME_PLATES, image);
+  return chosen ? image as WelcomeImageKey : COUNTRY_WELCOME_IMAGES[countryFromRegion(region)] ?? DEFAULT_WELCOME_IMAGE;
+}
 
 /** The uploaded plate a reader in `region` sees: their country's, else the default; none = bundled. */
 export function welcomePlateIn(
