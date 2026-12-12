@@ -11,7 +11,7 @@ import type {
 import { FOCUS_MINUTES } from "./types.ts";
 import type { Diet } from "./targets.ts";
 import type { MedicalOptionId } from "./restrictions.ts";
-import type { FirstVerdictArm, OnboardingContent, WelcomePlateAsset, OnboardingEvent } from "./onboarding.ts";
+import type { FirstVerdictArm, OnboardingContent, WelcomePlateAsset, WelcomeImageKey, OnboardingEvent } from "./onboarding.ts";
 import type { ServedScreens } from "./screen-template.ts";
 import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";
@@ -950,6 +950,8 @@ export interface ProfileResponse {
    * only, absent for the bundled one (#4321). The browser paywall draws it, as `/start` does.
    */
   welcomePlate?: WelcomePlateAsset;
+  /** The bundled hero this reader's country draws, when it is not the default. An upload wins over it. */
+  welcomeImage?: WelcomeImageKey;
   profile: Profile;
   targets: FoodTargets;
   /** The resolved fibre/sugar/sodium goals (#914), kidney cap applied: what the profile editor shows. */

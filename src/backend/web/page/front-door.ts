@@ -1,14 +1,10 @@
 import type { Lang, OnboardingContent } from "@eait/shared";
-import { fill, kcalNumbers, LANG_FLAG, LANG_LABEL, LANGS_READY, ROUTES, spellUnit, welcomePlateAlt } from "@eait/shared";
+import { kcalNumbers, LANG_FLAG, LANG_LABEL, LANGS_READY, ROUTES, spellUnit, welcomeImageKey, welcomePlateAlt, WELCOME_IMAGE_FILES, WELCOME_PLATES } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
-import { wtop } from "./board.ts";
+import { wtop , IMG_URL_DIR } from "./board.ts";
 import { escape, shell } from "./shell.ts";
 
-/** The kcal figure the photo's estimate lands on — the alt text's "{kcal}" reads it (#141). */
-export const WELCOME_DEMO_KCAL = 281;
 
-/** The photo's three macro figures, beside `WELCOME_DEMO_KCAL`. */
-const WELCOME_CHIPS = { protein: 11, carbs: 43, fat: 4 } as const;
 
 /**
  * The front door (01, ieat-app#2050): the full-bleed photo with the viewfinder, a shutter and a
@@ -24,11 +20,12 @@ export function frontDoor(
   const PAGE_COPY = pageCopyFor(lang);
   const welcome = content.welcome;
   // An uploaded plate replaces the bundled photo and its figures together (calodex_app#4321).
-  const plate = welcome.plate;
-  const figures = plate ?? { ...WELCOME_CHIPS, proteinG: WELCOME_CHIPS.protein, carbsG: WELCOME_CHIPS.carbs, fatG: WELCOME_CHIPS.fat, kcal: WELCOME_DEMO_KCAL };
+  const key = welcomeImageKey(welcome.image);
+  const figures = welcome.plate ?? WELCOME_PLATES[key];
   const kcal = kcalNumbers(lang)(figures.kcal);
-  const photo = plate ? ` style="background-image:url(&quot;${escape(`/api${ROUTES.onboardingAsset(plate.photo)}`)}&quot;)"` : "";
-  const alt = escape(plate ? welcomePlateAlt(plate, lang) : fill(PAGE_COPY.welcomeDemoAlt, { kcal }));
+  const src = welcome.plate ? `/api${ROUTES.onboardingAsset(welcome.plate.photo)}` : `${IMG_URL_DIR}/${WELCOME_IMAGE_FILES[key]}`;
+  const photo = ` style="background-image:url(&quot;${escape(src)}&quot;)"`;
+  const alt = escape(welcomePlateAlt(figures, lang));
   const g = spellUnit(lang, "g");
   const chip = (pos: string, d: number, tone: string, icon: string, label: string, figure: string, unit: string) =>
     `<div class="wchip" style="${pos};--d:${d}s"><span class="tile ${tone}"><i class="ico i-${icon}"></i></span>` +

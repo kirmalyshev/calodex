@@ -12221,6 +12221,10 @@
             "$ref": "#/components/schemas/WelcomePlateAsset",
             "description": "The uploaded welcome plate for the request's country (`Accept-Language`), on `GET /v1/profile` only, absent for the bundled one (#4321). The browser paywall draws it, as `/start` does."
           },
+          "welcomeImage": {
+            "$ref": "#/components/schemas/WelcomeImageKey",
+            "description": "The bundled hero this reader's country draws, when it is not the default. An upload wins over it."
+          },
           "profile": {
             "$ref": "#/components/schemas/Profile"
           },
@@ -13657,7 +13661,10 @@
         "type": "string",
         "enum": [
           "french-toast",
-          "grain-bowl"
+          "grain-bowl",
+          "cordon-bleu",
+          "chicken-rice",
+          "krapao"
         ]
       },
       "WelcomePlateAsset": {

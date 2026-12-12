@@ -1,4 +1,4 @@
-import { billedAround, fill, payCopyFor, paywallPercent, trialBillLine, welcomePlateAlt, ROUTES, WELCOME_PLATES, zeroLike, type WelcomePlateAsset } from "@eait/shared";
+import { billedAround, fill, payCopyFor, paywallPercent, trialBillLine, welcomePlateAlt, ROUTES, WELCOME_PLATES, WELCOME_IMAGE_FILES, zeroLike, type WelcomeImageKey, type WelcomePlateAsset } from "@eait/shared";
 import type { ExitOffer, Lang, PayCopy, WebPaywall } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
 import { IMG_URL_DIR } from "./board.ts";
@@ -39,7 +39,7 @@ export interface OfferView {
   now: Date;
   lang: Lang;
   /** An uploaded welcome plate from the served content (calodex_app#4321); absent: the French toast. */
-  plate?: WelcomePlateAsset | undefined;
+  hero?: { plate?: WelcomePlateAsset; image?: WelcomeImageKey };
 }
 
 export function offer(v: OfferView): string {
@@ -125,9 +125,12 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
       : ny === null || w.yearly === null ? `<p class="note">${escape(pay.renewsPlain)}</p>`
       : `<p class="note t-y">${escape(fill(pay.promoFooter, { price: ny.price, regular: w.yearly.price }))}</p>
 <p class="note t-m">${escape(pay.renewsPlain)}</p>`;
+    const { plate, image = "french-toast" } = v.hero ?? {};
+    const heroSrc = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : `${IMG_URL_DIR}/${WELCOME_IMAGE_FILES[image]}`;
+    const heroAlt = welcomePlateAlt(plate ?? WELCOME_PLATES[image], v.lang);
     return shell(PAGE_COPY.titleOffer, `
 <form class="offer" action="${escape(v.checkoutUrl)}" method="get">
-${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${v.plate ? escape(`/api${ROUTES.onboardingAsset(v.plate.photo)}`) : `${IMG_URL_DIR}/frenchtoast.webp`}" alt="${escape(welcomePlateAlt(v.plate ?? WELCOME_PLATES["french-toast"], v.lang))}">
+${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${escape(heroSrc)}" alt="${escape(heroAlt)}">
 ${x}
 <h1 class="t-y">${escape(fill(days > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(days) }))}</h1>
 <h1 class="t-m">${escape(fill(monthlyDays > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(monthlyDays) }))}</h1>

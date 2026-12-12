@@ -49,7 +49,7 @@ describe("the web pay sheet stays the phone's simple sheet (ieat-app#3465)", () 
     expect(pair).toContain('el("s", "", offer.regularPrice)');
   });
   test("the photo is screen A's, and only A's", () => {
-    expect(count(src, "frenchtoast.webp")).toBe(1);
+    expect(count(src, "/start/assets/img/")).toBe(1);
     expect(part("const showTry", "const showOffer")).toContain("dropHero()");
     // C is A, so it carries A's photo: back in the sheet if B took it out.
     expect(part("const showOffer", "let step")).toContain("sheet.insertBefore(hero, pane)");
@@ -122,9 +122,10 @@ describe("the web pay sheet is white with a dark medium billed line", () => {
   });
 });
 
-// calodex_app#4321: the uploaded plate and its figures come off the profile together.
-test("the pay hero draws the profile's uploaded plate, else the toast", () => {
+// calodex_app#4321: the photo and its figures come off the profile together.
+test("the pay hero draws the profile's plate: upload, else the country's, else the toast", () => {
   expect(src).toContain("const plate = frame.me?.welcomePlate;");
-  expect(src).toContain("img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : HERO_SRC;");
-  expect(src).toContain('img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES["french-toast"], lang);');
+  expect(src).toContain('const bundled = frame.me?.welcomeImage ?? "french-toast";');
+  expect(src).toContain("img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : `/start/assets/img/${WELCOME_IMAGE_FILES[bundled]}`;");
+  expect(src).toContain("img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES[bundled], lang);");
 });

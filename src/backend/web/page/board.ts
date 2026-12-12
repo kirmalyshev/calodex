@@ -121,4 +121,4 @@ export const hidden = (name: string, value: string): string =>
  * (`sendTestPush`) needs an image on the API host in a format iOS accepts as an attachment.
  */
 export const IMG_URL_DIR = "/start/assets/img";
-export const IMG_FILES = ["hero.webp", "frenchtoast.webp", "grainbowl-sq.webp", "salmon-sq.webp", "salmon.webp", "pratofeito-sq.webp", "krapao-sq.webp", "schnitzel-sq.webp", "icon.webp", "push-test.png"] as const;
+export const IMG_FILES = ["hero.webp", "frenchtoast.webp", "grainbowl-sq.webp", "salmon-sq.webp", "salmon.webp", "pratofeito-sq.webp", "krapao-sq.webp", "schnitzel-sq.webp", "plate-de.webp", "plate-br.webp", "plate-th.webp", "icon.webp", "push-test.png"] as const;

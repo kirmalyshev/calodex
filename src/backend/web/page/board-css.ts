@@ -345,7 +345,7 @@ export const BOARD_CSS = `
 .ob .whero { position: relative; width: 290px; aspect-ratio: 9 / 19.5; flex: none;
   zoom: clamp(.45, tan(atan2(100svh - var(--wtop) - var(--cbn, 0px) - 222px, 629px)), 1); border: 10px solid #111; border-radius: 49px; overflow: hidden;
   background: #111; box-shadow: 0 18px 40px -18px rgba(23,25,28,.45); }
-.ob .whero .ph { position: absolute; inset: 0; background: url("/start/assets/img/hero.webp") center 48%/cover; animation: k-wzoom 1.1s cubic-bezier(.25,.8,.25,1) both; }
+.ob .whero .ph { position: absolute; inset: 0; background: url("/start/assets/img/frenchtoast.webp") center 48%/cover; animation: k-wzoom 1.1s cubic-bezier(.25,.8,.25,1) both; }
 @keyframes k-wzoom { from { transform: scale(1.1); } }
 .ob .whero .vf { position: absolute; left: 8%; right: 8%; top: 17%; height: 63%; animation: k-win .35s var(--ease) .15s both; }
 @keyframes k-win { from { opacity: 0; transform: scale(1.06); } }
