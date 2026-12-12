@@ -13,7 +13,7 @@ import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
 import {
-  cachedProfile, el, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
+  cachedProfile, el, flush, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
   } from "./shell.ts";
 import { holdWhileUpdating } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
@@ -114,6 +114,8 @@ const drop = (job: Job) => {
   flyers.get(job)?.cancel();
   jobs = jobs.filter((j) => j !== job);
   changed();
+  // The meal is free again: what the outbox held back for it goes now.
+  if (job.update) void flush();
 };
 
 /** A change to a logged meal joins the queue (#1347); its row stays where the meal is. */
@@ -219,7 +221,7 @@ export const updateFor = (mealId: string): Job | undefined => jobs.find((j) => j
 holdWhileUpdating((mealId) => {
   const state = updateFor(mealId)?.state;
   return state === "reading" || state === "waiting";
-});
+}, restoreJobs);
 /** Called on every change of any job; returns the way to stop. */
 export const watchJobs = (fn: () => void): (() => void) => { views.add(fn); return () => views.delete(fn); };
 export const updateWords = (job: Job): { title: string; line: string; pct: number } => ({
@@ -288,6 +290,7 @@ function settleUpdate(job: Job, result: PhotoLast | MealUpdateLast | null, words
     : result.kind === "proposed" ? updateCopyFor(lang).refusedOtherMeal
     : failed ? null : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
   changed();
+  void flush();
 }
 
 async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words: string | null): Promise<void> {

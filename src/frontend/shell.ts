@@ -45,7 +45,7 @@ import type {
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
 import { blobSrc, ctaEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
-import { failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
+import { rereadUpdating, failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
@@ -1068,6 +1068,8 @@ export function start(): Promise<void> {
     void (async () => {
       // Signed out on the way (a re-mint failed offline), or a screen that could not load: drawn again.
       if (!signedIn() || root().querySelector("p.error")) { if (!signedIn()) await signIn().catch(() => {}); await render(); }
+      // The boot's read may have failed offline: the outbox must know which meals are still updating.
+      await rereadUpdating();
       await flush();
     })();
   });

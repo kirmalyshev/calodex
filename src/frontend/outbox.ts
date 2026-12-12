@@ -129,14 +129,19 @@ async function idb<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => I
  * module is typechecked without the DOM `queue.ts` needs.
  */
 let mealBusy = (_mealId: string): boolean => false;
-export const holdWhileUpdating = (is: (mealId: string) => boolean): void => { mealBusy = is; };
+/** Reads the server's running jobs again: the boot's read may have failed offline. */
+export let rereadUpdating = async (): Promise<void> => {};
+export const holdWhileUpdating = (is: (mealId: string) => boolean, reread: () => Promise<void>): void => {
+  mealBusy = is;
+  rereadUpdating = reread;
+};
 
 export const outbox: Outbox<File> = createOutbox<File>({
   load: async () => (await idb<WebQueued[] | undefined>("readonly", (s) => s.get(KEY))) ?? [],
   save: async (entries) => { await idb("readwrite", (s) => s.put(entries, KEY)); },
-  // A kept correction waits while its meal is still updating (calodex_app#4349) — the one door every
+  // A kept correction waits while its meal is still updating (calodex_app#4361) — the one door every
   // Resend and drain goes through. A TypeError is "no answer": kept, and tried again by the next flush.
-  // ponytail: the drain is ordered, so turns behind it wait too.
+  // ponytail: the drain is ordered, so turns behind it wait too, new ones and other meals' included.
   send: async (entry, signal) => {
     if (entry.focusMealId && mealBusy(entry.focusMealId)) throw new TypeError("meal updating");
     return sendTurn(entry, undefined, signal);

@@ -500,7 +500,7 @@ test("a kept correction waits while its meal updates, then goes", async ({ inWeb
     releaseUpdate();
   }
   await expect(page.getByPlaceholder("This meal is updating")).toHaveCount(0);
-  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  // The update ending sends it: no `online`, and no wait for the 30 s interval.
   await expect.poll(() => posts).toBe(1);
 });
 
@@ -558,6 +558,38 @@ test("Resend of a timed-out proposal waits while its meal updates, and keeps the
   } finally {
     releaseUpdate();
   }
+});
+
+test("back online, a kept correction waits for an update this tab did not start", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  let offline = true;
+  let posts = 0;
+  await page.route("**/api/v1/messages", (route) => {
+    if (offline) return route.abort("connectionreset");
+    posts++;
+    return route.fallback();
+  });
+  await page.goto(`/#/chat?focus=${mealId}`);
+  await page.getByPlaceholder("Say what was wrong").fill("half that");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
+
+  // Meanwhile another device started an update of this meal, and it is still running.
+  const running = { kind: "running", jobId: "j1", step: 1, line: "", items: [], update: { kind: "reread", mealId, steps: 3 } };
+  await page.route("**/api/v1/jobs?*", (route) => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ jobs: [{ jobId: "j1", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), state: running }] }),
+  }));
+  await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
+  offline = false;
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(posts).toBe(0);
 });
 
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
