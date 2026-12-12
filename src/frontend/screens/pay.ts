@@ -11,6 +11,7 @@
 // the host does not sell and never draws; B's zero is the yearly price's own (`zeroLike`). The
 // trial rides the picked plan's days: the trial words while one is sold, the renewal otherwise.
 
+import { ROUTES } from "../../shared/contract.ts";
 import { fill } from "../../shared/lang.ts";
 import { WELCOME_PLATES } from "../../shared/onboarding.ts";
 import { paywallPercent, zeroLike, type ExitOffer, type PaywallPlan, type WebPaywall } from "../../shared/paywall.ts";
@@ -21,7 +22,7 @@ import { ico, payPlans as payPlansMarkup } from "../../shared/ui/kit.ts";
 import { COPY, el, lang, type Frame } from "../shell.ts";
 import { kitEl } from "../kit.ts";
 import * as analytics from "../analytics.ts";
-import { ApiError, postPaywallStep, redeemPromoCode } from "../api.ts";
+import { ApiError, getWelcomePlate, postPaywallStep, redeemPromoCode } from "../api.ts";
 import { clearPostAnalysisPaywall, parsePayHash } from "../free-analyses.ts";
 
 /** The pay sheet's hero — the welcome plate the phone's sheet draws on A (ieat-app#3465), served
@@ -180,6 +181,12 @@ export function payScreen(frame: Frame): HTMLElement {
   img.src = HERO_SRC;
   img.alt = welcomePlateAlt(WELCOME_PLATES["french-toast"], lang);
   hero.append(img);
+  // An uploaded plate replaces the toast once the server says so; a failed ask keeps the toast.
+  void getWelcomePlate(lang).then((plate) => {
+    if (!plate) return;
+    img.src = `/api${ROUTES.onboardingAsset(plate.photo)}`;
+    img.alt = welcomePlateAlt(plate, lang);
+  }).catch(() => {});
   const dropHero = (): void => { hero.remove(); };
 
   const pane = el("div", "pane");

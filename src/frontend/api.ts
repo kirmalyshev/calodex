@@ -19,7 +19,9 @@
 //     dependence invisible the day somebody changes it.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
+import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, OnboardingContentResponse, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
+import type { WelcomePlateAsset } from "../shared/onboarding.ts";
+import type { Lang } from "../shared/types.ts";
 
 let bearer: string | null = null;
 
@@ -240,6 +242,9 @@ export const postPaywallStep = (place: "paywall_try" | "paywall_offer", userId: 
 
 /** Milestones: the wall and the streak, and the one write — which badges a celebration has shown. */
 /** Redeem a campaign code (S4, #3695). A refusal is an `ApiError` whose body names it (`promo-unknown`…). */
+/** The uploaded welcome plate this account's web arm names, if any (calodex_app#4321). */
+export const getWelcomePlate = async (lang: Lang): Promise<WelcomePlateAsset | undefined> =>
+  (await api<OnboardingContentResponse>(`/onboarding?surface=web&lang=${lang}`)).content.welcome.plate;
 export const redeemPromoCode = (code: string): Promise<PromoRedeemResponse> => api("/promo/redeem", json("POST", { code }));
 export const getMilestones = (): Promise<MilestonesResponse> => api("/milestones");
 export const postMilestonesSeen = (ids: string[]): Promise<MilestonesResponse> =>

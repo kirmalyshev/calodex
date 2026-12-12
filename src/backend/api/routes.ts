@@ -886,7 +886,9 @@ export function createRouter(
         // eligible", never an error. `?order=` is the order capability (ieat-app#2788),
         // `orderVersionOf`. `?verdict=` is the first-verdict capability (ieat-app#3165).
         const served = await serveOnboarding(deps, userId, {
-          lang, surface: "app",
+          lang,
+          // The browser app asks for the arm its own surface was enrolled in (calodex_app#4321).
+          surface: url.searchParams.get("surface") === "web" ? "web" : "app",
           region: url.searchParams.get("region"),
           tz: url.searchParams.get("tz"),
           orderVersion: orderVersionOf(url),

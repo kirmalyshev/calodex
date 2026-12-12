@@ -690,6 +690,15 @@
             }
           },
           {
+            "name": "surface",
+            "in": "query",
+            "required": false,
+            "description": "`web` for the browser app, so it is served the arm targeted at the web (calodex_app#4321). Absent or anything else is the phone.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "country",
             "in": "query",
             "required": false,
