@@ -52,8 +52,8 @@ interface PlanPick { value: "yearly" | "monthly" | "newyear"; plan: PaywallPlan 
 
 /** A's plan rows (Cal AI 04): Yearly over Monthly, each a real radio so selection works as it does
     on `/start`'s markup — the plan picked is the plan the CTA buys. Yearly carries the trial as a
-    band on top, its billed price under the name (3.1.2(c)) and its per-month figure on the right;
-    its NAME carries the saving the server derives (`YearlyPlan.save`, the phone's `planSave`).
+    band on top, its billed price under the name (3.1.2(c)), the saving the server derives (`YearlyPlan.save`, the
+    phone's `planSave`) under that, and the per-month price at the right edge of every row.
     `null` is "nothing to pick": the caller draws the host-sells-nothing offer.
     While `promoYearly` is sent (ieat-app#3606, pay-cal-a-newyear) Yearly is the promotion: its
     band, its bare name, the regular price struck before its own, and `/start/checkout?plan=newyear`
@@ -67,7 +67,7 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
     : ny !== null ? fill(pay.promoBand, { percent: paywallPercent(ny.percent, lang) })
     : w.yearly !== null && w.yearly.trialDays > 0 ? fill(pay.trialBadge, { days: String(w.yearly.trialDays) }) : null;
   const row = (value: PlanPick["value"], name: string, billed: (string | HTMLElement)[] | null, perMonth: string,
-      trial: string | null, checked: boolean): HTMLElement => {
+      trial: string | null, checked: boolean, save: string | null = null): HTMLElement => {
     const lab = el("label", "plan2");
     const input = el("input", "") as HTMLInputElement;
     input.type = "radio";
@@ -78,14 +78,14 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
     if (trial !== null) lab.append(el("div", "band", trial));
     const nr = el("div", "nr");
     const nm = el("div", "nmc");
-    // Board pay-cal-a: the per-month figure rides the name line ("Yearly · €3.33/month"), no right column.
-    nm.append(el("div", "nm", perMonth ? `${name} · ${perMonth}` : name));
+    nm.append(el("div", "nm", name));
     if (billed !== null) {
       const small = el("small", "billed");
       small.append(...billed);
       nm.append(small);
     }
-    nr.append(el("i", "ck"), nm);
+    if (save !== null) nm.append(el("small", "save", save));
+    nr.append(el("i", "ck"), nm, el("b", "pm", perMonth));
     lab.append(nr);
     return lab;
   };
@@ -109,8 +109,8 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
     cards.push({ value: "yearly", plan: w.yearly });
     group.append(row("yearly",
       pay.planYearly,
-      [fill(pay.billedYearly, { price: w.yearly.price }) + (w.yearly.save === null ? "" : ` · ${w.yearly.save}`)],
-      fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true));
+      [fill(pay.billedYearly, { price: w.yearly.price })],
+      fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true, w.yearly.save));
   }
   if (w.monthly !== null) {
     cards.push({ value: "monthly", plan: w.monthly });

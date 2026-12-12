@@ -93,9 +93,9 @@ describe("the web pay sheet is smooth, not corner-y", () => {
       expect(text).toMatch(/\.cta\s*\{\s*border-radius: 999px/);
       expect(/\.plan2\s*\{[^}]*border-radius: 18px/.test(text)).toBe(true);
     });
-    test(`${name}: only the title is heavy — name medium (per-month rides it), billed regular`, () => {
+    test(`${name}: only the title is heavy — name medium, billed regular`, () => {
       expect(text).toMatch(/\.plan2 \.nm \{[^}]*font-weight: 500/);
-      expect(text).toMatch(/\.plan2 \.billed \{[^}]*font-weight: 400/);
+      expect(text).toMatch(/\.plan2 \.billed, [^{]*\{[^}]*font-weight: 400/);
     });
   }
 });
@@ -108,17 +108,29 @@ describe("no special-offer card is left", () => {
   });
 });
 
-// Kirill q54 (24 Nov): a white page; the billed line is the primary text colour at medium weight (3.1.2(c)).
-describe("the web pay sheet is white with a dark medium billed line", () => {
-  test("#/pay: the sheet is --surface; billed is ink 500, never muted", () => {
+// Kirill q54 (24 Nov): a white page. q4319 'grey' (calodex_app#4319) reverses its billed-line colour:
+// the per-month price is bright at the right edge of both cards, the billed line under the name grey.
+const pay = await Bun.file(new URL("../screens/pay.ts", import.meta.url)).text();
+const offer = await Bun.file(new URL("../../backend/web/page/offer.ts", import.meta.url)).text();
+describe("the web pay sheet is white, with a bright per-month price and a grey billed line", () => {
+  test("the sheets are --surface", () => {
     expect(/\.pay \{[^}]*background: var\(--surface\)/.test(css)).toBe(true);
-    expect(css).toMatch(/\.pay \.plan2 \.billed \{[^}]*font-weight: 500; color: var\(--ink\)/);
-    expect(css).not.toMatch(/:is\(\.nm, \.billed/);
-  });
-  test("/start/offer: the same", () => {
     expect(shell).toMatch(/body:has\(\.offer\) \{ background: var\(--surface\)/);
-    expect(shell).toMatch(/\.plan2 \.billed \{[^}]*font-weight: 500; color: var\(--ink\)/);
-    expect(shell).not.toMatch(/:is\(\.nm, \.billed/);
+  });
+  for (const [name, text] of [["#/pay", css], ["/start/offer", shell]] as const) {
+    test(`${name}: price ink 700 at the right, billed and saving muted 400, names never muted`, () => {
+      expect(text).toMatch(/\.plan2 \.pm \{[^}]*font-weight: 700; color: var\(--ink\)/);
+      expect(text).toMatch(/\.plan2 \.billed, [^{]*\.plan2 \.save \{[^}]*font-weight: 400; color: var\(--muted\)/);
+      expect(text).not.toMatch(/not\(:has\(>input:checked\)\) \.nm/);
+    });
+  }
+  test("both renderers put the name, billed, saving and price in separate elements", () => {
+    for (const src of [pay, offer]) {
+      expect(src).not.toContain("} · ${perMonth}");
+      expect(src).not.toContain("` · ${");
+      expect(src).toContain('"pm');
+      expect(src).toContain("save");
+    }
   });
 });
 
