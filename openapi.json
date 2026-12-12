@@ -690,15 +690,6 @@
             }
           },
           {
-            "name": "surface",
-            "in": "query",
-            "required": false,
-            "description": "`web` for the browser app, so it is served the arm targeted at the web (calodex_app#4321). Absent or anything else is the phone.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "country",
             "in": "query",
             "required": false,
@@ -10447,6 +10438,760 @@
           "plate": {
             "$ref": "#/components/schemas/WelcomePlateAsset",
             "description": "An uploaded plate that replaces the bundled one (#4321), so an experiment can give a country its own dish. The app downloads it and draws `image` (or the default) until it lands. A client that predates the field ignores it, which is why it is not a new value of `image`."
+          },
+          "plates": {
+            "type": "object",
+            "properties": {
+              "ad": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ae": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "af": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ag": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ai": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "al": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "am": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ao": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "aq": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ar": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "as": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "at": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "au": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "aw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ax": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "az": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ba": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bb": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bd": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "be": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bh": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bi": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bj": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bo": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bq": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "br": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bs": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bv": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "by": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "bz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ca": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cd": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ch": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ci": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ck": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "co": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cv": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cx": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cy": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "cz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "de": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "dj": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "dk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "dm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "do": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "dz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ec": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ee": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "eg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "eh": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "er": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "es": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "et": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "fi": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "fj": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "fk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "fm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "fo": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "fr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ga": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gb": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gd": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ge": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gh": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gi": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gp": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gq": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gs": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "gy": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "hk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "hm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "hn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "hr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ht": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "hu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "id": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ie": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "il": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "im": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "in": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "io": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "iq": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ir": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "is": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "it": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "je": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "jm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "jo": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "jp": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ke": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kh": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ki": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "km": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kp": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ky": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "kz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "la": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lb": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "li": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ls": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "lv": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ly": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ma": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "md": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "me": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mh": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ml": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mo": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mp": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mq": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ms": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mv": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mx": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "my": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "mz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "na": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "nc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ne": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "nf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ng": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ni": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "nl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "no": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "np": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "nr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "nu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "nz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "om": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pa": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pe": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ph": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ps": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "pw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "py": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "qa": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "re": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ro": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "rs": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ru": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "rw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sa": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sb": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sd": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "se": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sh": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "si": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sj": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "so": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ss": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "st": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sv": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sx": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sy": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "sz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "td": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "th": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tj": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tk": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tl": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "to": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tr": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tv": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "tz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ua": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ug": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "um": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "us": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "uy": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "uz": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "va": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "vc": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ve": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "vg": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "vi": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "vn": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "vu": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "wf": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ws": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "ye": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "yt": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "za": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "zm": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              },
+              "zw": {
+                "$ref": "#/components/schemas/WelcomePlateAsset"
+              }
+            },
+            "additionalProperties": false,
+            "description": "A country's own uploaded plate, over `plate` (#4321). STORED only: the server resolves the reader's country and serves the result as `plate`."
           }
         },
         "required": [
@@ -11472,6 +12217,10 @@
       "ProfileResponse": {
         "type": "object",
         "properties": {
+          "welcomePlate": {
+            "$ref": "#/components/schemas/WelcomePlateAsset",
+            "description": "The uploaded welcome plate for the request's country (`Accept-Language`), on `GET /v1/profile` only, absent for the bundled one (#4321). The browser paywall draws it, as `/start` does."
+          },
           "profile": {
             "$ref": "#/components/schemas/Profile"
           },

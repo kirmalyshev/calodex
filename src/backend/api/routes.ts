@@ -28,7 +28,7 @@ import {
   MAX_FOOD_QUERY, FOOD_LOG_MAX_GRAMS, normalizeBarcode, type FoodSearchResponse, type ProductResponse,
   type PromoRedeemRequest, type ReferralRedeemRequest, type ReferralSharedRequest,
 } from "@eait/shared";
-import { APP_HEADER, CHANNEL_HEADER, acceptLang, narrowLang, knownApp, parseChannel } from "@eait/shared";
+import { APP_HEADER, CHANNEL_HEADER, acceptLang, acceptLanguageTags, narrowLang, knownApp, parseChannel } from "@eait/shared";
 import { appLinkLanding, html } from "../web/page.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
@@ -37,7 +37,7 @@ import type { Store } from "../store.ts";
 import {
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
-  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView,
+  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomePlateFor,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
   EMAIL_ADDRESS, normalizeEmail,
   changeWeighIn, recordHealthDays, recordOnboardingEvents, signInWithProvider, week, weights, milestones, markSeen, type EngineDeps,
@@ -856,7 +856,10 @@ export function createRouter(
               `[eait] profile: channel write failed: ${(e as Error | null)?.name ?? "error"} ${(e as { code?: string } | null)?.code ?? ""}`));
           } else if (sent !== null) console.log("[eait] profile: ignored an unknown channel");
           const view = await profileView(deps, userId);
-          return view ? json(view) : json({ error: "not-onboarded" }, 403);
+          if (!view) return json({ error: "not-onboarded" }, 403);
+          const welcomePlate = await welcomePlateFor(deps, view.profile.lang,
+            acceptLanguageTags(req.headers.get("accept-language"))[0]?.split("-")[1]);
+          return json(welcomePlate ? { ...view, welcomePlate } : view);
         }
         if (req.method === "PATCH") {
           const body = await req.json() as PatchProfileRequest;
@@ -886,9 +889,7 @@ export function createRouter(
         // eligible", never an error. `?order=` is the order capability (ieat-app#2788),
         // `orderVersionOf`. `?verdict=` is the first-verdict capability (ieat-app#3165).
         const served = await serveOnboarding(deps, userId, {
-          lang,
-          // The browser app asks for the arm its own surface was enrolled in (calodex_app#4321).
-          surface: url.searchParams.get("surface") === "web" ? "web" : "app",
+          lang, surface: "app",
           region: url.searchParams.get("region"),
           tz: url.searchParams.get("tz"),
           orderVersion: orderVersionOf(url),

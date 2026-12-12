@@ -11,7 +11,7 @@ import type {
 import { FOCUS_MINUTES } from "./types.ts";
 import type { Diet } from "./targets.ts";
 import type { MedicalOptionId } from "./restrictions.ts";
-import type { FirstVerdictArm, OnboardingContent, OnboardingEvent } from "./onboarding.ts";
+import type { FirstVerdictArm, OnboardingContent, WelcomePlateAsset, OnboardingEvent } from "./onboarding.ts";
 import type { ServedScreens } from "./screen-template.ts";
 import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";
@@ -945,6 +945,11 @@ export interface DonateLinks {
 
 /** Profile plus everything derived from it, so the app never recomputes targets locally. */
 export interface ProfileResponse {
+  /**
+   * The uploaded welcome plate for the request's country (`Accept-Language`), on `GET /v1/profile`
+   * only, absent for the bundled one (#4321). The browser paywall draws it, as `/start` does.
+   */
+  welcomePlate?: WelcomePlateAsset;
   profile: Profile;
   targets: FoodTargets;
   /** The resolved fibre/sugar/sodium goals (#914), kidney cap applied: what the profile editor shows. */

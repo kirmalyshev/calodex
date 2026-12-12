@@ -8,7 +8,6 @@
 
 import { prelimCards } from "./page/moment.ts";
 import { frontDoor } from "./page/front-door.ts";
-import { offer } from "./page/offer.ts";
 import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
@@ -373,6 +372,7 @@ describe("the front door", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain('href="/start/q"');
     expect(html).toContain('href="/start/signup"');
     expect(html).toContain(DEFAULT_ONBOARDING_CONTENT.welcome.cta);
@@ -884,6 +884,7 @@ describe("the one control script", () => {
   it("ships one first-party script, hashed into the policy", async () => {
     const res = await get("/start");
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     const script = inlineScript(html);
     // The hash, not a nonce: the script never changes, so the policy can name it outright and the
     // page still allows no origin but its own.
@@ -909,6 +910,7 @@ describe("the one control script", () => {
     // browser had.
     const res = await get("/start");
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     const script = inlineScript(html);
     expect(() => new Function(script)).not.toThrow();
     // And the shared fold's mark sweep, with its Indic exception, survives to the wire.
@@ -1266,6 +1268,7 @@ describe("the questions", () => {
     const res = await get("/start/q");
     expect(res.status).toBe(200);
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain('name="prompt" value="goal"');
     // No cookie is minted by a page view — an account exists only once an answer landed.
     expect(res.headers.getSetCookie()).toEqual([]);
@@ -1535,6 +1538,7 @@ describe("the questions", () => {
     const res = await post("/start/q", { prompt: "target_weight_kg", answer: "40" }, session);
     expect(res.status).toBe(200);
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain('name="prompt" value="target_weight_kg"');
     expect(html.toLowerCase()).toContain("lowest");
     const userId = (await store.userIdForToken(session.split("=")[1]!))!;
@@ -2022,6 +2026,7 @@ describe("the under-sixteen stop", () => {
     const res = await post("/start/q", { prompt: "birth_year", confirm: "under-age" }, session);
     expect(res.status).toBe(200);
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain(UNDER_AGE_CARD("en").title);
     expect(html).toContain(escape(UNDER_AGE_LINES("en").stopped[0]!));
     // "I'm deleting everything you told me" (#65) — so by the time the page renders, there is none.
@@ -2049,6 +2054,7 @@ describe("a target that runs the wrong way", () => {
     const res = await post("/start/q", { prompt: "target_weight_kg", answer: "90" }, session);
     expect(res.status).toBe(200);
     const html = await res.text();
+    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain("not a loss from here");
     expect(html).toContain('name="switch" value="gain"');
     const userId = (await store.userIdForToken(session.split("=")[1]!))!;
@@ -5021,29 +5027,47 @@ describe("refer a friend", () => {
   });
 });
 
-describe("an uploaded welcome plate (calodex_app#4321)", () => {
-  const plate = { photo: "b".repeat(64), kcal: 512, proteinG: 31, carbsG: 44, fatG: 22 };
-  const src = `/api/v1/onboarding/assets/${plate.photo}`;
+describe("the uploaded welcome plate per country (calodex_app#4321)", () => {
+  const plateOf = (ch: string, kcal: number) => ({ photo: ch.repeat(64), kcal, proteinG: 31, carbsG: 44, fatG: 22 });
+  const de = plateOf("d", 512);
+  const th = plateOf("e", 640);
+  const src = (p: { photo: string }) => `/api/v1/onboarding/assets/${p.photo}`;
 
-  it("replaces the front door's photo and chip figures", () => {
+  const seed = async () => {
+    for (const p of [de, th]) await store.putTemplateAsset(p.photo, "image/webp", new Uint8Array([1]));
     const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
-    content.welcome.plate = plate;
-    const html = frontDoor(content, { q: "/q", signup: "/s" }, "en");
-    expect(html).toContain(`url(&quot;${src}&quot;)`);
-    expect(html).toContain("512");
-    expect(html).toContain(">31<");
-    expect(frontDoor(DEFAULT_ONBOARDING_CONTENT, { q: "/q", signup: "/s" }, "en")).not.toContain("onboarding/assets");
+    content.welcome.plates = { de, th };
+    expect((await saveOnboardingContent(deps, content, "en")).ok).toBe(true);
+  };
+  beforeEach(seed);
+
+  it("draws the visitor's own country on the /start welcome, with that plate's alt", async () => {
+    for (const [tag, plate] of [["en-DE", de], ["en-TH", th]] as const) {
+      const html = await (await get("/start", undefined, { "accept-language": tag })).text();
+      expect(html).toContain(`url(&quot;${src(plate)}&quot;)`);
+      expect(html).toContain(`aria-label="${welcomePlateAlt(plate, "en")}"`);
+    }
+    const other = await (await get("/start", undefined, { "accept-language": "en-US" })).text();
+    expect(other).not.toContain("onboarding/assets");
   });
 
-  it("is the offer page's photo, with its own figures as the alt", () => {
-    const base = {
-      step: "plans", paywall: { offer: null, yearly: null, monthly: null, promoYearly: null, lifetime: null }, checkoutUrl: "/c", privacyHref: null, termsHref: null,
-      closeHref: "/x", timezone: "UTC", now: new Date(), lang: "en",
-    } as unknown as Parameters<typeof offer>[0];
-    const html = offer({ ...base, plate });
-    expect(html).toContain(`src="${src}"`);
-    expect(html).toContain(welcomePlateAlt(plate, "en"));
-    expect(offer(base)).toContain("frenchtoast.webp");
+  it("draws the same plate on the offer page", async () => {
+    router({ ...CONFIG, webPaywall: PAYWALL });
+    await seed(); // a new router is a new store
+    const session = await signIn("plate-web", "google", "en-DE");
+    await answerAll(session, ANSWERS);
+    const html = await (await get("/start/offer", session, { "accept-language": "en-DE" })).text();
+    expect(html).toContain(`src="${src(de)}"`);
+    expect(html).toContain(welcomePlateAlt(de, "en"));
+  });
+
+  it("sends the browser app's paywall the same plate on the profile", async () => {
+    const userId = await webUser(await signIn("plate-spa", "google", "en-TH"));
+    const token = await store.issueToken(userId);
+    const body = await (await handle(new Request(`https://api.eait.fit${ROUTES.profile}`, {
+      headers: { authorization: `Bearer ${token}`, "accept-language": "en-TH" },
+    }))).json() as { welcomePlate?: unknown };
+    expect(body.welcomePlate).toEqual(th);
   });
 });
 

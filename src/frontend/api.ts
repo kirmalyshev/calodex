@@ -19,10 +19,7 @@
 //     dependence invisible the day somebody changes it.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, OnboardingContentResponse, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
-import { ONBOARDING_ORDER_VERSION } from "../shared/onboarding-order.ts";
-import type { WelcomePlateAsset } from "../shared/onboarding.ts";
-import type { Lang } from "../shared/types.ts";
+import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
 
 let bearer: string | null = null;
 
@@ -243,12 +240,6 @@ export const postPaywallStep = (place: "paywall_try" | "paywall_offer", userId: 
 
 /** Milestones: the wall and the streak, and the one write — which badges a celebration has shown. */
 /** Redeem a campaign code (S4, #3695). A refusal is an `ApiError` whose body names it (`promo-unknown`…). */
-/** The uploaded welcome plate this account's web arm names, if any (calodex_app#4321). */
-export const getWelcomePlate = async (lang: Lang): Promise<WelcomePlateAsset | undefined> =>
-  (await api<OnboardingContentResponse>(`/onboarding?surface=web&lang=${lang}&order=${ONBOARDING_ORDER_VERSION}&region=${region()}`)).content.welcome.plate;
-const region = (): string => {
-  try { return new Intl.Locale(navigator.language).region ?? ""; } catch { return ""; }
-};
 export const redeemPromoCode = (code: string): Promise<PromoRedeemResponse> => api("/promo/redeem", json("POST", { code }));
 export const getMilestones = (): Promise<MilestonesResponse> => api("/milestones");
 export const postMilestonesSeen = (ids: string[]): Promise<MilestonesResponse> =>

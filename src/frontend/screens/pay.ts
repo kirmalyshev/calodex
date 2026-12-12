@@ -22,7 +22,7 @@ import { ico, payPlans as payPlansMarkup } from "../../shared/ui/kit.ts";
 import { COPY, el, lang, type Frame } from "../shell.ts";
 import { kitEl } from "../kit.ts";
 import * as analytics from "../analytics.ts";
-import { ApiError, getWelcomePlate, postPaywallStep, redeemPromoCode } from "../api.ts";
+import { ApiError, postPaywallStep, redeemPromoCode } from "../api.ts";
 import { clearPostAnalysisPaywall, parsePayHash } from "../free-analyses.ts";
 
 /** The pay sheet's hero — the welcome plate the phone's sheet draws on A (ieat-app#3465), served
@@ -178,15 +178,11 @@ export function payScreen(frame: Frame): HTMLElement {
   // takes the whole sheet (`:has(.hero)` in the css decides).
   const hero = el("div", "hero");
   const img = el("img", "") as HTMLImageElement;
-  img.src = HERO_SRC;
-  img.alt = welcomePlateAlt(WELCOME_PLATES["french-toast"], lang);
+  // An uploaded plate for this country replaces the toast and its figures (calodex_app#4321).
+  const plate = frame.me?.welcomePlate;
+  img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : HERO_SRC;
+  img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES["french-toast"], lang);
   hero.append(img);
-  // An uploaded plate replaces the toast once the server says so; a failed ask keeps the toast.
-  void getWelcomePlate(lang).then((plate) => {
-    if (!plate) return;
-    img.src = `/api${ROUTES.onboardingAsset(plate.photo)}`;
-    img.alt = welcomePlateAlt(plate, lang);
-  }).catch(() => {});
   const dropHero = (): void => { hero.remove(); };
 
   const pane = el("div", "pane");

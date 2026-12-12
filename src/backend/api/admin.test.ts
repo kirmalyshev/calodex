@@ -238,22 +238,6 @@ describe("experiments (ieat-app#2669)", () => {
     expect((await get("/v1/onboarding", await session())).experiment).toBeNull();
   });
 
-  it("serves the browser app its web arm with ?surface=web (calodex_app#4321)", async () => {
-    const { experiment } = await (await admin("POST", "/admin/api/experiments", { lang: "en" }))
-      .json() as { experiment: { id: string } };
-    await admin("POST", `/admin/api/experiments/${experiment.id}/variants`, {});
-    const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
-    content.welcome.image = "grain-bowl";
-    expect((await admin("PUT", `/admin/api/experiments/${experiment.id}/variants/1`, { content })).status).toBe(200);
-    expect((await admin("PUT", `/admin/api/experiments/${experiment.id}`, { weights: [0, 1], rules: { surfaces: ["web"] } })).status).toBe(200);
-    await admin("PUT", `/admin/api/switches/onboarding.experiments`, { enabled: true });
-    expect((await admin("POST", `/admin/api/experiments/${experiment.id}/start`, {})).status).toBe(200);
-    const image = async (path: string) =>
-      ((await (await admin("GET", path, undefined, await session())).json()) as { content: { welcome: { image?: string } } }).content.welcome.image;
-    expect(await image("/v1/onboarding?surface=web")).toBe("grain-bowl");
-    expect(await image("/v1/onboarding")).not.toBe("grain-bowl");
-  });
-
   it("quotes the armed ask line on the lines route only with ?verdict= (ieat-app#3165)", async () => {
     const { experiment } = await (await admin("POST", "/admin/api/experiments", { lang: "en" }))
       .json() as { experiment: { id: string } };

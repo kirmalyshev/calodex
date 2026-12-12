@@ -12,7 +12,7 @@ import {
   ONBOARDING_PLACES, countryFromRegion, entitlementActive, entitlementLive, isReportableField, isTimezone, TEMPLATE_REF,
   localDate, localTime,
   onboardingContentFor as compiledContentFor, storedContentSet, usableContent, usableContentFor,
-  DEFAULT_ORDER, FIRST_VERDICT_ARMS, FIRST_VERDICT_VERSION, isFirstVerdictArm, ONBOARDING_ORDER_VERSION, servedOrder, validateOnboardingContent, validateOnboardingOrder,
+  DEFAULT_ORDER, FIRST_VERDICT_ARMS, FIRST_VERDICT_VERSION, isFirstVerdictArm, ONBOARDING_ORDER_VERSION, servedOrder, validateOnboardingContent, welcomePlateIn, validateOnboardingOrder,
   type AdminWindowEcho, type ContentValidation, type CountryCode, type FunnelRow, type Lang, type OnboardingContent, type OnboardingContentSet,
   type DistributionChannel, type FirstVerdictArm, type OnboardingEvent, type OnboardingFunnel, type OnboardingPlace, type OrderRefusal,
 } from "@eait/shared";
@@ -238,7 +238,7 @@ export async function onboardingServedFor(
   const control = usableContentFor(signals.lang, await deps.store.getOnboardingContent());
   const served = await servedRaw(deps, userId, signals, control, at);
   // The ONE place stored and variant copy is branded: the editor and the clone read it raw.
-  return { ...served, content: branded(served.content) };
+  return { ...served, content: branded(withPlate(served.content, control, signals.region)) };
 }
 
 /**
@@ -339,9 +339,27 @@ export async function saveOnboardingContent(
 
 /** A welcome plate naming a photo nobody uploaded would leave every phone on the default forever. */
 async function missingPlatePhoto(deps: EngineDeps, content: OnboardingContent): Promise<string | null> {
-  const sha = content.welcome.plate?.photo;
-  if (sha === undefined || (await deps.store.knownTemplateAssets([sha])).has(sha)) return null;
-  return "welcome.plate.photo: no such image — upload it first";
+  const { plate, plates } = content.welcome;
+  const named: [string, string][] = [
+    ...(plate ? [["welcome.plate", plate.photo] as [string, string]] : []),
+    ...Object.entries(plates ?? {}).map(([c, p]) => [`welcome.plates.${c}`, p.photo] as [string, string]),
+  ];
+  const known = await deps.store.knownTemplateAssets(named.map(([, sha]) => sha));
+  const missing = named.find(([, sha]) => !known.has(sha));
+  return missing ? `${missing[0]}.photo: no such image — upload it first` : null;
+}
+
+/** The live copy with its plate resolved for one reader. An experiment arm never carries its own:
+ *  welcome and every paywall must draw one plate (#2857), and only this copy reaches them all. */
+function withPlate(content: OnboardingContent, control: OnboardingContent, region: string | null | undefined): OnboardingContent {
+  const { plate: _own, plates: _map, ...welcome } = content.welcome;
+  const plate = welcomePlateIn(control.welcome, region);
+  return { ...content, welcome: plate ? { ...welcome, plate } : welcome };
+}
+
+/** The uploaded plate for a surface that reads no onboarding copy (the paywalls). Enrols nobody. */
+export async function welcomePlateFor(deps: EngineDeps, lang: Lang, region: string | null | undefined) {
+  return welcomePlateIn((await onboardingContent(deps, lang)).welcome, region);
 }
 
 /** Restore the shipped copy for one language. The undo button for an edit that went wrong. */

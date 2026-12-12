@@ -359,6 +359,11 @@ export interface OnboardingWelcomeContent {
    * predates the field ignores it, which is why it is not a new value of `image`.
    */
   plate?: WelcomePlateAsset;
+  /**
+   * A country's own uploaded plate, over `plate` (#4321). STORED only: the server resolves the
+   * reader's country and serves the result as `plate`.
+   */
+  plates?: Partial<Record<Exclude<CountryCode, "other">, WelcomePlateAsset>>;
 }
 
 /** A plate's figures and the sha256 of its photo in the onboarding asset store. */
@@ -420,6 +425,14 @@ export const WELCOME_PLATES: Record<WelcomeImageKey, WelcomePlate> = {
     kcal: 345, proteinG: 8, carbsG: 50, fatG: 12,
   },
 };
+
+/** The uploaded plate a reader in `region` sees: their country's, else the default; none = bundled. */
+export function welcomePlateIn(
+  welcome: Pick<OnboardingWelcomeContent, "plate" | "plates">, region: string | null | undefined,
+): WelcomePlateAsset | undefined {
+  const country = countryFromRegion(region);
+  return (country !== "other" ? welcome.plates?.[country] : undefined) ?? welcome.plate;
+}
 
 /** The key a content block's `image` resolves to — absent and unknown both land on the default. */
 export function welcomeImageKey(key: string | undefined): WelcomeImageKey {
@@ -1776,14 +1789,24 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
     if (wel.image !== undefined && !(WELCOME_IMAGE_KEYS as readonly string[]).includes(wel.image as string)) {
       push("welcome.image is not a bundled key");
     }
-    if (wel.plate !== undefined) {
-      const p = (typeof wel.plate === "object" && wel.plate !== null ? wel.plate : {}) as Record<string, unknown>;
-      if (typeof p.photo !== "string" || !/^[0-9a-f]{64}$/.test(p.photo)) push("welcome.plate.photo must be an uploaded image's sha256");
+    const plateAt = (raw: unknown, at: string) => {
+      const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+      if (typeof p.photo !== "string" || !/^[0-9a-f]{64}$/.test(p.photo)) push(`${at}.photo must be an uploaded image's sha256`);
       const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-      if (!num(p.kcal) || p.kcal <= 0) push("welcome.plate.kcal must be above zero");
+      if (!num(p.kcal) || p.kcal <= 0) push(`${at}.kcal must be above zero`);
       for (const g of ["proteinG", "carbsG", "fatG"]) {
         const v = p[g];
-        if (!num(v) || v < 0) push(`welcome.plate.${g} must be zero or more`);
+        if (!num(v) || v < 0) push(`${at}.${g} must be zero or more`);
+      }
+    };
+    if (wel.plate !== undefined) plateAt(wel.plate, "welcome.plate");
+    if (wel.plates !== undefined) {
+      if (typeof wel.plates !== "object" || wel.plates === null || Array.isArray(wel.plates)) push("welcome.plates must be a map of countries");
+      else {
+        for (const [country, row] of Object.entries(wel.plates)) {
+          if (country === "other" || !(COUNTRY_CODES as readonly string[]).includes(country)) push(`welcome.plates.${country} is not a country`);
+          else plateAt(row, `welcome.plates.${country}`);
+        }
       }
     }
   }

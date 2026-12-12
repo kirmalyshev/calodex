@@ -1,5 +1,5 @@
 import type { Lang, OnboardingContent } from "@eait/shared";
-import { fill, kcalNumbers, LANG_FLAG, LANG_LABEL, LANGS_READY, ROUTES, spellUnit } from "@eait/shared";
+import { fill, kcalNumbers, LANG_FLAG, LANG_LABEL, LANGS_READY, ROUTES, spellUnit, welcomePlateAlt } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
 import { wtop } from "./board.ts";
 import { escape, shell } from "./shell.ts";
@@ -28,7 +28,7 @@ export function frontDoor(
   const figures = plate ?? { ...WELCOME_CHIPS, proteinG: WELCOME_CHIPS.protein, carbsG: WELCOME_CHIPS.carbs, fatG: WELCOME_CHIPS.fat, kcal: WELCOME_DEMO_KCAL };
   const kcal = kcalNumbers(lang)(figures.kcal);
   const photo = plate ? ` style="background-image:url(&quot;${escape(`/api${ROUTES.onboardingAsset(plate.photo)}`)}&quot;)"` : "";
-  const alt = escape(fill(PAGE_COPY.welcomeDemoAlt, { kcal }));
+  const alt = escape(plate ? welcomePlateAlt(plate, lang) : fill(PAGE_COPY.welcomeDemoAlt, { kcal }));
   const g = spellUnit(lang, "g");
   const chip = (pos: string, d: number, tone: string, icon: string, label: string, figure: string, unit: string) =>
     `<div class="wchip" style="${pos};--d:${d}s"><span class="tile ${tone}"><i class="ico i-${icon}"></i></span>` +
