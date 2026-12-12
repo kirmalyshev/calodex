@@ -405,6 +405,67 @@ test("#/chat?focus= opens the meal's correction — its card, her opener, the wo
   await expect(page.locator(".thread li.me", { hasText: "half that" })).toBeVisible();
 });
 
+test("focused correction stays locked across Enter, starter, and search", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  await page.goto(`/#/meal/${mealId}`);
+
+  // Hold the queue request so the update remains in this tab while Chat opens in focus mode.
+  let releaseUpdate!: () => void;
+  const heldUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve; });
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await heldUpdate;
+    await route.fallback();
+  });
+  // An empty history draws the starter buttons, another path to sendText outside the composer.
+  await page.route("**/api/v1/messages?*", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ entries: [], before: null }),
+  }));
+  try {
+    await page.locator(".mdetail .ib").last().click();
+    const queued = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/meals/update/queue"));
+    await page.locator(".mpopup").getByText("Re-read the photo").click();
+    await queued;
+    await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
+
+    const words = page.getByPlaceholder("This meal is updating");
+    await expect(words).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+    await words.fill("half that");
+    let posts = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/messages")) posts++;
+    });
+    await words.press("Enter");
+    await expect(words).toHaveValue("half that");
+    await expect(page.locator(".thread li.me", { hasText: "half that" })).toHaveCount(0);
+    expect(posts).toBe(0);
+
+    const starter = page.locator(".opts .opt").first();
+    await expect(starter).toBeVisible();
+    const starterText = await starter.locator(".ot").innerText();
+    await starter.click();
+    await expect(page.locator(".thread li.me", { hasText: starterText })).toHaveCount(0);
+    expect(posts).toBe(0);
+
+    await words.fill("");
+    await expect(words.locator("..")).not.toHaveClass(/\bon\b/);
+    await page.locator(".cp-log").click();
+    await page.getByRole("menuitem", { name: "Search" }).click();
+    const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
+    await search.fill("half a bowl");
+    await search.press("Enter");
+    await expect(words).toHaveValue("half a bowl");
+    await expect(words.locator("..")).toHaveClass(/\bon\b/);
+    expect(posts).toBe(0);
+  } finally {
+    releaseUpdate();
+  }
+});
+
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
   // `chat-expired`'s draw: the card stays, its buttons are gone, the line says why. The read-back
   // is stubbed to a proposal already past its expiresAt — what the server would answer a reload.

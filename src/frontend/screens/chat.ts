@@ -508,6 +508,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   /** A starter or a suggestion is just the words — the same send the composer performs. */
   const sendText = (text: string, retry = false): void => {
+    if (mealUpdating()) return;
     turn(async () => {
       const saved = await sendHers({
         id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
@@ -644,6 +645,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   });
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (mealUpdating()) return;
     const files = attached;
     const text = words.value.trim();
     if (files.length === 0 && text === "") return;
@@ -753,7 +755,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const sheet = foodSearchSheet({
       lang,
       left: day === null ? null : day.targets.kcal - day.totals.kcal,
-      onTell: (q) => { words.value = q; comp.form.requestSubmit(); },
+      onTell: (q) => { words.value = q; arm(); comp.form.requestSubmit(); },
       onNumbers: (q) => { sheet.remove(); if (landed) void draw(); void openNumbers(q); },
       onLogged: () => { landed = true; },
       onClose: () => { sheet.remove(); if (landed) void draw(); },
