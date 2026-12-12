@@ -57,10 +57,9 @@ body:has(.pay) .wtop { display: none; }
    at the right edge (Kirill q4319 'grey', calodex_app#4319, knowingly reversing q54). */
 .pay .plan2 .billed, .pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
 .pay .plan2 .pm { font-size: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; text-align: right; }
-/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's the heaviest figure. */
+/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's bold ink. */
 .pay .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .pay .plan2 .billed b { font-weight: 700; font-size: 16px; color: var(--ink); }
-.pay .plan2:has(.billed b) .pm { font-size: 16px; font-weight: 500; }
 /* B's timeline (Cal AI 06): a dot per step with its icon, the rail between them — the second rail
    is the line's colour, like the phone's stepRailOff. */
 /* margin: auto 0 centres the timeline in the column's free height (ieat-app#3505) — the phone's

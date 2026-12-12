@@ -268,10 +268,9 @@ body:has(.offer) { background: var(--surface); }
    at the right edge (Kirill q4319 'grey', calodex_app#4319, knowingly reversing q54). */
 .plan2 .billed, .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
 .plan2 .pm { font-size: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; text-align: right; }
-/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's the heaviest figure. */
+/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's bold ink. */
 .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .plan2 .billed b { font-weight: 700; font-size: 16px; color: var(--ink); }
-.plan2:has(.billed b) .pm { font-size: 16px; font-weight: 500; }
 /* B · try for free: the trial as a timeline, a rail between the dots. */
 .offer .tl { list-style: none; margin: .5rem 0; padding: 0; display: flex; flex-direction: column; }
 .offer .tl li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 22px 50px; min-height: 36px; }
