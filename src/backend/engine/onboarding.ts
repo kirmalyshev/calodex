@@ -331,8 +331,17 @@ export async function saveOnboardingContent(
 
   const result = validateOnboardingContent(withVersion);
   if (!result.ok) return result;
+  const missing = await missingPlatePhoto(deps, result.content);
+  if (missing) return { ok: false, errors: [missing] };
   const version = await deps.store.putOnboardingContent(lang, result.content, floor);
   return { ...result, content: { ...result.content, version } };
+}
+
+/** A welcome plate naming a photo nobody uploaded would leave every phone on the default forever. */
+async function missingPlatePhoto(deps: EngineDeps, content: OnboardingContent): Promise<string | null> {
+  const sha = content.welcome.plate?.photo;
+  if (sha === undefined || (await deps.store.knownTemplateAssets([sha])).has(sha)) return null;
+  return "welcome.plate.photo: no such image — upload it first";
 }
 
 /** Restore the shipped copy for one language. The undo button for an edit that went wrong. */
@@ -1059,6 +1068,8 @@ export async function saveOnboardingVariant(
       : input;
   const result = validateOnboardingContent(withVersion);
   if (!result.ok) return { ok: false, errors: result.errors };
+  const missing = await missingPlatePhoto(deps, result.content);
+  if (missing) return { ok: false, errors: [missing] };
 
   const version = await deps.store.bumpOnboardingContentVersion(floor);
   experiment.variants = experiment.variants.map((v, i) =>

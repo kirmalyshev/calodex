@@ -189,6 +189,18 @@ describe("validation refuses what would break the app", () => {
     expect(validateOnboardingContent(c).ok).toBe(true);
   });
 
+  it("a welcome plate is an uploaded photo's sha and its figures (#4321)", () => {
+    const plate = { photo: "a".repeat(64), kcal: 420, proteinG: 18, carbsG: 40, fatG: 20 };
+    const c = clone(DEFAULT_ONBOARDING_CONTENT);
+    c.welcome.plate = plate;
+    expect(validateOnboardingContent(c).ok).toBe(true);
+    for (const wrong of [{ photo: "https://x/y.webp" }, { kcal: 0 }, { proteinG: -1 }, { carbsG: "40" }, { fatG: undefined }]) {
+      const errors = bad((c) => { (c.welcome as { plate?: unknown }).plate = { ...plate, ...wrong }; return c; });
+      expect(errors.join(" ")).toContain("welcome.plate");
+    }
+    expect(bad((c) => { (c.welcome as { plate?: unknown }).plate = "salmon"; return c; }).join(" ")).toContain("welcome.plate");
+  });
+
   it("a welcome line carrying a claim the scoped set does not cover (ieat-app#2669)", () => {
     // The welcome is the one block that runs the FULL claim set — the copy it shares a revision
     // with opts into the scoped list because its own legitimate answers are "Lose weight" and

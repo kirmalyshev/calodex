@@ -353,6 +353,17 @@ export interface OnboardingWelcomeContent {
   signin: string;
   /** Which bundled hero the screen draws — a `WELCOME_IMAGE_KEYS` member. Absent: the app's default. */
   image?: WelcomeImageKey;
+  /**
+   * An uploaded plate that replaces the bundled one (#4321), so an experiment can give a country its
+   * own dish. The app downloads it and draws `image` (or the default) until it lands. A client that
+   * predates the field ignores it, which is why it is not a new value of `image`.
+   */
+  plate?: WelcomePlateAsset;
+}
+
+/** A plate's figures and the sha256 of its photo in the onboarding asset store. */
+export interface WelcomePlateAsset extends WelcomePlate {
+  photo: string;
 }
 
 /**
@@ -1764,6 +1775,16 @@ export function validateOnboardingContent(input: unknown): ContentValidation {
     // welcome at an upload (#2669). An app that does not know a newer key draws its default.
     if (wel.image !== undefined && !(WELCOME_IMAGE_KEYS as readonly string[]).includes(wel.image as string)) {
       push("welcome.image is not a bundled key");
+    }
+    if (wel.plate !== undefined) {
+      const p = (typeof wel.plate === "object" && wel.plate !== null ? wel.plate : {}) as Record<string, unknown>;
+      if (typeof p.photo !== "string" || !/^[0-9a-f]{64}$/.test(p.photo)) push("welcome.plate.photo must be an uploaded image's sha256");
+      const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+      if (!num(p.kcal) || p.kcal <= 0) push("welcome.plate.kcal must be above zero");
+      for (const g of ["proteinG", "carbsG", "fatG"]) {
+        const v = p[g];
+        if (!num(v) || v < 0) push(`welcome.plate.${g} must be zero or more`);
+      }
     }
   }
 
