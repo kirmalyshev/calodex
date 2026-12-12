@@ -10443,6 +10443,10 @@
           "image": {
             "$ref": "#/components/schemas/WelcomeImageKey",
             "description": "Which bundled hero the screen draws — a `WELCOME_IMAGE_KEYS` member. Absent: the app's default."
+          },
+          "plate": {
+            "$ref": "#/components/schemas/WelcomePlateAsset",
+            "description": "An uploaded plate that replaces the bundled one (#4321), so an experiment can give a country its own dish. The app downloads it and draws `image` (or the default) until it lands. A client that predates the field ignores it, which is why it is not a new value of `image`."
           }
         },
         "required": [
@@ -12906,6 +12910,35 @@
           "french-toast",
           "grain-bowl"
         ]
+      },
+      "WelcomePlateAsset": {
+        "type": "object",
+        "properties": {
+          "kcal": {
+            "type": "number"
+          },
+          "proteinG": {
+            "type": "number"
+          },
+          "carbsG": {
+            "type": "number"
+          },
+          "fatG": {
+            "type": "number"
+          },
+          "photo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "carbsG",
+          "fatG",
+          "kcal",
+          "photo",
+          "proteinG"
+        ],
+        "additionalProperties": false,
+        "description": "A plate's figures and the sha256 of its photo in the onboarding asset store."
       },
       "YearlyPlan": {
         "type": "object",
