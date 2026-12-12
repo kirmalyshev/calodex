@@ -444,10 +444,9 @@ test.describe("the flag on", () => {
     await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   });
 
-  // calodex_app#4336 X-1, voice-lead's fix round: multiline anchoring is Kirill's open card
-  // (WEB-8, WAIT), so the cancel must hold EXACTLY the paperclip's resting centre even when the
-  // composer grows — the crossfade's pair cannot jump as the rows do.
-  test("in a 3-line listening composer the cancel keeps the paperclip's centre", async ({ inWebApp: page }) => {
+  // calodex_app#4336 WEB-8: in the grown composer the paperclip/✕ and the mic/Send/✓ pairs sit
+  // at the field's bottom as iOS draws them; the waveform alone stays at its top.
+  test("a multiline composer anchors its buttons at the bottom and the waveform at the top", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript(hears("two eggs"));
     await page.reload();
@@ -455,19 +454,33 @@ test.describe("the flag on", () => {
     const box = page.locator(".cfield textarea.box");
     // Three lines of textarea rows: the composer grows well past its one-line height.
     await box.fill("two eggs and a slice of rye bread with butter\nplus a small yogurt\nand coffee with milk");
-    const clipCentre = await page.evaluate(`(() => {
-      const r = document.querySelector(".compose .ib:has(.i-paperclip)").getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2, rowH: document.querySelector(".compose").getBoundingClientRect().height };
-    })()`) as { x: number; y: number; rowH: number };
-    expect(clipCentre.rowH).toBeGreaterThan(60);
+    const typed = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s).getBoundingClientRect();
+      const field = q(".compose .cfield"), clip = q(".compose .ib:has(.i-paperclip)");
+      const send = q(".compose .cfield .ib.p:not(.vmic)"), mic = q(".compose .cfield .ib.vmic");
+      return { rowH: q(".compose").height, fieldBottom: field.bottom,
+        clipBottom: clip.bottom, clipX: clip.x + clip.width / 2, clipY: clip.y + clip.height / 2,
+        sendBottom: send.bottom, micBottom: mic.bottom };
+    })()`) as { rowH: number; fieldBottom: number; clipBottom: number; clipX: number; clipY: number; sendBottom: number; micBottom: number };
+    expect(typed.rowH).toBeGreaterThan(60);
+    expect(typed.clipBottom).toBeCloseTo(typed.fieldBottom, 0);
+    expect(typed.sendBottom).toBeCloseTo(typed.fieldBottom, 0);
+    expect(typed.micBottom).toBeCloseTo(typed.fieldBottom, 0);
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
-    const xCentre = await page.evaluate(`(() => {
-      const r = document.querySelector(".compose .ib.vmic-x").getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    })()`) as { x: number; y: number };
-    expect(xCentre.x).toBeCloseTo(clipCentre.x, 0);
-    expect(xCentre.y).toBeCloseTo(clipCentre.y, 0);
+    const listening = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s).getBoundingClientRect();
+      const field = q(".compose .cfield"), x = q(".compose .ib.vmic-x");
+      const check = q(".compose .cfield .ib.vmic.p"), wave = q(".compose .cfield .vmic-wave");
+      return { fieldTop: field.top, fieldBottom: field.bottom, xBottom: x.bottom,
+        xX: x.x + x.width / 2, xY: x.y + x.height / 2,
+        checkBottom: check.bottom, waveTop: wave.top };
+    })()`) as { fieldTop: number; fieldBottom: number; xBottom: number; xX: number; xY: number; checkBottom: number; waveTop: number };
+    expect(listening.xX).toBeCloseTo(typed.clipX, 0);
+    expect(listening.xY).toBeCloseTo(typed.clipY, 0);
+    expect(listening.xBottom).toBeCloseTo(listening.fieldBottom, 0);
+    expect(listening.checkBottom).toBeCloseTo(listening.fieldBottom, 0);
+    expect(listening.waveTop - listening.fieldTop).toBeCloseTo(12, 0);
   });
 
   // The + menu is the phone's chooser and the phone has no Voice tile (ieat-app#3513): four tiles,
