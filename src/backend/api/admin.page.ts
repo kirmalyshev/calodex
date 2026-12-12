@@ -1433,7 +1433,40 @@ details.how p { margin-top: 8px; }
       card.appendChild(add);
     }
     field(card, "Quick reply that starts the flow", w.cta, function (v) { w.cta = v; });
+    plateFields(card, w);
     return card;
+  }
+
+  // The uploaded welcome plate (calodex_app#4321): its photo and the figures the chips state.
+  // For one country, save it on an experiment arm targeted at that country.
+  function plateFields(card, w) {
+    var file = document.createElement("input");
+    file.type = "file";
+    file.accept = "image/jpeg,image/png,image/webp";
+    file.setAttribute("aria-label", "Welcome plate photo");
+    file.addEventListener("change", function () {
+      if (!file.files[0]) return;
+      fetch("/admin/api/template-assets", { method: "POST", headers: { authorization: "Bearer " + token }, body: file.files[0] })
+        .then(function (res) { return res.json().then(function (body) { if (!res.ok) throw new Error((body.errors || []).join(" ")); return body; }); })
+        .then(function (body) {
+          w.plate = w.plate || { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+          w.plate.photo = body.sha256;
+          render();
+        })
+        .catch(function (e) { status("Upload failed: " + e.message); });
+    });
+    var label = document.createElement("label");
+    label.textContent = w.plate ? "Plate photo: uploaded " + w.plate.photo.slice(0, 8) : "Plate photo (none: the bundled plate)";
+    card.appendChild(label);
+    card.appendChild(file);
+    if (!w.plate) return;
+    [["kcal", "Plate kcal"], ["proteinG", "Protein, g"], ["carbsG", "Carbs, g"], ["fatG", "Fat, g"]].forEach(function (f) {
+      field(card, f[1], w.plate[f[0]], function (v) { w.plate[f[0]] = v === "" ? NaN : Number(v); });
+    });
+    var drop = document.createElement("button");
+    drop.textContent = "Use the bundled plate";
+    drop.addEventListener("click", function () { delete w.plate; render(); });
+    card.appendChild(drop);
   }
 
   function buildingCard() {
