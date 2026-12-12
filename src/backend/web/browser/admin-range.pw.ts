@@ -479,9 +479,9 @@ test("Pushes lists each send with its account and the text as sent (#844)", asyn
 test.describe("the Numbers total row", () => {
   const DAYS = Array.from({ length: 8 }, (_, i) => ({
     date: `2026-12-${String(5 + i).padStart(2, "0")}`,
-    signups: i + 1, activations: i, analyses: (i + 1) * 10, costUsd: 0.01, unpriced: 0,
+    signups: i + 1, activations: i + 1, analyses: (i + 1) * 10, costUsd: 0.01, unpriced: i === 0 ? 1 : 0,
   }));
-  const TOTAL = ["Total · 8 days", "36", "28", "360", "$0.0800"];
+  const TOTAL = ["Total · 8 days", "36", "36", "360", "$0.0800 · 1 unpriced"];
 
   test("sums all eight days while seven show, and again after Show all", async ({ page }) => {
     const errors = watchConsole(page);
