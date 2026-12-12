@@ -133,9 +133,12 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
   transition: opacity .15s var(--ease), visibility .15s; }
 .compose .ib.vhidden { opacity: 0; visibility: hidden; pointer-events: none; }
 .chat .compose { position: relative; }
-/* the crossfade's pair holds the paperclip's own slot: centred in the row whatever its height
-   (multiline anchoring is q4334a's card, WEB-8 — the cancel must not pre-empt it) */
-.chat .compose .ib.vmic-x { position: absolute; left: 0; top: 0; bottom: 0; margin: auto 0; }
+/* the crossfade's pair holds the paperclip's own slot: the VISIBLE half stays in the flex row,
+   so keyboard order follows the composer a person sees; the hidden half is the absolute overlay.
+   Two never hold width at once, so the row does not move during the fade. */
+.chat .compose .ib.vmic-x { position: static; }
+.chat .compose .ib:first-child.vhidden, .chat .compose .ib.vmic-x.vhidden {
+  position: absolute; left: 0; top: 0; bottom: 0; margin: auto 0; }
 .vmic-note { font-size: 13px; color: var(--muted); padding: 6px 4px 0; }
 .chat .vmic-note { padding: 6px 52px 0; }
 .compose .cfield textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
