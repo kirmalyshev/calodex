@@ -362,12 +362,26 @@ function withPlate(content: OnboardingContent, control: OnboardingContent, regio
   };
 }
 
+/** The arm this account already holds, read without assigning one. A failed read is control. */
+async function assignedArm(deps: EngineDeps, userId: string, lang: Lang): Promise<OnboardingVariant | undefined> {
+  if (!(await switchOn(deps, "onboarding.experiments"))) return undefined;
+  try {
+    const experiment = await deps.store.runningOnboardingExperiment(lang);
+    const stored = experiment && await deps.store.onboardingAssignment(userId, experiment.id);
+    return stored ? experiment.variants.find((v) => v.content.version === stored.variant_id) : undefined;
+  } catch (err) {
+    console.error(`[eait] onboarding experiment read failed for ${lang}`, err);
+    return undefined;
+  }
+}
+
 /** The same plate for a surface that reads no onboarding copy (the paywalls): an upload, and the
  *  bundled hero when it is not the default. Enrols nobody. */
-export async function welcomeHeroFor(deps: EngineDeps, lang: Lang, region: string | null | undefined) {
+export async function welcomeHeroFor(deps: EngineDeps, userId: string, lang: Lang, region: string | null | undefined) {
   const { welcome } = await onboardingContent(deps, lang);
   const plate = welcomePlateIn(welcome, region);
-  const image = welcomeImageIn(welcome.image, region);
+  const arm = await assignedArm(deps, userId, lang);
+  const image = welcomeImageIn(arm ? arm.content.welcome.image : welcome.image, region);
   return { ...(plate ? { plate } : {}), ...(image === DEFAULT_WELCOME_IMAGE ? {} : { image }) };
 }
 

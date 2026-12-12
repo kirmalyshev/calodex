@@ -857,7 +857,7 @@ export function createRouter(
           } else if (sent !== null) console.log("[eait] profile: ignored an unknown channel");
           const view = await profileView(deps, userId);
           if (!view) return json({ error: "not-onboarded" }, 403);
-          const hero = await welcomeHeroFor(deps, view.profile.lang,
+          const hero = await welcomeHeroFor(deps, userId, view.profile.lang,
             regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? ""));
           return json({ ...view, ...(hero.plate ? { welcomePlate: hero.plate } : {}), ...(hero.image ? { welcomeImage: hero.image } : {}) });
         }

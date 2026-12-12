@@ -5114,6 +5114,26 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
     expect((await profile("en-DE")).welcomeImage).toBe("cordon-bleu");
     expect((await profile("en-US")).welcomeImage).toBeUndefined();
   });
+
+  it("gives an assigned account its arm's hero on the paywalls, and enrols nobody there", async () => {
+    const experiment = await createOnboardingExperiment(deps, "admin", "en");
+    await addOnboardingVariant(deps, experiment.id);
+    const arm = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    arm.welcome.image = "grain-bowl";
+    expect((await saveOnboardingVariant(deps, experiment.id, 1, arm)).ok).toBe(true);
+    await setOnboardingExperiment(deps, experiment.id, { weights: [0, 1] });
+    await saveSwitch(deps, "onboarding.experiments", true, "admin");
+    expect((await startOnboardingExperiment(deps, experiment.id)).ok).toBe(true);
+    const token = await store.issueToken(await webUser(await signIn("armed-web", "google", "en-DE")));
+    const get_ = async (path: string) => (await (await handle(new Request(`https://api.eait.fit${path}`, {
+      headers: { authorization: `Bearer ${token}`, "accept-language": "en-DE" },
+    }))).json()) as { welcomeImage?: string };
+
+    expect((await get_(ROUTES.profile)).welcomeImage).toBe("cordon-bleu");
+    expect(await store.onboardingAssignments(experiment.id)).toEqual([]);
+    await get_(`${ROUTES.onboarding}?lang=en&region=DE`);
+    expect((await get_(ROUTES.profile)).welcomeImage).toBe("grain-bowl");
+  });
 });
 
 describe("the welcome language picker (kirmalyshev-org/calodex_app#3898)", () => {

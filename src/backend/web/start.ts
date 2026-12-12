@@ -2136,7 +2136,7 @@ async function routeStart(
     }
     const chainAfter = chainReached ? Math.max(chainBefore, OFFER_CHAIN_RANK[step]) : chainBefore;
     return html(offer({
-      step, paywall: wp, code, codePercent: discount?.percent ?? null, hero: await welcomeHeroFor(ctx.deps, profile.lang, browserRegion(req)),
+      step, paywall: wp, code, codePercent: discount?.percent ?? null, hero: await welcomeHeroFor(ctx.deps, userId, profile.lang, browserRegion(req)),
       trialDays: trialSteps && step === "try" ? trial!.days : undefined,
       tryCtaHref: trialSteps && step === "try" ? `${START_PREFIX}/checkout?code=${encodeURIComponent(asCode!)}` : undefined,
       checkoutUrl: `${START_PREFIX}/checkout`,

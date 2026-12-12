@@ -1145,13 +1145,14 @@ describe("the paywall's B and C steps are their own funnel places (ieat-app#3719
 describe("the bundled plate per country (calodex_app#4321)", () => {
   it("gives DE, BR and TH their dish and everybody else the French toast", () => {
     expect(welcomeImageIn(undefined, "DE")).toBe("cordon-bleu");
-    expect(welcomeImageIn("french-toast", "br")).toBe("chicken-rice");
+    expect(welcomeImageIn("not-a-plate", "br")).toBe("chicken-rice");
     expect(welcomeImageIn(undefined, "TH")).toBe("krapao");
     for (const region of ["US", "", null, undefined, "xx"]) expect(welcomeImageIn(undefined, region)).toBe("french-toast");
   });
 
   it("keeps a hero an arm or an admin chose", () => {
     expect(welcomeImageIn("grain-bowl", "DE")).toBe("grain-bowl");
+    expect(welcomeImageIn("french-toast", "DE")).toBe("french-toast");
   });
 
   it("has figures that close on their kcal and a file for every key", () => {

@@ -447,8 +447,8 @@ export const COUNTRY_WELCOME_IMAGES: Partial<Record<CountryCode, WelcomeImageKey
 
 /** The bundled hero for a reader in `region`. A hero an arm or an admin chose outranks the country's. */
 export function welcomeImageIn(image: string | undefined, region: string | null | undefined): WelcomeImageKey {
-  const key = welcomeImageKey(image);
-  return key !== DEFAULT_WELCOME_IMAGE ? key : COUNTRY_WELCOME_IMAGES[countryFromRegion(region)] ?? key;
+  const chosen = image !== undefined && Object.hasOwn(WELCOME_PLATES, image);
+  return chosen ? image as WelcomeImageKey : COUNTRY_WELCOME_IMAGES[countryFromRegion(region)] ?? DEFAULT_WELCOME_IMAGE;
 }
 
 /** The uploaded plate a reader in `region` sees: their country's, else the default; none = bundled. */
