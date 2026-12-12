@@ -1,5 +1,5 @@
-// A meal-update job owns the chat composer's lock, so every way it stops or starts reading redraws
-// the screen (calodex_app#4344).
+// A meal-update job owns the chat composer's lock: it redraws the screen when it starts and when the
+// server fails, refuses or removes it (calodex_app#4344).
 import { afterAll, expect, it } from "bun:test";
 import type { MealRecord } from "@eait/shared";
 

@@ -262,7 +262,7 @@ async function follow(job: Job): Promise<void> {
         if (jobs.includes(job)) { job.step = last.step; job.line = last.line; job.items = last.items; changed(); }
         continue;
       }
-      if (last.kind === "removed") { drop(job); redrawScreen(); return; }
+      if (last.kind === "removed") { if (jobs.includes(job)) { drop(job); redrawScreen(); } return; }
       return settle(job, last.result, null);
     } catch (e) {
       if (!jobs.includes(job)) return;
