@@ -3,6 +3,7 @@
 // keys exist, and the labels are the boards' words.
 
 import { describe, expect, it } from "bun:test";
+import { BRANDS, branded } from "../brand.ts";
 import { LANGS_READY } from "../lang.ts";
 import { LANGS, type Lang } from "../types.ts";
 import { SHELL_COPY, shellCopyFor } from "./shell-copy.ts";
@@ -24,5 +25,30 @@ describe("SHELL_COPY", () => {
     expect(en.navProgress).toBe("Progress");
     expect(en.navChat).toBe("Chat");
     expect(en.navProfile).toBe("Profile");
+  });
+
+  it("uses natural Bulgarian voice phrasing without the Russianism 'ввод'", () => {
+    const bg = SHELL_COPY.bg!;
+    for (const [key, value] of Object.entries(bg)) {
+      expect(value, `bg.${key}`).not.toMatch(/ввод/i);
+    }
+    expect(bg.composerMicUnavailable).toContain("Гласовото въвеждане");
+  });
+
+  it("phrases Hungarian composerMicDenied without a fixed article before {domain}", () => {
+    const raw = SHELL_COPY.hu!.composerMicDenied;
+    expect(raw).toContain("{domain}");
+    expect(raw).not.toMatch(/\b[Aa]z?\s+\{domain\}/);
+    const calodex = branded(raw, BRANDS.calodex);
+    const eait = branded(raw, BRANDS.eait);
+    expect(calodex).toContain(BRANDS.calodex.domain);
+    expect(calodex).not.toMatch(/\b[Aa]z\s+calodex\.app/);
+    expect(eait).toContain(BRANDS.eait.domain);
+    expect(eait).not.toMatch(/\b[Aa]\s+eait\.fit/);
+  });
+
+  it("uses standard Ukrainian 'Голосове введення' for voice input", () => {
+    expect(SHELL_COPY.uk!.composerMicUnavailable).toContain("Голосове введення");
+    expect(SHELL_COPY.uk!.composerMicUnavailable).not.toMatch(/ввід/i);
   });
 });
