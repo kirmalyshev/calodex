@@ -937,6 +937,9 @@ export async function flush(): Promise<void> {
   if (me.entitlement.active) {
     for (const e of [...outbox.entries]) if (e.userId === uid && e.held?.kind === "subscription-required") await outbox.resend(e.id, uid);
   }
+  // Which meals are being updated, asked before a correction goes: a reload or another device
+  // started updates this tab has not heard of.
+  if (outbox.entries.some((e) => e.focusMealId !== undefined)) await rereadUpdating();
   await outbox.drain(uid);
 }
 
@@ -1068,8 +1071,6 @@ export function start(): Promise<void> {
     void (async () => {
       // Signed out on the way (a re-mint failed offline), or a screen that could not load: drawn again.
       if (!signedIn() || root().querySelector("p.error")) { if (!signedIn()) await signIn().catch(() => {}); await render(); }
-      // The boot's read may have failed offline: the outbox must know which meals are still updating.
-      await rereadUpdating();
       await flush();
     })();
   });

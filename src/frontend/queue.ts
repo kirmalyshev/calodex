@@ -218,10 +218,8 @@ export function takeSentNote(mealId: string): string {
 
 /** The meal's job, while it has one. */
 export const updateFor = (mealId: string): Job | undefined => jobs.find((j) => j.update?.mealId === mealId);
-holdWhileUpdating((mealId) => {
-  const state = updateFor(mealId)?.state;
-  return state === "reading" || state === "waiting";
-}, restoreJobs);
+// Only a LIVE update holds: a `waiting` one never reached the server, and may never be sent again.
+holdWhileUpdating((mealId) => updateFor(mealId)?.state === "reading", restoreJobs);
 /** Called on every change of any job; returns the way to stop. */
 export const watchJobs = (fn: () => void): (() => void) => { views.add(fn); return () => views.delete(fn); };
 export const updateWords = (job: Job): { title: string; line: string; pct: number } => ({

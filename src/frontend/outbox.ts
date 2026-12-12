@@ -139,13 +139,10 @@ export const holdWhileUpdating = (is: (mealId: string) => boolean, reread: () =>
 export const outbox: Outbox<File> = createOutbox<File>({
   load: async () => (await idb<WebQueued[] | undefined>("readonly", (s) => s.get(KEY))) ?? [],
   save: async (entries) => { await idb("readwrite", (s) => s.put(entries, KEY)); },
-  // A kept correction waits while its meal is still updating (calodex_app#4361) — the one door every
-  // Resend and drain goes through. A TypeError is "no answer": kept, and tried again by the next flush.
-  // ponytail: the drain is ordered, so turns behind it wait too, new ones and other meals' included.
-  send: async (entry, signal) => {
-    if (entry.focusMealId && mealBusy(entry.focusMealId)) throw new TypeError("meal updating");
-    return sendTurn(entry, undefined, signal);
-  },
+  send: (entry, signal) => sendTurn(entry, undefined, signal),
+  // A kept correction waits while its meal is being updated (calodex_app#4361): only it, and every
+  // Resend and drain asks here.
+  waits: (entry) => entry.focusMealId !== undefined && mealBusy(entry.focusMealId),
   sendDeadlineMs,
   failureOf,
   // The Blobs are IN the record, so saving the list without the entry is what lets go of them.
