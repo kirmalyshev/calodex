@@ -51,4 +51,29 @@ describe("SHELL_COPY", () => {
     expect(SHELL_COPY.uk!.composerMicUnavailable).toContain("Голосове введення");
     expect(SHELL_COPY.uk!.composerMicUnavailable).not.toMatch(/ввід/i);
   });
+
+  it("uses informal French 'tu' register across all voice lines", () => {
+    const fr = SHELL_COPY.fr!;
+    const voiceKeys = [
+      "composerMic",
+      "composerMicStop",
+      "composerMicCancel",
+      "composerListening",
+      "composerMicBlocked",
+      "composerMicDenied",
+      "composerMicNothing",
+      "composerMicUnavailable",
+    ] as const;
+    for (const key of voiceKeys) {
+      expect(fr[key], `fr.${key}`).not.toMatch(/(?:^|[^\p{L}])(vous|votre|vos|activez|cliquez|écrivez|réessayez)(?=$|[^\p{L}])/iu);
+    }
+    expect(fr.composerMicDenied).toContain("{domain}");
+    expect(fr.composerMicDenied).toContain("Active-le");
+    expect(fr.composerMicDenied).toContain("ton navigateur");
+    expect(fr.composerMicDenied).toContain("clique");
+    expect(fr.composerMicNothing).toContain("Clique");
+    expect(fr.composerMicNothing).toContain("réessaie");
+    expect(fr.composerMicUnavailable).toContain("Écris ton message");
+    expect(fr.composerMicUnavailable).toContain("clique");
+  });
 });
