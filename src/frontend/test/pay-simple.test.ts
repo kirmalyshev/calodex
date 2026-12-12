@@ -122,6 +122,9 @@ describe("the web pay sheet is white, with a bright per-month price and a grey b
       expect(text).toMatch(/\.plan2 \.pm \{[^}]*font-weight: 700; color: var\(--ink\)/);
       expect(text).toMatch(/\.plan2 \.billed, [^{]*\.plan2 \.save \{[^}]*font-weight: 400; color: var\(--muted\)/);
       expect(text).not.toMatch(/not\(:has\(>input:checked\)\) \.nm/);
+      expect(text).toMatch(/\.plan2 \{[^}]*box-shadow: 0 0 0 2px var\(--line\)/);
+      // the New Year billed year-1 price stays the heaviest figure (3.1.2(c)).
+      expect(text).toMatch(/\.plan2:has\(\.billed b\) \.pm \{ font-size: 16px; font-weight: 500; \}/);
     });
   }
   test("both renderers put the name, billed, saving and price in separate elements", () => {

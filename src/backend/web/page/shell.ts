@@ -241,8 +241,8 @@ body:has(.offer) { background: var(--surface); }
 .offer:has(> .heroimg) .x { position: absolute; left: calc(12px - 1.25rem); top: calc(12px - 1.25rem); }
 .offer h1 { text-align: center; }
 /* The offer's three steps (ieat-app#3464), drawn as the in-app pay screen draws them (pay.css.ts):
-   A's plan rows — radios, the trial band, billed under the name (3.1.2(c): as heavy as the per-month
-   figure) — and B's timeline; C is A with the offer's values (ieat-app#3617). A and C are
+   A's plan rows — radios, the trial band, billed and saving grey under the name (3.1.2(c)), the per-month price at the right (q4319)
+   — and B's timeline; C is A with the offer's values (ieat-app#3617). A and C are
    script-free: the title and the note follow the checked radio through :has. */
 .offer h1 { margin: .5rem 0 1rem; }
 .offer .t-m { display: none; }
@@ -250,7 +250,7 @@ body:has(.offer) { background: var(--surface); }
 .offer:has(input[name=plan][value=monthly]:checked) .t-m { display: block; }
 .pwp2 { display: flex; flex-direction: column; gap: 10px; margin-bottom: 1.25rem; }
 .plan2 { display: flex; flex-direction: column; background: var(--surface); border-radius: 18px;
-  box-shadow: 0 0 0 1px var(--hair); cursor: pointer; position: relative; overflow: hidden; }
+  box-shadow: 0 0 0 2px var(--line); cursor: pointer; position: relative; overflow: hidden; }
 .plan2 input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .plan2:has(>input:checked), .plan2:focus-within { box-shadow: 0 0 0 2px var(--ink); }
 .plan2 .band { background: var(--hair); color: var(--ink); font-size: 12px; font-weight: 700;
@@ -271,6 +271,7 @@ body:has(.offer) { background: var(--surface); }
 /* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's the heaviest figure. */
 .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .plan2 .billed b { font-weight: 700; font-size: 16px; color: var(--ink); }
+.plan2:has(.billed b) .pm { font-size: 16px; font-weight: 500; }
 /* B · try for free: the trial as a timeline, a rail between the dots. */
 .offer .tl { list-style: none; margin: .5rem 0; padding: 0; display: flex; flex-direction: column; }
 .offer .tl li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 22px 50px; min-height: 36px; }

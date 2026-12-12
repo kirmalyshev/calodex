@@ -38,7 +38,7 @@ body:has(.pay) .wtop { display: none; }
    the name with the billed price and the saving under it, the per-month price on the right. */
 .pay .pwp2 { display: flex; flex-direction: column; gap: 10px; }
 .pay .plan2 { display: flex; flex-direction: column; background: var(--surface); border-radius: 18px;
-  box-shadow: 0 0 0 1px var(--line); cursor: pointer; position: relative; overflow: hidden; }
+  box-shadow: 0 0 0 2px var(--line); cursor: pointer; position: relative; overflow: hidden; }
 .pay .plan2 input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .pay .plan2:has(>input:checked) { box-shadow: 0 0 0 2px var(--ink); }
 .pay .plan2:focus-within { box-shadow: 0 0 0 2px var(--ink); }
@@ -53,7 +53,6 @@ body:has(.pay) .wtop { display: none; }
   width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pay .plan2 .nmc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pay .plan2 .nm { font-size: 16px; font-weight: 500; }
-/* 3.1.2(c): the billed line stays as big as the per-month figure; both regular, only the title is heavy. */
 /* 3.1.2(c): the billed amount stays on the row, grey and regular under the bright per-month price
    at the right edge (Kirill q4319 'grey', calodex_app#4319, knowingly reversing q54). */
 .pay .plan2 .billed, .pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
@@ -61,6 +60,7 @@ body:has(.pay) .wtop { display: none; }
 /* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's the heaviest figure. */
 .pay .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .pay .plan2 .billed b { font-weight: 700; font-size: 16px; color: var(--ink); }
+.pay .plan2:has(.billed b) .pm { font-size: 16px; font-weight: 500; }
 /* B's timeline (Cal AI 06): a dot per step with its icon, the rail between them — the second rail
    is the line's colour, like the phone's stepRailOff. */
 /* margin: auto 0 centres the timeline in the column's free height (ieat-app#3505) — the phone's

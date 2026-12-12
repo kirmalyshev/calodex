@@ -2520,7 +2520,7 @@ describe("the soft offer after the plan", () => {
     return session;
   };
 
-  it("draws A on Cal AI's plans: trial title, billed price at the per-month weight (3.1.2(c)), no invented price", async () => {
+  it("draws A on Cal AI's plans: trial title, billed price on the row (3.1.2(c)), no invented price", async () => {
     const session = await toPlan();
     const html = await (await get("/start/offer", session)).text();
     expect(html).toContain("Try it for free");
