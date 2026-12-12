@@ -2520,7 +2520,7 @@ describe("the soft offer after the plan", () => {
     return session;
   };
 
-  it("draws A on Cal AI's plans: trial title, billed price at the per-month weight (3.1.2(c)), no invented price", async () => {
+  it("draws A on Cal AI's plans: trial title, billed price on the row (3.1.2(c)), no invented price", async () => {
     const session = await toPlan();
     const html = await (await get("/start/offer", session)).text();
     expect(html).toContain("Try it for free");
@@ -2603,7 +2603,7 @@ describe("the soft offer after the plan", () => {
         expect(a).not.toContain("New Year");
         expect(a).not.toContain("<s>");
         expect(a).toContain('value="yearly" checked');
-        expect(a).toContain("€39.99 billed yearly · save 33%");
+        expect(a).toContain(`<small class="billed">€39.99 billed yearly</small><small class="save">save 33%</small>`);
       }
     });
 
@@ -2728,7 +2728,7 @@ describe("the soft offer after the plan", () => {
       // The hero the in-app `#/pay` and the phone show (ieat-app#3465).
       expect(a).toContain('<img class="heroimg" src="/start/assets/img/frenchtoast.webp"');
       expect(a).toContain('alt="Protein 10 g, Carbs 53 g, Fat 13 g, 365 kcal"');
-      expect(a).toContain("€39.99 billed yearly · save 33%");
+      expect(a).toContain(`<small class="billed">€39.99 billed yearly</small><small class="save">save 33%</small>`);
       const b = await (await get("/start/offer?step=try", session)).text();
       const c = await (await get("/start/offer?step=offer", session)).text();
       expect(b).not.toContain('<img class="heroimg"');
@@ -2772,7 +2772,7 @@ describe("the soft offer after the plan", () => {
       expect(c).toContain('<input type="radio" name="plan" value="exit" checked>');
       expect(c).toMatch(/<div class="band">\d+% off<\/div>/);
       expect(c).toContain('<small class="billed"><s>€59.88</s> €23.99 billed yearly</small>');
-      expect(c).toContain('<div class="nm">Yearly · ');
+      expect(c).toContain('<div class="nm">Yearly</div>');
       expect(c).toContain('<button class="button primary" type="submit">Claim</button>');
       // The web offer sells no free days: A's unlock title, as on pay-cal-c-notrial.
       expect(c).toContain('<h1 class="t-y">Unlock Calodex to continue</h1>');

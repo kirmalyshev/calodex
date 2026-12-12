@@ -19,7 +19,7 @@ body:has(.pay) .wtop { display: none; }
    gone — the pane takes the whole sheet and loses the border (the phone's B draws none). */
 .pay .pane { display: flex; flex-direction: column; padding: 12px 20px
   calc(12px + env(safe-area-inset-bottom, 0px)); }
-.pay .sheet:has(.hero) .pane { margin-top: -48px; padding-top: 0; position: relative; }
+.pay .sheet:has(.hero) .pane { margin-top: -32px; padding-top: 0; position: relative; }
 .pay .sheet:not(:has(.hero)) .pane { flex: 1; padding-top: 76px; }
 .pay .pcol { display: flex; flex-direction: column; gap: 16px; flex: 1; }
 .pay .pcol h1 { margin: 0 0 6px; text-align: center; font-weight: 600; }
@@ -35,10 +35,10 @@ body:has(.pay) .wtop { display: none; }
 .pay .redeem input { flex: 1 1 140px; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; }
 .pay .redeem p { flex-basis: 100%; text-align: center; margin: 0; }
 /* A's plan rows (Cal AI 04, ieat-app#3442): Yearly over Monthly — the trial band on top, the check,
-   the name (with its saving tag) and the billed price under it, the per-month figure on the right. */
+   the name with the billed price and the saving under it, the per-month price on the right. */
 .pay .pwp2 { display: flex; flex-direction: column; gap: 10px; }
 .pay .plan2 { display: flex; flex-direction: column; background: var(--surface); border-radius: 18px;
-  box-shadow: 0 0 0 1px var(--line); cursor: pointer; position: relative; overflow: hidden; }
+  box-shadow: 0 0 0 2px var(--line); cursor: pointer; position: relative; overflow: hidden; }
 .pay .plan2 input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .pay .plan2:has(>input:checked) { box-shadow: 0 0 0 2px var(--ink); }
 .pay .plan2:focus-within { box-shadow: 0 0 0 2px var(--ink); }
@@ -53,14 +53,13 @@ body:has(.pay) .wtop { display: none; }
   width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pay .plan2 .nmc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pay .plan2 .nm { font-size: 16px; font-weight: 500; }
-/* 3.1.2(c): the billed line stays as big as the per-month figure; both regular, only the title is heavy. */
-.pay .plan2 .billed { font-size: 13px; font-weight: 400; }
-/* 3.1.2(c): the billed amount is the primary text colour at medium weight, picked or not (Kirill q54). */
-.pay .plan2 .billed { font-weight: 500; color: var(--ink); }
-/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's the heaviest figure. */
+/* 3.1.2(c): the billed amount stays on the row, grey and regular under the bright per-month price
+   at the right edge (Kirill q4319 'grey', calodex_app#4319, knowingly reversing q54). */
+.pay .plan2 .billed, .pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
+.pay .plan2 .pm { font-size: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; text-align: right; }
+/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's bold ink. */
 .pay .plan2 .billed s { color: var(--muted); font-weight: 400; }
-.pay .plan2 .billed b { font-weight: 700; font-size: 16px; }
-.pay .plan2:not(:has(>input:checked)) .nm { color: var(--muted); }
+.pay .plan2 .billed b { font-weight: 700; font-size: 16px; color: var(--ink); }
 /* B's timeline (Cal AI 06): a dot per step with its icon, the rail between them — the second rail
    is the line's colour, like the phone's stepRailOff. */
 /* margin: auto 0 centres the timeline in the column's free height (ieat-app#3505) — the phone's

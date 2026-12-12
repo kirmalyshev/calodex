@@ -94,11 +94,12 @@ test("A · the plans on Cal AI's flow: the trial title, Yearly over Monthly, Con
   const monthly = cards.nth(1);
   await expect(yearly.locator(".band")).toHaveText(/^3 days free$/i);
   await expect(yearly.locator(".band")).toHaveCSS("text-transform", "uppercase");
-  await expect(yearly.locator(".nm")).toContainText("Yearly · €3.33/month");
-  await expect(yearly.locator(".billed")).toHaveText("€39.99 billed yearly · save 33%");
+  await expect(yearly.locator(".nm")).toHaveText("Yearly");
+  await expect(yearly.locator(".pm")).toHaveText("€3.33/month");
+  await expect(yearly.locator(".billed")).toHaveText("€39.99 billed yearly");
   await expect(monthly.locator(".band")).toHaveCount(0);
-  await expect(monthly.locator(".nm")).toContainText("Monthly · €4.99/month");
-  await expect(monthly.locator(".nm")).toContainText("Monthly · €4.99/month");
+  await expect(monthly.locator(".nm")).toHaveText("Monthly");
+  await expect(monthly.locator(".pm")).toHaveText("€4.99/month");
 
   // Yearly picked: Continue, the price-free renewsPlain under it (#3465), the link carries this
   // account's id.
@@ -133,11 +134,11 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
   await expect(page.locator(".pay h1")).toHaveText("Unlock Calodex to continue");
   const yearly = page.locator(".pay .plan2").first();
   await expect(yearly.locator(".band")).toHaveText("New Year −40%");
-  await expect(yearly.locator(".nm")).toContainText("Yearly · ");
+  await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
   await expect(yearly.locator(".billed")).toHaveText("€39.99 €23.99 billed yearly");
-  await expect(yearly.locator(".nm")).toContainText("€2.00/month");
+  await expect(yearly.locator(".pm")).toHaveText("€2.00/month");
   const cta = page.locator(".pay .cta.p").first();
   await expect(cta).toHaveText("Continue");
   await expect(cta).toHaveAttribute("href", "/start/checkout?plan=newyear");
@@ -194,10 +195,10 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await expect(page.locator("h1:visible")).toHaveText("Unlock Calodex to continue");
   const yearly = page.locator(".plan2").first();
   await expect(yearly.locator(".band")).toHaveText("New Year −40%");
-  await expect(yearly.locator(".nm")).toContainText("Yearly · ");
+  await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
-  await expect(yearly.locator(".nm")).toContainText("€2.00/month");
+  await expect(yearly.locator(".pm")).toHaveText("€2.00/month");
   await expect(page.locator(".note:visible")).toHaveText("€23.99 first year, then €39.99/year. Cancel any time.");
   // Continue submits the checked radio: yearly is plan=newyear.
   await expect(page.locator("input[name=plan]:checked")).toHaveAttribute("value", "newyear");
@@ -248,7 +249,7 @@ test("× walks A → B (try for free) → C (the special offer) → closes (#344
   await expect(page.locator(".pay .hero")).toHaveCount(1);
   const offerRow = page.locator(".pay .plan2").first();
   await expect(offerRow.locator(".band")).toHaveText(/^66% off$/i);
-  await expect(offerRow.locator(".nm")).toContainText("Yearly · ");
+  await expect(offerRow.locator(".nm")).toHaveText("Yearly");
   await expect(offerRow.locator(".billed s")).toHaveText("€59.88");
   await expect(offerRow.locator(".billed")).toHaveText("€59.88 €19.99 billed yearly");
   const claim = page.locator(".pay .cta.p").first();
@@ -267,20 +268,22 @@ test("× walks A → B (try for free) → C (the special offer) → closes (#344
   await expect(page).not.toHaveURL(/#\/pay/);
 });
 
-test("A · the billed amount is dark and medium, never lighter than the per-month figure (3.1.2(c), #3442, q54)", async ({ page }) => {
+test("A · the billed amount stays on the row in grey under a bright per-month price (3.1.2(c), #3442, q4319)", async ({ page }) => {
   await selling(page, "paywall-billed");
   const yearly = page.locator(".pay .plan2").first();
   const billed = yearly.locator(".billed");
-  await expect(billed).toHaveText("€39.99 billed yearly · save 33%");
-  // Kirill q54: the primary text colour at medium weight (the picked name's own colour), 13px like the per-month figure.
-  await expect(billed).toHaveCSS("font-weight", "500");
+  await expect(billed).toHaveText("€39.99 billed yearly");
+  // Kirill q4319 'grey' reverses q54: billed is muted 400, the per-month price is the ink 700 one.
+  await expect(billed).toHaveCSS("font-weight", "400");
   await expect(billed).toHaveCSS("font-size", "13px");
-  await expect(yearly.locator(".billed")).toHaveCSS("font-size", "13px");
-  const ink = await yearly.locator(".nm").evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
-  await expect(billed).toHaveCSS("color", ink);
-  // Unpicked, it stays dark: only the name and the per-month figure go grey.
+  const color = (l: typeof billed) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
+  const price = yearly.locator(".pm");
+  await expect(price).toHaveCSS("font-weight", "700");
+  const muted = await color(billed);
+  expect(muted).not.toBe(await color(price));
+  // Unpicked, nothing changes colour.
   await page.locator(".pay .plan2").nth(1).click();
-  await expect(billed).toHaveCSS("color", ink);
+  await expect(billed).toHaveCSS("color", muted);
 });
 
 test("no trial owed: A's × goes straight to C, never through B (#3442)", async ({ page }) => {

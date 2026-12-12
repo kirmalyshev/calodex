@@ -95,10 +95,10 @@ ${cta(v.tryCtaHref ?? withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? 
       : code !== null && v.codePercent != null ? fill(pay.offerOff, { percent: paywallPercent(v.codePercent, v.lang) })
       : days > 0 ? fill(pay.trialBadge, { days: String(days) }) : null;
     const row = (value: "yearly" | "monthly" | "newyear" | "exit", name: string, billed: string | null, perMonth: string,
-        trial: string | null, checked: boolean): string => `<label class="plan2">
+        trial: string | null, checked: boolean, save: string | null = null): string => `<label class="plan2">
 <input type="radio" name="plan" value="${value}"${checked ? " checked" : ""}>
 ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
-<div class="nr"><i class="ck"></i><div class="nmc"><div class="nm">${escape(`${name} · ${perMonth}`)}</div>${billed === null ? "" : `<small class="billed">${billed}</small>`}</div></div>
+<div class="nr"><i class="ck"></i><div class="nmc"><div class="nm">${escape(name)}</div>${billed === null ? "" : `<small class="billed">${billed}</small>`}${save === null ? "" : `<small class="save">${escape(save)}</small>`}</div><b class="pm">${escape(perMonth)}</b></div>
 </label>`;
     const [before, after] = billedAround(pay);
     const rows = [
@@ -111,8 +111,8 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
           fill(pay.perMonthShort, { price: ny.pricePerMonth }), band, true)
         : row("yearly",
           pay.planYearly,
-          escape(fill(pay.billedYearly, { price: w.yearly.price })) + (w.yearly.save === null ? "" : ` · ${escape(w.yearly.save)}`),
-          fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true),
+          escape(fill(pay.billedYearly, { price: w.yearly.price })),
+          fill(pay.perMonthShort, { price: w.yearly.pricePerMonth }), band, true, w.yearly.save),
       w.monthly === null ? "" : row("monthly", pay.planMonthly, null,
         fill(pay.perMonthShort, { price: w.monthly.price }),
         monthlyDays > 0 ? fill(pay.trialBadge, { days: String(monthlyDays) }) : null,
