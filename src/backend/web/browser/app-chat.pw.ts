@@ -392,7 +392,7 @@ test("#/chat?focus= opens the meal's correction — its card, her opener, the wo
   await expect(page.locator(".thread li.me", { hasText: "half that" })).toBeVisible();
 });
 
-test("Enter keeps a focused correction in the composer while its meal is updating", async ({ inWebApp: page }) => {
+test("focused correction stays locked across Enter, starter, and search", async ({ inWebApp: page }) => {
   await logMeal(page);
   const day = await page.request.get("/api/v1/diary/day", {
     headers: { authorization: `Bearer ${await sessionToken(page)}` },
@@ -407,6 +407,10 @@ test("Enter keeps a focused correction in the composer while its meal is updatin
     await heldUpdate;
     await route.fallback();
   });
+  // An empty history draws the starter buttons, another path to sendText outside the composer.
+  await page.route("**/api/v1/messages?*", (route) => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ entries: [], before: null }),
+  }));
   try {
     await page.locator(".mdetail .ib").last().click();
     const queued = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/meals/update/queue"));
@@ -425,6 +429,24 @@ test("Enter keeps a focused correction in the composer while its meal is updatin
     await words.press("Enter");
     await expect(words).toHaveValue("half that");
     await expect(page.locator(".thread li.me", { hasText: "half that" })).toHaveCount(0);
+    expect(posts).toBe(0);
+
+    const starter = page.locator(".opts .opt").first();
+    await expect(starter).toBeVisible();
+    const starterText = await starter.locator(".ot").innerText();
+    await starter.click();
+    await expect(page.locator(".thread li.me", { hasText: starterText })).toHaveCount(0);
+    expect(posts).toBe(0);
+
+    await words.fill("");
+    await expect(words.locator("..")).not.toHaveClass(/\bon\b/);
+    await page.locator(".cp-log").click();
+    await page.getByRole("menuitem", { name: "Search" }).click();
+    const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
+    await search.fill("half a bowl");
+    await search.press("Enter");
+    await expect(words).toHaveValue("half a bowl");
+    await expect(words.locator("..")).toHaveClass(/\bon\b/);
     expect(posts).toBe(0);
   } finally {
     releaseUpdate();
