@@ -402,10 +402,9 @@ test.describe("the flag on", () => {
       headers: { authorization: `Bearer ${await sessionToken(page)}` },
     });
     const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
-    // The update's queue POST fails at once: the job settles failed before the chat draws.
-    let queued: Promise<unknown> | null = null;
+    // The update's queue POST fails at once, without reaching the server: the job settles failed
+    // before the chat draws. `route.fetch()` here really sent the correction first (calodex_app#4347).
     await page.route("**/api/v1/meals/update/queue", async (route) => {
-      queued = route.fetch().catch(() => null);
       await route.fulfill({ status: 500, body: "{}" });
     });
     await page.reload();
@@ -419,6 +418,43 @@ test.describe("the flag on", () => {
     const mic = page.locator(".vmic");
     await expect(mic).toBeVisible();
     await expect(mic).toBeEnabled();
+  });
+
+  // calodex_app#4347: when the running update FAILS while Chat is already open there is no redraw
+  // (#4344 owns that). The composer's live state must still re-arm on the next keystroke — Send
+  // enabled again, not accent-coloured but disabled until some later draw.
+  test("a failed update unlocks Send on the next keystroke", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await logMeal(page);
+    const day = await page.request.get("/api/v1/diary/day", {
+      headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    });
+    const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/meals/update/queue", async (route) => {
+      await gate;
+      await route.fulfill({ status: 500, body: "{}" });
+    });
+    await page.reload();
+    await page.evaluate(`location.hash = '#/meal/${mealId}'`);
+    await page.getByRole("button", { name: "Meal actions" }).click();
+    const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+    await page.getByRole("button", { name: "Re-read the photo" }).click();
+    await queued;
+    await page.evaluate(`location.hash = '#/chat?focus=${mealId}'`);
+    const box = page.locator(".cfield textarea.box");
+    const send = page.getByRole("button", { name: "Send" });
+    await expect(box).toHaveAttribute("placeholder", "This meal is updating");
+    await expect(send).toBeDisabled();
+    const failed = page.waitForResponse((r) => r.url().endsWith("/meals/update/queue") && r.status() === 500);
+    release();
+    await failed;
+    await page.waitForTimeout(50);
+    await box.fill("half the rice");
+    await expect(send).toBeEnabled();
+    await expect(page.locator(".vmic")).toBeVisible();
   });
 
   // calodex_app#4336 X-1 (web half): the control pairs crossfade over 150 ms instead of
