@@ -87,11 +87,13 @@ export interface OnboardingSignals {
   renderer?: number;
 }
 
+type ClientCapability = Pick<OnboardingSignals, "orderVersion" | "verdictVersion">;
+
 /** Whether this client can walk an arm's order. */
-const readsOrder = (signals: OnboardingSignals): boolean => (signals.orderVersion ?? 0) >= ONBOARDING_ORDER_VERSION;
+const readsOrder = (signals: ClientCapability): boolean => (signals.orderVersion ?? 0) >= ONBOARDING_ORDER_VERSION;
 
 /** Whether this client can render every first-verdict arm (ieat-app#3165). */
-const readsFirstVerdict = (signals: OnboardingSignals): boolean => (signals.verdictVersion ?? 0) >= FIRST_VERDICT_VERSION;
+const readsFirstVerdict = (signals: ClientCapability): boolean => (signals.verdictVersion ?? 0) >= FIRST_VERDICT_VERSION;
 
 /**
  * FNV-1a over `userId:experimentId` — the pick inside the weights.
@@ -268,6 +270,10 @@ export async function serveOnboarding(
   return served;
 }
 
+/** An arm held from a capable client, asked for by one that is not, is the live flow. */
+const drawsArm = (variant: OnboardingVariant, signals: ClientCapability): boolean =>
+  !(variant.order && !readsOrder(signals)) && !(variant.firstVerdict && !readsFirstVerdict(signals));
+
 async function servedRaw(
   deps: EngineDeps,
   userId: string | null,
@@ -279,9 +285,7 @@ async function servedRaw(
   const assigned = await assignVariant(deps, userId, signals, at);
   if (!assigned) return { content: control };
   const { order, firstVerdict } = assigned.variant;
-  if (order && !readsOrder(signals)) return { content: control };
-  // An arm held from a capable client, asked for by one that is not: the live flow, like an order.
-  if (firstVerdict && !readsFirstVerdict(signals)) return { content: control };
+  if (!drawsArm(assigned.variant, signals)) return { content: control };
   // Screens only to a client that can draw them (ieat-app#3167); never throws.
   const screens = await servedScreens(deps, assigned.variant, signals.lang, signals.tz, signals.renderer ?? 0, at);
   const content = usableContent(assigned.variant.content, control);
@@ -376,12 +380,15 @@ async function assignedArm(deps: EngineDeps, userId: string, lang: Lang): Promis
 }
 
 /** The same plate for a surface that reads no onboarding copy (the paywalls): an upload, and the
- *  bundled hero when it is not the default. Enrols nobody. */
-export async function welcomeHeroFor(deps: EngineDeps, userId: string, lang: Lang, region: string | null | undefined) {
-  const { welcome } = await onboardingContent(deps, lang);
-  const plate = welcomePlateIn(welcome, region);
+ *  bundled hero when it is not the default. The words the welcome was served (`servedRaw`'s
+ *  checks), and it enrols nobody. */
+export async function welcomeHeroFor(deps: EngineDeps, userId: string, lang: Lang, client: ClientCapability & Pick<OnboardingSignals, "region">) {
+  const control = await onboardingContent(deps, lang);
   const arm = await assignedArm(deps, userId, lang);
-  const image = welcomeImageIn(arm ? arm.content.welcome.image : welcome.image, region);
+  const { welcome } = arm && drawsArm(arm, client) ? usableContent(arm.content, control) : control;
+  // The image is the arm's and the upload is the live copy's, as `withPlate` serves the welcome.
+  const plate = welcomePlateIn(control.welcome, client.region);
+  const image = welcomeImageIn(welcome.image, client.region);
   return { ...(plate ? { plate } : {}), ...(image === DEFAULT_WELCOME_IMAGE ? {} : { image }) };
 }
 
