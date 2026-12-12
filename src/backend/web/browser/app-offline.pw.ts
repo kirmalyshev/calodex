@@ -255,11 +255,13 @@ test("a kept turn of an account that is no longer signed in here is not kept for
   await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
   await page.goto("/#/chat");
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+  // Before the photo, not just before going online: offline emulation reaches chromium's network
+  // service asynchronously, and under load the first send can slip out before it engages while its
+  // answer is eaten — the server then has a meal the client kept. The abort makes "no answer" deterministic.
+  await page.route("**/api/v1/meals/photo", (r) => r.abort("connectionreset"));
   await page.context().setOffline(true);
   await photo(page, "somebody else's lunch");
   await expect(waiting(page)).toHaveCount(1);
-  // Before going online, so A's photo cannot slip out and the discard is what empties the store.
-  await page.route("**/api/v1/meals/photo", (r) => r.abort("connectionreset"));
   const tokenA = await sessionToken(page);
   await page.context().setOffline(false);
   // The browser closes without Sign out: the session ends, and another person signs in here.
