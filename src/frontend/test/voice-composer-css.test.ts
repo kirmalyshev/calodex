@@ -13,7 +13,7 @@ describe("the voice composer's sheet", () => {
   });
 
   it("an empty composer note takes no vertical space", () => {
-    expect(shellCss).toContain(".comp-note:not(:has(> :not([hidden])))");
+    expect(shellCss).toContain(".comp-note:not(.vmic-note):not(:has(> :not([hidden])))");
   });
 
   it("Chat's wide note indent is scoped away from Home", () => {

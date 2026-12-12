@@ -181,7 +181,7 @@ h2 { font-size: 17px; }
 .compose .box::placeholder { color: var(--faint); }
 .compose .box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .comp-note { display: flex; align-items: center; gap: 6px; padding-top: 6px; }
-.comp-note:not(:has(> :not([hidden]))) { display: none; }
+.comp-note:not(.vmic-note):not(:has(> :not([hidden]))) { display: none; }
 .comp-note .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
 /* The composer's cancel is the same small text button a thread line's actions wear. */
 .act { background: none; border: 0; color: var(--muted); cursor: pointer;
