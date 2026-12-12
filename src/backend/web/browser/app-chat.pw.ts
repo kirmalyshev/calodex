@@ -412,7 +412,7 @@ test("Enter keeps a focused correction in the composer while its meal is updatin
     const queued = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/meals/update/queue"));
     await page.locator(".mpopup").getByText("Re-read the photo").click();
     await queued;
-    await page.evaluate("(id) => { location.hash = `#/chat?focus=${id}`; }", mealId);
+    await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
 
     const words = page.getByPlaceholder("This meal is updating");
     await expect(words).toBeVisible();
