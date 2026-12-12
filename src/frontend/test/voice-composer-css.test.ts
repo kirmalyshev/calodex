@@ -1,0 +1,47 @@
+// Voice composer layout and lifecycle (calodex_app#4336): the sheets are the contract here —
+// a transparent sticky composer, a second note gap, or a mask painted in the wrong colour is a
+// visual defect no unit of logic reaches. These pins name the board rule, not one screenshot.
+import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+
+const chatCss = readFileSync(new URL("../screens/chat.css.ts", import.meta.url).pathname, "utf8");
+const shellCss = readFileSync(new URL("../shell.css.ts", import.meta.url).pathname, "utf8");
+
+describe("the voice composer's sheet", () => {
+  it("Chat's sticky composer is opaque chat ground", () => {
+    expect(chatCss).toMatch(/\.chat \.comp \{ background: var\(--chat-ground\)/);
+  });
+
+  it("an empty composer note takes no vertical space", () => {
+    expect(shellCss).toContain(".comp-note:not(:has(> :not([hidden])))");
+  });
+
+  it("Chat's wide note indent is scoped away from Home", () => {
+    expect(chatCss).toMatch(/\.chat \.vmic-note \{[^}]*padding: 6px 52px 0/);
+    expect(chatCss).toMatch(/\.vmic-note \{[^}]*padding: 6px 4px 0/);
+  });
+
+  it("both multiline composers ellipsize a long placeholder", () => {
+    expect(chatCss).toContain(".compose .cfield textarea.box::placeholder");
+    expect(chatCss).not.toContain(".chat .compose textarea.box::placeholder");
+  });
+
+  it("the composer row keeps the board's 8px gap everywhere", () => {
+    expect(shellCss).toMatch(/\.compose \{ display: flex; gap: 8px/);
+  });
+
+  it("the paperclip mask is painted muted, not ink", () => {
+    expect(chatCss).toMatch(/\.chat \.compose \.ib:first-child \.ico \{[^}]*background: var\(--muted\)/);
+  });
+
+  it("the idle mic ring is 34px and the listening check glyph 18px", () => {
+    expect(chatCss).toContain("transparent 15px, var(--hair) 15.5px, var(--hair) 16.5px, transparent 17px");
+    expect(chatCss).toMatch(/\.compose \.cfield \.ib\.vmic\.p \.ico \{ width: 18px; height: 18px/);
+  });
+
+  it("the voice control pairs crossfade for 150ms rather than display-swapping", () => {
+    expect(chatCss).toContain("transition: opacity .15s var(--ease), visibility .15s");
+    expect(chatCss).toContain(".compose .ib.vhidden");
+  });
+});
+
