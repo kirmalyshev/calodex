@@ -20,7 +20,8 @@
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, OnboardingContentResponse, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
-import { ONBOARDING_ORDER_VERSION, type WelcomePlateAsset } from "../shared/onboarding.ts";
+import { ONBOARDING_ORDER_VERSION } from "../shared/onboarding-order.ts";
+import type { WelcomePlateAsset } from "../shared/onboarding.ts";
 import type { Lang } from "../shared/types.ts";
 
 let bearer: string | null = null;
