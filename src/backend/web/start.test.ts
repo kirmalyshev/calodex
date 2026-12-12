@@ -8,6 +8,7 @@
 
 import { prelimCards } from "./page/moment.ts";
 import { frontDoor } from "./page/front-door.ts";
+import { offer } from "./page/offer.ts";
 import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
@@ -21,7 +22,7 @@ import {
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst, pacePreview,
   screenForStep, screenOptions,
-  kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, type Profile,
+  kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, welcomePlateAlt, type Profile,
 } from "@eait/shared";
 import { PKCS8_BEGIN, PKCS8_END, configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
@@ -5017,6 +5018,32 @@ describe("refer a friend", () => {
     await post("/start/country", { answer: "de" }, signed);
     expect((await get("/start/referral", signed)).headers.get("location")).toBe("/start/chat");
     expect((await post("/start/referral", { code: "K7M2QD" }, signed)).headers.get("location")).toBe("/start/chat");
+  });
+});
+
+describe("an uploaded welcome plate (calodex_app#4321)", () => {
+  const plate = { photo: "b".repeat(64), kcal: 512, proteinG: 31, carbsG: 44, fatG: 22 };
+  const src = `/api/v1/onboarding/assets/${plate.photo}`;
+
+  it("replaces the front door's photo and chip figures", () => {
+    const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    content.welcome.plate = plate;
+    const html = frontDoor(content, { q: "/q", signup: "/s" }, "en");
+    expect(html).toContain(`url(&quot;${src}&quot;)`);
+    expect(html).toContain("512");
+    expect(html).toContain(">31<");
+    expect(frontDoor(DEFAULT_ONBOARDING_CONTENT, { q: "/q", signup: "/s" }, "en")).not.toContain("onboarding/assets");
+  });
+
+  it("is the offer page's photo, with its own figures as the alt", () => {
+    const base = {
+      step: "plans", paywall: { offer: null, yearly: null, monthly: null, promoYearly: null, lifetime: null }, checkoutUrl: "/c", privacyHref: null, termsHref: null,
+      closeHref: "/x", timezone: "UTC", now: new Date(), lang: "en",
+    } as unknown as Parameters<typeof offer>[0];
+    const html = offer({ ...base, plate });
+    expect(html).toContain(`src="${src}"`);
+    expect(html).toContain(welcomePlateAlt(plate, "en"));
+    expect(offer(base)).toContain("frenchtoast.webp");
   });
 });
 

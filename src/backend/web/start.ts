@@ -2130,8 +2130,8 @@ async function routeStart(
     const chainReached = stepIndex === 0 || chainBefore >= OFFER_CHAIN_RANK[chain[stepIndex - 1]!];
     const inPaywallRun = !countryAnswered(profile) && !loggedMeal
       && !(await entitlementFor(ctx.deps, userId)).active;
+    const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
     if (chainReached && inPaywallRun) {
-      const content = await onboardingContentFor(ctx.deps, userId, webSignals(profile.lang, req));
       const place = step === "plans" ? "paywall" : step === "try" ? "paywall_try" : "paywall_offer";
       // One deterministic id per account, run and step. `/start`'s run id IS the account id — a
       // reinstall is the app's new run, not the browser's — so a refresh, a back/forward render or
@@ -2140,7 +2140,7 @@ async function routeStart(
     }
     const chainAfter = chainReached ? Math.max(chainBefore, OFFER_CHAIN_RANK[step]) : chainBefore;
     return html(offer({
-      step, paywall: wp, code, codePercent: discount?.percent ?? null,
+      step, paywall: wp, code, codePercent: discount?.percent ?? null, plate: content.welcome.plate,
       trialDays: trialSteps && step === "try" ? trial!.days : undefined,
       tryCtaHref: trialSteps && step === "try" ? `${START_PREFIX}/checkout?code=${encodeURIComponent(asCode!)}` : undefined,
       checkoutUrl: `${START_PREFIX}/checkout`,
