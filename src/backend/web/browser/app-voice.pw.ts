@@ -3,7 +3,7 @@
 // the profile) and `SpeechRecognition.available({ processLocally: true })` answering "available".
 // Anything else (no API, "downloadable", "unavailable") is today's composer, no button.
 // With a stubbed recognizer a result lands in the field and is NOT sent.
-import { expect, test } from "./fixtures.ts";
+import { expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
 const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 /** A recognizer whose on-device pack is installed: `available()` answers "available". */
@@ -331,6 +331,81 @@ test.describe("the flag on", () => {
     await expect.poll(() => page.evaluate("window.__stops")).toBe(1);
     // Home drawn: its profile refetch has landed before the test ends.
     await expect(page.getByRole("button", { name: "Upload a photo" })).toBeVisible();
+  });
+
+  // calodex_app#4336 WEB-9: the mic must not clobber Chat's per-state placeholder with what the
+  // field held when it attached — the focus sheet's prompt is "Say what was wrong", and a sync
+  // (the recognizer resolving, a keystroke, a cancel) has to leave it standing.
+  test("a focused meal's composer keeps its own placeholder once the mic arrives", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await logMeal(page);
+    const day = await page.request.get("/api/v1/diary/day", {
+      headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    });
+    const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
+    await page.reload();
+    await page.evaluate(`location.hash = '#/chat?focus=${mealId}'`);
+    const box = page.locator(".cfield textarea.box");
+    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
+    await expect(box).toHaveAttribute("placeholder", "Say what was wrong");
+    // A sync cycle (type, listen, cancel) still ends on the focus prompt, not a stale snapshot.
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("two eggs");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(box).toHaveAttribute("placeholder", "Say what was wrong");
+  });
+
+  // calodex_app#4336 WEB-10: a focused meal's update owns the box — while it runs the placeholder
+  // says so, Send is off, and the mic is gone, so nothing can be dictated into a locked composer.
+  test("an updating meal's composer locks the mic out", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await logMeal(page);
+    const day = await page.request.get("/api/v1/diary/day", {
+      headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    });
+    const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
+    // The update's queue POST never answers inside the test: the job stays running the whole time.
+    await page.route("**/api/v1/meals/update/queue", () => {});
+    await page.reload();
+    await page.evaluate(`location.hash = '#/meal/${mealId}'`);
+    await page.getByRole("button", { name: "Meal actions" }).click();
+    await page.getByRole("button", { name: "Re-read the photo" }).click();
+    await page.evaluate(`location.hash = '#/chat?focus=${mealId}'`);
+    const box = page.locator(".cfield textarea.box");
+    await expect(box).toHaveAttribute("placeholder", "This meal is updating");
+    await box.fill("half the rice");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+    // The mic button is in the tree (its fade is the crossfade's) but gone for every purpose:
+    // invisible, disabled, and not the start of a session.
+    const mic = page.locator(".vmic");
+    await expect(mic).toBeHidden();
+    await expect(mic).toBeDisabled();
+  });
+
+  // calodex_app#4336 X-1 (web half): the control pairs crossfade over 150 ms instead of
+  // display-swapping. The computed style is the deterministic half of that proof; the screenshots
+  // are the other. visibility is in the transition so a leaving control neither clicks nor reads.
+  test("the paperclip and the mic crossfade rather than display-swap", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
+    const clip = page.getByRole("button", { name: "Add a photo" });
+    const style = await page.evaluate(`(() => {
+      const b = [...document.querySelectorAll(".compose .ib")].find((x) => x.querySelector(".i-paperclip"));
+      const cs = getComputedStyle(b);
+      return { duration: cs.transitionDuration, props: cs.transitionProperty };
+    })()`) as { duration: string; props: string };
+    expect(style.duration).toBe("0.15s, 0.15s");
+    expect(style.props).toContain("opacity");
+    // Listening: the paperclip leaves through the fade — visibility hidden, still in the tree.
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(clip).toBeHidden();
+    expect(await page.evaluate("document.querySelector('.compose .ib:has(.i-paperclip)').hidden")).toBe(false);
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   });
 
   // The + menu is the phone's chooser and the phone has no Voice tile (ieat-app#3513): four tiles,
