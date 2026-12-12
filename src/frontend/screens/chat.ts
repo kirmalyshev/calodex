@@ -640,6 +640,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   });
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (focusMeal !== null && updateFor(focusMeal.id) !== undefined) return;
     const files = attached;
     const text = words.value.trim();
     if (files.length === 0 && text === "") return;
