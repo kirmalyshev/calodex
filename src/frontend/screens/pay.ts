@@ -11,6 +11,7 @@
 // the host does not sell and never draws; B's zero is the yearly price's own (`zeroLike`). The
 // trial rides the picked plan's days: the trial words while one is sold, the renewal otherwise.
 
+import { ROUTES } from "../../shared/contract.ts";
 import { fill } from "../../shared/lang.ts";
 import { WELCOME_PLATES } from "../../shared/onboarding.ts";
 import { paywallPercent, zeroLike, type ExitOffer, type PaywallPlan, type WebPaywall } from "../../shared/paywall.ts";
@@ -177,8 +178,10 @@ export function payScreen(frame: Frame): HTMLElement {
   // takes the whole sheet (`:has(.hero)` in the css decides).
   const hero = el("div", "hero");
   const img = el("img", "") as HTMLImageElement;
-  img.src = HERO_SRC;
-  img.alt = welcomePlateAlt(WELCOME_PLATES["french-toast"], lang);
+  // An uploaded plate for this country replaces the toast and its figures (calodex_app#4321).
+  const plate = frame.me?.welcomePlate;
+  img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : HERO_SRC;
+  img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES["french-toast"], lang);
   hero.append(img);
   const dropHero = (): void => { hero.remove(); };
 

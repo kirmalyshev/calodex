@@ -1,5 +1,5 @@
 import type { Lang, OnboardingContent } from "@eait/shared";
-import { fill, kcalNumbers, LANG_FLAG, LANG_LABEL, LANGS_READY, spellUnit } from "@eait/shared";
+import { fill, kcalNumbers, LANG_FLAG, LANG_LABEL, LANGS_READY, ROUTES, spellUnit, welcomePlateAlt } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
 import { wtop } from "./board.ts";
 import { escape, shell } from "./shell.ts";
@@ -23,8 +23,12 @@ export function frontDoor(
 ): string {
   const PAGE_COPY = pageCopyFor(lang);
   const welcome = content.welcome;
-  const kcal = kcalNumbers(lang)(WELCOME_DEMO_KCAL);
-  const alt = escape(fill(PAGE_COPY.welcomeDemoAlt, { kcal }));
+  // An uploaded plate replaces the bundled photo and its figures together (calodex_app#4321).
+  const plate = welcome.plate;
+  const figures = plate ?? { ...WELCOME_CHIPS, proteinG: WELCOME_CHIPS.protein, carbsG: WELCOME_CHIPS.carbs, fatG: WELCOME_CHIPS.fat, kcal: WELCOME_DEMO_KCAL };
+  const kcal = kcalNumbers(lang)(figures.kcal);
+  const photo = plate ? ` style="background-image:url(&quot;${escape(`/api${ROUTES.onboardingAsset(plate.photo)}`)}&quot;)"` : "";
+  const alt = escape(plate ? welcomePlateAlt(plate, lang) : fill(PAGE_COPY.welcomeDemoAlt, { kcal }));
   const g = spellUnit(lang, "g");
   const chip = (pos: string, d: number, tone: string, icon: string, label: string, figure: string, unit: string) =>
     `<div class="wchip" style="${pos};--d:${d}s"><span class="tile ${tone}"><i class="ico i-${icon}"></i></span>` +
@@ -38,11 +42,11 @@ ${wtop(langChip(lang, PAGE_COPY.languageLabel))}
 <div class="wcenter"><div class="wdemo">
   <div class="wherobox">
   <div class="whero" role="img" aria-label="${alt}">
-    <div class="ph"></div><div class="vf"><i></i><i></i><i></i><i></i></div>
+    <div class="ph"${photo}></div><div class="vf"><i></i><i></i><i></i><i></i></div>
     <div class="sh"></div><div class="fl"></div><div class="sw"></div>
-    ${chip("left:6.7%;top:26.8%", 2.15, "p", "protein", m.protein, String(WELCOME_CHIPS.protein), g)}
-    ${chip("right:6.2%;top:34%", 2.35, "c", "carbs", m.carbs, String(WELCOME_CHIPS.carbs), g)}
-    ${chip("left:5.1%;top:56.8%", 2.55, "f", "fat", m.fat, String(WELCOME_CHIPS.fat), g)}
+    ${chip("left:6.7%;top:26.8%", 2.15, "p", "protein", m.protein, String(figures.proteinG), g)}
+    ${chip("right:6.2%;top:34%", 2.35, "c", "carbs", m.carbs, String(figures.carbsG), g)}
+    ${chip("left:5.1%;top:56.8%", 2.55, "f", "fat", m.fat, String(figures.fatG), g)}
     ${chip("right:5.6%;top:66.4%", 2.75, "", "kcal", content.building.rows.calories, kcal, spellUnit(lang, "kcal"))}
   </div>
   </div>

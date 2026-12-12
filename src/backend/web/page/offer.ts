@@ -1,4 +1,4 @@
-import { billedAround, fill, payCopyFor, paywallPercent, trialBillLine, welcomePlateAlt, WELCOME_PLATES, zeroLike } from "@eait/shared";
+import { billedAround, fill, payCopyFor, paywallPercent, trialBillLine, welcomePlateAlt, ROUTES, WELCOME_PLATES, zeroLike, type WelcomePlateAsset } from "@eait/shared";
 import type { ExitOffer, Lang, PayCopy, WebPaywall } from "@eait/shared";
 import { pageCopyFor } from "../copy.ts";
 import { IMG_URL_DIR } from "./board.ts";
@@ -38,6 +38,8 @@ export interface OfferView {
   timezone: string;
   now: Date;
   lang: Lang;
+  /** An uploaded welcome plate from the served content (calodex_app#4321); absent: the French toast. */
+  plate?: WelcomePlateAsset | undefined;
 }
 
 export function offer(v: OfferView): string {
@@ -125,7 +127,7 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
 <p class="note t-m">${escape(pay.renewsPlain)}</p>`;
     return shell(PAGE_COPY.titleOffer, `
 <form class="offer" action="${escape(v.checkoutUrl)}" method="get">
-${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${IMG_URL_DIR}/frenchtoast.webp" alt="${escape(welcomePlateAlt(WELCOME_PLATES["french-toast"], v.lang))}">
+${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${v.plate ? escape(`/api${ROUTES.onboardingAsset(v.plate.photo)}`) : `${IMG_URL_DIR}/frenchtoast.webp`}" alt="${escape(welcomePlateAlt(v.plate ?? WELCOME_PLATES["french-toast"], v.lang))}">
 ${x}
 <h1 class="t-y">${escape(fill(days > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(days) }))}</h1>
 <h1 class="t-m">${escape(fill(monthlyDays > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(monthlyDays) }))}</h1>

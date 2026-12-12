@@ -121,3 +121,10 @@ describe("the web pay sheet is white with a dark medium billed line", () => {
     expect(shell).not.toMatch(/:is\(\.nm, \.billed/);
   });
 });
+
+// calodex_app#4321: the uploaded plate and its figures come off the profile together.
+test("the pay hero draws the profile's uploaded plate, else the toast", () => {
+  expect(src).toContain("const plate = frame.me?.welcomePlate;");
+  expect(src).toContain("img.src = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : HERO_SRC;");
+  expect(src).toContain('img.alt = welcomePlateAlt(plate ?? WELCOME_PLATES["french-toast"], lang);');
+});

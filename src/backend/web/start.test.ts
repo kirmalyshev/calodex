@@ -21,7 +21,7 @@ import {
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst, pacePreview,
   screenForStep, screenOptions,
-  kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, type Profile,
+  kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, welcomePlateAlt, type Profile,
 } from "@eait/shared";
 import { PKCS8_BEGIN, PKCS8_END, configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
@@ -31,7 +31,7 @@ import type { EngineDeps } from "../engine/index.ts";
 import { REVENUECAT_WEBHOOK_PATH } from "../api/revenuecat.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
-import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent } from "../engine/index.ts";
+import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent, addOnboardingVariant, createOnboardingExperiment, saveOnboardingVariant, saveSwitch, setOnboardingExperiment, startOnboardingExperiment } from "../engine/index.ts";
 import { createRouter } from "../api/routes.ts";
 import { fakeAnalytics } from "../analytics/fake.ts";
 import { fakePush } from "../push/fake.ts";
@@ -5017,6 +5017,75 @@ describe("refer a friend", () => {
     await post("/start/country", { answer: "de" }, signed);
     expect((await get("/start/referral", signed)).headers.get("location")).toBe("/start/chat");
     expect((await post("/start/referral", { code: "K7M2QD" }, signed)).headers.get("location")).toBe("/start/chat");
+  });
+});
+
+describe("the uploaded welcome plate per country (calodex_app#4321)", () => {
+  const plateOf = (ch: string, kcal: number) => ({ photo: ch.repeat(64), kcal, proteinG: 31, carbsG: 44, fatG: 22 });
+  const de = plateOf("d", 512);
+  const th = plateOf("e", 640);
+  const src = (p: { photo: string }) => `/api/v1/onboarding/assets/${p.photo}`;
+
+  const seed = async () => {
+    for (const p of [de, th]) await store.putTemplateAsset(p.photo, "image/webp", new Uint8Array([1]));
+    const content = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    content.welcome.plates = { de, th };
+    expect((await saveOnboardingContent(deps, content, "en")).ok).toBe(true);
+  };
+  beforeEach(seed);
+
+  it("draws the visitor's own country on the /start welcome, with that plate's alt", async () => {
+    for (const [tag, plate] of [["en-DE", de], ["en-TH", th], ["en-Latn-DE", de]] as const) {
+      const html = await (await get("/start", undefined, { "accept-language": tag })).text();
+      expect(html).toContain(`url(&quot;${src(plate)}&quot;)`);
+      expect(html).toContain(`aria-label="${welcomePlateAlt(plate, "en")}"`);
+    }
+    const other = await (await get("/start", undefined, { "accept-language": "en-US" })).text();
+    expect(other).not.toContain("onboarding/assets");
+  });
+
+  it("serves the app its ?region= plate without the map, in an experiment arm too", async () => {
+    const served = async (region: string) => {
+      const token = await store.issueToken(await store.createUser("en"));
+      const res = await handle(new Request(`https://api.eait.fit${ROUTES.onboarding}?lang=en&region=${region}`, {
+        headers: { authorization: `Bearer ${token}` },
+      }));
+      return ((await res.json()) as { content: { welcome: Record<string, unknown> } }).content.welcome;
+    };
+    const experiment = await createOnboardingExperiment(deps, "admin", "en");
+    await addOnboardingVariant(deps, experiment.id);
+    const arm = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    arm.welcome.cta = "Arm";
+    arm.welcome.plate = th;
+    expect((await saveOnboardingVariant(deps, experiment.id, 1, arm)).ok).toBe(true);
+    await setOnboardingExperiment(deps, experiment.id, { weights: [0, 1] });
+    await saveSwitch(deps, "onboarding.experiments", true, "admin");
+    expect((await startOnboardingExperiment(deps, experiment.id)).ok).toBe(true);
+
+    const welcome = await served("DE");
+    expect(welcome.cta).toBe("Arm");
+    expect(welcome.plate).toEqual(de);
+    expect(welcome.plates).toBeUndefined();
+    expect((await served("US")).plate).toBeUndefined();
+  });
+
+  it("draws the same plate on the offer page", async () => {
+    router({ ...CONFIG, webPaywall: PAYWALL });
+    await seed(); // a new router is a new store
+    const session = await signIn("plate-web", "google", "en-DE");
+    await answerAll(session, ANSWERS);
+    const html = await (await get("/start/offer", session, { "accept-language": "en-DE" })).text();
+    expect(html).toContain(`src="${src(de)}"`);
+    expect(html).toContain(welcomePlateAlt(de, "en"));
+  });
+
+  it("sends the browser app's paywall the same plate on the profile", async () => {
+    const userId = await webUser(await signIn("plate-spa", "google", "en-TH"));
+    const token = await store.issueToken(userId);
+    const body = await (await handle(new Request(`https://api.eait.fit${ROUTES.profile}`, {
+      headers: { authorization: `Bearer ${token}`, "accept-language": "en-TH" },
+    }))).json() as { welcomePlate?: unknown };
+    expect(body.welcomePlate).toEqual(th);
   });
 });
 

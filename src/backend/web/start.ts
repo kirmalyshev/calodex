@@ -30,7 +30,7 @@ import {
   renderableVerdicts, REMOVABLE_PLACES, resolveCountry, ROUTES, screenForStep,
   medicalOptionValues, screenOptions, screenOptionValues, suggestionFirst,
   switchedLine, targetRange, TARGET_STEP_KG, threadCopyFor, weightToKg,
-  LANGS, LANGS_READY, acceptLang, acceptLanguageTags, countText, numbers, signupCopyFor, verdictPillLabel,
+  LANGS, LANGS_READY, acceptLang, acceptLanguageTags, regionOfTag, countText, numbers, signupCopyFor, verdictPillLabel,
   ONBOARDING_ORDER_VERSION, orderFellBack,
   type ChatEntry, type ChatPrompt, type ChatPromptId, type CountryCode, type Diet, type Goal, type Lang,
   type Barrier, type CountedBefore, type MedicalOptionId, type NumberField, type OnboardingContent, type PatchProfileRequest,
@@ -45,7 +45,7 @@ import { checkWebProvider } from "../auth/web-auth-check.ts";
 import {
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
   onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
-  sendEmailCode, signInWithProvider, paywallOf, exitOfferEnabledOf, promoOf, verifyEmailCode,
+  sendEmailCode, signInWithProvider, paywallOf, welcomePlateFor, exitOfferEnabledOf, promoOf, verifyEmailCode,
   EMAIL_ADDRESS, EMAIL_RESEND_SEC, normalizeEmail, type OnboardingSignals,
   type EngineDeps,
 } from "../engine/index.ts";
@@ -163,7 +163,7 @@ const browserLang = (req: Request): Lang => {
  * — the front door's first render has none — which is why an `hours` rule is app-only.
  */
 const browserRegion = (req: Request): string | null =>
-  acceptLanguageTags(req.headers.get("accept-language"))[0]?.split("-")[1] ?? null;
+  regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? "") ?? null;
 
 /**
  * The welcome's language chip (ieat-app#2050): the code picked there, before any account exists.
@@ -535,10 +535,6 @@ export function walkFor(profile: Profile, content: OnboardingContent, order?: re
 function webSignals(lang: Lang, req: Request): Pick<OnboardingSignals, "lang" | "surface" | "region" | "orderVersion"> {
   return { lang, surface: "web", region: browserRegion(req), orderVersion: ONBOARDING_ORDER_VERSION };
 }
-
-/** A tag's region: the first two-letter subtag after the language, so "zh-Hans-CN" still answers. */
-const regionOf = (tag: string): string | undefined =>
-  tag.split("-").slice(1).find((part) => /^[A-Za-z]{2}$/.test(part));
 
 /**
  * The values a choice or chips question offers, with the admin's labels on them.
@@ -1359,7 +1355,7 @@ async function routeStart(
     // the same default the phone applies (`defaultUnits`), so a US browser opens on imperial.
     const units: UnitSystem = profile.units
       ?? defaultUnits(
-        regionOf(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? "") ?? "",
+        regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? "") ?? "",
       );
     /** A `?draft=` carries a typed-but-uncommitted answer across the unit toggle — metric. */
     const draftParam = url.searchParams.get("draft");
@@ -1729,7 +1725,7 @@ async function routeStart(
     // thing that leaves the server. Here it preselects rather than writes.
     const tags = acceptLanguageTags(req.headers.get("accept-language"));
     const resolved = resolveCountry({
-      regions: tags.map(regionOf),
+      regions: tags.map(regionOfTag),
       languages: tags,
       email: await ctx.store.emailForUser(userId),
     });
@@ -2140,7 +2136,7 @@ async function routeStart(
     }
     const chainAfter = chainReached ? Math.max(chainBefore, OFFER_CHAIN_RANK[step]) : chainBefore;
     return html(offer({
-      step, paywall: wp, code, codePercent: discount?.percent ?? null,
+      step, paywall: wp, code, codePercent: discount?.percent ?? null, plate: await welcomePlateFor(ctx.deps, profile.lang, browserRegion(req)),
       trialDays: trialSteps && step === "try" ? trial!.days : undefined,
       tryCtaHref: trialSteps && step === "try" ? `${START_PREFIX}/checkout?code=${encodeURIComponent(asCode!)}` : undefined,
       checkoutUrl: `${START_PREFIX}/checkout`,

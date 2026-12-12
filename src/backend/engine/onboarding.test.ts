@@ -17,7 +17,7 @@ import type { EngineDeps } from "./deps.ts";
 import { analyticsRequestOf } from "./analytics.ts";
 import { appendLines } from "./chat.ts";
 import {
-  assignVariant, onboardingContent, onboardingContentFor, onboardingFunnel, recordOnboardingEvents,
+  addOnboardingVariant, assignVariant, createOnboardingExperiment, saveOnboardingVariant, onboardingContent, onboardingContentFor, onboardingFunnel, recordOnboardingEvents,
   resetOnboardingContent, saveOnboardingContent,
 } from "./onboarding.ts";
 
@@ -72,6 +72,23 @@ describe("content", () => {
     // experiments into one meaningless number.
     expect(saved.ok && saved.content.version).toBe(before + 1);
     expect((await onboardingContent(deps, "en")).screens[0]!.asks.goal!.lines).toEqual(["Why are you here?"]);
+  });
+
+  it("refuses a welcome plate whose photo was never uploaded, on a save and on an arm (#4321)", async () => {
+    const payload = clone(DEFAULT_ONBOARDING_CONTENT);
+    payload.welcome.plate = { photo: "a".repeat(64), kcal: 420, proteinG: 18, carbsG: 40, fatG: 20 };
+    const refused = await saveOnboardingContent(deps, payload, "en");
+    expect(refused.ok === false && refused.errors.join(" ")).toContain("welcome.plate.photo");
+    expect(await store.getOnboardingContent()).toBeNull();
+
+    const experiment = await createOnboardingExperiment(deps, userId, "en");
+    await addOnboardingVariant(deps, experiment.id);
+    const arm = await saveOnboardingVariant(deps, experiment.id, 1, payload);
+    expect(arm.ok === false && arm.errors.join(" ")).toContain("welcome.plate.photo");
+
+    await store.putTemplateAsset("a".repeat(64), "image/webp", new Uint8Array([1]));
+    expect((await saveOnboardingContent(deps, payload, "en")).ok).toBe(true);
+    expect((await saveOnboardingVariant(deps, experiment.id, 1, payload)).ok).toBe(true);
   });
 
   it("refuses invalid copy and stores nothing", async () => {

@@ -1433,7 +1433,59 @@ details.how p { margin-top: 8px; }
       card.appendChild(add);
     }
     field(card, "Quick reply that starts the flow", w.cta, function (v) { w.cta = v; });
+    // An arm draws the live copy's plate, so it offers no control for one.
+    if (!variantEdit) plateFields(card, w);
     return card;
+  }
+
+  // Uploaded welcome plates (calodex_app#4321): one default and one per country, each a photo
+  // and the figures the chips state. The server picks by the reader's country.
+  function plateFields(card, w) {
+    plateRow(card, "Plate, every country", w.plate, function (p) { if (p) w.plate = p; else delete w.plate; });
+    Object.keys(w.plates || {}).forEach(function (code) {
+      plateRow(card, "Plate for " + code.toUpperCase(), w.plates[code], function (p) {
+        if (p) w.plates[code] = p; else delete w.plates[code];
+        if (!Object.keys(w.plates).length) delete w.plates;
+      });
+    });
+    field(card, "Add a country (two letters, then Enter)", "", function () {}).addEventListener("change", function (e) {
+      var code = e.target.value.trim().toLowerCase();
+      if (!/^[a-z]{2}$/.test(code)) return;
+      w.plates = w.plates || {};
+      w.plates[code] = w.plates[code] || { photo: "", kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+      render();
+    });
+  }
+
+  function plateRow(card, title, plate, set) {
+    var file = document.createElement("input");
+    file.type = "file";
+    file.accept = "image/jpeg,image/png,image/webp";
+    file.setAttribute("aria-label", title + " photo");
+    file.addEventListener("change", function () {
+      if (!file.files[0]) return;
+      fetch("/admin/api/template-assets", { method: "POST", headers: { authorization: "Bearer " + token }, body: file.files[0] })
+        .then(function (res) { return res.json().then(function (body) { if (!res.ok) throw new Error((body.errors || []).join(" ")); return body; }); })
+        .then(function (body) {
+          var next = plate || { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+          next.photo = body.sha256;
+          set(next);
+          render();
+        })
+        .catch(function (e) { status("Upload failed: " + e.message); });
+    });
+    var label = document.createElement("label");
+    label.textContent = title + ": " + (plate && plate.photo ? "uploaded " + plate.photo.slice(0, 8) : "none (the bundled plate)");
+    card.appendChild(label);
+    card.appendChild(file);
+    if (!plate) return;
+    [["kcal", "kcal"], ["proteinG", "Protein, g"], ["carbsG", "Carbs, g"], ["fatG", "Fat, g"]].forEach(function (f) {
+      field(card, title + " " + f[1], plate[f[0]], function (v) { plate[f[0]] = v === "" ? NaN : Number(v); });
+    });
+    var drop = document.createElement("button");
+    drop.textContent = "Remove " + title.toLowerCase();
+    drop.addEventListener("click", function () { set(null); render(); });
+    card.appendChild(drop);
   }
 
   function buildingCard() {
