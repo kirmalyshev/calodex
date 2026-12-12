@@ -1,5 +1,3 @@
-import { ONBOARDING_ORDER_VERSION } from "@eait/shared";
-import { FIRST_VERDICT_VERSION } from "@eait/shared";
 // Onboarding on the web, driven end to end with nothing but `Request` objects.
 //
 // The whole surface is server-rendered and same-origin, which is what makes this possible: there is
@@ -14,6 +12,7 @@ import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
+import { FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5142,6 +5141,9 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
     await addOnboardingVariant(deps, experiment.id);
     const arm = structuredClone(DEFAULT_ONBOARDING_CONTENT);
     arm.welcome.image = "grain-bowl";
+    // A plate the arm kept from an older live copy: the welcome never draws it (#2857).
+    await store.putTemplateAsset("a".repeat(64), "image/webp", new Uint8Array([1]));
+    arm.welcome.plate = { photo: "a".repeat(64), kcal: 100, proteinG: 1, carbsG: 2, fatG: 3 };
     expect((await saveOnboardingVariant(deps, experiment.id, 1, arm)).ok).toBe(true);
     expect((await saveOnboardingVariantFirstVerdict(deps, experiment.id, 1, "own-meal")).ok).toBe(true);
     await setOnboardingExperiment(deps, experiment.id, { rules: { surfaces: ["app"] }, weights: [0, 1] });
@@ -5150,12 +5152,14 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
     const token = await store.issueToken(await webUser(await signIn("verdict-web", "google", "en-DE")));
     const get_ = async (path: string) => (await (await handle(new Request(`https://api.eait.fit${path}`, {
       headers: { authorization: `Bearer ${token}`, "accept-language": "en-US" },
-    }))).json()) as { welcomeImage?: string };
+    }))).json()) as { welcomeImage?: string; welcomePlate?: unknown };
     await get_(`${ROUTES.onboarding}?lang=en&region=DE&order=${ONBOARDING_ORDER_VERSION}&verdict=${FIRST_VERDICT_VERSION}`);
 
     // The device region outranks Accept-Language, so the paywall reads the welcome's country.
     expect((await get_(`${ROUTES.profile}?region=DE`)).welcomeImage).toBe("cordon-bleu");
-    expect((await get_(`${ROUTES.profile}?region=DE&verdict=${FIRST_VERDICT_VERSION}`)).welcomeImage).toBe("grain-bowl");
+    const armed = await get_(`${ROUTES.profile}?region=DE&verdict=${FIRST_VERDICT_VERSION}`);
+    expect(armed.welcomeImage).toBe("grain-bowl");
+    expect(armed.welcomePlate).toBeUndefined();
   });
 });
 

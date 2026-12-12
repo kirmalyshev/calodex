@@ -87,9 +87,9 @@ export interface OnboardingSignals {
   renderer?: number;
 }
 
-/** Whether this client can walk an arm's order. */
 type ClientCapability = Pick<OnboardingSignals, "orderVersion" | "verdictVersion">;
 
+/** Whether this client can walk an arm's order. */
 const readsOrder = (signals: ClientCapability): boolean => (signals.orderVersion ?? 0) >= ONBOARDING_ORDER_VERSION;
 
 /** Whether this client can render every first-verdict arm (ieat-app#3165). */
@@ -386,7 +386,8 @@ export async function welcomeHeroFor(deps: EngineDeps, userId: string, lang: Lan
   const control = await onboardingContent(deps, lang);
   const arm = await assignedArm(deps, userId, lang);
   const { welcome } = arm && drawsArm(arm, client) ? usableContent(arm.content, control) : control;
-  const plate = welcomePlateIn(welcome, client.region);
+  // The image is the arm's and the upload is the live copy's, as `withPlate` serves the welcome.
+  const plate = welcomePlateIn(control.welcome, client.region);
   const image = welcomeImageIn(welcome.image, client.region);
   return { ...(plate ? { plate } : {}), ...(image === DEFAULT_WELCOME_IMAGE ? {} : { image }) };
 }
