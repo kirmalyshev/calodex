@@ -159,7 +159,7 @@ h2 { font-size: 17px; }
    boards' field as a real input — at 16 px, not the board's 15:
    the floor that keeps iOS from zooming on focus (the a11y gate measures the box). */
 .comp { margin-top: 14px; position: sticky; bottom: 0; background: var(--bg); padding: 6px 0 4px; }
-.compose { display: flex; gap: 8px; align-items: center; }
+.compose { display: flex; gap: 8px; align-items: flex-end; }
 .ib { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; display: flex; align-items: center;
   justify-content: center; background: var(--surface); box-shadow: 0 0 0 1px var(--hair);
   border: 0; padding: 0; cursor: pointer; color: var(--ink); }

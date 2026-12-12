@@ -100,7 +100,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .compose .cfield { flex: 1; min-width: 0; position: relative; display: flex; }
 .compose .cfield textarea.box { flex: 1; min-height: 44px; border-radius: 17px; padding: 11px 52px 11px 16px; }
 /* the board's 34 round disc inside a 44 tap box (the a11y gate measures the box) */
-.compose .cfield .ib.p { --disc: var(--hair); position: absolute; right: 0; top: 0; width: 44px; height: 44px; flex: none; border-radius: 50%;
+.compose .cfield .ib.p { --disc: var(--hair); position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; flex: none; border-radius: 50%;
   background: radial-gradient(circle, var(--disc) 17px, transparent 17.5px); }
 .compose .cfield .ib.p .ico { width: 18px; height: 18px; background: var(--muted); }
 .compose .cfield.on .ib.p { --disc: var(--accent); }
@@ -108,7 +108,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .compose .cfield textarea.box:focus-visible { outline-offset: -2px; }
 /* The mic (#570, calodex_app#4105; boards web-chat-voice-*): Send's slot while the field is empty, a
    plain muted glyph left of Send once there are words, the accent ✓ while listening. */
-.compose .cfield .ib.vmic { box-shadow: none; position: absolute; right: 0; top: 0; width: 44px; height: 44px; flex: none; border-radius: 50%;
+.compose .cfield .ib.vmic { box-shadow: none; position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; flex: none; border-radius: 50%;
   background: radial-gradient(circle, transparent 15px, var(--hair) 15.5px, var(--hair) 16.5px, transparent 17px); }
 .compose .cfield .ib.vmic .ico { width: 18px; height: 18px; background: var(--ink); }
 .compose .cfield .ib.vmic.p { background: radial-gradient(circle, var(--accent) 17px, transparent 17.5px); }
@@ -133,9 +133,9 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
   transition: opacity .15s var(--ease), visibility .15s; }
 .compose .ib.vhidden { opacity: 0; visibility: hidden; pointer-events: none; }
 .chat .compose { position: relative; }
-/* the crossfade's pair holds the paperclip's own slot: centred in the row whatever its height
-   (multiline anchoring is q4334a's card, WEB-8 — the cancel must not pre-empt it) */
-.chat .compose .ib.vmic-x { position: absolute; left: 0; top: 0; bottom: 0; margin: auto 0; }
+/* the crossfade's pair holds the paperclip's own slot: bottom-anchored with it as the field grows
+   (the phone's composer alignment, WEB-8) */
+.chat .compose .ib.vmic-x { position: absolute; left: 0; bottom: 0; }
 .vmic-note { font-size: 13px; color: var(--muted); padding: 6px 4px 0; }
 .chat .vmic-note { padding: 6px 52px 0; }
 .compose .cfield textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
