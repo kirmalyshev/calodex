@@ -121,3 +121,12 @@ describe("the web pay sheet is white with a dark medium billed line", () => {
     expect(shell).not.toMatch(/:is\(\.nm, \.billed/);
   });
 });
+
+// ieat-app#4319: the plan cards start below the photo; a 48px overlap cut the top card across the fade.
+describe("the plan cards sit on the sheet, not across the photo fade", () => {
+  test("#/pay and /start/offer overlap the photo by the title only", async () => {
+    const pay = await Bun.file(new URL("../screens/pay.css.ts", import.meta.url)).text();
+    expect(pay).toContain(".pay .sheet:has(.hero) .pane { margin-top: -32px;");
+    expect(shell).toContain(".offer:has(> .heroimg) h1 { position: relative; margin-top: -2rem;");
+  });
+});

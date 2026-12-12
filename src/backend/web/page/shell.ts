@@ -236,7 +236,7 @@ body:has(.offer) { background: var(--surface); }
 .offer .heroimg { width: calc(100% + 2.5rem); margin: -1.75rem -1.25rem 1rem; max-width: none;
   height: min(40vh, 21rem); object-fit: cover; mask-image: linear-gradient(to bottom, #000 35%, transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent); }
-.offer:has(> .heroimg) h1 { position: relative; margin-top: -3rem; font-weight: 600; }
+.offer:has(> .heroimg) h1 { position: relative; margin-top: -2rem; font-weight: 600; }
 .offer .cta { border-radius: 999px; }
 .offer:has(> .heroimg) .x { position: absolute; left: calc(12px - 1.25rem); top: calc(12px - 1.25rem); }
 .offer h1 { text-align: center; }

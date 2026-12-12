@@ -19,7 +19,7 @@ body:has(.pay) .wtop { display: none; }
    gone — the pane takes the whole sheet and loses the border (the phone's B draws none). */
 .pay .pane { display: flex; flex-direction: column; padding: 12px 20px
   calc(12px + env(safe-area-inset-bottom, 0px)); }
-.pay .sheet:has(.hero) .pane { margin-top: -48px; padding-top: 0; position: relative; }
+.pay .sheet:has(.hero) .pane { margin-top: -32px; padding-top: 0; position: relative; }
 .pay .sheet:not(:has(.hero)) .pane { flex: 1; padding-top: 76px; }
 .pay .pcol { display: flex; flex-direction: column; gap: 16px; flex: 1; }
 .pay .pcol h1 { margin: 0 0 6px; text-align: center; font-weight: 600; }
