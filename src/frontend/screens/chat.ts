@@ -610,7 +610,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }));
     chips.hidden = attached.length === 0;
     cfield.classList.toggle("on", attached.length > 0 || words.value.trim() !== "");
-    send.disabled = mealUpdating();
+    send.disabled = mealUpdating() || outstandingTurn() !== null;
     // Send's NAME says what this press does — words, or the photos that are attached — because
     // the arrow does not.
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
