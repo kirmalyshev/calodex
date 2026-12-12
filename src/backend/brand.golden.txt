@@ -1101,7 +1101,7 @@ shared.shellCopyFor hi 69f86ac2c68a410c
 shared.shellCopyFor cs 29a01152aa0cc3db
 shared.shellCopyFor ro ab4620964261ef86
 shared.shellCopyFor el 26f92e18bcdd19ee
-shared.shellCopyFor hu fa4bae30783f3ac7
+shared.shellCopyFor hu 6349a48d492f3e63
 shared.shellCopyFor da b594c9ea5ff30b76
 shared.shellCopyFor fi 4c450c6da170e051
 shared.shellCopyFor no de593603bde9cc10
@@ -1121,7 +1121,7 @@ shared.shellCopyFor pa c77bf9b5d3658f16
 shared.shellCopyFor ta 1746f64c0738c766
 shared.shellCopyFor te e8f44bd80aa5e29a
 shared.shellCopyFor ar 71b5d69fb92e7d3c
-shared.shellCopyFor bg 9ef010c1d3ce8096
+shared.shellCopyFor bg e4564d2122ea2f83
 shared.shellCopyFor sq 0e00c992917faf17
 shared.signupCopyFor en ec6cedee22abf156
 shared.signupCopyFor fr b6e2dd31908e3d27
