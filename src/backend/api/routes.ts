@@ -32,7 +32,7 @@ import { APP_HEADER, CHANNEL_HEADER, acceptLang, acceptLanguageTags, regionOfTag
 import { appLinkLanding, html } from "../web/page.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
-import { isCalendarDate } from "@eait/shared";
+import { ONBOARDING_ORDER_VERSION, isCalendarDate } from "@eait/shared";
 import type { Store } from "../store.ts";
 import {
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
@@ -857,8 +857,13 @@ export function createRouter(
           } else if (sent !== null) console.log("[eait] profile: ignored an unknown channel");
           const view = await profileView(deps, userId);
           if (!view) return json({ error: "not-onboarded" }, 403);
-          const hero = await welcomeHeroFor(deps, userId, view.profile.lang,
-            regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? ""));
+          // The welcome's signals, so the paywall draws the welcome's plate. The web app sends none:
+          // it walks an order and no first verdict, as `/start` declares.
+          const hero = await welcomeHeroFor(deps, userId, view.profile.lang, {
+            region: url.searchParams.get("region") ?? regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? "") ?? null,
+            orderVersion: url.searchParams.has("order") ? orderVersionOf(url) : ONBOARDING_ORDER_VERSION,
+            verdictVersion: versionOf(url, "verdict"),
+          });
           return json({ ...view, ...(hero.plate ? { welcomePlate: hero.plate } : {}), ...(hero.image ? { welcomeImage: hero.image } : {}) });
         }
         if (req.method === "PATCH") {
