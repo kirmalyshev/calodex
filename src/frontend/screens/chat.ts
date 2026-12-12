@@ -235,7 +235,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // Past its clock the offer is a failed send, never a card under a dead question: her words,
       // the red ! and Resend (`states-not-sent`), the same turn as the phone's.
       const words = lastLine.text;
-      const resend = (): void => { setHeldProposal(null); sendText(words, true); };
+      const resend = (): void => { if (mealUpdating()) return; setHeldProposal(null); sendText(words, true); };
       const drop = (): void => { setHeldProposal(null); void draw(); };
       const act = el("div", "act");
       act.append(smallCta(copy().resend, resend));

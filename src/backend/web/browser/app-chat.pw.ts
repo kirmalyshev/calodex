@@ -453,6 +453,57 @@ test("focused correction stays locked across Enter, starter, and search", async 
   }
 });
 
+test("a kept correction waits while its meal updates, then goes", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  // Kept by a dead connection, then refused on the drain: the line that offers Resend.
+  let tries = 0;
+  let posts = 0;
+  await page.route("**/api/v1/messages", (route) => {
+    tries++;
+    if (tries === 1) return route.abort("connectionreset");
+    if (tries === 2) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+    posts++;
+    return route.fallback();
+  });
+  await page.goto(`/#/chat?focus=${mealId}`);
+  await page.getByPlaceholder("Say what was wrong").fill("half that");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
+  await expect(resend).toBeVisible();
+
+  let releaseUpdate!: () => void;
+  const heldUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve; });
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await heldUpdate;
+    await route.fallback();
+  });
+  try {
+    await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/meal/${id}`; }, mealId);
+    await page.locator(".mdetail .ib").last().click();
+    const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+    await page.locator(".mpopup").getByText("Re-read the photo").click();
+    await queued;
+    await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
+    await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+
+    await resend.click({ force: true });
+    await page.evaluate("dispatchEvent(new Event(\"online\"))");
+    // Kept and waiting — the line, not the clock, proves the drain ran and held back.
+    await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
+    await page.waitForTimeout(1_000);
+    expect(posts).toBe(0);
+  } finally {
+    releaseUpdate();
+  }
+  await expect(page.getByPlaceholder("This meal is updating")).toHaveCount(0);
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await expect.poll(() => posts).toBe(1);
+});
+
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
   // `chat-expired`'s draw: the card stays, its buttons are gone, the line says why. The read-back
   // is stubbed to a proposal already past its expiresAt — what the server would answer a reload.
