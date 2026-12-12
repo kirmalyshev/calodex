@@ -2,9 +2,10 @@
 // the screen (calodex_app#4344).
 import { afterAll, expect, it } from "bun:test";
 import type { MealRecord } from "@eait/shared";
-import { forget, signIn } from "../api.ts";
-import { enqueueUpdate } from "../queue.ts";
-import { setRedraw } from "../shell.ts";
+
+// Browser modules, loaded by a computed path: this tsconfig has no DOM, and a literal import would pull them into it.
+const load = (name: string) => import(`../${name}.ts`);
+const [{ forget, signIn }, { enqueueUpdate }, { setRedraw }] = await Promise.all(["api", "queue", "shell"].map(load));
 
 const realFetch = globalThis.fetch;
 afterAll(() => { globalThis.fetch = realFetch; setRedraw(null); forget(); });
