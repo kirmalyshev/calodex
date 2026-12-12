@@ -178,22 +178,30 @@ test.describe("the flag on", () => {
     await expect(box).toHaveValue("Toast");
   });
 
-  // calodex_app#4352: the visible half of the paperclip↔✕ crossfade is the row's one IN-FLOW
-  // control. An absolutely-positioned ✕ is not the textarea's previous flex item in Chrome's
-  // visual reading order (Linux CI), however DOM order treats it elsewhere.
-  test("the visible paperclip-cancel half is the composer's in-flow control", async ({ inWebApp: page }) => {
+  // calodex_app#4352: the incoming ✕ must be focusable from the crossfade's first frame. A long
+  // transition delay makes the old visibility race deterministic rather than a one-in-twenty CI flake.
+  test("Shift+Tab reaches the incoming ✕ during the crossfade", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript(hears("two eggs"));
     await page.reload();
-    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
-    const positions = () => page.evaluate(`(() => {
-      const q = (s) => getComputedStyle(document.querySelector(s)).position;
-      return { clip: q(".compose .ib:has(.i-paperclip)"), cancel: q(".compose .ib.vmic-x") };
-    })()`) as Promise<{ clip: string; cancel: string }>;
-    await expect.poll(positions).toEqual({ clip: "static", cancel: "absolute" });
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Toast");
+    // The shell's CSP refuses a new inline style, so the test inserts into the sheet the page
+    // already served under its nonce rather than weakening the policy.
+    await page.evaluate(`(() => {
+      const sheet = [...document.styleSheets].find((s) => {
+        try { return [...s.cssRules].some((r) => r.cssText.includes(".compose .ib")); } catch { return false; }
+      });
+      if (!sheet) throw new Error("composer sheet missing");
+      sheet.insertRule(".compose .ib { transition-delay: 10s !important; }", sheet.cssRules.length);
+    })()`);
+    expect(await page.evaluate(`getComputedStyle(document.querySelector(".compose .ib:has(.i-paperclip)")).transitionDelay`)).toBe("10s");
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
-    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
-    await expect.poll(positions).toEqual({ clip: "absolute", cancel: "static" });
+    await expect(box).toHaveValue("Toast two eggs");
+    await box.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("Toast");
   });
 
   // Home awaits the save before it clears the field: a session still running then would write
