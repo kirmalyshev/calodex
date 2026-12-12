@@ -28,6 +28,7 @@ const WEB_MODULES = new Set([
   "palette.ts",
   "design.ts",
   "types.ts",
+  "onboarding-order.ts",
   "dates.ts",
   "meal-reminders.ts",
   "budget.ts",
