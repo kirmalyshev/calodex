@@ -128,11 +128,12 @@ describe("the web pay sheet is white, with a bright per-month price and a grey b
     });
   }
   test("both renderers put the name, billed, saving and price in separate elements", () => {
+    expect(pay).toContain('el("small", "save", save)'); // #/pay's own saving element
+    expect(offer).toContain('<small class="save">'); // /start/offer's
     for (const src of [pay, offer]) {
       expect(src).not.toContain("} · ${perMonth}");
       expect(src).not.toContain("` · ${");
       expect(src).toContain('"pm');
-      expect(src).toContain("save");
     }
   });
 });
