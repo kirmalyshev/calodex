@@ -832,6 +832,10 @@ export function acceptLanguageTags(header: string | null | undefined): string[] 
     .map((e) => e.tag);
 }
 
+/** A tag's region: the first two-letter subtag after the language, so "zh-Hant-TW" answers "TW". */
+export const regionOfTag = (tag: string): string | undefined =>
+  tag.split("-").slice(1).find((part) => /^[A-Za-z]{2}$/.test(part));
+
 /**
  * A client-supplied locale, narrowed to a language this server stores. Unknown is English.
  *

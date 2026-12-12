@@ -28,7 +28,7 @@ import {
   MAX_FOOD_QUERY, FOOD_LOG_MAX_GRAMS, normalizeBarcode, type FoodSearchResponse, type ProductResponse,
   type PromoRedeemRequest, type ReferralRedeemRequest, type ReferralSharedRequest,
 } from "@eait/shared";
-import { APP_HEADER, CHANNEL_HEADER, acceptLang, acceptLanguageTags, narrowLang, knownApp, parseChannel } from "@eait/shared";
+import { APP_HEADER, CHANNEL_HEADER, acceptLang, acceptLanguageTags, regionOfTag, narrowLang, knownApp, parseChannel } from "@eait/shared";
 import { appLinkLanding, html } from "../web/page.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
@@ -858,7 +858,7 @@ export function createRouter(
           const view = await profileView(deps, userId);
           if (!view) return json({ error: "not-onboarded" }, 403);
           const welcomePlate = await welcomePlateFor(deps, view.profile.lang,
-            acceptLanguageTags(req.headers.get("accept-language"))[0]?.split("-")[1]);
+            regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? ""));
           return json(welcomePlate ? { ...view, welcomePlate } : view);
         }
         if (req.method === "PATCH") {

@@ -1433,7 +1433,8 @@ details.how p { margin-top: 8px; }
       card.appendChild(add);
     }
     field(card, "Quick reply that starts the flow", w.cta, function (v) { w.cta = v; });
-    plateFields(card, w);
+    // An arm draws the live copy's plate, so it offers no control for one.
+    if (!variantEdit) plateFields(card, w);
     return card;
   }
 

@@ -31,7 +31,7 @@ import type { EngineDeps } from "../engine/index.ts";
 import { REVENUECAT_WEBHOOK_PATH } from "../api/revenuecat.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
-import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent } from "../engine/index.ts";
+import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent, addOnboardingVariant, createOnboardingExperiment, saveOnboardingVariant, saveSwitch, setOnboardingExperiment, startOnboardingExperiment } from "../engine/index.ts";
 import { createRouter } from "../api/routes.ts";
 import { fakeAnalytics } from "../analytics/fake.ts";
 import { fakePush } from "../push/fake.ts";
@@ -372,7 +372,6 @@ describe("the front door", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain('href="/start/q"');
     expect(html).toContain('href="/start/signup"');
     expect(html).toContain(DEFAULT_ONBOARDING_CONTENT.welcome.cta);
@@ -884,7 +883,6 @@ describe("the one control script", () => {
   it("ships one first-party script, hashed into the policy", async () => {
     const res = await get("/start");
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     const script = inlineScript(html);
     // The hash, not a nonce: the script never changes, so the policy can name it outright and the
     // page still allows no origin but its own.
@@ -910,7 +908,6 @@ describe("the one control script", () => {
     // browser had.
     const res = await get("/start");
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     const script = inlineScript(html);
     expect(() => new Function(script)).not.toThrow();
     // And the shared fold's mark sweep, with its Indic exception, survives to the wire.
@@ -1268,7 +1265,6 @@ describe("the questions", () => {
     const res = await get("/start/q");
     expect(res.status).toBe(200);
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain('name="prompt" value="goal"');
     // No cookie is minted by a page view — an account exists only once an answer landed.
     expect(res.headers.getSetCookie()).toEqual([]);
@@ -1538,7 +1534,6 @@ describe("the questions", () => {
     const res = await post("/start/q", { prompt: "target_weight_kg", answer: "40" }, session);
     expect(res.status).toBe(200);
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain('name="prompt" value="target_weight_kg"');
     expect(html.toLowerCase()).toContain("lowest");
     const userId = (await store.userIdForToken(session.split("=")[1]!))!;
@@ -2026,7 +2021,6 @@ describe("the under-sixteen stop", () => {
     const res = await post("/start/q", { prompt: "birth_year", confirm: "under-age" }, session);
     expect(res.status).toBe(200);
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain(UNDER_AGE_CARD("en").title);
     expect(html).toContain(escape(UNDER_AGE_LINES("en").stopped[0]!));
     // "I'm deleting everything you told me" (#65) — so by the time the page renders, there is none.
@@ -2054,7 +2048,6 @@ describe("a target that runs the wrong way", () => {
     const res = await post("/start/q", { prompt: "target_weight_kg", answer: "90" }, session);
     expect(res.status).toBe(200);
     const html = await res.text();
-    console.log("OFFERIMG", html.length, /<img[^>]*>/.exec(html)?.[0]);
     expect(html).toContain("not a loss from here");
     expect(html).toContain('name="switch" value="gain"');
     const userId = (await store.userIdForToken(session.split("=")[1]!))!;
@@ -5042,13 +5035,38 @@ describe("the uploaded welcome plate per country (calodex_app#4321)", () => {
   beforeEach(seed);
 
   it("draws the visitor's own country on the /start welcome, with that plate's alt", async () => {
-    for (const [tag, plate] of [["en-DE", de], ["en-TH", th]] as const) {
+    for (const [tag, plate] of [["en-DE", de], ["en-TH", th], ["en-Latn-DE", de]] as const) {
       const html = await (await get("/start", undefined, { "accept-language": tag })).text();
       expect(html).toContain(`url(&quot;${src(plate)}&quot;)`);
       expect(html).toContain(`aria-label="${welcomePlateAlt(plate, "en")}"`);
     }
     const other = await (await get("/start", undefined, { "accept-language": "en-US" })).text();
     expect(other).not.toContain("onboarding/assets");
+  });
+
+  it("serves the app its ?region= plate without the map, in an experiment arm too", async () => {
+    const served = async (region: string) => {
+      const token = await store.issueToken(await store.createUser("en"));
+      const res = await handle(new Request(`https://api.eait.fit${ROUTES.onboarding}?lang=en&region=${region}`, {
+        headers: { authorization: `Bearer ${token}` },
+      }));
+      return ((await res.json()) as { content: { welcome: Record<string, unknown> } }).content.welcome;
+    };
+    const experiment = await createOnboardingExperiment(deps, "admin", "en");
+    await addOnboardingVariant(deps, experiment.id);
+    const arm = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    arm.welcome.cta = "Arm";
+    arm.welcome.plate = th;
+    expect((await saveOnboardingVariant(deps, experiment.id, 1, arm)).ok).toBe(true);
+    await setOnboardingExperiment(deps, experiment.id, { weights: [0, 1] });
+    await saveSwitch(deps, "onboarding.experiments", true, "admin");
+    expect((await startOnboardingExperiment(deps, experiment.id)).ok).toBe(true);
+
+    const welcome = await served("DE");
+    expect(welcome.cta).toBe("Arm");
+    expect(welcome.plate).toEqual(de);
+    expect(welcome.plates).toBeUndefined();
+    expect((await served("US")).plate).toBeUndefined();
   });
 
   it("draws the same plate on the offer page", async () => {
