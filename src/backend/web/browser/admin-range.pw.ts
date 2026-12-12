@@ -473,3 +473,38 @@ test("Pushes lists each send with its account and the text as sent (#844)", asyn
   await expect(row).toContainText("welcome");
   expect(errors).toEqual([]);
 });
+
+// ieat-app#4333: the Numbers total row sums the selected window, not the rows on screen. Seven of
+// eight days show; the total must still read the whole eight — the KPI above it says so too.
+test.describe("the Numbers total row", () => {
+  const DAYS = Array.from({ length: 8 }, (_, i) => ({
+    date: `2026-12-${String(5 + i).padStart(2, "0")}`,
+    signups: i + 1, activations: i + 1, analyses: (i + 1) * 10, costUsd: 0.01, unpriced: i === 0 ? 1 : 0,
+  }));
+  const TOTAL = ["Total · 8 days", "36", "36", "360", "$0.0800 · 1 unpriced"];
+
+  test("sums all eight days while seven show, and again after Show all", async ({ page }) => {
+    const errors = watchConsole(page);
+    const calls: Calls = {};
+    await stubAdmin(page, calls);
+    await page.route("**/admin/api/metrics**", (r) => r.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({
+        days: DAYS, timezone: "UTC", range: { from: null, to: null, days: 8 },
+        d1: { returned: 0, eligible: 0 }, d7: { returned: 0, eligible: 0 },
+        latency: { n: 0, queue: { p50: null, p95: null }, firstItem: { p50: null, p95: null }, total: { p50: null, p95: null } },
+      }),
+    }));
+    await openAdmin(page, "numbers");
+
+    const rows = page.locator("#metrics tbody tr:not(.tot)");
+    await expect(rows).toHaveCount(7);
+    await expect(page.locator("#numbers-kpi")).toContainText("Signups · 8 days");
+    await expect(page.locator("#metrics tr.tot td")).toHaveText(TOTAL);
+
+    await page.locator("#numbers-more").click();
+    await expect(rows).toHaveCount(8);
+    await expect(page.locator("#metrics tr.tot td")).toHaveText(TOTAL);
+    expect(errors).toEqual([]);
+  });
+});
