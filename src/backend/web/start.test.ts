@@ -32,7 +32,7 @@ import type { EngineDeps } from "../engine/index.ts";
 import { REVENUECAT_WEBHOOK_PATH } from "../api/revenuecat.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
-import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent, addOnboardingVariant, createOnboardingExperiment, saveOnboardingVariant, saveOnboardingVariantFirstVerdict, saveSwitch, setOnboardingExperiment, startOnboardingExperiment } from "../engine/index.ts";
+import { chatHistory, day, handleText, isAnonymous, linkTelegram, logNumbersMeal, saveOnboardingContent, addOnboardingVariant, createOnboardingExperiment, saveOnboardingVariant, saveOnboardingVariantOrder, saveOnboardingVariantFirstVerdict, saveSwitch, setOnboardingExperiment, startOnboardingExperiment } from "../engine/index.ts";
 import { createRouter } from "../api/routes.ts";
 import { fakeAnalytics } from "../analytics/fake.ts";
 import { fakePush } from "../push/fake.ts";
@@ -5134,6 +5134,32 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
     expect(await store.onboardingAssignments(experiment.id)).toEqual([]);
     await get_(`${ROUTES.onboarding}?lang=en&region=DE`);
     expect((await get_(ROUTES.profile)).welcomeImage).toBe("grain-bowl");
+  });
+
+  it("draws an ordered arm's plate on the /start offer and the web app's profile, which walk an order", async () => {
+    router({ ...CONFIG, webPaywall: PAYWALL });
+    const experiment = await createOnboardingExperiment(deps, "admin", "en");
+    await addOnboardingVariant(deps, experiment.id);
+    const arm = structuredClone(DEFAULT_ONBOARDING_CONTENT);
+    arm.welcome.image = "grain-bowl";
+    expect((await saveOnboardingVariant(deps, experiment.id, 1, arm)).ok).toBe(true);
+    const order = ["welcome", "goal", "sex", "age", "height", "weight", "activity", "baseline", "target", "pace",
+      "counted", "barrier", "situation", "medical", "diet", "summary"];
+    expect(await saveOnboardingVariantOrder(deps, experiment.id, 1, order)).toEqual({ ok: true });
+    await setOnboardingExperiment(deps, experiment.id, { weights: [0, 1] });
+    await saveSwitch(deps, "onboarding.experiments", true, "admin");
+    expect((await startOnboardingExperiment(deps, experiment.id)).ok).toBe(true);
+    const session = await signIn("ordered-web", "google", "en-DE");
+    await answerAll(session, ANSWERS);
+    expect(await store.onboardingAssignments(experiment.id)).toHaveLength(1);
+
+    const html = await (await get("/start/offer", session, { "accept-language": "en-DE" })).text();
+    expect(html).toContain(`src="${img("hero.webp")}"`);
+    const token = await store.issueToken(await webUser(session));
+    const profile = (await (await handle(new Request(`https://api.eait.fit${ROUTES.profile}`, {
+      headers: { authorization: `Bearer ${token}`, "accept-language": "en-DE" },
+    }))).json()) as { welcomeImage?: string };
+    expect(profile.welcomeImage).toBe("grain-bowl");
   });
 
   it("draws control's plate on the paywalls for a client the arm's welcome was not served to", async () => {
