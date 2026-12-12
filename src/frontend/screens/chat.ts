@@ -108,6 +108,14 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     seen.has(key) ? "" : (seen.add(key), ` rise dly-${Math.min(i, 13)}`);
   let postPayTimer: ReturnType<typeof setTimeout> | null = null;
 
+  // The composer's state is LIVE, not a draw-time snapshot (#4336): the mic reads both through
+  // getters, so a job landing or the focus changing cannot leave it open in a locked box.
+  const mealUpdating = (): boolean => focusMeal !== null && updateFor(focusMeal.id) !== undefined;
+  const composerPlaceholder = (): string => mealUpdating() ? updateCopyFor(lang).mealUpdating
+    : focusMeal !== null ? mealCopyFor(lang).composeHint
+    : lastThreadEntries().length === 0 || coachName() === null ? copy().composerAsk
+    : copy().composerThread;
+
   // THE CONTRACT TYPE, IMPORTED — never a structural type written here.
   const draw = async (): Promise<void> => {
     // A failed read is still THROWN, after the drawing: a turn that wrote and could not re-read says
@@ -366,13 +374,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }, true);
     // The composer's prompt is the empty thread's ask until a line is in it — a focused meal with
     // a job running reads "This meal is updating" and Send stays off until it lands (#1347).
-    const mealUpdating = focusMeal !== null && updateFor(focusMeal.id) !== undefined;
-    words.placeholder = mealUpdating ? updateCopyFor(lang).mealUpdating
-      : focusMeal !== null ? mealCopyFor(lang).composeHint
-      : entries.length === 0 || coachName() === null ? copy().composerAsk
-      : copy().composerThread;
+    words.placeholder = composerPlaceholder();
     words.setAttribute("aria-label", words.placeholder);
-    send.disabled = mealUpdating;
+    send.disabled = mealUpdating();
+    voice?.sync();
     const cur = cachedProfile() ?? me;
     if (uid !== null && cur !== null && hasPostAnalysisPaywall(uid) && postAnalysisPaywallDue(cur) && held === null) {
       if (postPayTimer === null) {
@@ -611,6 +616,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       form: comp.form, field: cfield, words, send, add: comp.add,
       armed: () => attached.length > 0 || words.value.trim() !== "",
       onChange: () => arm(),
+      placeholder: composerPlaceholder,
+      enabled: () => !mealUpdating(),
     })
     : null;
   const attach = (files: File[]): void => {

@@ -62,6 +62,10 @@ export function attachMic(o: {
   form: HTMLElement; field: HTMLElement; words: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement;
   add?: HTMLElement;
   armed: () => boolean; onChange?: () => void;
+  /** The field's resting placeholder, read fresh on every sync — Chat's changes with its focus (#4336). */
+  placeholder?: () => string;
+  /** When this answers false the mic is gone and any session is stopped — a locked composer owns no mic. */
+  enabled?: () => boolean;
 }): { sync: () => void; sent: () => void } {
   let Ctor: RecognitionCtor | null = null;
   const { form, words, send } = o;
@@ -153,7 +157,8 @@ export function attachMic(o: {
     });
   };
 
-  const placeholder = words.placeholder;
+  const initialPlaceholder = words.placeholder;
+  const restingPlaceholder = (): string => o.placeholder?.() ?? initialPlaceholder;
   // The rules are `@eait/shared`'s `voiceReduce` (calodex_app#4104), the same ones iOS follows;
   // this file only wires the browser's recognizer to them and draws the result.
   let rec: Recognition | null = null;
@@ -164,13 +169,28 @@ export function attachMic(o: {
     unavailable: () => t().composerMicUnavailable,
   };
 
+  const enabled = (): boolean => o.enabled?.() ?? true;
+  // The two control pairs (paperclip↔✕, mic/Send↔✓) crossfade in place: both members share the
+  // slot, one fading out as the other fades in. `hidden` would kill the transition, so a fading
+  // control stays in the tree behind `.vhidden` (opacity 0 + visibility hidden); everything else
+  // — the waveform, the note — still uses `hidden`.
+  const overlap = new Set<HTMLElement>([send, mic, ...(o.add !== undefined ? [o.add, cancel] : [])]);
+  const show = (b: HTMLElement, visible: boolean): void => {
+    if (!overlap.has(b)) { b.hidden = !visible; return; }
+    b.hidden = false;
+    b.classList.toggle("vhidden", !visible);
+  };
+
   const sync = (): void => {
     if (Ctor === null) return;
+    // A locked composer (a meal updating) owns no mic: end a running session before drawing.
+    if (!enabled() && state.listening) dispatch({ type: "stop" });
     const listening = state.listening;
+    const active = enabled();
     const armed = o.armed();
-    send.hidden = listening || !armed;
-    if (o.add !== undefined) o.add.hidden = listening;
-    cancel.hidden = !listening;
+    show(send, !listening && armed);
+    if (o.add !== undefined) show(o.add, !listening);
+    show(cancel, listening);
     cancel.setAttribute("aria-label", t().composerMicCancel);
     // Words typed: the mic sits left of Send; empty: it takes Send's slot; listening: it IS the ✓.
     field.classList.toggle("beside", armed && !listening);
@@ -179,9 +199,11 @@ export function attachMic(o: {
     mic.classList.toggle("p", listening);
     glyph.className = `ico i-${listening ? "check" : state.blocked ? "mic-off" : "mic"}`;
     mic.setAttribute("aria-label", listening ? t().composerMicStop : state.blocked ? t().composerMicBlocked : t().composerMic);
+    mic.disabled = !active;
+    show(mic, active);
     wave.hidden = !listening;
     field.classList.toggle("listening", listening);
-    words.placeholder = listening && words.value === "" ? t().composerListening : placeholder;
+    words.placeholder = listening && words.value === "" ? t().composerListening : restingPlaceholder();
     note.textContent = state.note === null ? "" : notes[state.note]();
     note.hidden = state.note === null;
   };
@@ -196,7 +218,7 @@ export function attachMic(o: {
     (o.onChange ?? sync)();
   };
   const start = (): void => {
-    if (Ctor === null) return;
+    if (Ctor === null || !enabled()) return;
     const r = new Ctor();
     r.lang = LANG_TAG[lang];
     r.interimResults = true;
