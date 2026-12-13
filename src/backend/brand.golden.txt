@@ -831,7 +831,7 @@ shared.onboardingContentFor hi b5948a797ab260e5
 shared.onboardingContentFor cs d0257b5e3f5a2f92
 shared.onboardingContentFor ro 16645b9adb9a8ecd
 shared.onboardingContentFor el cc5af962dcd93876
-shared.onboardingContentFor hu 15c5a588d3bf382c
+shared.onboardingContentFor hu 0e8e12f22d95b239
 shared.onboardingContentFor da 5b3fd65474deca94
 shared.onboardingContentFor fi 6fc198f58c01180c
 shared.onboardingContentFor no f34faa59d7fb7fb2
@@ -1371,7 +1371,7 @@ shared.usableContentFor hi 7604f08fe09ef6c3
 shared.usableContentFor cs a039d8298b4a9960
 shared.usableContentFor ro 2a1ed09dc06c15ad
 shared.usableContentFor el 34dd23c566926d80
-shared.usableContentFor hu fd577cc57904399f
+shared.usableContentFor hu 005e8c12e33a5cbd
 shared.usableContentFor da 88108ae74cfba28c
 shared.usableContentFor fi 84697e197bbcdef2
 shared.usableContentFor no d44d8eaea46bf698
@@ -1821,7 +1821,7 @@ onboarding.onboardingContentFor hi b5948a797ab260e5
 onboarding.onboardingContentFor cs d0257b5e3f5a2f92
 onboarding.onboardingContentFor ro 16645b9adb9a8ecd
 onboarding.onboardingContentFor el cc5af962dcd93876
-onboarding.onboardingContentFor hu 15c5a588d3bf382c
+onboarding.onboardingContentFor hu 0e8e12f22d95b239
 onboarding.onboardingContentFor da 5b3fd65474deca94
 onboarding.onboardingContentFor fi 6fc198f58c01180c
 onboarding.onboardingContentFor no f34faa59d7fb7fb2
@@ -1866,7 +1866,7 @@ onboarding.usableContentFor hi 7604f08fe09ef6c3
 onboarding.usableContentFor cs a039d8298b4a9960
 onboarding.usableContentFor ro 2a1ed09dc06c15ad
 onboarding.usableContentFor el 34dd23c566926d80
-onboarding.usableContentFor hu fd577cc57904399f
+onboarding.usableContentFor hu 005e8c12e33a5cbd
 onboarding.usableContentFor da 88108ae74cfba28c
 onboarding.usableContentFor fi 84697e197bbcdef2
 onboarding.usableContentFor no d44d8eaea46bf698
