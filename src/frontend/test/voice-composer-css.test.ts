@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 
 const chatCss = readFileSync(new URL("../screens/chat.css.ts", import.meta.url).pathname, "utf8");
 const shellCss = readFileSync(new URL("../shell.css.ts", import.meta.url).pathname, "utf8");
+const shellTs = readFileSync(new URL("../shell.ts", import.meta.url).pathname, "utf8");
+const voiceTs = readFileSync(new URL("../voice.ts", import.meta.url).pathname, "utf8");
 
 describe("the voice composer's sheet", () => {
   it("Chat's sticky composer is opaque chat ground", () => {
@@ -21,9 +23,9 @@ describe("the voice composer's sheet", () => {
     expect(chatCss).toMatch(/\.vmic-note \{[^}]*padding: 6px 4px 0/);
   });
 
-  it("both multiline composers ellipsize a long placeholder", () => {
-    expect(chatCss).toContain(".compose .cfield textarea.box::placeholder");
-    expect(chatCss).not.toContain(".chat .compose textarea.box::placeholder");
+  it("both multiline composers wrap a long placeholder instead of clipping it mid-word", () => {
+    expect(chatCss).not.toMatch(/textarea\.box::placeholder[^}]*white-space:\s*nowrap/);
+    expect(shellCss).not.toMatch(/textarea\.box::placeholder[^}]*white-space:\s*nowrap/);
   });
 
   it("the composer row keeps the board's 8px gap everywhere", () => {
@@ -42,6 +44,19 @@ describe("the voice composer's sheet", () => {
   it("the voice control pairs crossfade for 150ms rather than display-swapping", () => {
     expect(chatCss).toContain("transition: opacity .15s var(--ease), visibility .15s");
     expect(chatCss).toContain(".compose .ib.vhidden");
+  });
+
+  it("the shared composer anchors side and in-field buttons to the bottom line (calodex_app#4350)", () => {
+    expect(shellCss).toMatch(/\.compose \{ display: flex; gap: 8px; align-items: flex-end; \}/);
+    expect(chatCss).toMatch(/\.compose \.cfield \.ib\.p \{[^}]*bottom: 0;/);
+    expect(chatCss).toMatch(/\.compose \.cfield \.ib\.vmic \{[^}]*bottom: 0;/);
+    expect(chatCss).toMatch(/\.chat \.compose \.ib\.vmic-x \{[^}]*bottom: 0;/);
+    expect(chatCss).not.toMatch(/\.chat \.compose \.ib\.vmic-x \{[^}]*top: 0;/);
+  });
+
+  it("composerRow builds .cfield for every composer and voice.ts never re-parents (calodex_app#4350)", () => {
+    expect(shellTs).not.toContain("sendInside");
+    expect(voiceTs).not.toContain('!field.classList.contains("cfield")');
   });
 });
 

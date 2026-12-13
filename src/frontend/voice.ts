@@ -51,12 +51,11 @@ async function onDeviceRecognizer(tag: string): Promise<RecognitionCtor | null> 
 }
 
 /**
- * Add the mic to a composer whose `send` sits in `field` (Chat's `.cfield`, or Home's row, which
- * the mic turns into one). `add` is the paperclip (Chat) the ✕ takes the slot of; the ✕ goes in
- * front of the field. `armed()` is true when Send
- * has something to send (words or attachments); `onChange` is the caller's own redraw (it must
- * call `sync`). Returns `sync`, to call whenever `armed()` changes, and `sent`, to call once the
- * composer sent. The mic appears once the on-device check answers "available", never before.
+ * Add the mic to a composer whose `send` sits inside `.cfield` (Chat and Home alike, calodex_app#4350).
+ * `add` is the paperclip (Chat) the ✕ takes the slot of; the ✕ goes in front of the field. `armed()`
+ * is true when Send has something to send (words or attachments); `onChange` is the caller's own
+ * redraw (it must call `sync`). Returns `sync`, to call whenever `armed()` changes, and `sent`, to
+ * call once the composer sent. The mic appears once the on-device check answers "available", never before.
  */
 export function attachMic(o: {
   form: HTMLElement; field: HTMLElement; words: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement;
@@ -68,8 +67,7 @@ export function attachMic(o: {
   enabled?: () => boolean;
 }): { sync: () => void; sent: () => void } {
   let Ctor: RecognitionCtor | null = null;
-  const { form, words, send } = o;
-  let field = o.field;
+  const { form, field, words, send } = o;
   const t = () => shellCopyFor(lang);
   const mic = el("button", "ib vmic") as HTMLButtonElement;
   mic.type = "button";
@@ -89,15 +87,7 @@ export function attachMic(o: {
   void onDeviceRecognizer(LANG_TAG[lang]).then((c) => {
     if (c === null) return;
     Ctor = c;
-    // The mic sits left of Send whatever the layout; the waveform leads the field.
-    // Home's row keeps words and Send apart; with a mic it becomes Chat's field (the boards draw
-    // Home's listening row as Chat's), so a browser without the mic keeps today's composer.
-    if (!field.classList.contains("cfield")) {
-      const box = el("div", "cfield");
-      words.before(box);
-      box.append(words, send);
-      field = box;
-    }
+    // The mic sits left of Send inside `.cfield`; the waveform leads the field.
     send.before(mic);
     field.before(cancel);
     words.before(wave);
@@ -196,7 +186,7 @@ export function attachMic(o: {
     cancel.setAttribute("aria-label", t().composerMicCancel);
     // Words typed: the mic sits left of Send; empty: it takes Send's slot; listening: it IS the ✓.
     field.classList.toggle("beside", armed && !listening && active);
-    // Send's accent: Chat's `arm` sets the same; Home's field is ours, so it is set here too.
+    // Send's accent: each screen's `arm` sets the same; kept in sync here after dictation too.
     field.classList.toggle("on", armed);
     mic.classList.toggle("p", listening);
     glyph.className = `ico i-${listening ? "check" : state.blocked ? "mic-off" : "mic"}`;

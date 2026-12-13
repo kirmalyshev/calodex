@@ -660,7 +660,7 @@ export function dayPickerButton(o: {
  * HEIC as happily as it once handed the app. The server refuses it before charging (415), and
  * that refusal is what a person reads.
  */
-export function composerRow(placeholder: string, opts?: { camera?: boolean; multiline?: boolean; sendInside?: boolean }): {
+export function composerRow(placeholder: string, opts?: { camera?: boolean; multiline?: boolean }): {
   form: HTMLFormElement; chips: HTMLElement; picker: HTMLInputElement; add: HTMLButtonElement;
   words: HTMLInputElement | HTMLTextAreaElement; send: HTMLButtonElement; count: HTMLElement; cancel: HTMLButtonElement;
 } {
@@ -702,12 +702,10 @@ export function composerRow(placeholder: string, opts?: { camera?: boolean; mult
   // Home's composer is words + send only — the boards put photo upload on the "Upload a photo"
   // CTA there (#170), and without the camera round the field takes the column.
   if (opts?.camera !== false) row.append(add);
-  // Chat's field holds its send inside its right end (the boards' `cp-field`); Home's stays a row.
-  if (opts?.sendInside === true) {
-    const field = el("div", "cfield");
-    field.append(words, send);
-    row.append(field);
-  } else row.append(words, send);
+  // Both Chat and Home hold Send inside the field's right end (the boards' `cp-field`, calodex_app#4350).
+  const field = el("div", "cfield");
+  field.append(words, send);
+  row.append(field);
   const count = el("span", "count", "");
   count.hidden = true;
   const cancel = el("button", "act", COPY.cancel) as HTMLButtonElement;
