@@ -446,9 +446,10 @@ test.describe("the flag on", () => {
     await expect(mic).toBeEnabled();
   });
 
-  // calodex_app#4347: when the running update FAILS while Chat is already open there is no redraw
-  // (#4344 owns that). The composer's live state must still re-arm on the next keystroke — Send
-  // enabled again, not accent-coloured but disabled until some later draw.
+  // calodex_app#4347: when the running update FAILS while Chat is already open, the composer's
+  // live state must re-arm on the next keystroke — Send enabled again, not accent-coloured but
+  // disabled until some later draw. #4344's settle redraw is held open below, so this cannot pass
+  // on that redraw: only `arm()` recomputing the lock enables Send.
   test("a failed update unlocks Send on the next keystroke", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript(hears("two eggs"));
@@ -463,6 +464,13 @@ test.describe("the flag on", () => {
       await gate;
       await route.fulfill({ status: 500, body: "{}" });
     });
+    let holdMessages = false;
+    let releaseMessages!: () => void;
+    const messagesGate = new Promise<void>((resolve) => { releaseMessages = resolve; });
+    await page.route((url) => url.pathname.endsWith("/api/v1/messages"), async (route) => {
+      if (route.request().method() === "GET" && holdMessages) await messagesGate;
+      await route.fallback();
+    });
     await page.reload();
     await page.evaluate(`location.hash = '#/meal/${mealId}'`);
     await page.getByRole("button", { name: "Meal actions" }).click();
@@ -475,15 +483,20 @@ test.describe("the flag on", () => {
     await expect(box).toHaveAttribute("placeholder", "This meal is updating");
     await expect(send).toBeDisabled();
     const failed = page.waitForResponse((r) => r.url().endsWith("/meals/update/queue") && r.status() === 500);
+    holdMessages = true;
     release();
     await failed;
     // The job settles through its own polling, not on the response itself: refill and re-check
     // until the next keystroke after that settle lands.
-    await expect(async () => {
-      await box.fill("half the rice");
-      await expect(send).toBeEnabled();
-    }).toPass();
-    await expect(page.locator(".vmic")).toBeVisible();
+    try {
+      await expect(async () => {
+        await box.fill("half the rice");
+        await expect(send).toBeEnabled();
+      }).toPass();
+      await expect(page.locator(".vmic")).toBeVisible();
+    } finally {
+      releaseMessages();
+    }
   });
 
   // calodex_app#4347, v-rv1107: the lock is not only the meal-update job. While THIS composer's
@@ -505,6 +518,24 @@ test.describe("the flag on", () => {
     await expect(box).toHaveValue("");
     await expect(send).toBeDisabled();
     await expect(mic).toBeHidden();
+  });
+
+  // The same lock must RELEASE cleanly: once the turn is back, an empty composer is the mic's
+  // slot again — not an enabled Send over nothing, with the mic still hidden by the lock's draw.
+  test("the mic returns when its own turn settles", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const mic = page.locator(".vmic");
+    await box.fill("two boiled eggs");
+    await send.click();
+    await expect(box).toBeEnabled();
+    await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toBeVisible();
+    await expect(mic).toBeVisible();
+    await expect(mic).toBeEnabled();
+    await expect(send).toBeHidden();
   });
 
   // calodex_app#4336 X-1 (web half): the control pairs crossfade over 150 ms instead of

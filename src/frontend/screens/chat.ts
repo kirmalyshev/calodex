@@ -405,7 +405,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // One write, then the thread AS THE SERVER NOW HAS IT — `takeTurn` is the machinery, and this
   // screen hands it its own notice and redraw.
-  const turn = (write: () => Promise<string | void>): void => takeTurn(wrap, tell, draw, uid, write);
+  const turn = (write: () => Promise<string | void>): void => takeTurn(wrap, tell, draw, uid, write, undefined, () => arm());
 
   // ── The pieces ────────────────────────────────────────────────────────────────────────────
 
