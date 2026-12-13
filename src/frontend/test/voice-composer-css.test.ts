@@ -23,9 +23,9 @@ describe("the voice composer's sheet", () => {
     expect(chatCss).toMatch(/\.vmic-note \{[^}]*padding: 6px 4px 0/);
   });
 
-  it("both multiline composers ellipsize a long placeholder", () => {
-    expect(chatCss).toContain(".compose .cfield textarea.box::placeholder");
-    expect(chatCss).not.toContain(".chat .compose textarea.box::placeholder");
+  it("both multiline composers wrap a long placeholder instead of clipping it mid-word", () => {
+    expect(chatCss).not.toMatch(/textarea\.box::placeholder[^}]*white-space:\s*nowrap/);
+    expect(shellCss).not.toMatch(/textarea\.box::placeholder[^}]*white-space:\s*nowrap/);
   });
 
   it("the composer row keeps the board's 8px gap everywhere", () => {

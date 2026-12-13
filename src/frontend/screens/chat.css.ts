@@ -141,7 +141,8 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .chat .compose .ib.vmic-x:not(.vhidden) { transition: opacity .15s var(--ease); }
 .vmic-note { font-size: 13px; color: var(--muted); padding: 6px 4px 0; }
 .chat .vmic-note { padding: 6px 52px 0; }
-.compose .cfield textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Placeholders wrap inside the field-sizing textarea on both Home and Chat (calodex_app#4350):
+   nowrap on textarea::placeholder clips mid-word in Chrome without drawing an ellipsis. */
 .chips { display: flex; gap: 8px; padding: 0 0 8px; overflow: hidden; }
 .chips[hidden] { display: none; }
 .chip { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px 0 10px; border-radius: 16px;

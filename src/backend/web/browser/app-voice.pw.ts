@@ -99,6 +99,35 @@ test.describe("the flag off", () => {
     expect(m.clipBottom).toBeCloseTo(m.fieldBottom, 0);
     expect(m.sendBottom).toBeCloseTo(m.fieldBottom, 0);
   });
+
+  // calodex_app#4350 (review of calodex#1115): Home's longer placeholder must wrap whole at 390
+  // and 1440 rather than clipping mid-word under Chrome's `textarea::placeholder { nowrap }`.
+  test("Home placeholder reads whole at 390 and 1440 without mid-word clipping", async ({ inWebApp: page }) => {
+    await logMeal(page);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/#/");
+      const box = page.locator("form.comp .cfield textarea.box");
+      await expect(box).toBeVisible();
+      const m = await page.evaluate(`(() => {
+        const b = document.querySelector("form.comp .cfield textarea.box");
+        const cs = getComputedStyle(b);
+        const ph = getComputedStyle(b, "::placeholder");
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = cs.font;
+        const textW = ctx.measureText(b.placeholder).width;
+        const innerW = b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+        const lineH = parseFloat(cs.lineHeight);
+        return { whiteSpace: ph.whiteSpace, textW, innerW, clientH: b.clientHeight, scrollH: b.scrollHeight, padV, lineH };
+      })()`) as { whiteSpace: string; textW: number; innerW: number; clientH: number; scrollH: number; padV: number; lineH: number };
+      expect(m.whiteSpace).not.toBe("nowrap");
+      expect(m.scrollH).toBeLessThanOrEqual(m.clientH + 1);
+      if (m.textW > m.innerW) {
+        expect(m.clientH).toBeGreaterThanOrEqual(m.padV + m.lineH * 2 - 2);
+      }
+    }
+  });
 });
 
 test.describe("the flag on", () => {
