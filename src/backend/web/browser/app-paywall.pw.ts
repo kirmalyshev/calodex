@@ -268,22 +268,23 @@ test("× walks A → B (try for free) → C (the special offer) → closes (#344
   await expect(page).not.toHaveURL(/#\/pay/);
 });
 
-test("A · the billed amount stays on the row in grey under a bright per-month price (3.1.2(c), #3442, q4319)", async ({ page }) => {
+test("A · the billed amount is ink beside a 17/600 per-month price on both cards (3.1.2(c), #3442, calodex_app#4383)", async ({ page }) => {
   await selling(page, "paywall-billed");
-  const yearly = page.locator(".pay .plan2").first();
-  const billed = yearly.locator(".billed");
+  const rows = page.locator(".pay .plan2");
+  const billed = rows.first().locator(".billed");
   await expect(billed).toHaveText("€39.99 billed yearly");
-  // Kirill q4319 'grey' reverses q54: billed is muted 400, the per-month price is the ink 700 one.
-  await expect(billed).toHaveCSS("font-weight", "400");
-  await expect(billed).toHaveCSS("font-size", "13px");
+  await expect(billed).toHaveCSS("font-weight", "500");
+  await expect(billed).toHaveCSS("font-size", "15px");
+  for (const price of [rows.first().locator(".pm"), rows.nth(1).locator(".pm")]) {
+    await expect(price).toHaveCSS("font-weight", "600");
+    await expect(price).toHaveCSS("font-size", "17px");
+  }
   const color = (l: typeof billed) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
-  const price = yearly.locator(".pm");
-  await expect(price).toHaveCSS("font-weight", "700");
-  const muted = await color(billed);
-  expect(muted).not.toBe(await color(price));
+  const ink = await color(rows.first().locator(".pm"));
+  expect(await color(billed)).toBe(ink);
   // Unpicked, nothing changes colour.
-  await page.locator(".pay .plan2").nth(1).click();
-  await expect(billed).toHaveCSS("color", muted);
+  await rows.nth(1).click();
+  await expect(billed).toHaveCSS("color", ink);
 });
 
 test("no trial owed: A's × goes straight to C, never through B (#3442)", async ({ page }) => {
