@@ -586,7 +586,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // `multiline` — the same opt-in Home takes (#170): the field wraps and grows to the
   // `.compose textarea.box` cap, then scrolls (ieat-app#1289).
   const comp = composerRow(coachName() !== null
-    ? copy().composerThread : copy().composerAsk, { multiline: true, sendInside: true });
+    ? copy().composerThread : copy().composerAsk, { multiline: true });
   const { picker, words, send, chips } = comp;
   // Telegram's attach (#1520): a paperclip, not the upload round.
   comp.add.replaceChildren(el("i", "ico i-paperclip"));

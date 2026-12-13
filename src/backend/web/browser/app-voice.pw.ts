@@ -50,6 +50,55 @@ test.describe("the flag off", () => {
     await expect(page.locator(".thread, .chat").first()).toBeVisible();
     await expect(page.locator(".cfield .vmic")).toHaveCount(0);
   });
+
+  // calodex_app#4350: Home's composer takes Chat's shape (radius 17, Send inside .cfield) even in
+  // a browser without voice, arms Send on input, and anchors Send to the bottom on multiline.
+  test("Home composer keeps Send inside at radius 17 and bottom-anchored without voice", async ({ inWebApp: page }) => {
+    await logMeal(page);
+    await page.goto("/#/");
+    const box = page.locator("form.comp .cfield textarea.box");
+    const cfield = page.locator("form.comp .cfield");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    await expect(box).toBeVisible();
+    await expect(send).toBeVisible();
+    const initial = await page.evaluate(`(() => {
+      const f = document.querySelector("form.comp .cfield").getBoundingClientRect();
+      const b = document.querySelector("form.comp .cfield textarea.box");
+      const s = document.querySelector("form.comp .cfield button.ib.p").getBoundingClientRect();
+      return { radius: getComputedStyle(b).borderRadius, f, s };
+    })()`) as { radius: string; f: { left: number; right: number; top: number; bottom: number }; s: { left: number; right: number; top: number; bottom: number } };
+    expect(initial.radius).toBe("17px");
+    expect(initial.s.left).toBeGreaterThanOrEqual(initial.f.left);
+    expect(initial.s.right).toBeLessThanOrEqual(initial.f.right + 0.5);
+    await expect(cfield).not.toHaveClass(/\bon\b/);
+    await box.fill("two eggs and a slice of rye bread with butter\nplus a small yogurt\nand coffee with milk");
+    await expect(cfield).toHaveClass(/\bon\b/);
+    const multi = await page.evaluate(`(() => {
+      const f = document.querySelector("form.comp .cfield").getBoundingClientRect();
+      const s = document.querySelector("form.comp .cfield button.ib.p").getBoundingClientRect();
+      return { fieldH: f.height, fieldBottom: f.bottom, sendBottom: s.bottom };
+    })()`) as { fieldH: number; fieldBottom: number; sendBottom: number };
+    expect(multi.fieldH).toBeGreaterThan(60);
+    expect(multi.sendBottom).toBeCloseTo(multi.fieldBottom, 0);
+    await box.fill("");
+    await expect(cfield).not.toHaveClass(/\bon\b/);
+  });
+
+  // calodex_app#4350: Chat's multiline composer anchors paperclip and Send to the bottom even without voice.
+  test("Chat multiline composer anchors paperclip and Send to the bottom without voice", async ({ inWebApp: page }) => {
+    const box = page.locator(".cfield textarea.box");
+    await expect(box).toBeVisible();
+    await box.fill("two eggs and a slice of rye bread with butter\nplus a small yogurt\nand coffee with milk");
+    const m = await page.evaluate(`(() => {
+      const f = document.querySelector(".compose .cfield").getBoundingClientRect();
+      const clip = document.querySelector(".compose .ib:has(.i-paperclip)").getBoundingClientRect();
+      const s = document.querySelector(".compose .cfield .ib.p").getBoundingClientRect();
+      return { fieldH: f.height, fieldBottom: f.bottom, clipBottom: clip.bottom, sendBottom: s.bottom };
+    })()`) as { fieldH: number; fieldBottom: number; clipBottom: number; sendBottom: number };
+    expect(m.fieldH).toBeGreaterThan(60);
+    expect(m.clipBottom).toBeCloseTo(m.fieldBottom, 0);
+    expect(m.sendBottom).toBeCloseTo(m.fieldBottom, 0);
+  });
 });
 
 test.describe("the flag on", () => {
@@ -561,10 +610,48 @@ test.describe("the flag on", () => {
     await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   });
 
-  // calodex_app#4336 X-1, voice-lead's fix round: multiline anchoring is Kirill's open card
-  // (WEB-8, WAIT), so the cancel must hold EXACTLY the paperclip's resting centre even when the
-  // composer grows — the crossfade's pair cannot jump as the rows do.
-  test("in a 3-line listening composer the cancel keeps the paperclip's centre", async ({ inWebApp: page }) => {
+  // calodex_app#4350: Home's composer is built with .cfield from the first paint so resolving the
+  // mic never re-parents or re-shapes the field.
+  test("Home composer keeps the same shape before and after the mic resolves", async ({ inWebApp: page }) => {
+    await voiceOn(page, { hasLoggedMeal: true });
+    await page.addInitScript(`
+      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+        static available() { return new Promise((r) => { window.__resolveVoice = r; }); }
+        start() {}
+        stop() {}
+      };`);
+    await page.reload();
+    await page.evaluate("location.hash = '#/'");
+    await expect(page.locator("form.comp .cfield textarea.box")).toBeVisible();
+    await expect(page.locator("form.comp .vmic")).toHaveCount(0);
+    const before = await page.evaluate(`(() => {
+      const cfield = document.querySelector("form.comp .cfield");
+      const box = document.querySelector("form.comp .cfield textarea.box");
+      window.__cfieldBefore = cfield;
+      const fr = cfield.getBoundingClientRect();
+      const br = box.getBoundingClientRect();
+      return { radius: getComputedStyle(box).borderRadius, fr, br };
+    })()`) as { radius: string; fr: { x: number; y: number; width: number; height: number }; br: { x: number; y: number; width: number; height: number } };
+    expect(before.radius).toBe("17px");
+    await page.evaluate(`window.__resolveVoice("available")`);
+    await expect(page.locator("form.comp .cfield .vmic")).toBeVisible();
+    const after = await page.evaluate(`(() => {
+      const cfield = document.querySelector("form.comp .cfield");
+      const box = document.querySelector("form.comp .cfield textarea.box");
+      return { sameNode: cfield === window.__cfieldBefore, radius: getComputedStyle(box).borderRadius,
+        fr: cfield.getBoundingClientRect(), br: box.getBoundingClientRect() };
+    })()`) as { sameNode: boolean; radius: string; fr: { x: number; y: number; width: number; height: number }; br: { x: number; y: number; width: number; height: number } };
+    expect(after.sameNode).toBe(true);
+    expect(after.radius).toBe("17px");
+    expect(after.fr.width).toBeCloseTo(before.fr.width, 0);
+    expect(after.fr.height).toBeCloseTo(before.fr.height, 0);
+    expect(after.br.width).toBeCloseTo(before.br.width, 0);
+    expect(after.br.height).toBeCloseTo(before.br.height, 0);
+  });
+
+  // calodex_app#4350 + q4334a: in a multiline composer every side and in-field button (paperclip,
+  // ✕, mic, Send, ✓) anchors to the bottom line while the waveform stays at the field's top.
+  test("a multiline composer pins paperclip, ✕, mic, Send and ✓ to the bottom and waveform to the top", async ({ inWebApp: page }) => {
     await voiceOn(page);
     await page.addInitScript(hears("two eggs"));
     await page.reload();
@@ -572,19 +659,60 @@ test.describe("the flag on", () => {
     const box = page.locator(".cfield textarea.box");
     // Three lines of textarea rows: the composer grows well past its one-line height.
     await box.fill("two eggs and a slice of rye bread with butter\nplus a small yogurt\nand coffee with milk");
-    const clipCentre = await page.evaluate(`(() => {
-      const r = document.querySelector(".compose .ib:has(.i-paperclip)").getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2, rowH: document.querySelector(".compose").getBoundingClientRect().height };
-    })()`) as { x: number; y: number; rowH: number };
-    expect(clipCentre.rowH).toBeGreaterThan(60);
+    const typed = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s).getBoundingClientRect();
+      const field = q(".compose .cfield"), clip = q(".compose .ib:has(.i-paperclip)");
+      const mic = q(".compose .cfield .ib.vmic"), send = q(".compose .cfield .ib.p");
+      return { fieldH: field.height, fieldBottom: field.bottom,
+        clipBottom: clip.bottom, clipX: clip.x + clip.width / 2, clipY: clip.y + clip.height / 2,
+        micBottom: mic.bottom, sendBottom: send.bottom };
+    })()`) as { fieldH: number; fieldBottom: number; clipBottom: number; clipX: number; clipY: number; micBottom: number; sendBottom: number };
+    expect(typed.fieldH).toBeGreaterThan(60);
+    expect(typed.clipBottom).toBeCloseTo(typed.fieldBottom, 0);
+    expect(typed.micBottom).toBeCloseTo(typed.fieldBottom, 0);
+    expect(typed.sendBottom).toBeCloseTo(typed.fieldBottom, 0);
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
-    const xCentre = await page.evaluate(`(() => {
-      const r = document.querySelector(".compose .ib.vmic-x").getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    })()`) as { x: number; y: number };
-    expect(xCentre.x).toBeCloseTo(clipCentre.x, 0);
-    expect(xCentre.y).toBeCloseTo(clipCentre.y, 0);
+    const listening = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s).getBoundingClientRect();
+      const field = q(".compose .cfield"), x = q(".compose .ib.vmic-x");
+      const check = q(".compose .cfield .ib.vmic.p"), wave = q(".compose .cfield .vmic-wave");
+      return { fieldTop: field.top, fieldBottom: field.bottom, xBottom: x.bottom,
+        xX: x.x + x.width / 2, xY: x.y + x.height / 2,
+        checkBottom: check.bottom, waveTop: wave.top };
+    })()`) as { fieldTop: number; fieldBottom: number; xBottom: number; xX: number; xY: number; checkBottom: number; waveTop: number };
+    expect(listening.xX).toBeCloseTo(typed.clipX, 0);
+    expect(listening.xY).toBeCloseTo(typed.clipY, 0);
+    expect(listening.xBottom).toBeCloseTo(listening.fieldBottom, 0);
+    expect(listening.checkBottom).toBeCloseTo(listening.fieldBottom, 0);
+    expect(listening.waveTop - listening.fieldTop).toBeCloseTo(12, 0);
+    // Home's multiline composer uses the same rule: mic, Send, ✕ and ✓ anchor to the bottom, waveform to the top.
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await logMeal(page);
+    await page.goto("/#/");
+    const hBox = page.locator("form.comp .cfield textarea.box");
+    await expect(page.getByRole("button", { name: "Speak instead of typing" })).toBeVisible();
+    await hBox.fill("two eggs and a slice of rye bread with butter\nplus a small yogurt\nand coffee with milk");
+    const hTyped = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s).getBoundingClientRect();
+      const field = q("form.comp .cfield");
+      const mic = q("form.comp .cfield .ib.vmic"), send = q("form.comp .cfield .ib.p");
+      return { fieldH: field.height, fieldBottom: field.bottom, micBottom: mic.bottom, sendBottom: send.bottom };
+    })()`) as { fieldH: number; fieldBottom: number; micBottom: number; sendBottom: number };
+    expect(hTyped.fieldH).toBeGreaterThan(60);
+    expect(hTyped.micBottom).toBeCloseTo(hTyped.fieldBottom, 0);
+    expect(hTyped.sendBottom).toBeCloseTo(hTyped.fieldBottom, 0);
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    const hList = await page.evaluate(`(() => {
+      const q = (s) => document.querySelector(s).getBoundingClientRect();
+      const field = q("form.comp .cfield"), x = q("form.comp .ib.vmic-x");
+      const check = q("form.comp .cfield .ib.vmic.p"), wave = q("form.comp .cfield .vmic-wave");
+      return { fieldTop: field.top, fieldBottom: field.bottom, xBottom: x.bottom, checkBottom: check.bottom, waveTop: wave.top };
+    })()`) as { fieldTop: number; fieldBottom: number; xBottom: number; checkBottom: number; waveTop: number };
+    expect(hList.xBottom).toBeCloseTo(hList.fieldBottom, 0);
+    expect(hList.checkBottom).toBeCloseTo(hList.fieldBottom, 0);
+    expect(hList.waveTop - hList.fieldTop).toBeCloseTo(12, 0);
   });
 
   // The + menu is the phone's chooser and the phone has no Voice tile (ieat-app#3513): four tiles,

@@ -861,10 +861,16 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
    *  also leaves the field the full column so its whole placeholder reads. */
   const comp = composerRow(L.webComposerPlaceholder, { camera: false, multiline: true });
   const { words } = comp;
+  const cfield = words.parentElement!;
+  const arm = (): void => {
+    cfield.classList.toggle("on", words.value.trim() !== "");
+    voice?.sync();
+  };
   // The same mic as Chat's (calodex_app#4105): ✓ keeps the words here, and Send logs them as today.
   const voice = me.voiceInputOnDevice === true
-    ? attachMic({ form: comp.form, field: words.parentElement!, words, send: comp.send, armed: () => words.value.trim() !== "" })
+    ? attachMic({ form: comp.form, field: cfield, words, send: comp.send, armed: () => words.value.trim() !== "", onChange: arm })
     : null;
+  words.addEventListener("input", arm);
   words.addEventListener("paste", (e) => {
     const files = [...(e as ClipboardEvent).clipboardData?.files ?? []].filter((f) => f.type.startsWith("image/"));
     if (files.length === 0) return;
@@ -902,6 +908,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         kind: "text", text, photos: [],
       });
       words.value = "";
+      arm();
       voice?.sent();
       return saved;
     });
