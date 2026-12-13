@@ -420,6 +420,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-held]")) b.disabled = false;
       arm();
     });
+    voice?.sync();
   };
 
   // ── The pieces ────────────────────────────────────────────────────────────────────────────
