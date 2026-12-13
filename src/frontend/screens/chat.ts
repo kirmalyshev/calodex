@@ -279,7 +279,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     for (const e of keptLines) {
       const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } });
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-      const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
+      const drop = (): void => {
+        const discard = async (): Promise<void> => { await outbox.discard(e.id); void flush(); };
+        if (outstandingTurn() === null) turn(discard); else void discard().then(draw);
+      };
       const li = keptLineEl(e, "li", { resend, drop });
       li.className += rise(e.id, idx++);
       list.append(li);
@@ -386,6 +389,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     words.placeholder = composerPlaceholder();
     words.setAttribute("aria-label", words.placeholder);
     send.disabled = lockedSend();
+    if (outstandingTurn() !== null) {
+      for (const b of list.querySelectorAll<HTMLButtonElement>(".act button:not([data-keep]), .failmenu button:not(.bad), .opt, .prop button")) {
+        if (!b.disabled) { b.disabled = true; b.dataset.held = ""; }
+      }
+    }
     voice?.sync();
     const cur = cachedProfile() ?? me;
     if (uid !== null && cur !== null && hasPostAnalysisPaywall(uid) && postAnalysisPaywallDue(cur) && held === null) {
@@ -405,14 +413,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // One write, then the thread AS THE SERVER NOW HAS IT — `takeTurn` is the machinery, and this
   // screen hands it its own notice and redraw.
-  // Words asked from Search while a turn was out, for the field once it is free.
-  let asked = "";
   // ONE TURN AT A TIME, held here because every path to a turn comes through: a redraw mid-turn
   // brings back controls the turn never disabled.
   const turn = (write: () => Promise<string | void>): void => {
     if (outstandingTurn() !== null) return;
     takeTurn(wrap, tell, draw, uid, write, undefined, () => {
-      if (asked !== "" && words.value === "") { words.value = asked; asked = ""; }
+      // The turn's own redraw drew these while it was still out.
+      for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-held]")) b.disabled = false;
       arm();
     });
   };
@@ -766,13 +773,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       lang,
       left: day === null ? null : day.targets.kcal - day.totals.kcal,
       // Her draft is never written over: with one in the field the question goes on its own.
+      // Disabled when it could go nowhere: a turn out, or a draft beside a meal still updating.
+      canTell: () => outstandingTurn() === null && !(mealUpdating() && words.value.trim() !== ""),
       onTell: (q) => {
-        if (outstandingTurn() !== null) { asked = q; return; }
-        const draft = words.value.trim();
-        if (draft !== "" && !mealUpdating()) { sendText(q); return; }
-        words.value = draft === "" ? q : `${draft} ${q}`;
+        if (words.value.trim() !== "") { sendText(q); return; }
+        words.value = q;
         arm();
-        if (draft === "") comp.form.requestSubmit();
+        comp.form.requestSubmit();
       },
       onNumbers: (q) => { sheet.remove(); if (landed) void draw(); void openNumbers(q); },
       onLogged: () => { landed = true; },

@@ -739,7 +739,7 @@ test("a hung jobs read does not hold the outbox forever", async ({ inWebApp: pag
   await expect.poll(() => net.posted, { timeout: 20_000 }).toEqual(["half that"]);
 });
 
-test("Ask in Chat waits while a turn is out: no second turn beside it", async ({ inWebApp: page }) => {
+test("Ask in Chat is disabled while a turn is out", async ({ inWebApp: page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let posts = 0;
@@ -757,63 +757,81 @@ test("Ask in Chat waits while a turn is out: no second turn beside it", async ({
     await page.getByRole("menuitem", { name: "Search" }).click();
     const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
     await search.fill("half a bowl");
+    await expect(page.locator(".fs-tell")).toBeDisabled();
     await search.press("Enter");
-    await page.waitForTimeout(1_000);
+    await page.waitForTimeout(500);
     expect(posts).toBe(1);
+    // Nothing is parked: the sheet stays, and the field is as the turn left it.
+    await expect(search).toBeVisible();
+    await expect(page.locator(".comp textarea, .comp input[type=text]").first()).toHaveValue("");
   } finally {
     release();
   }
-  // Asked while the turn was out: it waits in the field once that turn is done, unsent.
-  await expect(page.locator(".comp textarea, .comp input[type=text]").first()).toHaveValue("half a bowl");
-  expect(posts).toBe(1);
 });
 
-test("Resend of a kept line waits while a turn is out", async ({ inWebApp: page }) => {
+/** A kept line with Resend, then a second turn held open and the thread drawn again under it. */
+async function redrawnMidTurn(page: Page) {
   let offline = true;
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   const posted: string[] = [];
   let tries = 0;
   await page.route("**/api/v1/messages", async (route) => {
-    if (offline) {
-      // Kept by a dead connection, then refused on the drain: the line that offers Resend.
-      if (++tries === 1) return route.abort("connectionreset");
-      return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
-    }
-    const { text } = route.request().postDataJSON() as { text: string };
-    posted.push(text);
-    if (text === "two boiled eggs") await held;
-    await route.fallback();
+  if (offline) {
+    // Kept by a dead connection, then refused on the drain: the line that offers Resend.
+    if (++tries === 1) return route.abort("connectionreset");
+    return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+  }
+  const { text } = route.request().postDataJSON() as { text: string };
+  posted.push(text);
+  if (text === "two boiled eggs") await held;
+  await route.fallback();
   });
   const field = page.locator(".comp textarea, .comp input[type=text]").first();
   await page.getByPlaceholder(ASK).fill("half a banana");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
   await expect(resend).toBeVisible();
-  try {
-    offline = false;
-    await field.fill("two boiled eggs");
-    await page.getByRole("button", { name: "Send", exact: true }).click();
-    await expect.poll(() => posted).toEqual(["two boiled eggs"]);
-    // Another tab keeps a turn and it goes on the drain: the thread is drawn again mid-turn, with
-    // fresh controls the turn never disabled.
-    await page.evaluate(`new Promise((done, fail) => {
-      const open = indexedDB.open("eait", 1);
-      open.onsuccess = () => {
-        const store = open.result.transaction("outbox", "readwrite").objectStore("outbox");
-        const read = store.get("entries");
-        read.onsuccess = () => {
-          const first = read.result[0];
-          store.put([...read.result, { id: crypto.randomUUID(), userId: first.userId, kind: "text", text: "a glass of milk", photos: [], capturedAt: new Date().toISOString() }], "entries").onsuccess = () => done();
-        };
-        read.onerror = fail;
+  offline = false;
+  await field.fill("two boiled eggs");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => posted).toEqual(["two boiled eggs"]);
+  // Another tab keeps a turn and it goes on the drain: the thread is drawn again mid-turn, with
+  // fresh controls the turn never disabled.
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("eait", 1);
+    open.onsuccess = () => {
+      const store = open.result.transaction("outbox", "readwrite").objectStore("outbox");
+      const read = store.get("entries");
+      read.onsuccess = () => {
+        const first = read.result[0];
+        store.put([...read.result, { id: crypto.randomUUID(), userId: first.userId, kind: "text", text: "a glass of milk", photos: [], capturedAt: new Date().toISOString() }], "entries").onsuccess = () => done();
       };
-    })`);
-    await page.evaluate("dispatchEvent(new Event(\"online\"))");
-    await expect.poll(() => posted).toContain("a glass of milk");
-    await resend.click({ force: true });
-    await page.waitForTimeout(1_000);
+      read.onerror = fail;
+    };
+  })`);
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await expect.poll(() => posted).toContain("a glass of milk");
+  return { posted, resend, release };
+}
+
+test("a send control drawn again mid-turn is drawn disabled", async ({ inWebApp: page }) => {
+  const { posted, resend, release } = await redrawnMidTurn(page);
+  try {
+    await expect(resend).toBeDisabled();
     expect(posted).not.toContain("half a banana");
+  } finally {
+    release();
+  }
+});
+
+test("Delete of a kept line works while a turn is out", async ({ inWebApp: page }) => {
+  const { release } = await redrawnMidTurn(page);
+  try {
+    const line = page.locator(".thread li.me", { hasText: "half a banana" });
+    await line.getByRole("button", { name: "Resend · Delete" }).click();
+    await line.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(line).toHaveCount(0);
   } finally {
     release();
   }

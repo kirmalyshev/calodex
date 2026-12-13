@@ -590,7 +590,9 @@ export function keptLineEl(
     // A held 402 goes again on its own once she has subscribed (`flush`), and keeps Resend; every
     // other refusal is final; Delete drops it, and the turns behind it are not waiting on it.
     if (e.held!.kind === "subscription-required") row.append(smallCta(copy.resend, act.resend));
-    row.append(plainCta(copy.phone.delete, act.drop), ts);
+    const del = plainCta(copy.phone.delete, act.drop);
+    del.dataset.keep = "";
+    row.append(del, ts);
     li.append(dl, row);
   }
   return li;
