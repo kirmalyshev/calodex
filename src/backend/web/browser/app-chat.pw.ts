@@ -11,6 +11,7 @@
 // for what a route refuses before the engine runs, and the LAST LINE of the stream for what the
 // engine refuses on the photo route, whose 200 went out with the first byte. What is under test
 // there is what the page does with the answer, not the cap behind it.
+import type { Page } from "@playwright/test";
 import type { DayResponse, ProfileResponse } from "@eait/shared/contract";
 import { REAL_MODEL, expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
@@ -464,6 +465,278 @@ test("focused correction stays locked across Enter, starter, and search", async 
   } finally {
     releaseUpdate();
   }
+});
+
+/** A correction to the newest logged meal, typed on a dead connection: kept, not sent. `posts` counts what reaches the server after. */
+async function keepCorrection(page: Page) {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  const net = { offline: true, refused: 0, posted: [] as string[] };
+  await page.route("**/api/v1/messages", (route) => {
+    if (net.offline) { net.refused++; return route.abort("connectionreset"); }
+    net.posted.push((route.request().postDataJSON() as { text: string }).text);
+    return route.fallback();
+  });
+  await page.goto(`/#/chat?focus=${mealId}`);
+  await page.getByPlaceholder("Say what was wrong").fill("half that");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
+  // A kept turn goes again on its own at once: let that drain be refused too, or it lands later.
+  await expect.poll(() => net.refused).toBe(2);
+  return { mealId, net };
+}
+
+/** Starts "Re-read the photo" from the meal's page, then returns to the focused chat. */
+async function reread(page: Page, mealId: string) {
+  await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/meal/${id}`; }, mealId);
+  await page.locator(".mdetail .ib").last().click();
+  const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+  await page.locator(".mpopup").getByText("Re-read the photo").click();
+  await queued;
+  await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
+  await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+}
+
+test("a kept correction waits while its meal updates, then goes", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  // Kept by a dead connection, then refused on the drain: the line that offers Resend.
+  let tries = 0;
+  let posts = 0;
+  await page.route("**/api/v1/messages", (route) => {
+    tries++;
+    if (tries === 1) return route.abort("connectionreset");
+    if (tries === 2) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+    posts++;
+    return route.fallback();
+  });
+  await page.goto(`/#/chat?focus=${mealId}`);
+  await page.getByPlaceholder("Say what was wrong").fill("half that");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
+  await expect(resend).toBeVisible();
+
+  let releaseUpdate!: () => void;
+  const heldUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve; });
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await heldUpdate;
+    await route.fallback();
+  });
+  try {
+    await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/meal/${id}`; }, mealId);
+    await page.locator(".mdetail .ib").last().click();
+    const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+    await page.locator(".mpopup").getByText("Re-read the photo").click();
+    await queued;
+    await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
+    await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+
+    await resend.click({ force: true });
+    await page.evaluate("dispatchEvent(new Event(\"online\"))");
+    // Kept and waiting — the line, not the clock, proves the drain ran and held back.
+    await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
+    await page.waitForTimeout(1_000);
+    expect(posts).toBe(0);
+  } finally {
+    releaseUpdate();
+  }
+  await expect(page.getByPlaceholder("This meal is updating")).toHaveCount(0);
+  // The update ending sends it: no `online`, and no wait for the 30 s interval.
+  await expect.poll(() => posts).toBe(1);
+});
+
+test("Resend of a timed-out proposal waits while its meal updates, and keeps the proposal", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ proposals: [{
+      kind: "proposed", pendingId: "p1", date: "2026-09-27",
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      analysis: { isFood: true, kcal: 214, protein_g: 9, carbs_g: 34, fat_g: 5, satfat_g: 3,
+        fiber_g: 2, sugar_g: 12, sodium_mg: 80,
+        items: [{ name: "banana", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+      verdictLabels: [], verdictInline: "",
+    }] }),
+  }));
+  // Her words with nothing under them: the line the timed-out proposal turns into a failed send.
+  await page.route("**/api/v1/messages?*", (r) => r.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ entries: [{ id: "u1", ts: new Date().toISOString(), role: "user", kind: "text", text: "a banana", pendingId: "p1" }], before: null }),
+  }));
+  let releaseUpdate!: () => void;
+  const heldUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve; });
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await heldUpdate;
+    await route.fallback();
+  });
+  // Reload so the pending read-back goes through the route, then start the update in this tab.
+  await page.goto(`/#/meal/${mealId}`);
+  await page.reload();
+  try {
+    await page.locator(".mdetail .ib").last().click();
+    const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+    await page.locator(".mpopup").getByText("Re-read the photo").click();
+    await queued;
+    const chat = `#/chat?focus=${mealId}`;
+    await page.evaluate((hash) => { Reflect.get(globalThis, "location").hash = hash; }, chat);
+    await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+
+    let posts = 0;
+    page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posts++; });
+    const offer = page.getByRole("button", { name: "Resend · Delete" });
+    await expect(offer).toBeVisible();
+    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click({ force: true });
+    // The update ends and draws the thread again. Not a re-entry: that reads the proposal back from
+    // the server and would hide a dropped one. Still held, so the line still offers Delete.
+    releaseUpdate();
+    await expect(page.getByPlaceholder("This meal is updating")).toHaveCount(0);
+    await expect(offer).toBeVisible();
+    expect(posts).toBe(0);
+  } finally {
+    releaseUpdate();
+  }
+});
+
+test("back online, a kept correction waits for an update this tab did not start", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+
+  // Meanwhile another device started an update of this meal, and it is still running.
+  const running = { kind: "running", jobId: "j1", step: 1, line: "", items: [], update: { kind: "reread", mealId, steps: 3 } };
+  await page.route("**/api/v1/jobs?*", (route) => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ jobs: [{ jobId: "j1", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), state: running }] }),
+  }));
+  await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
+  net.offline = false;
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual([]);
+});
+
+test("an update holds only its own correction, and a failed one releases it", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  let refuse!: () => void;
+  const held = new Promise<void>((resolve) => { refuse = resolve; });
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await held;
+    await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+  });
+  await reread(page, mealId);
+  net.offline = false;
+  // Words about nothing in particular are not held behind it.
+  await page.evaluate("location.hash = '#/chat'");
+  await page.locator(".comp textarea, .comp input[type=text]").first().fill("two boiled eggs");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => net.posted).toEqual(["two boiled eggs"]);
+  refuse();
+  await expect.poll(() => net.posted).toEqual(["two boiled eggs", "half that"]);
+});
+
+test("an update that never reached the server does not hold the correction", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  // The connection resets while the browser stays online: no `online` event will ever come.
+  await page.route("**/api/v1/meals/update/queue", (route) => route.abort("connectionreset"));
+  await reread(page, mealId);
+  net.offline = false;
+  await page.evaluate("location.hash = '#/chat'");
+  await expect.poll(() => net.posted).toEqual(["half that"]);
+});
+
+test("a reload reads the running jobs before it sends a kept correction", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  const running = { kind: "running", jobId: "j1", step: 1, line: "", items: [], update: { kind: "reread", mealId, steps: 3 } };
+  await page.route("**/api/v1/jobs?*", async (route) => {
+    // Slower than the boot's drain would be on its own.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ jobs: [{ jobId: "j1", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), state: running }] }),
+    });
+  });
+  await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
+  net.offline = false;
+  await page.reload();
+  await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual([]);
+});
+
+/** `/jobs` answering that job `id` is re-reading `mealId`, and a follow of it that never ends. */
+async function runningElsewhere(page: Page, mealId: string, id: () => string) {
+  const state = () => ({ kind: "running", jobId: id(), step: 1, line: "", items: [], update: { kind: "reread", mealId, steps: 3 } });
+  await page.route("**/api/v1/jobs?*", (route) => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ jobs: [{ jobId: id(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), state: state() }] }),
+  }));
+  await page.route("**/api/v1/meals/photo/queue/*", () => {});
+}
+
+test("an update whose answer was lost still holds its correction, and nothing else", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  // The server takes the update; only its answer is lost.
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    const jobId = (route.request().postDataJSON() as { clientId: string }).clientId;
+    await runningElsewhere(page, mealId, () => jobId);
+    await route.abort("connectionreset");
+  });
+  await reread(page, mealId);
+  net.offline = false;
+  await page.evaluate("location.hash = '#/chat'");
+  await page.locator(".comp textarea, .comp input[type=text]").first().fill("two boiled eggs");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => net.posted).toEqual(["two boiled eggs"]);
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual(["two boiled eggs"]);
+});
+
+test("a lost answer still holds its correction when the jobs read fails too", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await page.route("**/api/v1/jobs?*", (r) => r.fulfill({ status: 502, body: "" }));
+    await route.abort("connectionreset");
+  });
+  await reread(page, mealId);
+  net.offline = false;
+  await page.evaluate("location.hash = '#/chat'");
+  await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual([]);
+});
+
+test("Resend of a held line reads the running jobs first", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  // The drain is refused: the line that offers Resend.
+  await page.route("**/api/v1/messages", (route) => route.fulfill({
+    status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }),
+  }), { times: 1 });
+  net.offline = false;
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
+  await expect(resend).toBeVisible();
+  await runningElsewhere(page, mealId, () => "j1");
+  await resend.click({ force: true });
+  await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual([]);
+});
+
+test("a hung jobs read does not hold the outbox forever", async ({ inWebApp: page }) => {
+  const { net } = await keepCorrection(page);
+  await page.route("**/api/v1/jobs?*", () => {});
+  net.offline = false;
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await expect.poll(() => net.posted, { timeout: 20_000 }).toEqual(["half that"]);
 });
 
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {

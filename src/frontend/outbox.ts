@@ -124,10 +124,25 @@ async function idb<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => I
   }
 }
 
+/**
+ * Which meal is still updating, set by `queue.ts`, which owns the jobs. Handed in, not imported: this
+ * module is typechecked without the DOM `queue.ts` needs.
+ */
+let mealBusy = (_mealId: string): boolean => false;
+/** Reads the server's running jobs again: the boot's read may have failed offline. */
+export let rereadUpdating = async (): Promise<void> => {};
+export const holdWhileUpdating = (is: (mealId: string) => boolean, reread: () => Promise<void>): void => {
+  mealBusy = is;
+  rereadUpdating = reread;
+};
+
 export const outbox: Outbox<File> = createOutbox<File>({
   load: async () => (await idb<WebQueued[] | undefined>("readonly", (s) => s.get(KEY))) ?? [],
   save: async (entries) => { await idb("readwrite", (s) => s.put(entries, KEY)); },
   send: (entry, signal) => sendTurn(entry, undefined, signal),
+  // A kept correction waits while its meal is being updated (calodex_app#4361): only it, and every
+  // Resend and drain asks here.
+  waits: (entry) => entry.focusMealId !== undefined && mealBusy(entry.focusMealId),
   sendDeadlineMs,
   failureOf,
   // The Blobs are IN the record, so saving the list without the entry is what lets go of them.
@@ -139,3 +154,10 @@ export const outbox: Outbox<File> = createOutbox<File>({
     ? { exclusive: <T>(fn: () => Promise<T>) => navigator.locks.request("eait-outbox", fn) as Promise<T> }
     : {}),
 });
+
+// A held line's Resend drains without a flush, so it asks about running updates itself.
+const resend = outbox.resend;
+outbox.resend = async (id, userId) => {
+  if (outbox.entries.some((e) => e.id === id && e.focusMealId !== undefined)) await rereadUpdating();
+  await resend(id, userId);
+};

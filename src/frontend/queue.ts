@@ -13,8 +13,9 @@ import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
 import {
-  cachedProfile, el, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
+  cachedProfile, el, flush, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
   } from "./shell.ts";
+import { holdWhileUpdating } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
@@ -42,6 +43,8 @@ export interface FlyFrom { x: number; y: number; w: number; h: number }
 type FlyAt = FlyFrom & { at: number }
 
 interface Job {
+  /** A `waiting` job `/jobs` does not list: the server has no live run of it. */
+  absent?: boolean;
   id: string;
   photos: File[];
   /** The JPEG quality `photos` were encoded at (ieat-app#3421), sent on the form so the meal records it. `undefined` when anything went up untouched — claimed only for bytes it was applied to. */
@@ -113,6 +116,8 @@ const drop = (job: Job) => {
   flyers.get(job)?.cancel();
   jobs = jobs.filter((j) => j !== job);
   changed();
+  // The meal is free again: what the outbox held back for it goes now.
+  if (job.update) void flush();
 };
 
 /** A change to a logged meal joins the queue (#1347); its row stays where the meal is. */
@@ -141,7 +146,17 @@ const thumbOf = (job: Job, meal: MealRecord): void => {
  */
 export async function restoreJobs(): Promise<void> {
   if (!signedIn()) return;
-  const res = await api<JobsResponse>(`/jobs?state=active`).catch(() => null);
+  // Asked about the jobs waiting NOW: one that starts waiting during the read is not answered by it.
+  const waiting = jobs.filter((j) => j.state === "waiting");
+  // A deadline, because the outbox's drain waits on this read.
+  const res = await api<JobsResponse>(`/jobs?state=active`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  for (const j of res === null ? [] : waiting) {
+    // Listed as running, its POST did arrive and only the answer was lost: follow it.
+    if (!res!.jobs.some((e) => e.jobId === j.id && e.state.kind === "running")) { j.absent = true; continue; }
+    j.state = "reading";
+    changed();
+    void follow(j);
+  }
   const found = (res?.jobs ?? []).flatMap((e): Job[] => {
     if (e.state.kind !== "running" || jobs.some((j) => j.id === e.jobId)) return [];
     const s = e.state;
@@ -215,6 +230,11 @@ export function takeSentNote(mealId: string): string {
 
 /** The meal's job, while it has one. */
 export const updateFor = (mealId: string): Job | undefined => jobs.find((j) => j.update?.mealId === mealId);
+// A `waiting` update holds too — the server may be running it — until `/jobs` says it is not.
+holdWhileUpdating((mealId) => {
+  const job = updateFor(mealId);
+  return job?.state === "reading" || (job?.state === "waiting" && !job.absent);
+}, restoreJobs);
 /** Called on every change of any job; returns the way to stop. */
 export const watchJobs = (fn: () => void): (() => void) => { views.add(fn); return () => views.delete(fn); };
 export const updateWords = (job: Job): { title: string; line: string; pct: number } => ({
@@ -238,8 +258,10 @@ async function run(job: Job): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError) return settle(job, null, refusalWords(e));
     job.state = "waiting";
+    job.absent = false;
     changed();
-    addEventListener("online", () => { job.state = "reading"; changed(); void run(job); }, { once: true });
+    // Unless `/jobs` found it running in the meantime: then it is followed already.
+    addEventListener("online", () => { if (job.state !== "waiting") return; job.state = "reading"; changed(); void run(job); }, { once: true });
     return;
   }
   job.step = 2;
@@ -284,6 +306,7 @@ function settleUpdate(job: Job, result: PhotoLast | MealUpdateLast | null, words
     : failed ? null : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
   changed();
   redrawScreen();
+  void flush();
 }
 
 async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words: string | null): Promise<void> {

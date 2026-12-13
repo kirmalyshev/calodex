@@ -89,6 +89,8 @@ export interface OutboxPorts<Photo> {
    * stops waiting at the deadline whether or not the attempt underneath ever settles.
    */
   send(entry: Queued<Photo>, signal?: AbortSignal): Promise<{ kind: string }>;
+  /** An entry that must not go yet: the drain passes over it, and the turns behind it go on. */
+  waits?(entry: Queued<Photo>): boolean;
   /**
    * How long ONE send may go unanswered before the drain calls it unknown, in ms — per entry,
    * because a photo turn and a text turn spend different model budgets. Absent, the bound is the
@@ -170,7 +172,7 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
    */
   const pick = (userId: string): Promise<Queued<Photo> | undefined> => {
     const run = writes.then(() => (ports.exclusive ?? ((fn) => fn()))(async () => {
-      const next = (await ports.load()).find((e) => e.userId === userId && !e.held);
+      const next = (await ports.load()).find((e) => e.userId === userId && !e.held && !ports.waits?.(e));
       if (next) sendingNow(next.id);
       return next;
     }));

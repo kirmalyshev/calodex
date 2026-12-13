@@ -45,7 +45,7 @@ import type {
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
 import { blobSrc, ctaEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
-import { failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
+import { rereadUpdating, failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
@@ -943,6 +943,9 @@ export async function flush(): Promise<void> {
   if (me.entitlement.active) {
     for (const e of [...outbox.entries]) if (e.userId === uid && e.held?.kind === "subscription-required") await outbox.resend(e.id, uid);
   }
+  // Which meals are being updated, asked before a correction goes: a reload or another device
+  // started updates this tab has not heard of.
+  if (outbox.entries.some((e) => e.focusMealId !== undefined && !e.held)) await rereadUpdating();
   await outbox.drain(uid);
 }
 
