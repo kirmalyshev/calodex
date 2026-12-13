@@ -499,6 +499,97 @@ test.describe("the flag on", () => {
     }
   });
 
+  // calodex_app#4367: a starter or suggestion turn is the same composer lock as a typed send —
+  // Send drawn disabled, the mic gone — even though the words never passed through the field.
+  test("a starter turn draws the typed-send lock", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    let releasePost!: () => void;
+    const postGate = new Promise<void>((resolve) => { releasePost = resolve; });
+    await page.route("**/api/v1/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      // Held open: the turn stays out for the whole assertion.
+      await postGate;
+      return route.fallback();
+    });
+    await page.reload();
+    const mic = page.locator(".vmic");
+    // The mic itself is proof the on-device check has answered: before it, `sync` is a no-op and
+    // the starter would race the recognizer rather than the composer's lock.
+    await expect(mic).toBeVisible();
+    try {
+      await page.locator(".opts .opt").first().click();
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      await expect(send).toBeVisible();
+      await expect(send).toBeDisabled();
+      await expect(mic).toBeHidden();
+    } finally {
+      releasePost();
+    }
+  });
+
+  // The kept line's own Resend starts the same lock without `sendText`: the composer still reads
+  // as a locked send, never as a live mic that the turn merely disabled.
+  test("a kept line's Resend draws the typed-send lock", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await logMeal(page);
+    const day = await page.request.get("/api/v1/diary/day", {
+      headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    });
+    const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
+    let tries = 0;
+    let hold = false;
+    let releasePost!: () => void;
+    const postGate = new Promise<void>((resolve) => { releasePost = resolve; });
+    await page.route("**/api/v1/messages", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      if (hold) {
+        await postGate;
+        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+      }
+      tries++;
+      if (tries === 1) return route.abort("connectionreset");
+      if (tries === 2) {
+        return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+      }
+      return route.fallback();
+    });
+    await page.goto(`/#/chat?focus=${mealId}`);
+    // Like every spec above: the recognizer is an init script, so it exists only after a real
+    // document load. A hash-only `goto` is no load, and without the mic this test proves nothing.
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("half the rice");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
+    await expect(resend).toBeVisible();
+    // The failed line can be drawn while its own first turn is still settling, and that turn is
+    // itself a composer lock. Wait for the live mic, so the assertion below reads THIS Resend's
+    // draw rather than the first send's.
+    const mic = page.locator(".vmic");
+    await expect(mic).toBeVisible();
+    // A correction's Resend first re-reads the server's running jobs. Hold THAT read, so the turn
+    // is still out while the composer's draw is asserted rather than racing IndexedDB's unhold.
+    let releaseJobs!: () => void;
+    const jobsGate = new Promise<void>((resolve) => { releaseJobs = resolve; });
+    await page.route("**/api/v1/jobs?*", async (route) => {
+      await jobsGate;
+      await route.fallback();
+    });
+    hold = true;
+    try {
+      await resend.click({ force: true });
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      await expect(send).toBeVisible();
+      await expect(send).toBeDisabled();
+      await expect(mic).toBeHidden();
+    } finally {
+      releaseJobs();
+      releasePost();
+    }
+  });
+
   // calodex_app#4347, v-rv1107: the lock is not only the meal-update job. While THIS composer's
   // own turn is out its send is disabled, so the mic that would fill its box is locked out too.
   test("the mic stays locked while its own turn is out", async ({ inWebApp: page }) => {
