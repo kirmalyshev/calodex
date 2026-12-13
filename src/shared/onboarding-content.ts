@@ -9634,7 +9634,7 @@ const HU: OnboardingContent = {
       fat: "Zsír",
       satfat: "Telített zsír · te kérted",
     },
-    capNote: "Ez a tempó meghaladja a napi változás korlátját, ezért a tied a korlát szerint alakul: a tested napi energiafelhasználásának {share}%-a.",
+    capNote: "Ez a tempó meghaladja a napi változás korlátját, ezért a tiéd a korlátra van állítva: a tested napi energiafelhasználásának {share}%-a.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
