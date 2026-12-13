@@ -136,6 +136,9 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* the crossfade's pair holds the paperclip's own slot: bottom-anchored with it as the field grows
    (the phone's composer alignment, WEB-8) */
 .chat .compose .ib.vmic-x { position: absolute; left: 0; bottom: 0; }
+/* Showing ✕ transitions only its opacity: visibility must answer at once, or a Shift+Tab in the
+   crossfade's first frame skips it, lands on the leaving paperclip, and the field's blur ends listening. */
+.chat .compose .ib.vmic-x:not(.vhidden) { transition: opacity .15s var(--ease); }
 .vmic-note { font-size: 13px; color: var(--muted); padding: 6px 4px 0; }
 .chat .vmic-note { padding: 6px 52px 0; }
 .compose .cfield textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

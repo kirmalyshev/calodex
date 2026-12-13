@@ -178,6 +178,32 @@ test.describe("the flag on", () => {
     await expect(box).toHaveValue("Toast");
   });
 
+  // calodex_app#4352: the incoming ✕ must be focusable from the crossfade's first frame. A long
+  // transition delay makes the old visibility race deterministic rather than a one-in-twenty CI flake.
+  test("Shift+Tab reaches the incoming ✕ during the crossfade", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    await box.fill("Toast");
+    // The shell's CSP refuses a new inline style, so the test inserts into the sheet the page
+    // already served under its nonce rather than weakening the policy.
+    await page.evaluate(`(() => {
+      const sheet = [...document.styleSheets].find((s) => {
+        try { return [...s.cssRules].some((r) => r.cssText.includes(".compose .ib")); } catch { return false; }
+      });
+      if (!sheet) throw new Error("composer sheet missing");
+      sheet.insertRule(".compose .ib { transition-delay: 10s !important; }", sheet.cssRules.length);
+    })()`);
+    expect(await page.evaluate(`getComputedStyle(document.querySelector(".compose .ib:has(.i-paperclip)")).transitionDelay`)).toBe("10s");
+    await page.getByRole("button", { name: "Speak instead of typing" }).click();
+    await expect(box).toHaveValue("Toast two eggs");
+    await box.press("Shift+Tab");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveValue("Toast");
+  });
+
   // Home awaits the save before it clears the field: a session still running then would write
   // words into a field about to be wiped. The recognizer must already be stopped when the composer's submit runs.
   test("Enter while listening on Home stops the session before the send", async ({ inWebApp: page }) => {
