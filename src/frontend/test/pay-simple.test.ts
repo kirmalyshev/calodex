@@ -93,9 +93,9 @@ describe("the web pay sheet is smooth, not corner-y", () => {
       expect(text).toMatch(/\.cta\s*\{\s*border-radius: 999px/);
       expect(/\.plan2\s*\{[^}]*border-radius: 18px/.test(text)).toBe(true);
     });
-    test(`${name}: only the title is heavy — name medium, billed regular`, () => {
+    test(`${name}: name and billed line are medium`, () => {
       expect(text).toMatch(/\.plan2 \.nm \{[^}]*font-weight: 500/);
-      expect(text).toMatch(/\.plan2 \.billed, [^{]*\{[^}]*font-weight: 400/);
+      expect(text).toMatch(/\.plan2 \.billed \{[^}]*font-weight: 500/);
     });
   }
 });
@@ -108,19 +108,22 @@ describe("no special-offer card is left", () => {
   });
 });
 
-// Kirill q54 (24 Nov): a white page. q4319 'grey' (calodex_app#4319) reverses its billed-line colour:
-// the per-month price is bright at the right edge of both cards, the billed line under the name grey.
+// Kirill q54 (24 Nov): a white page. #4383 puts both prices in ink at readable sizes.
 const pay = await Bun.file(new URL("../screens/pay.ts", import.meta.url)).text();
 const offer = await Bun.file(new URL("../../backend/web/page/offer.ts", import.meta.url)).text();
-describe("the web pay sheet is white, with a bright per-month price and a grey billed line", () => {
+describe("the web pay sheet has equal 17px prices and a 15px billed line", () => {
   test("the sheets are --surface", () => {
     expect(/\.pay \{[^}]*background: var\(--surface\)/.test(css)).toBe(true);
     expect(shell).toMatch(/body:has\(\.offer\) \{ background: var\(--surface\)/);
   });
   for (const [name, text] of [["#/pay", css], ["/start/offer", shell]] as const) {
-    test(`${name}: price ink 700 at the right, billed and saving muted 400, names never muted`, () => {
-      expect(text).toMatch(/\.plan2 \.pm \{[^}]*font-weight: 700; color: var\(--ink\)/);
-      expect(text).toMatch(/\.plan2 \.billed, [^{]*\.plan2 \.save \{[^}]*font-weight: 400; color: var\(--muted\)/);
+    test(`${name}: price never shrinks, billed wraps and stays ink, saving stays muted`, () => {
+      const pm = /\.plan2 \.pm \{[^}]*\}/.exec(text)?.[0] ?? "";
+      for (const rule of ["font-size: 17px", "font-weight: 600", "color: var(--ink)", "white-space: nowrap", "flex-shrink: 0"]) expect(pm).toContain(rule);
+      expect(text).toMatch(/\.plan2 \.billed \{[^}]*font-size: 15px; font-weight: 500; color: var\(--ink\); overflow-wrap: anywhere/);
+      expect(text).toMatch(/\.plan2 \.save \{[^}]*font-size: 13px; font-weight: 400; color: var\(--muted\)/);
+      expect(text).toMatch(/\.plan2 \.nmc \{[^}]*min-width: 0/);
+      expect(text).toMatch(/\.plan2 \.billed b \{[^}]*font-weight: 500; font-size: 15px/);
       expect(text).not.toMatch(/not\(:has\(>input:checked\)\) \.nm/);
       expect(text).toMatch(/\.plan2 \{[^}]*box-shadow: 0 0 0 2px var\(--line\)/);
       // q4325d: every offer, New Year included, draws the per-month price the same.

@@ -137,6 +137,15 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
   await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
+  const struck = yearly.locator(".billed s");
+  await expect(struck).toHaveCSS("font-weight", "400");
+  const rgb = (l: typeof struck) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
+  const muted = await page.evaluate("(() => { const i = document.body.appendChild(document.createElement('i')); i.style.color = 'var(--muted)'; return getComputedStyle(i).color; })()");
+  expect(await rgb(struck)).toBe(muted as string);
+  const now = yearly.locator(".billed b");
+  await expect(now).toHaveCSS("font-weight", "500");
+  await expect(now).toHaveCSS("font-size", "15px");
+  expect(await rgb(now)).toBe(await rgb(yearly.locator(".pm")));
   await expect(yearly.locator(".billed")).toHaveText("€39.99 €23.99 billed yearly");
   await expect(yearly.locator(".pm")).toHaveText("€2.00/month");
   const cta = page.locator(".pay .cta.p").first();
@@ -198,6 +207,15 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
+  const struck = yearly.locator(".billed s");
+  await expect(struck).toHaveCSS("font-weight", "400");
+  const rgb = (l: typeof struck) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
+  const muted = await page.evaluate("(() => { const i = document.body.appendChild(document.createElement('i')); i.style.color = 'var(--muted)'; return getComputedStyle(i).color; })()");
+  expect(await rgb(struck)).toBe(muted as string);
+  const now = yearly.locator(".billed b");
+  await expect(now).toHaveCSS("font-weight", "500");
+  await expect(now).toHaveCSS("font-size", "15px");
+  expect(await rgb(now)).toBe(await rgb(yearly.locator(".pm")));
   await expect(yearly.locator(".pm")).toHaveText("€2.00/month");
   await expect(page.locator(".note:visible")).toHaveText("€23.99 first year, then €39.99/year. Cancel any time.");
   // Continue submits the checked radio: yearly is plan=newyear.
@@ -268,22 +286,23 @@ test("× walks A → B (try for free) → C (the special offer) → closes (#344
   await expect(page).not.toHaveURL(/#\/pay/);
 });
 
-test("A · the billed amount stays on the row in grey under a bright per-month price (3.1.2(c), #3442, q4319)", async ({ page }) => {
+test("A · the billed amount is ink beside a 17/600 per-month price on both cards (3.1.2(c), #3442, calodex_app#4383)", async ({ page }) => {
   await selling(page, "paywall-billed");
-  const yearly = page.locator(".pay .plan2").first();
-  const billed = yearly.locator(".billed");
+  const rows = page.locator(".pay .plan2");
+  const billed = rows.first().locator(".billed");
   await expect(billed).toHaveText("€39.99 billed yearly");
-  // Kirill q4319 'grey' reverses q54: billed is muted 400, the per-month price is the ink 700 one.
-  await expect(billed).toHaveCSS("font-weight", "400");
-  await expect(billed).toHaveCSS("font-size", "13px");
+  await expect(billed).toHaveCSS("font-weight", "500");
+  await expect(billed).toHaveCSS("font-size", "15px");
+  for (const price of [rows.first().locator(".pm"), rows.nth(1).locator(".pm")]) {
+    await expect(price).toHaveCSS("font-weight", "600");
+    await expect(price).toHaveCSS("font-size", "17px");
+  }
   const color = (l: typeof billed) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
-  const price = yearly.locator(".pm");
-  await expect(price).toHaveCSS("font-weight", "700");
-  const muted = await color(billed);
-  expect(muted).not.toBe(await color(price));
+  const ink = await color(rows.first().locator(".pm"));
+  expect(await color(billed)).toBe(ink);
   // Unpicked, nothing changes colour.
-  await page.locator(".pay .plan2").nth(1).click();
-  await expect(billed).toHaveCSS("color", muted);
+  await rows.nth(1).click();
+  await expect(billed).toHaveCSS("color", ink);
 });
 
 test("no trial owed: A's × goes straight to C, never through B (#3442)", async ({ page }) => {
