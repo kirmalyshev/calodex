@@ -221,6 +221,43 @@ export function planHowBars(basis: TargetBasis, planKcal = basis.planKcal): Plan
   };
 }
 
+function weeklyPaceLine(weeklyKg: number, sign: "" | "−" | "+", units: UnitSystem | null | undefined, lang: Lang): string | null {
+  if (!Number.isFinite(weeklyKg) || weeklyKg <= 0) return null;
+  const imperial = units === "imperial";
+  const shown = Math.round((imperial ? weeklyKg * LB_PER_KG : weeklyKg) * 10) / 10;
+  if (shown <= 0) return null;
+  const unit = spellUnit(lang, imperial ? "lb" : "kg");
+  const rate = `${sign}${numbers(lang)(shown)} ${unit}`;
+  return fill(planCopyFor(lang).pacePerWeek, { rate });
+}
+
+/**
+ * The pace picker's positive rate in the plan screen's short form (`0.3 kg / week`). No sign:
+ * the picker's own echo already says the direction, and the figure appears once.
+ */
+export function paceRateLine(
+  ratePerWeek: number,
+  units: UnitSystem | null | undefined,
+  lang: Lang,
+): string | null {
+  return weeklyPaceLine(ratePerWeek, "", units, lang);
+}
+
+/**
+ * The same line split for the two-size big number both pace screens draw. The split is shared
+ * because the decimal separator is localized — each client slicing for itself is how a comma
+ * locale loses its figure size.
+ */
+export function paceRateParts(
+  ratePerWeek: number,
+  units: UnitSystem | null | undefined,
+  lang: Lang,
+): { line: string; num: string; rest: string } | null {
+  const line = paceRateLine(ratePerWeek, units, lang);
+  const num = line?.match(/^[\d.,]+/)?.[0] ?? "";
+  return line === null || num === "" ? null : { line, num, rest: line.slice(num.length).trimStart() };
+}
+
 /**
  * The single pace caption under the gap/surplus (`−0.5 kg / week`, `−1.1 lb / week`, `+0.2 kg / week`),
  * computed from the plan's real applied calorie delta (`KCAL_PER_KG`). Returns `null` for maintain
@@ -233,11 +270,5 @@ export function planPaceLine(
 ): string | null {
   if (!Number.isFinite(deltaKcal) || deltaKcal === 0) return null;
   const weeklyKg = (Math.abs(deltaKcal) * 7) / KCAL_PER_KG;
-  const imperial = units === "imperial";
-  const shown = Math.round((imperial ? weeklyKg * LB_PER_KG : weeklyKg) * 10) / 10;
-  if (shown <= 0) return null;
-  const sign = deltaKcal < 0 ? "−" : "+";
-  const unit = spellUnit(lang, imperial ? "lb" : "kg");
-  const rate = `${sign}${numbers(lang)(shown)} ${unit}`;
-  return fill(planCopyFor(lang).pacePerWeek, { rate });
+  return weeklyPaceLine(weeklyKg, deltaKcal < 0 ? "−" : "+", units, lang);
 }

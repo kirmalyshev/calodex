@@ -457,10 +457,11 @@ describe("the plan's computed words", () => {
   it("says which guard decided the pace's number, with its marker", () => {
     const capped = pacePreview(her, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(capped.marker).toBe("cap");
-    expect(capped.markerText).toContain("capped at");
-    expect(capped.markerText).toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")} a week`);
+    expect(capped.markerText).toBe("capped for you");
+    expect(capped.markerText).not.toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")}`);
     const imperial = pacePreview({ ...her, units: "imperial" }, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
-    expect(imperial.markerText).toContain(`${weightDisplay(imperial.ratePerWeek!, "imperial", "en")} a week`);
+    expect(imperial.markerText).toBe("capped for you");
+    expect(imperial.markerText).not.toContain(`${weightDisplay(imperial.ratePerWeek!, "imperial", "en")}`);
     expect(imperial.markerText).not.toContain("kg");
     // A profile light enough that the floor decides gets the floor's marker instead.
     const small = profile({ ...her, weight_kg: 55, target_weight_kg: 52, height_cm: 155 });
@@ -471,10 +472,10 @@ describe("the plan's computed words", () => {
     }
   });
 
-  it("never names a zero cap rate", () => {
+  it("never marks a cap whose rate does not round into view", () => {
     const template = chatCopyFor("en").pace.capMarker;
-    expect(capMarkerForRate(0, null, "en", template)).toBeNull();
-    expect(capMarkerForRate(0.4, null, "en", template)).toBe("capped at 0.4kg a week");
+    expect(capMarkerForRate(0, template)).toBeNull();
+    expect(capMarkerForRate(0.4, template)).toBe("capped for you");
   });
 
   it("never names the cap without a rate where the projection honestly has none", () => {

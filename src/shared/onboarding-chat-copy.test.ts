@@ -92,7 +92,7 @@ describe("every language's chat copy", () => {
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{month}");
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{kcal}");
       expect(copy.pace.rate, `${lang}.pace.rate`).toContain("{rate}");
-      expect(copy.pace.capMarker, `${lang}.pace.capMarker`).toContain("{rate}");
+      expect(copy.pace.capMarker, `${lang}.pace.capMarker`).not.toContain("{rate}");
       expect(copy.pace.floorMarker, `${lang}.pace.floorMarker`).toContain("{floor}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{delta}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{month}");
@@ -108,10 +108,6 @@ describe("every language's chat copy", () => {
     }
   });
 
-  it("keeps the Korean and Gujarati cap rates free of attached particles or endings", () => {
-    expect(chatCopyFor("ko").pace.capMarker).toBe("주당 최대 {rate}");
-    expect(chatCopyFor("gu").pace.capMarker).toBe("પ્રતિ અઠવાડિયું સૌથી વધુ {rate}");
-  });
 });
 
 describe("the readers of those tables", () => {
@@ -144,6 +140,17 @@ describe("the readers of those tables", () => {
         expect(line, `${lang}[${i}]`).toBeTruthy();
         expect(line, `${lang}[${i}]`).not.toMatch(/\{\w+\}/);
       }
+    }
+  });
+
+  it("keeps the cap marker informative without repeating the pace figure", () => {
+    expect(chatCopyFor("en").pace.capMarker).toBe("capped for you");
+    expect(chatCopyFor("de").pace.capMarker).toBe("für dich begrenzt");
+    for (const lang of LANGS) {
+      const marker = chatCopyFor(lang).pace.capMarker;
+      expect(marker, lang).toBeTruthy();
+      expect(marker, lang).not.toContain("{rate}");
+      expect(marker, lang).not.toMatch(/\d/);
     }
   });
 

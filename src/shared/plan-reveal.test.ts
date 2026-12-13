@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { planHowBars, planJourneyTicks, planPaceLine } from "./plan-reveal.ts";
+import { paceRateLine, paceRateParts, planHowBars, planJourneyTicks, planPaceLine } from "./plan-reveal.ts";
 import { explainTargets } from "./targets.ts";
 import type { Profile } from "./types.ts";
 
@@ -109,4 +109,17 @@ test("planPaceLine computes the signed weekly rate from appliedDeltaKcal in the 
   expect(planPaceLine(-518, "metric", "ru")).toBe("−0,5 кг / нед.");
   expect(planPaceLine(0, "metric", "en")).toBeNull();
   expect(planPaceLine(-20, "metric", "en")).toBeNull();
+});
+
+test("paceRateLine writes the positive weekly rate once in the plan screen's short form", () => {
+  expect(paceRateLine(0.3, "metric", "en")).toBe("0.3 kg / week");
+  expect(paceRateLine(0.3, "metric", "de")).toBe("0,3 kg / Woche");
+  expect(paceRateLine(0.4, "imperial", "en")).toBe("0.9 lb / week");
+  expect(paceRateLine(0, "metric", "en")).toBeNull();
+});
+
+test("paceRateParts splits the same line into its figure and unit without reformatting it", () => {
+  expect(paceRateParts(0.3, "metric", "de")).toEqual({ line: "0,3 kg / Woche", num: "0,3", rest: "kg / Woche" });
+  expect(paceRateParts(0.4, "imperial", "en")).toEqual({ line: "0.9 lb / week", num: "0.9", rest: "lb / week" });
+  expect(paceRateParts(0, "metric", "en")).toBeNull();
 });
