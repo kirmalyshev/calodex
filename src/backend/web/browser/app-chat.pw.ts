@@ -458,9 +458,10 @@ test("focused correction stays locked across Enter, starter, and search", async 
     await page.getByRole("menuitem", { name: "Search" }).click();
     const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
     await search.fill("half a bowl");
+    await expect(page.locator(".fs-tell")).toBeDisabled();
     await search.press("Enter");
-    await expect(words).toHaveValue("half a bowl");
-    await expect(words.locator("..")).toHaveClass(/\bon\b/);
+    await expect(search).toBeVisible();
+    await expect(words).toHaveValue("");
     expect(posts).toBe(0);
   } finally {
     releaseUpdate();
@@ -849,6 +850,66 @@ test("Ask in Chat keeps the draft already in the field", async ({ inWebApp: page
   expect((await sent).postDataJSON()).toMatchObject({ text: "half a bowl" });
   await expect(page.locator(".prop .card")).toBeVisible();
   await expect(field).toHaveValue("and a coffee");
+});
+
+/** Opens + → Search and types `q`. */
+async function searchFor(page: Page, q: string) {
+  await page.locator(".cp-log").click();
+  await page.getByRole("menuitem", { name: "Search" }).click();
+  const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
+  await search.fill(q);
+  return search;
+}
+
+test("Ask in Chat comes back when the turn ends, with the sheet still open", async ({ inWebApp: page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/messages", async (route) => { await held; await route.fallback(); });
+  try {
+    await page.getByPlaceholder(ASK).fill("two boiled eggs");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await searchFor(page, "half a bowl");
+    await expect(page.locator(".fs-tell")).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.locator(".fs-tell")).toBeEnabled();
+});
+
+test("Delete of a kept line stays live when an ordinary turn starts", async ({ inWebApp: page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let tries = 0;
+  await page.route("**/api/v1/messages", async (route) => {
+    if (++tries === 1) return route.abort("connectionreset");
+    if (tries === 2) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+    await held;
+    await route.fallback();
+  });
+  try {
+    await page.getByPlaceholder(ASK).fill("half a banana");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const line = page.locator(".thread li.me", { hasText: "half a banana" });
+    await expect(line.getByRole("button", { name: "Resend · Delete" })).toBeVisible();
+    await page.locator(".comp textarea, .comp input[type=text]").first().fill("two boiled eggs");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(() => tries).toBe(3);
+    await line.getByRole("button", { name: "Resend · Delete" }).click();
+    await line.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(line).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test("Ask in Chat leaves attached photos where they are", async ({ inWebApp: page }) => {
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chip")).toHaveCount(1);
+  const sent = page.waitForRequest((r) => r.method() === "POST" && /\/(messages|meals\/photo)$/.test(r.url()));
+  await (await searchFor(page, "half a bowl")).press("Enter");
+  expect((await sent).url()).toMatch(/\/messages$/);
+  await expect(page.locator(".prop .card")).toBeVisible();
+  await expect(page.locator(".chip")).toHaveCount(1);
 });
 
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {

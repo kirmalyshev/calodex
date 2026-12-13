@@ -533,10 +533,12 @@ export function failBadge(id: string, resend: () => void, drop?: () => void): HT
   if (drop !== undefined) items.push([copy.phone.delete, drop, "s bad"]);
   for (const [label, go, kind] of items) {
     const b = ctaEl({ text: label, kind: "s" }) as HTMLButtonElement;
-    if (kind.includes("bad")) b.classList.add("bad");
+    // Delete is no send, and neither is the "!" that opens it: a turn's screen may keep them live.
+    if (kind.includes("bad")) { b.classList.add("bad"); b.dataset.keep = ""; }
     b.addEventListener("click", () => { menu.hidePopover(); go(); });
     menu.append(b);
   }
+  if (drop !== undefined) bang.dataset.keep = "";
   const wrap = el("span", "bangw");
   wrap.append(bang, menu);
   return wrap;

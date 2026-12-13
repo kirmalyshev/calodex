@@ -389,6 +389,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     words.placeholder = composerPlaceholder();
     words.setAttribute("aria-label", words.placeholder);
     send.disabled = lockedSend();
+    armTell();
     if (outstandingTurn() !== null) {
       for (const b of list.querySelectorAll<HTMLButtonElement>(".act button:not([data-keep]), .failmenu button:not(.bad), .opt, .prop button")) {
         if (!b.disabled) { b.disabled = true; b.dataset.held = ""; }
@@ -422,6 +423,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-held]")) b.disabled = false;
       arm();
     });
+    // Delete is no send: what the turn's sweep just disabled of it comes back.
+    for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-keep]")) b.disabled = false;
   };
 
   // ── The pieces ────────────────────────────────────────────────────────────────────────────
@@ -616,6 +619,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     return n >= 1024 * 1024 ? `${nf.format(n / 1024 / 1024)} MB` : `${nf.format(Math.max(1, Math.round(n / 1024)))} KB`;
   };
   /** The composer as the mode says: the chips, the send's colour, and its NAME for what this press sends. */
+  const armTell = (): void => {
+    for (const b of wrap.querySelectorAll<HTMLButtonElement>(".fs-tell")) b.disabled = lockedSend();
+  };
   const arm = (): void => {
     chips.replaceChildren(...attached.map((f) => {
       const chip = el("span", "chip");
@@ -632,6 +638,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     chips.hidden = attached.length === 0;
     cfield.classList.toggle("on", attached.length > 0 || words.value.trim() !== "");
     send.disabled = lockedSend();
+    armTell();
     // Send's NAME says what this press does — words, or the photos that are attached — because
     // the arrow does not.
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
@@ -772,11 +779,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const sheet = foodSearchSheet({
       lang,
       left: day === null ? null : day.targets.kcal - day.totals.kcal,
-      // Her draft is never written over: with one in the field the question goes on its own.
-      // Disabled when it could go nowhere: a turn out, or a draft beside a meal still updating.
-      canTell: () => outstandingTurn() === null && !(mealUpdating() && words.value.trim() !== ""),
+      // Live only when a plain text turn could start now. Her draft (words or photos) is never
+      // taken along or written over: beside one, the question goes on its own.
+      canTell: () => !lockedSend(),
       onTell: (q) => {
-        if (words.value.trim() !== "") { sendText(q); return; }
+        if (words.value.trim() !== "" || attached.length > 0) { sendText(q); return; }
         words.value = q;
         arm();
         comp.form.requestSubmit();
