@@ -23,6 +23,8 @@ export interface FoodSearchOpts {
   left: number | null;
   /** Her words go to the composer, as a typed meal does today. */
   onTell: (q: string) => void;
+  /** False while "Ask in Chat" could go nowhere: its row is drawn disabled. */
+  canTell: () => boolean;
   /** "Enter numbers": the typed-numbers sheet, the query as its name. */
   onNumbers: (q: string) => void;
   onClose: () => void;
@@ -70,6 +72,7 @@ export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
     const txt = el("div", "fs-txt");
     txt.append(el("b", "", fill(c.tell, { q })));
     row.append(disc, txt, el("i", "ico i-chevron-right"));
+    row.disabled = !o.canTell();
     row.addEventListener("click", () => { o.onClose(); o.onTell(q); });
     return row;
   };
@@ -179,7 +182,7 @@ export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
       e.preventDefault();
       const pick = rows[hot];
       if (pick !== undefined) pick.querySelector<HTMLElement>(".fs-add")?.click() ?? pick.click();
-      else { o.onClose(); o.onTell(field.value.trim()); }
+      else if (o.canTell()) { o.onClose(); o.onTell(field.value.trim()); }
     }
     if (e.key === "Escape") o.onClose();
   });

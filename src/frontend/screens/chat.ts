@@ -238,7 +238,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // Past its clock the offer is a failed send, never a card under a dead question: her words,
       // the red ! and Resend (`states-not-sent`), the same turn as the phone's.
       const words = lastLine.text;
-      const resend = (): void => { if (mealUpdating()) return; setHeldProposal(null); sendText(words, true); };
+      const resend = (): void => { if (lockedSend()) return; setHeldProposal(null); sendText(words, true); };
       const drop = (): void => { setHeldProposal(null); void draw(); };
       const act = el("div", "act");
       act.append(smallCta(copy().resend, resend));
@@ -386,6 +386,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     words.placeholder = composerPlaceholder();
     words.setAttribute("aria-label", words.placeholder);
     send.disabled = lockedSend();
+    armTell();
+    if (outstandingTurn() !== null) {
+      for (const b of list.querySelectorAll<HTMLButtonElement>(".act button, .failmenu button, .opt, .prop button")) {
+        if (!b.disabled) { b.disabled = true; b.dataset.held = ""; }
+      }
+    }
     voice?.sync();
     const cur = cachedProfile() ?? me;
     if (uid !== null && cur !== null && hasPostAnalysisPaywall(uid) && postAnalysisPaywallDue(cur) && held === null) {
@@ -405,8 +411,15 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // One write, then the thread AS THE SERVER NOW HAS IT — `takeTurn` is the machinery, and this
   // screen hands it its own notice and redraw.
+  // ONE TURN AT A TIME, held here because every path to a turn comes through: a redraw mid-turn
+  // brings back controls the turn never disabled.
   const turn = (write: () => Promise<string | void>): void => {
-    takeTurn(wrap, tell, draw, uid, write, undefined, () => arm());
+    if (outstandingTurn() !== null) return;
+    takeTurn(wrap, tell, draw, uid, write, undefined, () => {
+      // The turn's own redraw drew these while it was still out.
+      for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-held]")) b.disabled = false;
+      arm();
+    });
     voice?.sync();
   };
 
@@ -602,6 +615,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     return n >= 1024 * 1024 ? `${nf.format(n / 1024 / 1024)} MB` : `${nf.format(Math.max(1, Math.round(n / 1024)))} KB`;
   };
   /** The composer as the mode says: the chips, the send's colour, and its NAME for what this press sends. */
+  const armTell = (): void => {
+    for (const b of wrap.querySelectorAll<HTMLButtonElement>(".fs-tell")) b.disabled = lockedSend();
+  };
   const arm = (): void => {
     chips.replaceChildren(...attached.map((f) => {
       const chip = el("span", "chip");
@@ -618,6 +634,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     chips.hidden = attached.length === 0;
     cfield.classList.toggle("on", attached.length > 0 || words.value.trim() !== "");
     send.disabled = lockedSend();
+    armTell();
     // Send's NAME says what this press does — words, or the photos that are attached — because
     // the arrow does not.
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
@@ -648,7 +665,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   });
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (mealUpdating()) return;
+    if (lockedSend()) return;
     const files = attached;
     const text = words.value.trim();
     if (files.length === 0 && text === "") return;
@@ -758,7 +775,15 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const sheet = foodSearchSheet({
       lang,
       left: day === null ? null : day.targets.kcal - day.totals.kcal,
-      onTell: (q) => { words.value = q; arm(); comp.form.requestSubmit(); },
+      // Live only when a plain text turn could start now. Her draft (words or photos) is never
+      // taken along or written over: beside one, the question goes on its own.
+      canTell: () => !lockedSend(),
+      onTell: (q) => {
+        if (words.value.trim() !== "" || attached.length > 0) { sendText(q); return; }
+        words.value = q;
+        arm();
+        comp.form.requestSubmit();
+      },
       onNumbers: (q) => { sheet.remove(); if (landed) void draw(); void openNumbers(q); },
       onLogged: () => { landed = true; },
       onClose: () => { sheet.remove(); if (landed) void draw(); },
