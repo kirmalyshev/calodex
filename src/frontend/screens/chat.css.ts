@@ -136,6 +136,9 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* the crossfade's pair holds the paperclip's own slot: centred in the row whatever its height
    (multiline anchoring is q4334a's card, WEB-8 — the cancel must not pre-empt it) */
 .chat .compose .ib.vmic-x { position: absolute; left: 0; top: 0; bottom: 0; margin: auto 0; }
+/* Showing ✕ transitions only its opacity: visibility must answer at once, or a Shift+Tab in the
+   crossfade's first frame skips it, lands on the leaving paperclip, and the field's blur ends listening. */
+.chat .compose .ib.vmic-x:not(.vhidden) { transition: opacity .15s var(--ease); }
 .vmic-note { font-size: 13px; color: var(--muted); padding: 6px 4px 0; }
 .chat .vmic-note { padding: 6px 52px 0; }
 .compose .cfield textarea.box::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
