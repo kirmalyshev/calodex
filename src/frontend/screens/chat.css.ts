@@ -94,7 +94,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* the composer, option A (ieat-app#1633): a bare paperclip left of ONE field at radius 17 with the
    round send INSIDE its right end — grey while empty, the accent once there are words or files — and
    the attached files as chips above (name, type · size, × with a 44 tap area). */
-.chat .compose { gap: 8px; }
+.chat .compose { gap: 8px; align-items: flex-end; }
 .chat .compose .ib:first-child { background: none; box-shadow: none; }
 .chat .compose .ib:first-child .ico { background: var(--muted); }
 .compose .cfield { flex: 1; min-width: 0; position: relative; display: flex; }
