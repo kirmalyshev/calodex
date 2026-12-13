@@ -939,7 +939,7 @@ export async function flush(): Promise<void> {
   }
   // Which meals are being updated, asked before a correction goes: a reload or another device
   // started updates this tab has not heard of.
-  if (outbox.entries.some((e) => e.focusMealId !== undefined)) await rereadUpdating();
+  if (outbox.entries.some((e) => e.focusMealId !== undefined && !e.held)) await rereadUpdating();
   await outbox.drain(uid);
 }
 

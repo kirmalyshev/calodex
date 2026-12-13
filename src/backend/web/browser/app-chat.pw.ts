@@ -659,6 +659,73 @@ test("a reload reads the running jobs before it sends a kept correction", async 
   expect(net.posted).toEqual([]);
 });
 
+/** `/jobs` answering that job `id` is re-reading `mealId`, and a follow of it that never ends. */
+async function runningElsewhere(page: Page, mealId: string, id: () => string) {
+  const state = () => ({ kind: "running", jobId: id(), step: 1, line: "", items: [], update: { kind: "reread", mealId, steps: 3 } });
+  await page.route("**/api/v1/jobs?*", (route) => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ jobs: [{ jobId: id(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), state: state() }] }),
+  }));
+  await page.route("**/api/v1/meals/photo/queue/*", () => {});
+}
+
+test("an update whose answer was lost still holds its correction, and nothing else", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  // The server takes the update; only its answer is lost.
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    const jobId = (route.request().postDataJSON() as { clientId: string }).clientId;
+    await runningElsewhere(page, mealId, () => jobId);
+    await route.abort("connectionreset");
+  });
+  await reread(page, mealId);
+  net.offline = false;
+  await page.evaluate("location.hash = '#/chat'");
+  await page.locator(".comp textarea, .comp input[type=text]").first().fill("two boiled eggs");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => net.posted).toEqual(["two boiled eggs"]);
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual(["two boiled eggs"]);
+});
+
+test("a lost answer still holds its correction when the jobs read fails too", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  await page.route("**/api/v1/meals/update/queue", async (route) => {
+    await page.route("**/api/v1/jobs?*", (r) => r.fulfill({ status: 502, body: "" }));
+    await route.abort("connectionreset");
+  });
+  await reread(page, mealId);
+  net.offline = false;
+  await page.evaluate("location.hash = '#/chat'");
+  await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual([]);
+});
+
+test("Resend of a held line reads the running jobs first", async ({ inWebApp: page }) => {
+  const { mealId, net } = await keepCorrection(page);
+  // The drain is refused: the line that offers Resend.
+  await page.route("**/api/v1/messages", (route) => route.fulfill({
+    status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }),
+  }), { times: 1 });
+  net.offline = false;
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
+  await expect(resend).toBeVisible();
+  await runningElsewhere(page, mealId, () => "j1");
+  await resend.click({ force: true });
+  await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(net.posted).toEqual([]);
+});
+
+test("a hung jobs read does not hold the outbox forever", async ({ inWebApp: page }) => {
+  const { net } = await keepCorrection(page);
+  await page.route("**/api/v1/jobs?*", () => {});
+  net.offline = false;
+  await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await expect.poll(() => net.posted, { timeout: 20_000 }).toEqual(["half that"]);
+});
+
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
   // `chat-expired`'s draw: the card stays, its buttons are gone, the line says why. The read-back
   // is stubbed to a proposal already past its expiresAt — what the server would answer a reload.

@@ -154,3 +154,10 @@ export const outbox: Outbox<File> = createOutbox<File>({
     ? { exclusive: <T>(fn: () => Promise<T>) => navigator.locks.request("eait-outbox", fn) as Promise<T> }
     : {}),
 });
+
+// A held line's Resend drains without a flush, so it asks about running updates itself.
+const resend = outbox.resend;
+outbox.resend = async (id, userId) => {
+  if (outbox.entries.some((e) => e.id === id && e.focusMealId !== undefined)) await rereadUpdating();
+  await resend(id, userId);
+};
