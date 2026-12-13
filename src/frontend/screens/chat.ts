@@ -238,7 +238,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // Past its clock the offer is a failed send, never a card under a dead question: her words,
       // the red ! and Resend (`states-not-sent`), the same turn as the phone's.
       const words = lastLine.text;
-      const resend = (): void => { if (mealUpdating()) return; setHeldProposal(null); sendText(words, true); };
+      const resend = (): void => { if (lockedSend()) return; setHeldProposal(null); sendText(words, true); };
       const drop = (): void => { setHeldProposal(null); void draw(); };
       const act = el("div", "act");
       act.append(smallCta(copy().resend, resend));
@@ -405,7 +405,17 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // One write, then the thread AS THE SERVER NOW HAS IT — `takeTurn` is the machinery, and this
   // screen hands it its own notice and redraw.
-  const turn = (write: () => Promise<string | void>): void => takeTurn(wrap, tell, draw, uid, write, undefined, () => arm());
+  // Words asked from Search while a turn was out, for the field once it is free.
+  let asked = "";
+  // ONE TURN AT A TIME, held here because every path to a turn comes through: a redraw mid-turn
+  // brings back controls the turn never disabled.
+  const turn = (write: () => Promise<string | void>): void => {
+    if (outstandingTurn() !== null) return;
+    takeTurn(wrap, tell, draw, uid, write, undefined, () => {
+      if (asked !== "" && words.value === "") { words.value = asked; asked = ""; }
+      arm();
+    });
+  };
 
   // ── The pieces ────────────────────────────────────────────────────────────────────────────
 
@@ -755,7 +765,15 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const sheet = foodSearchSheet({
       lang,
       left: day === null ? null : day.targets.kcal - day.totals.kcal,
-      onTell: (q) => { words.value = q; arm(); comp.form.requestSubmit(); },
+      // Her draft is never written over: with one in the field the question goes on its own.
+      onTell: (q) => {
+        if (outstandingTurn() !== null) { asked = q; return; }
+        const draft = words.value.trim();
+        if (draft !== "" && !mealUpdating()) { sendText(q); return; }
+        words.value = draft === "" ? q : `${draft} ${q}`;
+        arm();
+        if (draft === "") comp.form.requestSubmit();
+      },
       onNumbers: (q) => { sheet.remove(); if (landed) void draw(); void openNumbers(q); },
       onLogged: () => { landed = true; },
       onClose: () => { sheet.remove(); if (landed) void draw(); },

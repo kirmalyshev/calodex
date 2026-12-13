@@ -758,13 +758,79 @@ test("Ask in Chat waits while a turn is out: no second turn beside it", async ({
     const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
     await search.fill("half a bowl");
     await search.press("Enter");
-    // Her words wait in the field, unsent.
-    await expect(page.locator(".comp textarea, .comp input[type=text]").first()).toHaveValue("half a bowl");
     await page.waitForTimeout(1_000);
     expect(posts).toBe(1);
   } finally {
     release();
   }
+  // Asked while the turn was out: it waits in the field once that turn is done, unsent.
+  await expect(page.locator(".comp textarea, .comp input[type=text]").first()).toHaveValue("half a bowl");
+  expect(posts).toBe(1);
+});
+
+test("Resend of a kept line waits while a turn is out", async ({ inWebApp: page }) => {
+  let offline = true;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const posted: string[] = [];
+  let tries = 0;
+  await page.route("**/api/v1/messages", async (route) => {
+    if (offline) {
+      // Kept by a dead connection, then refused on the drain: the line that offers Resend.
+      if (++tries === 1) return route.abort("connectionreset");
+      return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+    }
+    const { text } = route.request().postDataJSON() as { text: string };
+    posted.push(text);
+    if (text === "two boiled eggs") await held;
+    await route.fallback();
+  });
+  const field = page.locator(".comp textarea, .comp input[type=text]").first();
+  await page.getByPlaceholder(ASK).fill("half a banana");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
+  await expect(resend).toBeVisible();
+  try {
+    offline = false;
+    await field.fill("two boiled eggs");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(() => posted).toEqual(["two boiled eggs"]);
+    // Another tab keeps a turn and it goes on the drain: the thread is drawn again mid-turn, with
+    // fresh controls the turn never disabled.
+    await page.evaluate(`new Promise((done, fail) => {
+      const open = indexedDB.open("eait", 1);
+      open.onsuccess = () => {
+        const store = open.result.transaction("outbox", "readwrite").objectStore("outbox");
+        const read = store.get("entries");
+        read.onsuccess = () => {
+          const first = read.result[0];
+          store.put([...read.result, { id: crypto.randomUUID(), userId: first.userId, kind: "text", text: "a glass of milk", photos: [], capturedAt: new Date().toISOString() }], "entries").onsuccess = () => done();
+        };
+        read.onerror = fail;
+      };
+    })`);
+    await page.evaluate("dispatchEvent(new Event(\"online\"))");
+    await expect.poll(() => posted).toContain("a glass of milk");
+    await resend.click({ force: true });
+    await page.waitForTimeout(1_000);
+    expect(posted).not.toContain("half a banana");
+  } finally {
+    release();
+  }
+});
+
+test("Ask in Chat keeps the draft already in the field", async ({ inWebApp: page }) => {
+  const field = page.locator(".comp textarea, .comp input[type=text]").first();
+  await field.fill("and a coffee");
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+  await page.locator(".cp-log").click();
+  await page.getByRole("menuitem", { name: "Search" }).click();
+  const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
+  await search.fill("half a bowl");
+  await search.press("Enter");
+  expect((await sent).postDataJSON()).toMatchObject({ text: "half a bowl" });
+  await expect(page.locator(".prop .card")).toBeVisible();
+  await expect(field).toHaveValue("and a coffee");
 });
 
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
