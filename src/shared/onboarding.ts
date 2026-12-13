@@ -588,9 +588,11 @@ export interface OnboardingTargetContent {
  * the cap and floor's own explanation is bound to `explainTargets`, not editable copy.
  */
 export interface OnboardingPaceContent {
-  /** @deprecated Already-shipped clients compose their big number from this; current clients use `paceRateLine`. */
+  /** Already-shipped clients compose their big number from this; current clients use `paceRateLine`.
+   * @deprecated */
   rate: string;
-  /** @deprecated Already-shipped clients compose their big number from this; current clients use `paceRateLine`. */
+  /** Already-shipped clients compose their big number from this; current clients use `paceRateLine`.
+   * @deprecated */
   rateSuffix: string;
   /** "{target} around {month}" — a stored revision may still carry a trailing " · …{kcal}…" segment, cut when read; a new save with `{kcal}` is refused (ieat-app#3192). */
   result: string;
