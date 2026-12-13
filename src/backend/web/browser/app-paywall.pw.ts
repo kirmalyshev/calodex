@@ -140,7 +140,8 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
   const struck = yearly.locator(".billed s");
   await expect(struck).toHaveCSS("font-weight", "400");
   const rgb = (l: typeof struck) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
-  expect(await rgb(struck)).toBe(await rgb(yearly.locator(".save")));
+  const muted = await page.evaluate("(() => { const i = document.body.appendChild(document.createElement('i')); i.style.color = 'var(--muted)'; return getComputedStyle(i).color; })()");
+  expect(await rgb(struck)).toBe(muted as string);
   const now = yearly.locator(".billed b");
   await expect(now).toHaveCSS("font-weight", "500");
   await expect(now).toHaveCSS("font-size", "15px");
@@ -209,7 +210,8 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   const struck = yearly.locator(".billed s");
   await expect(struck).toHaveCSS("font-weight", "400");
   const rgb = (l: typeof struck) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
-  expect(await rgb(struck)).toBe(await rgb(yearly.locator(".save")));
+  const muted = await page.evaluate("(() => { const i = document.body.appendChild(document.createElement('i')); i.style.color = 'var(--muted)'; return getComputedStyle(i).color; })()");
+  expect(await rgb(struck)).toBe(muted as string);
   const now = yearly.locator(".billed b");
   await expect(now).toHaveCSS("font-weight", "500");
   await expect(now).toHaveCSS("font-size", "15px");
