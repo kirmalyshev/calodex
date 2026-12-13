@@ -417,7 +417,7 @@ function paceControl(v: QuestionView, echo: string | null): string {
     const pr = previews[i];
     return pr?.marker != null && pr.markerText !== null
       ? `<details class="cap"><summary><span class="note">${escape(pr.markerText)}</span></summary>` +
-        `<p>${escape(capNote(v.content.summary.capNote, v.profile.goal, pr.ratePerWeek, v.lang))}</p></details>`
+        `<p>${escape(capNote(v.content.summary.capNote, v.profile.goal))}</p></details>`
       : "";
   };
   const spoken = PACES.map((p, i) => [opts[p]?.label ?? p, rateOf(i).disp].filter(Boolean).join(", "));

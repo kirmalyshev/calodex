@@ -1581,8 +1581,8 @@ details.how p { margin-top: 8px; }
     var card = document.createElement("div");
     card.className = "card";
     sectionHead(card, "The pace");
-    field(card, 'Rate line — {rate} is computed', t.rate, function (v) { t.rate = v; });
-    field(card, 'Rate suffix ("a week")', t.rateSuffix, function (v) { t.rateSuffix = v; });
+    field(card, 'Legacy rate line — {rate} is computed; already-shipped clients only', t.rate, function (v) { t.rate = v; });
+    field(card, 'Legacy rate suffix ("a week"); already-shipped clients only', t.rateSuffix, function (v) { t.rateSuffix = v; });
     field(card, 'Result — {target} {month} are computed', t.result, function (v) { t.result = v; });
     field(card, 'Question when the goal is lose weight (unset: the built-in one; blank: the generic Pace line)', (t.heading || {}).lose || "", function (v) { t.heading = t.heading || { lose: "", gain: "" }; t.heading.lose = v; });
     field(card, 'Question when the goal is gain weight (unset: the built-in one; blank: the generic Pace line)', (t.heading || {}).gain || "", function (v) { t.heading = t.heading || { lose: "", gain: "" }; t.heading.gain = v; });

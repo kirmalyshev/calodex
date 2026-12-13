@@ -418,15 +418,28 @@ describe("the plan's computed words", () => {
 
   it("quotes the cap from the constant for the direction taken", () => {
     const template = content.summary.capNote;
-    expect(capNote(template, "lose", null, "en")).toContain(`${Math.round(MAX_DEFICIT_SHARE * 100)}%`);
-    expect(capNote(template, "gain", null, "en")).toContain(`${Math.round(MAX_SURPLUS_SHARE * 100)}%`);
-    expect(capNote(template, "lose", null, "en")).not.toContain("{share}");
+    expect(capNote(template, "lose")).toContain(`${Math.round(MAX_DEFICIT_SHARE * 100)}%`);
+    expect(capNote(template, "gain")).toContain(`${Math.round(MAX_SURPLUS_SHARE * 100)}%`);
+    expect(capNote(template, "lose")).not.toContain("{share}");
   });
 
-  it("names the safe outcome, not a fault, when the pace was capped", () => {
-    const line = capNote(content.summary.capNote, "lose", null, "en");
+  it("explains the cap without repeating the rate or claiming safety", () => {
+    const line = capNote(content.summary.capNote, "lose");
+    expect(line).toBe("That pace is above the daily-change limit, so yours is capped: 20% of what your body burns in a day.");
+    expect(line).not.toMatch(/0[.,]4/);
+    expect(line).not.toMatch(/safe|safety/i);
     expect(line).not.toMatch(/you asked/i);
     expect(line).toContain("what your body burns in a day");
+  });
+
+  it("never carries the weekly figure in the cap note in any language", () => {
+    for (const lang of LANGS) {
+      const template = onboardingContentFor(lang).summary.capNote;
+      expect(template, lang).not.toMatch(/\{(rate|kg)\}/);
+      const line = capNote(template, "lose");
+      expect(line, lang).toContain("20");
+      expect(line, lang).not.toContain("{share}");
+    }
   });
 
   it("cuts the kcal tail off a stored result (ieat-app#3192)", () => {

@@ -540,7 +540,7 @@ describe("every sentence this product ships", () => {
     expect(hits[0]?.span).toBe("free");
   });
 
-  it("the W2 surface's own words pass the gate — the plan beats, the units word, the pace tail", () => {
+  it("the W2 surface's own words pass the gate — the plan beats, the units word, the pace echo", () => {
     // The table's gate-shaped exceptions are the fields that quote the user (`options.lose`) and
     // the S6 plan headline; the copy the redesign ADDS is ordinary prose and must not grow one.
     for (const lang of LANGS) {
@@ -550,7 +550,6 @@ describe("every sentence this product ships", () => {
         "prelim.title": copy.prelim.title,
         "prelim.keepTitle": copy.prelim.keepTitle,
         "units.years": copy.units.years,
-        "pace.rateSuffix": copy.pace.rateSuffix,
         "pace.echo": copy.pace.echo,
         // W3's chart words too — the accessible name is a template, and a claim in it reads the
         // same out loud as on the page.

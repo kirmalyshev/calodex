@@ -18,7 +18,7 @@ describe("PLAN_COPY", () => {
     for (const lang of LANGS) {
       const copy = planCopyFor(lang);
       expect(copy.rest.length, lang).toBeGreaterThan(0);
-      expect(copy.pacePerWeek, lang).toContain("{rate}");
+      expect(copy.pacePerWeek, lang).toMatch(/^\{rate\} \/ \S/);
       expect("method" in copy, lang).toBe(false);
       expect("methodSource" in copy, lang).toBe(false);
       expect("howCalc" in copy, lang).toBe(false);

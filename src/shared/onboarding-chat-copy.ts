@@ -50,8 +50,6 @@ export interface ChatCopy {
   belowHealthy: CardCopy;
   /** The pacing brake on a switched-to-lose answer — code, never content: an edit must not weaken it. */
   switched: { lose: string };
-  /** `{kg}` a week, appended to the share-cap note when there is a rate to name. */
-  capNoteTail: string;
   goalEdit: { cleared: string; worthSetting: string };
   /**
    * The target ruler's own markers. `{weight}` is a formatted weight WITH unit (weightDisplay);
@@ -64,9 +62,6 @@ export interface ChatCopy {
    * `capMarker`/`floorMarker` are the one small line under it.
    */
   pace: {
-    rate: string;
-    /** The words after the rate figure alone — "a week", said without the number. */
-    rateSuffix: string;
     /** `{target}` with unit, `{month}` CLDR's, `{kcal}` the computed number. */
     result: string;
     capMarker: string;
@@ -190,7 +185,6 @@ const EN: ChatCopy = {
   switched:  {
     lose: "Switched — losing it is. Where would you like to be, in kg? Faster isn't better here — it's just harder to keep.",
   },
-  capNoteTail:  " That's about {kg}kg a week.",
   goalEdit:  {
     cleared: "Your target weight no longer fitted that goal, so it's cleared — set a new one.",
     worthSetting: "Recorded. Your target weight no longer fits your goal, though — worth setting a new one.",
@@ -205,8 +199,6 @@ const EN: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} a week",
-    rateSuffix: "a week",
     result: "{target} around {month} · {kcal}kcal a day",
     capMarker: "capped for you",
     floorMarker: "never below {floor} · every pace lands here",
@@ -308,7 +300,6 @@ const FR: ChatCopy = {
   switched:  {
     lose: "D'accord, on vise plus bas. Où aimerais-tu arriver, en kg ? Ici, aller plus vite n'aide pas — c'est juste plus dur à tenir.",
   },
-  capNoteTail:  " Ça fait environ {kg}kg par semaine.",
   goalEdit:  {
     cleared: "Ton poids cible ne collait plus à cet objectif, il est donc effacé — choisis-en un nouveau.",
     worthSetting: "Enregistré. Ton poids cible ne colle plus à ton objectif, cela dit — ça vaut le coup d'en fixer un nouveau.",
@@ -321,8 +312,6 @@ const FR: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} par semaine",
-    rateSuffix: "par semaine",
     result: "{target} vers {month} · {kcal}kcal par jour",
     capMarker: "plafonné pour toi",
     floorMarker: "jamais sous {floor}, quel que soit le rythme",
@@ -424,7 +413,6 @@ const DE: ChatCopy = {
   switched:  {
     lose: "Umgestellt — abnehmen also. Wo möchtest du landen, in kg? Schneller ist hier nicht besser — nur schwerer zu halten.",
   },
-  capNoteTail:  " Das sind etwa {kg}kg pro Woche.",
   goalEdit:  {
     cleared: "Dein Zielgewicht passte nicht mehr zu diesem Ziel, also ist es gelöscht — setz ein neues.",
     worthSetting: "Aufgenommen. Dein Zielgewicht passt allerdings nicht mehr zu deinem Ziel — es lohnt sich, ein neues zu setzen.",
@@ -437,8 +425,6 @@ const DE: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} pro Woche",
-    rateSuffix: "pro Woche",
     result: "{target} etwa im {month} · {kcal}kcal am Tag",
     capMarker: "für dich begrenzt",
     floorMarker: "nie unter {floor} · jedes Tempo landet hier",
@@ -540,7 +526,6 @@ const IT: ChatCopy = {
   switched:  {
     lose: "Invertito — si perde peso, allora. Dove ti piacerebbe arrivare, in kg? Andare più veloce non è meglio: è solo più difficile da mantenere.",
   },
-  capNoteTail:  " Fa circa {kg}kg a settimana.",
   goalEdit:  {
     cleared: "Il tuo peso obiettivo non corrispondeva più a quell'obiettivo, quindi è stato azzerato — impostane uno nuovo.",
     worthSetting: "Registrato. Il tuo peso obiettivo però non corrisponde più al tuo obiettivo — vale la pena impostarne uno nuovo.",
@@ -553,8 +538,6 @@ const IT: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} a settimana",
-    rateSuffix: "a settimana",
     result: "{target} verso {month} · {kcal}kcal al giorno",
     capMarker: "limitato per te",
     floorMarker: "mai sotto {floor} · ogni ritmo arriva qui",
@@ -656,7 +639,6 @@ const ES: ChatCopy = {
   switched:  {
     lose: "Cambiado — perder, entonces. ¿Dónde te gustaría llegar, en kg? Más rápido no es mejor aquí — solo es más difícil de sostener.",
   },
-  capNoteTail:  " Eso son unos {kg}kg por semana.",
   goalEdit:  {
     cleared: "Tu peso objetivo ya no encajaba con ese objetivo, así que se ha borrado — pon uno nuevo.",
     worthSetting: "Registrado. Eso sí, tu peso objetivo ya no encaja con tu objetivo — merece la pena poner uno nuevo.",
@@ -669,8 +651,6 @@ const ES: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} a la semana",
-    rateSuffix: "a la semana",
     result: "{target} hacia {month} · {kcal}kcal al día",
     capMarker: "limitado para ti",
     floorMarker: "nunca por debajo de {floor} · cada ritmo llega aquí",
@@ -772,7 +752,6 @@ const VI: ChatCopy = {
   switched:  {
     lose: "Đã chuyển — vậy là giảm cân. Bạn muốn về mức nào, tính bằng kg? Nhanh hơn không có nghĩa là tốt hơn — chỉ khó giữ hơn thôi.",
   },
-  capNoteTail:  " Tính ra khoảng {kg}kg mỗi tuần.",
   goalEdit:  {
     cleared: "Cân nặng mục tiêu của bạn không còn hợp với mục tiêu đó nữa nên đã được xóa — đặt lại một mức mới nhé.",
     worthSetting: "Đã ghi. Có điều cân nặng mục tiêu của bạn không còn hợp với mục tiêu nữa — nên đặt lại một mức mới.",
@@ -785,8 +764,6 @@ const VI: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} một tuần",
-    rateSuffix: "một tuần",
     result: "{target} vào khoảng {month} · {kcal}kcal một ngày",
     capMarker: "giới hạn cho bạn",
     floorMarker: "không bao giờ dưới {floor} · mọi tốc độ đều đến đây",
@@ -888,7 +865,6 @@ const ID: ChatCopy = {
   switched:  {
     lose: "Diganti — jadi menurunkan. Kamu ingin sampai di angka berapa, dalam kg? Lebih cepat bukan berarti lebih baik — hanya lebih sulit dijaga.",
   },
-  capNoteTail:  " Itu sekitar {kg}kg per minggu.",
   goalEdit:  {
     cleared: "Berat targetmu sudah tidak cocok dengan tujuan itu, jadi dihapus — tetapkan yang baru.",
     worthSetting: "Tercatat. Tapi berat targetmu sudah tidak cocok dengan tujuanmu — sebaiknya tetapkan yang baru.",
@@ -901,8 +877,6 @@ const ID: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} seminggu",
-    rateSuffix: "seminggu",
     result: "{target} sekitar {month} · {kcal}kcal sehari",
     capMarker: "dibatasi untukmu",
     floorMarker: "tidak pernah di bawah {floor} · semua tempo sampai di sini",
@@ -1004,7 +978,6 @@ const RU: ChatCopy = {
   switched:  {
     lose: "Переключил — значит худеем. Куда хочешь прийти, в кг? Быстрее здесь не значит лучше — просто труднее удержать.",
   },
-  capNoteTail:  " Это примерно {kg}кг в неделю.",
   goalEdit:  {
     cleared: "Твой целевой вес больше не подходил к этой цели, поэтому он сброшен — поставь новый.",
     worthSetting: "Записал. Правда, целевой вес больше не сходится с твоей целью — стоит поставить новый.",
@@ -1017,8 +990,6 @@ const RU: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} в неделю",
-    rateSuffix: "в неделю",
     // The month stays NOMINATIVE ("это примерно январь 2027"), like the old projection line —
     // CLDR gives us no declension to put after «к».
     result: "{target} · ориентир — {month} · {kcal}ккал в день",
@@ -1127,7 +1098,6 @@ const SQ: ChatCopy = {
   switched:  {
     lose: "U ndërrua — humbja e peshës pra. Ku do të doje të arrish, në kg? Më shpejt këtu s’është më mirë — thjesht mbajtja është më e vështirë.",
   },
-  capNoteTail:  " Kjo është rreth {kg}kg në javë.",
   goalEdit:  {
     cleared: "Pesha jote e qëllimit s’i përshtatej më asaj qëllimi, ndaj u pastrua — vendos një të re.",
     worthSetting: "U regjistrua. Por pesha e qëllimit s’i përshtatet më qëllimit tënd — ia vlen të vendosësh një të re.",
@@ -1142,8 +1112,6 @@ const SQ: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} në javë",
-    rateSuffix: "në javë",
     result: "{target} rreth {month} · {kcal}kcal në ditë",
     capMarker: "kufizuar për ty",
     floorMarker: "kurrë nën {floor} · çdo ritëm mbërrin këtu",
@@ -1245,7 +1213,6 @@ const BG: ChatCopy = {
   switched:  {
     lose: "Смених — значи отслабване. Къде искаш да стигнеш, в кг? По-бързо тук не е по-добре — просто е по-трудно да се задържи.",
   },
-  capNoteTail:  " Това е около {kg}кг на седмица.",
   goalEdit:  {
     cleared: "Целевото ти тегло вече не отговаряше на тази цел, затова е изчистено — задай ново.",
     worthSetting: "Записах. Обаче целевото ти тегло вече не пасва на целта — струва си да зададеш ново.",
@@ -1260,8 +1227,6 @@ const BG: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} на седмица",
-    rateSuffix: "на седмица",
     result: "{target} · около {month} · {kcal}ккал на ден",
     capMarker: "ограничено за теб",
     floorMarker: "никога под {floor} · всяко темпо стига тук",
@@ -1363,7 +1328,6 @@ const TE: ChatCopy = {
   switched:  {
     lose: "మార్చాను — అయితే బరువు తగ్గడమే. మీరు ఎంత బరువుకు చేరాలనుకుంటున్నారు, kgలో? ఇక్కడ వేగంగా ఉండటం మెరుగు కాదు — దాన్ని నిలబెట్టుకోవడం కష్టం అవుతుంది, అంతే.",
   },
-  capNoteTail:  " అది వారానికి సుమారు {kg} kg.",
   goalEdit:  {
     cleared: "మీ లక్ష్య బరువు ఇకపై ఆ లక్ష్యానికి సరిపోలేదు, అందుకే అది తీసివేయబడింది — కొత్తది సెట్ చేయండి.",
     worthSetting: "నమోదైంది. కానీ మీ లక్ష్య బరువు ఇకపై మీ లక్ష్యానికి సరిపోదు — కొత్తది సెట్ చేయడం మంచిది.",
@@ -1378,8 +1342,6 @@ const TE: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "వారానికి {rate}",
-    rateSuffix: "వారానికి",
     result: "సుమారు {month} నాటికి {target} · రోజుకు {kcal}kcal",
     capMarker: "మీ కోసం పరిమితం",
     floorMarker: "ఎప్పుడూ {floor} కంటే తక్కువ కాదు · ఏ వేగమైనా ఇక్కడికే చేరుతుంది",
@@ -1481,7 +1443,6 @@ const TA: ChatCopy = {
   switched:  {
     lose: "மாற்றப்பட்டது — எடை குறைப்புதான். எந்த எடையை அடைய விரும்புகிறீர்கள், kg-இல்? இங்கே வேகமாகச் செல்வது சிறந்தது அல்ல — தக்கவைப்பதுதான் கடினமாகும்.",
   },
-  capNoteTail:  " அது வாரத்திற்குச் சுமார் {kg} kg.",
   goalEdit:  {
     cleared: "உங்கள் இலக்கு எடை அந்தக் குறிக்கோளுக்குப் பொருந்தவில்லை, அதனால் அது அகற்றப்பட்டது — புதிய ஒன்றை அமையுங்கள்.",
     worthSetting: "பதிவுசெய்யப்பட்டது. ஆனால் உங்கள் இலக்கு எடை இப்போது உங்கள் குறிக்கோளுக்குப் பொருந்தவில்லை — புதிய ஒன்றை அமைப்பது நல்லது.",
@@ -1496,8 +1457,6 @@ const TA: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "வாரத்திற்கு {rate}",
-    rateSuffix: "வாரத்திற்கு",
     result: "{month} வாக்கில் {target} · ஒரு நாளைக்கு {kcal}kcal",
     capMarker: "உங்களுக்காக வரம்பிடப்பட்டது",
     floorMarker: "எப்போதும் குறைந்தது {floor} · எல்லா வேகமும் இங்கே வந்து சேரும்",
@@ -1599,7 +1558,6 @@ const PA: ChatCopy = {
   switched:  {
     lose: "ਬਦਲ ਦਿੱਤਾ — ਤਾਂ ਭਾਰ ਘਟਾਉਣਾ ਹੈ। ਟੀਚਾ ਕਿੰਨਾ ਰੱਖੀਏ, kg ਵਿੱਚ? ਇੱਥੇ ਤੇਜ਼ ਹੋਣਾ ਬਿਹਤਰ ਨਹੀਂ — ਬੱਸ ਉਸ ਨੂੰ ਬਣਾਈ ਰੱਖਣਾ ਔਖਾ ਹੁੰਦਾ ਹੈ।",
   },
-  capNoteTail:  " ਇਹ ਲਗਭਗ {kg} kg ਪ੍ਰਤੀ ਹਫ਼ਤਾ ਹੈ।",
   goalEdit:  {
     cleared: "ਤੁਹਾਡਾ ਟੀਚਾ ਭਾਰ ਹੁਣ ਉਸ ਟੀਚੇ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ ਸੀ, ਇਸ ਲਈ ਇਸ ਨੂੰ ਹਟਾ ਦਿੱਤਾ ਗਿਆ — ਨਵਾਂ ਸੈੱਟ ਕਰੋ।",
     worthSetting: "ਨੋਟ ਕਰ ਲਿਆ। ਪਰ ਤੁਹਾਡਾ ਟੀਚਾ ਭਾਰ ਹੁਣ ਤੁਹਾਡੇ ਟੀਚੇ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ — ਨਵਾਂ ਸੈੱਟ ਕਰਨਾ ਚੰਗਾ ਰਹੇਗਾ।",
@@ -1614,8 +1572,6 @@ const PA: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} ਪ੍ਰਤੀ ਹਫ਼ਤਾ",
-    rateSuffix: "ਪ੍ਰਤੀ ਹਫ਼ਤਾ",
     result: "{month} ਦੇ ਆਸ-ਪਾਸ {target} · {kcal}kcal ਪ੍ਰਤੀ ਦਿਨ",
     capMarker: "ਤੁਹਾਡੇ ਲਈ ਸੀਮਿਤ",
     floorMarker: "{floor} ਤੋਂ ਕਦੇ ਘੱਟ ਨਹੀਂ · ਹਰ ਰਫ਼ਤਾਰ ਇੱਥੇ ਹੀ ਆਉਂਦੀ ਹੈ",
@@ -1717,7 +1673,6 @@ const OR: ChatCopy = {
   switched:  {
     lose: "ବଦଳିଗଲା — ତେବେ ଓଜନ କମାଇବା। kg ରେ କେତେ ପର୍ଯ୍ୟନ୍ତ ଯିବାକୁ ଚାହାଁନ୍ତି? ଏଠାରେ ଦ୍ରୁତ ମାନେ ଭଲ ନୁହେଁ — କେବଳ ବଜାୟ ରଖିବା କଷ୍ଟକର।",
   },
-  capNoteTail:  " ଏହା ସପ୍ତାହକୁ ପ୍ରାୟ {kg} kg।",
   goalEdit:  {
     cleared: "ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ ଓଜନ ଆଉ ସେହି ଲକ୍ଷ୍ୟ ସହ ମେଳ ଖାଉ ନ ଥିଲା, ତେଣୁ ଏହାକୁ ହଟାଯାଇଛି — ଏକ ନୂଆ ସେଟ୍ କରନ୍ତୁ।",
     worthSetting: "ଦର୍ଜ ହେଲା। ତେବେ ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ ଓଜନ ଆଉ ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ ସହ ମେଳ ଖାଉନାହିଁ — ଏକ ନୂଆ ସେଟ୍ କରିବା ଭଲ।",
@@ -1732,8 +1687,6 @@ const OR: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} ପ୍ରତି ସପ୍ତାହ",
-    rateSuffix: "ପ୍ରତି ସପ୍ତାହ",
     result: "{month} ଆଖପାଖରେ {target} · {kcal}kcal ପ୍ରତିଦିନ",
     capMarker: "ଆପଣଙ୍କ ପାଇଁ ସୀମିତ",
     floorMarker: "{floor} ରୁ କେବେ କମ୍ ନୁହେଁ · ସବୁ ଗତି ଏଠାରେ ପହଞ୍ଚେ",
@@ -1835,7 +1788,6 @@ const MR: ChatCopy = {
   switched:  {
     lose: "बदलले — म्हणजे वजन कमी करायचे. kg मध्ये, किती वजनापर्यंत पोहोचायचे आहे? इथे जलद म्हणजे चांगले नाही — फक्त टिकवणे कठीण होते.",
   },
-  capNoteTail:  " म्हणजे सुमारे {kg} kg प्रति आठवडा.",
   goalEdit:  {
     cleared: "तुमचे ध्येय वजन आता त्या ध्येयाशी जुळत नव्हते, म्हणून ते काढून टाकले — नवीन सेट करा.",
     worthSetting: "नोंद घेतली. पण तुमचे ध्येय वजन आता तुमच्या ध्येयाशी जुळत नाही — नवीन सेट करणे चांगले.",
@@ -1850,8 +1802,6 @@ const MR: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} प्रति आठवडा",
-    rateSuffix: "प्रति आठवडा",
     result: "{month} च्या सुमारास {target} · दिवसाला {kcal}kcal",
     capMarker: "तुमच्यासाठी मर्यादित",
     floorMarker: "कधीही {floor} पेक्षा कमी नाही · प्रत्येक वेग इथेच येतो",
@@ -1953,7 +1903,6 @@ const ML: ChatCopy = {
   switched:  {
     lose: "മാറ്റി — ഭാരം കുറയ്ക്കാം. kg-ൽ, എത്രയിൽ എത്താനാണ് ആഗ്രഹം? ഇവിടെ വേഗം കൂടുന്നത് നല്ലതല്ല — നിലനിർത്താൻ കൂടുതൽ ബുദ്ധിമുട്ടാകും എന്നേയുള്ളൂ.",
   },
-  capNoteTail:  " അതായത് ആഴ്ചയിൽ ഏകദേശം {kg} kg.",
   goalEdit:  {
     cleared: "നിങ്ങളുടെ ലക്ഷ്യ ഭാരം ആ ലക്ഷ്യവുമായി ഇനി ചേരാത്തതിനാൽ അത് നീക്കം ചെയ്തു — പുതിയൊരെണ്ണം സജ്ജമാക്കൂ.",
     worthSetting: "രേഖപ്പെടുത്തി. പക്ഷേ നിങ്ങളുടെ ലക്ഷ്യ ഭാരം ഇനി നിങ്ങളുടെ ലക്ഷ്യവുമായി ചേരുന്നില്ല — പുതിയൊരെണ്ണം സജ്ജമാക്കുന്നത് നല്ലതാണ്.",
@@ -1968,8 +1917,6 @@ const ML: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "ആഴ്ചയിൽ {rate}",
-    rateSuffix: "ആഴ്ചയിൽ",
     result: "{month} ആകുമ്പോഴേക്കും {target} · ദിവസം {kcal}kcal",
     capMarker: "നിങ്ങൾക്കായി പരിമിതപ്പെടുത്തിയത്",
     floorMarker: "ഒരിക്കലും {floor} എന്നതിന് താഴെയല്ല · എല്ലാ ഗതിയും ഇവിടെയെത്തുന്നു",
@@ -2071,7 +2018,6 @@ const KN: ChatCopy = {
   switched:  {
     lose: "ಬದಲಾಯಿಸಲಾಗಿದೆ — ತೂಕ ಇಳಿಸುವುದು. kg ನಲ್ಲಿ ನೀವು ಎಷ್ಟು ತಲುಪಲು ಬಯಸುತ್ತೀರಿ? ಇಲ್ಲಿ ವೇಗ ಹೆಚ್ಚಿದ್ದರೆ ಉತ್ತಮವಲ್ಲ — ಅದನ್ನು ಕಾಯ್ದುಕೊಳ್ಳುವುದು ಕಷ್ಟವಷ್ಟೇ.",
   },
-  capNoteTail:  " ಅದು ವಾರಕ್ಕೆ ಸುಮಾರು {kg} kg.",
   goalEdit:  {
     cleared: "ನಿಮ್ಮ ಗುರಿ ತೂಕ ಆ ಗುರಿಗೆ ಇನ್ನು ಹೊಂದುತ್ತಿರಲಿಲ್ಲ, ಹಾಗಾಗಿ ಅದನ್ನು ತೆರವುಗೊಳಿಸಲಾಗಿದೆ — ಹೊಸದನ್ನು ಹೊಂದಿಸಿ.",
     worthSetting: "ದಾಖಲಿಸಲಾಗಿದೆ. ಆದರೆ ನಿಮ್ಮ ಗುರಿ ತೂಕ ಇನ್ನು ನಿಮ್ಮ ಗುರಿಗೆ ಹೊಂದುತ್ತಿಲ್ಲ — ಹೊಸದನ್ನು ಹೊಂದಿಸುವುದು ಒಳ್ಳೆಯದು.",
@@ -2086,8 +2032,6 @@ const KN: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "ವಾರಕ್ಕೆ {rate}",
-    rateSuffix: "ವಾರಕ್ಕೆ",
     result: "ಸುಮಾರು {month} ವೇಳೆಗೆ {target} · ದಿನಕ್ಕೆ {kcal}kcal",
     capMarker: "ನಿಮಗಾಗಿ ಸೀಮಿತ",
     floorMarker: "ಯಾವಾಗಲೂ ಕನಿಷ್ಠ {floor} · ಪ್ರತಿಯೊಂದು ವೇಗವೂ ಇಲ್ಲಿಗೆ ಬರುತ್ತದೆ",
@@ -2189,7 +2133,6 @@ const GU: ChatCopy = {
   switched:  {
     lose: "બદલી દીધું — તો વજન ઘટાડવાનું છે. લક્ષ્ય કેટલું રાખીએ, kg માં? અહીં વધુ ઝડપ વધુ સારી નથી — બસ તેને જાળવવું વધુ મુશ્કેલ બને છે.",
   },
-  capNoteTail:  " આ લગભગ {kg} kg પ્રતિ અઠવાડિયું છે.",
   goalEdit:  {
     cleared: "તમારું લક્ષ્ય વજન હવે એ ધ્યેય સાથે મેળ ખાતું ન હતું, તેથી તે હટાવી દેવાયું — નવું સેટ કરો.",
     worthSetting: "નોંધી લીધું. જોકે, તમારું લક્ષ્ય વજન હવે તમારા ધ્યેય સાથે મેળ ખાતું નથી — નવું સેટ કરવું સારું રહેશે.",
@@ -2204,8 +2147,6 @@ const GU: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} પ્રતિ અઠવાડિયું",
-    rateSuffix: "પ્રતિ અઠવાડિયું",
     result: "{month} આસપાસ {target} · {kcal}kcal પ્રતિ દિવસ",
     capMarker: "તમારા માટે સીમિત",
     floorMarker: "ક્યારેય {floor} થી ઓછું નહીં · દરેક ઝડપ અહીં જ પહોંચે છે",
@@ -2307,7 +2248,6 @@ const BN: ChatCopy = {
   switched:  {
     lose: "বদলে দিয়েছি — তাহলে ওজন কমানো। কোথায় পৌঁছাতে চান, kg-তে? এখানে দ্রুত মানেই ভালো নয় — শুধু ধরে রাখা কঠিন হয়।",
   },
-  capNoteTail:  " এটা সপ্তাহে প্রায় {kg} kg।",
   goalEdit:  {
     cleared: "আপনার লক্ষ্য ওজন আর সেই লক্ষ্যের সঙ্গে মিলছিল না, তাই সেটা খালি করা হয়েছে — নতুন একটা সেট করুন।",
     worthSetting: "রেকর্ড করা হলো। তবে আপনার লক্ষ্য ওজন আর আপনার লক্ষ্যের সঙ্গে মিলছে না — নতুন একটা সেট করা ভালো।",
@@ -2322,8 +2262,6 @@ const BN: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "সপ্তাহে {rate}",
-    rateSuffix: "প্রতি সপ্তাহে",
     result: "{month} নাগাদ {target} · দিনে {kcal}kcal",
     capMarker: "আপনার জন্য সীমাবদ্ধ",
     floorMarker: "কখনো {floor}-এর নিচে নয় · প্রতিটি গতি এখানেই থামে",
@@ -2425,7 +2363,6 @@ const PT_PT: ChatCopy = {
   switched:  {
     lose: "Feito — vamos perder peso. Onde gostavas de chegar, em kg? Mais rápido não é melhor aqui — só é mais difícil de manter.",
   },
-  capNoteTail:  " Isso dá cerca de {kg} kg por semana.",
   goalEdit:  {
     cleared: "O teu peso-alvo já não encaixava nesse objetivo, por isso foi apagado — define um novo.",
     worthSetting: "Registado. Mas o teu peso-alvo já não encaixa no teu objetivo — vale a pena definir um novo.",
@@ -2440,8 +2377,6 @@ const PT_PT: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} por semana",
-    rateSuffix: "por semana",
     result: "{target} por volta de {month} · {kcal}kcal por dia",
     capMarker: "limitado para ti",
     floorMarker: "nunca abaixo de {floor} · todos os ritmos chegam aqui",
@@ -2543,7 +2478,6 @@ const MS: ChatCopy = {
   switched:  {
     lose: "Sudah ditukar — turun berat. Anda mahu ke berapa, dalam kg? Lebih pantas tidak lebih baik di sini — cuma lebih sukar dikekalkan.",
   },
-  capNoteTail:  " Itu kira-kira {kg} kg seminggu.",
   goalEdit:  {
     cleared: "Berat sasaran anda tidak lagi sesuai dengan matlamat itu, jadi ia dikosongkan — tetapkan yang baharu.",
     worthSetting: "Direkodkan. Tetapi berat sasaran anda tidak lagi sesuai dengan matlamat anda — elok tetapkan yang baharu.",
@@ -2558,8 +2492,6 @@ const MS: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} seminggu",
-    rateSuffix: "seminggu",
     result: "{target} sekitar {month} · {kcal}kcal sehari",
     capMarker: "dihadkan untuk anda",
     floorMarker: "tidak kurang daripada {floor} · setiap kadar berakhir di sini",
@@ -2661,7 +2593,6 @@ const CA: ChatCopy = {
   switched:  {
     lose: "Canviat — doncs a baixar. On t'agradaria arribar, en kg? Aquí més ràpid no és millor — només és més difícil de mantenir.",
   },
-  capNoteTail:  " Això són uns {kg} kg per setmana.",
   goalEdit:  {
     cleared: "El teu pes objectiu ja no encaixava amb aquesta meta, així que s'ha esborrat — fixa'n un de nou.",
     worthSetting: "Registrat. Tot i així, el teu pes objectiu ja no encaixa amb la teva meta — val la pena fixar-ne un de nou.",
@@ -2676,8 +2607,6 @@ const CA: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} per setmana",
-    rateSuffix: "per setmana",
     result: "{target} cap a {month} · {kcal}kcal al dia",
     capMarker: "limitat per a tu",
     floorMarker: "mai per sota de {floor} · tots els ritmes acaben aquí",
@@ -2779,7 +2708,6 @@ const SL: ChatCopy = {
   switched:  {
     lose: "Preklopljeno — torej izguba teže. Kam želiš priti, v kg? Hitreje tu ni bolje — le težje se ohrani.",
   },
-  capNoteTail:  " To je približno {kg} kg na teden.",
   goalEdit:  {
     cleared: "Tvoja ciljna teža se ni več ujemala s tem ciljem, zato je ponastavljena — nastavi novo.",
     worthSetting: "Zabeleženo. Tvoja ciljna teža pa se ne ujema več s ciljem — splača se nastaviti novo.",
@@ -2794,8 +2722,6 @@ const SL: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} na teden",
-    rateSuffix: "na teden",
     result: "{target} · predvidoma {month} · {kcal}kcal na dan",
     capMarker: "omejeno zate",
     floorMarker: "nikoli pod {floor} · vsak tempo pristane tu",
@@ -2897,7 +2823,6 @@ const HR: ChatCopy = {
   switched:  {
     lose: "Prebačeno — mršavljenje. Gdje želiš biti, u kg? Brže ovdje nije bolje — samo je teže održati.",
   },
-  capNoteTail:  " To je oko {kg} kg tjedno.",
   goalEdit:  {
     cleared: "Tvoja ciljna težina više nije odgovarala tom cilju pa je poništena — postavi novu.",
     worthSetting: "Primljeno. Ciljna težina ipak više ne odgovara tvom cilju — vrijedi postaviti novu.",
@@ -2912,8 +2837,6 @@ const HR: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} tjedno",
-    rateSuffix: "tjedno",
     result: "{target} · procjena: {month} · {kcal}kcal dnevno",
     capMarker: "ograničeno za tebe",
     floorMarker: "nikad ispod {floor} · svaki tempo završava ovdje",
@@ -3015,7 +2938,6 @@ const SK: ChatCopy = {
   switched:  {
     lose: "Prepnuté — ideme chudnúť. Kde chceš byť, v kg? Rýchlejšie tu neznamená lepšie — len ťažšie udržateľné.",
   },
-  capNoteTail:  " To je asi {kg} kg za týždeň.",
   goalEdit:  {
     cleared: "Tvoja cieľová váha už k tomuto cieľu nesedela, tak sme ju vymazali — nastav novú.",
     worthSetting: "Zapísané. Tvoja cieľová váha však už nesedí s tvojím cieľom — oplatí sa nastaviť novú.",
@@ -3030,8 +2952,6 @@ const SK: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} za týždeň",
-    rateSuffix: "za týždeň",
     result: "{target} približne {month} · {kcal}kcal denne",
     capMarker: "obmedzené pre teba",
     floorMarker: "nikdy pod {floor} · pri každom tempe",
@@ -3133,7 +3053,6 @@ const NO: ChatCopy = {
   switched:  {
     lose: "Byttet — da går vi ned. Hvor vil du lande, i kg? Raskere er ikke bedre her — det er bare vanskeligere å holde.",
   },
-  capNoteTail:  " Det er rundt {kg} kg i uken.",
   goalEdit:  {
     cleared: "Målvekten din passet ikke lenger til det målet, så den er nullstilt — sett en ny.",
     worthSetting: "Notert. Målvekten din passer likevel ikke lenger til målet ditt — lurt å sette en ny.",
@@ -3148,8 +3067,6 @@ const NO: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} i uken",
-    rateSuffix: "i uken",
     result: "{target} rundt {month} · {kcal}kcal om dagen",
     capMarker: "begrenset for deg",
     floorMarker: "aldri under {floor} · alle tempoer lander her",
@@ -3251,7 +3168,6 @@ const FI: ChatCopy = {
   switched:  {
     lose: "Vaihdettu – painonpudotus siis. Mihin haluaisit päätyä, kilogrammoina? Nopeampi ei ole tässä parempi – vain vaikeampi pitää.",
   },
-  capNoteTail:  " Se on noin {kg} kg viikossa.",
   goalEdit:  {
     cleared: "Tavoitepainosi ei enää sopinut siihen tavoitteeseen, joten se tyhjennettiin – aseta uusi.",
     worthSetting: "Tallennettu. Tavoitepainosi ei kuitenkaan enää sovi tavoitteeseesi – uusi kannattaa asettaa.",
@@ -3266,8 +3182,6 @@ const FI: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} viikossa",
-    rateSuffix: "viikossa",
     result: "{target} · arvio: {month} · {kcal}kcal päivässä",
     capMarker: "rajoitettu sinulle",
     floorMarker: "ei koskaan alle {floor} · tahdista riippumatta",
@@ -3369,7 +3283,6 @@ const DA: ChatCopy = {
   switched:  {
     lose: "Skiftet — så er det vægttab. Hvor vil du gerne ende, i kg? Hurtigere er ikke bedre her — det er bare sværere at holde.",
   },
-  capNoteTail:  " Det er cirka {kg} kg om ugen.",
   goalEdit:  {
     cleared: "Din målvægt passede ikke længere til det mål, så den er nulstillet — sæt en ny.",
     worthSetting: "Noteret. Din målvægt passer dog ikke længere til dit mål — det er værd at sætte en ny.",
@@ -3384,8 +3297,6 @@ const DA: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} om ugen",
-    rateSuffix: "om ugen",
     result: "{target} omkring {month} · {kcal}kcal om dagen",
     capMarker: "begrænset for dig",
     floorMarker: "aldrig under {floor} · alle tempi lander her",
@@ -3487,7 +3398,6 @@ const HU: ChatCopy = {
   switched:  {
     lose: "Átállítva — akkor fogyás. Hová szeretnél eljutni, kg-ban? A gyorsabb itt nem jobb — csak nehezebb megtartani.",
   },
-  capNoteTail:  " Ez hetente kb. {kg} kg.",
   goalEdit:  {
     cleared: "A célsúlyod már nem illett ehhez a célhoz, ezért töröltük — állíts be újat.",
     worthSetting: "Elmentve. A célsúlyod viszont már nem illik a célodhoz — érdemes újat beállítani.",
@@ -3502,8 +3412,6 @@ const HU: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "heti {rate}",
-    rateSuffix: "hetente",
     result: "{target} · kb. {month} · napi {kcal}kcal",
     capMarker: "számodra korlátozva",
     floorMarker: "sosem megy {floor} alá · minden tempó itt köt ki",
@@ -3605,7 +3513,6 @@ const EL: ChatCopy = {
   switched:  {
     lose: "Έγινε — πάμε για απώλεια. Πού θα ήθελες να φτάσεις, σε kg; Το πιο γρήγορο δεν είναι καλύτερο εδώ — απλώς πιο δύσκολο να διατηρηθεί.",
   },
-  capNoteTail:  " Αυτό είναι περίπου {kg} kg την εβδομάδα.",
   goalEdit:  {
     cleared: "Το βάρος-στόχος σου δεν ταίριαζε πια με αυτόν τον στόχο, οπότε διαγράφηκε — όρισε νέο.",
     worthSetting: "Καταχωρίστηκε. Το βάρος-στόχος σου όμως δεν ταιριάζει πια με τον στόχο σου — αξίζει να ορίσεις νέο.",
@@ -3620,8 +3527,6 @@ const EL: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} την εβδομάδα",
-    rateSuffix: "την εβδομάδα",
     result: "{target} περίπου έως {month} · {kcal}kcal την ημέρα",
     capMarker: "περιορισμένο για σένα",
     floorMarker: "ποτέ κάτω από {floor} · κάθε ρυθμός καταλήγει εδώ",
@@ -3723,7 +3628,6 @@ const RO: ChatCopy = {
   switched:  {
     lose: "Am schimbat — deci slăbim. Unde ai vrea să ajungi, în kg? Mai repede nu e mai bine aici — e doar mai greu de menținut.",
   },
-  capNoteTail:  " Asta înseamnă cam {kg} kg pe săptămână.",
   goalEdit:  {
     cleared: "Greutatea țintă nu se mai potrivea cu acest obiectiv, așa că a fost ștearsă — setează una nouă.",
     worthSetting: "Am notat. Totuși, greutatea țintă nu se mai potrivește cu obiectivul tău — merită să setezi una nouă.",
@@ -3738,8 +3642,6 @@ const RO: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} pe săptămână",
-    rateSuffix: "pe săptămână",
     result: "{target} cam în {month} · {kcal}kcal pe zi",
     capMarker: "plafonat pentru tine",
     floorMarker: "niciodată sub {floor} · orice ritm ajunge aici",
@@ -3841,7 +3743,6 @@ const CS: ChatCopy = {
   switched:  {
     lose: "Přepnuto — tak hubneme. Kam se chceš dostat, v kg? Rychleji tu neznamená líp — jen se to hůř udrží.",
   },
-  capNoteTail:  " To je asi {kg} kg týdně.",
   goalEdit:  {
     cleared: "Tvoje cílová váha už k tomuto cíli neseděla, takže je smazaná — nastav novou.",
     worthSetting: "Zapsáno. Tvoje cílová váha ale už k cíli nesedí — vyplatí se nastavit novou.",
@@ -3856,8 +3757,6 @@ const CS: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} týdně",
-    rateSuffix: "týdně",
     result: "{target} · odhad: {month} · {kcal}kcal denně",
     capMarker: "omezeno pro tebe",
     floorMarker: "nikdy pod {floor} · při každém tempu",
@@ -3959,7 +3858,6 @@ const HI: ChatCopy = {
   switched:  {
     lose: "बदल दिया — तो वज़न घटाना है। लक्ष्य कितना रखें, kg में? यहाँ तेज़ होना बेहतर नहीं — बस उसे बनाए रखना मुश्किल होता है।",
   },
-  capNoteTail:  " यह लगभग {kg} kg प्रति हफ़्ता है।",
   goalEdit:  {
     cleared: "आपका लक्ष्य वज़न अब उस लक्ष्य से मेल नहीं खाता था, इसलिए उसे हटा दिया गया — नया सेट करें।",
     worthSetting: "नोट कर लिया। हालाँकि आपका लक्ष्य वज़न अब आपके लक्ष्य से मेल नहीं खाता — नया सेट करना अच्छा रहेगा।",
@@ -3974,8 +3872,6 @@ const HI: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} प्रति हफ़्ता",
-    rateSuffix: "प्रति हफ़्ता",
     result: "{month} के आसपास {target} · {kcal}kcal प्रति दिन",
     capMarker: "आपके लिए सीमित",
     floorMarker: "{floor} से कभी कम नहीं · हर रफ़्तार यहीं आती है",
@@ -4077,7 +3973,6 @@ const TH: ChatCopy = {
   switched:  {
     lose: "สลับแล้ว — ลดน้ำหนักนะ อยากไปถึงกี่ กก.? เร็วกว่าไม่ได้ดีกว่า — แค่รักษาไว้ยากกว่า",
   },
-  capNoteTail:  " ประมาณ {kg} กก. ต่อสัปดาห์",
   goalEdit:  {
     cleared: "น้ำหนักเป้าหมายของคุณไม่เข้ากับเป้าหมายนั้นแล้ว เราจึงล้างออก — ตั้งใหม่ได้เลย",
     worthSetting: "บันทึกแล้ว แต่น้ำหนักเป้าหมายของคุณไม่เข้ากับเป้าหมายแล้ว — ควรตั้งใหม่",
@@ -4092,8 +3987,6 @@ const TH: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} ต่อสัปดาห์",
-    rateSuffix: "ต่อสัปดาห์",
     result: "{target} ราว{month} · {kcal}kcal ต่อวัน",
     capMarker: "จำกัดสำหรับคุณ",
     floorMarker: "ไม่ต่ำกว่า {floor} · ทุกความเร็วจบที่นี่",
@@ -4195,7 +4088,6 @@ const SV: ChatCopy = {
   switched:  {
     lose: "Bytt — då går vi ner. Var vill du landa, i kg? Snabbare är inte bättre här — bara svårare att hålla.",
   },
-  capNoteTail:  " Det är cirka {kg} kg i veckan.",
   goalEdit:  {
     cleared: "Din målvikt passade inte längre med det målet, så den är borttagen — sätt en ny.",
     worthSetting: "Noterat. Din målvikt passar dock inte längre med ditt mål — sätt gärna en ny.",
@@ -4210,8 +4102,6 @@ const SV: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} i veckan",
-    rateSuffix: "i veckan",
     result: "{target} runt {month} · {kcal}kcal per dag",
     capMarker: "begränsat för dig",
     floorMarker: "aldrig under {floor} · varje tempo landar här",
@@ -4313,7 +4203,6 @@ const UK: ChatCopy = {
   switched:  {
     lose: "Перемкнуто — отже, худнемо. До якої ваги хочеш прийти, у кг? Швидше тут не означає краще — просто важче втримати.",
   },
-  capNoteTail:  " Це приблизно {kg} кг на тиждень.",
   goalEdit:  {
     cleared: "Твоя цільова вага більше не відповідала цій меті, тож її скинуто — постав нову.",
     worthSetting: "Записано. Щоправда, цільова вага більше не відповідає твоїй меті — варто поставити нову.",
@@ -4328,8 +4217,6 @@ const UK: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} на тиждень",
-    rateSuffix: "на тиждень",
     result: "{target} · орієнтир — {month} · {kcal}ккал на день",
     capMarker: "обмежено для тебе",
     floorMarker: "ніколи не нижче {floor} · за будь-якого темпу",
@@ -4431,7 +4318,6 @@ const NL: ChatCopy = {
   switched:  {
     lose: "Omgezet — afvallen dus. Waar wil je uitkomen, in kg? Sneller is hier niet beter — alleen lastiger vol te houden.",
   },
-  capNoteTail:  " Dat is ongeveer {kg} kg per week.",
   goalEdit:  {
     cleared: "Je streefgewicht paste niet meer bij dat doel, dus het is gewist — stel een nieuw in.",
     worthSetting: "Genoteerd. Je streefgewicht past alleen niet meer bij je doel — het loont om een nieuw in te stellen.",
@@ -4446,8 +4332,6 @@ const NL: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} per week",
-    rateSuffix: "per week",
     result: "{target} rond {month} · {kcal}kcal per dag",
     capMarker: "voor jou begrensd",
     floorMarker: "nooit onder {floor} · elk tempo komt hier uit",
@@ -4549,7 +4433,6 @@ const PL: ChatCopy = {
   switched:  {
     lose: "Przestawione — czyli chudnięcie. Ile chcesz ważyć, w kg? Szybciej nie znaczy tu lepiej — po prostu trudniej to utrzymać.",
   },
-  capNoteTail:  " To około {kg} kg tygodniowo.",
   goalEdit:  {
     cleared: "Twoja waga docelowa nie pasowała już do tego celu, więc ją wyczyszczono — ustaw nową.",
     worthSetting: "Zapisano. Twoja waga docelowa nie pasuje jednak już do celu — warto ustawić nową.",
@@ -4564,8 +4447,6 @@ const PL: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} tygodniowo",
-    rateSuffix: "tygodniowo",
     result: "{target} — szacunkowo {month} · {kcal}kcal dziennie",
     capMarker: "ograniczone dla ciebie",
     floorMarker: "nigdy poniżej {floor} · tu kończy każde tempo",
@@ -4667,7 +4548,6 @@ const TR: ChatCopy = {
   switched:  {
     lose: "Değiştirildi — kilo veriyoruz. kg olarak nereye varmak istersin? Burada daha hızlı daha iyi değil — sadece korunması daha zor.",
   },
-  capNoteTail:  " Bu, haftada yaklaşık {kg} kg.",
   goalEdit:  {
     cleared: "Hedef kilon artık bu amaca uymuyordu, bu yüzden silindi — yenisini belirle.",
     worthSetting: "Kaydedildi. Ama hedef kilon artık amacına uymuyor — yenisini belirlemeye değer.",
@@ -4682,8 +4562,6 @@ const TR: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "haftada {rate}",
-    rateSuffix: "haftada",
     result: "{month} civarında {target} · günde {kcal}kcal",
     capMarker: "senin için sınırlandı",
     floorMarker: "asla {floor} altında değil · her tempo burada kalır",
@@ -4785,7 +4663,6 @@ const ZH_HANT: ChatCopy = {
   switched:  {
     lose: "已切換，那就減重。你想達到幾公斤？這裡不是越快越好，越快只會越難維持。",
   },
-  capNoteTail:  "大約每週 {kg} 公斤。",
   goalEdit:  {
     cleared: "你的目標體重已經不符合這個目標，所以已清除，請設定新的目標體重。",
     worthSetting: "已記錄。不過你的目標體重已經不符合你的目標，建議設定新的目標體重。",
@@ -4800,8 +4677,6 @@ const ZH_HANT: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "每週 {rate}",
-    rateSuffix: "每週",
     result: "約 {month} 達到 {target} · 每天 {kcal}大卡",
     capMarker: "為你設上限",
     floorMarker: "絕不低於 {floor} · 任何步調都在此打住",
@@ -4903,7 +4778,6 @@ const ZH_HANS: ChatCopy = {
   switched:  {
     lose: "已切换——那就减重。你想达到多少公斤？这里并不是越快越好——太快只会更难保持。",
   },
-  capNoteTail:  "大约每周{kg}公斤。",
   goalEdit:  {
     cleared: "你的目标体重已不符合这个目标，因此已被清除——请设定一个新的。",
     worthSetting: "已记录。不过你的目标体重已不符合你的目标——建议设定一个新的。",
@@ -4918,8 +4792,6 @@ const ZH_HANS: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "每周{rate}",
-    rateSuffix: "每周",
     result: "约{month}达到{target} · 每天{kcal}千卡",
     capMarker: "为你设上限",
     floorMarker: "不低于{floor} · 任何节奏都以此为底线",
@@ -5021,7 +4893,6 @@ const KO: ChatCopy = {
   switched:  {
     lose: "전환했어요. 감량으로 가요. 목표 체중은 몇 kg인가요? 여기서는 빠르다고 좋은 게 아니에요. 유지하기가 더 어려울 뿐이에요.",
   },
-  capNoteTail:  " 주당 약 {kg}kg이에요.",
   goalEdit:  {
     cleared: "목표 체중이 그 목표와 더 이상 맞지 않아서 지웠어요. 새로 설정해 주세요.",
     worthSetting: "기록했어요. 다만 목표 체중이 목표와 더 이상 맞지 않아요. 새로 설정하는 게 좋아요.",
@@ -5036,10 +4907,8 @@ const KO: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "주당 {rate}",
-    rateSuffix: "주당",
     result: "{month}쯤 {target} · 하루 {kcal}kcal",
-    capMarker: "당신을 위한 제한",
+    capMarker: "제한돼 있어요",
     floorMarker: "최소 {floor} · 어떤 속도든 여기서 멈춰요",
     echo: "{from}에서 {to}로.",
   },
@@ -5139,7 +5008,6 @@ const JA: ChatCopy = {
   switched:  {
     lose: "切り替えました。減量ですね。何kgを目指しますか？速ければいいわけではありません。維持するのが難しくなるだけです。",
   },
-  capNoteTail:  "1週間あたり約{kg}kgです。",
   goalEdit:  {
     cleared: "目標体重がその目標に合わなくなったので、リセットしました。新しく設定してください。",
     worthSetting: "記録しました。ただ、目標体重が今の目標に合っていないので、新しく設定するのがおすすめです。",
@@ -5154,8 +5022,6 @@ const JA: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "週{rate}",
-    rateSuffix: "/週",
     result: "{month}ごろ{target} · 1日{kcal}kcal",
     capMarker: "あなたに合わせて制限",
     floorMarker: "{floor}を下回らない · どのペースでもここが下限",
@@ -5257,7 +5123,6 @@ const PT_BR: ChatCopy = {
   switched:  {
     lose: "Pronto — vamos perder. Onde você gostaria de chegar, em kg? Mais rápido não é melhor aqui — só é mais difícil de manter.",
   },
-  capNoteTail:  " Isso dá cerca de {kg} kg por semana.",
   goalEdit:  {
     cleared: "Seu peso-meta não combinava mais com esse objetivo, então foi apagado — defina um novo.",
     worthSetting: "Registrado. Mas seu peso-meta não combina mais com seu objetivo — vale definir um novo.",
@@ -5272,8 +5137,6 @@ const PT_BR: ChatCopy = {
     deltaUp: "+ {weight}",
   },
   pace: {
-    rate: "{rate} por semana",
-    rateSuffix: "por semana",
     result: "{target} por volta de {month} · {kcal}kcal por dia",
     capMarker: "limitado para você",
     floorMarker: "nunca abaixo de {floor} · todo ritmo chega aqui",

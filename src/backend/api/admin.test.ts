@@ -694,6 +694,11 @@ describe("the admin page", () => {
   it("offers a medical-list add control", () => {
     expect(ADMIN_PAGE).toContain("+ medical choice");
   });
+
+  it("marks the old pace rate fields as legacy copy for already-shipped clients", () => {
+    expect(ADMIN_PAGE).toContain("Legacy rate line");
+    expect(ADMIN_PAGE).toContain("Legacy rate suffix");
+  });
   it("parses as JavaScript", () => {
     const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(ADMIN_PAGE)?.[1];
     expect(script).toBeTruthy();

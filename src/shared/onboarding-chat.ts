@@ -630,13 +630,9 @@ export function minHealthyKg(heightCm: number): number {
 export function capNote(
   template: string,
   goal: Goal | null,
-  kgPerWeek: number | null,
-  lang: Lang,
 ): string {
   const share = goal === "gain" ? MAX_SURPLUS_SHARE : MAX_DEFICIT_SHARE;
-  const base = template.replace("{share}", String(Math.round(share * 100)));
-  if (kgPerWeek === null) return base;
-  return base + fill(chatCopyFor(lang).capNoteTail, { kg: numbers(lang)(kgPerWeek) });
+  return template.replace("{share}", String(Math.round(share * 100)));
 }
 
 /** The projection sentence, or null when a date would be an invention. `projection.ts` says when. */

@@ -75,7 +75,6 @@ describe("every language's chat copy", () => {
       const rf = onboardingContentFor(lang).refusals;
       expect(rf.ambiguousAge.line, lang).toContain("{year}");
       expect(rf.ambiguousAge.confirm, lang).toContain("{age}");
-      expect(copy.capNoteTail, lang).toContain("{kg}");
       for (const k of ["gain", "lose"] as const) {
         expect(rf.direction[k], `${lang}.direction.${k}`).toContain("{weight}");
         expect(rf.direction[k], `${lang}.direction.${k}`).toContain("{target}");
@@ -91,7 +90,6 @@ describe("every language's chat copy", () => {
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{target}");
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{month}");
       expect(copy.pace.result, `${lang}.pace.result`).toContain("{kcal}");
-      expect(copy.pace.rate, `${lang}.pace.rate`).toContain("{rate}");
       expect(copy.pace.capMarker, `${lang}.pace.capMarker`).not.toContain("{rate}");
       expect(copy.pace.floorMarker, `${lang}.pace.floorMarker`).toContain("{floor}");
       expect(copy.plan.goalLose, `${lang}.plan.goalLose`).toContain("{delta}");
@@ -146,11 +144,15 @@ describe("the readers of those tables", () => {
   it("keeps the cap marker informative without repeating the pace figure", () => {
     expect(chatCopyFor("en").pace.capMarker).toBe("capped for you");
     expect(chatCopyFor("de").pace.capMarker).toBe("für dich begrenzt");
+    expect(chatCopyFor("ko").pace.capMarker).toBe("제한돼 있어요");
     for (const lang of LANGS) {
       const marker = chatCopyFor(lang).pace.capMarker;
       expect(marker, lang).toBeTruthy();
       expect(marker, lang).not.toContain("{rate}");
       expect(marker, lang).not.toMatch(/\d/);
+      expect("capNoteTail" in chatCopyFor(lang), lang).toBe(false);
+      expect("rate" in chatCopyFor(lang).pace, lang).toBe(false);
+      expect("rateSuffix" in chatCopyFor(lang).pace, lang).toBe(false);
     }
   });
 
@@ -186,7 +188,7 @@ describe("the readers of those tables", () => {
     // `planGoal` is out by S6's own published exemption — `CLAIM_EXEMPTIONS` names the qualified
     // key `CHAT_COPY.planGoal`, which is exactly this table flattened, so `lintCopy` alone would
     // not carry the qualifier through.
-    const EXEMPT = /^(plan|planGoal|switched|goalEdit|belowHealthy|underAge|underAgeCard|capNoteTail|targetSuggestion|target)\./;
+    const EXEMPT = /^(plan|planGoal|switched|goalEdit|belowHealthy|underAge|underAgeCard|targetSuggestion|target)\./;
     const FILL = {
       weight: "68kg", target: "68kg", delta: "6kg", month: "January 2027", kcal: "1,434",
       rate: "0.4kg", floor: "1,200", share: "20", age: "16", kg: "58", year: "1990",
