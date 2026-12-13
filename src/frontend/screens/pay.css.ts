@@ -53,13 +53,12 @@ body:has(.pay) .wtop { display: none; }
   width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pay .plan2 .nmc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pay .plan2 .nm { font-size: 16px; font-weight: 500; }
-/* 3.1.2(c): the billed amount stays on the row, grey and regular under the bright per-month price
-   at the right edge (Kirill q4319 'grey', calodex_app#4319, knowingly reversing q54). */
-.pay .plan2 .billed, .pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
-.pay .plan2 .pm { font-size: 20px; font-weight: 700; color: var(--ink); white-space: nowrap; text-align: right; }
+.pay .plan2 .billed { font-size: 15px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
+.pay .plan2 .pm { font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; flex-shrink: 0; text-align: right; }
 /* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's bold ink. */
 .pay .plan2 .billed s { color: var(--muted); font-weight: 400; }
-.pay .plan2 .billed b { font-weight: 700; font-size: 16px; color: var(--ink); }
+.pay .plan2 .billed b { font-weight: 500; font-size: 15px; color: var(--ink); }
 /* B's timeline (Cal AI 06): a dot per step with its icon, the rail between them — the second rail
    is the line's colour, like the phone's stepRailOff. */
 /* margin: auto 0 centres the timeline in the column's free height (ieat-app#3505) — the phone's
