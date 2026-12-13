@@ -645,7 +645,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   });
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
-    if (mealUpdating()) return;
+    if (lockedSend()) return;
     const files = attached;
     const text = words.value.trim();
     if (files.length === 0 && text === "") return;

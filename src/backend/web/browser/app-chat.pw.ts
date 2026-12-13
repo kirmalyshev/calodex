@@ -739,6 +739,34 @@ test("a hung jobs read does not hold the outbox forever", async ({ inWebApp: pag
   await expect.poll(() => net.posted, { timeout: 20_000 }).toEqual(["half that"]);
 });
 
+test("Ask in Chat waits while a turn is out: no second turn beside it", async ({ inWebApp: page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let posts = 0;
+  await page.route("**/api/v1/messages", async (route) => {
+    posts++;
+    await held;
+    await route.fallback();
+  });
+  try {
+    await page.getByPlaceholder(ASK).fill("two boiled eggs");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(() => posts).toBe(1);
+    // The + button sits outside what the turn disables, and Search asks Chat through the form.
+    await page.locator(".cp-log").click();
+    await page.getByRole("menuitem", { name: "Search" }).click();
+    const search = page.getByRole("dialog", { name: "Search" }).getByRole("searchbox");
+    await search.fill("half a bowl");
+    await search.press("Enter");
+    // Her words wait in the field, unsent.
+    await expect(page.locator(".comp textarea, .comp input[type=text]").first()).toHaveValue("half a bowl");
+    await page.waitForTimeout(1_000);
+    expect(posts).toBe(1);
+  } finally {
+    release();
+  }
+});
+
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
   // `chat-expired`'s draw: the card stays, its buttons are gone, the line says why. The read-back
   // is stubbed to a proposal already past its expiresAt — what the server would answer a reload.
