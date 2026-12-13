@@ -279,10 +279,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     for (const e of keptLines) {
       const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } });
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-      const drop = (): void => {
-        const discard = async (): Promise<void> => { await outbox.discard(e.id); void flush(); };
-        if (outstandingTurn() === null) turn(discard); else void discard().then(draw);
-      };
+      const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
       const li = keptLineEl(e, "li", { resend, drop });
       li.className += rise(e.id, idx++);
       list.append(li);
@@ -391,7 +388,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     send.disabled = lockedSend();
     armTell();
     if (outstandingTurn() !== null) {
-      for (const b of list.querySelectorAll<HTMLButtonElement>(".act button:not([data-keep]), .failmenu button:not(.bad), .opt, .prop button")) {
+      for (const b of list.querySelectorAll<HTMLButtonElement>(".act button, .failmenu button, .opt, .prop button")) {
         if (!b.disabled) { b.disabled = true; b.dataset.held = ""; }
       }
     }
@@ -423,8 +420,6 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-held]")) b.disabled = false;
       arm();
     });
-    // Delete is no send: what the turn's sweep just disabled of it comes back.
-    for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-keep]")) b.disabled = false;
   };
 
   // ── The pieces ────────────────────────────────────────────────────────────────────────────

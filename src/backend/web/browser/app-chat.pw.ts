@@ -826,18 +826,6 @@ test("a send control drawn again mid-turn is drawn disabled", async ({ inWebApp:
   }
 });
 
-test("Delete of a kept line works while a turn is out", async ({ inWebApp: page }) => {
-  const { release } = await redrawnMidTurn(page);
-  try {
-    const line = page.locator(".thread li.me", { hasText: "half a banana" });
-    await line.getByRole("button", { name: "Resend · Delete" }).click();
-    await line.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(line).toHaveCount(0);
-  } finally {
-    release();
-  }
-});
-
 test("Ask in Chat keeps the draft already in the field", async ({ inWebApp: page }) => {
   const field = page.locator(".comp textarea, .comp input[type=text]").first();
   await field.fill("and a coffee");
@@ -874,32 +862,6 @@ test("Ask in Chat comes back when the turn ends, with the sheet still open", asy
     release();
   }
   await expect(page.locator(".fs-tell")).toBeEnabled();
-});
-
-test("Delete of a kept line stays live when an ordinary turn starts", async ({ inWebApp: page }) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  let tries = 0;
-  await page.route("**/api/v1/messages", async (route) => {
-    if (++tries === 1) return route.abort("connectionreset");
-    if (tries === 2) return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
-    await held;
-    await route.fallback();
-  });
-  try {
-    await page.getByPlaceholder(ASK).fill("half a banana");
-    await page.getByRole("button", { name: "Send", exact: true }).click();
-    const line = page.locator(".thread li.me", { hasText: "half a banana" });
-    await expect(line.getByRole("button", { name: "Resend · Delete" })).toBeVisible();
-    await page.locator(".comp textarea, .comp input[type=text]").first().fill("two boiled eggs");
-    await page.getByRole("button", { name: "Send", exact: true }).click();
-    await expect.poll(() => tries).toBe(3);
-    await line.getByRole("button", { name: "Resend · Delete" }).click();
-    await line.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(line).toHaveCount(0);
-  } finally {
-    release();
-  }
 });
 
 test("Ask in Chat leaves attached photos where they are", async ({ inWebApp: page }) => {

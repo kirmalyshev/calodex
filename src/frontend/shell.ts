@@ -533,12 +533,10 @@ export function failBadge(id: string, resend: () => void, drop?: () => void): HT
   if (drop !== undefined) items.push([copy.phone.delete, drop, "s bad"]);
   for (const [label, go, kind] of items) {
     const b = ctaEl({ text: label, kind: "s" }) as HTMLButtonElement;
-    // Delete is no send, and neither is the "!" that opens it: a turn's screen may keep them live.
-    if (kind.includes("bad")) { b.classList.add("bad"); b.dataset.keep = ""; }
+    if (kind.includes("bad")) b.classList.add("bad");
     b.addEventListener("click", () => { menu.hidePopover(); go(); });
     menu.append(b);
   }
-  if (drop !== undefined) bang.dataset.keep = "";
   const wrap = el("span", "bangw");
   wrap.append(bang, menu);
   return wrap;
@@ -592,9 +590,7 @@ export function keptLineEl(
     // A held 402 goes again on its own once she has subscribed (`flush`), and keeps Resend; every
     // other refusal is final; Delete drops it, and the turns behind it are not waiting on it.
     if (e.held!.kind === "subscription-required") row.append(smallCta(copy.resend, act.resend));
-    const del = plainCta(copy.phone.delete, act.drop);
-    del.dataset.keep = "";
-    row.append(del, ts);
+    row.append(plainCta(copy.phone.delete, act.drop), ts);
     li.append(dl, row);
   }
   return li;
