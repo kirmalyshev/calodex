@@ -308,6 +308,8 @@ export function takeTurn(
   write: () => Promise<string | void>,
   /** A second tree to lock for the turn — Today's composer lives in `frame.side`, outside `wrap`. */
   also?: HTMLElement,
+  /** After THIS turn stops being the outstanding one: the composer's own live state recomputes. */
+  settled?: () => void,
 ): void {
   // Every control — `input, button` alone left a textarea live, and words typed into it while the
   // turn was out were what the turn's own `value = ""` then took away (the second message of #438
@@ -356,7 +358,11 @@ export function takeTurn(
     }
   })();
   outstanding = run;
-  void run.finally(() => { if (outstanding === run) outstanding = null; });
+  void run.finally(() => {
+    if (outstanding !== run) return;
+    outstanding = null;
+    settled?.();
+  });
 }
 
 /**

@@ -117,6 +117,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const job = updateFor(focusMeal.id);
     return job !== undefined && (job.state === "reading" || job.state === "waiting");
   };
+  // ONE lock expression for the composer: a focused meal still reading, or this composer's own
+  // turn still out. draw() and arm() both assign it, and the mic reads the same answer.
+  const lockedSend = (): boolean => mealUpdating() || outstandingTurn() !== null;
   const composerPlaceholder = (): string => mealUpdating() ? updateCopyFor(lang).mealUpdating
     : focusMeal !== null ? mealCopyFor(lang).composeHint
     : lastThreadEntries().length === 0 || coachName() === null ? copy().composerAsk
@@ -382,7 +385,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // a job running reads "This meal is updating" and Send stays off until it lands (#1347).
     words.placeholder = composerPlaceholder();
     words.setAttribute("aria-label", words.placeholder);
-    send.disabled = mealUpdating();
+    send.disabled = lockedSend();
     voice?.sync();
     const cur = cachedProfile() ?? me;
     if (uid !== null && cur !== null && hasPostAnalysisPaywall(uid) && postAnalysisPaywallDue(cur) && held === null) {
@@ -402,7 +405,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // One write, then the thread AS THE SERVER NOW HAS IT — `takeTurn` is the machinery, and this
   // screen hands it its own notice and redraw.
-  const turn = (write: () => Promise<string | void>): void => takeTurn(wrap, tell, draw, uid, write);
+  const turn = (write: () => Promise<string | void>): void => takeTurn(wrap, tell, draw, uid, write, undefined, () => arm());
 
   // ── The pieces ────────────────────────────────────────────────────────────────────────────
 
@@ -611,6 +614,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }));
     chips.hidden = attached.length === 0;
     cfield.classList.toggle("on", attached.length > 0 || words.value.trim() !== "");
+    send.disabled = lockedSend();
     // Send's NAME says what this press does — words, or the photos that are attached — because
     // the arrow does not.
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
@@ -624,7 +628,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       armed: () => attached.length > 0 || words.value.trim() !== "",
       onChange: () => arm(),
       placeholder: composerPlaceholder,
-      enabled: () => !mealUpdating(),
+      enabled: () => !lockedSend(),
     })
     : null;
   const attach = (files: File[]): void => {

@@ -14,9 +14,9 @@ describe("the voice composer's lifecycle wiring", () => {
     expect(chat).toContain("placeholder: composerPlaceholder");
   });
 
-  it("a locked meal update disables the mic and ends its session", () => {
+  it("a locked composer disables the mic and ends its session", () => {
     expect(voice).toContain("enabled?: () => boolean");
-    expect(chat).toContain("enabled: () => !mealUpdating()");
+    expect(chat).toContain("enabled: () => !lockedSend()");
     expect(chat).toContain("voice?.sync()");
   });
 });

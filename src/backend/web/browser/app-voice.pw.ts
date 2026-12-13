@@ -428,10 +428,9 @@ test.describe("the flag on", () => {
       headers: { authorization: `Bearer ${await sessionToken(page)}` },
     });
     const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
-    // The update's queue POST fails at once: the job settles failed before the chat draws.
-    let queued: Promise<unknown> | null = null;
+    // The update's queue POST fails at once, without reaching the server: the job settles failed
+    // before the chat draws. `route.fetch()` here really sent the correction first (calodex_app#4347).
     await page.route("**/api/v1/meals/update/queue", async (route) => {
-      queued = route.fetch().catch(() => null);
       await route.fulfill({ status: 500, body: "{}" });
     });
     await page.reload();
@@ -445,6 +444,98 @@ test.describe("the flag on", () => {
     const mic = page.locator(".vmic");
     await expect(mic).toBeVisible();
     await expect(mic).toBeEnabled();
+  });
+
+  // calodex_app#4347: when the running update FAILS while Chat is already open, the composer's
+  // live state must re-arm on the next keystroke — Send enabled again, not accent-coloured but
+  // disabled until some later draw. #4344's settle redraw is held open below, so this cannot pass
+  // on that redraw: only `arm()` recomputing the lock enables Send.
+  test("a failed update unlocks Send on the next keystroke", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await logMeal(page);
+    const day = await page.request.get("/api/v1/diary/day", {
+      headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    });
+    const mealId = ((await day.json()) as { meals: { id: string }[] }).meals[0]!.id;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await page.route("**/api/v1/meals/update/queue", async (route) => {
+      await gate;
+      await route.fulfill({ status: 500, body: "{}" });
+    });
+    let holdMessages = false;
+    let releaseMessages!: () => void;
+    const messagesGate = new Promise<void>((resolve) => { releaseMessages = resolve; });
+    await page.route((url) => url.pathname.endsWith("/api/v1/messages"), async (route) => {
+      if (route.request().method() === "GET" && holdMessages) await messagesGate;
+      await route.fallback();
+    });
+    await page.reload();
+    await page.evaluate(`location.hash = '#/meal/${mealId}'`);
+    await page.getByRole("button", { name: "Meal actions" }).click();
+    const queued = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/meals/update/queue"));
+    await page.getByRole("button", { name: "Re-read the photo" }).click();
+    await queued;
+    await page.evaluate(`location.hash = '#/chat?focus=${mealId}'`);
+    const box = page.locator(".cfield textarea.box");
+    const send = page.getByRole("button", { name: "Send" });
+    await expect(box).toHaveAttribute("placeholder", "This meal is updating");
+    await expect(send).toBeDisabled();
+    const failed = page.waitForResponse((r) => r.url().endsWith("/meals/update/queue") && r.status() === 500);
+    holdMessages = true;
+    release();
+    await failed;
+    // The job settles through its own polling, not on the response itself: refill and re-check
+    // until the next keystroke after that settle lands.
+    try {
+      await expect(async () => {
+        await box.fill("half the rice");
+        await expect(send).toBeEnabled();
+      }).toPass();
+      await expect(page.locator(".vmic")).toBeVisible();
+    } finally {
+      releaseMessages();
+    }
+  });
+
+  // calodex_app#4347, v-rv1107: the lock is not only the meal-update job. While THIS composer's
+  // own turn is out its send is disabled, so the mic that would fill its box is locked out too.
+  test("the mic stays locked while its own turn is out", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.route("**/api/v1/messages", (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      // Held open: the turn stays out for the whole assertion.
+    });
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const mic = page.locator(".vmic");
+    await expect(mic).toBeVisible();
+    await box.fill("two boiled eggs");
+    await send.click();
+    await expect(box).toHaveValue("");
+    await expect(send).toBeDisabled();
+    await expect(mic).toBeHidden();
+  });
+
+  // The same lock must RELEASE cleanly: once the turn is back, an empty composer is the mic's
+  // slot again — not an enabled Send over nothing, with the mic still hidden by the lock's draw.
+  test("the mic returns when its own turn settles", async ({ inWebApp: page }) => {
+    await voiceOn(page);
+    await page.addInitScript(hears("two eggs"));
+    await page.reload();
+    const box = page.locator(".cfield textarea.box");
+    const send = page.getByRole("button", { name: "Send", exact: true });
+    const mic = page.locator(".vmic");
+    await box.fill("two boiled eggs");
+    await send.click();
+    await expect(box).toBeEnabled();
+    await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toBeVisible();
+    await expect(mic).toBeVisible();
+    await expect(mic).toBeEnabled();
+    await expect(send).toBeHidden();
   });
 
   // calodex_app#4336 X-1 (web half): the control pairs crossfade over 150 ms instead of

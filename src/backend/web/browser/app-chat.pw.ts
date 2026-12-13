@@ -69,6 +69,19 @@ test("a photograph logs a meal, with its caption in the thread", async ({ inWebA
   await expect(page.locator(".thread")).toContainText("kcal");
 });
 
+test("Send stays disabled while its own turn is out", async ({ inWebApp: page }) => {
+  const words = page.locator(".compose .box");
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await page.route("**/api/v1/messages", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    // Held open: the turn stays out for the whole assertion.
+  });
+  await words.fill("two boiled eggs");
+  await send.click();
+  await expect(words).toHaveValue("");
+  await expect(send).toBeDisabled();
+});
+
 test("a meal in words is proposed first, and Log it puts it in the thread", async ({ inWebApp: page }) => {
   // The box, not its placeholder: the prompt text itself changes once a line is in the thread.
   const words = page.locator(".compose .box");
