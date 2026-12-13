@@ -118,9 +118,10 @@ describe("the web pay sheet has equal 17px prices and a 15px billed line", () =>
   });
   for (const [name, text] of [["#/pay", css], ["/start/offer", shell]] as const) {
     test(`${name}: price never shrinks, billed wraps and stays ink, saving stays muted`, () => {
-      expect(text).toMatch(/\.plan2 \.pm \{[^}]*font-size: 17px; font-weight: 600; color: var\(--ink\); white-space: nowrap; flex-shrink: 0/);
+      const pm = /\.plan2 \.pm \{[^}]*\}/.exec(text)?.[0] ?? "";
+      for (const rule of ["font-size: 17px", "font-weight: 600", "color: var(--ink)", "white-space: nowrap", "flex-shrink: 0"]) expect(pm).toContain(rule);
       expect(text).toMatch(/\.plan2 \.billed \{[^}]*font-size: 15px; font-weight: 500; color: var\(--ink\); overflow-wrap: anywhere/);
-      expect(text).toMatch(/\.plan2 \.save \{[^}]*font-weight: 400; color: var\(--muted\)/);
+      expect(text).toMatch(/\.plan2 \.save \{[^}]*font-size: 13px; font-weight: 400; color: var\(--muted\)/);
       expect(text).toMatch(/\.plan2 \.nmc \{[^}]*min-width: 0/);
       expect(text).toMatch(/\.plan2 \.billed b \{[^}]*font-weight: 500; font-size: 15px/);
       expect(text).not.toMatch(/not\(:has\(>input:checked\)\) \.nm/);

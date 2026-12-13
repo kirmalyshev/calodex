@@ -56,7 +56,7 @@ body:has(.pay) .wtop { display: none; }
 .pay .plan2 .billed { font-size: 15px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
 .pay .plan2 .pm { font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; flex-shrink: 0; text-align: right; }
-/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's bold ink. */
+/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's in ink 500. */
 .pay .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .pay .plan2 .billed b { font-weight: 500; font-size: 15px; color: var(--ink); }
 /* B's timeline (Cal AI 06): a dot per step with its icon, the rail between them — the second rail

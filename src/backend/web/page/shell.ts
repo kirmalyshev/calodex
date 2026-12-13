@@ -241,7 +241,7 @@ body:has(.offer) { background: var(--surface); }
 .offer:has(> .heroimg) .x { position: absolute; left: calc(12px - 1.25rem); top: calc(12px - 1.25rem); }
 .offer h1 { text-align: center; }
 /* The offer's three steps (ieat-app#3464), drawn as the in-app pay screen draws them (pay.css.ts):
-   A's plan rows — radios, the trial band, billed and saving grey under the name (3.1.2(c)), the per-month price at the right (q4319)
+   A's plan rows — radios, the trial band, billed in ink and saving muted under the name (3.1.2(c)), the per-month price at the right (q4319)
    — and B's timeline; C is A with the offer's values (ieat-app#3617). A and C are
    script-free: the title and the note follow the checked radio through :has. */
 .offer h1 { margin: .5rem 0 1rem; }
@@ -267,7 +267,7 @@ body:has(.offer) { background: var(--surface); }
 .plan2 .billed { font-size: 15px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
 .plan2 .pm { font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; flex-shrink: 0; text-align: right; }
-/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's bold ink. */
+/* pay-cal-a-newyear (ieat-app#3606): the regular yearly price struck and muted, the promotion's in ink 500. */
 .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .plan2 .billed b { font-weight: 500; font-size: 15px; color: var(--ink); }
 /* B · try for free: the trial as a timeline, a rail between the dots. */

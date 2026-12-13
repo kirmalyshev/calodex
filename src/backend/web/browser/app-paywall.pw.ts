@@ -137,6 +137,14 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
   await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
+  const struck = yearly.locator(".billed s");
+  await expect(struck).toHaveCSS("font-weight", "400");
+  const rgb = (l: typeof struck) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
+  expect(await rgb(struck)).toBe(await rgb(yearly.locator(".save")));
+  const now = yearly.locator(".billed b");
+  await expect(now).toHaveCSS("font-weight", "500");
+  await expect(now).toHaveCSS("font-size", "15px");
+  expect(await rgb(now)).toBe(await rgb(yearly.locator(".pm")));
   await expect(yearly.locator(".billed")).toHaveText("€39.99 €23.99 billed yearly");
   await expect(yearly.locator(".pm")).toHaveText("€2.00/month");
   const cta = page.locator(".pay .cta.p").first();
@@ -198,6 +206,14 @@ test("/start/offer · the same New Year A, its footer following the pick, and no
   await expect(yearly.locator(".nm")).toHaveText("Yearly");
   await expect(yearly.locator(".billed s")).toHaveText("€39.99");
   await expect(yearly.locator(".billed b")).toHaveText("€23.99");
+  const struck = yearly.locator(".billed s");
+  await expect(struck).toHaveCSS("font-weight", "400");
+  const rgb = (l: typeof struck) => l.evaluate((e: unknown) => (globalThis as unknown as { getComputedStyle(x: unknown): { color: string } }).getComputedStyle(e).color);
+  expect(await rgb(struck)).toBe(await rgb(yearly.locator(".save")));
+  const now = yearly.locator(".billed b");
+  await expect(now).toHaveCSS("font-weight", "500");
+  await expect(now).toHaveCSS("font-size", "15px");
+  expect(await rgb(now)).toBe(await rgb(yearly.locator(".pm")));
   await expect(yearly.locator(".pm")).toHaveText("€2.00/month");
   await expect(page.locator(".note:visible")).toHaveText("€23.99 first year, then €39.99/year. Cancel any time.");
   // Continue submits the checked radio: yearly is plan=newyear.
