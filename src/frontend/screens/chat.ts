@@ -277,7 +277,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // send it again by itself) or refused (the server's reason inside, and Resend or Delete; the
     // turns behind it go on without it). Calodex never speaks for her send, and her words never go back to the field.
     for (const e of keptLines) {
-      const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } });
+      const resend = (): void => {
+        turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } });
+        arm();
+      };
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
       const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
       const li = keptLineEl(e, "li", { resend, drop });
@@ -517,6 +520,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       }, retry);
       return saved;
     });
+    arm();
   };
 
   /** The boards' busy state ("web-chat-busy", #70): HER line is a thread line from the instant she
