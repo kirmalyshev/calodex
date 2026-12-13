@@ -1079,7 +1079,7 @@ shared.scoresAppCopy ar 8ce35e360db616c4
 shared.scoresAppCopy bg 31d239de66b93826
 shared.scoresAppCopy sq 1f78ea9709d87fe5
 shared.shellCopyFor en 71b5d69fb92e7d3c
-shared.shellCopyFor fr d0838135d4fa6aa2
+shared.shellCopyFor fr 4542b6768ac85488
 shared.shellCopyFor de 3c7f59589465abec
 shared.shellCopyFor it df4d1aba36dfe560
 shared.shellCopyFor es cb9a8ca68ab21a77
