@@ -108,6 +108,11 @@ describe("every language's onboarding content", () => {
     }
   });
 
+  it("keeps the Hungarian cap note direct rather than shaped-by-the-limit", () => {
+    expect(onboardingContentFor("hu").summary.capNote).toBe("Ez a tempó meghaladja a napi változás korlátját, ezért a tiéd a korlátra van állítva: a tested napi energiafelhasználásának {share}%-a.");
+    expect(onboardingContentFor("hu").summary.capNote).not.toContain("a korlát szerint alakul");
+  });
+
   it("keeps every placeholder the composer fills — a dropped one renders as a hole in a number", () => {
     // `{floor}`, `{share}` and the limit-cap `{n}` are substituted by code. A translator who drops
     // one produces a sentence with a figure missing and no error anywhere.
