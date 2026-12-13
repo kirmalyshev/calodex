@@ -578,7 +578,9 @@ export interface OnboardingTargetContent {
 }
 
 /**
- * The pace screen's words (ieat-app#2757). `rate`/`rateSuffix`/`result` are required; `echo` — the
+ * The pace screen's words (ieat-app#2757). `rate`/`rateSuffix` stay required for the already-shipped
+ * clients that compose the rate from them; current clients format it through `paceRateLine` instead.
+ * `result` is the projection line current clients read. `echo` — the
  * answer said back above the pick — may be empty and renders nothing (ieat-app#2756). `{rate}` is
  * the projected rate with unit; `{target}`/`{month}` the projection's figure and month (a stored
  * `result` may still carry a ` · …{kcal}…` segment: it is cut off when read, and a new save is
