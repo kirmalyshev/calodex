@@ -418,15 +418,28 @@ describe("the plan's computed words", () => {
 
   it("quotes the cap from the constant for the direction taken", () => {
     const template = content.summary.capNote;
-    expect(capNote(template, "lose", null, "en")).toContain(`${Math.round(MAX_DEFICIT_SHARE * 100)}%`);
-    expect(capNote(template, "gain", null, "en")).toContain(`${Math.round(MAX_SURPLUS_SHARE * 100)}%`);
-    expect(capNote(template, "lose", null, "en")).not.toContain("{share}");
+    expect(capNote(template, "lose")).toContain(`${Math.round(MAX_DEFICIT_SHARE * 100)}%`);
+    expect(capNote(template, "gain")).toContain(`${Math.round(MAX_SURPLUS_SHARE * 100)}%`);
+    expect(capNote(template, "lose")).not.toContain("{share}");
   });
 
-  it("names the safe outcome, not a fault, when the pace was capped", () => {
-    const line = capNote(content.summary.capNote, "lose", null, "en");
+  it("explains the cap without repeating the rate or claiming safety", () => {
+    const line = capNote(content.summary.capNote, "lose");
+    expect(line).toBe("That pace is above the daily-change limit, so yours is capped: 20% of what your body burns in a day.");
+    expect(line).not.toMatch(/0[.,]4/);
+    expect(line).not.toMatch(/safe|safety/i);
     expect(line).not.toMatch(/you asked/i);
     expect(line).toContain("what your body burns in a day");
+  });
+
+  it("never carries the weekly figure in the cap note in any language", () => {
+    for (const lang of LANGS) {
+      const template = onboardingContentFor(lang).summary.capNote;
+      expect(template, lang).not.toMatch(/\{(rate|kg)\}/);
+      const line = capNote(template, "lose");
+      expect(line, lang).toContain("20");
+      expect(line, lang).not.toContain("{share}");
+    }
   });
 
   it("cuts the kcal tail off a stored result (ieat-app#3192)", () => {
@@ -457,10 +470,11 @@ describe("the plan's computed words", () => {
   it("says which guard decided the pace's number, with its marker", () => {
     const capped = pacePreview(her, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(capped.marker).toBe("cap");
-    expect(capped.markerText).toContain("capped at");
-    expect(capped.markerText).toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")} a week`);
+    expect(capped.markerText).toBe("capped for you");
+    expect(capped.markerText).not.toContain(`${weightDisplay(capped.ratePerWeek!, her.units, "en")}`);
     const imperial = pacePreview({ ...her, units: "imperial" }, "push", SEP_24, "en", DEFAULT_ONBOARDING_CONTENT)!;
-    expect(imperial.markerText).toContain(`${weightDisplay(imperial.ratePerWeek!, "imperial", "en")} a week`);
+    expect(imperial.markerText).toBe("capped for you");
+    expect(imperial.markerText).not.toContain(`${weightDisplay(imperial.ratePerWeek!, "imperial", "en")}`);
     expect(imperial.markerText).not.toContain("kg");
     // A profile light enough that the floor decides gets the floor's marker instead.
     const small = profile({ ...her, weight_kg: 55, target_weight_kg: 52, height_cm: 155 });
@@ -471,10 +485,10 @@ describe("the plan's computed words", () => {
     }
   });
 
-  it("never names a zero cap rate", () => {
+  it("never marks a cap whose rate does not round into view", () => {
     const template = chatCopyFor("en").pace.capMarker;
-    expect(capMarkerForRate(0, null, "en", template)).toBeNull();
-    expect(capMarkerForRate(0.4, null, "en", template)).toBe("capped at 0.4kg a week");
+    expect(capMarkerForRate(0, template)).toBeNull();
+    expect(capMarkerForRate(0.4, template)).toBe("capped for you");
   });
 
   it("never names the cap without a rate where the projection honestly has none", () => {

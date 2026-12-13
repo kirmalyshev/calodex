@@ -622,7 +622,8 @@ export function minHealthyKg(heightCm: number): number {
 // ── The plan ─────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The share-cap note, with the percentage read from the constant.
+ * The share-cap note, with the percentage read from the constant. The weekly rate is already
+ * beside it, so this sentence never carries that figure.
  *
  * "maintenance" is a word the chat never introduced, so the sentence says "what your body burns in
  * a day" — which is the label on the row directly above it in the calc card.
@@ -630,13 +631,9 @@ export function minHealthyKg(heightCm: number): number {
 export function capNote(
   template: string,
   goal: Goal | null,
-  kgPerWeek: number | null,
-  lang: Lang,
 ): string {
   const share = goal === "gain" ? MAX_SURPLUS_SHARE : MAX_DEFICIT_SHARE;
-  const base = template.replace("{share}", String(Math.round(share * 100)));
-  if (kgPerWeek === null) return base;
-  return base + fill(chatCopyFor(lang).capNoteTail, { kg: numbers(lang)(kgPerWeek) });
+  return template.replace("{share}", String(Math.round(share * 100)));
 }
 
 /** The projection sentence, or null when a date would be an invention. `projection.ts` says when. */
@@ -878,10 +875,10 @@ export interface PacePreview {
   markerText: string | null;
 }
 
-/** The cap's sentence exists only for a positive computed rate: zero rounded is no cap to name. */
-export function capMarkerForRate(ratePerWeek: number | null, units: Units | null, lang: Lang, template: string): string | null {
+/** The cap marker exists only when there is a positive computed rate for it to annotate. */
+export function capMarkerForRate(ratePerWeek: number | null, template: string): string | null {
   if (ratePerWeek === null || ratePerWeek <= 0) return null;
-  return fill(template, { rate: weightDisplay(ratePerWeek, units, lang) });
+  return template;
 }
 
 export function pacePreview(
@@ -902,8 +899,8 @@ export function pacePreview(
   // The floor wins when both bit: "every pace lands here" is the floor's story, and the cap's
   // marker under it would explain a number that the floor, not the cap, produced.
   // A capped pace can still have no honest projection — already at target, or before activity —
-  // and then there is no cap rate to name, so the marker and its text are absent together.
-  const capText = capMarkerForRate(ratePerWeek, p.units, lang, copy.capMarker);
+  // and then there is no pace figure for the marker to annotate, so the marker and its text are absent together.
+  const capText = capMarkerForRate(ratePerWeek, copy.capMarker);
   const guard = basis.floorApplied
     ? { marker: "floor" as const, markerText: fill(copy.floorMarker, { floor: kcalNumbers(lang)(basis.floorKcal) }) }
     : basis.shareCapApplied && capText !== null

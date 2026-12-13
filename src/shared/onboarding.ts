@@ -578,16 +578,21 @@ export interface OnboardingTargetContent {
 }
 
 /**
- * The pace screen's words (ieat-app#2757). `rate`/`rateSuffix`/`result` are required; `echo` — the
+ * The pace screen's words (ieat-app#2757). `rate`/`rateSuffix` stay required for the already-shipped
+ * clients that compose the rate from them; current clients format it through `paceRateLine` instead.
+ * `result` is the projection line current clients read. `echo` — the
  * answer said back above the pick — may be empty and renders nothing (ieat-app#2756). `{rate}` is
  * the projected rate with unit; `{target}`/`{month}` the projection's figure and month (a stored
  * `result` may still carry a ` · …{kcal}…` segment: it is cut off when read, and a new save is
- * refused for it — ieat-app#3192); `{from}`/`{to}` the user's two weights. `capMarker`/`floorMarker`/`capNoteTail` stay code —
+ * refused for it — ieat-app#3192); `{from}`/`{to}` the user's two weights. `capMarker`/`floorMarker` stay code —
  * the cap and floor's own explanation is bound to `explainTargets`, not editable copy.
  */
 export interface OnboardingPaceContent {
+  /** Already-shipped clients compose their big number from this; current clients use `paceRateLine`.
+   * @deprecated */
   rate: string;
-  /** The words after the rate figure alone — "a week", said without the number. */
+  /** Already-shipped clients compose their big number from this; current clients use `paceRateLine`.
+   * @deprecated */
   rateSuffix: string;
   /** "{target} around {month}" — a stored revision may still carry a trailing " · …{kcal}…" segment, cut when read; a new save with `{kcal}` is refused (ieat-app#3192). */
   result: string;
@@ -1418,7 +1423,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
       fat: "Fat",
       satfat: "Saturated fat · you asked",
     },
-    capNote: "That pace needs a bigger daily change than is safe to keep up, so yours is the safe version: {share}% of what your body burns in a day.",
+    capNote: "That pace is above the daily-change limit, so yours is capped: {share}% of what your body burns in a day.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.

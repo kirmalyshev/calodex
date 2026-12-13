@@ -203,7 +203,7 @@ const FR: OnboardingContent = {
       protein: "Protéines", carbs: "Glucides", fat: "Lipides",
       satfat: "Graisses saturées · tu l'as demandé",
     },
-    capNote: "Ce rythme demanderait un écart quotidien plus grand qu'on ne peut tenir sans risque, alors tu as la version sûre : {share}% de ce que ton corps brûle en une journée.",
+    capNote: "Ce rythme dépasse la limite de changement quotidien, donc le tien est plafonné : {share}% de ce que ton corps brûle en une journée.",
     cta: "Photographie ton premier repas",
   },
   ui: {
@@ -465,7 +465,7 @@ const DE: OnboardingContent = {
       protein: "Protein", carbs: "Kohlenhydrate", fat: "Fett",
       satfat: "Gesättigte Fettsäuren · auf deinen Wunsch",
     },
-    capNote: "Dieses Tempo bräuchte eine größere Tagesänderung, als sich sicher durchhalten lässt, also bekommst du die sichere Variante: {share}% dessen, was dein Körper am Tag verbrennt.",
+    capNote: "Dieses Tempo liegt über der Grenze für die tägliche Änderung, also ist deins begrenzt: {share}% dessen, was dein Körper am Tag verbrennt.",
     cta: "Fotografier deine erste Mahlzeit",
   },
   ui: {
@@ -727,7 +727,7 @@ const IT: OnboardingContent = {
       protein: "Proteine", carbs: "Carboidrati", fat: "Grassi",
       satfat: "Grassi saturi · l'hai chiesto tu",
     },
-    capNote: "Quel ritmo chiederebbe una variazione quotidiana più grande di quanto sia sicuro mantenere, quindi il tuo è la versione sicura: {share}% di quello che il tuo corpo brucia in un giorno.",
+    capNote: "Questo ritmo supera il limite di variazione quotidiana, quindi il tuo è limitato: {share}% di quello che il tuo corpo brucia in un giorno.",
     cta: "Fotografa il tuo primo pasto",
   },
   ui: {
@@ -989,7 +989,7 @@ const ES: OnboardingContent = {
       protein: "Proteína", carbs: "Carbohidratos", fat: "Grasas",
       satfat: "Grasas saturadas · lo pediste tú",
     },
-    capNote: "Ese ritmo pediría un cambio diario mayor del que es seguro sostener, así que el tuyo es la versión segura: {share}% de lo que tu cuerpo quema en un día.",
+    capNote: "Ese ritmo supera el límite de cambio diario, así que el tuyo está limitado: {share}% de lo que tu cuerpo quema en un día.",
     cta: "Fotografía tu primera comida",
   },
   ui: {
@@ -1251,7 +1251,7 @@ const VI: OnboardingContent = {
       protein: "Đạm", carbs: "Tinh bột", fat: "Chất béo",
       satfat: "Chất béo bão hòa · bạn đã chọn",
     },
-    capNote: "Tốc độ đó cần mức thay đổi mỗi ngày lớn hơn mức an toàn để duy trì, nên bạn nhận bản an toàn: {share}% lượng cơ thể bạn đốt trong một ngày.",
+    capNote: "Tốc độ đó vượt quá giới hạn thay đổi mỗi ngày, nên tốc độ của bạn được giới hạn: {share}% lượng cơ thể bạn đốt trong một ngày.",
     cta: "Chụp bữa ăn đầu tiên",
   },
   ui: {
@@ -1513,7 +1513,7 @@ const ID: OnboardingContent = {
       protein: "Protein", carbs: "Karbohidrat", fat: "Lemak",
       satfat: "Lemak jenuh · kamu yang minta",
     },
-    capNote: "Tempo itu butuh selisih harian yang terlalu besar untuk dijaga dengan aman, jadi rencanamu memakai versi aman: {share}% dari kalori yang dibakar tubuhmu dalam sehari.",
+    capNote: "Tempo itu melebihi batas perubahan harian, jadi tempomu dibatasi: {share}% dari kalori yang dibakar tubuhmu dalam sehari.",
     cta: "Foto makanan pertamamu",
   },
   ui: {
@@ -1775,7 +1775,7 @@ const RU: OnboardingContent = {
       protein: "Белок", carbs: "Углеводы", fat: "Жиры",
       satfat: "Насыщенные жиры · по твоему запросу",
     },
-    capNote: "Такой темп потребовал бы большей дневной разницы, чем безопасно выдерживать, так что у тебя безопасный вариант: {share}% от того, что тело сжигает за день.",
+    capNote: "Такой темп выше предела дневного изменения, поэтому твой ограничен: {share}% от того, что тело сжигает за день.",
     cta: "Сфотографируй первый приём пищи",
   },
   ui: {
@@ -2160,7 +2160,7 @@ const SQ: OnboardingContent = {
       fat: "Yndyrnat",
       satfat: "Yndyrë e ngopur · e kërkove ti",
     },
-    capNote: "Ky ritëm kërkon një ndryshim ditor më të madh se sa është e sigurt ta mbash, ndaj jotja është versioni i sigurt: {share}% e asaj që trupi yt djeg në një ditë.",
+    capNote: "Ky ritëm është mbi kufirin e ndryshimit ditor, kështu që ritmi yt është i kufizuar: {share}% e asaj që trupi yt djeg në një ditë.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -2557,7 +2557,7 @@ const BG: OnboardingContent = {
       fat: "Мазнини",
       satfat: "Наситени мазнини · по твое искане",
     },
-    capNote: "Това темпо изисква по-голяма дневна промяна, отколкото е безопасно да се поддържа, затова твоят вариант е безопасният: {share}% от това, което тялото ти изразходва за ден.",
+    capNote: "Това темпо е над границата за дневна промяна, затова твоето е ограничено: {share}% от това, което тялото ти изразходва за ден.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -2938,7 +2938,7 @@ const TE: OnboardingContent = {
       fat: "కొవ్వు",
       satfat: "సంతృప్త కొవ్వు · మీరు అడిగారు",
     },
-    capNote: "ఆ వేగానికి సురక్షితంగా కొనసాగించగలిగే దానికంటే పెద్ద రోజువారీ మార్పు అవసరం, అందుకే మీది సురక్షిత వెర్షన్: మీ శరీరం రోజులో ఖర్చు చేసే దానిలో {share}%.",
+    capNote: "ఆ వేగం రోజువారీ మార్పు పరిమితి కంటే ఎక్కువ, కాబట్టి మీది పరిమితం చేయబడింది: మీ శరీరం రోజులో ఖర్చు చేసే దానిలో {share}%.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -3310,7 +3310,7 @@ const TA: OnboardingContent = {
       fat: "கொழுப்பு",
       satfat: "நிறைவுற்ற கொழுப்பு · நீங்கள் கேட்டது",
     },
-    capNote: "அந்த வேகத்திற்குத் தொடர்ந்து பாதுகாப்பாகத் தக்கவைக்க முடியாத அளவு பெரிய தினசரி மாற்றம் தேவை, எனவே உங்களுடையது பாதுகாப்பான பதிப்பு: உங்கள் உடல் ஒரு நாளில் எரிப்பதில் {share}%.",
+    capNote: "அந்த வேகம் தினசரி மாற்ற வரம்பை மீறுகிறது, எனவே உங்களது வேகம் வரம்பிடப்பட்டது: உங்கள் உடல் ஒரு நாளில் எரிப்பதில் {share}%.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -3682,7 +3682,7 @@ const PA: OnboardingContent = {
       fat: "ਫ਼ੈਟ",
       satfat: "ਸੈਚੁਰੇਟਿਡ ਫ਼ੈਟ · ਤੁਹਾਡੇ ਕਹਿਣ 'ਤੇ",
     },
-    capNote: "ਉਸ ਰਫ਼ਤਾਰ ਲਈ ਰੋਜ਼ ਇੰਨਾ ਵੱਡਾ ਬਦਲਾਅ ਚਾਹੀਦਾ ਹੈ ਜਿੰਨਾ ਸੁਰੱਖਿਅਤ ਢੰਗ ਨਾਲ ਲੰਬੇ ਸਮੇਂ ਤੱਕ ਨਹੀਂ ਚੱਲ ਸਕਦਾ, ਇਸ ਲਈ ਤੁਹਾਡਾ ਪਲਾਨ ਸੁਰੱਖਿਅਤ ਵਾਲਾ ਹੈ: ਤੁਹਾਡਾ ਸਰੀਰ ਇੱਕ ਦਿਨ ਵਿੱਚ ਜਿੰਨਾ ਖ਼ਰਚ ਕਰਦਾ ਹੈ, ਉਸ ਦਾ {share}%।",
+    capNote: "ਉਹ ਰਫ਼ਤਾਰ ਰੋਜ਼ਾਨਾ ਬਦਲਾਅ ਦੀ ਹੱਦ ਤੋਂ ਵੱਧ ਹੈ, ਇਸ ਲਈ ਤੁਹਾਡੀ ਰਫ਼ਤਾਰ ਸੀਮਿਤ ਹੈ: ਤੁਹਾਡਾ ਸਰੀਰ ਇੱਕ ਦਿਨ ਵਿੱਚ ਜਿੰਨਾ ਖ਼ਰਚ ਕਰਦਾ ਹੈ, ਉਸ ਦਾ {share}%।",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -4054,7 +4054,7 @@ const OR: OnboardingContent = {
       fat: "ଫ୍ୟାଟ୍",
       satfat: "ସାଚୁରେଟେଡ୍ ଫ୍ୟାଟ୍ · ଆପଣଙ୍କ ଅନୁରୋଧରେ",
     },
-    capNote: "ସେହି ଗତି ପାଇଁ ଦୈନିକ ଏତେ ବଡ଼ ପରିବର୍ତ୍ତନ ଦରକାର ଯାହା ସୁରକ୍ଷିତ ଭାବେ ବଜାୟ ରଖିହେବ ନାହିଁ, ତେଣୁ ଆପଣଙ୍କର ସୁରକ୍ଷିତ ସଂସ୍କରଣ: ଆପଣଙ୍କ ଶରୀର ଦିନକରେ ଯାହା ଖର୍ଚ୍ଚ କରେ ତାର {share}%।",
+    capNote: "ସେହି ଗତି ଦୈନିକ ପରିବର୍ତ୍ତନ ସୀମା ଉପରେ, ତେଣୁ ଆପଣଙ୍କର ଗତି ସୀମିତ ଅଛି: ଆପଣଙ୍କ ଶରୀର ଦିନକରେ ଯାହା ଖର୍ଚ୍ଚ କରେ ତାର {share}%।",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -4426,7 +4426,7 @@ const MR: OnboardingContent = {
       fat: "फॅट",
       satfat: "सॅच्युरेटेड फॅट · तुमच्या सांगण्यानुसार",
     },
-    capNote: "त्या वेगासाठी दररोज जितका मोठा बदल लागतो तितका सुरक्षितपणे टिकवता येत नाही, म्हणून तुमचा प्लॅन सुरक्षित आवृत्ती आहे: तुमचे शरीर एका दिवसात जितके खर्च करते त्याच्या {share}%.",
+    capNote: "तो वेग दैनिक बदलाच्या मर्यादेपेक्षा जास्त आहे, म्हणून तुमचा वेग मर्यादित आहे: तुमचे शरीर एका दिवसात जितके खर्च करते त्याच्या {share}%.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -4798,7 +4798,7 @@ const ML: OnboardingContent = {
       fat: "കൊഴുപ്പ്",
       satfat: "പൂരിത കൊഴുപ്പ് · നിങ്ങൾ ആവശ്യപ്പെട്ടത്",
     },
-    capNote: "ആ ഗതിക്ക് സുരക്ഷിതമായി തുടരാവുന്നതിലും വലിയ ദൈനംദിന മാറ്റം വേണം, അതിനാൽ നിങ്ങളുടേത് സുരക്ഷിത പതിപ്പാണ്: നിങ്ങളുടെ ശരീരം ഒരു ദിവസം എരിക്കുന്നതിന്റെ {share}%.",
+    capNote: "ആ ഗതി ദൈനംദിന മാറ്റത്തിന്റെ പരിധി കവിയുന്നു, അതിനാൽ നിങ്ങളുടെ ഗതി പരിമിതപ്പെടുത്തിയിരിക്കുന്നു: നിങ്ങളുടെ ശരീരം ഒരു ദിവസം എരിക്കുന്നതിന്റെ {share}%.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -5170,7 +5170,7 @@ const KN: OnboardingContent = {
       fat: "ಕೊಬ್ಬು",
       satfat: "ಸ್ಯಾಚುರೇಟೆಡ್ ಕೊಬ್ಬು · ನೀವು ಕೇಳಿದಂತೆ",
     },
-    capNote: "ಆ ವೇಗಕ್ಕೆ ಸುರಕ್ಷಿತವಾಗಿ ಮುಂದುವರಿಸಬಹುದಾದದ್ದಕ್ಕಿಂತ ದೊಡ್ಡ ದೈನಂದಿನ ಬದಲಾವಣೆ ಬೇಕು, ಹಾಗಾಗಿ ನಿಮ್ಮದು ಸುರಕ್ಷಿತ ಆವೃತ್ತಿ: ನಿಮ್ಮ ದೇಹ ಒಂದು ದಿನದಲ್ಲಿ ಖರ್ಚು ಮಾಡುವುದರ {share}%.",
+    capNote: "ಆ ವೇಗವು ದೈನಂದಿನ ಬದಲಾವಣೆಯ ಮಿತಿಯನ್ನು ಮೀರುತ್ತದೆ, ಆದ್ದರಿಂದ ನಿಮ್ಮದು ಸೀಮಿತವಾಗಿದೆ: ನಿಮ್ಮ ದೇಹ ಒಂದು ದಿನದಲ್ಲಿ ಖರ್ಚು ಮಾಡುವುದರ {share}%.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -5542,7 +5542,7 @@ const GU: OnboardingContent = {
       fat: "ફેટ",
       satfat: "સેચ્યુરેટેડ ફેટ · તમારા કહેવાથી",
     },
-    capNote: "એ ઝડપ માટે રોજ એટલો મોટો ફેરફાર જોઈએ જેટલો સુરક્ષિત રીતે ટકાવી ન શકાય, તેથી તમારો પ્લાન સુરક્ષિત સંસ્કરણ છે: તમારું શરીર એક દિવસમાં જેટલું ખર્ચે છે તેના {share}%.",
+    capNote: "એ ઝડપ દૈનિક ફેરફારની મર્યાદા ઉપર છે, એટલે તમારી ઝડપ સીમિત છે: તમારું શરીર એક દિવસમાં જેટલું ખર્ચે છે તેના {share}%.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -5914,7 +5914,7 @@ const BN: OnboardingContent = {
       fat: "ফ্যাট",
       satfat: "স্যাচুরেটেড ফ্যাট · আপনার অনুরোধে",
     },
-    capNote: "ওই গতির জন্য প্রতিদিন যত বড় পরিবর্তন দরকার, তা নিরাপদে ধরে রাখা যায় না, তাই আপনারটা নিরাপদ সংস্করণ: আপনার শরীর এক দিনে যা খরচ করে তার {share}%।",
+    capNote: "ওই গতি দৈনিক পরিবর্তনের সীমার উপরে, তাই আপনার গতি সীমাবদ্ধ: আপনার শরীর এক দিনে যা খরচ করে তার {share}%।",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -6286,7 +6286,7 @@ const PT_PT: OnboardingContent = {
       fat: "Gordura",
       satfat: "Gordura saturada · a teu pedido",
     },
-    capNote: "Esse ritmo exige uma mudança diária maior do que é seguro manter, por isso o teu é a versão segura: {share}% do que o teu corpo gasta num dia.",
+    capNote: "Esse ritmo está acima do limite de mudança diária, por isso o teu está limitado: {share}% do que o teu corpo gasta num dia.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -6658,7 +6658,7 @@ const MS: OnboardingContent = {
       fat: "Lemak",
       satfat: "Lemak tepu · atas permintaan anda",
     },
-    capNote: "Kadar itu memerlukan perubahan harian yang lebih besar daripada yang selamat untuk diteruskan, jadi anda mendapat versi selamat: {share}% daripada tenaga yang dibakar badan anda dalam sehari.",
+    capNote: "Kadar itu melebihi had perubahan harian, jadi kadar anda dihadkan: {share}% daripada tenaga yang dibakar badan anda dalam sehari.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -7030,7 +7030,7 @@ const CA: OnboardingContent = {
       fat: "Greix",
       satfat: "Greix saturat · ho has demanat",
     },
-    capNote: "Aquest ritme demana un canvi diari més gran del que és segur mantenir, així que el teu és la versió segura: el {share} % del que el teu cos crema en un dia.",
+    capNote: "Aquest ritme supera el límit de canvi diari, així que el teu està limitat: el {share} % del que el teu cos crema en un dia.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -7402,7 +7402,7 @@ const SL: OnboardingContent = {
       fat: "Maščobe",
       satfat: "Nasičene maščobe · na tvojo željo",
     },
-    capNote: "Ta tempo bi zahteval večjo dnevno spremembo, kot jo je varno vzdrževati, zato imaš varno različico: {share} % tega, kar tvoje telo porabi v enem dnevu.",
+    capNote: "Ta tempo presega mejo dnevne spremembe, zato je tvoj omejen: {share} % tega, kar tvoje telo porabi v enem dnevu.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -7774,7 +7774,7 @@ const HR: OnboardingContent = {
       fat: "Masti",
       satfat: "Zasićene masti · na tvoj zahtjev",
     },
-    capNote: "Taj tempo traži veću dnevnu promjenu nego što je sigurno održivo, pa dobivaš sigurnu verziju: {share}% onoga što tvoje tijelo potroši u danu.",
+    capNote: "Taj tempo prelazi granicu dnevne promjene, pa je tvoj ograničen: {share}% onoga što tvoje tijelo potroši u danu.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -8146,7 +8146,7 @@ const SK: OnboardingContent = {
       fat: "Tuky",
       satfat: "Nasýtené tuky · na tvoju žiadosť",
     },
-    capNote: "Toto tempo by si vyžadovalo väčšiu dennú zmenu, než je bezpečné dlhodobo udržať, preto máš bezpečnú verziu: {share} % z toho, čo tvoje telo spáli za deň.",
+    capNote: "Toto tempo presahuje limit dennej zmeny, takže tvoje je obmedzené: {share} % z toho, čo tvoje telo spáli za deň.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -8518,7 +8518,7 @@ const NO: OnboardingContent = {
       fat: "Fett",
       satfat: "Mettet fett · du ba om det",
     },
-    capNote: "Det tempoet krever en større daglig endring enn det er trygt å holde over tid, så du får den trygge versjonen: {share} % av det kroppen din forbrenner på en dag.",
+    capNote: "Det tempoet ligger over grensen for daglig endring, så ditt er begrenset: {share} % av det kroppen din forbrenner på en dag.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -8890,7 +8890,7 @@ const FI: OnboardingContent = {
       fat: "Rasva",
       satfat: "Tyydyttynyt rasva · pyynnöstäsi",
     },
-    capNote: "Tuo tahti vaatisi suuremman päivittäisen muutoksen kuin on turvallista ylläpitää, joten saat turvallisen version: {share} % siitä, mitä kehosi kuluttaa päivässä.",
+    capNote: "Tuo tahti ylittää päivittäisen muutoksen rajan, joten omasi on rajoitettu: {share} % siitä, mitä kehosi kuluttaa päivässä.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -9262,7 +9262,7 @@ const DA: OnboardingContent = {
       fat: "Fedt",
       satfat: "Mættet fedt · du bad om det",
     },
-    capNote: "Det tempo kræver en større daglig ændring, end det er sikkert at holde, så du får den sikre udgave: {share} % af det, din krop forbrænder på en dag.",
+    capNote: "Det tempo ligger over grænsen for daglig ændring, så dit er begrænset: {share} % af det, din krop forbrænder på en dag.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -9634,7 +9634,7 @@ const HU: OnboardingContent = {
       fat: "Zsír",
       satfat: "Telített zsír · te kérted",
     },
-    capNote: "Ez a tempó nagyobb napi változást igényelne, mint ami biztonságosan tartható, ezért a biztonságos változatot kapod: a tested napi energiafelhasználásának {share}%-át.",
+    capNote: "Ez a tempó meghaladja a napi változás korlátját, ezért a tied a korlát szerint alakul: a tested napi energiafelhasználásának {share}%-a.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -10006,7 +10006,7 @@ const EL: OnboardingContent = {
       fat: "Λιπαρά",
       satfat: "Κορεσμένα λιπαρά · το ζήτησες",
     },
-    capNote: "Αυτός ο ρυθμός θέλει μεγαλύτερη ημερήσια αλλαγή απ' όση είναι ασφαλές να διατηρηθεί, οπότε ο δικός σου είναι η ασφαλής εκδοχή: {share}% από όσα καίει το σώμα σου σε μια μέρα.",
+    capNote: "Αυτός ο ρυθμός ξεπερνά το όριο ημερήσιας αλλαγής, οπότε ο δικός σου είναι περιορισμένος: {share}% από όσα καίει το σώμα σου σε μια μέρα.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -10378,7 +10378,7 @@ const RO: OnboardingContent = {
       fat: "Grăsimi",
       satfat: "Grăsimi saturate · la cererea ta",
     },
-    capNote: "Ritmul acesta ar cere o schimbare zilnică mai mare decât poate fi menținută în siguranță, așa că primești varianta sigură: {share}% din ce arde corpul tău într-o zi.",
+    capNote: "Acest ritm depășește limita schimbării zilnice, așa că al tău este limitat: {share}% din ce arde corpul tău într-o zi.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -10750,7 +10750,7 @@ const CS: OnboardingContent = {
       fat: "Tuky",
       satfat: "Nasycené tuky · na tvoje přání",
     },
-    capNote: "Takové tempo by vyžadovalo větší denní změnu, než je bezpečné dlouhodobě udržet, takže máš bezpečnou verzi: {share} % toho, co tvoje tělo za den spálí.",
+    capNote: "Takové tempo přesahuje limit denní změny, takže tvoje je omezené: {share} % toho, co tvoje tělo za den spálí.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -11122,7 +11122,7 @@ const HI: OnboardingContent = {
       fat: "फ़ैट",
       satfat: "सैचुरेटेड फ़ैट · आपके कहने पर",
     },
-    capNote: "उस रफ़्तार के लिए रोज़ इतना बड़ा बदलाव चाहिए जितना सुरक्षित रूप से लंबे समय तक नहीं चल सकता, इसलिए आपका प्लान सुरक्षित वाला है: आपका शरीर एक दिन में जितना खर्च करता है, उसका {share}%।",
+    capNote: "वह रफ़्तार रोज़ाना बदलाव की सीमा से ऊपर है, इसलिए आपकी रफ़्तार सीमित है: आपका शरीर एक दिन में जितना खर्च करता है, उसका {share}%।",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -11494,7 +11494,7 @@ const TH: OnboardingContent = {
       fat: "ไขมัน",
       satfat: "ไขมันอิ่มตัว · ตามที่คุณขอ",
     },
-    capNote: "ความเร็วนั้นต้องเปลี่ยนต่อวันมากเกินกว่าที่ทำต่อเนื่องได้อย่างปลอดภัย แผนของคุณจึงเป็นแบบปลอดภัย: {share}% ของพลังงานที่ร่างกายเผาผลาญต่อวัน",
+    capNote: "ความเร็วนั้นเกินขีดจำกัดของการเปลี่ยนแปลงต่อวัน ดังนั้นความเร็วของคุณจึงถูกจำกัด: {share}% ของพลังงานที่ร่างกายเผาผลาญต่อวัน",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -11866,7 +11866,7 @@ const SV: OnboardingContent = {
       fat: "Fett",
       satfat: "Mättat fett · du bad om det",
     },
-    capNote: "Det tempot kräver en större daglig förändring än vad som är säkert att hålla, så du får den säkra versionen: {share} % av det din kropp förbränner på en dag.",
+    capNote: "Det tempot ligger över gränsen för daglig förändring, så ditt är begränsat: {share} % av det din kropp förbränner på en dag.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -12238,7 +12238,7 @@ const UK: OnboardingContent = {
       fat: "Жири",
       satfat: "Насичені жири · на твоє прохання",
     },
-    capNote: "Такий темп потребував би більшої щоденної різниці, ніж безпечно витримувати, тож у тебе безпечний варіант: {share}% від того, що тіло спалює за день.",
+    capNote: "Такий темп перевищує межу щоденної зміни, тому твій обмежений: {share}% від того, що тіло спалює за день.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -12610,7 +12610,7 @@ const NL: OnboardingContent = {
       fat: "Vet",
       satfat: "Verzadigd vet · op jouw verzoek",
     },
-    capNote: "Dat tempo vraagt om een groter dagelijks verschil dan veilig vol te houden is, dus je krijgt de veilige versie: {share}% van wat je lichaam per dag verbrandt.",
+    capNote: "Dat tempo ligt boven de grens voor dagelijkse verandering, dus het jouwe is begrensd: {share}% van wat je lichaam per dag verbrandt.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -12982,7 +12982,7 @@ const PL: OnboardingContent = {
       fat: "Tłuszcz",
       satfat: "Tłuszcze nasycone · na twoją prośbę",
     },
-    capNote: "To tempo wymaga większej dziennej zmiany, niż można bezpiecznie utrzymać, więc dostajesz bezpieczną wersję: {share}% tego, co twój organizm spala w ciągu dnia.",
+    capNote: "To tempo przekracza granicę dziennej zmiany, więc twoje jest ograniczone: {share}% tego, co twój organizm spala w ciągu dnia.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -13354,7 +13354,7 @@ const TR: OnboardingContent = {
       fat: "Yağ",
       satfat: "Doymuş yağ · sen istedin",
     },
-    capNote: "Bu tempo, güvenle sürdürülebilecekten daha büyük bir günlük değişim gerektiriyor; bu yüzden seninki güvenli sürüm: vücudunun bir günde yaktığı enerjinin %{share} kadarı.",
+    capNote: "Bu tempo günlük değişim sınırının üzerinde, bu yüzden seninki sınırlı: vücudunun bir günde yaktığı enerjinin %{share} kadarı.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -13726,7 +13726,7 @@ const ZH_HANT: OnboardingContent = {
       fat: "脂肪",
       satfat: "飽和脂肪 · 依你的要求",
     },
-    capNote: "這個節奏需要的每日落差，超過能安全維持的程度，所以你拿到的是安全版本：身體一天消耗量的 {share}%。",
+    capNote: "這個節奏超過每日變化上限，所以你的節奏已設上限：身體一天消耗量的 {share}%。",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -14098,7 +14098,7 @@ const ZH_HANS: OnboardingContent = {
       fat: "脂肪",
       satfat: "饱和脂肪 · 按你的要求",
     },
-    capNote: "这个节奏需要的每日热量差超出了能安全坚持的范围，所以你拿到的是安全版本：身体一天消耗量的 {share}%。",
+    capNote: "这个节奏超过每日变化上限，所以你的节奏已设上限：身体一天消耗量的 {share}%。",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -14470,7 +14470,7 @@ const KO: OnboardingContent = {
       fat: "지방",
       satfat: "포화 지방 · 요청하신 항목",
     },
-    capNote: "그 속도는 안전하게 유지하기 어려울 만큼 하루 변화가 커야 해서, 안전한 버전으로 맞췄어요. 몸이 하루에 소모하는 에너지의 {share}%예요.",
+    capNote: "그 속도는 하루 변화폭의 상한을 넘어서서, 네 속도는 상한에 맞췄어요. 몸이 하루에 소모하는 에너지의 {share}%예요.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -14842,7 +14842,7 @@ const JA: OnboardingContent = {
       fat: "脂質",
       satfat: "飽和脂肪酸 · ご希望により",
     },
-    capNote: "そのペースだと、安全に続けられる範囲を超えて毎日の摂取量を変える必要があります。そのため、安全なバージョンにしました：1日に体が消費する量の{share}%です。",
+    capNote: "そのペースは1日の変化量の上限を超えているため、上限に合わせてあります：1日に体が消費する量の{share}%です。",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -15214,7 +15214,7 @@ const PT_BR: OnboardingContent = {
       fat: "Gordura",
       satfat: "Gordura saturada · você pediu",
     },
-    capNote: "Esse ritmo exige uma mudança diária maior do que é seguro manter, então o seu é a versão segura: {share}% do que seu corpo gasta em um dia.",
+    capNote: "Esse ritmo está acima do limite de mudança diária, então o seu é limitado: {share}% do que seu corpo gasta em um dia.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.

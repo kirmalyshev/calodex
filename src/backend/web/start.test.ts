@@ -22,7 +22,7 @@ import {
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst, pacePreview,
   screenForStep, screenOptions,
-  kcalNumbers, minHealthyWeightKg, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, welcomePlateAlt, type Profile,
+  kcalNumbers, minHealthyWeightKg, paceRateLine, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, welcomePlateAlt, type Profile,
 } from "@eait/shared";
 import { PKCS8_BEGIN, PKCS8_END, configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
@@ -2333,19 +2333,28 @@ describe("the pace question names the goal (#3192)", () => {
     });
   }
 
-  it("prints the cap's computed rate in the pill and the no-script rows", async () => {
+  it("keeps the cap pill numberless and the computed rate in the no-script rows", async () => {
     const session = await signIn();
     const html = await walkTo(session, "pace");
     const profile = (await store.getProfile(await webUser(session)))!;
     expect(explainTargets({ ...profile, pace: "steady" }).basis.shareCapApplied).toBe(true);
     const capped = pacePreview(profile, "steady", new Date(), "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(capped.marker).toBe("cap");
-    expect(capped.markerText).toContain("capped at");
+    expect(capped.markerText).toBe("capped for you");
     expect(html).toContain(`<span class="note">${capped.markerText}</span>`);
     const steadyRow = html.match(/<label class="opt"><input type="radio" name="answer" value="steady"[\s\S]*?<\/label>/)?.[0] ?? "";
     expect(steadyRow).toContain(capped.markerText!);
-    const shownRate = weightDisplay(capped.ratePerWeek!, profile.units, "en");
-    expect(steadyRow.split(shownRate).length - 1).toBe(1);
+    const compactRate = weightDisplay(capped.ratePerWeek!, profile.units, "en");
+    expect(capped.markerText).not.toContain(compactRate);
+    const rateLine = paceRateLine(capped.ratePerWeek!, profile.units, "en")!;
+    const figure = rateLine.match(/^[\d.,]+/)?.[0] ?? "";
+    const unit = rateLine.slice(figure.length).trimStart();
+    expect(html).toContain(`<span class="bv">${figure}</span><small>${unit}</small>`);
+    expect(steadyRow.split(rateLine).length - 1).toBe(1);
+    const detail = html.match(/<details class="cap">[\s\S]*?<\/details>/)?.[0] ?? "";
+    expect(detail).toContain("That pace is above the daily-change limit");
+    expect(detail).not.toContain(figure);
+    expect(detail).not.toMatch(/safe|That's about/i);
     expect(html).not.toContain("capped at the safe limit");
   });
 
@@ -2357,7 +2366,7 @@ describe("the pace question names the goal (#3192)", () => {
     const floored = pacePreview(profile, "push", new Date(), "en", DEFAULT_ONBOARDING_CONTENT)!;
     expect(floored.marker).toBe("floor");
     const pushRow = html.match(/<label class="opt"><input type="radio" name="answer" value="push"[\s\S]*?<\/label>/)?.[0] ?? "";
-    const shownRate = weightDisplay(floored.ratePerWeek!, profile.units, "en");
+    const shownRate = paceRateLine(floored.ratePerWeek!, profile.units, "en")!;
     expect(pushRow.split(shownRate).length - 1).toBe(1);
     expect(pushRow).toContain(floored.markerText!);
   });

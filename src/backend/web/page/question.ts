@@ -10,7 +10,7 @@
 import {
   currentBrand, MAX_PROFILE_TEXT,
   basalMetabolicRate, BANDS, capNote, chatCopyFor, cmToFtIn, countText, fill, heightDisplayValue, kcalNumbers, MIN_AGE,
-  minHealthyWeightKg, numbers, ONBOARDING_NEUTRAL, paceEcho, paceHeading, pacePreview, PACES, rulerLabels, RULER_TICKS,
+  minHealthyWeightKg, numbers, ONBOARDING_NEUTRAL, paceEcho, paceHeading, pacePreview, paceRateParts, PACES, rulerLabels, RULER_TICKS,
   LB_PER_KG, medicalOptionValues, optionLabel, rulerTickPhase, screenOptions, screenOptionValues, spellUnit, suggestedTargetKg,
   targetRange,
   weightDisplay, weightDisplayValue,
@@ -401,16 +401,15 @@ function paceControl(v: QuestionView, echo: string | null): string {
   const opts = screenOptions(v.content, "pace");
   const previews = PACES.map((p) => pacePreview(v.profile, p, v.today, v.lang, v.content));
   const selIdx = Math.max(0, PACES.indexOf((v.current[0] ?? v.profile.pace ?? "steady") as never));
-  // The big number is the COMPUTED rate, not the nominal pace — split for the bign's two sizes.
-  const word = v.units === "imperial" ? "lb" : "kg";
+  // The big number is the COMPUTED rate in the plan screen's short weekly form, split for the
+  // bign's two sizes — "0.4" over "kg / week", never the pace's nominal rate.
   const rateOf = (i: number) => {
     const pr = previews[i];
-    const disp = pr?.ratePerWeek == null ? null : weightDisplay(pr.ratePerWeek, v.units, v.lang);
+    const parts = pr?.ratePerWeek == null ? null : paceRateParts(pr.ratePerWeek, v.units, v.lang);
     return {
-      num: pr?.ratePerWeek == null ? "–"
-        : numbers(v.lang)(Math.round(weightDisplayValue(pr.ratePerWeek, v.units) * 10) / 10),
-      rest: `${disp === null ? "" : spellUnit(v.lang, word)} ${v.content.pace.rateSuffix}`,
-      disp,
+      num: parts?.num ?? "–",
+      rest: parts?.rest ?? "",
+      disp: parts?.line ?? null,
     };
   };
   // The marker is one tap deep: the pill is a <details>, its explanation legible with no script.
@@ -418,7 +417,7 @@ function paceControl(v: QuestionView, echo: string | null): string {
     const pr = previews[i];
     return pr?.marker != null && pr.markerText !== null
       ? `<details class="cap"><summary><span class="note">${escape(pr.markerText)}</span></summary>` +
-        `<p>${escape(capNote(v.content.summary.capNote, v.profile.goal, pr.ratePerWeek, v.lang))}</p></details>`
+        `<p>${escape(capNote(v.content.summary.capNote, v.profile.goal))}</p></details>`
       : "";
   };
   const spoken = PACES.map((p, i) => [opts[p]?.label ?? p, rateOf(i).disp].filter(Boolean).join(", "));
@@ -441,7 +440,7 @@ function paceControl(v: QuestionView, echo: string | null): string {
     return optRow({
       value: p,
       label: opts[p]?.label ?? p,
-      sub: [pr?.marker === "cap" && pr.markerText !== null ? null : rateOf(i).disp, pr?.line, pr?.markerText].filter(Boolean).join(" · "),
+      sub: [rateOf(i).disp, pr?.line, pr?.markerText].filter(Boolean).join(" · "),
       checked: i === selIdx,
     });
   }).join("");
