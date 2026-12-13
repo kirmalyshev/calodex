@@ -622,7 +622,8 @@ export function minHealthyKg(heightCm: number): number {
 // ── The plan ─────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The share-cap note, with the percentage read from the constant.
+ * The share-cap note, with the percentage read from the constant. The weekly rate is already
+ * beside it, so this sentence never carries that figure.
  *
  * "maintenance" is a word the chat never introduced, so the sentence says "what your body burns in
  * a day" — which is the label on the row directly above it in the calc card.
@@ -874,7 +875,7 @@ export interface PacePreview {
   markerText: string | null;
 }
 
-/** The cap marker exists only for a positive computed rate: a pace too small to round into view has no figure for it to annotate. */
+/** The cap marker exists only when there is a positive computed rate for it to annotate. */
 export function capMarkerForRate(ratePerWeek: number | null, template: string): string | null {
   if (ratePerWeek === null || ratePerWeek <= 0) return null;
   return template;

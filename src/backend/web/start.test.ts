@@ -2351,6 +2351,10 @@ describe("the pace question names the goal (#3192)", () => {
     const unit = rateLine.slice(figure.length).trimStart();
     expect(html).toContain(`<span class="bv">${figure}</span><small>${unit}</small>`);
     expect(steadyRow.split(rateLine).length - 1).toBe(1);
+    const detail = html.match(/<details class="cap">[\s\S]*?<\/details>/)?.[0] ?? "";
+    expect(detail).toContain("That pace is above the daily-change limit");
+    expect(detail).not.toContain(figure);
+    expect(detail).not.toMatch(/safe|That's about/i);
     expect(html).not.toContain("capped at the safe limit");
   });
 

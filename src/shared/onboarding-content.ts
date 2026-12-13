@@ -4054,7 +4054,7 @@ const OR: OnboardingContent = {
       fat: "ଫ୍ୟାଟ୍",
       satfat: "ସାଚୁରେଟେଡ୍ ଫ୍ୟାଟ୍ · ଆପଣଙ୍କ ଅନୁରୋଧରେ",
     },
-    capNote: "ସେହି ଗତି ଦୈନିକ ପରିବର୍ତ୍ତନ ସୀମା ଉପରେ, ତେଣୁ ଆପଣଙ୍କର ଗତି ସୀମିତ: ଆପଣଙ୍କ ଶରୀର ଦିନକରେ ଯାହା ଖର୍ଚ୍ଚ କରେ ତାର {share}%।",
+    capNote: "ସେହି ଗତି ଦୈନିକ ପରିବର୍ତ୍ତନ ସୀମା ଉପରେ, ତେଣୁ ଆପଣଙ୍କର ଗତି ସୀମିତ ଅଛି: ଆପଣଙ୍କ ଶରୀର ଦିନକରେ ଯାହା ଖର୍ଚ୍ଚ କରେ ତାର {share}%।",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
@@ -9634,7 +9634,7 @@ const HU: OnboardingContent = {
       fat: "Zsír",
       satfat: "Telített zsír · te kérted",
     },
-    capNote: "Ez a tempó meghaladja a napi változás korlátját, ezért a tied korlátozott: a tested napi energiafelhasználásának {share}%-a.",
+    capNote: "Ez a tempó meghaladja a napi változás korlátját, ezért a tied a korlát szerint alakul: a tested napi energiafelhasználásának {share}%-a.",
     // R0 of the retention plan: onboarding ends with ONE unambiguous instruction, and the thing
     // being asked for is the first photo. "Start logging" points at a diary, which is an empty list
     // and a second decision.
