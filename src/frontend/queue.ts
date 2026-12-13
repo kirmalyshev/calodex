@@ -262,7 +262,7 @@ async function follow(job: Job): Promise<void> {
         if (jobs.includes(job)) { job.step = last.step; job.line = last.line; job.items = last.items; changed(); }
         continue;
       }
-      if (last.kind === "removed") return drop(job);
+      if (last.kind === "removed") { if (jobs.includes(job)) { drop(job); redrawScreen(); } return; }
       return settle(job, last.result, null);
     } catch (e) {
       if (!jobs.includes(job)) return;
@@ -283,6 +283,7 @@ function settleUpdate(job: Job, result: PhotoLast | MealUpdateLast | null, words
     : result.kind === "proposed" ? updateCopyFor(lang).refusedOtherMeal
     : failed ? null : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
   changed();
+  redrawScreen();
 }
 
 async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words: string | null): Promise<void> {
