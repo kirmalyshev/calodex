@@ -13,6 +13,7 @@
     "./design": "./design.ts",
     "./brand": "./brand.ts",
     "./ui/icons": "./ui/icons.ts",
+    "./ui/paywall-typography": "./ui/paywall-typography.ts",
     "./ui/kit": "./ui/kit.ts"
   },
   "scripts": {
