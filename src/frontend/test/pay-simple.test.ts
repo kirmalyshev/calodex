@@ -5,9 +5,10 @@
 // (scripts/paywall-sheet-simple.test.ts on ieat-app).
 import { describe, expect, test } from "bun:test";
 
-const src = await Bun.file(new URL("../screens/pay.ts", import.meta.url)).text();
 import { payCss as css } from "../screens/pay.css.ts";
 import { shell as renderShell } from "../../backend/web/page/shell.ts";
+
+const src = await Bun.file(new URL("../screens/pay.ts", import.meta.url)).text();
 /** One part of the source, from a marker to the next. A renamed marker fails here, not on "". */
 const part = (from: string, to: string) => {
   const a = src.indexOf(from), b = src.indexOf(to, a + from.length);
