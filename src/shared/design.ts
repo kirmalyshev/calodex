@@ -77,8 +77,6 @@ export function fontFaces(baseUrl: string): string {
 }`).join("\n");
 }
 
-// Paywall A’s title and plan names, shared by the native sheet and both web surfaces.
-export const PAYWALL_PLAN_TYPE = { titleSize: 26, nameWeight: "400" } as const;
 
 export type TypeRole = keyof typeof TYPE;
 

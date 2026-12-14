@@ -3,7 +3,7 @@
 // 1440 the same sheet centred, never a split). The sells-nothing fallback still draws the kit's
 // plan rows (`payPlansEl`).
 
-import { PAYWALL_PLAN_TYPE } from "../../shared/design.ts";
+import { PAYWALL_PLAN_TYPE } from "../../shared/ui/paywall-typography.ts";
 
 export const payCss = `
 body:has(.pay) .wtop { display: none; }

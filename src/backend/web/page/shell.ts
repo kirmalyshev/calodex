@@ -10,7 +10,8 @@
 
 import { createHash } from "node:crypto";
 import { darkVars, lightVars } from "@eait/shared/palette";
-import { FONTS, PAYWALL_PLAN_TYPE, fontFaces, fontFile, motionCss } from "@eait/shared/design";
+import { FONTS, fontFaces, fontFile, motionCss } from "@eait/shared/design";
+import { PAYWALL_PLAN_TYPE } from "@eait/shared/ui/paywall-typography";
 import { BOARD_CSS } from "./board-css.ts";
 import { W3_CSS } from "./w3-css.ts";
 import { CONTROL_SCRIPT } from "./control.ts";
