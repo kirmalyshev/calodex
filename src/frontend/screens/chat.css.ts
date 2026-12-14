@@ -121,7 +121,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* The listening row, both composers: the waveform the boards draw, and ✕ as an outlined round. */
 .vmic-wave { display: inline-flex; align-items: center; gap: 1.5px; height: 20px; flex: none; }
 .vmic-wave i { width: 2.5px; border-radius: 2px; background: var(--muted); }
-.vmic-wave i:nth-child(1) { height: 6px; } .vmic-wave i:nth-child(2) { height: 14px; } .vmic-wave i:nth-child(3) { height: 20px; }
+.vmic-wave i:nth-child(1) { height: 8px; } .vmic-wave i:nth-child(2) { height: 14px; } .vmic-wave i:nth-child(3) { height: 20px; }
 .vmic-wave i:nth-child(4) { height: 11px; } .vmic-wave i:nth-child(5) { height: 16px; } .vmic-wave i:nth-child(6) { height: 8px; }
 .compose .ib.vmic-x { border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--hair); }
 .compose .ib.vmic-x .ico { background: var(--ink); }

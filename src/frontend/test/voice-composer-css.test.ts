@@ -10,6 +10,12 @@ const shellTs = readFileSync(new URL("../shell.ts", import.meta.url).pathname, "
 const voiceTs = readFileSync(new URL("../voice.ts", import.meta.url).pathname, "utf8");
 
 describe("the voice composer's sheet", () => {
+  it("the wave's floor is 8px, live and static, under the same 20px ceiling", () => {
+    expect(voiceTs).toContain("Math.round(8 + 12 * level * SHAPE[i]!)");
+    expect(chatCss).toContain(".vmic-wave i:nth-child(1) { height: 8px; }");
+    expect(voiceTs.includes("4 + 16 * level")).toBe(false);
+  });
+
   it("Chat's sticky composer is opaque chat ground", () => {
     expect(chatCss).toMatch(/\.chat \.comp \{ background: var\(--chat-ground\)/);
   });
