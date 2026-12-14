@@ -138,7 +138,7 @@ export function attachMic(o: {
         let sum = 0;
         for (const v of buf) sum += ((v - 128) / 128) ** 2;
         const level = Math.min(1, Math.sqrt(sum / buf.length) * 4);
-        bars.forEach((bar, i) => { bar.style.height = `${Math.round(4 + 16 * level * SHAPE[i]!)}px`; });
+        bars.forEach((bar, i) => { bar.style.height = `${Math.round(8 + 12 * level * SHAPE[i]!)}px`; });
       }, 60);
       meter = { stream, ctx, timer };
     }, (err) => {
