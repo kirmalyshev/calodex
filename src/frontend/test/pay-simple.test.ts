@@ -5,8 +5,10 @@
 // (scripts/paywall-sheet-simple.test.ts on ieat-app).
 import { describe, expect, test } from "bun:test";
 
+import { payCss as css } from "../screens/pay.css.ts";
+import { shell as renderShell } from "../../backend/web/page/shell.ts";
+
 const src = await Bun.file(new URL("../screens/pay.ts", import.meta.url)).text();
-const css = await Bun.file(new URL("../screens/pay.css.ts", import.meta.url)).text();
 /** One part of the source, from a marker to the next. A renamed marker fails here, not on "". */
 const part = (from: string, to: string) => {
   const a = src.indexOf(from), b = src.indexOf(to, a + from.length);
@@ -85,7 +87,7 @@ describe("the web pay sheet stays the phone's simple sheet (ieat-app#3465)", () 
 
 // Kirill, 24 Nov 16:56 ("sloppy, corner-y, not smooth"): the polish pass, the same on the phone's
 // sheet (ieat-app scripts/paywall-sheet-simple.test.ts) and on /start/offer (page/shell.ts).
-const shell = await Bun.file(new URL("../../backend/web/page/shell.ts", import.meta.url)).text();
+const shell = renderShell("Offer", "", "de");
 describe("the web pay sheet is smooth, not corner-y", () => {
   for (const [name, text] of [["#/pay", css], ["/start/offer", shell]] as const) {
     test(`${name}: the photo fades into the page, Continue is a pill, cards are 18`, () => {
@@ -93,11 +95,18 @@ describe("the web pay sheet is smooth, not corner-y", () => {
       expect(text).toMatch(/\.cta\s*\{\s*border-radius: 999px/);
       expect(/\.plan2\s*\{[^}]*border-radius: 18px/.test(text)).toBe(true);
     });
-    test(`${name}: name and billed line are medium`, () => {
-      expect(text).toMatch(/\.plan2 \.nm \{[^}]*font-weight: 500/);
+    test(`${name}: plan names are regular and the billed line is medium`, () => {
+      expect(text).toMatch(/\.plan2 \.nm \{[^}]*font-weight: 400/);
       expect(text).toMatch(/\.plan2 \.billed \{[^}]*font-weight: 500/);
     });
   }
+});
+
+test("A and C use the 26px plan title on both web surfaces", () => {
+  expect(src).toContain('el("h1", "d plans-title")');
+  expect(src).toContain('el("h1", "d plans-title", fill(pay.plansUnlockTitle');
+  expect(css).toMatch(/\.pay \.pcol h1\.plans-title \{[^}]*font-size: 26px/);
+  expect(shell).toMatch(/form\.offer h1 \{[^}]*font-size: 26px/);
 });
 
 // C has no card on any surface (ieat-app#3617): it is A with the offer's values.
