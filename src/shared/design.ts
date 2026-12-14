@@ -86,6 +86,9 @@ export type TypeRole = keyof typeof TYPE;
  * renderer that needs points multiplies tracking by size itself — React Native's `letterSpacing`
  * is points, not em, and that conversion is the renderer's job.
  */
+// Paywall A’s title and plan names, shared by the native sheet and both web surfaces.
+export const PAYWALL_PLAN_TYPE = { titleSize: 26, nameWeight: "400" } as const;
+
 export const TYPE = {
   /** The landing's headline: 34 on a phone, 52 on a desktop — the reviewer's own deviation from
       the app scale. */

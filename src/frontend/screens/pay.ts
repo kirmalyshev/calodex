@@ -188,7 +188,7 @@ export function payScreen(frame: Frame): HTMLElement {
   const pane = el("div", "pane");
   const col = el("div", "pcol");
   // Cal AI 04: the title promises the trial only while the picked plan carries one.
-  const title = el("h1", "d d22");
+  const title = el("h1", "d plans-title");
   col.append(title);
 
   const go = el("a", "cta p") as HTMLAnchorElement;
@@ -417,7 +417,7 @@ export function payScreen(frame: Frame): HTMLElement {
       if (pair.picked()?.plan === offer) analytics.capture("paywall_offer_step", { step: "claimed" });
       else analytics.capture("paywall_purchase_started", { plan: "monthly", trial_shown: false, storefront: null });
     });
-    const parts: HTMLElement[] = [el("h1", "d d22", fill(pay.plansUnlockTitle, {})), pair.group, claim, line];
+    const parts: HTMLElement[] = [el("h1", "d plans-title", fill(pay.plansUnlockTitle, {})), pair.group, claim, line];
     parts.push(legal());
     col.replaceChildren(...parts);
     focusTitle();

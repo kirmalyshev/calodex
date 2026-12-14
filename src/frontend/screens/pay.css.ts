@@ -3,6 +3,8 @@
 // 1440 the same sheet centred, never a split). The sells-nothing fallback still draws the kit's
 // plan rows (`payPlansEl`).
 
+import { PAYWALL_PLAN_TYPE } from "../../shared/design.ts";
+
 export const payCss = `
 body:has(.pay) .wtop { display: none; }
 .pay { position: fixed; inset: 0; z-index: 60; background: var(--surface); overflow-y: auto; }
@@ -23,6 +25,7 @@ body:has(.pay) .wtop { display: none; }
 .pay .sheet:not(:has(.hero)) .pane { flex: 1; padding-top: 76px; }
 .pay .pcol { display: flex; flex-direction: column; gap: 16px; flex: 1; }
 .pay .pcol h1 { margin: 0 0 6px; text-align: center; font-weight: 600; }
+.pay .pcol h1.plans-title { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .pay .pcol > p { margin: 0; }
 .pay .pcol > .t12, .pay .pcol > .t13 { text-align: center; }
 .pay .paylinks { display: flex; justify-content: center; align-items: center; min-height: 32px; }
@@ -52,7 +55,7 @@ body:has(.pay) .wtop { display: none; }
 .pay .plan2:has(>input:checked) .ck::after { content: ""; position: absolute; left: 7px; top: 3px;
   width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .pay .plan2 .nmc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.pay .plan2 .nm { font-size: 16px; font-weight: 500; }
+.pay .plan2 .nm { font-size: 16px; font-weight: ${PAYWALL_PLAN_TYPE.nameWeight}; }
 .pay .plan2 .billed { font-size: 15px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .pay .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
 .pay .plan2 .pm { font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; flex-shrink: 0; text-align: right; }

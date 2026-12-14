@@ -10,7 +10,7 @@
 
 import { createHash } from "node:crypto";
 import { darkVars, lightVars } from "@eait/shared/palette";
-import { FONTS, fontFaces, fontFile, motionCss } from "@eait/shared/design";
+import { FONTS, PAYWALL_PLAN_TYPE, fontFaces, fontFile, motionCss } from "@eait/shared/design";
 import { BOARD_CSS } from "./board-css.ts";
 import { W3_CSS } from "./w3-css.ts";
 import { CONTROL_SCRIPT } from "./control.ts";
@@ -245,6 +245,7 @@ body:has(.offer) { background: var(--surface); }
    — and B's timeline; C is A with the offer's values (ieat-app#3617). A and C are
    script-free: the title and the note follow the checked radio through :has. */
 .offer h1 { margin: .5rem 0 1rem; }
+form.offer h1 { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .offer .t-m { display: none; }
 .offer:has(input[name=plan][value=monthly]:checked) .t-y { display: none; }
 .offer:has(input[name=plan][value=monthly]:checked) .t-m { display: block; }
@@ -263,7 +264,7 @@ body:has(.offer) { background: var(--surface); }
 .plan2:has(>input:checked) .ck::after { content: ""; position: absolute; left: 7px; top: 3px;
   width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .plan2 .nmc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.plan2 .nm { font-size: 16px; font-weight: 500; }
+.plan2 .nm { font-size: 16px; font-weight: ${PAYWALL_PLAN_TYPE.nameWeight}; }
 .plan2 .billed { font-size: 15px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .plan2 .save { font-size: 13px; font-weight: 400; color: var(--muted); }
 .plan2 .pm { font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; flex-shrink: 0; text-align: right; }
