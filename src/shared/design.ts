@@ -77,7 +77,6 @@ export function fontFaces(baseUrl: string): string {
 }`).join("\n");
 }
 
-
 export type TypeRole = keyof typeof TYPE;
 
 /**

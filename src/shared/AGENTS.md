@@ -25,7 +25,7 @@ a third implementation instead of the agreement between two.
 | `outbox.ts` | the turns a client could not send (#708): the order, the holds, and what is retried under the same id. The phone and the browser persist it; this decides it. |
 | `palette.ts`, `design.ts`, `assets/fonts/` | the Register P design tokens (#78): both palettes and the macro tones, the type ramp, radii, spacing, the motion vocabulary and its generated CSS, and the one typeface's files. `fontFaces()`/`motionCss()` emit the CSS so no surface retypes a value. |
 
-Everything is exported through `index.ts` (`export *`), so a new export needs no wiring.
+Everything is exported through `index.ts` (`export *`), so a new export needs no wiring — except a module deliberately kept out of the barrel's runtime graph. `ui/paywall-typography.ts` is the standing exception: its consumers import the documented `@eait/shared/ui/paywall-typography` subpath, because a barrel re-export makes every native screen's import closure pay for a paywall-only value.
 
 ## Invariants a reviewer should check first
 

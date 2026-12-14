@@ -59,7 +59,6 @@ export * from "./average.ts";
 // under Node inside Expo's config loader, and the app's own `palette.ts`, which imports nothing
 // that touches react-native.
 export * from "./design.ts";
-export * from "./ui/paywall-typography.ts";
 export * from "./ui/charts.ts";
 export * from "./ui/units.ts";
 export * from "./ui/kit.ts";
