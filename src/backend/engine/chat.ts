@@ -8,7 +8,7 @@
 
 import {
   type AppendLine, type AppendLinesResponse, type ChatEntry, type ChatHistoryResponse, type Lang, type MealRecord, type Profile,
-  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines, explainTargets, firstVerdictLines,
+  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, bigMealRecoveryLine, capVerdictLines, explainTargets, firstVerdictLines,
   isScriptedLineId, localDate, promptById, scriptedLine, scriptedParams, verdictInlineText, verdictLabels,
 } from "@eait/shared";
 import type { ChatAppend, ChatIntent, ChatMessage } from "../store.ts";
@@ -94,9 +94,10 @@ async function dayStanding(
 }
 
 /**
- * What a landed meal still says under its card: the coach's computed cap lines (#130), one per
- * declared cap verdict that is not on plan. No day's standing — #1066 retired the running
- * arithmetic; the card already carries the numbers.
+ * What a landed meal still says under its card: the answer to a red calories verdict, then the
+ * coach's computed cap lines (#130), one per declared cap verdict that is not on plan. No running
+ * day's standing — #1066 retired that arithmetic; the card already carries the numbers. The
+ * red-verdict recovery line is the one exception because the remainder is the answer, not a tally.
  *
  * NOT ON THE ACCOUNT'S FIRST MEAL: the greeting is speaking there. The callers pass this only when
  * the greeting produced no lines, which is exactly "the greeting is spent" — one condition, read
@@ -110,7 +111,11 @@ export async function afterLog(
 ): Promise<ChatAppend[]> {
   const day = await dayStanding(deps, userId, meal, totals);
   if (!day) return [];
-  return capVerdictLines({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang)
+  const words = [
+    bigMealRecoveryLine({ targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang),
+    ...capVerdictLines({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang),
+  ];
+  return words.filter((text): text is string => text !== null)
     .map((text) => ({ role: "assistant" as const, kind: "text" as const, text, speaker: "gabie" as const, mealId: meal.id }));
 }
 
