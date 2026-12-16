@@ -17,7 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        # ECR Public's mirror of the official image — Docker Hub's anonymous rate limit refuses
+        # pulls from the shared runner IPs (calodex#1136). Same image, same tag.
+        image: public.ecr.aws/docker/library/postgres:17-alpine
         env:
           POSTGRES_USER: eait
           POSTGRES_PASSWORD: eait
