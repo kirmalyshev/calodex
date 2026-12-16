@@ -366,10 +366,20 @@ button.quiet { box-shadow: none; color: var(--muted); }
 tr.tot td { font-weight: 600; background: var(--bg); }
 .abar.wide { width: 160px; flex-basis: 160px; }
 .fp { padding: 6px 14px 10px; }
-.fp-vs { overflow-x: auto; }
-#funnel-compare label { display: inline-block; margin-right: 12px; white-space: nowrap; }
-.fp-vs td:first-child, .fp-vs th { white-space: normal; }
-@media (max-width: 600px) { .fp-vs th, .fp-vs td { padding: 8px 4px; } .fp-vs small { display: none; } }
+.vs { padding: 4px 14px 10px; }
+.vs .vs-grid { display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); gap: 8px; align-items: center; }
+.vs .vs-head { padding: 10px 0; }
+.vs select { width: 100%; }
+.vs .chip::before { display: none; }
+#versions-dims { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.vs .vs-mid { text-align: center; justify-self: center; }
+.vs .vs-step { padding: 10px 0; border-top: 1px solid var(--hair); }
+.vs .vs-name { font-weight: 600; margin-bottom: 6px; }
+.vs .vs-side { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.vs .vs-side .abar { flex: 1; min-width: 0; width: auto; }
+.vs .vs-side b { min-width: 30px; text-align: right; }
+.vs .vs-side span { min-width: 34px; text-align: right; }
+@media (max-width: 600px) { #versions-dims { grid-template-columns: 1fr 1fr; } .vs .vs-grid { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr); } }
 .fp .fp-st { display: grid; grid-template-columns: 28px minmax(120px, 1.1fr) minmax(120px, 1.4fr) 64px 64px 64px; gap: 10px; align-items: center; padding: 9px 0; }
 .fp .fp-st.fp-hd { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1px solid var(--hair); padding: 10px 0 6px; }
 .fp .fp-n { width: 22px; height: 22px; border-radius: 50%; background: var(--hair); font-size: 12px; display: grid; place-items: center; }
@@ -554,6 +564,7 @@ details.how p { margin-top: 8px; }
     <a href="#numbers" data-nav="numbers">Numbers</a>
     <a href="#pushes" data-nav="pushes">Pushes</a>
     <a href="#funnel" data-nav="funnel">Funnel</a>
+    <a href="#versions" data-nav="versions">Versions</a>
     <a href="#experiments" data-nav="experiments">Experiments</a>
     <a href="#campaigns" data-nav="campaigns">Campaigns</a>
     <a href="#promo-codes" data-nav="promo-codes">Promo codes</a>
@@ -575,6 +586,7 @@ details.how p { margin-top: 8px; }
         <option value="numbers">Numbers</option>
         <option value="pushes">Pushes</option>
         <option value="funnel">Funnel</option>
+        <option value="versions">Versions</option>
         <option value="campaigns">Campaigns</option>
         <option value="promo-codes">Promo codes</option>
         <option value="referrals">Referrals</option>
@@ -642,6 +654,23 @@ details.how p { margin-top: 8px; }
   </div></div>
 </section>
 
+<section class="view hidden" id="view-versions">
+  <div id="state-versions"></div>
+  <div class="vbody hidden" id="body-versions"><div class="nv">
+    <label class="muted"><input type="checkbox" id="versions-testers"> Include testers (TestFlight, dev, sandbox)</label>
+    <p class="muted" id="versions-scope"></p>
+    <p class="muted" id="versions-dims"></p>
+    <div class="card vs" id="versions-path">
+      <div class="vs-grid vs-head">
+        <div><div class="muted">Version A</div><select id="version-a" aria-label="Version A"></select><div class="muted" id="version-a-sum"></div></div>
+        <div class="muted vs-mid">B − A<br>of prev. step</div>
+        <div><div class="muted">Version B</div><select id="version-b" aria-label="Version B"></select><div class="muted" id="version-b-sum"></div></div>
+      </div>
+      <div id="versions-steps"></div>
+    </div>
+  </div></div>
+</section>
+
 <section class="view hidden" id="view-funnel">
   <div id="state-funnel"></div>
   <div class="vbody hidden" id="body-funnel"><div class="nv">
@@ -649,9 +678,8 @@ details.how p { margin-top: 8px; }
     <p class="muted" id="funnel-scope"></p>
     <label class="muted"><input type="checkbox" id="funnel-testers"> Include testers (TestFlight, dev, sandbox)</label>
     <p class="muted" id="funnel-dims"></p>
-    <p class="muted" id="funnel-compare"></p>
     <div class="card" id="funnel-path"></div>
-    <p class="muted" id="funnel-gap-note">Between ordinary steps: people who reached the step above and never reached the next. Red marks the three biggest drops.</p>
+    <p class="muted">Between ordinary steps: people who reached the step above and never reached the next. Red marks the three biggest drops.</p>
     <div class="card fa" id="funnel-users"></div>
     <p class="muted" id="funnel-users-cap">Each row is one account that started onboarding in this window. Click a row for the screens it saw, in order — the last column is the server&#39;s own payment record, not a client event.</p>
   </div></div>
@@ -1854,7 +1882,7 @@ details.how p { margin-top: 8px; }
   // an empty box is "everything on that side" — and both empty is All time. It is ONE range for
   // every panel that has one, and it lives in the hash so a link reproduces exactly what the
   // admin was looking at. Content and system views never show it.
-  var RANGED = { numbers: 1, pushes: 1, funnel: 1, experiments: 1, campaigns: 1, referrals: 1, accounts: 1, recognitions: 1 };
+  var RANGED = { numbers: 1, pushes: 1, funnel: 1, versions: 1, experiments: 1, campaigns: 1, referrals: 1, accounts: 1, recognitions: 1 };
   var range = { from: null, to: null };
   var rangeSet = false;   // the admin or a link named a window — until then the hash stays clean
   var rangePreset = null; // the preset button that set the window ("range-7d"…), null once a box is typed
@@ -2719,28 +2747,27 @@ details.how p { margin-top: 8px; }
   // TestFlight, dev and sandbox accounts are left out of the funnel unless this is ticked (ieat-app#2899).
   var FUNNEL_DIMS = [["surface", "surface"], ["app_version", "version"], ["lang", "language"],
     ["country", "country"], ["acq_source", "source"], ["arm", "arm"]];
-  // Versions ticked for the side-by-side compare (ieat-app#4518). Two or more swap the path for a table.
-  var funnelVs = [];
-  function comparing() { return funnelVs.length > 1; }
-  function funnelQuery(version) {
+  function funnelQuery(view, version) {
     var q = rangeQS();
-    if ($("funnel-testers").checked) q += (q ? "&" : "") + "testers=1";
+    if ($(view + "-testers").checked) q += (q ? "&" : "") + "testers=1";
     FUNNEL_DIMS.forEach(function (d) {
-      var sel = $("funnel-dim-" + d[0]);
-      if (sel && sel.value && !(d[0] === "app_version" && comparing())) q += (q ? "&" : "") + (d[0] === "arm" ? sel.value : d[0] + "=" + sel.value);
+      var sel = $(view + "-dim-" + d[0]);
+      if (sel && sel.value) q += (q ? "&" : "") + (d[0] === "arm" ? sel.value : d[0] + "=" + sel.value);
     });
     if (version) q += (q ? "&" : "") + "app_version=" + encodeURIComponent(version);
     return q ? "?" + q : "";
   }
-  function funnelDims(dims) {
-    var host = $("funnel-dims");
+  function funnelDims(view, dims) {
+    var host = $(view + "-dims");
     FUNNEL_DIMS.forEach(function (d) {
-      var sel = $("funnel-dim-" + d[0]);
+      // The Versions page picks its two versions itself.
+      if (view === "versions" && d[0] === "app_version") return;
+      var sel = $(view + "-dim-" + d[0]);
       if (!sel) {
         sel = document.createElement("select");
-        sel.id = "funnel-dim-" + d[0];
+        sel.id = view + "-dim-" + d[0];
         sel.setAttribute("aria-label", "Filter by " + d[1]);
-        sel.addEventListener("change", function () { run("funnel"); });
+        sel.addEventListener("change", function () { run(view); });
         host.appendChild(sel);
         host.appendChild(document.createTextNode(" "));
       }
@@ -2756,42 +2783,12 @@ details.how p { margin-top: 8px; }
       if (keep && !Array.prototype.some.call(sel.options, function (o) { return o.value === keep; })) {
         sel.appendChild(new Option(decodeURIComponent(keep), keep));
       }
-      // Compare asks per version itself, so the single-version pick is off while it runs.
-      sel.disabled = d[0] === "app_version" && comparing();
-      sel.value = sel.disabled ? "" : keep;
+      sel.value = keep;
     });
   }
   $("funnel-testers").addEventListener("change", function () { run("funnel"); });
 
-  function versionLabel(v, builds) {
-    var b = (builds && builds[v]) || [];
-    return b.length ? v + " (" + b.join(", ") + ")" : v;
-  }
-  function funnelCompare(f) {
-    var host = $("funnel-compare");
-    var all = ((f.dimensions && f.dimensions.app_version) || []).slice();
-    // A ticked version the window no longer holds stays listed, so it can be unticked.
-    funnelVs.forEach(function (v) { if (all.indexOf(v) === -1) all.push(v); });
-    host.textContent = all.length > 1 ? "Compare versions: " : "";
-    if (all.length < 2) return;
-    all.sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }).forEach(function (v) {
-      var label = el("label");
-      var box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = funnelVs.indexOf(v) !== -1;
-      box.addEventListener("change", function () {
-        funnelVs = funnelVs.filter(function (x) { return x !== v; });
-        if (box.checked) funnelVs.push(v);
-        funnelVs.sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
-        run("funnel");
-      });
-      label.appendChild(box);
-      label.appendChild(document.createTextNode(" " + versionLabel(v, f.builds)));
-      host.appendChild(label);
-    });
-  }
-
-  /** One funnel answer as the path's steps: what both the path and the version table draw. */
+  /** One funnel answer as the path's steps: what the Funnel and the Versions pages draw. */
   function funnelSteps(f) {
     var atPaywall = 0;
     f.rows.forEach(function (r) { if (r.place === "paywall") atPaywall = r.people; });
@@ -2828,45 +2825,94 @@ details.how p { margin-top: 8px; }
       if (steps[i].id === "paid") return atPaywall;
       return p.id === "paid" ? steps[i - 2].n : p.n;
     };
-    return { steps: steps, prevN: prevN, atPaywall: atPaywall, viaPlans: viaPlans };
+return { steps: steps, prevN: prevN, atPaywall: atPaywall, viaPlans: viaPlans };
   }
 
-  function drawVersions(host, versions, funnels, builds) {
-    var cols = funnels.map(funnelSteps);
-    var table = document.createElement("table");
-    var head = table.createTHead().insertRow();
-    head.appendChild(el("th", "", "Step"));
-    versions.forEach(function (v) { head.appendChild(el("th", "r", versionLabel(v, builds))); });
-    var body = table.createTBody();
-    cols[0].steps.forEach(function (s, i) {
-      var row = body.insertRow();
-      var nm = el("td", "", s.name + " ");
-      nm.appendChild(el("small", "muted", s.id));
-      row.appendChild(nm);
-      cols.forEach(function (c) {
-        var n = c.steps[i].n, prev = c.prevN(i);
-        row.appendChild(el("td", "r", n + " · " + (prev ? Math.round((n / prev) * 100) + "%" : "—")));
+  // ── Versions (ieat-app#4518) ───────────────────────────────────────────────────────────────
+  // Two app versions, each the funnel endpoint asked with that app_version under the same filters.
+  var versionsLoad = 0;
+  ["version-a", "version-b", "versions-testers"].forEach(function (id) {
+    $(id).addEventListener("change", function () { run("versions"); });
+  });
+
+  function loadVersions() {
+    var mine = ++versionsLoad;
+    // A superseded load never settles: neither its answer nor its failure touches the newer one.
+    var stale = function () { return new Promise(function () {}); };
+    var builds = {};
+    return api("GET", "/admin/api/funnel" + funnelQuery("versions")).then(function (all) {
+      if (mine !== versionsLoad) return stale();
+      lastEcho = all.range;
+      rangeNote();
+      funnelDims("versions", all.dimensions);
+      builds = all.builds || {};
+      $("versions-scope").textContent = echoLabel(all.range) + " \u00b7 runs that started in the window \u00b7 staff" +
+        ($("versions-testers").checked ? "" : " and known testers") + " excluded \u00b7 the range and filters apply to both versions";
+      var list = ((all.dimensions && all.dimensions.app_version) || []).slice()
+        .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+      var picks = [["version-a", list[list.length - 2] || list[0]], ["version-b", list[list.length - 1]]].map(function (p) {
+        var sel = $(p[0]), keep = sel.value;
+        sel.textContent = "";
+        list.forEach(function (v) {
+          var b = builds[v] || [];
+          sel.appendChild(new Option(b.length ? v + " (" + b.join(", ") + ")" : v, v));
+        });
+        sel.value = list.indexOf(keep) === -1 ? p[1] || "" : keep;
+        return sel.value;
       });
+      if (!list.length) return drawVersions([]);
+      return Promise.all(picks.map(function (v) { return api("GET", "/admin/api/funnel" + funnelQuery("versions", v)); }))
+        .then(function (two) { return mine === versionsLoad ? drawVersions(two) : stale(); });
+    }).catch(function (e) {
+      if (mine !== versionsLoad) return stale();
+      throw e;
     });
-    host.appendChild(el("p", "muted", "People who reached each step · % of the previous step"));
-    host.appendChild(table);
   }
 
-  // Compare asks several times per load, so an older load answering last must not draw over a newer one.
-  var funnelLoad = 0;
+  function drawVersions(two) {
+    var host = $("versions-steps");
+    host.textContent = "";
+    ["version-a-sum", "version-b-sum"].forEach(function (id, i) {
+      var f = two[i];
+      $(id).textContent = f ? f.sessions + " started \u00b7 " + pct1(f.paid.converted, f.sessions) + " paid" : "";
+    });
+    if (!two.length) {
+      host.appendChild(el("p", "muted", "No app version has onboarding runs in this window."));
+      return;
+    }
+    var cols = two.map(funnelSteps);
+    cols[0].steps.forEach(function (s, i) {
+      var step = el("div", "vs-step");
+      step.appendChild(el("div", "vs-name", (i + 1) + ". " + s.name));
+      var grid = el("div", "vs-grid");
+      var shares = [];
+      cols.forEach(function (c, k) {
+        var n = c.steps[i].n, prev = c.prevN(i), first = c.steps[0].n;
+        shares.push(prev ? (n / prev) * 100 : null);
+        var side = el("div", "vs-side");
+        var bar = el("div", "abar");
+        var fill = document.createElement("i");
+        fill.style.width = (first ? Math.min(100, (n / first) * 100) : 0).toFixed(1) + "%";
+        bar.appendChild(fill);
+        side.appendChild(bar);
+        side.appendChild(el("b", "", String(n)));
+        side.appendChild(el("span", "muted", prev ? Math.round(shares[k]) + "%" : "\u2014"));
+        grid.appendChild(side);
+      });
+      var d = shares[0] === null || shares[1] === null ? null : Math.round(shares[1] - shares[0]);
+      var mid = el("div", "vs-mid");
+      if (d !== null) mid.appendChild(el("span", "chip " + (d > 0 ? "g" : d < 0 ? "b" : "n"), (d > 0 ? "+" : "") + d + " pp"));
+      grid.insertBefore(mid, grid.lastChild);
+      step.appendChild(grid);
+      host.appendChild(step);
+    });
+  }
+
   function loadFunnel() {
-    var mine = ++funnelLoad;
-    var versions = comparing() ? funnelVs.slice() : [];
-    var asks = [""].concat(versions).map(function (v) { return api("GET", "/admin/api/funnel" + funnelQuery(v)); });
-    return Promise.all(asks).then(function (answers) {
-      if (mine !== funnelLoad) return;
-      var f = answers[0];
+    return api("GET", "/admin/api/funnel" + funnelQuery("funnel")).then(function (f) {
       lastEcho = f.range;
       rangeNote();
-      funnelDims(f.dimensions);
-      funnelCompare(f);
-      $("funnel-kpi").classList.toggle("hidden", versions.length > 0);
-      $("funnel-gap-note").classList.toggle("hidden", versions.length > 0);
+      funnelDims("funnel", f.dimensions);
       var kp = $("funnel-kpi");
       kp.textContent = "";
       // The target metric is payment (ieat-app#3326): paid / started leads, the funnel to it
@@ -2894,12 +2940,6 @@ details.how p { margin-top: 8px; }
         host.appendChild(el("p", "muted", "No onboarding runs in this window."));
         $("funnel-users").classList.add("hidden");
         $("funnel-users-cap").classList.add("hidden");
-        return;
-      }
-      if (versions.length) {
-        host.className = "card fp-vs";
-        drawVersions(host, versions, answers.slice(1), f.builds);
-        loadFunnelUsers();
         return;
       }
       var leaving = function (i) {
@@ -3069,7 +3109,7 @@ details.how p { margin-top: 8px; }
   }
 
   function fetchFunnelUsers() {
-    var q = funnelQuery();
+    var q = funnelQuery("funnel");
     var path = "/admin/api/funnel/users" + (q ? q + "&" : "?") + "limit=50"
       + (funnelPage.cursor ? "&cursor=" + encodeURIComponent(funnelPage.cursor) : "")
       + (funnelPage.leftAt ? "&leftAt=" + encodeURIComponent(funnelPage.leftAt) : "");
@@ -5058,6 +5098,7 @@ details.how p { margin-top: 8px; }
     experiments: { title: "Experiments", load: loadExperiments },
     pushes: { title: "Pushes", load: loadPushes },
     funnel: { title: "Funnel", load: loadFunnel },
+    versions: { title: "Versions", load: loadVersions },
     campaigns: { title: "Campaigns", load: loadCampaigns },
     "promo-codes": { title: "Promo codes", load: loadPromoCodes },
     referrals: { title: "Referrals", load: loadReferrals },
