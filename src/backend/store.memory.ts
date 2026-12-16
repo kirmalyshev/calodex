@@ -25,7 +25,7 @@ import { type ChatMessage,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
-  type Acquisition, type PromoCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
+  type Acquisition, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
 } from "./store.ts";
 
 /** A stored funnel event: what the client sent, plus who and when we received it. */
@@ -63,7 +63,7 @@ export interface FunnelGrant {
  * `grantOf` reads the account's own entitlement record — the paid step's only source (#812). A
  * run counts as converted when its earliest recorded grant came at or after the run's first event.
  */
-export function aggregateFunnel(events: StoredEvent[], grantOf: (userId: string) => FunnelGrant | null = () => null): Omit<FunnelAggregate, "dimensions"> {
+export function aggregateFunnel(events: StoredEvent[], grantOf: (userId: string) => FunnelGrant | null = () => null): Omit<FunnelAggregate, "dimensions" | "builds"> {
   const byPlace = new Map<string, { views: number; people: Set<string>; answers: number; backs: number; rejects: number; ms: number[] }>();
   const sessions = new Set<string>();
   const completed = new Set<string>();
@@ -260,6 +260,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `promo_codes` by code, and `promo_redemptions` (userId -> code): the account is the key, one free code per account. */
   const promoCodes = new Map<string, Omit<PromoCode, "redeemed">>();
   const promoRedemptions = new Map<string, string>();
+  let sponsorRows: SponsorCode[] = [];
   /** `referral_grants`, keyed on the friend as its primary key is. */
   /** `bucket`: where the days went — `bonus_until` (a dated week) or `referral_banked_days`. */
   type Grant = {
@@ -1372,6 +1373,31 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return { ...promoCodes.get(code)!, redeemed: [...promoRedemptions.values()].filter((r) => r === code).length };
     },
 
+    async issueSponsorCode({ sponsorId, login, days, code }) {
+      const mine = sponsorRows.filter((r) => r.sponsorId === sponsorId);
+      const same = mine.find((r) => r.days === days);
+      if (same) return { ...same };
+      if (mine.some((r) => r.days > days)) return null;
+      sponsorRows = sponsorRows.filter((r) => r.sponsorId !== sponsorId || r.redeemedAt !== null);
+      const row = { sponsorId, login, days, code, sentTo: null, issuedAt: new Date(now()).toISOString(), redeemedAt: null };
+      sponsorRows.push(row);
+      return { ...row };
+    },
+    async sponsorCodeSent(code, sentTo) {
+      for (const r of sponsorRows) if (r.code === code) r.sentTo = sentTo;
+    },
+    async sponsorCodes() {
+      return sponsorRows.map((r) => ({ ...r }));
+    },
+    async redeemSponsorCode(userId, code, nowMs) {
+      const r = sponsorRows.find((x) => x.code === code);
+      if (!r) return "unknown";
+      if (r.redeemedAt !== null || !users.has(userId)) return "already";
+      r.redeemedAt = new Date(nowMs).toISOString();
+      bonusUntil.set(userId, extend(r.days, bonusUntil.get(userId)));
+      return "ok";
+    },
+
     async redeemPromoCampaign(userId, code, nowMs) {
       const c = promoCodes.get(code);
       if (c === undefined || (c.kind !== "free" && c.kind !== "trial") || !users.has(userId)) return "already";
@@ -2115,7 +2141,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       } as FunnelDimensions;
       const paywallAts = [...onboardingEvents.values()].filter((e) => e.place === "paywall" && e.action === "view").map((e) => e.receivedAt);
       const paywallSince = paywallAts.length ? new Date(Math.min(...paywallAts)).toISOString() : null;
-      return { ...aggregateFunnel(narrowed, funnelGrant), paywallSince, dimensions };
+      const builds = Object.fromEntries(dimensions.app_version.map((v) =>
+        [v, sorted(population.filter((e) => e.context.app_version === v).map((e) => e.context.build))]));
+      return { ...aggregateFunnel(narrowed, funnelGrant), paywallSince, dimensions, builds };
     },
 
     async adminOnboardingFlow(query) {

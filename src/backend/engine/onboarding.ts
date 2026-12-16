@@ -548,6 +548,7 @@ export async function onboardingFunnel(
     paywallSince: agg.paywallSince,
     rows,
     dimensions: agg.dimensions,
+    builds: agg.builds,
   };
 }
 

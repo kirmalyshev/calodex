@@ -550,6 +550,8 @@ export const ROUTES = {
    * iOS offer codes live in App Store Connect, not here.
    */
   adminPromoCodes: "/admin/api/promo-codes",
+  /** Every GitHub sponsor and the code each got (calodex_app#4521). */
+  adminSponsors: "/admin/api/sponsors",
   /**
    * GET/PUT, admin bearer — the example meal table (#4021, {@link AdminOnboardingExamplesResponse},
    * {@link AdminOnboardingExamplesRequest}). One global row; the save runs `validateExampleTable`.

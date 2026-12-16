@@ -425,6 +425,64 @@ test("the funnel's dimension selects narrow the request and keep their choice (i
   expect(errors).toEqual([]);
 });
 
+test("the Versions page puts two funnels side by side, the two latest first, under one set of filters (ieat-app#4518)", async ({ page }) => {
+  const errors = watchConsole(page);
+  await stub(page);
+  const asked: string[] = [];
+  const row = (place: string, reached: number) =>
+    ({ place, views: reached, people: reached, reached, answers: 0, backs: 0, rejects: 0, medianMs: null });
+  const dims = { surface: ["app", "web"], app_version: ["1.1.8", "1.1.9", "1.1.10"], lang: [], country: [], acq_source: [], arm: [] };
+  const counts: Record<string, number[]> = { "1.1.8": [4, 4], "1.1.9": [8, 4], "1.1.10": [10, 9] };
+  await page.route((u) => u.pathname === "/admin/api/funnel", (r) => {
+    const u = new URL(r.request().url());
+    asked.push(u.search);
+    const [welcome, goal] = counts[u.searchParams.get("app_version") ?? ""] ?? [22, 17];
+    return r.fulfill(json({ ...FUNNEL, sessions: welcome, rows: [row("welcome", welcome!), row("goal", goal!)],
+      dimensions: dims, builds: { "1.1.9": ["320"], "1.1.10": ["321", "322"] } }));
+  });
+  await page.goto("/admin#versions");
+  const a = page.locator("#version-a"), b = page.locator("#version-b");
+  await expect(a).toHaveValue("1.1.9");
+  await expect(b).toHaveValue("1.1.10");
+  await expect(b.locator("option:checked")).toHaveText("1.1.10 (321, 322)");
+  const goal = page.locator("#versions-path .vs-step").filter({ hasText: "Chose a goal" });
+  await expect(goal.locator(".vs-side")).toHaveText(["450%", "990%"]);
+  await expect(goal.locator(".chip.g")).toHaveText("+40 pp");
+  await page.locator("#versions-dim-surface").selectOption("web");
+  for (const v of ["1.1.9", "1.1.10"]) await expect.poll(() => asked.some((q) => q.includes("surface=web") && q.includes(`app_version=${v}`))).toBe(true);
+  await a.selectOption("1.1.8");
+  await expect(goal.locator(".vs-side")).toHaveText(["4100%", "990%"]);
+  await expect(goal.locator(".chip.b")).toHaveText("-10 pp");
+  await expect(page.locator("#funnel-compare")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a superseded Versions load that fails late leaves the newer one on screen (ieat-app#4518)", async ({ page }) => {
+  await stub(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  const dims = { surface: ["app", "web"], app_version: ["1", "2"], lang: [], country: [], acq_source: [], arm: [] };
+  const rows = [{ place: "welcome", views: 1, people: 1, reached: 1, answers: 0, backs: 0, rejects: 0, medianMs: null }];
+  await page.route((u) => u.pathname === "/admin/api/funnel", async (r) => {
+    if (new URL(r.request().url()).searchParams.get("surface") === "app") {
+      await held;
+      return r.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+    }
+    return r.fulfill(json({ ...FUNNEL, rows, dimensions: dims, builds: {} }));
+  });
+  await page.goto("/admin#versions");
+  await expect(page.locator("#versions-path .vs-step").first()).toBeVisible();
+  for (const surface of ["app", "web"]) await page.locator("#versions-dim-surface").evaluate((el, v) => {
+    (el as unknown as { value: string }).value = v;
+    el.dispatchEvent(new Event("change"));
+  }, surface);
+  await expect(page.locator("#versions-path .vs-step").first()).toBeVisible();
+  const late = page.waitForResponse((r) => r.status() === 500);
+  release();
+  await late;
+  await expect(page.locator("#versions-path .vs-step").first()).toBeVisible();
+});
+
 // ieat-app#3326: payment is the target, so the gap into "Converted to paid" ranks as a worst drop
 // like any other — the biggest loss on the page is red, wherever it sits.
 test("the gap into paid is red when it is the biggest drop", async ({ page }) => {
