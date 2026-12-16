@@ -30,12 +30,13 @@
 
 import { rotatedVariant, sendableCopy, sendLogUses } from "./push-templates.ts";
 import {
-  LOG_REPLY_CATEGORY, NOTIFICATION_IDS, PUSH_TEMPLATE_VARIANTS, forgivingStreak, windowStart,
+  DEFAULT_MEAL_REMINDERS, LOG_REPLY_CATEGORY, MEAL_SLOT_CATCH_UP_MINUTES, NOTIFICATION_IDS,
+  PUSH_TEMPLATE_VARIANTS, forgivingStreak, streakMealTimes, windowStart,
   DIARY_WINDOW_DAYS, entitlementActive, isPushRoute, isTimezone,
   eveningPrescription,
   explainTargets, fillNotification, localDate, notificationCopyFor, storedNotificationCopy,
   kcalNumbers,
-  type Lang, type NotificationCopy, type PushKind, type SendKind, type NotificationId,
+  type Lang, type MealReminders, type NotificationCopy, type PushKind, type PushRoute, type SendKind, type NotificationId,
 } from "@eait/shared";
 import type { PushMessage, PushTicket } from "../push/port.ts";
 import type { PushAudienceRow } from "../store.ts";
@@ -221,6 +222,9 @@ export async function sendLogged(
 /** How long the evening line may be late before the night is dropped: a stale 20:30 is worse than none. */
 export const CATCH_UP_MS = 2 * 60 * 60 * 1000;
 
+/** How long a meal-time push (`streak-risk`, `reminder-offer`) may catch up after the slot's local time (#4534). */
+export const STREAK_MEAL_CATCH_UP_MS = MEAL_SLOT_CATCH_UP_MINUTES * 60_000;
+
 /** Staff is the account's DB flag, set in the admin; the env list is only a bootstrap fallback. */
 export async function isStaffAccount(deps: EngineDeps, userId: string): Promise<boolean> {
   return deps.config.campaignStaffIds.includes(userId) || await deps.store.isStaff(userId);
@@ -253,8 +257,15 @@ export interface TickResult {
 }
 
 /**
- * The per-minute tick: for every account whose OWN local clock has passed the evening line (and is
- * within the two-hour catch-up), claim the scheduled sender's day and send.
+ * The per-minute tick:
+ * - At each account's local meal times (lunch and dinner from its `meal_reminders` setting, else
+ *   defaults, within `STREAK_MEAL_CATCH_UP_MS`), send `streak-risk` or the week-one `reminder-offer`
+ *   for accounts whose onboarding barrier includes `'forgot'` (#4534).
+ * - At each account's own local evening line (`config.eveningLineTime`, within `CATCH_UP_MS`),
+ *   send the onboarding triggers (day 1/3/7) or the evening line / plain nudge.
+ *
+ * All of these share the `"scheduled"` sender (`push_claim`), so at most ONE goes out per account
+ * per local day: a day that gets a meal-time streak push or reminder offer gets no evening line.
  *
  * Replaces the nightly sweep. The claim, not a timer, is what makes it safe to run every minute and
  * on two replicas: `claimSend` is the only gate.
@@ -277,22 +288,52 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       const zone = zoneOf(deps, timezone);
       const date = localDate(zone, new Date(now));
 
-      const at = instantOf(zone, date, deps.config.eveningLineTime);
       // The catch-up window is for a TICK that was late, never for an account that did not exist
-      // at the line (ieat-app#3399): a device or an onboarding that landed today after `at` was
-      // owed nothing at 20:30, and its first push is tomorrow's — not one the minute it signed
-      // up. The same-day clause is what keeps that an "after the line" comparison; a stamp from
+      // at the scheduled instant (ieat-app#3399): a device or an onboarding that landed today after
+      // `at` was owed nothing at that slot, and its first push is the next one — not one the minute
+      // it signed up. The same-day clause keeps that an "after the slot" comparison; a stamp from
       // another local day orders against that day's own `at`, not this one.
-      const afterTodaysLine = (iso: string | null) =>
+      const afterTodaysAt = (iso: string | null, at: number) =>
         iso !== null && Date.parse(iso) > at && localDate(zone, new Date(iso)) === date;
-      if (now < at || now >= at + CATCH_UP_MS
-        || afterTodaysLine(audienceRow.deviceAt) || afterTodaysLine(audienceRow.onboardedAt)) {
+      const inWindow = (at: number, catchUpMs: number) =>
+        now >= at && now < at + catchUpMs
+        && !afterTodaysAt(audienceRow.deviceAt, at)
+        && !afterTodaysAt(audienceRow.onboardedAt, at);
+
+      const savedReminders = await deps.store.mealRemindersOf(userId);
+      const dueMeal = streakMealTimes(savedReminders ?? DEFAULT_MEAL_REMINDERS)
+        .some((time) => inWindow(instantOf(zone, date, time), STREAK_MEAL_CATCH_UP_MS));
+      const dueEvening = inWindow(instantOf(zone, date, deps.config.eveningLineTime), CATCH_UP_MS);
+      if (!dueMeal && !dueEvening) {
         skipped["not-due"]++; continue;
       }
 
-      // The triggers go before the evening line and are the SAME sender: a day that gets a streak or
-      // an onboarding push from the tick gets no evening line from it.
-      const trigger = await triggerNotification(deps, audienceRow, date, now, zone);
+      if (dueMeal) {
+        const trigger = await mealTimeTrigger(deps, audienceRow, savedReminders, date, now, zone);
+        if (trigger !== null) {
+          const claim = await claimSend(deps, userId, date, trigger.kind, trigger.message.id);
+          if (!claim.claimed) { skipped[claim.reason]++; continue; }
+          const out = await sendLogged(
+            deps, userId, await pushDevices(deps, userId),
+            {
+              kind: trigger.kind, ref: trigger.message.id, templateKey: trigger.message.id,
+              lang: trigger.message.lang, variant: trigger.variant,
+            },
+            {
+              title: trigger.message.title, body: trigger.message.body,
+              ...(trigger.message.id === "streak-risk" ? { categoryId: LOG_REPLY_CATEGORY } : {}),
+            },
+            trigger.route ? { route: trigger.route } : {},
+          );
+          result.sent += out.sent; result.failed += out.failed; result.dropped += out.dropped;
+          continue;
+        }
+        if (!dueEvening) { skipped["not-due"]++; continue; }
+      }
+
+      // The evening triggers go before the evening line and are the SAME sender: a day that gets an
+      // onboarding push from the tick gets no evening line from it.
+      const trigger = await onboardingTrigger(deps, audienceRow, date, now, zone);
       if (trigger !== null) {
         const claim = await claimSend(deps, userId, date, trigger.kind, trigger.message.id);
         if (!claim.claimed) { skipped[claim.reason]++; continue; }
@@ -312,7 +353,7 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       }
 
       // The evening line has its own switch beside the meal slots (#902); the triggers above are not it.
-      if ((await deps.store.mealRemindersOf(userId))?.evening === false) { skipped["evening-off"]++; continue; }
+      if (savedReminders?.evening === false) { skipped["evening-off"]++; continue; }
 
       const message = await dailyNotification(deps, userId, date, now);
       if (message === null) { skipped["nothing-to-say"]++; continue; }
@@ -350,40 +391,97 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
 export const ONBOARDING_PUSH_DAYS = [1, 3, 7] as const;
 /** A streak this long, with nothing logged yet today, is worth a reminder. */
 export const STREAK_PUSH_MIN = 3;
+/** Local days after onboarding during which a `'forgot'`-barrier user is offered meal reminders once (#4534). */
+export const REMINDER_OFFER_WINDOW_DAYS = 7;
 
 export interface TriggerPush {
   kind: Extract<PushKind, "streak" | "onboarding">;
   message: DailyNotification;
   variant: string;
+  route?: PushRoute;
 }
 
 /** Whole calendar days from `from` to `to`, both `YYYY-MM-DD`. */
 const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
 /**
- * The trigger push this account is due tonight, or null. Streak-at-risk first (it needs logged
- * days, so it can never coincide with onboarding, which needs none). Reads only; the caller
+ * The meal-time trigger push this account is due right now (at local lunch or dinner), or null (#4534).
+ *
+ * 1. `streak-risk`: active streak of at least `STREAK_PUSH_MIN` ending yesterday, nothing logged
+ *    yet today — nudged at a meal time when the person is about to eat, not after dinner at 20:30.
+ * 2. `reminder-offer`: once in week one (local days 1–7 after onboarding) for users whose
+ *    onboarding barrier includes `'forgot'` and who have not saved custom meal reminders yet.
+ *    Skips onboarding-photo days (1, 3, 7) when nothing has ever been logged so the first-meal
+ *    nudge is not preempted.
+ */
+async function mealTimeTrigger(
+  deps: EngineDeps,
+  who: PushAudienceRow,
+  savedReminders: MealReminders | null,
+  date: string,
+  now: number,
+  zone: string,
+): Promise<TriggerPush | null> {
+  const { userId } = who;
+  if (!who.onboardedAt) return null;
+  const profile = await deps.store.getProfile(userId);
+  if (!profile?.onboarded_at) return null;
+
+  const rows = await deps.store.totalsSince(userId, windowStart(date, DIARY_WINDOW_DAYS));
+  const read = forgivingStreak(new Map(rows.map((r) => [r.date, r.kcal])), date, explainTargets(profile).basis.floorKcal);
+  if (!rows.some((r) => r.date === date) && read.streak >= STREAK_PUSH_MIN) {
+    const copy = await sendableCopy(deps, "streak-risk", profile.lang);
+    if (!copy) return null;
+    const variant = await rotatedVariant(userId, "streak-risk", sendLogUses(deps), now, PUSH_TEMPLATE_VARIANTS["streak-risk"]);
+    const body = variant === "default" ? copy["streak-risk"].body : copy["streak-risk"].alternates?.[variant];
+    if (body === undefined) return null;
+    return {
+      kind: "streak",
+      variant,
+      message: { id: "streak-risk", lang: profile.lang, title: copy["streak-risk"].title, body },
+    };
+  }
+
+  if (savedReminders === null && profile.barriers?.includes("forgot")) {
+    const since = daysBetween(localDate(zone, new Date(who.onboardedAt)), date);
+    if (since < 1 || since > REMINDER_OFFER_WINDOW_DAYS) return null;
+    if ((ONBOARDING_PUSH_DAYS as readonly number[]).includes(since)
+      && (await deps.store.totalsSince(userId, "0001-01-01")).length === 0) {
+      return null;
+    }
+    const alreadySent = (await deps.store.sendLogFor(userId, 200)).some(
+      (r) => r.templateKey === "reminder-offer"
+        && (r.state === "queued" || r.state === "accepted" || r.state === "delivered-to-apns" || r.state === "expired"),
+    );
+    if (alreadySent) return null;
+    const copy = await sendableCopy(deps, "reminder-offer", profile.lang);
+    if (!copy) return null;
+    return {
+      kind: "onboarding",
+      variant: "default",
+      route: "reminders",
+      message: { id: "reminder-offer", lang: profile.lang, ...fillNotification(copy, "reminder-offer", {}) },
+    };
+  }
+
+  return null;
+}
+
+/**
+ * The evening onboarding trigger this account is due tonight, or null. Reads only; the caller
  * claims the send.
  */
-async function triggerNotification(
+async function onboardingTrigger(
   deps: EngineDeps, who: PushAudienceRow, date: string, now: number, zone: string,
 ): Promise<TriggerPush | null> {
   const { userId } = who;
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
-  const rows = await deps.store.totalsSince(userId, windowStart(date, DIARY_WINDOW_DAYS));
-  const read = forgivingStreak(new Map(rows.map((r) => [r.date, r.kcal])), date, explainTargets(profile).basis.floorKcal);
-
-  let key: NotificationId | null = null;
-  if (profile.onboarded_at && !rows.some((r) => r.date === date) && read.streak >= STREAK_PUSH_MIN) {
-    key = "streak-risk";
-  } else {
-    const since = daysBetween(localDate(zone, new Date(who.onboardedAt ?? who.createdAt)), date);
-    if (!(ONBOARDING_PUSH_DAYS as readonly number[]).includes(since)) return null;
-    // "No first meal" is nothing logged EVER, not nothing in the diary window.
-    if (who.onboardedAt && (await deps.store.totalsSince(userId, "0001-01-01")).length > 0) return null;
-    key = who.onboardedAt ? "onboarding-photo" : "onboarding-start";
-  }
+  const since = daysBetween(localDate(zone, new Date(who.onboardedAt ?? who.createdAt)), date);
+  if (!(ONBOARDING_PUSH_DAYS as readonly number[]).includes(since)) return null;
+  // "No first meal" is nothing logged EVER, not nothing in the diary window.
+  if (who.onboardedAt && (await deps.store.totalsSince(userId, "0001-01-01")).length > 0) return null;
+  const key: NotificationId = who.onboardedAt ? "onboarding-photo" : "onboarding-start";
 
   const copy = await sendableCopy(deps, key, profile.lang);
   if (!copy) return null;
@@ -391,7 +489,7 @@ async function triggerNotification(
   const body = variant === "default" ? copy[key].body : copy[key].alternates?.[variant];
   if (body === undefined) return null;
   return {
-    kind: key === "streak-risk" ? "streak" : "onboarding",
+    kind: "onboarding",
     variant,
     message: { id: key, lang: profile.lang, title: copy[key].title, body },
   };
