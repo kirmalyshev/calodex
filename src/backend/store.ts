@@ -400,6 +400,18 @@ export interface PromoCode {
 }
 
 /** What redeeming a free code did. Only `ok` wrote anything. */
+/** A GitHub sponsor's code (calodex_app#4521). `days` is the kind: 60 or 365. */
+export interface SponsorCode {
+  sponsorId: string;
+  login: string;
+  days: number;
+  code: string;
+  /** The address the code was mailed to (the sponsor, or the operator); null until a send worked. */
+  sentTo: string | null;
+  issuedAt: string;
+  redeemedAt: string | null;
+}
+
 export type PromoRedeemOutcome = "ok" | "expired" | "exhausted" | "already";
 
 /** Why redeeming a friend's link refused — every refusal, counted for the admin. */
@@ -1844,6 +1856,16 @@ export interface Store {
   recordReferralShare(userId: string, via: string): Promise<void>;
   /** Count one open of the invite page for `code`. False when no account holds it — nothing counted. */
   recordReferralOpen(code: string): Promise<boolean>;
+  /**
+   * The sponsor's code of `days`: the one already issued, else `code`, stored. Null when they already
+   * hold a longer one. A longer code voids their unredeemed shorter one.
+   */
+  issueSponsorCode(row: { sponsorId: string; login: string; days: number; code: string }): Promise<SponsorCode | null>;
+  sponsorCodeSent(code: string, sentTo: string): Promise<void>;
+  /** Every sponsor code, oldest first. */
+  sponsorCodes(): Promise<SponsorCode[]>;
+  /** Redeem once, moving `bonus_until` in the same step. `unknown` when no sponsor code is `code`. */
+  redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown">;
   /** Count one referral redemption refusal. Names no account: the reason and the instant. */
   recordReferralRefusal(reason: ReferralRefusal): Promise<void>;
   /** The admin's view inside `range` (#2776). Global, so unscoped; counts only. */
