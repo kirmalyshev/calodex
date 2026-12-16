@@ -107,7 +107,10 @@ const HANDLERS: Record<JobKind, JobHandler> = {
       // for it can stand in while the job runs.
       const boundId = "mealId" in input ? input.mealId : undefined;
       let was = boundId !== undefined ? await deps.store.getMeal(userId, boundId) : null;
-      const to = (step: PhotoJobStep) => () => progress(step);
+      // The note's streamed foods, kept on every later step write: a bare step carries no items of
+      // its own, and rewriting the row with `[]` would erase the progress already followed.
+      let streamed: MealItem[] = [];
+      const to = (step: PhotoJobStep) => () => progress(step, streamed);
       const charge = { clientId, owner, lost, analysisId: job.analysisId };
       let result: MealUpdateLast;
       switch (input.kind) {
@@ -145,7 +148,14 @@ const HANDLERS: Record<JobKind, JobHandler> = {
           result = await textTurn({
             ...deps, llm: after(deps.llm, "routeText", to(2)), store: after(after(noteStore, "updateMeal", to(3)), "updateMealIfVersion", to(3)),
           }, userId, { text: input.text, ...(boundId !== undefined ? { focusMealId: boundId, focusMealNote: true } : {}), clientId,
-            ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}), job: charge });
+            ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}), job: charge }, (e) => {
+            if (e.kind !== "item") return;
+            // An `index: 0` after others is the analyzer starting over — the same replacement the
+            // photo job's stream applies. The first item is also step 2's beginning: `routeText`
+            // resolves only once its focused analysis is complete, so its return cannot mark the start.
+            streamed = [...streamed.slice(0, e.index), e.item];
+            progress(2, streamed);
+          });
           break;
         }
       }
