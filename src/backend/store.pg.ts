@@ -34,7 +34,7 @@ import { type ChatMessage,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type OnboardingExperimentRules, type ScreenTemplateRecord, type OnboardingVariant, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type SendLogRow, type Store, type SwitchFlip, type SwitchKey, type AdminValueKey,
-  type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type RevenueCatEventRow,
+  type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type RevenueCatEventRow, type SponsorCode,
   type AdminRecognition, type AdminRecognitionListRow,
 } from "./store.ts";
 
@@ -638,6 +638,17 @@ begin
   end if;
 end
 $do$;
+-- GitHub sponsor codes (calodex_app#4521): one per sponsor per kind (days). No account id: nobody's row.
+create table if not exists sponsor_codes (
+  sponsor_id  text not null,
+  days        integer not null check (days > 0),
+  login       text not null,
+  code        text not null unique,
+  sent_to     text,
+  issued_at   timestamptz not null default now(),
+  redeemed_at timestamptz,
+  primary key (sponsor_id, days)
+);
 -- One FREE redemption per account, ever: the primary key. Deleted with the account.
 create table if not exists promo_redemptions (
   user_id     uuid primary key references users(id) on delete cascade,
@@ -1838,6 +1849,15 @@ const toOffProduct = (r: Record<string, unknown>): OffProduct => ({
   data: json<Record<string, unknown>>(r.data, {}),
 });
 
+const sponsorCodeOf = (row: unknown): SponsorCode => {
+  const r = row as Record<string, unknown>;
+  return {
+    sponsorId: r.sponsor_id as string, login: r.login as string, days: Number(r.days), code: r.code as string,
+    sentTo: (r.sent_to as string | null) ?? null, issuedAt: new Date(r.issued_at as string).toISOString(),
+    redeemedAt: r.redeemed_at === null ? null : new Date(r.redeemed_at as string).toISOString(),
+  };
+};
+
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const nullableNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
@@ -2214,6 +2234,10 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   promoCodes: "unscoped",
   disablePromoCode: "unscoped",
   redeemPromoCampaign: "unscoped",
+  issueSponsorCode: "unscoped",
+  sponsorCodeSent: "unscoped",
+  sponsorCodes: "unscoped",
+  redeemSponsorCode: "unscoped",
   hasPromoRedemption: 0,
   grantReferralWeek: "unscoped",
   // Its refund, from the same webhook: the referrer's row again.
@@ -3641,6 +3665,35 @@ export async function postgresStore(
       };
     },
 
+    async issueSponsorCode({ sponsorId, login, days, code }) {
+      const longer = await sql`select 1 from sponsor_codes where sponsor_id = ${sponsorId} and days > ${days}`;
+      if (longer.length > 0) return null;
+      await sql`delete from sponsor_codes where sponsor_id = ${sponsorId} and days < ${days} and redeemed_at is null`;
+      await sql`insert into sponsor_codes (sponsor_id, days, login, code) values (${sponsorId}, ${days}, ${login}, ${code})
+        on conflict (sponsor_id, days) do nothing`;
+      const rows = await sql`select * from sponsor_codes where sponsor_id = ${sponsorId} and days = ${days}`;
+      return sponsorCodeOf(rows[0]);
+    },
+    async sponsorCodeSent(code, sentTo) {
+      await sql`update sponsor_codes set sent_to = ${sentTo} where code = ${code}`;
+    },
+    async sponsorCodes() {
+      const rows = await sql`select * from sponsor_codes order by issued_at, code`;
+      return (rows as unknown[]).map(sponsorCodeOf);
+    },
+    async redeemSponsorCode(userId, code, nowMs) {
+      const at = new Date(nowMs);
+      // The update is the lock: of two racing redemptions, one finds the row already redeemed.
+      const got = await sql`update sponsor_codes set redeemed_at = ${at}::timestamptz
+        where code = ${code} and redeemed_at is null and exists (select 1 from users where id = ${userId}) returning days`;
+      if (got.length === 0) {
+        return (await sql`select 1 from sponsor_codes where code = ${code}`).length > 0 ? "already" : "unknown";
+      }
+      await sql`update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num((got[0] as { days: unknown }).days)}::int)
+        where id = ${userId}`;
+      return "ok";
+    },
+
     async redeemPromoCampaign(userId, code, nowMs) {
       const at = new Date(nowMs);
       // The code row is locked for the rest of the statement's transaction so the cap is counted
@@ -4873,7 +4926,7 @@ export async function postgresStore(
 
       const dimRows = await sql`
         with ev as (
-          select e.user_id, e.surface, e.app_version, e.lang, e.country, e.experiment_id, e.arm
+          select e.user_id, e.surface, e.app_version, e.build, e.lang, e.country, e.experiment_id, e.arm
             from onboarding_events e
            where (${lo === null} or received_at >= ${lo}) and (${hi === null} or received_at <= ${hi})
              and not exists (select 1 from users u where u.id = e.user_id and (u.staff or (not ${includeTesters} and u.tester)))
@@ -4881,6 +4934,7 @@ export async function postgresStore(
         )
         select distinct 'surface' as k, coalesce(surface, 'app') as v, null::text as x from ev
         union select 'app_version', app_version, null from ev where app_version is not null
+        union select 'build', build, app_version from ev where app_version is not null and build is not null
         union select 'lang', lang, null from ev where lang is not null
         union select 'country', country, null from ev where country is not null
         union select 'acq_source', ${effectiveAcq}, null from users u
@@ -4888,15 +4942,20 @@ export async function postgresStore(
         union select 'arm', arm, experiment_id from ev where arm is not null and experiment_id is not null`;
       const dimensions: FunnelDimensions = { surface: [], app_version: [], lang: [], country: [], acq_source: [], arm: [] };
       const armKeys: [string, { experiment_id: string; arm: string }][] = [];
+      const builds: Record<string, string[]> = {};
       for (const r of dimRows as { k: string; v: string; x: string | null }[]) {
-        if (r.k === "arm") armKeys.push([`${r.x}\u0000${r.v}`, { experiment_id: String(r.x), arm: r.v }]);
+        if (r.k === "build") (builds[String(r.x)] ??= []).push(r.v);
+        else if (r.k === "arm") armKeys.push([`${r.x}\u0000${r.v}`, { experiment_id: String(r.x), arm: r.v }]);
         else dimensions[r.k as FunnelDimension].push(r.v);
       }
       for (const k of FUNNEL_DIMENSIONS) dimensions[k].sort();
       dimensions.arm = armKeys.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, v]) => v);
 
+      for (const v of dimensions.app_version) (builds[v] ??= []).sort();
+
       return {
         dimensions,
+        builds,
         sessions: num(totals[0]?.sessions),
         completed: num(totals[0]?.completed),
         paid: {

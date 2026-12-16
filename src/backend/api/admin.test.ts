@@ -990,6 +990,26 @@ describe("testers and channels (ieat-app#2899)", () => {
     });
   });
 
+  it("compares versions: one funnel per `app_version`, under the other filters, with each version's builds (ieat-app#4518)", async () => {
+    const seen = async (surface: string, app_version: string, build: string, places: string[]) => {
+      const u = await user();
+      await store.recordOnboardingEvents(u, places.map((place) => ({
+        id: `${u}-${place}`, sessionId: `${u}-s`, place, action: "view", contentVersion: 1, at: new Date().toISOString(),
+      }) as never), { surface, app_version, build } as never);
+    };
+    await seen("app", "1.1.57", "320", ["welcome", "goal"]);
+    await seen("app", "1.1.58", "321", ["welcome"]);
+    await seen("app", "1.1.58", "322", ["welcome"]);
+    await seen("web", "1.1.58", "w1", ["welcome"]);
+    type Out = { sessions: number; rows: { place: string; reached: number }[]; builds: Record<string, string[]> };
+    const get = async (q: string) => (await admin("GET", `/admin/api/funnel?surface=app${q}`)).json() as Promise<Out>;
+    const [old, next] = [await get("&app_version=1.1.57"), await get("&app_version=1.1.58")];
+    const reached = (f: Out) => ["welcome", "goal"].map((p) => f.rows.find((r) => r.place === p)!.reached);
+    expect([old.sessions, ...reached(old)]).toEqual([1, 1, 1]);
+    expect([next.sessions, ...reached(next)]).toEqual([2, 2, 0]);
+    expect((await get("")).builds).toEqual({ "1.1.57": ["320"], "1.1.58": ["321", "322", "w1"] });
+  });
+
   it("keeps testers out of the funnel and its per-account list unless `testers=1`", async () => {
     const tf = await user(), sbx = await user(), real = await user();
     await store.setChannel(tf, "testflight");
@@ -2640,5 +2660,15 @@ describe("the example meal over the admin API (#4021)", () => {
     expect((await admin("PUT", ROUTES.adminOnboardingExamples, {})).status).toBe(422);
     // A save that does not say which version it read cannot be guarded, so it is refused.
     expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE })).status).toBe(422);
+  });
+});
+
+describe("the sponsor list over the admin API (calodex_app#4521)", () => {
+  it("lists every sponsor's code to an admin and to nobody else", async () => {
+    await mountWithAdmin();
+    await store.issueSponsorCode({ sponsorId: "42", login: "octo", days: 60, code: "SPONSOR2M-AAAA" });
+    const res = await admin("GET", ROUTES.adminSponsors);
+    expect(await res.json()).toMatchObject({ sponsors: [{ login: "octo", code: "SPONSOR2M-AAAA", sentTo: null }] });
+    expect((await admin("GET", ROUTES.adminSponsors, undefined, "")).status).toBe(401);
   });
 });

@@ -743,6 +743,10 @@ async function behindTheRole(req: Request, url: URL, deps: EngineDeps, adminId: 
     return json(await adminMetrics(deps, "days" in ask ? ask : { ...ask }));
   }
 
+  if (req.method === "GET" && pathname === ROUTES.adminSponsors) {
+    return json({ sponsors: await deps.store.sponsorCodes() });
+  }
+
   if (req.method === "GET" && pathname === ROUTES.adminPromoStats) {
     const rawDays = url.searchParams.get("days");
     return json(await promoStats(deps, rawDays === null ? Number.NaN : Number(rawDays), url.searchParams.get("sandbox") === "1"));

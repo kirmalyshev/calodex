@@ -29,6 +29,8 @@ export interface EngineDeps {
    * and `--demo` get the `log` implementation, which prints the code instead of delivering it.
    */
   mail: MailPort;
+  /** The GitHub sponsor's public email (tests); unset asks GitHub. */
+  githubEmail?: (login: string) => Promise<string | null>;
   /**
    * Apple's AdServices attribution API (ieat-app#3196). OPTIONAL so the many test deps need not
    * name it; absent, `attributeInstall` answers `unavailable` and nothing reaches Apple. The
