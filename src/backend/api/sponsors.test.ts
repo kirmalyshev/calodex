@@ -85,6 +85,7 @@ describe("GitHub Sponsors webhook", () => {
     expect(sent).toMatchObject([{ to: "sponsor@example.com" }]);
     expect(sent[0]!.text).toContain(two!.code);
     expect(sent[0]!.text).toContain("2 months");
+    expect(sent[0]!.text).toStartWith("Thank you for sponsoring my work on GitHub.\n\n");
 
     mount();
     await deliver(event(25));
