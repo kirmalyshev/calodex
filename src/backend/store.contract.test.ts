@@ -129,6 +129,23 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.promoCode(d)).toMatchObject({ kind: "discount", discountCode: "RC_X", percent: 25, days: null });
       });
 
+      it("issues one sponsor code per kind, upgrades, and redeems it once (calodex_app#4521)", async () => {
+        const s = await open();
+        const id = code();
+        const row = (days: number) => ({ sponsorId: id, login: "octo", days, code: code() });
+        const two = (await s.issueSponsorCode(row(60)))!;
+        expect((await s.issueSponsorCode(row(60)))!.code).toBe(two.code);
+        const year = (await s.issueSponsorCode(row(365)))!;
+        expect(await s.issueSponsorCode(row(60))).toBeNull();
+        const u = await account(s);
+        expect(await s.redeemSponsorCode(u, two.code, Date.now())).toBe("unknown");
+        await s.sponsorCodeSent(year.code, "a@example.com");
+        expect(await s.redeemSponsorCode(u, year.code, Date.now())).toBe("ok");
+        expect(await s.redeemSponsorCode(await account(s), year.code, Date.now())).toBe("already");
+        expect(Date.parse((await s.bonusUntil(u))!)).toBeGreaterThan(Date.now() + 364 * 86_400_000);
+        expect((await s.sponsorCodes()).find((r) => r.code === year.code)).toMatchObject({ sentTo: "a@example.com", days: 365 });
+      });
+
       it("creates without overwriting, lists every code with its redemption count, and disables in place", async () => {
         const s = await open();
         const [a, b] = [code(), code()];
@@ -6430,7 +6447,7 @@ function adminRanges(name: string, make: (opts: StoreOptions) => Promise<Store>)
       await s.putAcquisition(app, { source: `asa-${RUN}`, campaign: null, adGroup: null, keyword: null, via: "adservices" });
       const at = new Date().toISOString();
       const ev = (sid: string, action: string) => [{ id: crypto.randomUUID(), sessionId: sid, place: "goal", action, contentVersion: 1, at }];
-      const appCtx = { surface: "app", app_version: v, lang: "de", country: "AT", experiment_id: x, arm: "77" };
+      const appCtx = { surface: "app", app_version: v, build: "b1", lang: "de", country: "AT", experiment_id: x, arm: "77" };
       await s.recordOnboardingEvents(app, ev(`dim-app-${RUN}`, "view") as never, appCtx as never);
       await s.recordOnboardingEvents(app, ev(`dim-app-${RUN}`, "complete") as never, appCtx as never);
       await s.recordOnboardingEvents(web, ev(`dim-web-${RUN}`, "view") as never, { surface: "web", app_version: v, lang: "en", country: "DE" } as never);
@@ -6449,6 +6466,7 @@ function adminRanges(name: string, make: (opts: StoreOptions) => Promise<Store>)
 
       const d = (await f({ surface: "web" })).dimensions;
       expect(d.app_version).toContain(v);
+      expect((await f({ surface: "web" })).builds[v]).toEqual(["b1"]);   // like the values, not narrowed
       expect(d.surface).toEqual(expect.arrayContaining(["app", "web"]));
       expect(d.lang).toEqual(expect.arrayContaining(["de", "en"]));
       expect(d.country).toEqual(expect.arrayContaining(["AT", "DE"]));
@@ -7494,7 +7512,7 @@ if (PG_URL) {
         "grantReferralWeek",
         "hasAdmin", "heartbeatJobs", "identityFor",
         // ieat-app#3167: screen templates and their assets are global content, like onboarding_content.
-        "knownTemplateAssets",
+        "issueSponsorCode", "knownTemplateAssets",
         "listCampaigns", "listOnboardingExperiments", "listPushTemplates", "listScreenTemplates",
         "markCampaignRunning", "mergeUsers", "mergedInto",
         // #687: a RevenueCat TRANSFER moves a grant between two accounts, like the merge.
@@ -7514,12 +7532,12 @@ if (PG_URL) {
         // and scoping to a user that may not exist yet is not a concept the table has (#569).
         "putEmailCode",
         "putFoodRefs", "putNotificationCopy",
-        "putOffProducts", "putOnboardingContent", "putOnboardingExamples", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "referralOf", "referralStats",
+        "putOffProducts", "putOnboardingContent", "putOnboardingExamples", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "redeemSponsorCode", "referralOf", "referralStats",
         // #615: rebuilds the food index over `food_ref`, a table belonging to nobody.
         "refreshFoodIndex",
         "releaseJobs", "restoreEmailCode", "revokeReferralWeek",
         "revokeToken", "runningOnboardingExperiment", "screenTemplate", "searchFoods", "seedPushTemplates", "sendsAwaitingReceipt",
-        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
+        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "sponsorCodeSent", "sponsorCodes", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
         // calodex_app#3917: takes back an email send whose mail failed — email_codes, like putEmailCode.
         "unsendEmailCode", "updateCampaign",
         "upsertDeviceUser", "userIdForIdentity", "userIdForToken",

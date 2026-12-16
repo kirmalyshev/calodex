@@ -366,6 +366,20 @@ button.quiet { box-shadow: none; color: var(--muted); }
 tr.tot td { font-weight: 600; background: var(--bg); }
 .abar.wide { width: 160px; flex-basis: 160px; }
 .fp { padding: 6px 14px 10px; }
+.vs { padding: 4px 14px 10px; }
+.vs .vs-grid { display: grid; grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr); gap: 8px; align-items: center; }
+.vs .vs-head { padding: 10px 0; }
+.vs select { width: 100%; }
+.vs .chip::before { display: none; }
+#versions-dims { max-width: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.vs .vs-mid { text-align: center; justify-self: center; }
+.vs .vs-step { padding: 10px 0; border-top: 1px solid var(--hair); }
+.vs .vs-name { font-weight: 600; margin-bottom: 6px; }
+.vs .vs-side { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.vs .vs-side .abar { flex: 1; min-width: 0; width: auto; }
+.vs .vs-side b { min-width: 30px; text-align: right; }
+.vs .vs-side span { min-width: 34px; text-align: right; }
+@media (max-width: 600px) { #versions-dims { grid-template-columns: 1fr 1fr; } .vs .vs-grid { grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr); } }
 .fp .fp-st { display: grid; grid-template-columns: 28px minmax(120px, 1.1fr) minmax(120px, 1.4fr) 64px 64px 64px; gap: 10px; align-items: center; padding: 9px 0; }
 .fp .fp-st.fp-hd { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-bottom: 1px solid var(--hair); padding: 10px 0 6px; }
 .fp .fp-n { width: 22px; height: 22px; border-radius: 50%; background: var(--hair); font-size: 12px; display: grid; place-items: center; }
@@ -550,6 +564,7 @@ details.how p { margin-top: 8px; }
     <a href="#numbers" data-nav="numbers">Numbers</a>
     <a href="#pushes" data-nav="pushes">Pushes</a>
     <a href="#funnel" data-nav="funnel">Funnel</a>
+    <a href="#versions" data-nav="versions">Versions</a>
     <a href="#experiments" data-nav="experiments">Experiments</a>
     <a href="#campaigns" data-nav="campaigns">Campaigns</a>
     <a href="#promo-codes" data-nav="promo-codes">Promo codes</a>
@@ -571,6 +586,7 @@ details.how p { margin-top: 8px; }
         <option value="numbers">Numbers</option>
         <option value="pushes">Pushes</option>
         <option value="funnel">Funnel</option>
+        <option value="versions">Versions</option>
         <option value="campaigns">Campaigns</option>
         <option value="promo-codes">Promo codes</option>
         <option value="referrals">Referrals</option>
@@ -634,6 +650,23 @@ details.how p { margin-top: 8px; }
         </thead>
         <tbody></tbody>
       </table></div>
+    </div>
+  </div></div>
+</section>
+
+<section class="view hidden" id="view-versions">
+  <div id="state-versions"></div>
+  <div class="vbody hidden" id="body-versions"><div class="nv">
+    <label class="muted"><input type="checkbox" id="versions-testers"> Include testers (TestFlight, dev, sandbox)</label>
+    <p class="muted" id="versions-scope"></p>
+    <p class="muted" id="versions-dims"></p>
+    <div class="card vs" id="versions-path">
+      <div class="vs-grid vs-head">
+        <div><div class="muted">Version A</div><select id="version-a" aria-label="Version A"></select><div class="muted" id="version-a-sum"></div></div>
+        <div class="muted vs-mid">B − A<br>of prev. step</div>
+        <div><div class="muted">Version B</div><select id="version-b" aria-label="Version B"></select><div class="muted" id="version-b-sum"></div></div>
+      </div>
+      <div id="versions-steps"></div>
     </div>
   </div></div>
 </section>
@@ -1849,7 +1882,7 @@ details.how p { margin-top: 8px; }
   // an empty box is "everything on that side" — and both empty is All time. It is ONE range for
   // every panel that has one, and it lives in the hash so a link reproduces exactly what the
   // admin was looking at. Content and system views never show it.
-  var RANGED = { numbers: 1, pushes: 1, funnel: 1, experiments: 1, campaigns: 1, referrals: 1, accounts: 1, recognitions: 1 };
+  var RANGED = { numbers: 1, pushes: 1, funnel: 1, versions: 1, experiments: 1, campaigns: 1, referrals: 1, accounts: 1, recognitions: 1 };
   var range = { from: null, to: null };
   var rangeSet = false;   // the admin or a link named a window — until then the hash stays clean
   var rangePreset = null; // the preset button that set the window ("range-7d"…), null once a box is typed
@@ -2714,24 +2747,27 @@ details.how p { margin-top: 8px; }
   // TestFlight, dev and sandbox accounts are left out of the funnel unless this is ticked (ieat-app#2899).
   var FUNNEL_DIMS = [["surface", "surface"], ["app_version", "version"], ["lang", "language"],
     ["country", "country"], ["acq_source", "source"], ["arm", "arm"]];
-  function funnelQuery() {
+  function funnelQuery(view, version) {
     var q = rangeQS();
-    if ($("funnel-testers").checked) q += (q ? "&" : "") + "testers=1";
+    if ($(view + "-testers").checked) q += (q ? "&" : "") + "testers=1";
     FUNNEL_DIMS.forEach(function (d) {
-      var sel = $("funnel-dim-" + d[0]);
+      var sel = $(view + "-dim-" + d[0]);
       if (sel && sel.value) q += (q ? "&" : "") + (d[0] === "arm" ? sel.value : d[0] + "=" + sel.value);
     });
+    if (version) q += (q ? "&" : "") + "app_version=" + encodeURIComponent(version);
     return q ? "?" + q : "";
   }
-  function funnelDims(dims) {
-    var host = $("funnel-dims");
+  function funnelDims(view, dims) {
+    var host = $(view + "-dims");
     FUNNEL_DIMS.forEach(function (d) {
-      var sel = $("funnel-dim-" + d[0]);
+      // The Versions page picks its two versions itself.
+      if (view === "versions" && d[0] === "app_version") return;
+      var sel = $(view + "-dim-" + d[0]);
       if (!sel) {
         sel = document.createElement("select");
-        sel.id = "funnel-dim-" + d[0];
+        sel.id = view + "-dim-" + d[0];
         sel.setAttribute("aria-label", "Filter by " + d[1]);
-        sel.addEventListener("change", function () { run("funnel"); });
+        sel.addEventListener("change", function () { run(view); });
         host.appendChild(sel);
         host.appendChild(document.createTextNode(" "));
       }
@@ -2752,22 +2788,140 @@ details.how p { margin-top: 8px; }
   }
   $("funnel-testers").addEventListener("change", function () { run("funnel"); });
 
+  /** One funnel answer as the path's steps: what the Funnel and the Versions pages draw. */
+  function funnelSteps(f) {
+    var atPaywall = 0;
+    f.rows.forEach(function (r) { if (r.place === "paywall") atPaywall = r.people; });
+    // Paid-after-plans is counted per run and viewers per session string, so a reused string could tip it over.
+    var viaPlans = Math.min(f.paid.viaPaywall, atPaywall);
+    // A step counts the people who got to it or past it (ieat-app#3339), so no row can hold more than the one before.
+    // The paywall's two interstitials are optional branches: reached counts every run that
+    // passed them to a later screen, which is exactly what "shown" must not mean. Their step
+    // counts the people whose own view row exists; the ordinary steps keep the lost-outbox rule.
+    var steps = f.rows.map(function (r) {
+      var optional = r.place === "paywall_try" || r.place === "paywall_offer";
+      return { name: STEP_NAMES[r.place] || r.place, id: r.place, n: optional ? r.people : (r.reached === undefined ? r.people : r.reached) };
+    });
+    // The questions are answered BEFORE the paywall, so the step sits there (ieat-app#3326).
+    var atPay = steps.findIndex(function (s) { return s.id === "paywall"; });
+    // A run whose complete event was lost is still past the questions, and one that never saw the summary is not
+    // above it: the step sits between its neighbours so a lost event cannot make a join.
+    var after = atPay < 0 ? 0 : steps[atPay].n;
+    var before = atPay < 1 ? f.sessions : steps[atPay - 1].n;
+    steps.splice(atPay < 0 ? steps.length : atPay, 0, { name: "Answered the questions", id: "complete", n: Math.min(before, Math.max(f.completed, after)), fin: true });
+    // The funnel's last step (#812): of the starters, the runs whose account's own entitlement
+    // record's earliest grant lands at or after the run's start — the server's record, never a
+    // client event; a record older than that is a payment this run did not cause.
+    // Right after the plans: only the people who SAW them count here, so the step can never exceed the one before.
+    var atPlans = steps.findIndex(function (s) { return s.id === "paywall"; });
+    // Every flow place stays (sign-up included: that is where people leave). The paid row is an outcome off the plans:
+    // it is measured against the people who SAW them and draws no gap to the screens after it, which people who did not
+    // pay reach too.
+    steps.splice(atPlans < 0 ? steps.length : atPlans + 1, 0, { name: "Converted to paid", id: "paid", n: viaPlans, fin: true });
+    // What a step is measured against and what leaves it: the paid row and the gap into it use the plan VIEWERS.
+    var prevN = function (i) {
+      if (!i) return null;
+      var p = steps[i - 1];
+      if (steps[i].id === "paid") return atPaywall;
+      return p.id === "paid" ? steps[i - 2].n : p.n;
+    };
+return { steps: steps, prevN: prevN, atPaywall: atPaywall, viaPlans: viaPlans };
+  }
+
+  // ── Versions (ieat-app#4518) ───────────────────────────────────────────────────────────────
+  // Two app versions, each the funnel endpoint asked with that app_version under the same filters.
+  var versionsLoad = 0;
+  ["version-a", "version-b", "versions-testers"].forEach(function (id) {
+    $(id).addEventListener("change", function () { run("versions"); });
+  });
+
+  function loadVersions() {
+    var mine = ++versionsLoad;
+    // A superseded load never settles: neither its answer nor its failure touches the newer one.
+    var stale = function () { return new Promise(function () {}); };
+    var builds = {};
+    return api("GET", "/admin/api/funnel" + funnelQuery("versions")).then(function (all) {
+      if (mine !== versionsLoad) return stale();
+      lastEcho = all.range;
+      rangeNote();
+      funnelDims("versions", all.dimensions);
+      builds = all.builds || {};
+      $("versions-scope").textContent = echoLabel(all.range) + " \u00b7 runs that started in the window \u00b7 staff" +
+        ($("versions-testers").checked ? "" : " and known testers") + " excluded \u00b7 the range and filters apply to both versions";
+      var list = ((all.dimensions && all.dimensions.app_version) || []).slice()
+        .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+      var picks = [["version-a", list[list.length - 2] || list[0]], ["version-b", list[list.length - 1]]].map(function (p) {
+        var sel = $(p[0]), keep = sel.value;
+        sel.textContent = "";
+        list.forEach(function (v) {
+          var b = builds[v] || [];
+          sel.appendChild(new Option(b.length ? v + " (" + b.join(", ") + ")" : v, v));
+        });
+        sel.value = list.indexOf(keep) === -1 ? p[1] || "" : keep;
+        return sel.value;
+      });
+      if (!list.length) return drawVersions([]);
+      return Promise.all(picks.map(function (v) { return api("GET", "/admin/api/funnel" + funnelQuery("versions", v)); }))
+        .then(function (two) { return mine === versionsLoad ? drawVersions(two) : stale(); });
+    }).catch(function (e) {
+      if (mine !== versionsLoad) return stale();
+      throw e;
+    });
+  }
+
+  function drawVersions(two) {
+    var host = $("versions-steps");
+    host.textContent = "";
+    ["version-a-sum", "version-b-sum"].forEach(function (id, i) {
+      var f = two[i];
+      $(id).textContent = f ? f.sessions + " started \u00b7 " + pct1(f.paid.converted, f.sessions) + " paid" : "";
+    });
+    if (!two.length) {
+      host.appendChild(el("p", "muted", "No app version has onboarding runs in this window."));
+      return;
+    }
+    var cols = two.map(funnelSteps);
+    cols[0].steps.forEach(function (s, i) {
+      var step = el("div", "vs-step");
+      step.appendChild(el("div", "vs-name", (i + 1) + ". " + s.name));
+      var grid = el("div", "vs-grid");
+      var shares = [];
+      cols.forEach(function (c, k) {
+        var n = c.steps[i].n, prev = c.prevN(i), first = c.steps[0].n;
+        shares.push(prev ? (n / prev) * 100 : null);
+        var side = el("div", "vs-side");
+        var bar = el("div", "abar");
+        var fill = document.createElement("i");
+        fill.style.width = (first ? Math.min(100, (n / first) * 100) : 0).toFixed(1) + "%";
+        bar.appendChild(fill);
+        side.appendChild(bar);
+        side.appendChild(el("b", "", String(n)));
+        side.appendChild(el("span", "muted", prev ? Math.round(shares[k]) + "%" : "\u2014"));
+        grid.appendChild(side);
+      });
+      var d = shares[0] === null || shares[1] === null ? null : Math.round(shares[1] - shares[0]);
+      var mid = el("div", "vs-mid");
+      if (d !== null) mid.appendChild(el("span", "chip " + (d > 0 ? "g" : d < 0 ? "b" : "n"), (d > 0 ? "+" : "") + d + " pp"));
+      grid.insertBefore(mid, grid.lastChild);
+      step.appendChild(grid);
+      host.appendChild(step);
+    });
+  }
+
   function loadFunnel() {
-    return api("GET", "/admin/api/funnel" + funnelQuery()).then(function (f) {
+    return api("GET", "/admin/api/funnel" + funnelQuery("funnel")).then(function (f) {
       lastEcho = f.range;
       rangeNote();
-      funnelDims(f.dimensions);
+      funnelDims("funnel", f.dimensions);
       var kp = $("funnel-kpi");
       kp.textContent = "";
       // The target metric is payment (ieat-app#3326): paid / started leads, the funnel to it
       // follows, and answering the questions is a secondary tile.
-      var atPaywall = 0;
-      f.rows.forEach(function (r) { if (r.place === "paywall") atPaywall = r.people; });
+      var path = funnelSteps(f);
+      var atPaywall = path.atPaywall, viaPlans = path.viaPlans, steps = path.steps, prevN = path.prevN;
       kpi(kp, "Paid / started", pct1(f.paid.converted, f.sessions), "", f.paid.converted + " paid of " + f.sessions + " started");
       // Paywall views are only recorded since the date in paywallSince (ieat-app#3339): a window that opens before it
       // counts runs whose paywall was never logged, so the tile says so rather than read as a low rate.
-      // Paid-after-plans is counted per run and viewers per session string, so a reused string could tip it over.
-      var viaPlans = Math.min(f.paid.viaPaywall, atPaywall);
       var since = f.paywallSince ? f.paywallSince.slice(0, 10) : null;
       var before = f.range.from === null || f.range.from < f.paywallSince;
       var seenNote = since ? (before ? "paywall views recorded since " + since : "") : "no paywall view recorded yet";
@@ -2788,37 +2942,6 @@ details.how p { margin-top: 8px; }
         $("funnel-users-cap").classList.add("hidden");
         return;
       }
-      // A step counts the people who got to it or past it (ieat-app#3339), so no row can hold more than the one before.
-      // The paywall's two interstitials are optional branches: reached counts every run that
-      // passed them to a later screen, which is exactly what "shown" must not mean. Their step
-      // counts the people whose own view row exists; the ordinary steps keep the lost-outbox rule.
-      var steps = f.rows.map(function (r) {
-        var optional = r.place === "paywall_try" || r.place === "paywall_offer";
-        return { name: STEP_NAMES[r.place] || r.place, id: r.place, n: optional ? r.people : (r.reached === undefined ? r.people : r.reached) };
-      });
-      // The questions are answered BEFORE the paywall, so the step sits there (ieat-app#3326).
-      var atPay = steps.findIndex(function (s) { return s.id === "paywall"; });
-      // A run whose complete event was lost is still past the questions, and one that never saw the summary is not
-      // above it: the step sits between its neighbours so a lost event cannot make a join.
-      var after = atPay < 0 ? 0 : steps[atPay].n;
-      var before = atPay < 1 ? f.sessions : steps[atPay - 1].n;
-      steps.splice(atPay < 0 ? steps.length : atPay, 0, { name: "Answered the questions", id: "complete", n: Math.min(before, Math.max(f.completed, after)), fin: true });
-      // The funnel's last step (#812): of the starters, the runs whose account's own entitlement
-      // record's earliest grant lands at or after the run's start — the server's record, never a
-      // client event; a record older than that is a payment this run did not cause.
-      // Right after the plans: only the people who SAW them count here, so the step can never exceed the one before.
-      var atPlans = steps.findIndex(function (s) { return s.id === "paywall"; });
-      // Every flow place stays (sign-up included: that is where people leave). The paid row is an outcome off the plans:
-      // it is measured against the people who SAW them and draws no gap to the screens after it, which people who did not
-      // pay reach too.
-      steps.splice(atPlans < 0 ? steps.length : atPlans + 1, 0, { name: "Converted to paid", id: "paid", n: viaPlans, fin: true });
-      // What a step is measured against and what leaves it: the paid row and the gap into it use the plan VIEWERS.
-      var prevN = function (i) {
-        if (!i) return null;
-        var p = steps[i - 1];
-        if (steps[i].id === "paid") return atPaywall;
-        return p.id === "paid" ? steps[i - 2].n : p.n;
-      };
       var leaving = function (i) {
         var s = steps[i], next = steps[i + 1];
         if (!next) return null;
@@ -2986,7 +3109,7 @@ details.how p { margin-top: 8px; }
   }
 
   function fetchFunnelUsers() {
-    var q = funnelQuery();
+    var q = funnelQuery("funnel");
     var path = "/admin/api/funnel/users" + (q ? q + "&" : "?") + "limit=50"
       + (funnelPage.cursor ? "&cursor=" + encodeURIComponent(funnelPage.cursor) : "")
       + (funnelPage.leftAt ? "&leftAt=" + encodeURIComponent(funnelPage.leftAt) : "");
@@ -4975,6 +5098,7 @@ details.how p { margin-top: 8px; }
     experiments: { title: "Experiments", load: loadExperiments },
     pushes: { title: "Pushes", load: loadPushes },
     funnel: { title: "Funnel", load: loadFunnel },
+    versions: { title: "Versions", load: loadVersions },
     campaigns: { title: "Campaigns", load: loadCampaigns },
     "promo-codes": { title: "Promo codes", load: loadPromoCodes },
     referrals: { title: "Referrals", load: loadReferrals },

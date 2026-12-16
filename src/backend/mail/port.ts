@@ -21,7 +21,8 @@ export interface MailPort {
   /**
    * Deliver an OPERATOR alert — the same path deploy/disk-alert.sh uses: the address ACME expiry
    * notices already reach (ieat-app#3435). Plain text, English, no copy table: it is for the
-   * person who runs the instance, not a user. May throw; the caller treats a failed alert as a
+   * person who runs the instance, not a user. The GitHub sponsor's code mail (calodex_app#4521) is
+   * also plain English text with no user language, and goes through here. May throw; the caller treats a failed alert as a
    * log line, never as a failure of the turn that raised it.
    */
   sendAlert(to: string, subject: string, text: string): Promise<void>;

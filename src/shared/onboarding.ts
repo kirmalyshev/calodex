@@ -2510,6 +2510,8 @@ export interface OnboardingFunnel {
   rows: FunnelRow[];
   /** Every value each dimension holds in the window, sorted, whatever filters narrowed the counts (ieat-app#3196). */
   dimensions: FunnelDimensions;
+  /** Each `app_version` in `dimensions` and the builds its events carry, for the compare columns' labels (ieat-app#4518). */
+  builds: Record<string, string[]>;
 }
 
 /** The funnel's single-value dimensions (ieat-app#3196): the stamped event context, and the account's `acq_source`. */
