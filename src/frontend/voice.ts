@@ -24,7 +24,7 @@
 // rejected `getUserMedia` or `prefers-reduced-motion` leaves the bars static.
 import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { LANG_TAG } from "../shared/lang.ts";
-import { VOICE_CONTINUOUS, VOICE_IDLE, voiceReduce, type VoiceEvent, type VoiceNote, type VoiceState } from "../shared/voice.ts";
+import { VOICE_CONTINUOUS, VOICE_IDLE, voiceActive, voiceReduce, type VoiceEvent, type VoiceNote, type VoiceState } from "../shared/voice.ts";
 import { el, lang } from "./shell.ts";
 
 interface Recognition {
@@ -114,7 +114,7 @@ export function attachMic(o: {
     const session = meterSession;
     navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
       // The session ended while the stream was being opened: close it, draw nothing.
-      if (session !== meterSession || !state.listening) { for (const track of stream.getTracks()) track.stop(); return; }
+      if (session !== meterSession || state.phase !== "listening") { for (const track of stream.getTracks()) track.stop(); return; }
       let ctx: AudioContext | null = null;
       let analyser: AnalyserNode;
       try {
@@ -174,44 +174,50 @@ export function attachMic(o: {
   const sync = (): void => {
     if (Ctor === null) return;
     // A locked composer (a meal updating) owns no mic: end a running session before drawing.
-    if (!enabled() && state.listening) dispatch({ type: "stop" });
-    const listening = state.listening;
+    if (!enabled() && voiceActive(state)) dispatch({ type: "stop" });
+    const session = voiceActive(state);
     const active = enabled();
     const armed = o.armed();
     // The slot is never empty (v-rv1106, as iOS does): a locked composer shows Send DISABLED
     // rather than nothing, so the lock reads as a locked send instead of a missing control.
-    show(send, !listening && (armed || !active));
-    if (o.add !== undefined) show(o.add, !listening);
-    show(cancel, listening);
+    show(send, !session && (armed || !active));
+    if (o.add !== undefined) show(o.add, !session);
+    show(cancel, session);
     cancel.setAttribute("aria-label", t().composerMicCancel);
-    // Words typed: the mic sits left of Send; empty: it takes Send's slot; listening: it IS the ✓.
-    field.classList.toggle("beside", armed && !listening && active);
+    // Words typed: the mic sits left of Send; empty: it takes Send's slot; a session: it IS the ✓.
+    field.classList.toggle("beside", armed && !session && active);
     // Send's accent: each screen's `arm` sets the same; kept in sync here after dictation too.
     field.classList.toggle("on", armed);
-    mic.classList.toggle("p", listening);
-    glyph.className = `ico i-${listening ? "check" : state.blocked ? "mic-off" : "mic"}`;
-    mic.setAttribute("aria-label", listening ? t().composerMicStop : state.blocked ? t().composerMicBlocked : t().composerMic);
+    const blocked = state.phase === "idle" && state.blocked;
+    const noteKind = state.phase === "idle" ? state.note : null;
+    mic.classList.toggle("p", session);
+    glyph.className = `ico i-${session ? "check" : blocked ? "mic-off" : "mic"}`;
+    mic.setAttribute("aria-label", session ? t().composerMicStop : blocked ? t().composerMicBlocked : t().composerMic);
     mic.disabled = !active;
     show(mic, active);
-    wave.hidden = !listening;
-    field.classList.toggle("listening", listening);
-    words.placeholder = listening && words.value === "" ? t().composerListening : restingPlaceholder();
-    note.textContent = state.note === null ? "" : notes[state.note]();
-    note.hidden = state.note === null;
+    wave.hidden = !session;
+    field.classList.toggle("listening", session);
+    words.placeholder = session && words.value === "" ? t().composerListening : restingPlaceholder();
+    note.textContent = noteKind === null ? "" : notes[noteKind]();
+    note.hidden = noteKind === null;
   };
-  const dispatch = (e: VoiceEvent): void => {
+  const dispatch = (e: VoiceEvent): VoiceState => {
     const was = state;
     state = voiceReduce(state, e);
-    if (state === was) return;
+    if (state === was) return state;
     if (state.text !== was.text) words.value = state.text;
     // The reducer ended the session (✓, ✕, typing, the clip): the recognizer follows.
-    if (was.listening && !state.listening && rec !== null) { const r = rec; rec = null; r.stop(); }
-    if (was.listening && !state.listening) stopMeter();
+    if (voiceActive(was) && !voiceActive(state) && rec !== null) { const r = rec; rec = null; r.stop(); }
+    if (was.phase === "listening" && state.phase !== "listening") stopMeter();
     (o.onChange ?? sync)();
+    return state;
   };
   const start = (): void => {
     if (Ctor === null || !enabled()) return;
     const r = new Ctor();
+    const opened = dispatch({ type: "start", field: words.value, asking: false });
+    if (opened.phase !== "starting") return;
+    const attempt = opened.attempt;
     r.lang = LANG_TAG[lang];
     r.interimResults = true;
     r.continuous = VOICE_CONTINUOUS;
@@ -223,30 +229,34 @@ export function attachMic(o: {
       // Continuous: one segment per phrase. Chrome leads each later one with a space, an on-device
       // engine may not, so every segment is trimmed and joined with exactly one.
       const segments = Array.from(e.results, (x) => (x[0]?.transcript ?? "").trim()).filter((x) => x !== "");
-      dispatch({ type: "result", transcript: segments.join(" ") });
+      dispatch({ type: "result", attempt, transcript: segments.join(" ") });
     };
-    r.onstart = () => { if (rec === r) startMeter(); };
-    r.onerror = (e) => { if (rec === r) { rec = null; dispatch({ type: "error", code: e.error }); } };
-    r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end" }); } };
+    r.onstart = () => { if (rec === r) {
+      if (!form.isConnected || !form.contains(document.activeElement)) { stop(); return; }
+      const next = dispatch({ type: "started", attempt });
+      if (next.phase === "listening") startMeter();
+    } };
+    r.onerror = (e) => { if (rec === r) { rec = null; dispatch({ type: "error", attempt, code: e.error }); } };
+    r.onend = () => { if (rec === r) { rec = null; dispatch({ type: "end", attempt }); } };
     rec = r;
-    dispatch({ type: "start", field: words.value });
     // Esc and blur live on the field: a session started with focus elsewhere must still answer them.
     words.focus();
-    try { r.start(); } catch (err) { console.error(err); rec = null; dispatch({ type: "error", code: "start-failed" }); }
+    try { r.start(); } catch (err) { console.error(err); rec = null; dispatch({ type: "error", attempt, code: "start-failed" }); }
   };
-  const stop = (): void => dispatch({ type: "stop" });
+  const stop = (): void => { dispatch({ type: "stop" }); };
+  const interrupt = (): void => { dispatch({ type: "interrupt" }); };
 
   // The press must not take focus from the field: its blur would stop listening first, and the
   // click would then read "not listening" and start again instead of stopping.
   mic.addEventListener("mousedown", (e) => e.preventDefault());
-  mic.addEventListener("click", () => (state.listening ? stop() : start()));
+  mic.addEventListener("click", () => (voiceActive(state) ? stop() : start()));
   // ✕ is the ONE way to cancel: the field goes back to what it held at the tap.
   cancel.addEventListener("mousedown", (e) => e.preventDefault());
   cancel.addEventListener("click", () => dispatch({ type: "cancel" }));
   // Typing, blur and leaving the screen stop listening and keep what is there.
   words.addEventListener("input", () => { dispatch({ type: "typed" }); sync(); });
   // …except a blur onto the row's own ✕ or ✓: Shift+Tab to ✕ must reach it still listening.
-  words.addEventListener("blur", (e) => { const to = (e as FocusEvent).relatedTarget; if (to !== cancel && to !== mic) stop(); });
+  words.addEventListener("blur", (e) => { const to = (e as FocusEvent).relatedTarget; if (to !== cancel && to !== mic) interrupt(); });
   // Sending (Enter while listening included) ends the session first, so nothing heard after the
   // press lands in a field the send is about to clear. Capture: before the composer's own submit.
   form.addEventListener("submit", stop, { capture: true });
