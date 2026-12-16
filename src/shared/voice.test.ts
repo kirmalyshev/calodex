@@ -3,7 +3,7 @@ import { MAX_USER_LINE } from "./contract.ts";
 import { VOICE_IDLE, voiceActive, voiceReduce, type VoiceEvent, type VoiceState } from "./voice.ts";
 
 const run = (events: VoiceEvent[], from: VoiceState = VOICE_IDLE): VoiceState => events.reduce(voiceReduce, from);
-const start = (field = "", events: VoiceEvent[] = []): VoiceState => run([{ type: "start", field }, ...events]);
+const start = (field = "", events: VoiceEvent[] = [], asking = false): VoiceState => run([{ type: "start", field, asking }, ...events]);
 const listening = (field = "", events: VoiceEvent[] = []): VoiceState => {
   const s = start(field);
   return run([{ type: "started", attempt: s.attempt }, ...events], s);
@@ -17,7 +17,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
   test("start records the field as base and waits for the recognizer in starting", () => {
     const s = start("two eggs");
     expect(s).toEqual({
-      phase: "starting", attempt: 1,
+      phase: "starting", attempt: 1, asking: false,
       base: "two eggs", heard: "", text: "two eggs",
     });
     expect("blocked" in s).toBe(false);
@@ -32,7 +32,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
 
   test("a stale started answer does not move a newer attempt", () => {
     const first = start("");
-    const newer = run([{ type: "stop" }, { type: "start", field: "new" }], first);
+    const newer = run([{ type: "stop" }, { type: "start", field: "new", asking: false }], first);
     expect(newer).toMatchObject({ phase: "starting", attempt: first.attempt + 1 });
     expect(voiceReduce(newer, { type: "started", attempt: first.attempt })).toBe(newer);
     expect(newer.phase).toBe("starting");
@@ -96,7 +96,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
   test("a result from an older attempt is ignored by a new attempt", () => {
     const first = listening();
     const stopped = voiceReduce(first, { type: "stop" });
-    const second = voiceReduce(stopped, { type: "start", field: "new" });
+    const second = voiceReduce(stopped, { type: "start", field: "new", asking: false });
     const next = voiceReduce(second, { type: "result", attempt: first.attempt, transcript: "stale" });
     expect(next).toBe(second);
     expect(next.text).toBe("new");
@@ -130,9 +130,26 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
     expect(next).toMatchObject({ phase: "idle", text: "a b" });
   });
 
+  test("start records whether its surface is asking the OS permission prompt", () => {
+    expect(start("a", [], true)).toMatchObject({ phase: "starting", asking: true });
+  });
+
   test("an interrupt while starting ends the attempt and keeps the text", () => {
     const s = start("a");
     expect(voiceReduce(s, { type: "interrupt" })).toMatchObject({ phase: "idle", text: "a" });
+  });
+
+  test("an interrupt while the OS permission prompt is asking changes nothing", () => {
+    const s = start("a", [], true);
+    expect(voiceReduce(s, { type: "interrupt" })).toBe(s);
+    expect(s).toMatchObject({ phase: "starting", asking: true, text: "a" });
+  });
+
+  test("the permission prompt flag does not follow the attempt into listening", () => {
+    const s = start("a", [], true);
+    const next = voiceReduce(s, { type: "started", attempt: s.attempt });
+    expect(next).toMatchObject({ phase: "listening" });
+    expect("asking" in next).toBe(false);
   });
 
   test("an interrupt while listening stops and keeps the text", () => {
@@ -155,7 +172,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
     const s = listening("a");
     const next = run([{ type: "result", attempt: s.attempt, transcript: "b" }, { type: "sent" }], s);
     expect(next).toEqual({ ...VOICE_IDLE, attempt: s.attempt });
-    expect(voiceReduce(next, { type: "start", field: "" }).attempt).toBe(s.attempt + 1);
+    expect(voiceReduce(next, { type: "start", field: "", asking: false }).attempt).toBe(s.attempt + 1);
   });
 
   test("end with nothing heard is the nothing note, even over a non-empty base", () => {
@@ -172,7 +189,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
   test("a stale end is refused by a new attempt", () => {
     const first = listening();
     const stopped = voiceReduce(first, { type: "stop" });
-    const second = voiceReduce(stopped, { type: "start", field: "new" });
+    const second = voiceReduce(stopped, { type: "start", field: "new", asking: false });
     expect(voiceReduce(second, { type: "end", attempt: first.attempt })).toBe(second);
     expect(second).toMatchObject({ phase: "starting", text: "new" });
   });
@@ -180,7 +197,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
   test("a stale error is refused by a new attempt", () => {
     const first = listening();
     const stopped = voiceReduce(first, { type: "stop" });
-    const second = voiceReduce(stopped, { type: "start", field: "new" });
+    const second = voiceReduce(stopped, { type: "start", field: "new", asking: false });
     expect(voiceReduce(second, { type: "error", attempt: first.attempt, code: "aborted" })).toBe(second);
     expect(second).toMatchObject({ phase: "starting", text: "new" });
   });
@@ -244,7 +261,7 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
   test("a new start clears blocked and the note", () => {
     const first = listening();
     const denied = voiceReduce(first, { type: "error", attempt: first.attempt, code: "not-allowed" });
-    const next = voiceReduce(denied, { type: "start", field: "" });
+    const next = voiceReduce(denied, { type: "start", field: "", asking: false });
     expect(next).toMatchObject({ phase: "starting", attempt: first.attempt + 1 });
     expect("blocked" in next).toBe(false);
     expect("note" in next).toBe(false);
@@ -252,14 +269,14 @@ describe("voiceReduce (calodex_app#4104, #4378)", () => {
 
   test("a second start while starting or listening changes nothing", () => {
     const starting = start("a");
-    expect(voiceReduce(starting, { type: "start", field: "again" })).toBe(starting);
+    expect(voiceReduce(starting, { type: "start", field: "again", asking: false })).toBe(starting);
     const active = listening("a");
-    expect(voiceReduce(active, { type: "start", field: "again" })).toBe(active);
+    expect(voiceReduce(active, { type: "start", field: "again", asking: false })).toBe(active);
   });
 
   test("every phase × event pair is listed exactly where the table means it", () => {
     const events = (attempt: number): Record<VoiceEvent["type"], VoiceEvent> => ({
-      start: { type: "start", field: "again" },
+      start: { type: "start", field: "again", asking: false },
       started: { type: "started", attempt },
       stop: { type: "stop" },
       cancel: { type: "cancel" },

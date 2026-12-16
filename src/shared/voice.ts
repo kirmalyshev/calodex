@@ -10,8 +10,9 @@
 // space, and the whole transcript so far, clipped to MAX_USER_LINE — and reaching the clip ends the
 // session. ✕ (`cancel`) puts back exactly `base`; ✓ (`stop`) keeps the text, and so do typing,
 // leaving the screen, blur and the keyboard hiding. Blur/keyboard are `interrupt`: they end the
-// attempt in either active phase. The recognizer runs continuous — a pause does not end it
-// (VOICE_CONTINUOUS). The words are never sent by the mic.
+// attempt in either active phase, except while the surface's own OS permission prompt is asking —
+// that prompt's blur and keyboard hide are the prompt's, not the user's leaving. The recognizer runs
+// continuous — a pause does not end it (VOICE_CONTINUOUS). The words are never sent by the mic.
 import { MAX_USER_LINE } from "./contract.ts";
 
 export type VoiceNote = "denied" | "nothing" | "unavailable" | null;
@@ -42,7 +43,11 @@ export type VoiceState =
       /** The line under the composer, or none. */
       note: VoiceNote;
     })
-  | (VoiceFields & { phase: "starting" })
+  | (VoiceFields & {
+      phase: "starting";
+      /** The surface's own OS permission prompt is showing; its focus side effects are not the user leaving. */
+      asking: boolean;
+    })
   | (VoiceFields & { phase: "listening" });
 
 export const VOICE_IDLE: VoiceState = { phase: "idle", attempt: 0, blocked: false, note: null, base: "", heard: "", text: "" };
@@ -51,8 +56,9 @@ export const VOICE_IDLE: VoiceState = { phase: "idle", attempt: 0, blocked: fals
 export const voiceActive = (s: VoiceState): boolean => s.phase !== "idle";
 
 export type VoiceEvent =
-  /** The mic tapped while idle, with the field's current value — the caller starts the recognizer. */
-  | { type: "start"; field: string }
+  /** The mic tapped while idle, with the field's current value — the caller starts the recognizer.
+      `asking` is true only for the surface's own OS permission prompt (the web has none and passes false). */
+  | { type: "start"; field: string; asking: boolean }
   /** The recognizer answered that capture started. */
   | { type: "started"; attempt: number }
   /** ✓ or leaving the screen — the caller stops the recognizer; the text stays. */
@@ -126,7 +132,7 @@ const stop = (s: VoiceState): VoiceState => idle(s);
 const VOICE_TABLE: VoiceTable = {
   idle: {
     start: (s, e) => ({
-      phase: "starting", attempt: s.attempt + 1,
+      phase: "starting", attempt: s.attempt + 1, asking: e.asking,
       base: e.field, heard: "", text: e.field,
     }),
     // An error resolves the session but not the field: ✕ is still allowed to mean "put it back".
@@ -135,7 +141,9 @@ const VOICE_TABLE: VoiceTable = {
     sent,
   },
   starting: {
-    started: (s, e) => (current(s, e.attempt) ? { ...s, phase: "listening" } : s),
+    started: (s, e) => (current(s, e.attempt)
+      ? { phase: "listening", attempt: s.attempt, base: s.base, heard: s.heard, text: s.text }
+      : s),
     result,
     error,
     end,
@@ -143,7 +151,7 @@ const VOICE_TABLE: VoiceTable = {
     cancel,
     typed,
     sent,
-    interrupt: stop,
+    interrupt: (s) => (s.phase === "starting" && s.asking ? s : stop(s)),
   },
   listening: {
     result,

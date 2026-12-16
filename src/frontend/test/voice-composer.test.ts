@@ -22,7 +22,7 @@ describe("the voice composer's lifecycle wiring", () => {
   });
 
   it("tags every recognizer event with the attempt the reducer opened (#4378)", () => {
-    expect(voice).toMatch(/const opened = dispatch\(\{ type: "start", field: words\.value \}\);/);
+    expect(voice).toMatch(/const opened = dispatch\(\{ type: "start", field: words\.value, asking: false \}\);/);
     expect(voice).toMatch(/const attempt = opened\.attempt;/);
     expect(voice).toContain('dispatch({ type: "started", attempt })');
     expect(voice).toContain('dispatch({ type: "result", attempt, transcript: segments.join(" ") })');
@@ -130,6 +130,12 @@ async function voiceHarness() {
   define("addEventListener", () => {});
   define("removeEventListener", () => {});
 
+  const restore = () => {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete (globalThis as Record<string, unknown>)[name];
+    }
+  };
   const form = document.createElement("form");
   const field = document.createElement("div");
   const words = document.createElement("textarea");
@@ -137,23 +143,24 @@ async function voiceHarness() {
   const outside = document.createElement("input");
   field.append(words, send);
   form.append(field);
-  attachMic({
-    form: form as unknown as HTMLElement,
-    field: field as unknown as HTMLElement,
-    words: words as unknown as HTMLTextAreaElement,
-    send: send as unknown as HTMLButtonElement,
-    armed: () => false,
-  });
-  for (let i = 0; i < 6; i++) await Promise.resolve();
-  const all = (node: FakeElement): FakeElement[] => [node, ...node.children.flatMap(all)];
-  const mic = all(form).find((node) => node.className === "ib vmic");
-  if (!mic) throw new Error("the mic never attached");
-  const restore = () => {
-    for (const [name, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else delete (globalThis as Record<string, unknown>)[name];
-    }
-  };
+  let mic: FakeElement | undefined;
+  let attached = false;
+  try {
+    attachMic({
+      form: form as unknown as HTMLElement,
+      field: field as unknown as HTMLElement,
+      words: words as unknown as HTMLTextAreaElement,
+      send: send as unknown as HTMLButtonElement,
+      armed: () => false,
+    });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    const all = (node: FakeElement): FakeElement[] => [node, ...node.children.flatMap(all)];
+    mic = all(form).find((node) => node.className === "ib vmic");
+    if (!mic) throw new Error("the mic never attached");
+    attached = true;
+  } finally {
+    if (!attached) restore();
+  }
   return { document, form, words, mic, outside, restore, recognition: () => FakeRecognition.instances[0]!, getUserMediaCalls: () => getUserMediaCalls };
 }
 

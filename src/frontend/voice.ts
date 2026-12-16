@@ -215,7 +215,7 @@ export function attachMic(o: {
   const start = (): void => {
     if (Ctor === null || !enabled()) return;
     const r = new Ctor();
-    const opened = dispatch({ type: "start", field: words.value });
+    const opened = dispatch({ type: "start", field: words.value, asking: false });
     if (opened.phase !== "starting") return;
     const attempt = opened.attempt;
     r.lang = LANG_TAG[lang];
