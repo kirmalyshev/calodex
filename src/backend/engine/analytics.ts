@@ -107,9 +107,12 @@ type EventProps<E extends AnalyticsEventName> = { [K in (typeof ANALYTICS_EVENTS
  * (null throughout when there is no client request, as on a webhook) and the account's. The
  * acquisition and referral keys it knows are also `$set` on the person; an id that is no account sends nothing. A name or a prop the catalog does not list is
  * dropped. Never throws: a failure is logged and the caller carries on.
+ * `purchaseOffering` comes from RevenueCat's presented offering on an initial purchase. It is
+ * event context and a person cohort property; later lifecycle events must not rewrite that cohort.
  */
 export async function track<E extends AnalyticsEventName>(
   deps: EngineDeps, userId: string, event: E, props: EventProps<E>, request: AnalyticsRequest | null,
+  purchaseOffering: string | null = null,
 ): Promise<void> {
   if (!deps.analytics || !Object.hasOwn(ANALYTICS_EVENTS, event)) return;
   const spec: AnalyticsEventSpec = ANALYTICS_EVENTS[event];
@@ -119,9 +122,13 @@ export async function track<E extends AnalyticsEventName>(
     const server = await analyticsServerContext(deps, userId, profile);
     const context: Record<string, unknown> = {
       ...Object.fromEntries(ANALYTICS_CONTEXT_KEYS.map((k) => [k, null])), ...request, ...(server ?? {}),
+      ...(purchaseOffering === null ? {} : { paywall_offering: purchaseOffering }),
     };
     const own = Object.fromEntries(Object.entries(props).filter(([k]) => spec.props.includes(k)));
-    const $set = Object.fromEntries(PERSON_KEYS.flatMap((k) => (context[k] == null ? [] : [[k, context[k]]])));
+    const $set = Object.fromEntries([
+      ...PERSON_KEYS.flatMap((k) => (context[k] == null ? [] : [[k, context[k]]])),
+      ...(purchaseOffering === null ? [] : [["paywall_offering", purchaseOffering]]),
+    ]);
     deps.analytics.capture(userId, event, { ...own, ...context, $set });
   } catch (e) {
     console.error(`[eait] analytics: ${event} not tracked: ${(e as Error | null)?.name ?? "error"}`);

@@ -97,11 +97,22 @@ describe("the subscription lifecycle reaches analytics (ieat-app#3196)", () => {
     expect(props).toMatchObject({
       product_id: "yearly", period_type: "TRIAL", presented_offering_id: "default", price_usd: 39.99, price: 36.99, currency: "EUR",
       store: "APP_STORE", country_code: "DE", environment: "PRODUCTION", is_trial_conversion: null, cancel_reason: null,
-      surface: null, lang: "en",
+      surface: null, lang: "en", paywall_offering: "default", $set: { paywall_offering: "default" },
     });
     // RevenueCat retries a delivery it is unsure of: the same event id is not a second event.
     await deliver(delivery);
     expect(sink.captured).toHaveLength(1);
+  });
+
+  it("attributes an exit-offer purchase to the offering RevenueCat says was presented", async () => {
+    const { userId } = await account();
+    await deliver(purchase(userId, { id: crypto.randomUUID(), presented_offering_id: "exit_offer" }));
+    expect(sink.captured).toHaveLength(1);
+    expect(sink.captured[0]!.props).toMatchObject({
+      presented_offering_id: "exit_offer",
+      paywall_offering: "exit_offer",
+      $set: { paywall_offering: "exit_offer" },
+    });
   });
 
   it("names a refund and a trial conversion through their props", async () => {
@@ -112,6 +123,8 @@ describe("the subscription lifecycle reaches analytics (ieat-app#3196)", () => {
       ["subscription_renewal", true, null],
       ["subscription_cancellation", null, "CUSTOMER_SUPPORT"],
     ]);
+    expect(sink.captured.map((c) => c.props.paywall_offering)).toEqual([null, null]);
+    expect(sink.captured.every((c) => !("paywall_offering" in (c.props.$set as object)))).toBe(true);
   });
 
   it("sends nothing for a type the catalog does not list", async () => {
