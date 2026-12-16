@@ -2,11 +2,17 @@
 // disagree on what a tap does. Pure — no DOM, no RN. Each surface owns its recognizer and feeds it
 // these events; whatever `text` says is what its field shows.
 //
-// A tap records the field as `base`; every result is `base`, one space, and the whole transcript so
-// far, clipped to MAX_USER_LINE — and reaching the clip stops listening. ✕ (`cancel`) puts back
-// exactly `base`; ✓ (`stop`) keeps the text, and so do typing, blur and leaving the screen (those
-// dispatch `stop`, or `typed` for a keystroke). The recognizer runs continuous — a pause does not
-// end it (VOICE_CONTINUOUS). The words are never sent by the mic.
+// A tap records the field as `base` and opens `starting` under a NEW attempt id; the recognizer's
+// own `started` answer moves that attempt to `listening`. Every recognizer event carries its attempt,
+// so an `end` or `error` from an aborted session cannot resolve the session started after it. A
+// result is valid in either active phase — event order across a native bridge is not a proof the
+// `started` event arrived first — but only `started` moves the phase. Every result is `base`, one
+// space, and the whole transcript so far, clipped to MAX_USER_LINE — and reaching the clip ends the
+// session. ✕ (`cancel`) puts back exactly `base`; ✓ (`stop`) keeps the text, and so do typing,
+// leaving the screen, blur and the keyboard hiding. Blur/keyboard are `interrupt`: the table ignores
+// them in `starting`, because iOS's own permission sheets cause them, and stops the session in
+// `listening`. The recognizer runs continuous — a pause does not end it (VOICE_CONTINUOUS). The
+// words are never sent by the mic.
 import { MAX_USER_LINE } from "./contract.ts";
 
 export type VoiceNote = "denied" | "nothing" | "unavailable" | null;
@@ -14,9 +20,13 @@ export type VoiceNote = "denied" | "nothing" | "unavailable" | null;
 /** Recognizers run continuous: no silence timeout, a pause does not end the session. */
 export const VOICE_CONTINUOUS = true;
 
+/** The one session state value: idle, the tap's wait for the recognizer, or recognition itself. */
+export type VoicePhase = "idle" | "starting" | "listening";
+
 export interface VoiceState {
-  /** A session is running — the mic is the stop round. */
-  listening: boolean;
+  phase: VoicePhase;
+  /** The latest attempt ever opened. Idle keeps it, so a later attempt can never reuse an old id. */
+  attempt: number;
   /** The last refusal was a permission — the mic is crossed out and the note names Settings. */
   blocked: boolean;
   /** The line under the composer, or none. */
@@ -29,61 +39,109 @@ export interface VoiceState {
   text: string;
 }
 
-export const VOICE_IDLE: VoiceState = { listening: false, blocked: false, note: null, base: "", heard: "", text: "" };
+export const VOICE_IDLE: VoiceState = { phase: "idle", attempt: 0, blocked: false, note: null, base: "", heard: "", text: "" };
+
+/** Whether the composer is owned by a voice session — the tap's wait counts, because the row is already the listening row. */
+export const voiceActive = (s: VoiceState): boolean => s.phase !== "idle";
 
 export type VoiceEvent =
   /** The mic tapped while idle, with the field's current value — the caller starts the recognizer. */
   | { type: "start"; field: string }
-  /** ✓, blur, or leaving the screen — the caller stops the recognizer; the text stays. */
+  /** The recognizer answered that capture started. */
+  | { type: "started"; attempt: number }
+  /** ✓ or leaving the screen — the caller stops the recognizer; the text stays. */
   | { type: "stop" }
   /** ✕ — the caller stops the recognizer; the field goes back to `base`. */
   | { type: "cancel" }
+  /** Blur or the keyboard hiding: ignored while starting (the permission sheet causes it), a stop once listening. */
+  | { type: "interrupt" }
   /** A recognition result: the WHOLE transcript so far, not a delta. */
-  | { type: "result"; transcript: string }
+  | { type: "result"; attempt: number; transcript: string }
   /** The recognizer's error code. */
-  | { type: "error"; code: string }
+  | { type: "error"; attempt: number; code: string }
   /** The session ended on its own. */
-  | { type: "end" }
+  | { type: "end"; attempt: number }
   /** A keystroke in the field. */
   | { type: "typed" }
   /** The composer sent — the next session starts from nothing. */
   | { type: "sent" };
 
+type VoiceTable = {
+  [K in VoicePhase]: {
+    [T in VoiceEvent["type"]]?: (
+      state: VoiceState,
+      event: Extract<VoiceEvent, { type: T }>,
+    ) => VoiceState;
+  };
+};
+
+const idle = (s: VoiceState, patch: Partial<VoiceState> = {}): VoiceState => ({ ...s, ...patch, phase: "idle" });
+const current = (s: VoiceState, attempt: number): boolean => s.attempt === attempt;
+
+const result = (s: VoiceState, e: { attempt: number; transcript: string }): VoiceState => {
+  if (!current(s, e.attempt)) return s;
+  const heard = e.transcript.trim();
+  const text = (s.base + (s.base && heard ? " " : "") + heard).slice(0, MAX_USER_LINE);
+  return text.length < MAX_USER_LINE ? { ...s, heard, text } : idle({ ...s, heard }, { text });
+};
+
+const end = (s: VoiceState, e: { attempt: number }): VoiceState => {
+  if (!current(s, e.attempt)) return s;
+  return idle(s, { note: s.heard === "" ? "nothing" : null });
+};
+
+const error = (s: VoiceState, e: { attempt: number; code: string }): VoiceState => {
+  if (!current(s, e.attempt)) return s;
+  if (e.code === "aborted") return idle(s);
+  const note: VoiceNote =
+    e.code === "not-allowed" ? "denied"
+    : e.code === "no-speech" || e.code === "speech-timeout" ? "nothing"
+    : "unavailable";
+  return idle(s, { blocked: e.code === "not-allowed", note });
+};
+
+const cancel = (s: VoiceState): VoiceState => idle(s, { note: null, text: s.base });
+const typed = (s: VoiceState): VoiceState => idle(s, { note: null });
+const sent = (s: VoiceState): VoiceState => ({ ...VOICE_IDLE, attempt: s.attempt });
+const stop = (s: VoiceState): VoiceState => idle(s);
+
+/** The one transition table. An unlisted pair — or a recognizer event of another attempt — is refused. */
+const VOICE_TABLE: VoiceTable = {
+  idle: {
+    start: (s, e) => ({
+      ...s, phase: "starting", attempt: s.attempt + 1,
+      blocked: false, note: null, base: e.field, heard: "", text: e.field,
+    }),
+    // An error resolves the session but not the field: ✕ is still allowed to mean "put it back".
+    cancel,
+    typed,
+    sent,
+  },
+  starting: {
+    started: (s, e) => (current(s, e.attempt) ? { ...s, phase: "listening" } : s),
+    result,
+    error,
+    end,
+    stop,
+    cancel,
+    typed,
+    sent,
+    // Deliberate or system-caused, a keyboard dismissal cannot be told apart here; the recognizer's
+    // own start answers next and focuses the field again. The session is therefore NOT ended.
+  },
+  listening: {
+    result,
+    error,
+    end,
+    stop,
+    cancel,
+    typed,
+    sent,
+    interrupt: stop,
+  },
+};
+
 export function voiceReduce(s: VoiceState, e: VoiceEvent): VoiceState {
-  switch (e.type) {
-    case "start":
-      return s.listening ? s : { listening: true, blocked: false, note: null, base: e.field, heard: "", text: e.field };
-    case "result": {
-      // A late result after ✓/✕/typing must not rewrite a field the user now owns.
-      if (!s.listening) return s;
-      const heard = e.transcript.trim();
-      const text = (s.base + (s.base && heard ? " " : "") + heard).slice(0, MAX_USER_LINE);
-      return { ...s, heard, text, listening: text.length < MAX_USER_LINE };
-    }
-    case "stop":
-      return s.listening ? { ...s, listening: false } : s;
-    case "cancel":
-      // Also after the session ended on an error: ✕ still means "put my field back", and clears the note.
-      return { ...s, listening: false, note: null, text: s.base };
-    case "typed":
-      return { ...s, listening: false, note: null };
-    case "sent":
-      return VOICE_IDLE;
-    case "end":
-      // A session already resolved (✓, ✕, typing, an error, the clip) has said all it will; the
-      // recognizer's own `end` arrives after and must not write over that. Ending on its own with
-      // nothing heard is the quiet line.
-      if (!s.listening) return s;
-      return { ...s, listening: false, note: s.heard === "" ? "nothing" : null };
-    case "error": {
-      // Like `end`: a late error after ✓/✕/typing must not write a note over a finished session.
-      if (!s.listening) return s;
-      if (e.code === "aborted") return { ...s, listening: false };
-      const note: VoiceNote =
-        e.code === "not-allowed" ? "denied"
-        : e.code === "no-speech" || e.code === "speech-timeout" ? "nothing"
-        : "unavailable";
-      return { ...s, listening: false, blocked: e.code === "not-allowed", note };
-    }
-  }
+  const move = VOICE_TABLE[s.phase][e.type] as ((state: VoiceState, event: VoiceEvent) => VoiceState) | undefined;
+  return move ? move(s, e) : s;
 }
