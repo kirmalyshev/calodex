@@ -47,12 +47,16 @@ export async function grantSponsor(deps: EngineDeps, sponsorId: string, login: s
   // With no mail provider nothing is sent and nothing is marked: the admin list holds the code.
   if (deps.config.mailProvider !== "resend") return true;
   try {
-    const email = await publicEmail(deps, login);
+    // A failed lookup (expired token, rate limit) goes to the operator: GitHub does not redeliver.
+    const email = await publicEmail(deps, login).catch((e: Error) => {
+      console.error(`[eait] no email for sponsor ${login}: ${e.message}`);
+      return null;
+    });
     if (email !== null) {
       await deps.mail.sendAlert(email, "Your Calodex code for sponsoring", sponsorMail(row.code, days));
     } else if (deps.config.alertEmail !== "") {
       await deps.mail.sendAlert(deps.config.alertEmail, `GitHub sponsor ${login}: send their code`,
-        `GitHub gives no email for the new sponsor ${login}. Send them this code (${days} days): ${row.code}`);
+        `No email for the new sponsor ${login} from GitHub. Send them this code (${days} days): ${row.code}`);
     } else {
       return true;
     }

@@ -126,6 +126,12 @@ describe("GitHub Sponsors webhook", () => {
     expect(sent[0]!.text).toContain("octo");
   });
 
+  it("alerts the operator when the email lookup fails", async () => {
+    deps.githubEmail = async () => { throw new Error("github answered 401"); };
+    expect((await deliver(event(5))).status).toBe(200);
+    expect(await store.sponsorCodes()).toMatchObject([{ sentTo: "ops@example.com" }]);
+  });
+
   it("answers 502 on a failed send and delivers the same code on redelivery", async () => {
     mailDown = true;
     expect((await deliver(event(5))).status).toBe(502);
