@@ -212,10 +212,10 @@ export function attachMic(o: {
   };
   const start = (): void => {
     if (Ctor === null || !enabled()) return;
+    const r = new Ctor();
     const opened = dispatch({ type: "start", field: words.value });
     if (opened.phase !== "starting") return;
     const attempt = opened.attempt;
-    const r = new Ctor();
     r.lang = LANG_TAG[lang];
     r.interimResults = true;
     r.continuous = VOICE_CONTINUOUS;
