@@ -575,7 +575,7 @@ msgstr "Tämä on uusi {app_name}. Ateriasi ja kuvasi säilytetään {app_name}-
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Tämä ateria on ohi; loppupäivä on edelleen kunnossa: jäljellä on {left} kcal."
+msgstr "Tämä ateria on ohi; loppupäivä on edelleen kunnossa: jäljellä on {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -581,7 +581,7 @@ msgstr "Ini {app_name} yang baru. Makanan dan fotomu disimpan di akun {app_name}
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Makanan ini sudah selesai, sisa hari ini masih aman: tersisa {left} kcal."
+msgstr "Makanan ini sudah selesai, sisa hari ini masih aman: tersisa {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

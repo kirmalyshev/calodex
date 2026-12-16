@@ -575,7 +575,7 @@ msgstr "這是新的 {app_name}。你的餐點和照片都保存在你的 {app_n
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "這一餐已經結束了，今天剩下的時間依然沒問題：還剩 {left} 大卡。"
+msgstr "這一餐已經結束了，今天剩下的時間依然沒問題：還剩 {left}大卡。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

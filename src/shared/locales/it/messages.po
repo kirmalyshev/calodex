@@ -581,7 +581,7 @@ msgstr "Questo è il nuovo {app_name}. I tuoi pasti e le tue foto stanno nel tuo
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Questo pasto è finito, il resto della giornata è ancora a posto: ti restano {left} kcal."
+msgstr "Questo pasto è finito, il resto della giornata è ancora a posto: ti restano {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

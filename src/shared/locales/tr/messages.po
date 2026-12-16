@@ -575,7 +575,7 @@ msgstr "Bu yeni {app_name}. Öğünlerin ve fotoğrafların {app_name} hesabınd
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Bu öğün bitti; günün geri kalanı hâlâ yolunda: {left} kcal kaldı."
+msgstr "Bu öğün bitti; günün geri kalanı hâlâ yolunda: {left}kcal kaldı."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

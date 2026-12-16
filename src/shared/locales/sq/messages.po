@@ -575,7 +575,7 @@ msgstr "Ky është {app_name} i ri. Vaktet dhe fotot e tua ruhen në llogarinë 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Ky vakt mbaroi; pjesa tjetër e ditës është në rregull: mbeten {left} kcal."
+msgstr "Ky vakt mbaroi; pjesa tjetër e ditës është në rregull: mbeten {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

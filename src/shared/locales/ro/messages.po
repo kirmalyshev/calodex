@@ -575,7 +575,7 @@ msgstr "Acesta e noul {app_name}. Mesele și fotografiile tale sunt păstrate î
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Această masă a trecut; restul zilei este în regulă: îți mai rămân {left} kcal."
+msgstr "Această masă a trecut; restul zilei este în regulă: îți mai rămân {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

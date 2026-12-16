@@ -575,7 +575,7 @@ msgstr "To je novi {app_name}. Tvoji obroki in fotografije so shranjeni v tvojem
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Ta obrok je končan; preostanek dneva je v redu: ostane še {left} kcal."
+msgstr "Ta obrok je končan; preostanek dneva je v redu: ostane še {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

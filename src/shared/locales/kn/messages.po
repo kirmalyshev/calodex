@@ -575,7 +575,7 @@ msgstr "ಇದು ಹೊಸ {app_name}. ನಿಮ್ಮ ಊಟಗಳು ಮತ�
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "ಈ ಊಟ ಮುಗಿದಿದೆ; ದಿನದ ಉಳಿದ ಭಾಗ ಚೆನ್ನಾಗಿದೆ: {left} kcal ಉಳಿದಿದೆ."
+msgstr "ಈ ಊಟ ಮುಗಿದಿದೆ; ದಿನದ ಉಳಿದ ಭಾಗ ಚೆನ್ನಾಗಿದೆ: {left}kcal ಉಳಿದಿದೆ."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

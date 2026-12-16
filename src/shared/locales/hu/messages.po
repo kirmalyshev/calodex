@@ -575,7 +575,7 @@ msgstr "Ez az új {app_name}. Az étkezéseid és fotóid {az} {app_name}-fióko
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Ez az étkezés elmúlt; a nap hátralévő része rendben van: még {left} kcal maradt."
+msgstr "Ez az étkezés elmúlt; a nap hátralévő része rendben van: még {left}kcal maradt."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

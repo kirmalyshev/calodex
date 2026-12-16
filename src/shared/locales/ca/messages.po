@@ -575,7 +575,7 @@ msgstr "Aquest és el nou {app_name}. Els teus àpats i fotos es conserven al te
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Aquest àpat ja ha passat; la resta del dia va bé: et queden {left} kcal."
+msgstr "Aquest àpat ja ha passat; la resta del dia va bé: et queden {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

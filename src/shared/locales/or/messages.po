@@ -575,7 +575,7 @@ msgstr "ଏହା ନୂଆ {app_name}। ଆପଣଙ୍କ ଭୋଜନ ଓ �
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "ଏହି ଭୋଜନ ଶେଷ ହେଲା; ଦିନର ବାକି ଅଂଶ ଠିକ୍ ଅଛି: {left} kcal ବାକି।"
+msgstr "ଏହି ଭୋଜନ ଶେଷ ହେଲା; ଦିନର ବାକି ଅଂଶ ଠିକ୍ ଅଛି: {left}kcal ବାକି।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

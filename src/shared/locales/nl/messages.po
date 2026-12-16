@@ -575,7 +575,7 @@ msgstr "Dit is de nieuwe {app_name}. Je maaltijden en foto's staan in je {app_na
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealRecovery"
-msgstr "Deze maaltijd is voorbij; de rest van de dag is nog prima: nog {left} kcal over."
+msgstr "Deze maaltijd is voorbij; de rest van de dag is nog prima: nog {left}kcal over."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
