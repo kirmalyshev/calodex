@@ -315,6 +315,7 @@ export const UNDOCUMENTED: Partial<Record<keyof typeof ROUTES, string>> = {
   assetlinks: "Android's domain-verification document, not an API endpoint.",
   adminPromoStats: "An operator admin endpoint, not part of the public client API.",
   adminPromoCodes: "An operator admin endpoint, not part of the public client API.",
+  adminSponsors: "An operator admin endpoint, not part of the public client API.",
   adminPromoCodeDisable: "An operator admin endpoint, not part of the public client API.",
   adminOnboardingExamples: "An operator admin endpoint, not part of the public client API.",
 };

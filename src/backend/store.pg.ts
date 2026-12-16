@@ -34,7 +34,7 @@ import { type ChatMessage,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type OnboardingExperimentRules, type ScreenTemplateRecord, type OnboardingVariant, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type SendLogRow, type Store, type SwitchFlip, type SwitchKey, type AdminValueKey,
-  type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type RevenueCatEventRow,
+  type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type RevenueCatEventRow, type SponsorCode,
   type AdminRecognition, type AdminRecognitionListRow,
 } from "./store.ts";
 
@@ -638,6 +638,17 @@ begin
   end if;
 end
 $do$;
+-- GitHub sponsor codes (calodex_app#4521): one per sponsor per kind (days). No account id: nobody's row.
+create table if not exists sponsor_codes (
+  sponsor_id  text not null,
+  days        integer not null check (days > 0),
+  login       text not null,
+  code        text not null unique,
+  sent_to     text,
+  issued_at   timestamptz not null default now(),
+  redeemed_at timestamptz,
+  primary key (sponsor_id, days)
+);
 -- One FREE redemption per account, ever: the primary key. Deleted with the account.
 create table if not exists promo_redemptions (
   user_id     uuid primary key references users(id) on delete cascade,
@@ -1838,6 +1849,15 @@ const toOffProduct = (r: Record<string, unknown>): OffProduct => ({
   data: json<Record<string, unknown>>(r.data, {}),
 });
 
+const sponsorCodeOf = (row: unknown): SponsorCode => {
+  const r = row as Record<string, unknown>;
+  return {
+    sponsorId: r.sponsor_id as string, login: r.login as string, days: Number(r.days), code: r.code as string,
+    sentTo: (r.sent_to as string | null) ?? null, issuedAt: new Date(r.issued_at as string).toISOString(),
+    redeemedAt: r.redeemed_at === null ? null : new Date(r.redeemed_at as string).toISOString(),
+  };
+};
+
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const nullableNum = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
@@ -2214,6 +2234,10 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   promoCodes: "unscoped",
   disablePromoCode: "unscoped",
   redeemPromoCampaign: "unscoped",
+  issueSponsorCode: "unscoped",
+  sponsorCodeSent: "unscoped",
+  sponsorCodes: "unscoped",
+  redeemSponsorCode: "unscoped",
   hasPromoRedemption: 0,
   grantReferralWeek: "unscoped",
   // Its refund, from the same webhook: the referrer's row again.
@@ -3639,6 +3663,35 @@ export async function postgresStore(
         expiresAt: r.expires_at === null ? null : new Date(r.expires_at as string).toISOString(),
         maxRedemptions: r.max_redemptions === null ? null : num(r.max_redemptions), redeemed: num(r.redeemed),
       };
+    },
+
+    async issueSponsorCode({ sponsorId, login, days, code }) {
+      const longer = await sql`select 1 from sponsor_codes where sponsor_id = ${sponsorId} and days > ${days}`;
+      if (longer.length > 0) return null;
+      await sql`delete from sponsor_codes where sponsor_id = ${sponsorId} and days < ${days} and redeemed_at is null`;
+      await sql`insert into sponsor_codes (sponsor_id, days, login, code) values (${sponsorId}, ${days}, ${login}, ${code})
+        on conflict (sponsor_id, days) do nothing`;
+      const rows = await sql`select * from sponsor_codes where sponsor_id = ${sponsorId} and days = ${days}`;
+      return sponsorCodeOf(rows[0]);
+    },
+    async sponsorCodeSent(code, sentTo) {
+      await sql`update sponsor_codes set sent_to = ${sentTo} where code = ${code}`;
+    },
+    async sponsorCodes() {
+      const rows = await sql`select * from sponsor_codes order by issued_at, code`;
+      return (rows as unknown[]).map(sponsorCodeOf);
+    },
+    async redeemSponsorCode(userId, code, nowMs) {
+      const at = new Date(nowMs);
+      // The update is the lock: of two racing redemptions, one finds the row already redeemed.
+      const got = await sql`update sponsor_codes set redeemed_at = ${at}::timestamptz
+        where code = ${code} and redeemed_at is null and exists (select 1 from users where id = ${userId}) returning days`;
+      if (got.length === 0) {
+        return (await sql`select 1 from sponsor_codes where code = ${code}`).length > 0 ? "already" : "unknown";
+      }
+      await sql`update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num((got[0] as { days: unknown }).days)}::int)
+        where id = ${userId}`;
+      return "ok";
     },
 
     async redeemPromoCampaign(userId, code, nowMs) {

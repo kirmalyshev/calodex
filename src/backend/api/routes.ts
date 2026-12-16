@@ -51,6 +51,7 @@ import { webProviders, type WebProvider, type WebSignInProvider } from "../auth/
 import { isStartPath, startRoutes } from "../web/start.ts";
 import { inviteRoute, isInvitePath } from "../web/invite.ts";
 import { REVENUECAT_WEBHOOK_PATH, createRevenueCatWebhook } from "./revenuecat.ts";
+import { GITHUB_SPONSORS_PATH, handleGithubSponsors } from "./sponsors.ts";
 import { APPLE_NOTIFICATIONS_PATH, appleNotifications } from "./apple-notifications.ts";
 import { clientAddress, rateLimiter } from "./ratelimit.ts";
 
@@ -386,7 +387,7 @@ export function createRouter(
     // can name from the path alone, which is the whole point of the split.
     const prefixed = url.pathname.startsWith("/api/");
     const pathname = prefixed ? url.pathname.slice("/api".length) : url.pathname;
-    if (prefixed && (pathname === REVENUECAT_WEBHOOK_PATH || pathname === APPLE_NOTIFICATIONS_PATH)) {
+    if (prefixed && (pathname === REVENUECAT_WEBHOOK_PATH || pathname === APPLE_NOTIFICATIONS_PATH || pathname === GITHUB_SPONSORS_PATH)) {
       return json({ error: "not found" }, 404);
     }
 
@@ -526,6 +527,9 @@ export function createRouter(
       // Same authority argument as the admin above: RevenueCat is a third party reporting what the
       // App Store told it, not a signed-in user, and the two must not be confusable. Unset token =
       // the path answers 404 and no account can ever become paid.
+      // GitHub's own signature is the credential (calodex_app#4521).
+      if (pathname === GITHUB_SPONSORS_PATH) return await handleGithubSponsors(req, deps);
+
       if (pathname === REVENUECAT_WEBHOOK_PATH) {
         return await handleRevenueCat(req, deps);
       }

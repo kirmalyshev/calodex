@@ -25,7 +25,7 @@ import { type ChatMessage,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
-  type Acquisition, type PromoCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
+  type Acquisition, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
 } from "./store.ts";
 
 /** A stored funnel event: what the client sent, plus who and when we received it. */
@@ -260,6 +260,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `promo_codes` by code, and `promo_redemptions` (userId -> code): the account is the key, one free code per account. */
   const promoCodes = new Map<string, Omit<PromoCode, "redeemed">>();
   const promoRedemptions = new Map<string, string>();
+  let sponsorRows: SponsorCode[] = [];
   /** `referral_grants`, keyed on the friend as its primary key is. */
   /** `bucket`: where the days went — `bonus_until` (a dated week) or `referral_banked_days`. */
   type Grant = {
@@ -1370,6 +1371,31 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (c === undefined) return null;
       promoCodes.set(code, { ...c, expiresAt: new Date(nowMs).toISOString() });
       return { ...promoCodes.get(code)!, redeemed: [...promoRedemptions.values()].filter((r) => r === code).length };
+    },
+
+    async issueSponsorCode({ sponsorId, login, days, code }) {
+      const mine = sponsorRows.filter((r) => r.sponsorId === sponsorId);
+      const same = mine.find((r) => r.days === days);
+      if (same) return { ...same };
+      if (mine.some((r) => r.days > days)) return null;
+      sponsorRows = sponsorRows.filter((r) => r.sponsorId !== sponsorId || r.redeemedAt !== null);
+      const row = { sponsorId, login, days, code, sentTo: null, issuedAt: new Date(now()).toISOString(), redeemedAt: null };
+      sponsorRows.push(row);
+      return { ...row };
+    },
+    async sponsorCodeSent(code, sentTo) {
+      for (const r of sponsorRows) if (r.code === code) r.sentTo = sentTo;
+    },
+    async sponsorCodes() {
+      return sponsorRows.map((r) => ({ ...r }));
+    },
+    async redeemSponsorCode(userId, code, nowMs) {
+      const r = sponsorRows.find((x) => x.code === code);
+      if (!r) return "unknown";
+      if (r.redeemedAt !== null || !users.has(userId)) return "already";
+      r.redeemedAt = new Date(nowMs).toISOString();
+      bonusUntil.set(userId, extend(r.days, bonusUntil.get(userId)));
+      return "ok";
     },
 
     async redeemPromoCampaign(userId, code, nowMs) {
