@@ -2852,10 +2852,14 @@ details.how p { margin-top: 8px; }
     host.appendChild(table);
   }
 
+  // Compare asks several times per load, so an older load answering last must not draw over a newer one.
+  var funnelLoad = 0;
   function loadFunnel() {
+    var mine = ++funnelLoad;
     var versions = comparing() ? funnelVs.slice() : [];
     var asks = [""].concat(versions).map(function (v) { return api("GET", "/admin/api/funnel" + funnelQuery(v)); });
     return Promise.all(asks).then(function (answers) {
+      if (mine !== funnelLoad) return;
       var f = answers[0];
       lastEcho = f.range;
       rangeNote();
