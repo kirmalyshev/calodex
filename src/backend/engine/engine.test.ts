@@ -3275,6 +3275,42 @@ describe("a note job that names no meal (#1347)", () => {
     await drainJobs(deps, 1000);
   });
 
+  it("a note meal's items reach the durable job while the analysis is still running (#4532)", async () => {
+    const userId = await onboard();
+    const base = demoPorts();
+    let release!: () => void;
+    let entered!: () => void;
+    const hold = new Promise<void>((r) => { release = r; });
+    const entering = new Promise<void>((r) => { entered = r; });
+    const item = { name: "Rice", name_en: "rice", grams: 150, kcal: 195, protein_g: 4, carbs_g: 42, fat_g: 0.4, kcal_per_100g: 130 };
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        input.onDelta?.(`{"items":[${JSON.stringify(item)}`);
+        entered();
+        await hold;
+        return base.routeText(input);
+      },
+    };
+    const d = makeDeps({}, llm);
+    startJobs(d);
+    const clientId = crypto.randomUUID();
+    try {
+      await queueMealUpdate(d, userId, { kind: "note", text: "rice with chicken", clientId });
+      await entering;
+      const until = Date.now() + 1_000;
+      let running = await photoJob(d, userId, clientId);
+      while (Date.now() < until && (running?.kind !== "running" || running.step < 2 || running.items.length === 0)) {
+        await new Promise((r) => setTimeout(r, 10));
+        running = await photoJob(d, userId, clientId);
+      }
+      expect(running).toMatchObject({ kind: "running", step: 2, items: [{ name: "Rice", grams: 150 }] });
+    } finally {
+      release();
+      await drainJobs(d, 1_000);
+    }
+  });
+
   it("bound or not, one account's updates share the group — a send's meal is named mid-run", async () => {
     const userId = await onboard();
     const res = await logged(deps, userId);
