@@ -166,6 +166,25 @@ describe("routeText", () => {
     expect(seen.find((m) => m.call === "text-meal")?.status).toBe("unused");
   });
 
+  test("the turn's own cutoff is still metered as aborted, not unused (#4532)", async () => {
+    const impl = (async (_url: string, init: RequestInit) => {
+      await new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+      throw new Error("unreachable");
+    }) as unknown as typeof fetch;
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      fetchImpl: impl,
+    });
+    const cutoff = new AbortController();
+    const seen: LlmCallMetric[] = [];
+    const running = llm.routeText({ ...ROUTE_INPUT, signal: cutoff.signal, onCall: (m) => seen.push(m) }).catch(() => {});
+    setTimeout(() => cutoff.abort(new Error("turn over")), 10);
+    await running;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seen.find((m) => m.call === "text-meal")?.status).toBe("aborted");
+  });
+
   // The defect, and the fix. grok-4.5 picks `intent: "meal"` and omits the analysis EVERY time —
   // the routing prompt says "same rules as a photo" and those rules are only in the PHOTO prompt.
   // Feeding the validation error back on a retry does not help. A focused second call does.
