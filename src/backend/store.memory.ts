@@ -63,7 +63,7 @@ export interface FunnelGrant {
  * `grantOf` reads the account's own entitlement record — the paid step's only source (#812). A
  * run counts as converted when its earliest recorded grant came at or after the run's first event.
  */
-export function aggregateFunnel(events: StoredEvent[], grantOf: (userId: string) => FunnelGrant | null = () => null): Omit<FunnelAggregate, "dimensions"> {
+export function aggregateFunnel(events: StoredEvent[], grantOf: (userId: string) => FunnelGrant | null = () => null): Omit<FunnelAggregate, "dimensions" | "builds"> {
   const byPlace = new Map<string, { views: number; people: Set<string>; answers: number; backs: number; rejects: number; ms: number[] }>();
   const sessions = new Set<string>();
   const completed = new Set<string>();
@@ -2115,7 +2115,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       } as FunnelDimensions;
       const paywallAts = [...onboardingEvents.values()].filter((e) => e.place === "paywall" && e.action === "view").map((e) => e.receivedAt);
       const paywallSince = paywallAts.length ? new Date(Math.min(...paywallAts)).toISOString() : null;
-      return { ...aggregateFunnel(narrowed, funnelGrant), paywallSince, dimensions };
+      const builds = Object.fromEntries(dimensions.app_version.map((v) =>
+        [v, sorted(population.filter((e) => e.context.app_version === v).map((e) => e.context.build))]));
+      return { ...aggregateFunnel(narrowed, funnelGrant), paywallSince, dimensions, builds };
     },
 
     async adminOnboardingFlow(query) {

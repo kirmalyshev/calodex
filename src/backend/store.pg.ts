@@ -4873,7 +4873,7 @@ export async function postgresStore(
 
       const dimRows = await sql`
         with ev as (
-          select e.user_id, e.surface, e.app_version, e.lang, e.country, e.experiment_id, e.arm
+          select e.user_id, e.surface, e.app_version, e.build, e.lang, e.country, e.experiment_id, e.arm
             from onboarding_events e
            where (${lo === null} or received_at >= ${lo}) and (${hi === null} or received_at <= ${hi})
              and not exists (select 1 from users u where u.id = e.user_id and (u.staff or (not ${includeTesters} and u.tester)))
@@ -4881,6 +4881,7 @@ export async function postgresStore(
         )
         select distinct 'surface' as k, coalesce(surface, 'app') as v, null::text as x from ev
         union select 'app_version', app_version, null from ev where app_version is not null
+        union select 'build', build, app_version from ev where app_version is not null and build is not null
         union select 'lang', lang, null from ev where lang is not null
         union select 'country', country, null from ev where country is not null
         union select 'acq_source', ${effectiveAcq}, null from users u
@@ -4888,15 +4889,20 @@ export async function postgresStore(
         union select 'arm', arm, experiment_id from ev where arm is not null and experiment_id is not null`;
       const dimensions: FunnelDimensions = { surface: [], app_version: [], lang: [], country: [], acq_source: [], arm: [] };
       const armKeys: [string, { experiment_id: string; arm: string }][] = [];
+      const builds: Record<string, string[]> = {};
       for (const r of dimRows as { k: string; v: string; x: string | null }[]) {
-        if (r.k === "arm") armKeys.push([`${r.x}\u0000${r.v}`, { experiment_id: String(r.x), arm: r.v }]);
+        if (r.k === "build") (builds[String(r.x)] ??= []).push(r.v);
+        else if (r.k === "arm") armKeys.push([`${r.x}\u0000${r.v}`, { experiment_id: String(r.x), arm: r.v }]);
         else dimensions[r.k as FunnelDimension].push(r.v);
       }
       for (const k of FUNNEL_DIMENSIONS) dimensions[k].sort();
       dimensions.arm = armKeys.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, v]) => v);
 
+      for (const v of dimensions.app_version) (builds[v] ??= []).sort();
+
       return {
         dimensions,
+        builds,
         sessions: num(totals[0]?.sessions),
         completed: num(totals[0]?.completed),
         paid: {

@@ -425,6 +425,36 @@ test("the funnel's dimension selects narrow the request and keep their choice (i
   expect(errors).toEqual([]);
 });
 
+test("two ticked versions stand side by side, one request each under the other filters (ieat-app#4518)", async ({ page }) => {
+  const errors = watchConsole(page);
+  await stub(page);
+  const asked: string[] = [];
+  const row = (place: string, reached: number) =>
+    ({ place, views: reached, people: reached, reached, answers: 0, backs: 0, rejects: 0, medianMs: null });
+  const dims = { surface: ["app", "web"], app_version: ["1.1.9", "1.1.10"], lang: [], country: [], acq_source: [], arm: [] };
+  const counts: Record<string, number[]> = { "1.1.9": [8, 4], "1.1.10": [10, 9] };
+  await page.route((u) => u.pathname === "/admin/api/funnel", (r) => {
+    const u = new URL(r.request().url());
+    asked.push(u.search);
+    const [welcome, goal] = counts[u.searchParams.get("app_version") ?? ""] ?? [18, 13];
+    return r.fulfill(json({ ...FUNNEL, sessions: welcome, rows: [row("welcome", welcome!), row("goal", goal!)],
+      dimensions: dims, builds: { "1.1.9": ["320"], "1.1.10": ["321", "322"] } }));
+  });
+  await page.goto("/admin#funnel");
+  await page.locator("#funnel-dim-surface").selectOption("web");
+  await page.getByLabel("1.1.10 (321, 322)").check();
+  await page.getByLabel("1.1.9 (320)").check();
+  const table = page.locator("#funnel-path table");
+  await expect(table.locator("thead th")).toHaveText(["Step", "1.1.9 (320)", "1.1.10 (321, 322)"]);
+  await expect(table.locator("tbody tr").filter({ hasText: "goal" }).locator("td")).toHaveText([/goal/, "4 · 50%", "9 · 90%"]);
+  for (const v of ["1.1.9", "1.1.10"]) expect(asked.some((q) => q.includes("surface=web") && q.includes(`app_version=${v}`))).toBe(true);
+  await expect(page.locator("#funnel-dim-app_version")).toBeDisabled();
+  await page.getByLabel("1.1.9 (320)").uncheck();
+  await expect(table).toHaveCount(0);
+  await expect(page.locator("#funnel-dim-app_version")).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 // ieat-app#3326: payment is the target, so the gap into "Converted to paid" ranks as a worst drop
 // like any other — the biggest loss on the page is red, wherever it sits.
 test("the gap into paid is red when it is the biggest drop", async ({ page }) => {

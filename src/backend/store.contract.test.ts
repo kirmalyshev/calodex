@@ -6430,7 +6430,7 @@ function adminRanges(name: string, make: (opts: StoreOptions) => Promise<Store>)
       await s.putAcquisition(app, { source: `asa-${RUN}`, campaign: null, adGroup: null, keyword: null, via: "adservices" });
       const at = new Date().toISOString();
       const ev = (sid: string, action: string) => [{ id: crypto.randomUUID(), sessionId: sid, place: "goal", action, contentVersion: 1, at }];
-      const appCtx = { surface: "app", app_version: v, lang: "de", country: "AT", experiment_id: x, arm: "77" };
+      const appCtx = { surface: "app", app_version: v, build: "b1", lang: "de", country: "AT", experiment_id: x, arm: "77" };
       await s.recordOnboardingEvents(app, ev(`dim-app-${RUN}`, "view") as never, appCtx as never);
       await s.recordOnboardingEvents(app, ev(`dim-app-${RUN}`, "complete") as never, appCtx as never);
       await s.recordOnboardingEvents(web, ev(`dim-web-${RUN}`, "view") as never, { surface: "web", app_version: v, lang: "en", country: "DE" } as never);
@@ -6449,6 +6449,7 @@ function adminRanges(name: string, make: (opts: StoreOptions) => Promise<Store>)
 
       const d = (await f({ surface: "web" })).dimensions;
       expect(d.app_version).toContain(v);
+      expect((await f({ surface: "web" })).builds[v]).toEqual(["b1"]);   // like the values, not narrowed
       expect(d.surface).toEqual(expect.arrayContaining(["app", "web"]));
       expect(d.lang).toEqual(expect.arrayContaining(["de", "en"]));
       expect(d.country).toEqual(expect.arrayContaining(["AT", "DE"]));

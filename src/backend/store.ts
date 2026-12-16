@@ -789,6 +789,8 @@ export interface FunnelAggregate {
   paywallSince: string | null;
   /** Every value in the window over the same population, NOT narrowed by the filters. */
   dimensions: FunnelDimensions;
+  /** Per `app_version`, the distinct builds over the same population as `dimensions`. Sorted. */
+  builds: Record<string, string[]>;
 }
 
 // ── The per-account funnel (#812) ────────────────────────────────────────────────────────────
