@@ -52,7 +52,7 @@ export async function logRevenueCatEvent(
       product_id: row.productId, period_type: row.periodType, presented_offering_id: row.presentedOfferingId,
       price_usd: row.price, price: row.priceInPurchasedCurrency, currency: row.currency, store: row.store, country_code: row.countryCode,
       environment: row.environment, ...lifecycle,
-    }, null);
+    }, null, row.type === "INITIAL_PURCHASE" ? row.presentedOfferingId : null);
   }
   return fresh;
 }
