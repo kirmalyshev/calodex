@@ -65,7 +65,7 @@ export type VoiceEvent =
   | { type: "stop" }
   /** ✕ — the caller stops the recognizer; the field goes back to `base`. */
   | { type: "cancel" }
-  /** Blur or the keyboard hiding: the attempt ends, in either active phase. */
+  /** Blur or the keyboard hiding: the attempt ends, in either active phase unless `starting` is still asking. */
   | { type: "interrupt" }
   /** A recognition result: the WHOLE transcript so far, not a delta. */
   | { type: "result"; attempt: number; transcript: string }
