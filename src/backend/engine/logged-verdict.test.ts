@@ -95,6 +95,19 @@ describe("the logged-meal verdict line", () => {
     expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424 kcal left.");
   });
 
+  it("says it after a typed big meal is confirmed — the path the cancelling user took", async () => {
+    deps = makeDeps(plates([0, 0, 300]));
+    const userId = await onboard();
+    await logPhotoMeal(deps, userId, photo()); // spend the first-meal greeting on an on-plan plate
+    const plate = (await plates([0, 0, 1000]).analyzePhoto({ images: [jpeg()] } as never)) as never;
+    deps = { ...deps, llm: { ...demoPorts(), routeText: async () => ({ intent: "meal", analysis: plate, dayOffset: 0 }) } };
+    const res = await handleText(deps, userId, { text: "a large pizza" });
+    if (res.kind !== "proposed") throw new Error(res.kind);
+    const confirmed = await confirmPendingMeal(deps, userId, res.pendingId);
+    if (confirmed.kind !== "logged") throw new Error(confirmed.kind);
+    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424 kcal left.");
+  });
+
   it("says sodium in mg when the kidneys cap is the one that ran high", async () => {
     deps = makeDeps(plates([0, 0, 300], [2, 900]));
     const userId = await onboard({ restrictions: ["kidneys"] });
