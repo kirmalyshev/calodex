@@ -2662,3 +2662,13 @@ describe("the example meal over the admin API (#4021)", () => {
     expect((await admin("PUT", ROUTES.adminOnboardingExamples, { table: DEFAULT_EXAMPLE_TABLE })).status).toBe(422);
   });
 });
+
+describe("the sponsor list over the admin API (calodex_app#4521)", () => {
+  it("lists every sponsor's code to an admin and to nobody else", async () => {
+    await mountWithAdmin();
+    await store.issueSponsorCode({ sponsorId: "42", login: "octo", days: 60, code: "SPONSOR2M-AAAA" });
+    const res = await admin("GET", ROUTES.adminSponsors);
+    expect(await res.json()).toMatchObject({ sponsors: [{ login: "octo", code: "SPONSOR2M-AAAA", sentTo: null }] });
+    expect((await admin("GET", ROUTES.adminSponsors, undefined, "")).status).toBe(401);
+  });
+});

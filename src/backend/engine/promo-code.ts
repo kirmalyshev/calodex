@@ -27,7 +27,13 @@ const live = (c: PromoCode, now: number): boolean => c.expiresAt === null || Dat
 export async function redeemPromo(deps: EngineDeps, userId: string, input: unknown): Promise<PromoRedeemResponse | PromoRefusal> {
   const code = normalizePromoCode(input);
   const c = code === null ? null : await deps.store.promoCode(code);
-  if (c === null) return { kind: "promo-unknown" };
+  if (c === null) {
+    // A sponsor code is its own table (calodex_app#4521) and answers as a free one.
+    const sponsor = code === null ? "unknown" : await deps.store.redeemSponsorCode(userId, code, Date.now());
+    if (sponsor !== "ok") return { kind: sponsor === "unknown" ? "promo-unknown" : "promo-already" };
+    return { kind: "free", code: code!, percent: null, discountCode: null, trialDays: null,
+      profile: (await profileView(deps, userId))! };
+  }
   const now = Date.now();
   if (!live(c, now)) return { kind: "promo-expired" };
   if (c.kind === "free" || c.kind === "trial") {

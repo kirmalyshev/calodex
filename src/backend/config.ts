@@ -370,6 +370,10 @@ export interface Config {
    * A secret, and treated as one: constant-time comparison, and `redact()` masks it.
    */
   revenueCatWebhookToken: string;
+  /** The GitHub Sponsors webhook secret (calodex_app#4521). Empty: the route answers 404. */
+  githubSponsorsWebhookSecret: string;
+  /** A GitHub token for reading a sponsor's public email. Empty: codes go to `alertEmail`. */
+  githubSponsorsToken: string;
   /**
    * WHICH RevenueCat entitlement grants the paid tier.
    *
@@ -873,6 +877,8 @@ export function configDefaults(): Config {
     appleKeyId: "",
     applePrivateKey: "",
     revenueCatWebhookToken: "",
+    githubSponsorsWebhookSecret: "",
+    githubSponsorsToken: "",
     revenueCatEntitlementId: "eait_fit_pro",
     revenueCatAcceptSandbox: false,
     referralFriendDays: 7,
@@ -1163,6 +1169,8 @@ export function loadConfig(): Config {
     webPaywall: webPaywallFromEnv(),
     promoNewYear: promoNewYearFromEnv(),
     revenueCatWebhookToken: revenueCatWebhookTokenFromEnv(),
+    githubSponsorsWebhookSecret: process.env.EAIT__BACKEND__GITHUB_SPONSORS_WEBHOOK_SECRET ?? d.githubSponsorsWebhookSecret,
+    githubSponsorsToken: process.env.EAIT__BACKEND__GITHUB_SPONSORS_TOKEN ?? d.githubSponsorsToken,
     revenueCatEntitlementId:
       process.env.EAIT__BACKEND__REVENUECAT_ENTITLEMENT_ID ?? d.revenueCatEntitlementId,
     revenueCatAcceptSandbox: ["1", "true"].includes(process.env.EAIT__BACKEND__REVENUECAT_ACCEPT_SANDBOX ?? ""),
@@ -1282,7 +1290,7 @@ export function telegramBotTokenFromEnv(): string {
  */
 export function redact(c: Config): Record<string, unknown> {
   const {
-    llmApiKey: _k, revenueCatWebhookToken: _rc,
+    llmApiKey: _k, revenueCatWebhookToken: _rc, githubSponsorsWebhookSecret: _gs, githubSponsorsToken: _gt,
     expoPushAccessToken: _e, webPushVapidPrivateKey: _wp, googleWebClientSecret: _g, applePrivateKey: _ap, telegramBotToken: _tg, fooddbReadKey: _fk, appsflyerWebS2sToken: _af, resendApiKey: _rs, storeReviewCode: _sr, posthogKey: _ph, databaseUrl,
     ...rest
   } = c;
@@ -1295,6 +1303,8 @@ export function redact(c: Config): Record<string, unknown> {
     // Whether the admin is ON is worth seeing in a boot log; the token itself never is.
     // Same again: whether purchases can be reported at all is the thing worth reading in a log.
     revenueCatWebhookToken: c.revenueCatWebhookToken === "" ? "(disabled)" : "***",
+    githubSponsorsWebhookSecret: c.githubSponsorsWebhookSecret === "" ? "(disabled)" : "***",
+    githubSponsorsToken: c.githubSponsorsToken === "" ? "(unset)" : "***",
     // Whether this server can send a notification at all is the thing worth reading in a boot log.
     expoPushAccessToken: c.expoPushAccessToken === "" ? "(unset — pushes are logged)" : "***",
     webPushVapidPrivateKey: c.webPushVapidPrivateKey === "" ? "(unset — web pushes are logged)" : "***",
