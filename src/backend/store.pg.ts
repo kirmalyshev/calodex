@@ -1103,7 +1103,7 @@ alter table analyses add column if not exists ms_ground integer;
 -- on refund: undoAnalysis deletes the row it points at, and on delete set null keeps the call —
 -- it happened whether or not it stayed billed. model_served/provider/generation_id/token counts
 -- are null on a call that ended without a response; status says how it ended (ok, http_<n>,
--- timeout, aborted, error, schema_retry, parse_error, truncated).
+-- timeout, aborted, unused, error, schema_retry, parse_error, truncated).
 create table if not exists llm_calls (
   id             bigserial primary key,
   user_id        uuid not null references users(id) on delete cascade,

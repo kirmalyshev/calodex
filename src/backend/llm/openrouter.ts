@@ -376,7 +376,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
      *  when the request the call serves is already settled unknown (#276). */
     cutoff?: AbortSignal,
     /** The metrics row this call is writing — its name and retry index (#602). */
-    call?: { name: string; attempt: number; onCall?: OnCall | undefined; stallMs?: number | undefined },
+    call?: { name: string; attempt: number; onCall?: OnCall | undefined; stallMs?: number | undefined; abortedStatus?: (() => string) | undefined },
   ): Promise<{ choices?: Choice[]; draft?: CallDraft }> {
     // A call whose turn already settled against it never reaches the wire again: #70's parallel
     // analysis aborts the moment the router names an intent that does not want it, and the next
@@ -485,7 +485,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
       }
       return { choices: [{ ...(finish ? { finish_reason: finish } : {}), message: { content } }], ...(draft ? { draft } : {}) };
     } catch (e) {
-      emitCall(draft, wire ?? (abort.signal.aborted ? "timeout" : cutoff?.aborted ? "aborted" : "error"));
+      emitCall(draft, wire ?? (abort.signal.aborted ? "timeout" : cutoff?.aborted ? (call?.abortedStatus?.() ?? "aborted") : "error"));
       // Reported as a timeout rather than as whatever the runtime called it, because the caller
       // turns this into "the analysis didn't come back" and the log is where the detail belongs.
       if (stalled) throw new LlmStall(`llm stalled: no chunk in ${call?.stallMs}ms`);
@@ -530,7 +530,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
     cutoff?: AbortSignal,
     /** The metrics rows this call writes — its name; the send index is the attempt (#602). `onRaw`
      *  hears the accepted reply once, for the review row the engine stores (ieat-app#3422). */
-    call?: { name: string; onCall?: OnCall | undefined; onRaw?: ((a: { text: string; modelServed: string | null }) => void) | undefined },
+    call?: { name: string; onCall?: OnCall | undefined; onRaw?: ((a: { text: string; modelServed: string | null }) => void) | undefined; abortedStatus?: (() => string) | undefined },
     /** The routing call's guard: its own `max_tokens`, and one retry on the fallback after a stall. */
     guard?: { maxTokens: number; stallMs: number | undefined },
   ): Promise<T> {
@@ -585,7 +585,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
       // the schema. Nothing after that first completion is free, whatever the status says.
       const left = deadline - Date.now();
       if (left <= 0) throw new Error(`llm ran past ${opts.timeoutMs}ms before ${schemaName}`);
-      const metric = () => call === undefined ? undefined : { name: call.name, attempt: sends++, onCall: call.onCall, stallMs: guard?.stallMs };
+      const metric = () => call === undefined ? undefined : { name: call.name, attempt: sends++, onCall: call.onCall, stallMs: guard?.stallMs, abortedStatus: call.abortedStatus };
       let payload: Awaited<ReturnType<typeof send>>;
       try {
         payload = await send(body, billed || attempt > 0, left, onDelta, onCost, cutoff, metric());
@@ -712,6 +712,10 @@ export function openRouterPorts(opts: Options): LlmPorts {
     // stream the items of a meal that does not exist. On confirm they replay in order and the
     // rest pass through live.
     const specAbort = new AbortController();
+    // The abort reason, not the controller's state, says WHY the speculation ended: the turn's
+    // outer cutoff aborts the combined signal first, while a router answer the analysis does not
+    // serve aborts it with this sentinel (#4532).
+    const speculationUnused = new Error("speculative analysis unused");
     const specCutoff = input.signal === undefined
       ? specAbort.signal
       : AbortSignal.any([specAbort.signal, input.signal]);
@@ -737,7 +741,9 @@ export function openRouterPorts(opts: Options): LlmPorts {
         deadline,
         input.onCost,
         specCutoff,
-        { name: "text-meal", onCall: input.onCall },
+        // A deliberate discard is not a failed analysis (#4532): the sentinel's reason meters the
+        // row as unused; the turn's own cutoff still meters it as aborted.
+        { name: "text-meal", onCall: input.onCall, abortedStatus: () => specCutoff.reason === speculationUnused ? "unused" : "aborted" },
       )
       : null;
     // Settled either way: an intent that does not use it must not leave a rejection unlistened.
@@ -747,7 +753,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
     try {
       out = await routing;
     } catch (e) {
-      specAbort.abort();
+      specAbort.abort(speculationUnused);
       throw e;
     }
     /** The spec is this branch's analysis: confirm it (replaying what streamed early) and await it. */
@@ -850,7 +856,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
     // The speculation the intent did not take is done here: a question, a re-date, a correction
     // the CORRECTION prompt answers for itself, and a router that supplied the analysis all stop
     // its fetch — what it generated so far was already billed either way.
-    if (!specConfirmed) specAbort.abort();
+    if (!specConfirmed) specAbort.abort(speculationUnused);
 
     // The one place a `RouteResult` is constructed. Every dayOffset-bearing branch clamps, and a
     // branch that claims something this call cannot do — a correction or a re-date with no focus
