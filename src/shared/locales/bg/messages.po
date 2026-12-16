@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Това е новият {app_name}. Оброците и снимките ти се пазят в {app_name} акаунта ти: влез в уеб и натисни Свържи Telegram в плана си."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Този оброк приключи; останалата част от деня е наред: остават {left} ккал."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Днес: {eaten} от {plan}ккал, {protein} от {proteinTarget} г протеин"

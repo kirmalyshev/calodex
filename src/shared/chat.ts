@@ -233,6 +233,28 @@ export function cleanSuggestions(raw: unknown): string[] {
  * named there. `eatenToday` is the day's totals AFTER this meal, so a spent cap reads the truth.
  */
 export const CAP_LINE_EASY_SHARE = 1 / 3;
+
+/**
+ * The one calorie answer a red meal verdict needs: the meal is over, and what is left of TODAY is
+ * still usable. It speaks only for `weight: "bad"` — the verdict is the computed share-of-day
+ * judgement, never a second threshold here — and only while the day genuinely has budget left.
+ * A day already past its plan cannot honestly read "fine", so this says nothing there rather than
+ * rounding the truth into a reassurance.
+ */
+export function bigMealRecoveryLine(
+  i: {
+    targets: FoodTargets;
+    verdicts: MealVerdicts;
+    eatenToday: { kcal: number };
+  },
+  lang: Lang,
+): string | null {
+  if (i.verdicts.weight !== "bad") return null;
+  const left = i.targets.kcal - i.eatenToday.kcal;
+  if (left <= 0) return null;
+  return threadCopyFor(lang).bigMealRecovery({ left: kcalNumbers(lang)(left) });
+}
+
 export function capVerdictLines(
   i: {
     meal: { satfat_g: number; sodium_mg: number };
@@ -315,9 +337,11 @@ export function verdictHeadline(verdicts: MealVerdicts, lang: Lang): string | nu
  * Which of them a meal takes is a claim about that meal; the wording is not, and a translator
  * moving a branch would be moving a rule.
  *
- * NO DAY'S ARITHMETIC anywhere in it (#1066): the card already carries the meal's numbers and the
- * day's remainder, so the thread does not restate them. What remains is the greeting, the fix
- * hint, and any declared-cap warning — a nutrient line is not a calorie remark.
+ * NO RUNNING DAY'S ARITHMETIC anywhere in it (#1066): the card already carries the meal's numbers
+ * and the day's remainder, so the thread does not restate them. The one exception is
+ * `bigMealRecoveryLine` behind a red calories verdict: there the remainder is not bookkeeping, it
+ * is the answer to the verdict itself. What remains otherwise is the greeting, the fix hint, and
+ * any declared-cap warning — a nutrient line is not a calorie remark.
  */
 export function firstVerdictLines(i: FirstVerdictInput, lang: Lang): string[] {
   const copy = threadCopyFor(lang).firstVerdict;
@@ -350,6 +374,8 @@ export function firstVerdictLines(i: FirstVerdictInput, lang: Lang): string[] {
     ? threadCopyFor(lang).firstVerdict.headline.caloriesHighFirst({ kcal, share: percentNumbers(lang)(i.meal.kcal / i.targets.kcal) })
     : verdictHeadline(i.verdicts, lang);
   if (headline) lines.unshift(headline);
+  const recovery = bigMealRecoveryLine(i, lang);
+  if (recovery) lines.splice(headline ? 1 : 0, 0, recovery);
   return lines;
 }
 

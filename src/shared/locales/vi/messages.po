@@ -579,6 +579,11 @@ msgid "tg.stranger"
 msgstr "Đây là {app_name} mới. Bữa ăn và ảnh của bạn được lưu trong tài khoản {app_name}: đăng nhập trên web rồi bấm Kết nối Telegram ở trang kế hoạch."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Bữa này đã xong, phần còn lại của ngày vẫn ổn: còn {left} kcal."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Hôm nay: {eaten} trên {plan}kcal, {protein} trên {proteinTarget}g đạm"

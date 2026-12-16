@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Ini {app_name} yang baharu. Hidangan dan foto anda tersimpan dalam akaun {app_name} anda: daftar masuk di web dan tekan Sambungkan Telegram pada pelan anda."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Hidangan ini sudah berakhir; baki hari ini masih baik: tinggal {left} kcal."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Hari ini: {eaten} daripada {plan}kcal, {protein} daripada {proteinTarget} g protein"

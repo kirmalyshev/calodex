@@ -76,6 +76,7 @@ describe("the thread in eight languages", () => {
       (l: (typeof LANGS)[number]) => scriptedLine("camera-closed", l, {}),
       (l: (typeof LANGS)[number]) => threadCopyFor(l).firstVerdict.headline.caloriesHigh,
       (l: (typeof LANGS)[number]) => threadCopyFor(l).firstVerdict.firstIn({ kcal: "612" }),
+      (l: (typeof LANGS)[number]) => threadCopyFor(l).bigMealRecovery({ left: "424" }),
       (l: (typeof LANGS)[number]) => streamCopyFor(l).reading,
       (l: (typeof LANGS)[number]) => startersFor({ barriers: null, situations: null, goal: null }, l)[0]!,
     ]) {

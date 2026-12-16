@@ -91,6 +91,11 @@ export interface ThreadCopy {
     veryHigh: (v: { nutrient: string; eaten: string; target: string; unit: string }) => string;
     easyTail: string;
   };
+  /**
+   * The answer to a red calories verdict: the meal is finished, and the day is not. `{left}` is
+   * the remaining kcal budget AFTER the meal, formatted for the language.
+   */
+  bigMealRecovery: (v: { left: string }) => string;
 }
 
 const THREAD = (i18n: I18n): ThreadCopy => ({
@@ -134,6 +139,7 @@ const THREAD = (i18n: I18n): ThreadCopy => ({
     veryHigh: (v) => i18n._("thread.capLine.veryHigh", v, { message: "{nutrient} is very high for one meal: {eaten} of your {target}{unit}." }),
     easyTail: i18n._("thread.capLine.easyTail", undefined, { message: "Go easy on it for the rest of today." }),
   },
+  bigMealRecovery: (v) => i18n._("thread.bigMealRecovery", v, { message: "This meal is over, the rest of the day is fine: {left} kcal left." }),
 });
 
 /** The thread's words in one language. English for one nobody has written yet. */

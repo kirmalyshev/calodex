@@ -579,6 +579,11 @@ msgid "tg.stranger"
 msgstr "This is the new {app_name}. Your meals and photos are kept in your {app_name} account: sign in on the web and press Connect Telegram on your plan."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "This meal is over, the rest of the day is fine: {left} kcal left."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Today: {eaten} of {plan}kcal, {protein} of {proteinTarget}g protein"

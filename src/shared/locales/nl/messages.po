@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Dit is de nieuwe {app_name}. Je maaltijden en foto's staan in je {app_name}-account: log in op het web en druk bij je plan op Koppel Telegram."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Deze maaltijd is voorbij; de rest van de dag is nog prima: nog {left} kcal over."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Vandaag: {eaten} van {plan}kcal, {protein} van {proteinTarget} g eiwit"

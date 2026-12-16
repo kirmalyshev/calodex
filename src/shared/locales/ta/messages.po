@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "இது புதிய {app_name}. உங்கள் உணவுகளும் புகைப்படங்களும் உங்கள் {app_name} கணக்கில் உள்ளன: இணையத்தில் உள்நுழைந்து, உங்கள் திட்டத்தில் Telegram-ஐ இணை என்பதை அழுத்துங்கள்."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "இந்த உணவு முடிந்தது; நாளின் மீதி பகுதி நன்றாக உள்ளது: {left} kcal மீதம்."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "இன்று: {plan}kcal-இல் {eaten}, புரதம் {proteinTarget} g-இல் {protein}"

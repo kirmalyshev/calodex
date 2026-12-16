@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Tohle je nový {app_name}. Tvoje jídla a fotky jsou uložené v tvém účtu {app_name}: přihlas se na webu a na stránce plánu stiskni Připojit Telegram."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Toto jídlo je za námi; zbytek dne je v pořádku: zbývá {left} kcal."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Dnes: {eaten} z {plan}kcal, bílkoviny {protein} z {proteinTarget} g"

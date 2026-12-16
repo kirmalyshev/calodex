@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Aquest és el nou {app_name}. Els teus àpats i fotos es conserven al teu compte {d_app_name}: inicia sessió al web i prem Connecta Telegram al teu pla."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Aquest àpat ja ha passat; la resta del dia va bé: et queden {left} kcal."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Avui: {eaten} de {plan}kcal, {protein} de {proteinTarget} g de proteïna"

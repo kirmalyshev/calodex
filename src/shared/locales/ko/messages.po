@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "새로워진 {app_name}이에요. 식사와 사진은 {app_name} 계정에 보관돼요. 웹에서 로그인한 뒤 플랜 화면에서 Telegram 연결을 누르세요."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "이번 식사는 끝났어요. 오늘 남은 시간은 괜찮아요. {left}kcal 남았어요."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "오늘: {plan}kcal 중 {eaten}, 단백질 {proteinTarget}g 중 {protein}"

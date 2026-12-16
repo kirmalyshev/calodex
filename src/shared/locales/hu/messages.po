@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Ez az új {app_name}. Az étkezéseid és fotóid {az} {app_name}-fiókodban vannak: jelentkezz be a weben, és a terveden nyomd meg a Telegram összekapcsolása gombot."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Ez az étkezés elmúlt; a nap hátralévő része rendben van: még {left} kcal maradt."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Ma: {eaten} / {plan}kcal, fehérje: {protein} / {proteinTarget} g"

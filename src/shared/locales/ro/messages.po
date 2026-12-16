@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Acesta e noul {app_name}. Mesele și fotografiile tale sunt păstrate în contul tău {app_name}: conectează-te pe web și apasă Conectează Telegram pe planul tău."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Această masă a trecut; restul zilei este în regulă: îți mai rămân {left} kcal."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Azi: {eaten} din {plan}kcal, {protein} din {proteinTarget} g proteine"

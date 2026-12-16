@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "এটা নতুন {app_name}। আপনার খাবার আর ছবি আপনার {app_name} অ্যাকাউন্টে রাখা আছে: ওয়েবে সাইন ইন করে আপনার প্ল্যানে ‘Telegram সংযুক্ত করুন’ চাপুন।"
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "এই খাবারটা শেষ; দিনের বাকি অংশ ঠিক আছে: {left} kcal বাকি।"
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "আজ: {plan}kcal-এর মধ্যে {eaten}, প্রোটিন {proteinTarget} g-এর মধ্যে {protein}"

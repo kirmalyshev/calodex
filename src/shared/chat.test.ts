@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { catalogArgs } from "./i18n.ts";
 import { BARRIERS, LANGS, type Lang } from "./types.ts";
 import { threadCopyFor } from "./chat-copy.ts";
-import { MAX_SUGGESTION, SCRIPTED_LINES, SCRIPTED_PARAMS, type ScriptedLineId, capVerdictLines, cleanSuggestions, firstVerdictLines, isScriptedLineId, startersFor, verdictHeadline, scriptedLine, scriptedParams } from "./chat.ts";
+import { MAX_SUGGESTION, SCRIPTED_LINES, SCRIPTED_PARAMS, type ScriptedLineId, bigMealRecoveryLine, capVerdictLines, cleanSuggestions, firstVerdictLines, isScriptedLineId, startersFor, verdictHeadline, scriptedLine, scriptedParams } from "./chat.ts";
 
 describe("scripted lines", () => {
   it("fills parameters and leaves nothing unfilled", () => {
@@ -117,6 +117,16 @@ describe("the first verdict", () => {
     expect(firstVerdictLines({ ...base, verdicts: { kidneys: "warn" } }, "en").at(-1)).toBe("Sodium is high for one meal: 900 of your 2,000mg.");
     expect(firstVerdictLines({ ...base, verdicts: { ldl: "bad" } }, "en").at(-1)).toBe("Saturated fat is very high for one meal: 4 of your 13g.");
     expect(firstVerdictLines({ ...base, verdicts: { kidneys: "good" } }, "en")).toHaveLength(2);
+  });
+
+  it("answers a very high calories verdict with what is still left today", () => {
+    const lines = firstVerdictLines({
+      goal: "lose", targets, meal: { ...meal, kcal: 800 },
+      eatenToday: { kcal: 800, protein_g: 38, satfat_g: 0, sodium_mg: 0 },
+      via: "photo", verdicts: { weight: "bad" },
+    }, "en");
+    expect(lines[0]).toBe("More than half your day in one meal.");
+    expect(lines[1]).toBe("This meal is over, the rest of the day is fine: 654 kcal left.");
   });
 });
 
@@ -238,6 +248,30 @@ describe("verdictHeadline", () => {
       }
     }
     expect(verdictHeadline({}, "en")).toBeNull();
+  });
+});
+
+describe("bigMealRecoveryLine", () => {
+  const input = {
+    targets: { kcal: 1724, protein_g: 104, fat_g: 57, carbs_g: 199 },
+    verdicts: { weight: "bad" as const },
+    eatenToday: { kcal: 1300 },
+  };
+
+  it("speaks only behind the computed bad calories verdict, and only while the day still has budget", () => {
+    expect(bigMealRecoveryLine(input, "en")).toBe("This meal is over, the rest of the day is fine: 424 kcal left.");
+    expect(bigMealRecoveryLine({ ...input, verdicts: { weight: "warn" as const } }, "en")).toBeNull();
+    expect(bigMealRecoveryLine({ ...input, verdicts: {} }, "en")).toBeNull();
+    expect(bigMealRecoveryLine({ ...input, eatenToday: { kcal: 1724 } }, "en")).toBeNull();
+    expect(bigMealRecoveryLine({ ...input, eatenToday: { kcal: 1800 } }, "en")).toBeNull();
+  });
+
+  it("renders the remaining budget in every shipped language, with nothing left unfilled", () => {
+    for (const lang of LANGS) {
+      const line = bigMealRecoveryLine(input, lang)!;
+      expect(line, lang).toBeTruthy();
+      expect(line, `${lang}: ${line}`).not.toMatch(/[{}]/);
+    }
   });
 });
 

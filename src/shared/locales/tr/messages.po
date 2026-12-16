@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Bu yeni {app_name}. Öğünlerin ve fotoğrafların {app_name} hesabında saklanıyor: web'de giriş yap ve planında Telegram'ı Bağla'ya bas."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Bu öğün bitti; günün geri kalanı hâlâ yolunda: {left} kcal kaldı."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "Bugün: {eaten} / {plan}kcal, protein {protein} / {proteinTarget} g"

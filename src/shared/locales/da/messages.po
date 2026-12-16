@@ -573,6 +573,11 @@ msgid "tg.stranger"
 msgstr "Dette er det nye {app_name}. Dine måltider og fotos ligger på din {app_name}-konto: log ind på nettet, og tryk på Forbind Telegram på din plan."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealRecovery"
+msgstr "Dette måltid er ovre; resten af dagen er stadig fin: {left} kcal tilbage."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.todayHead"
 msgstr "I dag: {eaten} af {plan}kcal, {protein} af {proteinTarget} g protein"
