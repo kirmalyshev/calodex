@@ -8,10 +8,10 @@ import type { EngineDeps } from "./deps.ts";
 /** The days a monthly tier is owed, or null below the first tier. */
 export const sponsorDays = (dollars: number): number | null => (dollars >= 25 ? 365 : dollars >= 5 ? 60 : null);
 
-// No 0/O/1/I: the code is typed by hand from a mail.
+// No 0/O/1/I: the code is typed by hand from a mail. Exactly 32 long, so five bits pick one evenly.
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newCode = (days: number): string =>
-  `SPONSOR${days === 365 ? "1Y" : "2M"}-${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => ALPHABET[b % ALPHABET.length]).join("")}`;
+  `SPONSOR${days === 365 ? "1Y" : "2M"}-${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => ALPHABET[b & 31]).join("")}`;
 
 // Public text: a change needs the owner's yes.
 export const sponsorMail = (code: string, days: number): string => [
