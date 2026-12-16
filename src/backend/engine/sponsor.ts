@@ -15,7 +15,7 @@ const newCode = (days: number): string =>
 
 // Public text: a change needs the owner's yes.
 export const sponsorMail = (code: string, days: number): string => [
-  "Thank you for sponsoring Calodex on GitHub.",
+  "Thank you for sponsoring my work on GitHub.",
   `Your code gives you ${days === 365 ? "1 year" : "2 months"} of Calodex:`,
   code,
   "To use it, open https://calodex.app/start, answer the questions, then choose Redeem code on the offer. Sign in there to use the same account in the app.",
