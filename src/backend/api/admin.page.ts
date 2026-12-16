@@ -371,7 +371,7 @@ tr.tot td { font-weight: 600; background: var(--bg); }
 .vs .vs-head { padding: 10px 0; }
 .vs select { width: 100%; }
 .vs .chip::before { display: none; }
-#versions-dims { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+#versions-dims { max-width: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .vs .vs-mid { text-align: center; justify-self: center; }
 .vs .vs-step { padding: 10px 0; border-top: 1px solid var(--hair); }
 .vs .vs-name { font-weight: 600; margin-bottom: 6px; }
