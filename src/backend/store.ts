@@ -502,7 +502,7 @@ export interface StoredPhoto {
  * call was billed to, or null when the call belonged to no charged turn. `kind` is the engine's
  * name for the call — `photo`, `reread`, `route`, `text_meal`, `correction`, `coach` —
  * and `status` how it ended: `ok`, `http_<n>`, `timeout`, `aborted` (the turn's own cutoff), a
- * transport `error`, `schema_retry` (a reply that failed validation and was retried), `parse_error`
+ * transport `error`, `unused` (a speculative call the router did not take), `schema_retry` (a reply that failed validation and was retried), `parse_error`
  * (the same on the last attempt) or `truncated`. `modelServed`, `provider`, `generationId` and the
  * token counts come off the provider's response — nulls when the call ended without one —
  * and `fallbackUsed` is `modelServed !== modelRequested`, read off the response rather than asked.
