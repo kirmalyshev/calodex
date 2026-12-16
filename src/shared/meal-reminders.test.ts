@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_MEAL_REMINDERS as D, isMealReminders, mealReminderPlan } from "./meal-reminders.ts";
+import { DEFAULT_MEAL_REMINDERS as D, isMealReminders, mealReminderPlan, streakMealTimes } from "./meal-reminders.ts";
 
 const tz = "Europe/Berlin";
 const at = (hhmm: string) => new Date(`2026-10-14T${hhmm}:00+02:00`);
@@ -24,4 +24,17 @@ test("evening is optional and boolean", () => {
 test("shape check", () => {
   expect(isMealReminders(D)).toBe(true);
   expect(isMealReminders({ ...D, lunch: { on: true, time: "25:00" } })).toBe(false);
+});
+test("streakMealTimes: lunch and dinner local times, even when dinner reminder is off", () => {
+  expect(streakMealTimes(D)).toEqual([{ hour: 12, minute: 30 }, { hour: 19, minute: 0 }]);
+  expect(streakMealTimes({
+    ...D,
+    lunch: { on: false, time: "13:15" },
+    dinner: { on: true, time: "19:45" },
+  })).toEqual([{ hour: 13, minute: 15 }, { hour: 19, minute: 45 }]);
+  expect(streakMealTimes({
+    ...D,
+    lunch: { on: true, time: "18:00" },
+    dinner: { on: true, time: "18:00" },
+  })).toEqual([{ hour: 18, minute: 0 }]);
 });

@@ -34,7 +34,7 @@ import type { FoodTargets, Goal, Lang } from "./types.ts";
 
 /** Every message that may be sent. Adding one is a product decision, not a copy edit. */
 export const NOTIFICATION_IDS = [
-  "trial-end", "evening", "nudge", "onboarding-start", "onboarding-photo", "streak-risk",
+  "trial-end", "evening", "nudge", "onboarding-start", "onboarding-photo", "streak-risk", "reminder-offer",
 ] as const;
 export type NotificationId = (typeof NOTIFICATION_IDS)[number];
 
@@ -74,6 +74,7 @@ export const NOTIFICATION_PLACEHOLDERS: Record<string, readonly string[]> = {
   "onboarding-start.title": [], "onboarding-start.body": [],
   "onboarding-photo.title": [], "onboarding-photo.body": [],
   "streak-risk.title": [], "streak-risk.body": [],
+  "reminder-offer.title": [], "reminder-offer.body": [],
 };
 
 /** iOS truncates well before these; they are a bound on abuse, not a design guide. */
@@ -122,6 +123,10 @@ export const DEFAULT_NOTIFICATION_COPY: NotificationCopy = {
     title: "Quick one",
     body: "What have you eaten so far today? Tell me and I'll do the sums.",
   },
+  "reminder-offer": {
+    title: "Meal reminders?",
+    body: "A quiet nudge before breakfast, lunch, or dinner, only if that meal isn't logged yet. Pick your times.",
+  },
 };
 
 /**
@@ -161,6 +166,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
       title: "Petite question",
       body: "Tu as mangé quoi aujourd'hui ? Dis-moi tout, je calcule les calories.",
     },
+    "reminder-offer": {
+      title: "Rappels de repas ?",
+      body: "Un petit rappel avant le petit-déjeuner, le déjeuner ou le dîner, seulement si ce repas n'est pas encore noté. Choisis tes horaires.",
+    },
   },
   de: {
     "trial-end": {
@@ -190,6 +199,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     nudge: {
       title: "Kurze Frage",
       body: "Schon was gegessen heute? Sag kurz Bescheid, ich zähle die Kalorien zusammen.",
+    },
+    "reminder-offer": {
+      title: "Mahlzeiten-Erinnerungen?",
+      body: "Ein kurzer Hinweis vor Frühstück, Mittag- oder Abendessen, nur wenn die Mahlzeit noch fehlt. Stell deine Zeiten ein.",
     },
   },
   it: {
@@ -221,6 +234,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
       title: "Domanda al volo",
       body: "Cosa hai mangiato finora oggi? Dimmi pure, alle calorie ci penso io.",
     },
+    "reminder-offer": {
+      title: "Promemoria pasti?",
+      body: "Un avviso discreto prima di colazione, pranzo o cena, solo se quel pasto non è ancora registrato. Scegli i tuoi orari.",
+    },
   },
   es: {
     "trial-end": {
@@ -250,6 +267,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     nudge: {
       title: "Una pregunta rápida",
       body: "¿Qué has comido hoy? Cuéntame y te calculo las calorías.",
+    },
+    "reminder-offer": {
+      title: "¿Recordatorios de comidas?",
+      body: "Un aviso suave antes del desayuno, la comida o la cena, solo si aún no la has registrado. Elige tus horas.",
     },
   },
   vi: {
@@ -281,6 +302,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
       title: "Hỏi nhanh chút",
       body: "Từ sáng đến giờ bạn ăn gì rồi? Nhắn mình để mình tính calo cho.",
     },
+    "reminder-offer": {
+      title: "Bật nhắc bữa ăn?",
+      body: "Một lời nhắc nhẹ trước bữa sáng, trưa hoặc tối, chỉ khi bữa đó chưa được ghi. Chọn khung giờ của bạn.",
+    },
   },
   id: {
     "trial-end": {
@@ -311,6 +336,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
       title: "Tanya sebentar",
       body: "Sudah makan apa saja hari ini? Kasih tahu, biar aku yang hitung.",
     },
+    "reminder-offer": {
+      title: "Aktifkan pengingat makan?",
+      body: "Pengingat ringan sebelum sarapan, makan siang, atau makan malam, hanya kalau belum dicatat. Atur jam pilihanmu.",
+    },
   },
   ru: {
     "trial-end": {
@@ -340,6 +369,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     nudge: {
       title: "Как день?",
       body: "Что сегодня было из еды? Покажи, я посчитаю.",
+    },
+    "reminder-offer": {
+      title: "Напоминания о еде?",
+      body: "Тихое напоминание перед завтраком, обедом или ужином, только если приём пищи ещё не записан. Выбери время.",
     },
   },
   sq: {
@@ -373,6 +406,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Pyetje e shpejtë",
     body: "Çfarë ke ngrënë sot deri tani? Më thuaj dhe unë i bëj llogaritë.",
   },
+  "reminder-offer": {
+    title: "Rikujtues për vaktet?",
+    body: "Një rikujtesë e qetë para mëngjesit, drekës ose darkës, vetëm nëse vakti nuk është shënuar ende. Zgjidh oraret e tua.",
+  },
 },
   bg: {
   "trial-end": {
@@ -404,6 +441,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Бърз въпрос",
     body: "Какво хапна днес досега? Кажи ми и ще сметна всичко.",
+  },
+  "reminder-offer": {
+    title: "Напомняния за хранене?",
+    body: "Тихо напомняне преди закуска, обяд или вечеря, само ако това хранене още не е записано. Избери часовете си.",
   },
 },
   te: {
@@ -437,6 +478,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "చిన్న ప్రశ్న",
     body: "ఈరోజు ఇప్పటిదాకా ఏమేం తిన్నారు? చెప్తే క్యాలరీల లెక్క నేను వేస్తాను.",
   },
+  "reminder-offer": {
+    title: "భోజన రిమైండర్లు కావాలా?",
+    body: "అల్పాహారం, మధ్యాహ్న భోజనం లేదా రాత్రి భోజనానికి ముందు చిన్న రిమైండర్, ఇంకా నమోదు చేయకపోతే మాత్రమే. మీ సమయాలను ఎంచుకోండి.",
+  },
 },
   ta: {
   "trial-end": {
@@ -468,6 +513,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "ஒரு சிறிய கேள்வி",
     body: "இன்று இதுவரை என்ன சாப்பிட்டீர்கள்? சொல்லுங்கள், நான் கணக்கிடுகிறேன்.",
+  },
+  "reminder-offer": {
+    title: "உணவு நினைவூட்டல்கள் வேண்டுமா?",
+    body: "காலை, மதிய அல்லது இரவு உணவுக்கு முன் சிறிய நினைவூட்டல், அந்த உணவு பதிவாகாவிட்டால் மட்டும். உங்கள் நேரங்களைத் தேர்ந்தெடுங்கள்.",
   },
 },
   pa: {
@@ -501,6 +550,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "ਛੋਟਾ ਜਿਹਾ ਸਵਾਲ",
     body: "ਅੱਜ ਹੁਣ ਤੱਕ ਕੀ ਕੁਝ ਖਾਧਾ? ਮੈਨੂੰ ਦੱਸੋ, ਕੈਲੋਰੀਆਂ ਦਾ ਹਿਸਾਬ ਮੈਂ ਕਰ ਦਿਆਂਗਾ।",
   },
+  "reminder-offer": {
+    title: "ਖਾਣੇ ਦੇ ਰਿਮਾਈਂਡਰ ਚਾਹੀਦੇ ਹਨ?",
+    body: "ਨਾਸ਼ਤੇ, ਦੁਪਹਿਰ ਜਾਂ ਰਾਤ ਦੇ ਖਾਣੇ ਤੋਂ ਪਹਿਲਾਂ ਹਲਕਾ ਰਿਮਾਈਂਡਰ, ਸਿਰਫ਼ ਜੇ ਉਹ ਖਾਣਾ ਦਰਜ ਨਾ ਹੋਇਆ ਹੋਵੇ। ਆਪਣਾ ਸਮਾਂ ਚੁਣੋ।",
+  },
 },
   or: {
   "trial-end": {
@@ -532,6 +585,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "ଛୋଟ ପ୍ରଶ୍ନଟିଏ",
     body: "ଆଜି ଏପର୍ଯ୍ୟନ୍ତ କଣ ଖାଇଛନ୍ତି? ମୋତେ ଜଣାନ୍ତୁ, ମୁଁ ହିସାବ କରିଦେବି।",
+  },
+  "reminder-offer": {
+    title: "ଭୋଜନ ରିମାଇଣ୍ଡର୍ ଚାହୁଁଛନ୍ତି କି?",
+    body: "ଜଳଖିଆ, ମଧ୍ୟାହ୍ନ କିମ୍ବା ରାତ୍ରି ଭୋଜନ ପୂର୍ବରୁ ଏକ ସୂଚନା, କେବଳ ଯଦି ସେହି ଭୋଜନ ଲଗ୍ ହୋଇନାହିଁ। ଆପଣଙ୍କ ସମୟ ବାଛନ୍ତୁ।",
   },
 },
   mr: {
@@ -565,6 +622,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "छोटासा प्रश्न",
     body: "आज आत्तापर्यंत काय खाल्ले? मला सांगा, मी हिशोब करतो.",
   },
+  "reminder-offer": {
+    title: "जेवणाचे रिमाइंडर हवेत का?",
+    body: "नाश्ता, दुपारच्या किंवा रात्रीच्या जेवणाआधी हलका रिमाइंडर, फक्त ते जेवण अजून नोंदवले नसेल तरच. तुमच्या वेळा निवडा.",
+  },
 },
   ml: {
   "trial-end": {
@@ -596,6 +657,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "ചെറിയൊരു ചോദ്യം",
     body: "ഇന്ന് ഇതുവരെ എന്തൊക്കെ കഴിച്ചു? പറഞ്ഞോളൂ, കലോറി കണക്ക് ഞാൻ നോക്കിക്കോളാം.",
+  },
+  "reminder-offer": {
+    title: "ഭക്ഷണ ഓർമ്മപ്പെടുത്തലുകൾ വേണോ?",
+    body: "പ്രഭാതഭക്ഷണം, ഉച്ചഭക്ഷണം അല്ലെങ്കിൽ അത്താഴത്തിന് മുമ്പ് ഒരു ചെറിയ ഓർമ്മപ്പെടുത്തൽ, ആ ഭക്ഷണം രേഖപ്പെടുത്തിയിട്ടില്ലെങ്കിൽ മാത്രം. നിങ്ങളുടെ സമയം തിരഞ്ഞെടുക്കൂ.",
   },
 },
   kn: {
@@ -629,6 +694,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "ಸಣ್ಣ ಪ್ರಶ್ನೆ",
     body: "ಇಂದು ಇಲ್ಲಿಯವರೆಗೆ ಏನೇನು ತಿಂದಿದ್ದೀರಿ? ತಿಳಿಸಿ, ಕ್ಯಾಲೊರಿ ಲೆಕ್ಕ ನಾನು ನೋಡಿಕೊಳ್ಳುತ್ತೇನೆ.",
   },
+  "reminder-offer": {
+    title: "ಊಟದ ರಿಮೈಂಡರ್‌ಗಳು ಬೇಕೇ?",
+    body: "ಬೆಳಗಿನ ಉಪಾಹಾರ, ಮಧ್ಯಾಹ್ನದ ಊಟ ಅಥವಾ ರಾತ್ರಿಯ ಊಟಕ್ಕೂ ಮುನ್ನ ಸಣ್ಣ ರಿಮೈಂಡರ್, ಆ ಊಟ ದಾಖಲಾಗದಿದ್ದರೆ ಮಾತ್ರ. ನಿಮ್ಮ ಸಮಯಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  },
 },
   gu: {
   "trial-end": {
@@ -660,6 +729,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "નાનો સવાલ",
     body: "આજે અત્યાર સુધી શું ખાધું? મને કહો, હું ગણતરી કરી લઈશ.",
+  },
+  "reminder-offer": {
+    title: "ભોજનના રિમાઇન્ડર જોઈએ છે?",
+    body: "નાસ્તો, બપોરના કે રાતના ભોજન પહેલાં હળવું રિમાઇન્ડર, ફક્ત એ ભોજન હજી નોંધાયું ન હોય તો જ. તમારો સમય પસંદ કરો.",
   },
 },
   bn: {
@@ -693,6 +766,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "ছোট্ট প্রশ্ন",
     body: "আজ এ পর্যন্ত কী কী খেলেন? বলুন, ক্যালোরির হিসাবটা আমি করে দিচ্ছি।",
   },
+  "reminder-offer": {
+    title: "খাবারের রিমাইন্ডার চান?",
+    body: "সকালের নাশতা, দুপুর বা রাতের খাবারের আগে ছোট্ট রিমাইন্ডার, শুধু সেই খাবার লগ না হয়ে থাকলেই। আপনার সময় বেছে নিন।",
+  },
 },
   "pt-PT": {
   "trial-end": {
@@ -724,6 +801,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Pergunta rápida",
     body: "O que comeste hoje até agora? Diz-me e eu faço as contas.",
+  },
+  "reminder-offer": {
+    title: "Lembretes de refeições?",
+    body: "Um aviso discreto antes do pequeno-almoço, almoço ou jantar, só se essa refeição ainda não estiver registada. Escolhe os teus horários.",
   },
 },
   ms: {
@@ -757,6 +838,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Tanya sikit",
     body: "Dah makan apa hari ini? Beritahu saya, biar saya kirakan kalorinya.",
   },
+  "reminder-offer": {
+    title: "Peringatan waktu makan?",
+    body: "Peringatan ringkas sebelum sarapan, makan tengah hari, atau makan malam, hanya jika belum dicatat. Pilih masa anda.",
+  },
 },
   ca: {
   "trial-end": {
@@ -788,6 +873,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Una pregunta ràpida",
     body: "Què has menjat avui fins ara? Digues-m'ho i jo faig els números.",
+  },
+  "reminder-offer": {
+    title: "Recordatoris d'àpats?",
+    body: "Un avís discret abans d'esmorzar, dinar o sopar, només si aquell àpat encara no és registrat. Tria els teus horaris.",
   },
 },
   sl: {
@@ -821,6 +910,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Hitro vprašanje",
     body: "Kaj je bilo danes dobrega za pod zob? Sporoči, pa preštejem kalorije.",
   },
+  "reminder-offer": {
+    title: "Opomniki za obroke?",
+    body: "Tih opomnik pred zajtrkom, kosilom ali večerjo, le če ta obrok še ni zabeležen. Izberi svoje ure.",
+  },
 },
   hr: {
   "trial-end": {
@@ -852,6 +945,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Kratko pitanje",
     body: "Što je danas bilo na meniju? Napiši mi i ja ću zbrojiti.",
+  },
+  "reminder-offer": {
+    title: "Podsjetnici za obroke?",
+    body: "Tihi podsjetnik prije doručka, ručka ili večere, samo ako taj obrok još nije zabilježen. Odaberi svoje vrijeme.",
   },
 },
   sk: {
@@ -885,6 +982,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Rýchla otázka",
     body: "Čo dobré bolo dnes zatiaľ na tanieri? Napíš a ja to zrátam.",
   },
+  "reminder-offer": {
+    title: "Pripomienky k jedlám?",
+    body: "Tiché pripomenutie pred raňajkami, obedom alebo večerou, len ak toto jedlo ešte nie je zapísané. Vyber si časy.",
+  },
 },
   no: {
   "trial-end": {
@@ -916,6 +1017,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Kjapt spørsmål",
     body: "Hva har du spist så langt i dag? Si fra, så tar jeg kaloriene.",
+  },
+  "reminder-offer": {
+    title: "Måltidspåminnelser?",
+    body: "Et stille hint før frokost, lunsj eller middag, bare hvis måltidet ikke er logget ennå. Velg tidene dine.",
   },
 },
   fi: {
@@ -949,6 +1054,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Pieni kysymys",
     body: "Mitä olet syönyt tänään tähän mennessä? Kerro niin minä lasken.",
   },
+  "reminder-offer": {
+    title: "Ateriamuistutukset?",
+    body: "Hiljainen muistutus ennen aamiaista, lounasta tai päivällistä, vain jos ateria on vielä kirjaamatta. Valitse omat aikasi.",
+  },
 },
   da: {
   "trial-end": {
@@ -980,6 +1089,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Kort spørgsmål",
     body: "Hvad har du spist i dag indtil videre? Fortæl mig det, så regner jeg på det.",
+  },
+  "reminder-offer": {
+    title: "Påmindelser om måltider?",
+    body: "En stille påmindelse før morgenmad, frokost eller aftensmad, kun hvis måltidet ikke er registreret endnu. Vælg dine tider.",
   },
 },
   hu: {
@@ -1013,6 +1126,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Gyors kérdés",
     body: "Ettél már valamit ma? Küldd el, a kalóriákat én számolom.",
   },
+  "reminder-offer": {
+    title: "Étkezési emlékeztetők?",
+    body: "Halk jelzés reggeli, ebéd vagy vacsora előtt, csak ha az az étkezés még nincs rögzítve. Válaszd ki az időpontjaidat.",
+  },
 },
   el: {
   "trial-end": {
@@ -1044,6 +1161,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Μια γρήγορη ερώτηση",
     body: "Τι έχεις φάει μέχρι τώρα σήμερα; Πες μου και θα κάνω τους υπολογισμούς.",
+  },
+  "reminder-offer": {
+    title: "Υπενθυμίσεις γευμάτων;",
+    body: "Μια διακριτική υπενθύμιση πριν από το πρωινό, το μεσημεριανό ή το βραδινό, μόνο αν δεν το έχεις καταγράψει ακόμα. Διάλεξε τις ώρες σου.",
   },
 },
   ro: {
@@ -1077,6 +1198,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Întrebare rapidă",
     body: "Ce ai mâncat bun azi? Spune-mi și calculez eu caloriile.",
   },
+  "reminder-offer": {
+    title: "Mementouri pentru mese?",
+    body: "Un memento discret înainte de micul dejun, prânz sau cină, doar dacă masa nu e încă înregistrată. Alege orele tale.",
+  },
 },
   cs: {
   "trial-end": {
@@ -1108,6 +1233,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Rychlý dotaz",
     body: "Co už máš dneska v sobě? Napiš mi to a já spočítám kalorie.",
+  },
+  "reminder-offer": {
+    title: "Připomínky k jídlům?",
+    body: "Tiché připomenutí před snídaní, obědem nebo večeří, jen když to jídlo ještě není zapsané. Vyber si své časy.",
   },
 },
   hi: {
@@ -1141,6 +1270,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "छोटा सवाल",
     body: "आज अब तक क्या-क्या खाया? मुझे बताइए, कैलोरी का हिसाब मैं लगा दूंगा।",
   },
+  "reminder-offer": {
+    title: "भोजन के रिमाइंडर चालू करें?",
+    body: "नाश्ते, दोपहर या रात के खाने से पहले हल्का रिमाइंडर, सिर्फ़ तभी जब वह भोजन दर्ज न हो। अपना समय चुनें।",
+  },
 },
   th: {
   "trial-end": {
@@ -1172,6 +1305,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "ถามนิดนึง",
     body: "วันนี้กินอะไรไปบ้างแล้ว บอกมาได้เลยเดี๋ยวช่วยคำนวณให้",
+  },
+  "reminder-offer": {
+    title: "เปิดแจ้งเตือนมื้ออาหารไหม?",
+    body: "เตือนเบาๆ ก่อนมื้อเช้า กลางวัน หรือเย็น, เฉพาะตอนที่ยังไม่ได้จดมื้อนั้น เลือกเวลาของคุณได้เลย",
   },
 },
   sv: {
@@ -1205,6 +1342,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Snabb fråga",
     body: "Vad har du ätit hittills i dag? Hör av dig så räknar jag kalorierna.",
   },
+  "reminder-offer": {
+    title: "Påminnelser före måltider?",
+    body: "En lugn påminnelse före frukost, lunch eller middag, bara om måltiden inte är loggad än. Välj dina tider.",
+  },
 },
   uk: {
   "trial-end": {
@@ -1236,6 +1377,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Швидке питання",
     body: "Що вже вдалося перекусити за день? Напиши, а я все порахую.",
+  },
+  "reminder-offer": {
+    title: "Нагадування про їжу?",
+    body: "Тихе нагадування перед сніданком, обідом чи вечерею, лише якщо цей прийом їжі ще не записаний. Обери зручний час.",
   },
 },
   nl: {
@@ -1269,6 +1414,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Korte vraag",
     body: "Wat heb je vandaag al gegeten? Vertel het me, dan reken ik het uit.",
   },
+  "reminder-offer": {
+    title: "Maaltijdherinneringen?",
+    body: "Een rustige herinnering voor ontbijt, lunch of avondeten, alleen als die maaltijd nog niet is gelogd. Kies je tijden.",
+  },
 },
   pl: {
   "trial-end": {
@@ -1300,6 +1449,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Szybkie pytanie",
     body: "Co wpadło dziś na ząb? Napisz, a ja wszystko podliczę.",
+  },
+  "reminder-offer": {
+    title: "Przypomnienia o posiłkach?",
+    body: "Ciche przypomnienie przed śniadaniem, obiadem lub kolacją, tylko gdy ten posiłek nie jest jeszcze zapisany. Wybierz swoje godziny.",
   },
 },
   tr: {
@@ -1333,6 +1486,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "Kısa bir soru",
     body: "Bugün neler yedin? Bana yaz, kalorileri ben hesaplarım.",
   },
+  "reminder-offer": {
+    title: "Öğün hatırlatıcıları ister misin?",
+    body: "Kahvaltı, öğle veya akşam yemeğinden önce sessiz bir hatırlatma, sadece o öğün henüz kaydedilmediyse. Saatlerini seç.",
+  },
 },
   "zh-Hant": {
   "trial-end": {
@@ -1364,6 +1521,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "問一下",
     body: "今天到現在吃了什麼？跟我說，熱量我來算。",
+  },
+  "reminder-offer": {
+    title: "開啟用餐提醒？",
+    body: "在早餐、午餐或晚餐前輕輕提醒你，只有在那一餐還沒記錄時才會通知。自訂你的時間。",
   },
 },
   "zh-Hans": {
@@ -1397,6 +1558,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "问问你",
     body: "今天到现在都吃什么了？告诉我，剩下的我来算。",
   },
+  "reminder-offer": {
+    title: "开启用餐提醒？",
+    body: "在早餐、午餐或晚餐前轻轻提醒你，只有那一餐还没记录时才会通知。自选你的时间。",
+  },
 },
   ko: {
   "trial-end": {
@@ -1428,6 +1593,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "잠깐 확인",
     body: "오늘 지금까지 뭐 드셨어요? 알려주시면 제가 계산할게요.",
+  },
+  "reminder-offer": {
+    title: "식사 알림을 켜 볼까요?",
+    body: "아침, 점심, 저녁 식사 전에 조용히 알려 드려요, 아직 기록되지 않은 식사만요. 원하는 시간을 골라 보세요.",
   },
 },
   ja: {
@@ -1461,6 +1630,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
     title: "ちょっと確認",
     body: "今日これまでに何を食べましたか？教えてくれれば計算します。",
   },
+  "reminder-offer": {
+    title: "食事リマインダーを使いますか？",
+    body: "朝食・昼食・夕食の前にそっとお知らせします。まだ記録していない食事だけです。好きな時間を選べます。",
+  },
 },
   "pt-BR": {
   "trial-end": {
@@ -1492,6 +1665,10 @@ export const NOTIFICATION_COPY: Localized<NotificationCopy> = {
   nudge: {
     title: "Pergunta rápida",
     body: "O que você já comeu hoje? Me manda que eu calculo as calorias.",
+  },
+  "reminder-offer": {
+    title: "Lembretes de refeição?",
+    body: "Um aviso discreto antes do café da manhã, almoço ou jantar, só se essa refeição ainda não foi registrada. Escolha seus horários.",
   },
 },
 };

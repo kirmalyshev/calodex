@@ -82,6 +82,7 @@ export const PUSH_TEMPLATE_VARIANTS: Record<NotificationId, readonly string[]> =
   "onboarding-start": ["default", "v2", "v3", "v4"],
   "onboarding-photo": ["default", "v2", "v3", "v4"],
   "streak-risk": ["default", "v2", "v3", "v4"],
+  "reminder-offer": ["default"],
 };
 
 /** A variant's body is the `emptyBody` field of the legacy `NotificationCopy`. */

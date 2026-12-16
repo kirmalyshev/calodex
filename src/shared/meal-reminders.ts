@@ -145,6 +145,27 @@ export function mealReminderPlan(
 export const MEAL_SLOT_CATCH_UP_MINUTES = 30;
 
 /**
+ * The meal slots at which streak-at-risk and week-one reminder-offer pushes fire (#4534): lunch and
+ * dinner in the account's own local clock, never breakfast (almost nobody has logged by 08:30) and
+ * never after dinner at 20:30. Read from the user's configured times even when a slot's reminder
+ * switch is off, because `on` controls the local/web slot nudge, not when the person eats.
+ */
+export const STREAK_MEAL_SLOTS = ["lunch", "dinner"] as const;
+
+export function streakMealTimes(settings: MealReminders): { hour: number; minute: number }[] {
+  const seen = new Set<string>();
+  const out: { hour: number; minute: number }[] = [];
+  for (const slot of STREAK_MEAL_SLOTS) {
+    const raw = settings[slot].time;
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    const [h, m] = raw.split(":").map(Number) as [number, number];
+    out.push({ hour: h % 24, minute: m });
+  }
+  return out;
+}
+
+/**
  * The slots whose web push is due now (#2149): on, not covered by a logged meal, and inside
  * `[time, time + MEAL_SLOT_CATCH_UP_MINUTES)` on the account's own clock. The server's tick asks
  * this every minute; the claim (one per slot and day) is what makes asking twice harmless.
