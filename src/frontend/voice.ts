@@ -188,16 +188,18 @@ export function attachMic(o: {
     field.classList.toggle("beside", armed && !session && active);
     // Send's accent: each screen's `arm` sets the same; kept in sync here after dictation too.
     field.classList.toggle("on", armed);
+    const blocked = state.phase === "idle" && state.blocked;
+    const noteKind = state.phase === "idle" ? state.note : null;
     mic.classList.toggle("p", session);
-    glyph.className = `ico i-${session ? "check" : state.blocked ? "mic-off" : "mic"}`;
-    mic.setAttribute("aria-label", session ? t().composerMicStop : state.blocked ? t().composerMicBlocked : t().composerMic);
+    glyph.className = `ico i-${session ? "check" : blocked ? "mic-off" : "mic"}`;
+    mic.setAttribute("aria-label", session ? t().composerMicStop : blocked ? t().composerMicBlocked : t().composerMic);
     mic.disabled = !active;
     show(mic, active);
     wave.hidden = !session;
     field.classList.toggle("listening", session);
     words.placeholder = session && words.value === "" ? t().composerListening : restingPlaceholder();
-    note.textContent = state.note === null ? "" : notes[state.note]();
-    note.hidden = state.note === null;
+    note.textContent = noteKind === null ? "" : notes[noteKind]();
+    note.hidden = noteKind === null;
   };
   const dispatch = (e: VoiceEvent): VoiceState => {
     const was = state;
@@ -230,6 +232,7 @@ export function attachMic(o: {
       dispatch({ type: "result", attempt, transcript: segments.join(" ") });
     };
     r.onstart = () => { if (rec === r) {
+      if (!form.isConnected || !form.contains(document.activeElement)) { stop(); return; }
       const next = dispatch({ type: "started", attempt });
       if (next.phase === "listening") startMeter();
     } };
