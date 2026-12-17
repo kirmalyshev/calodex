@@ -315,7 +315,7 @@ msgstr "記録しました。今日は残り{left}kcalです。"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.bigMealOver"
-msgstr "記録しました。大きな食事1回で1日がだめになるわけではありません。"
+msgstr "記録しました。大きな食事をしても、その日がだめになるわけではありません。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
