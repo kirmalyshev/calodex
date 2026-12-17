@@ -344,8 +344,8 @@ describe("visibleVerdicts", () => {
     expect(out).toEqual({ weight: "good", ldl: "bad" });
   });
 
-  it("never gates weight", () => {
-    expect(visibleVerdicts({ weight: "bad" }, [])).toEqual({ weight: "bad" });
+  it("never gates weight, and never shows a legacy red calories verdict", () => {
+    expect(visibleVerdicts({ weight: "bad" }, [])).toEqual({ weight: "warn" });
   });
 
   it("does not let lowsugar or vegan open a medical dimension", () => {

@@ -513,13 +513,16 @@ const GATING_TAG = { ldl: "ldl", kidneys: "kidneys" } as const satisfies Record<
  * Applied at BOTH ends: at every analyzer exit so an undeclared verdict is never persisted, and at
  * render so a row written before this gate — or one whose owner has since UNTICKED the restriction
  * — stops being displayed. A one-way filter, never reconciliation between the two axes.
+ *
+ * A legacy red calories verdict reads `warn` here as well: rows written before #4530 still exist,
+ * and the product rule is that calories never carry the red rung wherever they are shown.
  */
 export function visibleVerdicts(
   verdicts: MealVerdicts,
   restrictions: readonly string[],
 ): MealVerdicts {
   const out: MealVerdicts = {};
-  if (verdicts.weight !== undefined) out.weight = verdicts.weight;
+  if (verdicts.weight !== undefined) out.weight = verdicts.weight === "bad" ? "warn" : verdicts.weight;
   for (const dimension of Object.keys(GATING_TAG) as (keyof typeof GATING_TAG)[]) {
     const v = verdicts[dimension];
     if (v !== undefined && restrictions.includes(GATING_TAG[dimension])) out[dimension] = v;

@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, visibleVerdicts } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -367,11 +367,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   };
   /**
    * `healthScore` is computed at READ (#118), like the Postgres `toMeal`: from the meal's own
-   * numbers and stored verdicts plus the account's declared restrictions. Never trusted off the
+   * numbers and visible verdicts plus the account's declared restrictions. Never trusted off the
    * stored record — an `updateMeal` patch can move every number under it.
    */
-  const scored = (m: MealRecord): MealRecord =>
-    ({ ...m, healthScore: healthScore(m, users.get(m.user_id)?.restrictions ?? []) });
+  const scored = (m: MealRecord): MealRecord => {
+    const restrictions = users.get(m.user_id)?.restrictions ?? [];
+    const shown = { ...m, verdicts: visibleVerdicts(m.verdicts, restrictions) };
+    return { ...shown, healthScore: healthScore(shown, restrictions) };
+  };
   const photos = new Map<string, (StoredPhoto & { userId: string })[]>(); // mealId -> in position order
   const pendings = new Map<string, PendingMeal>(); // pendingId -> pending
   // Keyed by the HASH of the code, exactly as Postgres is — a demo store that held the code
@@ -2599,7 +2602,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return [...meals.values()]
         .filter((x) => x.user_id === userId)
         .sort((a, b) => a.ts.localeCompare(b.ts))
-        .map((x) => ({ meal: clone(x), createdAt: mealLoggedAt.get(x.id) ?? x.ts }));
+        .map((x) => ({ meal: scored(clone(x)), createdAt: mealLoggedAt.get(x.id) ?? x.ts }));
     },
 
     async getMilestones(userId) {
