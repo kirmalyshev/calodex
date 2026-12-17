@@ -149,12 +149,12 @@ describe("the verdict words on the wire", () => {
     expect(Array.isArray(logged.verdictLabels)).toBe(true);
     expect(logged.verdictHeadline).toBeDefined();
 
-    const updated = await editMeal(deps, userId, logged.mealId, { kcal: 600 });
+    const updated = await editMeal(deps, userId, logged.mealId, { kcal: 400 });
     if (updated.kind !== "updated") throw new Error("expected updated");
     expect(Array.isArray(updated.verdictLabels)).toBe(true);
     expect(updated.verdictHeadline).toBeDefined();
     // The words moved with the numbers — a verdict must never describe what changed under it.
-    const after = await editMeal(deps, userId, logged.mealId, { kcal: 4500 });
+    const after = await editMeal(deps, userId, logged.mealId, { kcal: 1000 });
     if (after.kind !== "updated") throw new Error("expected updated");
     expect(after.verdictHeadline).not.toBe(updated.verdictHeadline);
   });
