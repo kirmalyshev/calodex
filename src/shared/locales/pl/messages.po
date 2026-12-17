@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Ten posiłek już za tobą; reszta dnia jest w porządku: zostało {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}” — zanotowane, jest już w liczbach."
 
@@ -301,6 +306,16 @@ msgstr "Zapisz"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Zapisano."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Zapisano. Dziś zostało {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Zapisano. Jeden duży posiłek nie psuje dnia."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Ten kod wygasł."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "To nowe {app_name}. Twoje posiłki i zdjęcia są na twoim koncie {app_name}: zaloguj się w przeglądarce i naciśnij „Połącz z Telegramem” w swoim planie."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Ten posiłek już za tobą; reszta dnia jest w porządku: zostało {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

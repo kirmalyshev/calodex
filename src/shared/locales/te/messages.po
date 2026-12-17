@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "ఈ భోజనం అయిపోయింది; రోజులో మిగిలిన భాగం బాగానే ఉంది: {left}kcal మిగిలి ఉంది."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — గమనించాను, ఇది లెక్కల్లో చేరింది."
 
@@ -301,6 +306,16 @@ msgstr "నమోదు చేయండి"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "నమోదైంది."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "నమోదైంది. ఈరోజు {left}kcal మిగిలి ఉంది."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "నమోదైంది. ఒక పెద్ద భోజనం రోజును పాడుచేయదు."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "ఈ కోడ్ గడువు ముగిసింది."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "ఇది కొత్త {app_name}. మీ భోజనాలు, ఫోటోలు మీ {app_name} ఖాతాలో ఉన్నాయి: వెబ్‌లో సైన్ ఇన్ చేసి, మీ ప్లాన్‌లో \"Telegram కనెక్ట్ చేయండి\" నొక్కండి."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "ఈ భోజనం అయిపోయింది; రోజులో మిగిలిన భాగం బాగానే ఉంది: {left}kcal మిగిలి ఉంది."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -4,6 +4,8 @@
 // writes them into the thread, the app may render one before the round trip lands. A sentence
 // changed here is a sentence changed in the product.
 
+import { dayBudget } from "./budget.ts";
+import { BAD_SHARE } from "./targets.ts";
 import { kcalNumbers, percentNumbers, spellUnit, wholeNumbers } from "./lang.ts";
 import { threadCopyFor } from "./chat-copy.ts";
 import { BARRIERS, LANGS, SITUATIONS, STARTER_FOR_PICK, STARTER_KEYS } from "./types.ts";
@@ -235,24 +237,38 @@ export function cleanSuggestions(raw: unknown): string[] {
 export const CAP_LINE_EASY_SHARE = 1 / 3;
 
 /**
- * The one calorie answer a red meal verdict needs: the meal is over, and what is left of TODAY is
- * still usable. It speaks only for `weight: "bad"` — the verdict is the computed share-of-day
- * judgement, never a second threshold here — and only while the day genuinely has budget left.
- * A day already past its plan cannot honestly read "fine", so this says nothing there rather than
- * rounding the truth into a reassurance.
+ * The one calorie answer a meal over half the day's allowance needs: no judgement, only what is
+ * still left today — or, when nothing is, one supportive line with no numbers in it. It speaks
+ * only behind the computed `weight: "warn"` and at the half-share boundary Kirill set for it;
+ * its figure is `dayBudget`'s rounded remainder, never a second arithmetic of the day.
  */
-export function bigMealRecoveryLine(
+export function bigMealSupportLine(
   i: {
+    meal: { kcal: number; date: string };
     targets: FoodTargets;
     verdicts: MealVerdicts;
-    eatenToday: { kcal: number };
+    eatenToday: { kcal: number; protein_g?: number; guessed?: boolean };
   },
   lang: Lang,
 ): string | null {
-  if (i.verdicts.weight !== "bad") return null;
-  const left = i.targets.kcal - i.eatenToday.kcal;
-  if (left <= 0) return null;
-  return threadCopyFor(lang).bigMealRecovery({ left: kcalNumbers(lang)(left) });
+  if (i.verdicts.weight !== "warn" || i.targets.kcal <= 0 || i.meal.kcal / i.targets.kcal <= BAD_SHARE) return null;
+  // The line is spoken on the meal's own day — both callers refuse any other — so asking
+  // `dayBudget` about that date as today puts it in its spendable left/over vocabulary rather
+  // than a past day's under/unlogged one. Its figure is the card's figure: rounded before the
+  // subtraction, on the guess step when the day holds a guess, never a second arithmetic of it.
+  const budget = dayBudget({
+    date: i.meal.date,
+    meals: [true],
+    totals: {
+      kcal: i.eatenToday.kcal,
+      protein_g: i.eatenToday.protein_g ?? 0,
+      guessed: i.eatenToday.guessed ?? false,
+    },
+    targets: { kcal: i.targets.kcal, protein_g: i.targets.protein_g },
+  }, i.meal.date, null);
+  const copy = threadCopyFor(lang);
+  if (budget.state === "left" && budget.kcal > 0) return copy.bigMealLeft({ left: kcalNumbers(lang)(budget.kcal) });
+  return copy.bigMealOver;
 }
 
 export function capVerdictLines(
@@ -298,9 +314,9 @@ function quotable(caption: string | null | undefined): string {
 export interface FirstVerdictInput {
   goal: Goal;
   targets: FoodTargets;
-  meal: { kcal: number; satfat_g: number; sodium_mg: number; confidence: string };
+  meal: { kcal: number; satfat_g: number; sodium_mg: number; confidence: string; date: string };
   /** The day's totals AFTER this meal, which is what the cap tails are measured from. */
-  eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number };
+  eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number; guessed: boolean };
   via: "photo" | "text";
   verdicts: MealVerdicts;
   /** The camera note, quoted back first. */
@@ -339,8 +355,8 @@ export function verdictHeadline(verdicts: MealVerdicts, lang: Lang): string | nu
  *
  * NO RUNNING DAY'S ARITHMETIC anywhere in it (#1066): the card already carries the meal's numbers
  * and the day's remainder, so the thread does not restate them. The one exception is
- * `bigMealRecoveryLine` behind a red calories verdict: there the remainder is not bookkeeping, it
- * is the answer to the verdict itself. What remains otherwise is the greeting, the fix hint, and
+ * `bigMealSupportLine` for a meal over half the allowance: there the remainder is not bookkeeping,
+ * it is the answer to the meal itself. What remains otherwise is the greeting, the fix hint, and
  * any declared-cap warning — a nutrient line is not a calorie remark.
  */
 export function firstVerdictLines(i: FirstVerdictInput, lang: Lang): string[] {
@@ -374,8 +390,8 @@ export function firstVerdictLines(i: FirstVerdictInput, lang: Lang): string[] {
     ? threadCopyFor(lang).firstVerdict.headline.caloriesHighFirst({ kcal, share: percentNumbers(lang)(i.meal.kcal / i.targets.kcal) })
     : verdictHeadline(i.verdicts, lang);
   if (headline) lines.unshift(headline);
-  const recovery = bigMealRecoveryLine(i, lang);
-  if (recovery) lines.splice(headline ? 1 : 0, 0, recovery);
+  const support = bigMealSupportLine(i, lang);
+  if (support) lines.splice(headline ? 1 : 0, 0, support);
   return lines;
 }
 

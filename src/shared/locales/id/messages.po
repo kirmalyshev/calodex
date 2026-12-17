@@ -120,6 +120,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Makanan ini sudah selesai, sisa hari ini masih aman: tersisa {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — dicatat, sudah masuk ke angkanya."
 
@@ -307,6 +312,16 @@ msgstr "Catat"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Tercatat."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Tercatat. Sisa {left}kcal hari ini."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Tercatat. Satu kali makan besar tidak merusak hari."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -577,11 +592,6 @@ msgstr "Kode ini sudah berakhir."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Ini {app_name} yang baru. Makanan dan fotomu disimpan di akun {app_name}-mu: masuk lewat web lalu tekan Hubungkan Telegram di halaman rencanamu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Makanan ini sudah selesai, sisa hari ini masih aman: tersisa {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

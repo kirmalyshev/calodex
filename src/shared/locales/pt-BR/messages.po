@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Essa refeição já passou; o resto do dia continua bem: restam {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — anotado, já está nos números."
 
@@ -301,6 +306,16 @@ msgstr "Registrar"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Anotado."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Anotado. Restam {left}kcal hoje."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Anotado. Uma refeição farta não estraga o dia."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Esse código expirou."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Este é o novo {app_name}. Suas refeições e fotos ficam na sua conta {app_name}: entre na web e toque em Conectar Telegram no seu plano."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Essa refeição já passou; o resto do dia continua bem: restam {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

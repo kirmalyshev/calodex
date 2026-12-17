@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Tämä ateria on ohi; loppupäivä on edelleen kunnossa: jäljellä on {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "”{note}” – huomioitu, se on luvuissa."
 
@@ -301,6 +306,16 @@ msgstr "Kirjaa"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Kirjattu."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Kirjattu. Tänään jäljellä {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Kirjattu. Yksi iso ateria ei pilaa päivää."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Tämä koodi on vanhentunut."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Tämä on uusi {app_name}. Ateriasi ja kuvasi säilytetään {app_name}-tililläsi: kirjaudu verkossa ja paina suunnitelmassasi Yhdistä Telegram."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Tämä ateria on ohi; loppupäivä on edelleen kunnossa: jäljellä on {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

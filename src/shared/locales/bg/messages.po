@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Този оброк приключи; останалата част от деня е наред: остават {left}ккал."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}“ — отбелязано е, влиза в сметката."
 
@@ -301,6 +306,16 @@ msgstr "Запиши"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Отбелязано."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Отбелязано. Остават {left}ккал днес."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Отбелязано. Едно обилно хранене не разваля деня."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Този код е изтекъл."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Това е новият {app_name}. Оброците и снимките ти се пазят в {app_name} акаунта ти: влез в уеб и натисни Свържи Telegram в плана си."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Този оброк приключи; останалата част от деня е наред: остават {left}ккал."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

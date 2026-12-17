@@ -47,19 +47,19 @@ const text = (e: { kind: string }) => ("text" in e ? (e as { text: string | null
 // fixed plate rather than trusting the demo seed. Each call reads the next plate so a second log
 // can differ from the first. This account's caps are 13g saturated fat (ldl) and 2,000mg
 // sodium (kidneys); its kcal plan is 1,724.
-const plates = (...ps: [satfat: number, sodium: number, kcal?: number][]): LlmPorts => {
+const plates = (...ps: [satfat: number, sodium: number, kcal?: number, confidence?: "high" | "low"][]): LlmPorts => {
   let i = 0;
   return {
     ...demoPorts(),
     analyzePhoto: async () => {
-      const [satfat_g, sodium_mg, kcal = 540] = ps[Math.min(i++, ps.length - 1)]!;
+      const [satfat_g, sodium_mg, kcal = 540, confidence = "high"] = ps[Math.min(i++, ps.length - 1)]!;
       return {
         isFood: true,
         // The item's macros carry the same energy as its kcal (20/50/30 percent): `prepareAnalysis`
         // reconciles an inconsistent row back to its macros, which would erase the fixture's kcal.
         items: [{ name: "rice bowl", name_en: "rice bowl", grams: 200, kcal, protein_g: kcal / 20, carbs_g: kcal / 8, fat_g: kcal / 30, kcal_per_100g: kcal / 2 }],
         kcal, protein_g: kcal / 20, carbs_g: kcal / 8, fat_g: kcal / 30, satfat_g, fiber_g: 3, sugar_g: 10, sodium_mg,
-        confidence: "high", notes: "", scale: null,
+        confidence, notes: "", scale: null,
       };
     },
   };
@@ -92,7 +92,17 @@ describe("the logged-meal verdict line", () => {
     await logPhotoMeal(deps, userId, photo());
     // 300 + 1,000 eaten against this account's 1,724kcal plan: the meal's verdict stays bad,
     // and the line answers it with the 424kcal still open rather than reading the day as lost.
-    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424kcal left.");
+    expect(text((await thread(userId)).at(-1)!)).toBe("Logged. 424kcal left today.");
+  });
+
+  it("uses the day card's rounded remainder when the big meal makes the day a guess", async () => {
+    deps = makeDeps(plates([0, 0, 300], [0, 0, 1000, "low"]));
+    const userId = await onboard();
+    await logPhotoMeal(deps, userId, photo());
+    await logPhotoMeal(deps, userId, photo());
+    // 300 + 1,000 eaten against the 1,724kcal plan is 424 raw, but the unreadable second plate
+    // makes the day a guess: the card and the thread both speak on the ten-kcal step.
+    expect(text((await thread(userId)).at(-1)!)).toBe("Logged. 420kcal left today.");
   });
 
   it("says it after a typed big meal is confirmed — the path the cancelling user took", async () => {
@@ -105,7 +115,8 @@ describe("the logged-meal verdict line", () => {
     if (res.kind !== "proposed") throw new Error(res.kind);
     const confirmed = await confirmPendingMeal(deps, userId, res.pendingId);
     if (confirmed.kind !== "logged") throw new Error(confirmed.kind);
-    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424kcal left.");
+    // A typed plate is itself a guess, so this thread takes the card's rounded figure too.
+    expect(text((await thread(userId)).at(-1)!)).toBe("Logged. 420kcal left today.");
   });
 
   it("says sodium in mg when the kidneys cap is the one that ran high", async () => {
@@ -190,16 +201,16 @@ describe("a correction keeps the thread about the corrected meal only", () => {
     expect(said.some((l) => l.includes("9 of your 13g"))).toBe(true);
   });
 
-  it("removes the recovery line when the correction takes the meal back under the bad line", async () => {
+  it("removes the big-meal line when the correction takes the meal back under half the day", async () => {
     deps = makeDeps(plates([0, 0, 300], [0, 0, 1000]));
     const userId = await onboard();
     await logPhotoMeal(deps, userId, photo());
     const res = await logPhotoMeal(deps, userId, photo());
     if (res.kind !== "logged") throw new Error(res.kind);
-    expect((await thread(userId)).map(text)).toContain("This meal is over, the rest of the day is fine: 424kcal left.");
+    expect((await thread(userId)).map(text)).toContain("Logged. 424kcal left today.");
     await editMeal(deps, userId, res.mealId, { kcal: 500 });
     const said = (await thread(userId)).filter((e) => e.role === "assistant" && e.kind === "text").map(text);
-    expect(said.some((l) => l.startsWith("This meal is over"))).toBe(false);
+    expect(said.some((l) => l.startsWith("Logged. "))).toBe(false);
   });
 
   it("leaves no verdict line when the correction puts the meal back on plan", async () => {

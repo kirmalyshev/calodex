@@ -120,6 +120,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Этот приём пищи уже позади, остаток дня в порядке: осталось {left}ккал."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "«{note}» — учёл, цифры пересчитаны."
 
@@ -307,6 +312,16 @@ msgstr "Записать"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Записал."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Записал. На сегодня осталось {left}ккал."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Записал. Один плотный приём не ломает день."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -577,11 +592,6 @@ msgstr "Срок действия кода истёк."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Это новый {app_name}. Твои приёмы пищи и фотографии хранятся в аккаунте {app_name}: войди на сайте и нажми «Подключить Telegram» на странице плана."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Этот приём пищи уже позади, остаток дня в порядке: осталось {left}ккал."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

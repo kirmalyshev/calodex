@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Bu öğün bitti; günün geri kalanı hâlâ yolunda: {left}kcal kaldı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — not ettim, sayılara işlendi."
 
@@ -301,6 +306,16 @@ msgstr "Kaydet"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Kaydedildi."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Kaydedildi. Bugün {left}kcal kaldı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Kaydedildi. Büyük bir öğün günü mahvetmez."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Bu kodun süresi doldu."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Bu yeni {app_name}. Öğünlerin ve fotoğrafların {app_name} hesabında saklanıyor: web'de giriş yap ve planında Telegram'ı Bağla'ya bas."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Bu öğün bitti; günün geri kalanı hâlâ yolunda: {left}kcal kaldı."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

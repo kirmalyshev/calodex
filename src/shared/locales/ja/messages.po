@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "この食事は終わりました。今日の残りは大丈夫です。あと{left}kcalあります。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "「{note}」— 了解です、数字に反映しました。"
 
@@ -301,6 +306,16 @@ msgstr "記録する"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "記録しました。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "記録しました。今日は残り{left}kcalです。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "記録しました。大きな食事1回で1日がだめになるわけではありません。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "このコードは終了しました。"
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "新しい{app_name}です。食事と写真は{app_name}アカウントに保存されます。Webでサインインし、プランの画面で「Telegramと連携」を押してください。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "この食事は終わりました。今日の残りは大丈夫です。あと{left}kcalあります。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

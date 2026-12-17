@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "이번 식사는 끝났어요. 오늘 남은 시간은 괜찮아요. {left}kcal 남았어요."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — 알겠어요, 숫자에 반영했어요."
 
@@ -301,6 +306,16 @@ msgstr "기록하기"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "기록했어요."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "기록했어요. 오늘 {left}kcal 남았어요."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "기록했어요. 많이 먹은 한 끼가 하루를 망치지는 않아요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "종료된 코드입니다."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "새로워진 {app_name}이에요. 식사와 사진은 {app_name} 계정에 보관돼요. 웹에서 로그인한 뒤 플랜 화면에서 Telegram 연결을 누르세요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "이번 식사는 끝났어요. 오늘 남은 시간은 괜찮아요. {left}kcal 남았어요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

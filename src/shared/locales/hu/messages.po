@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Ez az étkezés elmúlt; a nap hátralévő része rendben van: még {left}kcal maradt."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}” — megjegyeztem, benne van a számokban."
 
@@ -301,6 +306,16 @@ msgstr "Rögzítsd"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Rögzítve."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Rögzítve. Ma még {left}kcal maradt."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Rögzítve. Egy kiadós étkezés nem rontja el a napot."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Ez a kód lejárt."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Ez az új {app_name}. Az étkezéseid és fotóid {az} {app_name}-fiókodban vannak: jelentkezz be a weben, és a terveden nyomd meg a Telegram összekapcsolása gombot."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Ez az étkezés elmúlt; a nap hátralévő része rendben van: még {left}kcal maradt."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -92,10 +92,12 @@ export interface ThreadCopy {
     easyTail: string;
   };
   /**
-   * The answer to a red calories verdict: the meal is finished, and the day is not. `{left}` is
-   * the remaining kcal budget AFTER the meal, formatted for the language.
+   * The answer to a meal over half the day's allowance: no judgement, only what remains — or,
+   * when nothing does, support with no numbers in it. `{left}` is the remaining kcal budget AFTER
+   * the meal, formatted for the language.
    */
-  bigMealRecovery: (v: { left: string }) => string;
+  bigMealLeft: (v: { left: string }) => string;
+  bigMealOver: string;
 }
 
 const THREAD = (i18n: I18n): ThreadCopy => ({
@@ -139,7 +141,8 @@ const THREAD = (i18n: I18n): ThreadCopy => ({
     veryHigh: (v) => i18n._("thread.capLine.veryHigh", v, { message: "{nutrient} is very high for one meal: {eaten} of your {target}{unit}." }),
     easyTail: i18n._("thread.capLine.easyTail", undefined, { message: "Go easy on it for the rest of today." }),
   },
-  bigMealRecovery: (v) => i18n._("thread.bigMealRecovery", v, { message: "This meal is over, the rest of the day is fine: {left}kcal left." }),
+  bigMealLeft: (v) => i18n._("thread.bigMealLeft", v, { message: "Logged. {left}kcal left today." }),
+  bigMealOver: i18n._("thread.bigMealOver", undefined, { message: "Logged. One big meal doesn't ruin the day." }),
 });
 
 /** The thread's words in one language. English for one nobody has written yet. */

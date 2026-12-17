@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Această masă a trecut; restul zilei este în regulă: îți mai rămân {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}” — notat, e inclus în cifre."
 
@@ -301,6 +306,16 @@ msgstr "Înregistrează"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Înregistrat."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Înregistrat. Îți mai rămân azi {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Înregistrat. O masă copioasă nu strică ziua."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Acest cod a expirat."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Acesta e noul {app_name}. Mesele și fotografiile tale sunt păstrate în contul tău {app_name}: conectează-te pe web și apasă Conectează Telegram pe planul tău."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Această masă a trecut; restul zilei este în regulă: îți mai rămân {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

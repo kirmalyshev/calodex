@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "हे जेवण संपले; दिवसाचा उरलेला भाग ठीक आहे: {left}kcal बाकी आहे."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — नोंद घेतली, हे आकड्यांमध्ये आहे."
 
@@ -301,6 +306,16 @@ msgstr "नोंदवा"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "नोंदवले."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "नोंदवले. आज {left}kcal बाकी."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "नोंदवले. एक जड जेवण दिवस बिघडवत नाही."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "या कोडची मुदत संपली आहे."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "हे नवीन {app_name} आहे. तुमची जेवणे आणि फोटो तुमच्या {app_name} अकाउंटमध्ये ठेवलेले आहेत: वेबवर साइन इन करा आणि तुमच्या प्लॅनवर Telegram जोडा दाबा."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "हे जेवण संपले; दिवसाचा उरलेला भाग ठीक आहे: {left}kcal बाकी आहे."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

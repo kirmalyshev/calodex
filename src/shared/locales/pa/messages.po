@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "ਇਹ ਖਾਣਾ ਖਤਮ ਹੋ ਗਿਆ; ਦਿਨ ਦਾ ਬਾਕੀ ਹਿੱਸਾ ਠੀਕ ਹੈ: {left}kcal ਬਾਕੀ ਹੈ।"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — ਨੋਟ ਕਰ ਲਿਆ, ਇਹ ਨੰਬਰਾਂ ਵਿੱਚ ਸ਼ਾਮਲ ਹੈ।"
 
@@ -301,6 +306,16 @@ msgstr "ਦਰਜ ਕਰੋ"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "ਦਰਜ ਹੋ ਗਿਆ।"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "ਦਰਜ ਹੋ ਗਿਆ। ਅੱਜ {left}kcal ਬਾਕੀ।"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "ਦਰਜ ਹੋ ਗਿਆ। ਇੱਕ ਵੱਡਾ ਭੋਜਨ ਦਿਨ ਖਰਾਬ ਨਹੀਂ ਕਰਦਾ।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "ਇਸ ਕੋਡ ਦੀ ਮਿਆਦ ਖ਼ਤਮ ਹੋ ਗਈ ਹੈ�
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "ਇਹ ਨਵਾਂ {app_name} ਹੈ। ਤੁਹਾਡੇ ਖਾਣੇ ਅਤੇ ਫ਼ੋਟੋਆਂ ਤੁਹਾਡੇ {app_name} ਅਕਾਊਂਟ ਵਿੱਚ ਰੱਖੇ ਹਨ: ਵੈੱਬ 'ਤੇ ਸਾਈਨ ਇਨ ਕਰੋ ਅਤੇ ਆਪਣੇ ਪਲਾਨ 'ਤੇ Telegram ਕਨੈਕਟ ਕਰੋ ਦਬਾਓ।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "ਇਹ ਖਾਣਾ ਖਤਮ ਹੋ ਗਿਆ; ਦਿਨ ਦਾ ਬਾਕੀ ਹਿੱਸਾ ਠੀਕ ਹੈ: {left}kcal ਬਾਕੀ ਹੈ।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Αυτό το γεύμα τελείωσε· το υπόλοιπο της μέρας είναι εντάξει: απομένουν {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "«{note}» — σημειώθηκε, είναι μέσα στους αριθμούς."
 
@@ -301,6 +306,16 @@ msgstr "Καταγραφή"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Καταγράφηκε."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Καταγράφηκε. Απομένουν {left}kcal σήμερα."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Καταγράφηκε. Ένα πλούσιο γεύμα δεν χαλάει τη μέρα."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Ο κωδικός έχει λήξει."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Αυτό είναι το νέο {app_name}. Τα γεύματα και οι φωτογραφίες σου φυλάσσονται στον λογαριασμό σου {app_name}: συνδέσου στο web και πάτα Σύνδεση Telegram στο πλάνο σου."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Αυτό το γεύμα τελείωσε· το υπόλοιπο της μέρας είναι εντάξει: απομένουν {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

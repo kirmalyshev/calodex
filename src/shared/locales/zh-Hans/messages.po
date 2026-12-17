@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "这一餐已经结束了，今天剩下的时间依然没问题：还剩{left}千卡。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}”——记下了，已计入数据。"
 
@@ -301,6 +306,16 @@ msgstr "记录"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "已记录。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "已记录。今天还剩{left}千卡。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "已记录。一顿大餐不会毁掉这一天。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "该代码已失效。"
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "这是全新的 {app_name}。你的餐食和照片保存在你的 {app_name} 账户中：请在网页上登录，并在你的计划页面点击“连接 Telegram”。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "这一餐已经结束了，今天剩下的时间依然没问题：还剩{left}千卡。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

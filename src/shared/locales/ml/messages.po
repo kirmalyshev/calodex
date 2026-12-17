@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "ഈ ഭക്ഷണം കഴിഞ്ഞു; ദിവസത്തിന്റെ ബാക്കി ഭാഗം നല്ലതാണ്: {left}kcal ബാക്കി."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — ശ്രദ്ധിച്ചു, അത് കണക്കുകളിൽ ഉൾപ്പെടുത്തി."
 
@@ -301,6 +306,16 @@ msgstr "രേഖപ്പെടുത്തൂ"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "രേഖപ്പെടുത്തി."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "രേഖപ്പെടുത്തി. ഇന്ന് {left}kcal ബാക്കി."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "രേഖപ്പെടുത്തി. ഒരു വലിയ ഭക്ഷണം ദിവസം കെടുത്തുന്നില്ല."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "ഈ കോഡിന്റെ കാലാവധി കഴിഞ്ഞു
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "ഇതാണ് പുതിയ {app_name}. നിങ്ങളുടെ ഭക്ഷണങ്ങളും ഫോട്ടോകളും നിങ്ങളുടെ {app_name} അക്കൗണ്ടിലുണ്ട്: വെബിൽ സൈൻ ഇൻ ചെയ്ത് നിങ്ങളുടെ പ്ലാനിൽ Telegram കണക്റ്റ് ചെയ്യുക അമർത്തൂ."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "ഈ ഭക്ഷണം കഴിഞ്ഞു; ദിവസത്തിന്റെ ബാക്കി ഭാഗം നല്ലതാണ്: {left}kcal ബാക്കി."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

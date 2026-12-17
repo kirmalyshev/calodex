@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Toto jídlo je za námi; zbytek dne je v pořádku: zbývá {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}“ — beru na vědomí, je to v číslech."
 
@@ -301,6 +306,16 @@ msgstr "Zapsat"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Zapsáno."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Zapsáno. Dnes zbývá {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Zapsáno. Jedno velké jídlo nezkazí den."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Platnost tohoto kódu skončila."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Tohle je nový {app_name}. Tvoje jídla a fotky jsou uložené v tvém účtu {app_name}: přihlas se na webu a na stránce plánu stiskni Připojit Telegram."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Toto jídlo je za námi; zbytek dne je v pořádku: zbývá {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

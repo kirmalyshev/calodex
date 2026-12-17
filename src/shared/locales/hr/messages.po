@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Ovaj obrok je gotov; ostatak dana je u redu: preostaje {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}” — primljeno, uračunato je u brojke."
 
@@ -301,6 +306,16 @@ msgstr "Zabilježi"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Zabilježeno."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Zabilježeno. Danas ostaje još {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Zabilježeno. Jedan obilan obrok ne kvari dan."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Ovaj kôd je istekao."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Ovo je novi {app_name}. Tvoji obroci i fotografije čuvaju se na tvom {app_name} računu: prijavi se na webu i na svom planu pritisni Poveži Telegram."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Ovaj obrok je gotov; ostatak dana je u redu: preostaje {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

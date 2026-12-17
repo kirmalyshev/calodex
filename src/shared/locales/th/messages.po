@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "มื้อนี้ผ่านไปแล้ว ช่วงที่เหลือของวันนี้ยังโอเค เหลือ {left}kcal"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — รับทราบ รวมไว้ในตัวเลขแล้ว"
 
@@ -301,6 +306,16 @@ msgstr "จดเลย"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "จดแล้ว"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "จดแล้ว วันนี้เหลือ {left}kcal"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "จดแล้ว มื้อใหญ่มื้อเดียวไม่ทำลายทั้งวัน"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "รหัสนี้หมดอายุแล้ว"
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "นี่คือ {app_name} ใหม่ มื้ออาหารและรูปของคุณเก็บไว้ในบัญชี {app_name}: ลงชื่อเข้าใช้บนเว็บแล้วกด เชื่อมต่อ Telegram ในแผนของคุณ"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "มื้อนี้ผ่านไปแล้ว ช่วงที่เหลือของวันนี้ยังโอเค เหลือ {left}kcal"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

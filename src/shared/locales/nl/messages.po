@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Deze maaltijd is voorbij; de rest van de dag is nog prima: nog {left}kcal over."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — genoteerd, het zit in de cijfers."
 
@@ -301,6 +306,16 @@ msgstr "Log het"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Gelogd."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Gelogd. Nog {left}kcal over vandaag."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Gelogd. Een grote maaltijd verpest de dag niet."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Deze code is verlopen."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Dit is de nieuwe {app_name}. Je maaltijden en foto's staan in je {app_name}-account: log in op het web en druk bij je plan op Koppel Telegram."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Deze maaltijd is voorbij; de rest van de dag is nog prima: nog {left}kcal over."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

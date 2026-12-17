@@ -114,6 +114,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Dette måltid er ovre; resten af dagen er stadig fin: {left}kcal tilbage."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "»{note}« — noteret, det er med i tallene."
 
@@ -301,6 +306,16 @@ msgstr "Registrér"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Registreret."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Registreret. {left}kcal tilbage i dag."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Registreret. Et stort måltid ødelægger ikke dagen."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -571,11 +586,6 @@ msgstr "Denne kode er udløbet."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Dette er det nye {app_name}. Dine måltider og fotos ligger på din {app_name}-konto: log ind på nettet, og tryk på Forbind Telegram på din plan."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Dette måltid er ovre; resten af dagen er stadig fin: {left}kcal tilbage."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

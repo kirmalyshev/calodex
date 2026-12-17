@@ -120,6 +120,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.bigMealRecovery"
+#~ msgstr "Bữa này đã xong, phần còn lại của ngày vẫn ổn: còn {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — đã ghi nhận, nó nằm trong các con số rồi."
 
@@ -307,6 +312,16 @@ msgstr "Ghi lại"
 #: src/backend/telegram/copy.ts
 msgid "tg.logged"
 msgstr "Đã ghi."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Đã ghi. Hôm nay còn {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Đã ghi. Một bữa lớn không làm hỏng cả ngày."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -577,11 +592,6 @@ msgstr "Mã này đã hết hạn."
 #: src/backend/telegram/copy.ts
 msgid "tg.stranger"
 msgstr "Đây là {app_name} mới. Bữa ăn và ảnh của bạn được lưu trong tài khoản {app_name}: đăng nhập trên web rồi bấm Kết nối Telegram ở trang kế hoạch."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealRecovery"
-msgstr "Bữa này đã xong, phần còn lại của ngày vẫn ổn: còn {left}kcal."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
