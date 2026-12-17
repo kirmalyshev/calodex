@@ -291,7 +291,7 @@ describe("bigMealSupportLine", () => {
   it("keeps the nothing-left line free of numbers in every shipped language", () => {
     for (const lang of LANGS) {
       const line = bigMealSupportLine({ ...input, eatenToday: { kcal: 1800 } }, lang)!;
-      expect(line, `${lang}: ${line}`).not.toMatch(/\d/);
+      expect(line, `${lang}: ${line}`).not.toMatch(/\p{Nd}/u);
     }
   });
 });

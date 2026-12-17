@@ -90,7 +90,7 @@ describe("the logged-meal verdict line", () => {
     const userId = await onboard();
     await logPhotoMeal(deps, userId, photo());
     await logPhotoMeal(deps, userId, photo());
-    // 300 + 1,000 eaten against this account's 1,724kcal plan: the meal's verdict stays bad,
+    // 300 + 1,000 eaten against this account's 1,724kcal plan: the meal's verdict is warn,
     // and the line answers it with the 424kcal still open rather than reading the day as lost.
     expect(text((await thread(userId)).at(-1)!)).toBe("Logged. 424kcal left today.");
   });
