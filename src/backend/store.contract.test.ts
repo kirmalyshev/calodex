@@ -2194,6 +2194,18 @@ function contract(name: string, make: () => Promise<Store>) {
       if (guarded !== null && guarded !== "conflict") expect(guarded.verdicts.weight).toBe("warn");
     });
 
+    it("keeps declared-at-logging medical pills visible after the restriction is undeclared (#4530)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(u, { restrictions: ["ldl", "kidneys"] });
+      const m = meal(u, { verdicts: { weight: "good", ldl: "bad", kidneys: "warn" } });
+      await s.insertMeal(m);
+      expect((await s.getMeal(u, m.id))!.verdicts).toEqual({ weight: "good", ldl: "bad", kidneys: "warn" });
+      await s.patchProfile(u, { restrictions: [] });
+      expect((await s.getMeal(u, m.id))!.verdicts).toEqual({ weight: "good", ldl: "bad", kidneys: "warn" });
+      expect((await s.mealsForDate(u, m.date))[0]!.verdicts).toEqual({ weight: "good", ldl: "bad", kidneys: "warn" });
+    });
+
     it("keeps the chat in order, scoped, newest page first", async () => {
       const s = await open();
       const a = (await s.upsertDeviceUser(device(), "en")).userId;

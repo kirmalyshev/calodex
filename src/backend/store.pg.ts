@@ -20,7 +20,7 @@ import type {
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, visibleVerdicts, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, visibleStoredVerdicts, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -1931,7 +1931,7 @@ function toProfile(r: UserRow): Profile {
 }
 
 /**
- * `healthScore` is COMPUTED AT READ (#118) — from the row's own nutrients and visible `verdicts`,
+ * `healthScore` is COMPUTED AT READ (#118) — from the row's own nutrients and stored `verdicts`,
  * plus the caller's declared `restrictions`, which the meal-returning methods fetch once per call.
  * Never a column: every input is already stored, and a stored copy could disagree with them.
  */
@@ -1951,7 +1951,7 @@ function toMeal(r: MealRow, restrictions: readonly string[]): MealRecord {
     fiber_g: num(r.fiber_g),
     sugar_g: num(r.sugar_g),
     sodium_mg: num(r.sodium_mg),
-    verdicts: visibleVerdicts(json<MealVerdicts>(r.verdicts, {}), restrictions),
+    verdicts: visibleStoredVerdicts(json<MealVerdicts>(r.verdicts, {})),
     confidence: (r.confidence ?? "") as string,
     notes: (r.notes ?? "") as string,
     corrected: Boolean(r.corrected),

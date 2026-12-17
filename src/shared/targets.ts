@@ -510,9 +510,9 @@ const GATING_TAG = { ldl: "ldl", kidneys: "kidneys" } as const satisfies Record<
  * users who declared nothing at all, both had meals carrying `ldl` and `kidneys` verdicts. Someone
  * who never ticked "cholesterol" should not be shown a cholesterol judgement on their food.
  *
- * Applied at BOTH ends: at every analyzer exit so an undeclared verdict is never persisted, and at
- * render so a row written before this gate — or one whose owner has since UNTICKED the restriction
- * — stops being displayed. A one-way filter, never reconciliation between the two axes.
+ * Applied at every analyzer exit, so an undeclared verdict is never persisted. A stored row is
+ * history instead: `visibleStoredVerdicts` reads it back as written, apart from legacy red
+ * calories, because the restriction the pill was judged against was the one declared THEN.
  *
  * A legacy red calories verdict reads `warn` here as well: rows written before #4530 still exist,
  * and the product rule is that calories never carry the red rung wherever they are shown.
@@ -528,6 +528,16 @@ export function visibleVerdicts(
     if (v !== undefined && restrictions.includes(GATING_TAG[dimension])) out[dimension] = v;
   }
   return out;
+}
+
+/**
+ * The verdicts a stored meal reads back with. Calories written red before #4530 still normalize to
+ * `warn`; the medical pills stay exactly as stored because they were computed against the
+ * restrictions declared WHEN THE MEAL WAS LOGGED. Unticking one today must not rewrite that history.
+ * New writes are still gated through `visibleVerdicts` before they reach the store.
+ */
+export function visibleStoredVerdicts(verdicts: MealVerdicts): MealVerdicts {
+  return verdicts.weight === "bad" ? { ...verdicts, weight: "warn" } : { ...verdicts };
 }
 
 /**
