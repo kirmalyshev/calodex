@@ -18,6 +18,9 @@ export function pushSenderOf(kind: PushKind, ref: string | null): string {
   // A meal slot (ieat-app#2149) is its own sender, one per slot (`ref` = breakfast|lunch|dinner): a
   // lunch reminder neither takes the evening line's day nor is taken by it.
   if (kind === "meal") return `meal:${ref ?? ""}`;
+  // The week-one meal-reminder offer (calodex_app#4534) has its own sender so it never cancels the
+  // paid 20:30 evening line on the day it is sent.
+  if (kind === "onboarding" && ref === "reminder-offer") return "reminder-offer";
   return "scheduled";
 }
 

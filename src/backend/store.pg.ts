@@ -2479,7 +2479,7 @@ export async function postgresStore(
       where user_id = ${userId} and local_date = ${localDate} and sender = ${sender}`;
     if (mine.length > 0) return "sender-taken";
     // ROLLING DEPLOYS: the previous build holds the scheduled message in push_slot. Drop with the write.
-    if (kind !== "campaign" && kind !== "meal") {
+    if (sender === "scheduled") {
       const old = await sql`select 1 from push_slot
         where user_id = ${userId} and local_date = ${localDate} and kind <> 'campaign'`;
       if (old.length > 0) return "sender-taken";
@@ -5669,14 +5669,15 @@ export async function postgresStore(
         if (u.length === 0) throw new Error("push_claim: no such user");
         const verdict = await claimVerdict(userId, localDate, kind, ref, defaultMax);
         if (verdict !== null) return { claimed: false as const, reason: verdict };
+        const sender = pushSenderOf(kind, ref);
         // The primary key is the second guard (two replicas, same sender): a loss is sender-taken, never a throw.
         const won = await tx`insert into push_claim (user_id, local_date, sender, kind, ref)
-          values (${userId}, ${localDate}, ${pushSenderOf(kind, ref)}, ${kind}, ${ref})
+          values (${userId}, ${localDate}, ${sender}, ${kind}, ${ref})
           on conflict do nothing returning sender`;
         if (won.length === 0) return { claimed: false as const, reason: "sender-taken" as const };
         // ROLLING DEPLOYS: the previous build claims the scheduled message on push_slot. Writing it
         // there keeps an old replica silent on a day this one took. Drop with `claimVerdict`'s read.
-        if (kind !== "campaign" && kind !== "meal") {
+        if (sender === "scheduled") {
           await tx`insert into push_slot (user_id, local_date, kind, ref) values (${userId}, ${localDate}, ${kind}, ${ref})
             on conflict (user_id, local_date) do nothing`;
         }

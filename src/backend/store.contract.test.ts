@@ -1799,6 +1799,14 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.claimPushSlot(u, "2026-10-09", "campaign", "c1")).toEqual({ claimed: true });
       });
 
+      it("gives reminder-offer its own sender so it never blocks the scheduled evening line (#4534)", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        expect(await s.claimPushSlot(u, "2026-10-08", "onboarding", "reminder-offer")).toEqual({ claimed: true });
+        expect(await s.claimPushSlot(u, "2026-10-08", "onboarding", "reminder-offer")).toEqual({ claimed: false, reason: "sender-taken" });
+        expect(await s.claimPushSlot(u, "2026-10-08", "streak", "evening")).toEqual({ claimed: true });
+      });
+
       it("lets exactly one of two concurrent claims win a bound of one, and never throws", async () => {
         const s = await open();
         const u = (await s.upsertDeviceUser(device(), "en")).userId;

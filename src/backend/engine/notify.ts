@@ -31,7 +31,7 @@
 import { rotatedVariant, sendableCopy, sendLogUses } from "./push-templates.ts";
 import {
   DEFAULT_MEAL_REMINDERS, LOG_REPLY_CATEGORY, MEAL_SLOT_CATCH_UP_MINUTES, NOTIFICATION_IDS,
-  PUSH_TEMPLATE_VARIANTS, forgivingStreak, streakMealTimes, windowStart,
+  PUSH_TEMPLATE_VARIANTS, forgivingStreak, hasAnyMealReminderOn, streakMealTimes, windowStart,
   DIARY_WINDOW_DAYS, entitlementActive, isPushRoute, isTimezone,
   eveningPrescription,
   explainTargets, fillNotification, localDate, notificationCopyFor, storedNotificationCopy,
@@ -258,14 +258,16 @@ export interface TickResult {
 
 /**
  * The per-minute tick:
- * - At each account's local meal times (lunch and dinner from its `meal_reminders` setting, else
- *   defaults, within `STREAK_MEAL_CATCH_UP_MS`), send `streak-risk` or the week-one `reminder-offer`
- *   for accounts whose onboarding barrier includes `'forgot'` (#4534).
+ * - At each account's local meal times that do not already carry an enabled meal reminder (from
+ *   `users.meal_reminders`, else defaults, within `STREAK_MEAL_CATCH_UP_MS`), send `streak-risk` or
+ *   the week-one `reminder-offer` for accounts whose onboarding barrier includes `'forgot'` and
+ *   that have no meal reminder turned on (#4534).
  * - At each account's own local evening line (`config.eveningLineTime`, within `CATCH_UP_MS`),
  *   send the onboarding triggers (day 1/3/7) or the evening line / plain nudge.
  *
- * All of these share the `"scheduled"` sender (`push_claim`), so at most ONE goes out per account
- * per local day: a day that gets a meal-time streak push or reminder offer gets no evening line.
+ * `streak-risk`, the evening onboarding triggers and the evening line share the `"scheduled"`
+ * sender (`push_claim`), so at most ONE goes out per account per local day. `reminder-offer` takes
+ * its own sender (`"reminder-offer"`), so it never cancels a subscriber's paid 20:30 evening line.
  *
  * Replaces the nightly sweep. The claim, not a timer, is what makes it safe to run every minute and
  * on two replicas: `claimSend` is the only gate.
@@ -301,7 +303,8 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
         && !afterTodaysAt(audienceRow.onboardedAt, at);
 
       const savedReminders = await deps.store.mealRemindersOf(userId);
-      const dueMeal = streakMealTimes(savedReminders ?? DEFAULT_MEAL_REMINDERS)
+      const effectiveReminders = savedReminders ?? DEFAULT_MEAL_REMINDERS;
+      const dueMeal = streakMealTimes(effectiveReminders)
         .some((time) => inWindow(instantOf(zone, date, time), STREAK_MEAL_CATCH_UP_MS));
       const dueEvening = inWindow(instantOf(zone, date, deps.config.eveningLineTime), CATCH_UP_MS);
       if (!dueMeal && !dueEvening) {
@@ -309,7 +312,7 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       }
 
       if (dueMeal) {
-        const trigger = await mealTimeTrigger(deps, audienceRow, savedReminders, date, now, zone);
+        const trigger = await mealTimeTrigger(deps, audienceRow, effectiveReminders, date, now, zone);
         if (trigger !== null) {
           const claim = await claimSend(deps, userId, date, trigger.kind, trigger.message.id);
           if (!claim.claimed) { skipped[claim.reason]++; continue; }
@@ -408,16 +411,18 @@ const daysBetween = (from: string, to: string): number => Math.round((Date.parse
  * The meal-time trigger push this account is due right now (at local lunch or dinner), or null (#4534).
  *
  * 1. `streak-risk`: active streak of at least `STREAK_PUSH_MIN` ending yesterday, nothing logged
- *    yet today — nudged at a meal time when the person is about to eat, not after dinner at 20:30.
+ *    yet today — nudged at a meal slot with no active meal reminder when the person is about to
+ *    eat, not after dinner at 20:30.
  * 2. `reminder-offer`: once in week one (local days 1–7 after onboarding) for users whose
- *    onboarding barrier includes `'forgot'` and who have not saved custom meal reminders yet.
- *    Skips onboarding-photo days (1, 3, 7) when nothing has ever been logged so the first-meal
- *    nudge is not preempted.
+ *    onboarding barrier includes `'forgot'` and who currently have NO meal reminder turned on
+ *    (`!hasAnyMealReminderOn(effectiveReminders)`). Uses its own claim (`pushSenderOf` →
+ *    `"reminder-offer"`) so it never cancels the paid 20:30 evening line. Skips onboarding-photo
+ *    days (1, 3, 7) when nothing has ever been logged so the first-meal nudge is not preempted.
  */
 async function mealTimeTrigger(
   deps: EngineDeps,
   who: PushAudienceRow,
-  savedReminders: MealReminders | null,
+  effectiveReminders: MealReminders,
   date: string,
   now: number,
   zone: string,
@@ -442,7 +447,7 @@ async function mealTimeTrigger(
     };
   }
 
-  if (savedReminders === null && profile.barriers?.includes("forgot")) {
+  if (!hasAnyMealReminderOn(effectiveReminders) && profile.barriers?.includes("forgot")) {
     const since = daysBetween(localDate(zone, new Date(who.onboardedAt)), date);
     if (since < 1 || since > REMINDER_OFFER_WINDOW_DAYS) return null;
     if ((ONBOARDING_PUSH_DAYS as readonly number[]).includes(since)

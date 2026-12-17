@@ -1,7 +1,7 @@
 // The server-composed messages this product sends, and the arithmetic that decides which.
 //
 // THIS HEADER WAS WRITTEN FOR TWO MESSAGES AND IS KEPT FOR WHAT IT STILL EXPLAINS (the trial reminder
-// and the 20:30 line). It is no longer the whole list: `NOTIFICATION_IDS` carries six ids, the
+// and the 20:30 line). It is no longer the whole list: `NOTIFICATION_IDS` carries seven ids, the
 // phone schedules per-meal LOCAL reminders (`meal-reminders.ts`, #902) and the server sends the same
 // slots as web push to browsers (`engine/meal-slots.ts`, #2149). There is no "one message a day"
 // rule any more (ieat-app#1965, Kirill 10 Oct): what bounds a day is one claim per (account, local
