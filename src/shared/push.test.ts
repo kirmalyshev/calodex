@@ -5,8 +5,9 @@ describe("push kinds", () => {
   it("names the kinds", () => {
     expect([...PUSH_KINDS]).toEqual(["trial", "streak", "evening", "onboarding", "campaign", "meal"]);
   });
-  it("keys a claim by sender: the scheduled kinds share one, each campaign has its own", () => {
+  it("keys a claim by sender: the scheduled kinds share one, each campaign and reminder-offer has its own", () => {
     for (const k of ["trial", "streak", "evening", "onboarding"] as const) expect(pushSenderOf(k, "x")).toBe("scheduled");
+    expect(pushSenderOf("onboarding", "reminder-offer")).toBe("reminder-offer");
     expect(pushSenderOf("campaign", "c1")).toBe("campaign:c1");
     expect(pushSenderOf("campaign", "admin:a")).not.toBe(pushSenderOf("campaign", "admin-test"));
   });

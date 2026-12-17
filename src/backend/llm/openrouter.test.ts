@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import { openRouterPorts } from "./openrouter.ts";
 import { SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_TEXT_CORRECTION, SYSTEM_TEXT_MEAL } from "./prompt.ts";
-import { GatewayRefusal, MAX_COACH_ROUNDS, type CoachInput } from "./port.ts";
+import { GatewayRefusal, MAX_COACH_ROUNDS, type CoachInput, type LlmCallMetric } from "./port.ts";
 
 /** A payload the provider stopped at the completion bound. `partial` is what it had written. */
 const truncated = (partial: string) => ({ __finish_reason: "length", __raw: partial });
@@ -139,6 +139,50 @@ describe("routeText", () => {
     expect(out).toHaveProperty("analysis.kcal", 155);
     expect(schemaOf(bodies[0]!)).toBe("route");
     for (const b of bodies.slice(1)) expect(schemaOf(b)).toBe("text-meal");
+  });
+
+  test("the speculation the router does not take is metered as unused, not aborted (#4532)", async () => {
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      const schema = (body as unknown as { response_format: { json_schema: { name: string } } }).response_format.json_schema.name;
+      if (schema !== "route") {
+        await new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+        throw new Error("unreachable");
+      }
+      return new Response(JSON.stringify({
+        usage: { prompt_tokens: 10, completion_tokens: 2, cost: 0 },
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ intent: "answer", text: "No." }) } }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      fetchImpl: impl,
+    });
+    const seen: LlmCallMetric[] = [];
+    await llm.routeText({ ...ROUTE_INPUT, onCall: (m) => seen.push(m) });
+    // The speculation is deliberately unawaited on an answer turn; its metric lands a microtask later.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.find((m) => m.call === "text-meal")?.status).toBe("unused");
+  });
+
+  test("the turn's own cutoff is still metered as aborted, not unused (#4532)", async () => {
+    const impl = (async (_url: string, init: RequestInit) => {
+      await new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+      throw new Error("unreachable");
+    }) as unknown as typeof fetch;
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      fetchImpl: impl,
+    });
+    const cutoff = new AbortController();
+    const seen: LlmCallMetric[] = [];
+    const running = llm.routeText({ ...ROUTE_INPUT, signal: cutoff.signal, onCall: (m) => seen.push(m) }).catch(() => {});
+    setTimeout(() => cutoff.abort(new Error("turn over")), 10);
+    await running;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(seen.find((m) => m.call === "text-meal")?.status).toBe("aborted");
   });
 
   // The defect, and the fix. grok-4.5 picks `intent: "meal"` and omits the analysis EVERY time —

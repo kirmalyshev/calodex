@@ -9,6 +9,7 @@
     "./targets": "./targets.ts",
     "./results": "./results.ts",
     "./contract": "./contract.ts",
+    "./meal-portions-edit": "./meal-portions-edit.ts",
     "./palette": "./palette.ts",
     "./design": "./design.ts",
     "./brand": "./brand.ts",

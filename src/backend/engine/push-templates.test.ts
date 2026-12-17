@@ -60,7 +60,7 @@ describe("push templates", () => {
     const a = await listPushTemplates(deps);
     const b = await listPushTemplates(deps);
     expect(b.rows.length).toBe(a.rows.length);
-    expect(a.rows.length).toBe(LANGS.length * 16); // trial-end, evening x2, nudge, and 3 triggers x 4 variants
+    expect(a.rows.length).toBe(LANGS.length * 17); // trial-end, evening x2, nudge, reminder-offer, and 3 triggers x 4 variants
   });
 
   it("the trigger keys pass the claims and gender gate in every variant of every language", async () => {

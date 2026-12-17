@@ -101,7 +101,7 @@ export type OnCost = (usd: number | null) => void;
  * `coach` — which the engine maps to the `kind` an `llm_calls` row carries. `modelServed`,
  * `provider`, `generationId` and the token counts come off the provider's response — nulls when
  * the call ended without one. `status` is `ok`, `http_<n>`, `timeout`, `aborted` (the turn's own
- * cutoff), `error`, `schema_retry` (a reply that failed validation and was retried), `parse_error`
+ * cutoff), `error`, `unused` (a speculative call the router did not take), `schema_retry` (a reply that failed validation and was retried), `parse_error`
  * (the same on the last attempt) or `truncated`. `fallbackUsed` is served !== requested, read off
  * the response rather than asked. `images`/`imageBytes` are a count and a sum — never the bytes.
  */

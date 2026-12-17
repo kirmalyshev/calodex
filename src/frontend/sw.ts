@@ -19,7 +19,7 @@ const sw = self as unknown as Worker;
 // Keys are `PUSH_ROUTES` (shared/contract.ts); a type import cannot make this table exhaustive, so a new route is one line here.
 const HASH: Record<string, string> = {
   home: "#/", chat: "#/chat", progress: "#/progress", camera: "#/log",
-  settings: "#/you", profile: "#/you", subscription: "#/pay",
+  settings: "#/you", profile: "#/you", reminders: "#/you", subscription: "#/pay",
 };
 
 sw.addEventListener("push", (event) => {
