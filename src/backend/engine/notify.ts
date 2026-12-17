@@ -454,6 +454,10 @@ async function mealTimeTrigger(
       && (await deps.store.totalsSince(userId, "0001-01-01")).length === 0) {
       return null;
     }
+    // Never pile a second meal-time push onto a day whose scheduled slot already went (e.g.
+    // streak-risk fired at lunch and the user logged right after). The reverse still works: an
+    // offer sent first uses its own sender so the paid 20:30 evening line still goes out.
+    if (!(await sendRoom(deps, userId, date, "streak", null))) return null;
     const alreadySent = (await deps.store.sendLogFor(userId, 200)).some(
       (r) => r.templateKey === "reminder-offer"
         && (r.state === "queued" || r.state === "accepted" || r.state === "delivered-to-apns" || r.state === "expired"),

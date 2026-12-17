@@ -318,6 +318,28 @@ describe("week-one meal reminders offer for 'forgot' barrier (#4534)", () => {
     expect(push.sent).toHaveLength(0);
   });
 
+  it("does not fire on the same day after streak-risk already sent (even if the user logs right after), waiting until the next day", async () => {
+    const userId = await account({ barriers: ["forgot"], reminders: ALL_REMINDERS_OFF });
+    for (const d of [1, 2, 3]) await logOn(userId, dateMinus(TODAY, -d));
+
+    // Day 4 at 12:30 lunch: streak-risk fires and claims scheduled.
+    await pushTick(deps, { now: lunch(4) });
+    expect(push.sent).toHaveLength(1);
+    expect(await lastLog(userId)).toMatchObject({ kind: "streak", templateKey: "streak-risk" });
+
+    // User logs lunch 2 minutes later; ticking again inside lunch and at dinner must NOT send reminder-offer today.
+    await logOn(userId, dateMinus(TODAY, -4));
+    await pushTick(deps, { now: lunch(4) + 2 * 60_000 });
+    await pushTick(deps, { now: dinner(4) });
+    expect(push.sent).toHaveLength(1);
+
+    // Day 5 at lunch (still in week one, streak now safe or next day): reminder-offer goes out cleanly.
+    await logOn(userId, dateMinus(TODAY, -5));
+    await pushTick(deps, { now: lunch(5) });
+    expect(push.sent).toHaveLength(2);
+    expect(await lastLog(userId)).toMatchObject({ kind: "onboarding", templateKey: "reminder-offer" });
+  });
+
   it("does not offer reminders to users on default reminders (breakfast and lunch are already on) or with any slot on", async () => {
     const defaultUser = await account({ barriers: ["forgot"] }); // savedReminders === null -> DEFAULT_MEAL_REMINDERS
     const dinnerOnly = await account({

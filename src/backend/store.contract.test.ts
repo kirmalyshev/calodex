@@ -1805,6 +1805,10 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.claimPushSlot(u, "2026-10-08", "onboarding", "reminder-offer")).toEqual({ claimed: true });
         expect(await s.claimPushSlot(u, "2026-10-08", "onboarding", "reminder-offer")).toEqual({ claimed: false, reason: "sender-taken" });
         expect(await s.claimPushSlot(u, "2026-10-08", "streak", "evening")).toEqual({ claimed: true });
+        // Reverse order: scheduled claimed first must not block reminder-offer on the read gate either.
+        const u2 = (await s.upsertDeviceUser(device(), "en")).userId;
+        expect(await s.claimPushSlot(u2, "2026-10-08", "streak", "evening")).toEqual({ claimed: true });
+        expect(await s.claimPushSlot(u2, "2026-10-08", "onboarding", "reminder-offer")).toEqual({ claimed: true });
       });
 
       it("lets exactly one of two concurrent claims win a bound of one, and never throws", async () => {
