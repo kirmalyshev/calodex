@@ -242,6 +242,9 @@ export const CAP_LINE_EASY_SHARE = 1 / 3;
  * only behind the computed `weight: "warn"` and at the half-share boundary Kirill set for it;
  * its figure is `dayBudget`'s rounded remainder, never a second arithmetic of the day.
  */
+export const mealPastHalfAllowance = (mealKcal: number, targetKcal: number): boolean =>
+  targetKcal > 0 && mealKcal / targetKcal > BAD_SHARE;
+
 export function bigMealSupportLine(
   i: {
     meal: { kcal: number; date: string };
@@ -251,7 +254,7 @@ export function bigMealSupportLine(
   },
   lang: Lang,
 ): string | null {
-  if (i.verdicts.weight !== "warn" || i.targets.kcal <= 0 || i.meal.kcal / i.targets.kcal <= BAD_SHARE) return null;
+  if (i.verdicts.weight !== "warn" || !mealPastHalfAllowance(i.meal.kcal, i.targets.kcal)) return null;
   // The line is spoken on the meal's own day — both callers refuse any other — so asking
   // `dayBudget` about that date as today puts it in its spendable left/over vocabulary rather
   // than a past day's under/unlogged one. Its figure is the card's figure: rounded before the

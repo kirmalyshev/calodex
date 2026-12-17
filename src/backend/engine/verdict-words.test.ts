@@ -11,7 +11,7 @@
 import { describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { beforeEach } from "bun:test";
-import type { Lang, MealProposed, PhotoEvent } from "@eait/shared";
+import { explainTargets, type Lang, type MealProposed, type PhotoEvent } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import type { AnalyzedMeal, LlmPorts } from "../llm/port.ts";
@@ -138,6 +138,37 @@ describe("the verdict words on the wire", () => {
     if (!mealEntry || !("meal" in mealEntry) || mealEntry.meal === null) throw new Error("no meal arm");
     expect(mealEntry.meal.verdictInline).toBeDefined();
     expect(Array.isArray(mealEntry.meal.verdictLabels)).toBe(true);
+  });
+
+  it("sends no judgement headline when logging a meal past half the day's allowance", async () => {
+    const userId = await onboard();
+    const res = await handleText(makeDeps(bigLlm()), userId, { text: "a big plate of fries" });
+    if (res.kind !== "proposed") throw new Error("expected proposed");
+    const logged = await confirmPendingMeal(deps, userId, res.pendingId);
+    if (logged.kind !== "logged") throw new Error("expected logged");
+    expect(logged.analysis.verdicts.weight).toBe("warn");
+    expect(logged.verdictHeadline).toBeNull();
+  });
+
+  it("sends no judgement headline when an edit takes a meal past half the day's allowance", async () => {
+    const userId = await onboard();
+    const res = await handleText(deps, userId, { text: "two eggs on toast" });
+    if (res.kind !== "proposed") throw new Error("expected proposed");
+    const logged = await confirmPendingMeal(deps, userId, res.pendingId);
+    if (logged.kind !== "logged") throw new Error("expected logged");
+    const profile = await store.getProfile(userId);
+    if (!profile) throw new Error("no profile");
+    const target = explainTargets(profile).targets.kcal;
+
+    const big = await editMeal(deps, userId, logged.mealId, { kcal: Math.floor(target * 0.8) });
+    if (big.kind !== "updated") throw new Error("expected updated");
+    expect(big.analysis.verdicts.weight).toBe("warn");
+    expect(big.verdictHeadline).toBeNull();
+
+    const smaller = await editMeal(deps, userId, logged.mealId, { kcal: Math.floor(target * 0.25) });
+    if (smaller.kind !== "updated") throw new Error("expected updated");
+    expect(smaller.analysis.verdicts.weight).toBe("good");
+    expect(smaller.verdictHeadline).not.toBeNull();
   });
 
   it("words the write results: verdictLabels + verdictHeadline on logged and updated", async () => {
