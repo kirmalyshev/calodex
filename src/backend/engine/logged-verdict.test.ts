@@ -92,7 +92,7 @@ describe("the logged-meal verdict line", () => {
     await logPhotoMeal(deps, userId, photo());
     // 300 + 1,000 eaten against this account's 1,724kcal plan: the meal's verdict stays bad,
     // and the line answers it with the 424kcal still open rather than reading the day as lost.
-    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424 kcal left.");
+    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424kcal left.");
   });
 
   it("says it after a typed big meal is confirmed — the path the cancelling user took", async () => {
@@ -105,7 +105,7 @@ describe("the logged-meal verdict line", () => {
     if (res.kind !== "proposed") throw new Error(res.kind);
     const confirmed = await confirmPendingMeal(deps, userId, res.pendingId);
     if (confirmed.kind !== "logged") throw new Error(confirmed.kind);
-    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424 kcal left.");
+    expect(text((await thread(userId)).at(-1)!)).toBe("This meal is over, the rest of the day is fine: 424kcal left.");
   });
 
   it("says sodium in mg when the kidneys cap is the one that ran high", async () => {
@@ -196,7 +196,7 @@ describe("a correction keeps the thread about the corrected meal only", () => {
     await logPhotoMeal(deps, userId, photo());
     const res = await logPhotoMeal(deps, userId, photo());
     if (res.kind !== "logged") throw new Error(res.kind);
-    expect((await thread(userId)).map(text)).toContain("This meal is over, the rest of the day is fine: 424 kcal left.");
+    expect((await thread(userId)).map(text)).toContain("This meal is over, the rest of the day is fine: 424kcal left.");
     await editMeal(deps, userId, res.mealId, { kcal: 500 });
     const said = (await thread(userId)).filter((e) => e.role === "assistant" && e.kind === "text").map(text);
     expect(said.some((l) => l.startsWith("This meal is over"))).toBe(false);

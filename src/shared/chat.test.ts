@@ -126,7 +126,7 @@ describe("the first verdict", () => {
       via: "photo", verdicts: { weight: "bad" },
     }, "en");
     expect(lines[0]).toBe("More than half your day in one meal.");
-    expect(lines[1]).toBe("This meal is over, the rest of the day is fine: 654 kcal left.");
+    expect(lines[1]).toBe("This meal is over, the rest of the day is fine: 654kcal left.");
   });
 });
 
@@ -259,7 +259,7 @@ describe("bigMealRecoveryLine", () => {
   };
 
   it("speaks only behind the computed bad calories verdict, and only while the day still has budget", () => {
-    expect(bigMealRecoveryLine(input, "en")).toBe("This meal is over, the rest of the day is fine: 424 kcal left.");
+    expect(bigMealRecoveryLine(input, "en")).toBe("This meal is over, the rest of the day is fine: 424kcal left.");
     expect(bigMealRecoveryLine({ ...input, verdicts: { weight: "warn" as const } }, "en")).toBeNull();
     expect(bigMealRecoveryLine({ ...input, verdicts: {} }, "en")).toBeNull();
     expect(bigMealRecoveryLine({ ...input, eatenToday: { kcal: 1724 } }, "en")).toBeNull();
