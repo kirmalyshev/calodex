@@ -1175,13 +1175,13 @@ shared.sourcesCopyFor it 56a63d6acd45d4f8
 shared.sourcesCopyFor es de3206c8a6285b5c
 shared.sourcesCopyFor vi b713243b20e6a983
 shared.sourcesCopyFor id 798b91708a8c3dbf
-shared.sourcesCopyFor ru 966c10706b549b5d
+shared.sourcesCopyFor ru f04619ae43977651
 shared.sourcesCopyFor pt-BR f974f6aa4bb217bf
 shared.sourcesCopyFor ja c93b1b785c6c96f2
 shared.sourcesCopyFor ko a62bb04b9326543a
 shared.sourcesCopyFor zh-Hans e907ee2a3d242aea
 shared.sourcesCopyFor zh-Hant 77a9dc71eb808c92
-shared.sourcesCopyFor tr b8f3d9c2c43b47bc
+shared.sourcesCopyFor tr 485821d8065ddb91
 shared.sourcesCopyFor pl f0dc989c82a9f54b
 shared.sourcesCopyFor nl cf1b88d0290609db
 shared.sourcesCopyFor uk 4d73fd543a3f435a
@@ -1191,7 +1191,7 @@ shared.sourcesCopyFor hi 5f16cf87f88ef051
 shared.sourcesCopyFor cs 3927a34dc1bd912a
 shared.sourcesCopyFor ro 7e0b0d6a60452d93
 shared.sourcesCopyFor el 874b79558aec5f02
-shared.sourcesCopyFor hu 0f468fa582a3f715
+shared.sourcesCopyFor hu 936848eb06530d28
 shared.sourcesCopyFor da cba5986c60dba005
 shared.sourcesCopyFor fi 1f644e719d5d6f13
 shared.sourcesCopyFor no 3166a6a44ffceaa5
@@ -1202,7 +1202,7 @@ shared.sourcesCopyFor ca 61f41a77b2106fb6
 shared.sourcesCopyFor ms 6430ee97f3d9e190
 shared.sourcesCopyFor pt-PT 8967695a58c17bd3
 shared.sourcesCopyFor bn ba7df9ac15ed27dd
-shared.sourcesCopyFor gu 2917a0989dda20ad
+shared.sourcesCopyFor gu b22bf9309654f13a
 shared.sourcesCopyFor kn 8d5411c2f35ef84f
 shared.sourcesCopyFor ml 2ef9d0b9aae457ba
 shared.sourcesCopyFor mr 45b3c60058c1eefb
