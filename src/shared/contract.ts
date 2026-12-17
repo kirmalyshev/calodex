@@ -1830,7 +1830,7 @@ export function isPushOpenRequest(body: unknown): body is PushOpenRequest {
  * a URL: the sender can only name one of these and the app's open listener navigates only to a known
  * one, so a push cannot steer the app anywhere else.
  */
-export const PUSH_ROUTES = ["home", "chat", "progress", "camera", "settings", "profile", "subscription"] as const;
+export const PUSH_ROUTES = ["home", "chat", "progress", "camera", "settings", "profile", "reminders", "subscription"] as const;
 export type PushRoute = (typeof PUSH_ROUTES)[number];
 export const isPushRoute = (v: unknown): v is PushRoute => (PUSH_ROUTES as readonly unknown[]).includes(v);
 

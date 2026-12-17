@@ -145,6 +145,38 @@ export function mealReminderPlan(
 export const MEAL_SLOT_CATCH_UP_MINUTES = 30;
 
 /**
+ * The meal slots at which streak-at-risk and week-one reminder-offer pushes fire (#4534): lunch and
+ * dinner in the account's own local clock, never breakfast (almost nobody has logged by 08:30) and
+ * never after dinner at 20:30.
+ *
+ * Only slots whose own meal reminder is OFF — and that do not share a clock minute with any
+ * enabled meal reminder — are returned, so `streak-risk` never lands in the same minute as a
+ * local iOS or web `mealSlotTick` reminder. With `DEFAULT_MEAL_REMINDERS` (lunch on at 12:30,
+ * dinner off at 19:00), this selects 19:00; when both lunch and dinner reminders are on, streak-risk
+ * is suppressed because the meal reminders already go out at both slots.
+ */
+export const STREAK_MEAL_SLOTS = ["lunch", "dinner"] as const;
+
+export function hasAnyMealReminderOn(settings: MealReminders): boolean {
+  return MEAL_SLOTS.some((slot) => settings[slot].on);
+}
+
+export function streakMealTimes(settings: MealReminders): { hour: number; minute: number }[] {
+  const activeTimes = new Set(MEAL_SLOTS.filter((slot) => settings[slot].on).map((slot) => settings[slot].time));
+  const seen = new Set<string>();
+  const out: { hour: number; minute: number }[] = [];
+  for (const slot of STREAK_MEAL_SLOTS) {
+    if (settings[slot].on) continue;
+    const raw = settings[slot].time;
+    if (activeTimes.has(raw) || seen.has(raw)) continue;
+    seen.add(raw);
+    const [h, m] = raw.split(":").map(Number) as [number, number];
+    out.push({ hour: h % 24, minute: m });
+  }
+  return out;
+}
+
+/**
  * The slots whose web push is due now (#2149): on, not covered by a logged meal, and inside
  * `[time, time + MEAL_SLOT_CATCH_UP_MINUTES)` on the account's own clock. The server's tick asks
  * this every minute; the claim (one per slot and day) is what makes asking twice harmless.
