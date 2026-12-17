@@ -528,11 +528,15 @@ export function visibleVerdicts(
 }
 
 /**
- * Share of a day's allowance above which one meal is `warn`, and above which it is `bad`.
+ * Share of a day's allowance above which one meal is `warn`, and above which a declared medical
+ * cap is `bad`.
  *
  * A POLICY CHOICE, not a measurement. The reasoning is arithmetic rather than clinical: roughly
  * three meals make a day, so a meal at a third of the allowance is on plan, and one carrying more
- * than half the day's budget is not — whatever the remaining meals look like.
+ * than half the day's budget is not — whatever the remaining meals look like. The weight dimension
+ * stops at `warn` even past the half: the meal is already counted, and a red calories verdict only
+ * punishes the person for having logged it (#4530). Saturated fat and sodium keep the `bad` rung
+ * for the users who declared those restrictions.
  *
  * EXPORTED because the landing page's hero card hand-writes a sample meal and the three verdicts
  * beside it, and a typed verdict that disagrees with the numbers next to it is exactly what
@@ -547,6 +551,10 @@ function shareVerdict(value: number, dailyAllowance: number): Verdict {
   if (share > BAD_SHARE) return "bad";
   if (share > WARN_SHARE) return "warn";
   return "good";
+}
+
+function weightShareVerdict(value: number, dailyAllowance: number): Verdict {
+  return value / dailyAllowance > WARN_SHARE ? "warn" : "good";
 }
 
 /**
@@ -566,7 +574,7 @@ export function verdictsFromTargets(
   meal: { kcal: number; satfat_g: number; sodium_mg: number },
   targets: FoodTargets,
 ): MealVerdicts {
-  const out: MealVerdicts = { weight: shareVerdict(meal.kcal, targets.kcal) };
+  const out: MealVerdicts = { weight: weightShareVerdict(meal.kcal, targets.kcal) };
   if (targets.satfat_g !== undefined) out.ldl = shareVerdict(meal.satfat_g, targets.satfat_g);
   if (targets.sodium_mg !== undefined) out.kidneys = shareVerdict(meal.sodium_mg, targets.sodium_mg);
   return out;

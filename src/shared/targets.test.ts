@@ -360,7 +360,14 @@ describe("verdictsFromTargets", () => {
   it("judges by share of the day's allowance", () => {
     expect(verdictsFromTargets({ kcal: 500, satfat_g: 2, sodium_mg: 300 }, targets).weight).toBe("good");
     expect(verdictsFromTargets({ kcal: 800, satfat_g: 2, sodium_mg: 300 }, targets).weight).toBe("warn");
-    expect(verdictsFromTargets({ kcal: 1200, satfat_g: 2, sodium_mg: 300 }, targets).weight).toBe("bad");
+    expect(verdictsFromTargets({ kcal: 1200, satfat_g: 2, sodium_mg: 300 }, targets).weight).toBe("warn");
+  });
+
+  it("keeps the medical dimensions' very-high verdicts unchanged", () => {
+    const out = verdictsFromTargets({ kcal: 1200, satfat_g: 8, sodium_mg: 1200 }, targets);
+    expect(out.weight).toBe("warn");
+    expect(out.ldl).toBe("bad");
+    expect(out.kidneys).toBe("bad");
   });
 
   it("produces no medical verdict when the cap is absent", () => {
@@ -373,7 +380,7 @@ describe("verdictsFromTargets", () => {
     const before = verdictsFromTargets({ kcal: 400, satfat_g: 2, sodium_mg: 100 }, targets);
     const after = verdictsFromTargets({ kcal: 1400, satfat_g: 20, sodium_mg: 100 }, targets);
     expect(before.weight).toBe("good");
-    expect(after.weight).toBe("bad");
+    expect(after.weight).toBe("warn");
     expect(after.ldl).toBe("bad");
   });
 });
