@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "எனக்குப் போதுமான புரதம் கிடைக்கிறதா?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "என் வாரம் எப்படிப் போகிறது?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "இன்றிரவு நான் என்ன சாப்பிடலாம்?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "புதுப்பிக்கப்பட்டது — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "இதில் நிறைவுற்ற கொழுப்பு அதிகம். நீங்கள் கேட்டதால் மட்டுமே மதிப்பிடப்பட்டது."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "இதில் சோடியம் அதிகம். நீங்கள் கேட்டதால் மட்டுமே மதிப்பிடப்பட்டது."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "இன்று உங்கள் {plan}-இல் {left} மீதம், புரதம் {proteinTarget} g-இல் {protein}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "இன்று உங்கள் {plan}-இல் இன்னும் {left} நிரப்ப வேண்டும், புரதம் {proteinTarget} g-இல் {protein}. தொடருங்கள்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "இன்று உங்கள் {plan}-இல் இன்னும் {left} நிரப்ப வேண்டும், புரதம் {proteinTarget} g-இல் {protein}. தொடருங்கள்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "இன்று உங்கள் {plan} வரம்பை விட {over} அதிகம், புரதம் {proteinTarget} g-இல் {protein}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "இன்று உங்கள் {plan} வரம்பை விட {over} அதிகம், புரதம் {proteinTarget} g-இல் {protein}. எடை அதிகரிப்புத் திட்டத்தில் அதைத் தாண்டுவதுதான் நோக்கம்; நாளை புதிய எண்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "இன்று உங்கள் {plan} வரம்பை விட {over} அதிகம், புரதம் {proteinTarget} g-இல் {protein}. எடை அதிகரிப்புத் திட்டத்தில் அதைத் தாண்டுவதுதான் நோக்கம்; நாளை புதிய எண்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "தோராயமானாலும் கணக்கில் சேரும்: இன்று உங்கள் {plan}-இல் சுமார் {left} மீதம்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "தோராயமானாலும் கணக்கில் சேரும்: இன்று உங்கள் {plan}-இல் இன்னும் சுமார் {left} நிரப்ப வேண்டும்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "தோராயமானாலும் கணக்கில் சேரும்: இன்று உங்கள் {plan} வரம்பை விட சுமார் {over} அதிகம்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "தோராயமானாலும் கணக்கில் சேரும்: இன்று உங்கள் {plan} வரம்பை விட சுமார் {over} அதிகம். நாளை புதிய எண்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "இதனால் இன்றைய மீதி நேரத்திற்கு உங்கள் {plan}-இல் {left} மீதம், புரதம் {proteinTarget} g-இல் {protein}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "இதனால் இன்றைய மீதி நேரத்திற்கு உங்கள் {plan}-இல் {left} மீதம், புரதம் {proteinTarget} g-இல் {protein}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "இதனால் இன்று உங்கள் {plan} வரம்பை விட {over} அதிகம், புரதம் {proteinTarget} g-இல் {protein}. நாளை புதிய எண்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "இதனால் இன்று உங்கள் {plan} வரம்பை விட {over} அதிகம், புரதம் {proteinTarget} g-இல் {protein}. நாளை புதிய எண்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "நான் சாப்பிட்டதைச் சொல்கிறேன்"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — குறித்துக்கொண்டேன், எண்களில் சேர்ந்துவிட்டது."
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "பதிவானது."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "பதிவானது. இன்று {left}kcal மீதம்."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "பதிவானது. ஒரு பெரிய உணவு நாளைக் கெடுக்காது."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "உணவைப் பதிவுசெய்ய சந்தா தேவை. தொடர, இணையத்தில் உங்கள் இலவச சோதனையைத் தொடங்குங்கள்."
@@ -321,11 +226,6 @@ msgstr "இதை {date} தேதிக்குப் பதிவுசெய
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "உணவு"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "ஒரே உணவில் உங்கள் நாளின் பாதிக்கு மேல்."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

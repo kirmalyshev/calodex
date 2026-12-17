@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "단백질을 충분히 먹고 있나요?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "이번 주는 어떻게 가고 있나요?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "오늘 저녁엔 뭘 먹을까요?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "업데이트했어요 — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "이번 식사는 포화 지방이 많은 편이에요. 직접 요청했기 때문에 평가한 거예요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "이번 식사는 나트륨이 많은 편이에요. 직접 요청했기 때문에 평가한 거예요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "오늘 {plan} 중 {left} 남았고, 단백질은 {proteinTarget}g 중 {protein}이에요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "오늘 {plan} 중 아직 {left} 더 채워야 하고, 단백질은 {proteinTarget}g 중 {protein}이에요. 계속 가요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "오늘 {plan} 중 아직 {left} 더 채워야 하고, 단백질은 {proteinTarget}g 중 {protein}이에요. 계속 가요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "오늘 {plan}보다 {over} 초과했고, 단백질은 {proteinTarget}g 중 {protein}이에요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "오늘 {plan}보다 {over} 초과했고, 단백질은 {proteinTarget}g 중 {protein}이에요. 증량 플랜에서는 넘는 게 목적이에요. 내일은 새로 시작해요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "오늘 {plan}보다 {over} 초과했고, 단백질은 {proteinTarget}g 중 {protein}이에요. 증량 플랜에서는 넘는 게 목적이에요. 내일은 새로 시작해요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "대략적이어도 기록은 의미 있어요. 오늘 {plan} 중 약 {left} 남았어요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "대략적이어도 기록은 의미 있어요. 오늘 {plan} 중 약 {left} 더 채워야 해요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "대략적이어도 기록은 의미 있어요. 오늘 {plan}보다 약 {over} 초과했어요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "대략적이어도 기록은 의미 있어요. 오늘 {plan}보다 약 {over} 초과했어요. 내일은 새로 시작해요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "이제 오늘 남은 시간 동안 {plan} 중 {left} 남았고, 단백질은 {proteinTarget}g 중 {protein}이에요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "이제 오늘 남은 시간 동안 {plan} 중 {left} 남았고, 단백질은 {proteinTarget}g 중 {protein}이에요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "이로써 오늘 {plan}보다 {over} 초과했고, 단백질은 {proteinTarget}g 중 {protein}이에요. 내일은 새로 시작해요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "이로써 오늘 {plan}보다 {over} 초과했고, 단백질은 {proteinTarget}g 중 {protein}이에요. 내일은 새로 시작해요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "먹은 걸 그냥 말로 할게요"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — 알겠어요, 숫자에 반영했어요."
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "기록했어요."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "기록했어요. 오늘 {left}kcal 남았어요."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "기록했어요. 많이 먹은 한 끼가 하루를 망치지는 않아요."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "식사를 기록하려면 구독이 필요해요. 웹에서 무료 체험을 시작하고 계속 이용하세요."
@@ -321,11 +226,6 @@ msgstr "{date}에 이렇게 기록할게요. 맞나요?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "식사"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "한 끼에 하루의 절반 넘게 먹었어요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

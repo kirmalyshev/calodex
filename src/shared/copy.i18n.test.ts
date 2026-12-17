@@ -76,6 +76,14 @@ describe("the compiled catalogs, held to the rules the tables are held to", () =
     for (const lang of LANGS) expect(Object.keys(catalogText(lang)).sort(), lang).toEqual(ids);
   });
 
+  it("does not ship retired big-meal judgement copy, in any language", () => {
+    for (const lang of LANGS) {
+      const catalog = catalogText(lang);
+      expect(catalog["thread.bigMealRecovery"], lang).toBeUndefined();
+      expect(catalog["thread.firstVerdict.headline.caloriesVeryHigh"], lang).toBeUndefined();
+    }
+  });
+
   it("never tells a Russian reader what gender they are", () => {
     expect(genderedRussian(catalogText("ru"))).toEqual([]);
   });

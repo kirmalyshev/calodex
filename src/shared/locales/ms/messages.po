@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Adakah saya mendapat protein yang cukup?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Bagaimana minggu saya setakat ini?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Apa patut saya makan malam ini?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Dikemas kini — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Lemak tepu agak tinggi dalam hidangan ini. Dinilai hanya kerana anda meminta saya."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Natrium agak tinggi dalam hidangan ini. Dinilai hanya kerana anda meminta saya."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "Baki {left} daripada {plan} anda hari ini, {protein} daripada {proteinTarget} g protein."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "masih ada {left} daripada {plan} anda untuk dipenuhi hari ini, dan {protein} daripada {proteinTarget} g protein. Teruskan."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "Masih ada {left} daripada {plan} anda untuk dipenuhi hari ini, dan {protein} daripada {proteinTarget} g protein. Teruskan."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "{over} melebihi {plan} anda hari ini, {protein} daripada {proteinTarget} g protein."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "{over} melebihi {plan} anda hari ini, dan {protein} daripada {proteinTarget} g protein. Melebihinya memang tujuan pelan menaikkan berat; esok bermula dengan angka baharu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "{over} melebihi {plan} anda hari ini, dan {protein} daripada {proteinTarget} g protein. Melebihinya memang tujuan pelan menaikkan berat; esok bermula dengan angka baharu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Walaupun kasar, ia tetap dikira: kira-kira {left} daripada {plan} anda berbaki hari ini."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Walaupun kasar, ia tetap dikira: kira-kira {left} daripada {plan} anda masih perlu dipenuhi hari ini."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Walaupun kasar, ia tetap dikira: kira-kira {over} melebihi {plan} anda hari ini."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Walaupun kasar, ia tetap dikira: kira-kira {over} melebihi {plan} anda hari ini. Esok bermula dengan angka baharu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "itu meninggalkan {left} daripada {plan} anda untuk baki hari ini, dan {protein} daripada {proteinTarget} g protein."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Itu meninggalkan {left} daripada {plan} anda untuk baki hari ini, dan {protein} daripada {proteinTarget} g protein."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "dengan itu anda {over} melebihi {plan} anda hari ini, dan {protein} daripada {proteinTarget} g protein. Esok bermula dengan angka baharu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Dengan itu anda {over} melebihi {plan} anda hari ini, dan {protein} daripada {proteinTarget} g protein. Esok bermula dengan angka baharu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Saya beritahu saja apa yang saya makan"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — diambil kira, ia sudah ada dalam angka."
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "Dicatat."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Dicatat. Baki {left}kcal hari ini."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Dicatat. Satu hidangan besar tidak merosakkan hari."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Mencatat hidangan memerlukan langganan. Mulakan percubaan percuma anda di web untuk meneruskan."
@@ -321,11 +226,6 @@ msgstr "Mencatat ini untuk {date} — betul?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Hidangan"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Lebih separuh hari anda dalam satu hidangan."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

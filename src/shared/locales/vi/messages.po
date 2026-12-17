@@ -15,111 +15,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Đã đủ đạm chưa?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Tuần này thế nào?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Tối nay nên ăn gì?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Đã cập nhật — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Bữa này chất béo bão hòa cao. Được chấm chỉ vì bạn yêu cầu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Bữa này natri cao. Được chấm chỉ vì bạn yêu cầu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "Hôm nay bạn còn {left} trên {plan}, {protein} trên {proteinTarget}g đạm."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "hôm nay còn {left} trên {plan} cần nạp thêm, và {protein} trên {proteinTarget}g đạm. Cứ tiếp tục nhé."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "Hôm nay còn {left} trên {plan} cần nạp thêm, và {protein} trên {proteinTarget}g đạm. Cứ tiếp tục nhé."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "Hôm nay vượt {over} so với {plan}, {protein} trên {proteinTarget}g đạm."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "hôm nay vượt {over} so với {plan}, và {protein} trên {proteinTarget}g đạm. Với kế hoạch tăng cân thì vượt là đúng ý; mai lại là một con số mới."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "Hôm nay vượt {over} so với {plan}, và {protein} trên {proteinTarget}g đạm. Với kế hoạch tăng cân thì vượt là đúng ý; mai lại là một con số mới."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Dù thô thì vẫn tính: hôm nay bạn còn khoảng {left} trên {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Dù thô thì vẫn tính: hôm nay còn khoảng {left} trên {plan} cần nạp thêm."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Dù thô thì vẫn tính: hôm nay vượt khoảng {over} so với {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Dù thô thì vẫn tính: hôm nay vượt khoảng {over} so với {plan}. Mai lại là một con số mới."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "vậy là còn {left} trên {plan} cho phần còn lại của hôm nay, và {protein} trên {proteinTarget}g đạm."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Vậy là còn {left} trên {plan} cho phần còn lại của hôm nay, và {protein} trên {proteinTarget}g đạm."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "vậy là hôm nay bạn vượt {over} so với {plan}, và {protein} trên {proteinTarget}g đạm. Mai lại là một con số mới."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Vậy là hôm nay bạn vượt {over} so với {plan}, và {protein} trên {proteinTarget}g đạm. Mai lại là một con số mới."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Mình sẽ kể mình đã ăn gì"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — đã ghi nhận, nó nằm trong các con số rồi."
 
@@ -309,6 +204,16 @@ msgid "tg.logged"
 msgstr "Đã ghi."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Đã ghi. Hôm nay còn {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Đã ghi. Một bữa lớn không làm hỏng cả ngày."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Cần có gói đăng ký để ghi bữa ăn. Bắt đầu dùng thử miễn phí trên web để tiếp tục."
@@ -327,11 +232,6 @@ msgstr "Mình ghi cái này cho ngày {date} nhé — có đúng không?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Bữa ăn"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Một bữa đã chiếm hơn nửa lượng calo cả ngày."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

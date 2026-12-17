@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Παίρνω αρκετή πρωτεΐνη;"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Πώς πάει η εβδομάδα μου;"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Τι να φάω απόψε;"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Ενημερώθηκε — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Τα κορεσμένα λιπαρά είναι αυξημένα σε αυτό. Αξιολογήθηκαν μόνο επειδή μου το ζήτησες."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Το νάτριο είναι αυξημένο σε αυτό. Αξιολογήθηκε μόνο επειδή μου το ζήτησες."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "Απομένουν {left} από τις {plan} σου σήμερα, {protein} από τα {proteinTarget} g πρωτεΐνης."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "σου μένουν ακόμα {left} από τις {plan} σου να συμπληρώσεις σήμερα, και {protein} από τα {proteinTarget} g πρωτεΐνης. Συνέχισε έτσι."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "Σου μένουν ακόμα {left} από τις {plan} σου να συμπληρώσεις σήμερα, και {protein} από τα {proteinTarget} g πρωτεΐνης. Συνέχισε έτσι."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "{over} πάνω από τις {plan} σου σήμερα, {protein} από τα {proteinTarget} g πρωτεΐνης."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "σήμερα είσαι {over} πάνω από τις {plan} σου, και {protein} από τα {proteinTarget} g πρωτεΐνης. Σε πλάνο αύξησης, το να τις ξεπεράσεις είναι ο σκοπός· αύριο είναι ένα καινούργιο νούμερο."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "Σήμερα είσαι {over} πάνω από τις {plan} σου, και {protein} από τα {proteinTarget} g πρωτεΐνης. Σε πλάνο αύξησης, το να τις ξεπεράσεις είναι ο σκοπός· αύριο είναι ένα καινούργιο νούμερο."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Ακόμα και κατά προσέγγιση, μετράει: απομένουν περίπου {left} από τις {plan} σου σήμερα."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Ακόμα και κατά προσέγγιση, μετράει: μένουν περίπου {left} από τις {plan} σου να συμπληρώσεις σήμερα."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Ακόμα και κατά προσέγγιση, μετράει: περίπου {over} πάνω από τις {plan} σου σήμερα."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Ακόμα και κατά προσέγγιση, μετράει: περίπου {over} πάνω από τις {plan} σου σήμερα. Αύριο είναι ένα καινούργιο νούμερο."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "έτσι σου μένουν {left} από τις {plan} σου για το υπόλοιπο της μέρας, και {protein} από τα {proteinTarget} g πρωτεΐνης."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Έτσι σου μένουν {left} από τις {plan} σου για το υπόλοιπο της μέρας, και {protein} από τα {proteinTarget} g πρωτεΐνης."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "έτσι είσαι {over} πάνω από τις {plan} σου για σήμερα, και {protein} από τα {proteinTarget} g πρωτεΐνης. Αύριο είναι ένα καινούργιο νούμερο."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Έτσι είσαι {over} πάνω από τις {plan} σου για σήμερα, και {protein} από τα {proteinTarget} g πρωτεΐνης. Αύριο είναι ένα καινούργιο νούμερο."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Θα σου πω απλώς τι έφαγα"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "«{note}» — σημειώθηκε, είναι μέσα στους αριθμούς."
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "Καταγράφηκε."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Καταγράφηκε. Απομένουν {left}kcal σήμερα."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Καταγράφηκε. Ένα πλούσιο γεύμα δεν χαλάει τη μέρα."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Για να καταγράφεις γεύματα χρειάζεται συνδρομή. Ξεκίνα τη δωρεάν δοκιμή σου στο web για να συνεχίσεις."
@@ -321,11 +226,6 @@ msgstr "Το καταγράφω για {date} — σωστό;"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Γεύμα"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Πάνω από τη μισή σου μέρα σε ένα γεύμα."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Получавам ли достатъчно протеин?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Как върви седмицата ми?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Какво да ям тази вечер?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Поправено — {kcal}ккал. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Наситените мазнини са високи при този. Оцених го само защото поиска."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Натрият е висок при този. Оцених го само защото поиска."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "{left} от твоите {plan} остават днес, {protein} от {proteinTarget} г протеин."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "{left} от твоите {plan} остават за допълване днес и {protein} от {proteinTarget} г протеин. Продължавай така."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "{left} от твоите {plan} остават за допълване днес и {protein} от {proteinTarget} г протеин. Продължавай така."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "{over} над твоите {plan} днес, {protein} от {proteinTarget} г протеин."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "{over} над твоите {plan} днес и {protein} от {proteinTarget} г протеин. При план за качване идеята е точно да го минеш; утре започва нова сметка."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "{over} над твоите {plan} днес и {protein} от {proteinTarget} г протеин. При план за качване идеята е точно да го минеш; утре започва нова сметка."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Дори приблизително, брои се: остават около {left} от твоите {plan} за днес."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Дори приблизително, брои се: остават около {left} от твоите {plan} за допълване днес."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Дори приблизително, брои се: около {over} над твоите {plan} днес."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Дори приблизително, брои се: около {over} над твоите {plan} днес. Утре започва нова сметка."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "останаха {left} от твоите {plan} за остатъка от деня и {protein} от {proteinTarget} г протеин."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Останаха {left} от твоите {plan} за остатъка от деня и {protein} от {proteinTarget} г протеин."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "това те слага {over} над твоите {plan} днес и {protein} от {proteinTarget} г протеин. Утре започва нова сметка."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Това те слага {over} над твоите {plan} днес и {protein} от {proteinTarget} г протеин. Утре започва нова сметка."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Просто ще ти кажа какво ядох"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}“ — отбелязано е, влиза в сметката."
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "Отбелязано."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Отбелязано. Остават {left}ккал днес."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Отбелязано. Едно обилно хранене не разваля деня."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Записът на оброци изисква абонамент. Започни безплатния триал в уеб, за да продължиш."
@@ -321,11 +226,6 @@ msgstr "Записвам го за {date} — изглежда ли вярно?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Оброк"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Над половината от деня ти в един оброк."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

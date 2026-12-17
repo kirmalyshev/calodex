@@ -2176,6 +2176,36 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(satfat.limit).toBe("ldl");
     });
 
+    it("reads a legacy red calories verdict as warn on every meal read (#4530)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const m = meal(u, { verdicts: { weight: "bad" } });
+      await s.insertMeal(m);
+      expect((await s.getMeal(u, m.id))!.verdicts.weight).toBe("warn");
+      expect((await s.getMeals(u, [m.id]))[0]!.verdicts.weight).toBe("warn");
+      expect((await s.getMealVersioned(u, m.id))!.verdicts.weight).toBe("warn");
+      expect((await s.mealsForDate(u, m.date))[0]!.verdicts.weight).toBe("warn");
+      expect((await s.mealsSince(u, m.date, m.date, 10))[0]!.verdicts.weight).toBe("warn");
+      expect((await s.milestoneMeals(u))[0]!.meal.verdicts.weight).toBe("warn");
+      expect((await s.updateMeal(u, m.id, { notes: "read" }))!.verdicts.weight).toBe("warn");
+      const version = (await s.getMealVersioned(u, m.id))!.version;
+      const guarded = await s.updateMealIfVersion(u, m.id, { notes: "read-if-version" }, version);
+      expect(guarded).not.toBe("conflict");
+      if (guarded !== null && guarded !== "conflict") expect(guarded.verdicts.weight).toBe("warn");
+    });
+
+    it("keeps declared-at-logging medical pills visible after the restriction is undeclared (#4530)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(u, { restrictions: ["ldl", "kidneys"] });
+      const m = meal(u, { verdicts: { weight: "good", ldl: "bad", kidneys: "warn" } });
+      await s.insertMeal(m);
+      expect((await s.getMeal(u, m.id))!.verdicts).toEqual({ weight: "good", ldl: "bad", kidneys: "warn" });
+      await s.patchProfile(u, { restrictions: [] });
+      expect((await s.getMeal(u, m.id))!.verdicts).toEqual({ weight: "good", ldl: "bad", kidneys: "warn" });
+      expect((await s.mealsForDate(u, m.date))[0]!.verdicts).toEqual({ weight: "good", ldl: "bad", kidneys: "warn" });
+    });
+
     it("keeps the chat in order, scoped, newest page first", async () => {
       const s = await open();
       const a = (await s.upsertDeviceUser(device(), "en")).userId;

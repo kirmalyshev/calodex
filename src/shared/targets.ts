@@ -510,16 +510,19 @@ const GATING_TAG = { ldl: "ldl", kidneys: "kidneys" } as const satisfies Record<
  * users who declared nothing at all, both had meals carrying `ldl` and `kidneys` verdicts. Someone
  * who never ticked "cholesterol" should not be shown a cholesterol judgement on their food.
  *
- * Applied at BOTH ends: at every analyzer exit so an undeclared verdict is never persisted, and at
- * render so a row written before this gate — or one whose owner has since UNTICKED the restriction
- * — stops being displayed. A one-way filter, never reconciliation between the two axes.
+ * Applied at every analyzer exit, so an undeclared verdict is never persisted. A stored row is
+ * history instead: `visibleStoredVerdicts` reads it back as written, apart from legacy red
+ * calories, because the restriction the pill was judged against was the one declared THEN.
+ *
+ * A legacy red calories verdict reads `warn` here as well: rows written before #4530 still exist,
+ * and the product rule is that calories never carry the red rung wherever they are shown.
  */
 export function visibleVerdicts(
   verdicts: MealVerdicts,
   restrictions: readonly string[],
 ): MealVerdicts {
   const out: MealVerdicts = {};
-  if (verdicts.weight !== undefined) out.weight = verdicts.weight;
+  if (verdicts.weight !== undefined) out.weight = verdicts.weight === "bad" ? "warn" : verdicts.weight;
   for (const dimension of Object.keys(GATING_TAG) as (keyof typeof GATING_TAG)[]) {
     const v = verdicts[dimension];
     if (v !== undefined && restrictions.includes(GATING_TAG[dimension])) out[dimension] = v;
@@ -528,11 +531,25 @@ export function visibleVerdicts(
 }
 
 /**
- * Share of a day's allowance above which one meal is `warn`, and above which it is `bad`.
+ * The verdicts a stored meal reads back with. Calories written red before #4530 still normalize to
+ * `warn`; the medical pills stay exactly as stored because they were computed against the
+ * restrictions declared WHEN THE MEAL WAS LOGGED. Unticking one today must not rewrite that history.
+ * New writes are still gated through `visibleVerdicts` before they reach the store.
+ */
+export function visibleStoredVerdicts(verdicts: MealVerdicts): MealVerdicts {
+  return verdicts.weight === "bad" ? { ...verdicts, weight: "warn" } : { ...verdicts };
+}
+
+/**
+ * Share of a day's allowance above which one meal is `warn`, and above which a declared medical
+ * cap is `bad`.
  *
  * A POLICY CHOICE, not a measurement. The reasoning is arithmetic rather than clinical: roughly
  * three meals make a day, so a meal at a third of the allowance is on plan, and one carrying more
- * than half the day's budget is not — whatever the remaining meals look like.
+ * than half the day's budget is not — whatever the remaining meals look like. The weight dimension
+ * stops at `warn` even past the half: the meal is already counted, and a red calories verdict only
+ * punishes the person for having logged it (#4530). Saturated fat and sodium keep the `bad` rung
+ * for the users who declared those restrictions.
  *
  * EXPORTED because the landing page's hero card hand-writes a sample meal and the three verdicts
  * beside it, and a typed verdict that disagrees with the numbers next to it is exactly what
@@ -547,6 +564,10 @@ function shareVerdict(value: number, dailyAllowance: number): Verdict {
   if (share > BAD_SHARE) return "bad";
   if (share > WARN_SHARE) return "warn";
   return "good";
+}
+
+function weightShareVerdict(value: number, dailyAllowance: number): Verdict {
+  return value / dailyAllowance > WARN_SHARE ? "warn" : "good";
 }
 
 /**
@@ -566,7 +587,7 @@ export function verdictsFromTargets(
   meal: { kcal: number; satfat_g: number; sodium_mg: number },
   targets: FoodTargets,
 ): MealVerdicts {
-  const out: MealVerdicts = { weight: shareVerdict(meal.kcal, targets.kcal) };
+  const out: MealVerdicts = { weight: weightShareVerdict(meal.kcal, targets.kcal) };
   if (targets.satfat_g !== undefined) out.ldl = shareVerdict(meal.satfat_g, targets.satfat_g);
   if (targets.sodium_mg !== undefined) out.kidneys = shareVerdict(meal.sodium_mg, targets.sodium_mg);
   return out;

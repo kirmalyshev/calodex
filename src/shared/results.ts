@@ -39,7 +39,7 @@ export interface MealLogged {
    * arrives already worded: a client renders these and composes nothing itself.
    */
   verdictLabels: VerdictLabel[];
-  /** Calodex's one-sentence verdict for the card — `verdictHeadline`; null when the verdicts say nothing. */
+  /** Calodex's one-sentence verdict for the card — `verdictHeadline`; null when the verdicts say nothing, and null on a meal past half the day's allowance, where the support line is the only answer. */
   verdictHeadline: string | null;
 }
 
@@ -188,7 +188,7 @@ export interface MealUpdated {
   via: "manual" | "nl" | "reanalysis";
   /** The pills' words for the edited analysis — `verdictPillLabel` per visible verdict, localized. Never describes numbers that have since changed: computed at write. */
   verdictLabels: VerdictLabel[];
-  /** Calodex's one-sentence verdict after the edit — `verdictHeadline`; null when nothing to say. */
+  /** Calodex's one-sentence verdict after the edit — `verdictHeadline`; null when nothing to say, and null when the edited meal is past half the day's allowance. */
   verdictHeadline: string | null;
   /**
    * The change, named — the SAME line the engine writes into the thread ("Rice 150 → 200g: 540 →

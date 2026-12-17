@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Mănânc destule proteine?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Cum merge săptămâna mea?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Ce să mănânc diseară?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Actualizat — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Grăsimile saturate sunt ridicate la masa asta. Le evaluez doar pentru că mi-ai cerut."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Sodiul e ridicat la masa asta. Îl evaluez doar pentru că mi-ai cerut."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "Îți mai rămân azi {left} din {plan}, {protein} din {proteinTarget} g proteine."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "mai ai de completat azi {left} din {plan} și {protein} din {proteinTarget} g proteine. Continuă tot așa."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "Mai ai de completat azi {left} din {plan} și {protein} din {proteinTarget} g proteine. Continuă tot așa."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "Azi ești cu {over} peste {plan}, {protein} din {proteinTarget} g proteine."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "azi ești cu {over} peste {plan} și ai {protein} din {proteinTarget} g proteine. Pe un plan de creștere, să treci peste e chiar scopul; mâine e un număr nou."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "Azi ești cu {over} peste {plan} și ai {protein} din {proteinTarget} g proteine. Pe un plan de creștere, să treci peste e chiar scopul; mâine e un număr nou."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Chiar și aproximativ, contează: îți mai rămân azi cam {left} din {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Chiar și aproximativ, contează: mai ai de completat azi cam {left} din {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Chiar și aproximativ, contează: azi ești cu cam {over} peste {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Chiar și aproximativ, contează: azi ești cu cam {over} peste {plan}. Mâine e un număr nou."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "asta îți lasă {left} din {plan} pentru restul zilei și {protein} din {proteinTarget} g proteine."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Asta îți lasă {left} din {plan} pentru restul zilei și {protein} din {proteinTarget} g proteine."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "asta te duce azi cu {over} peste {plan}, cu {protein} din {proteinTarget} g proteine. Mâine e un număr nou."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Asta te duce azi cu {over} peste {plan}, cu {protein} din {proteinTarget} g proteine. Mâine e un număr nou."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Îți spun pur și simplu ce am mâncat"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}” — notat, e inclus în cifre."
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "Înregistrat."
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "Înregistrat. Îți mai rămân azi {left}kcal."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "Înregistrat. O masă copioasă nu strică ziua."
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Pentru a înregistra mesele ai nevoie de un abonament. Începe proba gratuită pe web ca să continui."
@@ -321,11 +226,6 @@ msgstr "Înregistrez asta pentru {date} — e corect?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Masă"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Mai mult de jumătate din ziua ta într-o singură masă."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

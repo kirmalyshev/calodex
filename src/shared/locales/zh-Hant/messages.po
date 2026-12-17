@@ -9,111 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "我的蛋白質吃夠了嗎？"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "我這週過得怎麼樣？"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "今晚該吃什麼？"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "已更新：{kcal}大卡。{day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "這一餐的飽和脂肪偏高。只因為你要求，我才評分。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "這一餐的鈉偏高。只因為你要求，我才評分。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "今天你的 {plan} 還剩 {left}，蛋白質 {protein}，目標 {proteinTarget} 公克。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "今天你的 {plan} 還有 {left} 要吃，蛋白質 {protein}，目標 {proteinTarget} 公克。繼續加油。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "今天你的 {plan} 還有 {left} 要吃，蛋白質 {protein}，目標 {proteinTarget} 公克。繼續加油。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "今天超過你的 {plan} {over}，蛋白質 {protein}，目標 {proteinTarget} 公克。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "今天超過你的 {plan} {over}，蛋白質 {protein}，目標 {proteinTarget} 公克。增重計畫本來就是要超過；明天重新計算。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "今天超過你的 {plan} {over}，蛋白質 {protein}，目標 {proteinTarget} 公克。增重計畫本來就是要超過；明天重新計算。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "就算是粗估也算數：今天你的 {plan} 大約還剩 {left}。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "就算是粗估也算數：今天你的 {plan} 大約還有 {left} 要吃。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "就算是粗估也算數：今天大約超過你的 {plan} {over}。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "就算是粗估也算數：今天大約超過你的 {plan} {over}。明天重新計算。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "所以今天剩下的時間，你的 {plan} 還有 {left}，蛋白質 {protein}，目標 {proteinTarget} 公克。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "所以今天剩下的時間，你的 {plan} 還有 {left}，蛋白質 {protein}，目標 {proteinTarget} 公克。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "所以你今天超過 {plan} {over}，蛋白質 {protein}，目標 {proteinTarget} 公克。明天重新計算。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "所以你今天超過 {plan} {over}，蛋白質 {protein}，目標 {proteinTarget} 公克。明天重新計算。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "我直接告訴你我吃了什麼"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "「{note}」——記下了，已算進數字裡。"
 
@@ -303,6 +198,16 @@ msgid "tg.logged"
 msgstr "已記錄。"
 
 #. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealLeft"
+msgstr "已記錄。今天還剩 {left}大卡。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.bigMealOver"
+msgstr "已記錄。一頓大餐不會毀掉這一天。"
+
+#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "記錄餐點需要訂閱。請在網頁上開始免費試用以繼續使用。"
@@ -321,11 +226,6 @@ msgstr "要記錄在 {date}，看起來對嗎？"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "餐點"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "一餐就吃掉一天的一半以上。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
