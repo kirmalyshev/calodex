@@ -8436,7 +8436,7 @@
               "string",
               "null"
             ],
-            "description": "Calodex's one-sentence verdict for the card — `verdictHeadline`; null when the verdicts say nothing."
+            "description": "Calodex's one-sentence verdict for the card — `verdictHeadline`; null when the verdicts say nothing, and null on a meal past half the day's allowance, where the support line is the only answer."
           }
         },
         "required": [
@@ -8945,7 +8945,7 @@
               "string",
               "null"
             ],
-            "description": "Calodex's one-sentence verdict after the edit — `verdictHeadline`; null when nothing to say."
+            "description": "Calodex's one-sentence verdict after the edit — `verdictHeadline`; null when nothing to say, and null when the edited meal is past half the day's allowance."
           },
           "line": {
             "type": [
