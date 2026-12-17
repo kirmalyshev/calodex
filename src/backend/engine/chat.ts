@@ -93,6 +93,25 @@ async function dayStanding(
   };
 }
 
+const bigMealAppend = (
+  day: { targets: FoodTargets; eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number; guessed: boolean }; lang: Lang },
+  meal: MealRecord,
+): ChatAppend[] => {
+  const text = bigMealSupportLine({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang);
+  return text === null ? [] : [{ role: "assistant", kind: "text", text, speaker: "gabie", mealId: meal.id }];
+};
+
+/** The big meal's one supportive line as a thread append, or nothing when the meal is not past half the day. */
+export async function bigMealSupport(
+  deps: EngineDeps,
+  userId: string,
+  meal: MealRecord,
+  totals: DailyTotals,
+): Promise<ChatAppend[]> {
+  const day = await dayStanding(deps, userId, meal, totals);
+  return day ? bigMealAppend(day, meal) : [];
+}
+
 /**
  * What a landed meal still says under its card: the answer to a meal over half the day's
  * allowance, then the coach's computed cap lines (#130), one per declared cap verdict that is not
@@ -111,12 +130,11 @@ export async function afterLog(
 ): Promise<ChatAppend[]> {
   const day = await dayStanding(deps, userId, meal, totals);
   if (!day) return [];
-  const words = [
-    bigMealSupportLine({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang),
-    ...capVerdictLines({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang),
+  return [
+    ...bigMealAppend(day, meal),
+    ...capVerdictLines({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang)
+      .map((text) => ({ role: "assistant" as const, kind: "text" as const, text, speaker: "gabie" as const, mealId: meal.id })),
   ];
-  return words.filter((text): text is string => text !== null)
-    .map((text) => ({ role: "assistant" as const, kind: "text" as const, text, speaker: "gabie" as const, mealId: meal.id }));
 }
 
 /**

@@ -31,7 +31,7 @@ import { catalogMicros, groundWhenOn, mealFromFood, recomputeFromSnapshot } from
 import { switchOn } from "./switches.ts";
 import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
+import { afterCorrection, afterLog, bigMealSupport, firstVerdict, remember } from "./chat.ts";
 import { scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, emptyEstimate, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
@@ -1383,7 +1383,10 @@ export async function logNumbersMeal(
     await d.store.insertMeal(record);
     await evaluateMilestones(d, userId);
     const totals = sumTotals(await d.store.mealsForDate(userId, date));
-    await remember(d, userId, [{ role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" }]);
+    await remember(d, userId, async () => [
+      { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
+      ...await bigMealSupport(d, userId, record, totals),
+    ]);
     return {
       kind: "logged", mealId: record.id,
       analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
@@ -1454,7 +1457,10 @@ export async function logSavedMeal(
   await deps.store.insertMeal(record);
   await evaluateMilestones(deps, userId);
   const totals = sumTotals(await deps.store.mealsForDate(userId, date));
-  await remember(deps, userId, [{ role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" }]);
+  await remember(deps, userId, async () => [
+    { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
+    ...await bigMealSupport(deps, userId, record, totals),
+  ]);
   return {
     kind: "logged", mealId: record.id,
     analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },

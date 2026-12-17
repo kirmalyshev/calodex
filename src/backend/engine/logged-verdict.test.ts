@@ -14,7 +14,7 @@ import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { chatHistory, confirmPendingMeal, editMeal, handleText, logPhotoMeal, patchProfile, type EngineDeps } from "./index.ts";
+import { chatHistory, confirmPendingMeal, editMeal, handleText, logNumbersMeal, logPhotoMeal, logSavedMeal, patchProfile, saveMealFromLog, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
   ...configDefaults(),
@@ -117,6 +117,29 @@ describe("the logged-meal verdict line", () => {
     if (confirmed.kind !== "logged") throw new Error(confirmed.kind);
     // A typed plate is itself a guess, so this thread takes the card's rounded figure too.
     expect(text((await thread(userId)).at(-1)!)).toBe("Logged. 420kcal left today.");
+  });
+
+  it("says it after a hand-entered numbers meal", async () => {
+    const userId = await onboard();
+    const res = await logNumbersMeal(deps, userId, {
+      name: "pizza", kcal: 1000, protein_g: 40, carbs_g: 110, fat_g: 35,
+    });
+    if (res.kind !== "logged") throw new Error(res.kind);
+    expect(text((await thread(userId)).at(-1)!)).toBe("Logged. 724kcal left today.");
+  });
+
+  it("says it after a saved meal is logged again", async () => {
+    const userId = await onboard();
+    const first = await logNumbersMeal(deps, userId, {
+      name: "pizza", kcal: 1000, protein_g: 40, carbs_g: 110, fat_g: 35,
+    });
+    if (first.kind !== "logged") throw new Error(first.kind);
+    const saved = await saveMealFromLog(deps, userId, first.mealId);
+    if (saved.kind !== "saved") throw new Error(saved.kind);
+    const again = await logSavedMeal(deps, userId, saved.meal.id, 0);
+    if (again.kind !== "logged") throw new Error(again.kind);
+    // Two 1,000kcal pizzas pass the 1,724kcal plan, so the answer is the number-free one.
+    expect(text((await thread(userId)).at(-1)!)).toBe("Logged. One big meal doesn't ruin the day.");
   });
 
   it("says sodium in mg when the kidneys cap is the one that ran high", async () => {
