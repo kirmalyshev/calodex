@@ -3,8 +3,8 @@
 // pins each of those to the value the source states, so a number cannot move without its source.
 //
 // `cite` is a bibliographic line and is NOT translated: a citation reads the same everywhere. The
-// sentences around it are `SOURCES_COPY` (`app/sources-copy.ts`). The 1/3 and 1/2 verdict
-// thresholds, the deficit/surplus caps and the score's points are this product's own rules and
+// sentences around it are `SOURCES_COPY` (`app/sources-copy.ts`). The 1/3 and 1/2 shares named
+// by a meal note, the deficit/surplus caps and the score's points are this product's own rules and
 // cite nothing; the page says so in words. The food tables are `FOOD_SOURCES` (`foods.ts`).
 
 import { FOOD_SOURCES } from "./foods.ts";
