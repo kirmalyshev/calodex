@@ -2188,6 +2188,10 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.mealsSince(u, m.date, m.date, 10))[0]!.verdicts.weight).toBe("warn");
       expect((await s.milestoneMeals(u))[0]!.meal.verdicts.weight).toBe("warn");
       expect((await s.updateMeal(u, m.id, { notes: "read" }))!.verdicts.weight).toBe("warn");
+      const version = (await s.getMealVersioned(u, m.id))!.version;
+      const guarded = await s.updateMealIfVersion(u, m.id, { notes: "read-if-version" }, version);
+      expect(guarded).not.toBe("conflict");
+      if (guarded !== null && guarded !== "conflict") expect(guarded.verdicts.weight).toBe("warn");
     });
 
     it("keeps the chat in order, scoped, newest page first", async () => {
