@@ -515,7 +515,10 @@ naming it too.
   one-a-day rule does not apply to app pushes). `push_claim` is one row per `(user, local day,
   sender)` and exists for idempotency: the tick runs every minute on two replicas, so each sender
   claims its day BEFORE it sends. The sender is `pushSenderOf(kind, ref)` — the tick's scheduled
-  message (a trigger or the evening line, one sender), `meal:<slot>` (the web push for a per-meal
+  message (a trigger or the evening line, one sender), `reminder-offer` (the week-one meal-reminder
+  offer for `'forgot'`-barrier accounts with all meal reminders off, calodex_app#4534: its own
+  sender so it never cancels the paid 20:30 line and never touches `push_slot`), `meal:<slot>` (the
+  web push for a per-meal
   reminder slot, ieat-app#2149: breakfast, lunch and dinner each claim their own day, send to browsers
   only and never touch `push_slot`) or `campaign:<ref>` (a campaign id,
   `admin-test`, or one composer send: `admin:<adminId>:<request uuid>`, so composer sends are not

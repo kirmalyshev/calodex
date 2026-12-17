@@ -435,6 +435,8 @@ async function mealTimeTrigger(
   const rows = await deps.store.totalsSince(userId, windowStart(date, DIARY_WINDOW_DAYS));
   const read = forgivingStreak(new Map(rows.map((r) => [r.date, r.kcal])), date, explainTargets(profile).basis.floorKcal);
   if (!rows.some((r) => r.date === date) && read.streak >= STREAK_PUSH_MIN) {
+    // At most one meal-time push per local day across `streak-risk` and `reminder-offer`.
+    if (!(await sendRoom(deps, userId, date, "onboarding", "reminder-offer"))) return null;
     const copy = await sendableCopy(deps, "streak-risk", profile.lang);
     if (!copy) return null;
     const variant = await rotatedVariant(userId, "streak-risk", sendLogUses(deps), now, PUSH_TEMPLATE_VARIANTS["streak-risk"]);
