@@ -9,116 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "A po marr mjaftueshëm proteinë?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Si po shkon java ime?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Çfarë të ha sonte?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Përditësuar — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Yndyrnat e ngopura dalin të larta te ky. E vlerësua vetëm sepse e kerkove."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Natriumi del i lartë te ky. E vlerësua vetëm sepse e kerkove."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "{left} nga {plan} e jotja mbeten sot, {protein} nga {proteinTarget} g proteinë."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "{left} nga {plan} e jotja mbeten për plotësuar sot dhe {protein} nga {proteinTarget} g proteinë. Vazhdo kështu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "{left} nga {plan} e jotja mbeten për plotësuar sot dhe {protein} nga {proteinTarget} g proteinë. Vazhdo kështu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "{over} mbi {plan} tënden sot, {protein} nga {proteinTarget} g proteinë."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "{over} mbi {plan} tënden sot dhe {protein} nga {proteinTarget} g proteinë. Te plani për shtim, ta kalosh është pikërisht ideja; nesër fillon një numër i ri."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "{over} mbi {plan} tënden sot dhe {protein} nga {proteinTarget} g proteinë. Te plani për shtim, ta kalosh është pikërisht ideja; nesër fillon një numër i ri."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Edhe përafërsisht, numërohet: rreth {left} nga {plan} e jotja mbeten sot."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Edhe përafërsisht, numërohet: rreth {left} nga {plan} e jotja mbeten për plotësuar sot."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Edhe përafërsisht, numërohet: rreth {over} mbi {plan} tënden sot."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Edhe përafërsisht, numërohet: rreth {over} mbi {plan} tënden sot. Nesër fillon një numër i ri."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "kështu mbeten {left} nga {plan} e jotja për pjesën tjetër të ditës dhe {protein} nga {proteinTarget} g proteinë."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Kështu mbeten {left} nga {plan} e jotja për pjesën tjetër të ditës dhe {protein} nga {proteinTarget} g proteinë."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "kështu del {over} mbi {plan} tënden për sot dhe {protein} nga {proteinTarget} g proteinë. Nesër fillon një numër i ri."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Kështu del {over} mbi {plan} tënden për sot dhe {protein} nga {proteinTarget} g proteinë. Nesër fillon një numër i ri."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Thjesht do të them çfarë hëngër"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.bigMealRecovery"
-#~ msgstr "Ky vakt mbaroi; pjesa tjetër e ditës është në rregull: mbeten {left}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — e shënova, hyn në llogari."
 
@@ -336,11 +226,6 @@ msgstr "Po e regjistroj për {date} — duket mirë?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Vakt"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Më shumë se gjysma e ditës tënde në një vakt."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -119,14 +119,17 @@ describe("the first verdict", () => {
     expect(firstVerdictLines({ ...base, verdicts: { kidneys: "good" } }, "en")).toHaveLength(2);
   });
 
-  it("answers a very high calories verdict with what is still left today", () => {
-    const lines = firstVerdictLines({
-      goal: "lose", targets, meal: { ...meal, kcal: 800 },
-      eatenToday: { kcal: 800, protein_g: 38, satfat_g: 0, sodium_mg: 0, guessed: false },
-      via: "photo", verdicts: { weight: "warn" },
-    }, "en");
-    expect(lines[0]).toBe("800kcal, about 55% of today. A lighter next meal evens it out.");
-    expect(lines[1]).toBe("Logged. 654kcal left today.");
+  it("answers a meal over half the allowance with support and no judgement, in every language", () => {
+    for (const lang of LANGS) {
+      const lines = firstVerdictLines({
+        goal: "lose", targets, meal: { ...meal, kcal: 800 },
+        eatenToday: { kcal: 800, protein_g: 38, satfat_g: 0, sodium_mg: 0, guessed: false },
+        via: "photo", verdicts: { weight: "warn" },
+      }, lang);
+      expect(lines[0], lang).toBe(threadCopyFor(lang).bigMealLeft({ left: "654" }));
+      const nudge = threadCopyFor(lang).firstVerdict.headline.caloriesHighFirst({ kcal: "800", share: "55%" });
+      expect(lines, lang).not.toContain(nudge);
+    }
   });
 });
 
@@ -189,13 +192,12 @@ describe("the first verdict's headline", () => {
   it("never says 'On plan' over a calories pill that is high, in any language", () => {
     for (const lang of LANGS) {
       const onPlan = said({ weight: "good" }, lang)[0]!;
-      for (const v of ["warn", "bad"]) {
+      for (const v of ["warn"]) {
         const lines = said({ weight: v }, lang);
         expect(lines[0]).not.toBe(onPlan);
         for (const line of lines) expect(line).not.toContain(onPlan);
       }
     }
-    expect(said({ weight: "bad" })[0]).toBe("More than half your day in one meal.");
   });
 
   // ieat-app#3400: the account's FIRST meal was met with a warning and she never logged a second.
@@ -241,13 +243,14 @@ describe("verdictHeadline", () => {
     const targets = { kcal: 1643, protein_g: 109, fat_g: 55, carbs_g: 205 };
     const meal = { kcal: 584, protein_g: 37, satfat_g: 6, sodium_mg: 600, confidence: "high", date: "2026-09-16" };
     // `warn` is the one exception: the first meal's own line is softened (ieat-app#3400), asserted above.
-    for (const verdicts of [{ weight: "good" }, { weight: "bad" }, { weight: "good", ldl: "bad" }] as const) {
+    for (const verdicts of [{ weight: "good" }, { weight: "good", ldl: "bad" }] as const) {
       for (const lang of LANGS) {
         const lines = firstVerdictLines({ goal: "lose", targets, meal, eatenToday: { kcal: 584, protein_g: 37, satfat_g: 0, sodium_mg: 0, guessed: false }, via: "photo", verdicts }, lang);
         expect(lines[0]).toBe(verdictHeadline(verdicts, lang)!);
       }
     }
     expect(verdictHeadline({}, "en")).toBeNull();
+    expect(verdictHeadline({ weight: "bad" }, "en")).toBeNull();
   });
 });
 

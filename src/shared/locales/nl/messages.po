@@ -9,116 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Krijg ik genoeg eiwit binnen?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Hoe gaat mijn week?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Wat zal ik vanavond eten?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Bijgewerkt — {kcal}kcal. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Verzadigd vet is hier hoog. Alleen gescoord omdat je me dat vroeg."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Natrium is hier hoog. Alleen gescoord omdat je me dat vroeg."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "Nog {left} van je {plan} over vandaag, {protein} van de {proteinTarget} g eiwit."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "nog {left} van je {plan} te vullen vandaag, en {protein} van de {proteinTarget} g eiwit. Ga zo door."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "Nog {left} van je {plan} te vullen vandaag, en {protein} van de {proteinTarget} g eiwit. Ga zo door."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "{over} boven je {plan} vandaag, {protein} van de {proteinTarget} g eiwit."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "{over} boven je {plan} vandaag, en {protein} van de {proteinTarget} g eiwit. Erover gaan is juist de bedoeling bij een aankomplan; morgen is een nieuw getal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "{over} boven je {plan} vandaag, en {protein} van de {proteinTarget} g eiwit. Erover gaan is juist de bedoeling bij een aankomplan; morgen is een nieuw getal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Ook grof telt het: nog ongeveer {left} van je {plan} over vandaag."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Ook grof telt het: nog ongeveer {left} van je {plan} te vullen vandaag."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Ook grof telt het: ongeveer {over} boven je {plan} vandaag."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Ook grof telt het: ongeveer {over} boven je {plan} vandaag. Morgen is een nieuw getal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "dan blijft er {left} van je {plan} over voor de rest van vandaag, en {protein} van de {proteinTarget} g eiwit."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Dan blijft er {left} van je {plan} over voor de rest van vandaag, en {protein} van de {proteinTarget} g eiwit."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "dan zit je vandaag {over} boven je {plan}, en {protein} van de {proteinTarget} g eiwit. Morgen is een nieuw getal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Dan zit je vandaag {over} boven je {plan}, en {protein} van de {proteinTarget} g eiwit. Morgen is een nieuw getal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Ik vertel je gewoon wat ik heb gegeten"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.bigMealRecovery"
-#~ msgstr "Deze maaltijd is voorbij; de rest van de dag is nog prima: nog {left}kcal over."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — genoteerd, het zit in de cijfers."
 
@@ -336,11 +226,6 @@ msgstr "Ik log dit voor {date} — klopt het?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Maaltijd"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Meer dan de helft van je dag in één maaltijd."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

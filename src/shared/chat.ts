@@ -337,7 +337,6 @@ export function verdictHeadline(verdicts: MealVerdicts, lang: Lang): string | nu
   const h = threadCopyFor(lang).firstVerdict.headline;
   const high = (v: MealVerdicts[keyof MealVerdicts]) => v === "warn" || v === "bad";
   switch (verdicts.weight) {
-    case "bad": return h.caloriesVeryHigh;
     case "warn": return h.caloriesHigh;
     case "good": return high(verdicts.ldl) || high(verdicts.kidneys) ? h.caloriesOnPlan : h.onPlan;
     default: return null;
@@ -386,11 +385,14 @@ export function firstVerdictLines(i: FirstVerdictInput, lang: Lang): string[] {
   // #49: the headline is the pills' verdict, said first — see `verdictHeadline`.
   // ieat-app#3400: the account's FIRST meal over its share gets a figure and an action, not the
   // later-meal warning — she never logged a second one after being scolded for the first.
-  const headline = i.verdicts.weight === "warn"
-    ? threadCopyFor(lang).firstVerdict.headline.caloriesHighFirst({ kcal, share: percentNumbers(lang)(i.meal.kcal / i.targets.kcal) })
-    : verdictHeadline(i.verdicts, lang);
-  if (headline) lines.unshift(headline);
+  // #4530: over HALF the day even that nudge is pressure, so the support line replaces it outright.
   const support = bigMealSupportLine(i, lang);
+  const headline = support === null
+    ? i.verdicts.weight === "warn"
+      ? threadCopyFor(lang).firstVerdict.headline.caloriesHighFirst({ kcal, share: percentNumbers(lang)(i.meal.kcal / i.targets.kcal) })
+      : verdictHeadline(i.verdicts, lang)
+    : null;
+  if (headline) lines.unshift(headline);
   if (support) lines.splice(headline ? 1 : 0, 0, support);
   return lines;
 }

@@ -9,116 +9,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.2"
-#~ msgstr "Чи вистачає мені білка?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.0"
-#~ msgstr "Як у мене минає тиждень?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.1"
-#~ msgstr "Що з'їсти сьогодні ввечері?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.correction"
-#~ msgstr "Оновлено — {kcal}ккал. {day}"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.satfat"
-#~ msgstr "Насичених жирів тут багато. Оцінено лише на твоє прохання."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.sodium"
-#~ msgstr "Натрію тут багато. Оцінено лише на твоє прохання."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.left"
-#~ msgstr "Сьогодні залишилося {left} із {plan}, білка {protein} із {proteinTarget} г."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
-#~ msgstr "сьогодні ще {left} із {plan} треба добрати, а білка — {protein} із {proteinTarget} г. Продовжуй."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
-#~ msgstr "Сьогодні ще {left} із {plan} треба добрати, а білка — {protein} із {proteinTarget} г. Продовжуй."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.running.over"
-#~ msgstr "Сьогодні {over} понад {plan}, білка {protein} із {proteinTarget} г."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.gainOver"
-#~ msgstr "сьогодні {over} понад {plan}, а білка — {protein} із {proteinTarget} г. На наборі перевищення — саме те, що треба; завтра цифра нова."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
-#~ msgstr "Сьогодні {over} понад {plan}, а білка — {protein} із {proteinTarget} г. На наборі перевищення — саме те, що треба; завтра цифра нова."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftOther"
-#~ msgstr "Навіть приблизно це рахується: сьогодні залишилося близько {left} із {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowLeftGain"
-#~ msgstr "Навіть приблизно це рахується: сьогодні ще близько {left} із {plan} треба добрати."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverGain"
-#~ msgstr "Навіть приблизно це рахується: сьогодні близько {over} понад {plan}."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.lowOverOther"
-#~ msgstr "Навіть приблизно це рахується: сьогодні близько {over} понад {plan}. Завтра цифра нова."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
-#~ msgstr "залишається {left} із {plan} на решту дня, а білка — {protein} із {proteinTarget} г."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
-#~ msgstr "Залишається {left} із {plan} на решту дня, а білка — {protein} із {proteinTarget} г."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmetic.otherOver"
-#~ msgstr "виходить {over} понад {plan} за сьогодні, а білка — {protein} із {proteinTarget} г. Завтра цифра нова."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
-#~ msgstr "Виходить {over} понад {plan} за сьогодні, а білка — {protein} із {proteinTarget} г. Завтра цифра нова."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.coachStarters.busy"
-#~ msgstr "Просто скажу, що було на тарілці"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-#~ msgid "thread.bigMealRecovery"
-#~ msgstr "Цей прийом їжі вже позаду, решта дня в порядку: залишилося {left}ккал."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "«{note}» — враховано, цифри перераховано."
 
@@ -336,11 +226,6 @@ msgstr "Записую ось це на {date} — усе правильно?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Прийом їжі"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesVeryHigh"
-msgstr "Більше половини дня в одному прийомі їжі."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
