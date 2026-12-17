@@ -1267,7 +1267,7 @@ shared.threadCopyFor vi bf6c1359e773d669
 shared.threadCopyFor id 154a5437f6233e32
 shared.threadCopyFor ru b7785fbc80a087a3
 shared.threadCopyFor pt-BR 4352df53b9b44bb9
-shared.threadCopyFor ja b17f5a58741528be
+shared.threadCopyFor ja 1d06f18ef29fb4dc
 shared.threadCopyFor ko 3d897ddb8a438647
 shared.threadCopyFor zh-Hans ef2b921c5d0d7b39
 shared.threadCopyFor zh-Hant b323c48af1955313
