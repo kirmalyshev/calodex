@@ -528,7 +528,7 @@ export async function editMeal(
   // in this same turn, so their `ref`/`food` are ours rather than a client's claim, and reconciling
   // them against the stored meal would strip the provenance of every new or renamed item. Set by
   // `applyCorrection` only; the PATCH route and the meal-update job never do.
-  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number } = {},
+  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string } = {},
 ): Promise<MealUpdated | TargetGone | MealChanged> {
   const existing = await deps.store.getMealVersioned(userId, mealId);
   // Scoped read: another user's meal id resolves to null here, indistinguishable from a deleted one.
@@ -623,6 +623,7 @@ export async function editMeal(
     // question is about a plate that no longer exists, and the next `GET /day` would offer the
     // chips again over an answer already given.
     question: null,
+    ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
   }, opts.readVersion ?? existing.version);
   // Another write landed between our read and ours (#2695). A pinned edit (`opts.readVersion`) cannot
   // be re-merged without becoming last-write-wins, so it returns `meal-changed` on the first
@@ -875,7 +876,11 @@ export async function applyCorrection(
     carbs_g: analysis.carbs_g, fat_g: analysis.fat_g, satfat_g: analysis.satfat_g,
     fiber_g: analysis.fiber_g, sugar_g: analysis.sugar_g, sodium_mg: analysis.sodium_mg,
     // These items are the server's own grounded analysis, so their ref/food are kept, not audited.
-  }, { thread: false, measure: false, serverItems: true, ...(readVersion !== undefined ? { readVersion } : {}) });
+  }, {
+    thread: false, measure: false, serverItems: true,
+    ...(readVersion !== undefined ? { readVersion } : {}),
+    notes: analysis.notes,
+  });
   return res.kind === "updated" ? { ...res, via: "nl" } : res;
 }
 

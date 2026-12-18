@@ -52,6 +52,7 @@ export * from "./meal-share.ts";
 export * from "./meal-portions.ts";
 export * from "./outbox.ts";
 export * from "./paywall.ts";
+export * from "./free-analyses.ts";
 export * from "./progress.ts";
 export * from "./average.ts";
 // THE DESIGN SYSTEM (#28). Exported from the barrel AND available as `@eait/shared/design`: the
