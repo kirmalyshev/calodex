@@ -291,6 +291,10 @@ alter table users add column if not exists addback_burned boolean not null defau
 alter table users add column if not exists addback_rollover boolean not null default true;
 alter table users add column if not exists meal_focus_offer boolean not null default true;
 
+-- The closed-day badges' morning throttle (ieat-app#4591): the local date this account's
+-- closed-day evaluation last ran for, written AFTER the evaluation it stamps. Null reads as never.
+alter table users add column if not exists closed_day_evaluated text;
+
 -- The evening line's dedupe (#414): the local date this account was last CLAIMED for a send,
 -- stamped atomically before the push goes out. Two replicas racing the sweep — or this one
 -- restarted across 20:30 — cannot each send it, because the claim is the row, not a timer in one
@@ -2373,6 +2377,8 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   getMilestones: 0,
   earnMilestones: 0,
   seeMilestones: 0,
+  closedDayEvaluatedOn: 0,
+  stampClosedDayEvaluated: 0,
   weightsSince: 0,
   claimTurn: 0,
   enqueueJob: 0,
@@ -5347,6 +5353,15 @@ export async function postgresStore(
       for (const id of ids) {
         await sql`update milestones set seen_at = ${at} where user_id = ${userId} and badge_id = ${id} and seen_at is null`;
       }
+    },
+
+    async closedDayEvaluatedOn(userId) {
+      const rows = await sql`select closed_day_evaluated from users where id = ${userId}`;
+      return rows.length === 0 ? null : (rows[0]!.closed_day_evaluated as string | null);
+    },
+
+    async stampClosedDayEvaluated(userId, day) {
+      await sql`update users set closed_day_evaluated = ${day} where id = ${userId}`;
     },
 
     async weightsSince(userId, since) {

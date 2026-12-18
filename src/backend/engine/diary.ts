@@ -1,7 +1,7 @@
 // The diary reads — one day, the (deprecated) rolling window, and the `from`/`to` range the
 // Register P boards draw: Home's week strip, Progress's "This week" bars, and the streak.
 
-import { unseenBadges } from "./milestones.ts";
+import { evaluateClosedDayBadgesOnce, unseenBadges } from "./milestones.ts";
 import {
   dateMinus, dayHealthScore, weekAverage, weekStart, forgivingStreak, DIARY_WINDOW_DAYS, explainTargets, localDate, localTime, microGoals, verdictInlineText,
   verdictLabels, windowStart,
@@ -156,6 +156,9 @@ export async function days(
     });
   }
 
+  // The closed-day badges' morning moment (#4591): Home is the open of the app, so this read is
+  // one of the two the morning evaluation hangs off. At most once a day — the stamp decides.
+  await evaluateClosedDayBadgesOnce(deps, userId);
   return {
     days: out, targetKcal, streak: read.streak, streakLongest: read.longest, streakState: read.state, streakEndedAt: read.endedAt, floorKcal: floor,
     unseenBadges: await unseenBadges(deps, userId),

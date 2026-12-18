@@ -63,6 +63,16 @@ export const BADGE_IDS: ReadonlySet<string> = new Set(BADGES.map((x) => x.id));
 /** The badges a closed day at or under the target earns. Their rows carry the day they belong to, so the celebration can name it (#4591). */
 export const DAY_GOAL_BADGE_IDS: ReadonlySet<string> = new Set(["10-one-hit-wonder", "11-loyalty-iii", "12-bullseye"]);
 
+/** The badges only a CLOSED day can complete (#4591): the three goal badges, the two health-score
+    extremes and the identical-day pair, every one read off `closed` in `evaluate`. Kirill, 18 Dec
+    13:41: they are a morning moment — awarded at the first open of a new day, never from a meal
+    write, so one can never read as the reward for the plate just photographed. A streak badge is
+    not in the set: the forgiving streak counts today, so it can complete before any day closes. */
+export const CLOSED_DAY_BADGE_IDS: ReadonlySet<string> = new Set([
+  "10-one-hit-wonder", "11-loyalty-iii", "12-bullseye",
+  "33-health-nut", "34-dumpster-diver", "35-doppelganger",
+]);
+
 /** One logged meal, reduced to what a criterion reads. `createdDate`/`createdHour` are the instant it was LOGGED, in the account's zone. */
 export interface MilestoneMeal {
   date: string;
@@ -142,7 +152,14 @@ function milestoneDays(i: MilestoneInputs): {
   const counted = meals.filter((m) => days.has(m.date));
   // Closed days only: a badge cannot be taken back, and today can still go over the target or stop matching yesterday.
   const closed = new Set([...days].filter((d) => d < i.today));
-  const onGoal = new Set([...closed].filter((d) => (kcalByDate.get(d) ?? 0) <= i.targetKcal));
+  // Excellent adherence, not anything under the plan (Kirill, 18 Dec 13:41, calodex_app#4591):
+  // a closed day is on goal inside ±10% of the plan — and never below the floor, which `days`
+  // already guarantees of every closed day. Badges already earned stay earned; this only narrows
+  // what a new day can complete.
+  const onGoal = new Set([...closed].filter((d) => {
+    const kcal = kcalByDate.get(d) ?? 0;
+    return kcal >= i.targetKcal * 0.9 && kcal <= i.targetKcal * 1.1;
+  }));
   return { meals, kcalByDate, mealsByDate, days, counted, closed, onGoal };
 }
 

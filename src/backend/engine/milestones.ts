@@ -6,7 +6,7 @@
 // one stays earned because `earnMilestones` only ever inserts.
 
 import {
-  BADGES, BADGE_IDS, dayHealthScore, evaluate, explainTargets, forgivingStreak, goalBadgeDays, localDate, localTime,
+  BADGES, BADGE_IDS, CLOSED_DAY_BADGE_IDS, dayHealthScore, evaluate, explainTargets, forgivingStreak, goalBadgeDays, localDate, localTime,
   type MilestoneMeal, type MilestonesResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
@@ -64,18 +64,39 @@ async function gather(deps: EngineDeps, userId: string) {
  * Recompute and record. Called after every meal write and every weight write; never a reason for
  * that write to fail — a badge missed here is earned by the next write, since it is recomputed
  * from the log, so a failure is a log line.
+ *
+ * A WRITE never awards a closed-day badge (Kirill, 18 Dec 13:41, calodex_app#4591): one popping
+ * off the back of a plate reads as the meal's reward, and it is neither — the day it belongs to
+ * ended before the write began. Those are `evaluateClosedDayBadgesOnce`'s, at the first open of
+ * a new day. Everything else is the moment it is earned, and stays the write's.
  */
-export async function evaluateMilestones(deps: EngineDeps, userId: string): Promise<void> {
+export async function evaluateMilestones(deps: EngineDeps, userId: string, includeClosedDay = false): Promise<void> {
   if (!deps.config.milestonesEnabled) return;
   try {
     const g = await gather(deps, userId);
     if (!g) return;
     const have = new Set((await deps.store.getMilestones(userId)).map((r) => r.badge_id));
-    const fresh = evaluate(g.inputs).filter((id) => !have.has(id));
+    const fresh = evaluate(g.inputs).filter((id) => !have.has(id) && (includeClosedDay || !CLOSED_DAY_BADGE_IDS.has(id)));
     if (fresh.length > 0) await deps.store.earnMilestones(userId, fresh, new Date().toISOString());
   } catch (e) {
     console.error(`[eait] milestones not evaluated: ${(e as Error)?.message ?? e}`);
   }
+}
+
+/**
+ * The closed-day badges' morning moment (#4591): the first open of a new day, and only it. Runs
+ * from the two reads an app open always makes (`week`, `milestones`), at most once per account per
+ * local day — a meal backfilled after the morning's open earns its badge at the NEXT morning's
+ * open, never off the write. The stamp is written after the evaluation it throttles, so a crash
+ * in the gap costs nothing: the next read simply evaluates again.
+ */
+export async function evaluateClosedDayBadgesOnce(deps: EngineDeps, userId: string): Promise<void> {
+  if (!deps.config.milestonesEnabled) return;
+  const today = localDate(deps.config.timezone);
+  const stamped = await deps.store.closedDayEvaluatedOn(userId);
+  if (stamped !== null && stamped >= today) return;
+  await evaluateMilestones(deps, userId, true);
+  await deps.store.stampClosedDayEvaluated(userId, today);
 }
 
 /** Earned and not yet seen, oldest first. Empty while the flag is off. */
@@ -86,6 +107,7 @@ export async function unseenBadges(deps: EngineDeps, userId: string): Promise<st
 
 /** `GET /v1/milestones`. Null when the account has no profile — a 403 at the surface. */
 export async function milestones(deps: EngineDeps, userId: string): Promise<MilestonesResponse | null> {
+  await evaluateClosedDayBadgesOnce(deps, userId);
   const g = await gather(deps, userId);
   if (!g) return null;
   const earned = await deps.store.getMilestones(userId);

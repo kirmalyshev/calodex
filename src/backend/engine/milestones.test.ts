@@ -52,8 +52,64 @@ describe("milestones day-goal metadata", () => {
     if (!res) throw new Error("milestones missing");
     const one = res.badges.find((b) => b.id === "10-one-hit-wonder");
     const seven = res.badges.find((b) => b.id === "11-loyalty-iii");
+
     expect(one?.earnedAt).not.toBeNull();
     expect(one?.goalDate).toBe(dates[0]);
     expect(seven?.goalDate).toBe(dates[6]);
+  });
+});
+
+// Kirill, 18 Dec 13:41 (calodex_app#4591): a closed-day badge is earned and shown the next
+// morning, on the first app open of the new day — never from a meal write.
+describe("closed-day badges are a morning moment", () => {
+  const openAccount = async (): Promise<{ userId: string; target: number; today: string }> => {
+    const { userId } = await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+    const out = await patchProfile(deps, userId, {
+      goal: "lose", sex: "female", birth_year: 1990, height_cm: 165, weight_kg: 70,
+      target_weight_kg: 65, activity: "some", pace: "steady", country: "de",
+      restrictions: [], complete_onboarding: true,
+    });
+    if (!out || !out.ok) throw new Error("profile fixture failed");
+    const profile = await store.getProfile(userId);
+    if (!profile) throw new Error("profile missing");
+    return { userId, target: explainTargets(profile).targets.kcal, today: localDate(deps.config.timezone) };
+  };
+  const earned = async (userId: string): Promise<string[]> =>
+    (await store.getMilestones(userId)).map((r) => r.badge_id);
+
+  it("a write never awards a closed-day badge, however on-goal the closed day", async () => {
+    const { userId, target, today } = await openAccount();
+    await store.insertMeal(meal(userId, dateMinus(today, 1), target));
+    await evaluateMilestones(deps, userId); // the write path, exactly as a meal write calls it
+    expect(await earned(userId)).not.toContain("10-one-hit-wonder");
+  });
+
+  it("a write still awards what is not a closed-day badge", async () => {
+    const { userId, target, today } = await openAccount();
+    for (const n of [1, 2, 3]) await store.insertMeal(meal(userId, dateMinus(today, 1), Math.round(target / 3)));
+    await evaluateMilestones(deps, userId);
+    expect(await earned(userId)).toContain("19-clean-sweep");
+  });
+
+  it("the first open of the new day awards it", async () => {
+    const { userId, target, today } = await openAccount();
+    await store.insertMeal(meal(userId, dateMinus(today, 1), target));
+    await evaluateMilestones(deps, userId);
+    const res = await milestones(deps, userId); // what Home reads when the app opens
+    expect(await earned(userId)).toContain("10-one-hit-wonder");
+    expect(res?.unseen).toContain("10-one-hit-wonder");
+  });
+
+  it("a backfill after the day's first open waits for the next morning", async () => {
+    const { userId, target, today } = await openAccount();
+    await milestones(deps, userId); // the morning's first open: evaluation runs, nothing to award yet
+    await store.insertMeal(meal(userId, dateMinus(today, 1), target)); // the 2pm backfill
+    await evaluateMilestones(deps, userId); // its write
+    await milestones(deps, userId); // back Home the same day
+    expect(await earned(userId)).not.toContain("10-one-hit-wonder");
+    // The next morning looks exactly like this to the throttle: the stamp is a day behind.
+    await store.stampClosedDayEvaluated(userId, dateMinus(today, 1));
+    await milestones(deps, userId);
+    expect(await earned(userId)).toContain("10-one-hit-wonder");
   });
 });
