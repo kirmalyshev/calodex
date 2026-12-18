@@ -15,7 +15,7 @@ import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
 import { LANG_TAG, countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
-import { badgeUnlocked, typingDraft } from "./milestones.ts";
+import { presentAwards, typingDraft } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { enqueue, inPlace, queueEl, queueLength, queuedMealIds } from "../queue.ts";
@@ -967,7 +967,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       // Badge Unlocked: once per draw of this screen, and only while celebrations are on.
       if (!unlockOpened && me.profile.milestone_celebrations && lastDays.unseenBadges.length > 0) {
         unlockOpened = true;
-        badgeUnlocked(lastDays.unseenBadges);
+        void presentAwards(lastDays.unseenBadges);
       }
     }
     barRow();

@@ -174,6 +174,21 @@ export function splitBadgeCelebration(ids: readonly string[], dayGoalAllowed: (i
   return { present, deferred };
 }
 
+
+/** The same split, decided from the server's earn instants and the client open's start (#4591). */
+export function earnedBadgeCelebrationSplit(
+  ids: readonly string[],
+  rows: readonly { id: string; earnedAt: string | null }[],
+  openedAt: number,
+): { present: string[]; deferred: string[] } {
+  const earnedAt = new Map(rows.map((r) => [r.id, r.earnedAt]));
+  return splitBadgeCelebration(ids, (id) => {
+    const at = earnedAt.get(id);
+    const ms = at === null || at === undefined ? Number.NaN : Date.parse(at);
+    return Number.isFinite(ms) && ms < openedAt;
+  });
+}
+
 /** Badge ids the inputs earn, in wall order. Pure: no clock, no zone, no store. */
 export function evaluate(i: MilestoneInputs): string[] {
   const { mealsByDate, days, counted, closed, onGoal } = milestoneDays(i);

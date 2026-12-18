@@ -3,8 +3,8 @@
 // `web/milestones*.html`; the streak, the badges and the floor are all the server's — nothing
 // here counts a day or decides a badge.
 
-import { BADGES } from "../../shared/milestones.ts";
-import { countText, numbers, weekdayLetters } from "../../shared/lang.ts";
+import { BADGES, earnedBadgeCelebrationSplit } from "../../shared/milestones.ts";
+import { countText, numbers, weekdayLetters, weekdayLong } from "../../shared/lang.ts";
 import { milestonesCopyFor, streakCardLine, type MilestonesCopy } from "../../shared/app/milestones-copy.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import type { DaysResponse, DiaryDay, MilestonesResponse, ProfileResponse } from "@eait/shared";
@@ -188,7 +188,9 @@ const canShareFiles = (): boolean =>
  */
 let awardCard: HTMLElement | null = null;
 const WALL_ORDER = new Map(BADGES.map((b, i) => [b.id, i]));
-export function badgeUnlocked(unseen: readonly string[]): void {
+/** The start of this page open. A day-goal badge earned after it waits for the next open (#4591). */
+const WEB_OPENED_AT = Date.now();
+export function badgeUnlocked(unseen: readonly string[], rows: MilestonesResponse["badges"] = []): void {
   if (awardCard?.isConnected === true) return;
   const ids = [...new Set(unseen)].filter((id) => WALL_ORDER.has(id)).sort((a, b) => WALL_ORDER.get(b)! - WALL_ORDER.get(a)!);
   const [id, ...also] = ids;
@@ -206,6 +208,8 @@ export function badgeUnlocked(unseen: readonly string[]): void {
   x.addEventListener("click", close);
   const body = el("div", "ul");
   body.append(img(id), el("div", "cap", c.heading), el("h2", "nm", badge.name), el("div", "cr", badge.rule));
+  const goalDate = rows.find((b) => b.id === id)?.goalDate;
+  if (goalDate !== undefined) body.append(el("div", "gday", weekdayLong(lang, goalDate)));
   if (also.length > 0) {
     const chips = el("div", "ulc");
     for (const other of also.slice(0, 2)) {
@@ -269,16 +273,33 @@ export function checkAwardsSoon(wait = 1200, tries = 0): void {
   window.clearTimeout(awardTimer);
   awardTimer = window.setTimeout(() => { void checkAwards(tries); }, wait);
 }
+
+/**
+ * Read the award rows and open what this page open may present (#4591). The server stays
+ * authoritative about what is unseen; a day-goal badge earned inside this open stays unseen for
+ * the next one because it is filtered out before the seen POST.
+ */
+export async function presentAwards(unseenSeed?: readonly string[]): Promise<void> {
+  if (unseenSeed !== undefined && unseenSeed.length === 0) return;
+  try {
+    const m = await getMilestones();
+    if (m.unseen.length === 0) return;
+    const split = earnedBadgeCelebrationSplit(m.unseen, m.badges, WEB_OPENED_AT);
+    if (split.present.length === 0) return;
+    badgeUnlocked(split.present, m.badges);
+  } catch {
+    // Not worth a message: an award that fails to show is still on the wall.
+  }
+}
+
 async function checkAwards(tries: number): Promise<void> {
   try {
     if (!(await profile()).profile.milestone_celebrations) return;
-    const { unseen } = await getMilestones();
-    if (unseen.length === 0) return;
     if (mustWait() || awardCard?.isConnected === true) {
       if (tries < MAX_TRIES) checkAwardsSoon(RETRY_MS, tries + 1);
       return;
     }
-    badgeUnlocked(unseen);
+    await presentAwards();
   } catch {
     // Not worth a message: see above.
   }
