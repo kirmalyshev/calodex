@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { evaluate, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
+import { dateMinus } from "./dates.ts";
+import { CLOSED_DAY_BADGE_IDS, DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
 
 const TODAY = "2026-10-10"; // a Saturday
 const meal = (date: string, kcal: number, nameEn: string[] = []): MilestoneMeal =>
@@ -16,8 +17,8 @@ describe("evaluate", () => {
   });
 
   it("never earns a goal day from today, which can still go over", () => {
-    expect(evaluate(inputs({ meals: [meal(TODAY, 1600)] }))).toEqual([]);
-    expect(evaluate(inputs({ meals: [meal("2026-10-09", 1600)] }))).toContain("10-one-hit-wonder");
+    expect(evaluate(inputs({ meals: [meal(TODAY, 1700)] }))).toEqual([]);
+    expect(evaluate(inputs({ meals: [meal("2026-10-09", 1700)] }))).toContain("10-one-hit-wonder");
   });
 
   it("reads the streak badges off streakLongest", () => {
@@ -44,6 +45,63 @@ describe("evaluate", () => {
   it("ignores meals dated after today", () => {
     expect(evaluate(inputs({ meals: [meal("2026-10-12", 1500)] }))).toEqual([]);
   });
+});
+
+
+describe("the closed-day badge set (calodex_app#4591)", () => {
+  it("is exactly the badges a closed day completes, the goal badges inside it", () => {
+    expect([...CLOSED_DAY_BADGE_IDS].sort()).toEqual([
+      "10-one-hit-wonder", "11-loyalty-iii", "12-bullseye",
+      "33-health-nut", "34-dumpster-diver", "35-doppelganger",
+    ]);
+    for (const id of DAY_GOAL_BADGE_IDS) expect(CLOSED_DAY_BADGE_IDS.has(id)).toBe(true);
+  });
+});
+
+describe("the on-goal band (calodex_app#4591, Kirill 18 Dec 13:41)", () => {
+  // Excellent adherence, not anything under the plan: a closed day is on goal within ±10% of
+  // the plan, and never below the floor. targetKcal 1800 → [1620, 1980].
+  it("counts the exact band edges as on goal", () => {
+    expect(evaluate(inputs({ meals: [meal("2026-10-09", 1620)] }))).toContain("10-one-hit-wonder");
+    expect(evaluate(inputs({ meals: [meal("2026-10-09", 1980)] }))).toContain("10-one-hit-wonder");
+  });
+
+  it("refuses a day under 90% of the plan, however close", () => {
+    expect(evaluate(inputs({ meals: [meal("2026-10-09", 1619)] }))).not.toContain("10-one-hit-wonder");
+  });
+
+  it("refuses a day over 110% of the plan", () => {
+    expect(evaluate(inputs({ meals: [meal("2026-10-09", 1981)] }))).not.toContain("10-one-hit-wonder");
+  });
+
+  it("refuses a day over the floor but under the band", () => {
+    // floor 1200, target 1400 → band [1260, 1540]: 1220 is a real day (over floor) but not excellent adherence.
+    expect(evaluate(inputs({ targetKcal: 1400, meals: [meal("2026-10-09", 1220)] }))).not.toContain("10-one-hit-wonder");
+    expect(evaluate(inputs({ targetKcal: 1400, meals: [meal("2026-10-09", 1260)] }))).toContain("10-one-hit-wonder");
+  });
+
+  it("a day totals its meals before the band is applied", () => {
+    const meals = [meal("2026-10-09", 900), meal("2026-10-09", 800)];
+    expect(evaluate(inputs({ meals }))).toContain("10-one-hit-wonder"); // 1700 ∈ [1620, 1980]
+  });
+});
+
+describe("day-goal badge presentation (calodex_app#4591)", () => {
+  it("names the exact closed day that first completed each goal badge", () => {
+    const meals = Array.from({ length: 30 }, (_, n) => meal(dateMinus("2026-10-09", 29 - n), 1700));
+    const days = goalBadgeDays(inputs({ meals }));
+    expect(days.get("10-one-hit-wonder")).toBe("2026-09-10");
+    expect(days.get("11-loyalty-iii")).toBe("2026-09-16");
+    expect(days.get("12-bullseye")).toBe("2026-10-09");
+  });
+
+  it("a broken run does not name a streak badge day, and today never does", () => {
+    const meals = ["2026-10-05", "2026-10-06", "2026-10-08", TODAY].map((d) => meal(d, 1700));
+    const days = goalBadgeDays(inputs({ meals }));
+    expect(days.get("10-one-hit-wonder")).toBe("2026-10-05");
+    expect(days.has("11-loyalty-iii")).toBe(false);
+  });
+
 });
 
 describe("phone-break badges (ieat-app#2129)", () => {

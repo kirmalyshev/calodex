@@ -3,6 +3,19 @@
 import { t, type Localized } from "../lang.ts";
 import type { Lang } from "../types.ts";
 
+/**
+ * The line with its trailing counter made one unbreakable unit. A queued row is narrow and the
+ * figure column squeezes it further; breaking inside "1 of 3" leaves the total orphaned on its
+ * own line (#4590). The label may still wrap before the separator — only the counter is glued.
+ */
+export function updateStepDisplay(line: string): string {
+  const at = line.lastIndexOf(" · ");
+  if (at < 0) return line;
+  const counter = line.slice(at + 3);
+  if (!/\d/.test(counter)) return line;
+  return `${line.slice(0, at)} · ${counter.replace(/ /g, "\u00a0")}`;
+}
+
 export interface UpdateCopy {
   /** Per kind, one line a step, each counting its own total — the server sends the line worded. */
   steps: { ingredients: readonly string[]; note: readonly string[]; reread: readonly string[] };

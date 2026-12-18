@@ -2124,7 +2124,12 @@ export interface MilestonesResponse {
   streak: number;
   /** The longest streak this account has had. */
   streakLongest: number;
-  badges: { id: string; earnedAt: string | null }[];
+  badges: {
+    id: string;
+    earnedAt: string | null;
+    /** The closed day a day-goal badge first completed on (#4591); absent on every other badge. */
+    goalDate?: string;
+  }[];
   /** Earned ids not yet marked seen, oldest first. */
   unseen: string[];
 }

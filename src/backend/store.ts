@@ -2403,6 +2403,13 @@ export interface Store {
   /** Mark earned ids seen at `at`. An id not earned, or already seen, is left alone. */
   seeMilestones(userId: string, ids: string[], at: string): Promise<void>;
 
+  /** The local date the account's closed-day badge evaluation last ran for (#4591), null when never. */
+  closedDayEvaluatedOn(userId: string): Promise<string | null>;
+  /** Stamp that evaluation as run for `day`. The engine writes it AFTER evaluating, so a crash in
+      the gap costs nothing — the next read evaluates again, and a concurrent read is a harmless
+      recompute rather than a lost day: this stamp is a throttle, never a lock. */
+  stampClosedDayEvaluated(userId: string, day: string): Promise<void>;
+
   // ── Portion corrections ────────────────────────────────────────────────────────────────────
   //
   // Every time a user changes an item's grams they are measuring the gap between their portion and

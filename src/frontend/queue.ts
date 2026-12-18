@@ -3,7 +3,7 @@
 
 import { MAX_UPLOAD_BYTES, PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../shared/contract.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
-import { updateCopyFor } from "../shared/app/update-copy.ts";
+import { updateCopyFor, updateStepDisplay } from "../shared/app/update-copy.ts";
 import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
@@ -202,11 +202,11 @@ export function updateBannerEl(mealId: string): HTMLElement {
     const waiting = job.state === "waiting";
     const list = el("ol", "msteps");
     updateCopyFor(lang).steps[job.update!.kind].forEach((line, i) => {
-      list.append(el("li", waiting || i + 1 > job.step ? "next" : i + 1 === job.step ? "now" : "done", line));
+      list.append(el("li", waiting || i + 1 > job.step ? "next" : i + 1 === job.step ? "now" : "done", updateStepDisplay(line)));
     });
     const bar = el("i", "mbar");
     bar.style.width = `${waiting ? 0 : percent(job)}%`;
-    box.replaceChildren(...(waiting ? [el("span", "qstep still", updateCopyFor(lang).waiting)] : []), list, bar);
+    box.replaceChildren(...(waiting ? [el("span", "qstep still", updateStepDisplay(updateCopyFor(lang).waiting))] : []), list, bar);
     box.setAttribute("role", "status");
   };
   views.add(draw);
@@ -463,7 +463,7 @@ export function updateRowEl(job: Job): HTMLElement {
   mm.append(el("b", "", u.name));
   if (job.state === "reading" || job.state === "waiting") {
     ringInto(th, job);
-    mm.append(el("span", `qstep${job.state === "waiting" ? " still" : ""}`, job.state === "waiting" ? U.waiting : job.line ?? U.steps[u.kind][0]!));
+    mm.append(el("span", `qstep${job.state === "waiting" ? " still" : ""}`, updateStepDisplay(job.state === "waiting" ? U.waiting : job.line ?? U.steps[u.kind][0]!)));
     const kc = el("div", "qold");
     kc.append(el("span", "num", kcalNumbers(lang)(u.kcal)), el("i", "", "→"), skeleton("34px", "14px"));
     row.append(th, mm, kc);
@@ -511,7 +511,7 @@ function rowEl(job: Job): HTMLElement {
   veil.style.background = `rgba(23,25,28,${job.state === "refused" || job.state === "failed" ? ".55" : job.state === "question" ? ".35" : ".45"})`;
   th.append(veil);
   const mm = el("div", "mm");
-  const step = (text: string, still = false, ink = false) => el("span", `qstep${still ? " still" : ""}${ink ? " ink" : ""}`, text);
+  const step = (text: string, still = false, ink = false) => el("span", `qstep${still ? " still" : ""}${ink ? " ink" : ""}`, updateStepDisplay(text));
   const actions = (first: string, act: () => void): HTMLElement => {
     const a = el("div", "qact");
     const one = el("button", "", first);

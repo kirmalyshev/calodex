@@ -209,6 +209,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
    * that lived on the `Profile` object would be writable by `patchProfile` here — this store writes
    * every key it is handed — and refused there. An absent entry is "user", never `undefined`.
    */
+  /** `users.closed_day_evaluated` (#4591), a map for the reason `roles` is one. */
+  const closedDayEvaluated = new Map<string, string>();
   const roles = new Map<string, Role>();
   /** `users.staff`; a second set here for the same reason `roles` is a map. */
   const staffSet = new Set<string>();
@@ -573,6 +575,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     // Same argument, same reason: a column there, a map here. An admin grant that outlived its
     // account would be handed to whoever the id belonged to next.
     roles.delete(userId);
+    closedDayEvaluated.delete(userId);
     staffSet.delete(userId);
     channels.delete(userId);
     acquisitions.delete(userId);
@@ -2626,6 +2629,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         const r = milestones.get(`${userId}\n${id}`);
         if (r && r.seen_at === null) r.seen_at = at;
       }
+    },
+
+    async closedDayEvaluatedOn(userId) {
+      return closedDayEvaluated.get(userId) ?? null;
+    },
+
+    async stampClosedDayEvaluated(userId, day) {
+      closedDayEvaluated.set(userId, day);
     },
 
     async weightsSince(userId, since) {

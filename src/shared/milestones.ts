@@ -60,6 +60,19 @@ export const BADGES: readonly Badge[] = [
 
 export const BADGE_IDS: ReadonlySet<string> = new Set(BADGES.map((x) => x.id));
 
+/** The badges a closed day at or under the target earns. Their rows carry the day they belong to, so the celebration can name it (#4591). */
+export const DAY_GOAL_BADGE_IDS: ReadonlySet<string> = new Set(["10-one-hit-wonder", "11-loyalty-iii", "12-bullseye"]);
+
+/** The badges only a CLOSED day can complete (#4591): the three goal badges, the two health-score
+    extremes and the identical-day pair, every one read off `closed` in `evaluate`. Kirill, 18 Dec
+    13:41: they are a morning moment — awarded at the first open of a new day, never from a meal
+    write, so one can never read as the reward for the plate just photographed. A streak badge is
+    not in the set: the forgiving streak counts today, so it can complete before any day closes. */
+export const CLOSED_DAY_BADGE_IDS: ReadonlySet<string> = new Set([
+  "10-one-hit-wonder", "11-loyalty-iii", "12-bullseye",
+  "33-health-nut", "34-dumpster-diver", "35-doppelganger",
+]);
+
 /** One logged meal, reduced to what a criterion reads. `createdDate`/`createdHour` are the instant it was LOGGED, in the account's zone. */
 export interface MilestoneMeal {
   date: string;
@@ -115,8 +128,15 @@ function longestRun(days: ReadonlySet<string>): number {
   return best;
 }
 
-/** Badge ids the inputs earn, in wall order. Pure: no clock, no zone, no store. */
-export function evaluate(i: MilestoneInputs): string[] {
+function milestoneDays(i: MilestoneInputs): {
+  meals: MilestoneMeal[];
+  kcalByDate: Map<string, number>;
+  mealsByDate: Map<string, MilestoneMeal[]>;
+  days: Set<string>;
+  counted: MilestoneMeal[];
+  closed: Set<string>;
+  onGoal: Set<string>;
+} {
   const kcalByDate = new Map<string, number>();
   const mealsByDate = new Map<string, MilestoneMeal[]>();
   // A meal dated after today is not a day yet.
@@ -130,15 +150,45 @@ export function evaluate(i: MilestoneInputs): string[] {
   // A day under the floor is not a day: its meals count toward nothing.
   const days = new Set([...kcalByDate].filter(([, kcal]) => kcal >= i.floorKcal).map(([d]) => d));
   const counted = meals.filter((m) => days.has(m.date));
+  // Closed days only: a badge cannot be taken back, and today can still go over the target or stop matching yesterday.
+  const closed = new Set([...days].filter((d) => d < i.today));
+  // Excellent adherence, not anything under the plan (Kirill, 18 Dec 13:41, calodex_app#4591):
+  // a closed day is on goal inside ±10% of the plan — and never below the floor, which `days`
+  // already guarantees of every closed day. Badges already earned stay earned; this only narrows
+  // what a new day can complete.
+  const onGoal = new Set([...closed].filter((d) => {
+    const kcal = kcalByDate.get(d) ?? 0;
+    return kcal >= i.targetKcal * 0.9 && kcal <= i.targetKcal * 1.1;
+  }));
+  return { meals, kcalByDate, mealsByDate, days, counted, closed, onGoal };
+}
+
+/** The exact closed day each day-goal badge first completed on (#4591), by badge id. */
+export function goalBadgeDays(i: MilestoneInputs): ReadonlyMap<string, string> {
+  const { onGoal } = milestoneDays(i);
+  const ordered = [...onGoal].sort();
+  const out = new Map<string, string>();
+  if (ordered.length > 0) out.set("10-one-hit-wonder", ordered[0]!);
+  let run = 0;
+  let previous: string | null = null;
+  for (const d of ordered) {
+    run = previous !== null && dateMinus(d, 1) === previous ? run + 1 : 1;
+    if (run === 7 && !out.has("11-loyalty-iii")) out.set("11-loyalty-iii", d);
+    if (run === 30 && !out.has("12-bullseye")) out.set("12-bullseye", d);
+    previous = d;
+  }
+  return out;
+}
+
+/** Badge ids the inputs earn, in wall order. Pure: no clock, no zone, no store. */
+export function evaluate(i: MilestoneInputs): string[] {
+  const { mealsByDate, days, counted, closed, onGoal } = milestoneDays(i);
   const earned = new Set<string>();
 
   for (const [id, n] of STREAKS) if (i.streakLongest >= n) earned.add(id);
   for (const [id, n] of MEAL_COUNTS) if (counted.length >= n) earned.add(id);
   for (const [id, n] of FOCUS_COUNTS) if (i.focusCompleted >= n) earned.add(id);
 
-  // Closed days only: a badge cannot be taken back, and today can still go over the target or stop matching yesterday.
-  const closed = new Set([...days].filter((d) => d < i.today));
-  const onGoal = new Set([...closed].filter((d) => (kcalByDate.get(d) ?? 0) <= i.targetKcal));
   if (onGoal.size >= 1) earned.add("10-one-hit-wonder");
   const goalRun = longestRun(onGoal);
   if (goalRun >= 7) earned.add("11-loyalty-iii");

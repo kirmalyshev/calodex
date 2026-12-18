@@ -71,6 +71,7 @@ a.mrow .ico { width: 18px; height: 18px; }
 .mu .ul .cap { font-size: 14px; color: color-mix(in srgb, var(--ink) 80%, var(--bg)); margin-top: 6px; }
 .mu .ul .nm { font-size: 28px; font-weight: 700; letter-spacing: -.01em; margin-top: 2px; }
 .mu .ul .cr { font-size: 14px; color: color-mix(in srgb, var(--ink) 80%, var(--bg)); margin-top: 2px; }
+.mu .ul .gday { font-size: 14px; color: var(--ink); margin-top: 8px; }
 .mu .ul .ula { margin-top: 18px; display: flex; flex-direction: column; align-items: center; }
 .mu .ul .ula .cap { margin-top: 0; }
 .mu .ul .ulc { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 6px; }
