@@ -249,6 +249,18 @@ function contract(name: string, make: () => Promise<Store>) {
       });
     });
 
+    describe("the closed-day evaluation stamp (calodex_app#4591)", () => {
+      it("answers null before the first stamp, then the day it was stamped with", async () => {
+        const s = await open();
+        const userId = (await s.upsertDeviceUser(device(), "en")).userId;
+        expect(await s.closedDayEvaluatedOn(userId)).toBeNull();
+        await s.stampClosedDayEvaluated(userId, "2026-12-18");
+        expect(await s.closedDayEvaluatedOn(userId)).toBe("2026-12-18");
+        await s.stampClosedDayEvaluated(userId, "2026-12-19");
+        expect(await s.closedDayEvaluatedOn(userId)).toBe("2026-12-19");
+      });
+    });
+
     describe("account lifecycle (ieat-app#2696)", () => {
       const anonAndReal = async (s: Store) => ({
         anon: (await s.upsertDeviceUser(device(), "en")).userId,

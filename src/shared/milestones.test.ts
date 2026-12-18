@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { dateMinus } from "./dates.ts";
-import { DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
+import { CLOSED_DAY_BADGE_IDS, DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
 
 const TODAY = "2026-10-10"; // a Saturday
 const meal = (date: string, kcal: number, nameEn: string[] = []): MilestoneMeal =>
@@ -47,6 +47,16 @@ describe("evaluate", () => {
   });
 });
 
+
+describe("the closed-day badge set (calodex_app#4591)", () => {
+  it("is exactly the badges a closed day completes, the goal badges inside it", () => {
+    expect([...CLOSED_DAY_BADGE_IDS].sort()).toEqual([
+      "10-one-hit-wonder", "11-loyalty-iii", "12-bullseye",
+      "33-health-nut", "34-dumpster-diver", "35-doppelganger",
+    ]);
+    for (const id of DAY_GOAL_BADGE_IDS) expect(CLOSED_DAY_BADGE_IDS.has(id)).toBe(true);
+  });
+});
 
 describe("the on-goal band (calodex_app#4591, Kirill 18 Dec 13:41)", () => {
   // Excellent adherence, not anything under the plan: a closed day is on goal within ±10% of
