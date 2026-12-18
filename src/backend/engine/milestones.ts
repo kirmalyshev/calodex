@@ -70,16 +70,18 @@ async function gather(deps: EngineDeps, userId: string) {
  * ended before the write began. Those are `evaluateClosedDayBadgesOnce`'s, at the first open of
  * a new day. Everything else is the moment it is earned, and stays the write's.
  */
-export async function evaluateMilestones(deps: EngineDeps, userId: string, includeClosedDay = false): Promise<void> {
-  if (!deps.config.milestonesEnabled) return;
+export async function evaluateMilestones(deps: EngineDeps, userId: string, includeClosedDay = false): Promise<boolean> {
+  if (!deps.config.milestonesEnabled) return false;
   try {
     const g = await gather(deps, userId);
-    if (!g) return;
+    if (!g) return true; // no profile to take a target from: nothing to award, nothing to retry
     const have = new Set((await deps.store.getMilestones(userId)).map((r) => r.badge_id));
     const fresh = evaluate(g.inputs).filter((id) => !have.has(id) && (includeClosedDay || !CLOSED_DAY_BADGE_IDS.has(id)));
     if (fresh.length > 0) await deps.store.earnMilestones(userId, fresh, new Date().toISOString());
+    return true;
   } catch (e) {
     console.error(`[eait] milestones not evaluated: ${(e as Error)?.message ?? e}`);
+    return false;
   }
 }
 
@@ -95,8 +97,9 @@ export async function evaluateClosedDayBadgesOnce(deps: EngineDeps, userId: stri
   const today = localDate(deps.config.timezone);
   const stamped = await deps.store.closedDayEvaluatedOn(userId);
   if (stamped !== null && stamped >= today) return;
-  await evaluateMilestones(deps, userId, true);
-  await deps.store.stampClosedDayEvaluated(userId, today);
+  // Stamped only when the evaluation actually ran: a gather that throws is a log line and costs
+  // nothing, because the next read simply evaluates again rather than a full day later.
+  if (await evaluateMilestones(deps, userId, true)) await deps.store.stampClosedDayEvaluated(userId, today);
 }
 
 /** Earned and not yet seen, oldest first. Empty while the flag is off. */
