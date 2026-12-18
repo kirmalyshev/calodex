@@ -42,6 +42,7 @@ const WEB_MODULES = new Set([
   "contract.ts",
   "entitlement.ts",    // the Subscription row's state rule (#175) — pure, reads dates.ts
   "paywall.ts",        // the exit offer's percent/price formatters (#451) — pure, reads lang.ts
+  "free-analyses.ts",  // the free-analysis count both clients draw (#4622) — no imports
   "progress.ts",       // the card-state rule — pure, one contract type
   "sources.ts",        // the published sources behind a meal result (calodex_app#4013) — pure data
   "foods.ts",          // FOOD_SOURCES, the food tables those sources name — no imports
