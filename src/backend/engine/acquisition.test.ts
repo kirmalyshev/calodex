@@ -5,7 +5,7 @@ import { logMail } from "../mail/log.ts";
 import { fakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { AdServicesAnswer } from "../adservices.ts";
-import { attributeInstall, type EngineDeps } from "./index.ts";
+import { attributeInstall, reaskPendingAttributions, type EngineDeps } from "./index.ts";
 
 function setup(answers: AdServicesAnswer[]) {
   const store = memoryStore();
@@ -57,5 +57,67 @@ describe("attributeInstall", () => {
     const u = await user(store);
     const { adServices: _, ...unwired } = deps;
     expect(await attributeInstall(unwired, u, "tok")).toBe("unavailable");
+  });
+
+  it("keeps a pending token server-side, resolves it later, and stores Apple's answer", async () => {
+    const { store, deps, calls } = setup([
+      { kind: "pending" },
+      { kind: "attribution", attributed: true, campaignId: "11", adGroupId: "22", keywordId: "33" },
+    ]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok")).toBe("pending");
+    const [held] = await store.pendingAttributionsOf(u);
+    expect(held).toMatchObject({ status: "pending", token: "tok" });
+
+    const out = await reaskPendingAttributions(deps, held!.nextAttemptAt);
+    expect(out).toMatchObject({ claimed: 1, resolved: 1 });
+    expect(await store.acquisitionOf(u)).toEqual({
+      source: "apple_search_ads", campaign: "11", adGroup: "22", keyword: "33", via: "adservices",
+    });
+    const [done] = await store.pendingAttributionsOf(u);
+    expect(done).toMatchObject({ status: "resolved", token: null });
+    expect(calls).toEqual(["tok", "tok"]);
+  });
+
+  it("keeps an unavailable answer server-side for the backoff runner too", async () => {
+    const { store, deps } = setup([{ kind: "unavailable" }]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok")).toBe("unavailable");
+    expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "pending", token: "tok" });
+  });
+
+  it("invalidates a pending token without storing an acquisition, and erases the token", async () => {
+    const { store, deps } = setup([{ kind: "pending" }, { kind: "invalid" }]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok")).toBe("pending");
+    const [held] = await store.pendingAttributionsOf(u);
+
+    const out = await reaskPendingAttributions(deps, held!.nextAttemptAt);
+    expect(out).toMatchObject({ claimed: 1, invalid: 1 });
+    expect(await store.acquisitionOf(u)).toBeNull();
+    expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "invalid", token: null });
+  });
+
+  it("expires a pending token without asking Apple again, and erases the token", async () => {
+    const { store, deps, calls } = setup([{ kind: "pending" }]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok")).toBe("pending");
+
+    const out = await reaskPendingAttributions(deps, Date.now() + 25 * 60 * 60 * 1000);
+    expect(out).toMatchObject({ claimed: 1, expired: 1 });
+    expect(calls).toEqual(["tok"]);
+    expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "expired", token: null });
+  });
+
+  it("never re-asks Apple for an account already resolved, and clears the held token", async () => {
+    const { store, deps, calls } = setup([{ kind: "pending" }]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok")).toBe("pending");
+    await store.putAcquisition(u, { source: "organic", campaign: null, adGroup: null, keyword: null, via: "adservices" });
+
+    const out = await reaskPendingAttributions(deps, Date.now() + 60_000);
+    expect(out).toMatchObject({ claimed: 1, resolved: 1 });
+    expect(calls).toEqual(["tok"]);
+    expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "resolved", token: null });
   });
 });
