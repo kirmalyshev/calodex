@@ -247,7 +247,7 @@ export function createWebApp(options: WebAppOptions = {}) {
       });
     }
 
-    // The 38 medal images, from `static/medals` — a name is matched against the directory's own
+    // The medal images, from `static/medals` — a name is matched against the directory's own
     // pattern, never joined from the request, so no path can climb out of it.
     const medal = MEDAL_PATH.exec(pathname);
     if (medal !== null && req.method === "GET") {

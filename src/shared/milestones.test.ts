@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { dateMinus } from "./dates.ts";
-import { CLOSED_DAY_BADGE_IDS, DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
+import { BADGES, CLOSED_DAY_BADGE_IDS, DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
 
 const TODAY = "2026-10-10"; // a Saturday
 const meal = (date: string, kcal: number, nameEn: string[] = []): MilestoneMeal =>
@@ -52,7 +52,7 @@ describe("the closed-day badge set (calodex_app#4591)", () => {
   it("is exactly the badges a closed day completes, the goal badges inside it", () => {
     expect([...CLOSED_DAY_BADGE_IDS].sort()).toEqual([
       "10-one-hit-wonder", "11-loyalty-iii", "12-bullseye",
-      "33-health-nut", "34-dumpster-diver", "35-doppelganger",
+      "33-health-nut", "34-dumpster-diver", "35-doppelganger", "42-double-take", "43-hat-trick",
     ]);
     for (const id of DAY_GOAL_BADGE_IDS) expect(CLOSED_DAY_BADGE_IDS.has(id)).toBe(true);
   });
@@ -102,6 +102,37 @@ describe("day-goal badge presentation (calodex_app#4591)", () => {
     expect(days.has("11-loyalty-iii")).toBe(false);
   });
 
+});
+
+describe("two and three consecutive on-goal days (calodex_app#4595)", () => {
+  const two = "42-double-take";
+  const three = "43-hat-trick";
+
+  it("puts both between One Hit Wonder and Loyalty III in wall order and in both closed-day sets", () => {
+    expect(BADGES.map((b) => b.id).slice(9, 13)).toEqual(["10-one-hit-wonder", two, three, "11-loyalty-iii"]);
+    for (const id of [two, three]) {
+      expect(DAY_GOAL_BADGE_IDS.has(id)).toBe(true);
+      expect(CLOSED_DAY_BADGE_IDS.has(id)).toBe(true);
+    }
+  });
+
+  it("awards each only after its own second or third closed day and names that day", () => {
+    const dates = ["2026-10-07", "2026-10-08", "2026-10-09"];
+    for (const n of [1, 2, 3]) {
+      const state = inputs({ meals: dates.slice(0, n).map((d) => meal(d, 1700)) });
+      expect(evaluate(state).filter((id) => [two, three].includes(id))).toEqual(n === 1 ? [] : n === 2 ? [two] : [two, three]);
+      expect(goalBadgeDays(state).get(two)).toBe(n >= 2 ? dates[1] : undefined);
+      expect(goalBadgeDays(state).get(three)).toBe(n >= 3 ? dates[2] : undefined);
+    }
+  });
+
+  it("a gap, a day outside the band, or today breaks the run", () => {
+    for (const dates of [["2026-10-06", "2026-10-08"], ["2026-10-08", TODAY]]) {
+      expect(evaluate(inputs({ meals: dates.map((d) => meal(d, 1700)) }))).not.toContain(two);
+    }
+    expect(evaluate(inputs({ meals: [meal("2026-10-07", 1700), meal("2026-10-08", 1619), meal("2026-10-09", 1700)] })))
+      .not.toContain(two);
+  });
 });
 
 describe("phone-break badges (ieat-app#2129)", () => {

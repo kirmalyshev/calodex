@@ -542,7 +542,7 @@ export interface Config {
    */
   pushEnabled: boolean;
   /**
-   * Milestones (ieat-app#1395): the 36-badge wall, `GET /v1/milestones` and `DaysResponse.unseenBadges`.
+   * Milestones (ieat-app#1395): the badge wall, `GET /v1/milestones` and `DaysResponse.unseenBadges`.
    * ON unless a deployment says `0`/`false`; off, the route answers 404 and no badge is evaluated.
    */
   milestonesEnabled: boolean;

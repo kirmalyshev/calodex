@@ -653,7 +653,7 @@ export const ROUTES = {
    */
   weightDay: (date: string) => `/v1/weights/${date}`,
   /**
-   * GET — the 36-badge wall and the streak, server-computed. 404 while `Config.milestonesEnabled`
+   * GET — the badge wall and the streak, server-computed. 404 while `Config.milestonesEnabled`
    * is off. Answers {@link MilestonesResponse}.
    */
   milestones: "/v1/milestones",
@@ -2118,7 +2118,7 @@ export interface DaysResponse {
   unseenBadges: string[];
 }
 
-/** `GET /v1/milestones` — the wall. `badges` is every one of the 36, in Cal AI's order. */
+/** `GET /v1/milestones` — the wall. `badges` is every badge, in wall order. */
 export interface MilestonesResponse {
   /** The current streak, as {@link DaysResponse.streak}. */
   streak: number;

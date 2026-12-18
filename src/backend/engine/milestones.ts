@@ -1,4 +1,4 @@
-// Milestones (ieat-app#1395): which of Cal AI's 36 badges an account has earned.
+// Milestones (ieat-app#1395): which badges an account has earned.
 //
 // The rule is `shared/milestones.ts` (`evaluate`, pure); this gathers the rows and writes down what
 // was earned. Badges are recomputed from the whole log after every meal and weight write — never
