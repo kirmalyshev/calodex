@@ -28,7 +28,7 @@ const img = (id: string, className = ""): HTMLImageElement => {
   return i;
 };
 
-/** The streak card's door: "Milestones · 10/36 badges ›" — `earned` null (read failed) hides the count. */
+/** The streak card's door: a live badge count — `earned` null (read failed) hides the count. */
 const milestonesRow = (c: MilestonesCopy, earned: number | null): HTMLAnchorElement => {
   const a = el("a", "mrow") as HTMLAnchorElement;
   a.href = "#/milestones";
@@ -92,7 +92,7 @@ export function streakCard(d: DaysResponse, earned: number | null): HTMLElement 
   return card;
 }
 
-/** How many of the 36 this account holds, or null when the read failed or milestones are off. */
+/** How many badges this account holds, or null when the read failed or milestones are off. */
 export const earnedCount = (m: MilestonesResponse | null): number | null =>
   m === null ? null : m.badges.filter((b) => b.earnedAt !== null).length;
 

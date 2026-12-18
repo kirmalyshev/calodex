@@ -56,7 +56,7 @@ const WEB_MODULES = new Set([
   "onboarding-chat.ts",    // the streak ask's kg per goal, `streakDelta` (#3933) — pure, but not
                            // small: it pulls in projection/targets/lang, plan-copy, onboarding-order
                            // and every language's chat copy (onboarding-chat-copy.ts)
-  "milestones.ts",     // the 36 badges: ids, names, criteria — pure, reads dates.ts only
+  "milestones.ts",     // badge ids, names, criteria — pure, reads dates.ts only
   "micro-goals.ts",    // fibre/sugar/sodium goal limits (#914) — pure, types only
   "plan-reveal.ts",    // the B2a "How we got there" bar geometry and pace line (calodex_app#4213) — pure
 ]);

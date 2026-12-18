@@ -4309,7 +4309,7 @@
     "/v1/milestones": {
       "get": {
         "operationId": "get_milestones",
-        "summary": "The 36-badge wall, the streak and the badges not yet seen. 404 while milestones are off.",
+        "summary": "The badge wall, the streak and the badges not yet seen. 404 while milestones are off.",
         "responses": {
           "200": {
             "description": "OK",

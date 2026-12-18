@@ -653,7 +653,7 @@ export const ROUTES = {
    */
   weightDay: (date: string) => `/v1/weights/${date}`,
   /**
-   * GET — the 36-badge wall and the streak, server-computed. 404 while `Config.milestonesEnabled`
+   * GET — the badge wall and the streak, server-computed. 404 while `Config.milestonesEnabled`
    * is off. Answers {@link MilestonesResponse}.
    */
   milestones: "/v1/milestones",

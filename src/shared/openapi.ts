@@ -261,7 +261,7 @@ export const API: readonly Endpoint[] = [
     summary: "Remove the caller's own weigh-in of a day. Removing the newest re-derives the profile weight from the log.",
     responses: { 200: "WeightsResponse", 403: ERROR, 404: ERROR } },
   { route: "milestones", method: "GET", path: "/v1/milestones", auth: "bearer",
-    summary: "The 36-badge wall, the streak and the badges not yet seen. 404 while milestones are off.",
+    summary: "The badge wall, the streak and the badges not yet seen. 404 while milestones are off.",
     responses: { 200: "MilestonesResponse", 403: ERROR, 404: ERROR } },
   { route: "milestonesSeen", method: "POST", path: "/v1/milestones/seen", auth: "bearer",
     summary: "Marks earned badges seen.",
