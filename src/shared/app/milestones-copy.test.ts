@@ -13,6 +13,8 @@ describe("two and three day badge copy (calodex_app#4595)", () => {
         expect(words.name.trim().length).toBeGreaterThan(0);
         expect(words.rule.trim().length).toBeGreaterThan(0);
         expect(words.rule.includes("\n")).toBe(false);
+        for (const digit of words.rule.match(/\p{Nd}/gu) ?? [])
+          expect(digit >= "0" && digit <= "9", `${lang} ${id}: ${digit}`).toBe(true);
       }
     }
   });
