@@ -6,7 +6,7 @@
 // one stays earned because `earnMilestones` only ever inserts.
 
 import {
-  BADGES, BADGE_IDS, dayHealthScore, evaluate, explainTargets, forgivingStreak, localDate, localTime,
+  BADGES, BADGE_IDS, dayHealthScore, evaluate, explainTargets, forgivingStreak, goalBadgeDays, localDate, localTime,
   type MilestoneMeal, type MilestonesResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
@@ -90,10 +90,14 @@ export async function milestones(deps: EngineDeps, userId: string): Promise<Mile
   if (!g) return null;
   const earned = await deps.store.getMilestones(userId);
   const at = new Map(earned.map((r) => [r.badge_id, r.earned_at]));
+  const goalDays = goalBadgeDays(g.inputs);
   return {
     streak: g.streak,
     streakLongest: Math.max(g.inputs.streakLongest, g.streak),
-    badges: BADGES.map((b) => ({ id: b.id, earnedAt: at.get(b.id) ?? null })),
+    badges: BADGES.map((b) => {
+      const goalDate = goalDays.get(b.id);
+      return { id: b.id, earnedAt: at.get(b.id) ?? null, ...(goalDate !== undefined ? { goalDate } : {}) };
+    }),
     unseen: earned.filter((r) => r.seen_at === null).map((r) => r.badge_id),
   };
 }

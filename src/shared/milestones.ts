@@ -60,6 +60,9 @@ export const BADGES: readonly Badge[] = [
 
 export const BADGE_IDS: ReadonlySet<string> = new Set(BADGES.map((x) => x.id));
 
+/** The badges a closed day at or under the target earns. Their celebration never belongs to the meal write that happened to evaluate them (#4591). */
+export const DAY_GOAL_BADGE_IDS: ReadonlySet<string> = new Set(["10-one-hit-wonder", "11-loyalty-iii", "12-bullseye"]);
+
 /** One logged meal, reduced to what a criterion reads. `createdDate`/`createdHour` are the instant it was LOGGED, in the account's zone. */
 export interface MilestoneMeal {
   date: string;
@@ -115,8 +118,15 @@ function longestRun(days: ReadonlySet<string>): number {
   return best;
 }
 
-/** Badge ids the inputs earn, in wall order. Pure: no clock, no zone, no store. */
-export function evaluate(i: MilestoneInputs): string[] {
+function milestoneDays(i: MilestoneInputs): {
+  meals: MilestoneMeal[];
+  kcalByDate: Map<string, number>;
+  mealsByDate: Map<string, MilestoneMeal[]>;
+  days: Set<string>;
+  counted: MilestoneMeal[];
+  closed: Set<string>;
+  onGoal: Set<string>;
+} {
   const kcalByDate = new Map<string, number>();
   const mealsByDate = new Map<string, MilestoneMeal[]>();
   // A meal dated after today is not a day yet.
@@ -130,15 +140,49 @@ export function evaluate(i: MilestoneInputs): string[] {
   // A day under the floor is not a day: its meals count toward nothing.
   const days = new Set([...kcalByDate].filter(([, kcal]) => kcal >= i.floorKcal).map(([d]) => d));
   const counted = meals.filter((m) => days.has(m.date));
+  // Closed days only: a badge cannot be taken back, and today can still go over the target or stop matching yesterday.
+  const closed = new Set([...days].filter((d) => d < i.today));
+  const onGoal = new Set([...closed].filter((d) => (kcalByDate.get(d) ?? 0) <= i.targetKcal));
+  return { meals, kcalByDate, mealsByDate, days, counted, closed, onGoal };
+}
+
+/** The exact closed day each day-goal badge first completed on (#4591), by badge id. */
+export function goalBadgeDays(i: MilestoneInputs): ReadonlyMap<string, string> {
+  const { onGoal } = milestoneDays(i);
+  const ordered = [...onGoal].sort();
+  const out = new Map<string, string>();
+  if (ordered.length > 0) out.set("10-one-hit-wonder", ordered[0]!);
+  let run = 0;
+  let previous: string | null = null;
+  for (const d of ordered) {
+    run = previous !== null && dateMinus(d, 1) === previous ? run + 1 : 1;
+    if (run === 7 && !out.has("11-loyalty-iii")) out.set("11-loyalty-iii", d);
+    if (run === 30 && !out.has("12-bullseye")) out.set("12-bullseye", d);
+    previous = d;
+  }
+  return out;
+}
+
+/**
+ * Split the unseen ids into what may interrupt now and what waits for a fresh Home open (#4591).
+ * The deferred ids stay unseen on the server; dropping them here would swallow the celebration.
+ */
+export function splitBadgeCelebration(ids: readonly string[], dayGoalAllowed: (id: string) => boolean): { present: string[]; deferred: string[] } {
+  const present: string[] = [];
+  const deferred: string[] = [];
+  for (const id of ids) (DAY_GOAL_BADGE_IDS.has(id) && !dayGoalAllowed(id) ? deferred : present).push(id);
+  return { present, deferred };
+}
+
+/** Badge ids the inputs earn, in wall order. Pure: no clock, no zone, no store. */
+export function evaluate(i: MilestoneInputs): string[] {
+  const { mealsByDate, days, counted, closed, onGoal } = milestoneDays(i);
   const earned = new Set<string>();
 
   for (const [id, n] of STREAKS) if (i.streakLongest >= n) earned.add(id);
   for (const [id, n] of MEAL_COUNTS) if (counted.length >= n) earned.add(id);
   for (const [id, n] of FOCUS_COUNTS) if (i.focusCompleted >= n) earned.add(id);
 
-  // Closed days only: a badge cannot be taken back, and today can still go over the target or stop matching yesterday.
-  const closed = new Set([...days].filter((d) => d < i.today));
-  const onGoal = new Set([...closed].filter((d) => (kcalByDate.get(d) ?? 0) <= i.targetKcal));
   if (onGoal.size >= 1) earned.add("10-one-hit-wonder");
   const goalRun = longestRun(onGoal);
   if (goalRun >= 7) earned.add("11-loyalty-iii");

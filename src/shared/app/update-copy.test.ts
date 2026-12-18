@@ -15,7 +15,7 @@ describe("updateStepDisplay", () => {
 
   it("covers every step counter in every shipped language", () => {
     for (const lang of LANGS_READY) {
-      for (const lines of Object.values(UPDATE_COPY[lang].steps)) {
+      for (const lines of Object.values(UPDATE_COPY[lang]!.steps)) {
         for (const line of lines) {
           const shown = updateStepDisplay(line);
           const counter = shown.split(" · ").at(-1)!;
