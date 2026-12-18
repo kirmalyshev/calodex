@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "Yeterince protein alıyor muyum?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "Haftam nasıl gidiyor?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "Bu akşam ne yesem?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "Güncellendi — {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "Bunda doymuş yağ yüksek. Sadece sen istediğin için puanlandı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "Bunda sodyum yüksek. Sadece sen istediğin için puanlandı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "Bugün {plan} hakkından {left} kaldı, protein {protein} / {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "bugün {plan} hakkından {left} daha doldurulacak, protein {protein} / {proteinTarget} g. Devam et."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "Bugün {plan} hakkından {left} daha doldurulacak, protein {protein} / {proteinTarget} g. Devam et."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "Bugün {plan} hakkının {over} üstündesin, protein {protein} / {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "bugün {plan} hakkının {over} üstündesin, protein {protein} / {proteinTarget} g. Kilo alma planında aşmak zaten amaç; yarın yeni bir sayı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "Bugün {plan} hakkının {over} üstündesin, protein {protein} / {proteinTarget} g. Kilo alma planında aşmak zaten amaç; yarın yeni bir sayı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "Kaba da olsa sayılır: bugün {plan} hakkından yaklaşık {left} kaldı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "Kaba da olsa sayılır: bugün {plan} hakkından yaklaşık {left} daha doldurulacak."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "Kaba da olsa sayılır: bugün {plan} hakkının yaklaşık {over} üstündesin."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "Kaba da olsa sayılır: bugün {plan} hakkının yaklaşık {over} üstündesin. Yarın yeni bir sayı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "bu da günün geri kalanı için {plan} hakkından {left} bırakıyor, protein {protein} / {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "Bu da günün geri kalanı için {plan} hakkından {left} bırakıyor, protein {protein} / {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "bu da seni bugün {plan} hakkının {over} üstüne çıkarıyor, protein {protein} / {proteinTarget} g. Yarın yeni bir sayı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "Bu da seni bugün {plan} hakkının {over} üstüne çıkarıyor, protein {protein} / {proteinTarget} g. Yarın yeni bir sayı."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "Ne yediğimi anlatayım"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — not ettim, sayılara işlendi."
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "Kaydedildi."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "Kaydedildi. Bugün {left}kcal kaldı."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "Kaydedildi. Büyük bir öğün günü mahvetmez."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Öğün kaydetmek için abonelik gerekiyor. Devam etmek için web'de ücretsiz denemeni başlat."
@@ -226,6 +321,11 @@ msgstr "Bunu {date} için kaydediyorum — doğru mu?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Öğün"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "Günlük hakkının yarısından fazlası tek öğünde."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

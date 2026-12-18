@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "Saanko tarpeeksi proteiinia?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "Miten viikkoni sujuu?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "Mitä söisin tänä iltana?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "Päivitetty – {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "Tässä on paljon tyydyttynyttä rasvaa. Arvioin sen vain, koska pyysit."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "Tässä on paljon natriumia. Arvioin sen vain, koska pyysit."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "Tänään jäljellä {left}/{plan}, proteiinia {protein}/{proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "tänään vielä täytettävää {left}/{plan}, proteiinia {protein}/{proteinTarget} g. Jatka samaan malliin."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "Tänään vielä täytettävää {left}/{plan}, proteiinia {protein}/{proteinTarget} g. Jatka samaan malliin."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "Tänään {over} yli suunnitelman {plan}, proteiinia {protein}/{proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "tänään {over} yli suunnitelman {plan}, proteiinia {protein}/{proteinTarget} g. Yli meneminen on painonnousun suunnitelmassa juuri tarkoitus; huomenna on uusi luku."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "Tänään {over} yli suunnitelman {plan}, proteiinia {protein}/{proteinTarget} g. Yli meneminen on painonnousun suunnitelmassa juuri tarkoitus; huomenna on uusi luku."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "Karkeakin arvio lasketaan: tänään jäljellä noin {left}/{plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "Karkeakin arvio lasketaan: tänään vielä täytettävää noin {left}/{plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "Karkeakin arvio lasketaan: tänään noin {over} yli suunnitelman {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "Karkeakin arvio lasketaan: tänään noin {over} yli suunnitelman {plan}. Huomenna on uusi luku."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "loppupäivälle jää {left}/{plan}, proteiinia {protein}/{proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "Loppupäivälle jää {left}/{plan}, proteiinia {protein}/{proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "näin olet tänään {over} yli suunnitelman {plan}, proteiinia {protein}/{proteinTarget} g. Huomenna on uusi luku."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "Näin olet tänään {over} yli suunnitelman {plan}, proteiinia {protein}/{proteinTarget} g. Huomenna on uusi luku."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "Kerron vain, mitä söin"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "”{note}” – huomioitu, se on luvuissa."
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "Kirjattu."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "Kirjattu. Tänään jäljellä {left}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "Kirjattu. Yksi iso ateria ei pilaa päivää."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Aterioiden kirjaaminen vaatii tilauksen. Aloita ilmainen kokeilu verkossa jatkaaksesi."
@@ -226,6 +321,11 @@ msgstr "Kirjaan tämän päivälle {date} – näyttääkö oikealta?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Ateria"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "Yli puolet päivästäsi yhdessä ateriassa."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

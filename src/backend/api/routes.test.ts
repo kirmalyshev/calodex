@@ -800,7 +800,7 @@ describe("chat and editing", () => {
       { kcal: 9000, verdicts: { weight: "good", ldl: "good", kidneys: "good" } },
       token,
     )).json() as { analysis: { verdicts: Record<string, string> } };
-    expect(body.analysis.verdicts.weight).toBe("warn"); // 9000kcal is not "good", and weight never goes red
+    expect(body.analysis.verdicts.weight).toBe("bad"); // 9000kcal is not "good"
     expect(body.analysis.verdicts.ldl).toBeUndefined(); // never declared
     expect(body.analysis.verdicts.kidneys).toBeUndefined();
   });

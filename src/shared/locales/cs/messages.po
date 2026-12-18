@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "Mám dost bílkovin?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "Jak mi jde tenhle týden?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "Co si dát dnes k večeři?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "Upraveno — {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "Nasycených tuků je tu hodně. Hodnoceno jen na tvoje přání."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "Sodíku je tu hodně. Hodnoceno jen na tvoje přání."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "Dnes zbývá {left} z tvých {plan}, bílkoviny {protein} z {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "dnes ještě zbývá doplnit {left} z tvých {plan} a bílkoviny {protein} z {proteinTarget} g. Jen tak dál."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "Dnes ještě zbývá doplnit {left} z tvých {plan} a bílkoviny {protein} z {proteinTarget} g. Jen tak dál."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "Dnes {over} nad tvými {plan}, bílkoviny {protein} z {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "dnes {over} nad tvými {plan} a bílkoviny {protein} z {proteinTarget} g. Při plánu na přibírání je překročení smyslem věci; zítra je nové číslo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "Dnes {over} nad tvými {plan} a bílkoviny {protein} z {proteinTarget} g. Při plánu na přibírání je překročení smyslem věci; zítra je nové číslo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "I hrubý odhad se počítá: dnes zbývá zhruba {left} z tvých {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "I hrubý odhad se počítá: dnes ještě zbývá doplnit zhruba {left} z tvých {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "I hrubý odhad se počítá: dnes zhruba {over} nad tvými {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "I hrubý odhad se počítá: dnes zhruba {over} nad tvými {plan}. Zítra je nové číslo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "na zbytek dne ti zbývá {left} z tvých {plan} a bílkoviny {protein} z {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "Na zbytek dne ti zbývá {left} z tvých {plan} a bílkoviny {protein} z {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "tím jsi dnes {over} nad svými {plan} a bílkoviny {protein} z {proteinTarget} g. Zítra je nové číslo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "Tím jsi dnes {over} nad svými {plan} a bílkoviny {protein} z {proteinTarget} g. Zítra je nové číslo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "Prostě ti řeknu, co bylo k jídlu"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}“ — beru na vědomí, je to v číslech."
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "Zapsáno."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "Zapsáno. Dnes zbývá {left}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "Zapsáno. Jedno velké jídlo nezkazí den."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Na zapisování jídel potřebuješ předplatné. Pro pokračování začni na webu trial zdarma."
@@ -226,6 +321,11 @@ msgstr "Zapisuju tohle na {date} — sedí to?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Jídlo"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "Víc než polovina dne v jednom jídle."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

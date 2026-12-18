@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "Ali dobim dovolj beljakovin?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "Kako mi gre ta teden?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "Kaj naj jem nocoj?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "Posodobljeno — {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "Ta obrok ima veliko nasičenih maščob. Ocenjeno le na tvojo željo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "Ta obrok ima veliko natrija. Ocenjeno le na tvojo željo."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "Danes ostane še {left} od tvojih {plan}, beljakovin {protein} od {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "danes je treba zapolniti še {left} od tvojih {plan}, beljakovin pa imaš {protein} od {proteinTarget} g. Kar tako naprej."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "Danes je treba zapolniti še {left} od tvojih {plan}, beljakovin pa imaš {protein} od {proteinTarget} g. Kar tako naprej."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "Danes {over} nad tvojimi {plan}, beljakovin {protein} od {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "danes {over} nad tvojimi {plan}, beljakovin pa {protein} od {proteinTarget} g. Pri načrtu za pridobivanje teže je preseganje namen; jutri je nova številka."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "Danes {over} nad tvojimi {plan}, beljakovin pa {protein} od {proteinTarget} g. Pri načrtu za pridobivanje teže je preseganje namen; jutri je nova številka."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "Tudi groba ocena šteje: danes ostane še približno {left} od tvojih {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "Tudi groba ocena šteje: danes je treba zapolniti še približno {left} od tvojih {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "Tudi groba ocena šteje: danes približno {over} nad tvojimi {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "Tudi groba ocena šteje: danes približno {over} nad tvojimi {plan}. Jutri je nova številka."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "za preostanek dneva ostane {left} od tvojih {plan}, beljakovin pa {protein} od {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "Za preostanek dneva ostane {left} od tvojih {plan}, beljakovin pa {protein} od {proteinTarget} g."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "s tem si danes {over} nad svojimi {plan}, beljakovin pa {protein} od {proteinTarget} g. Jutri je nova številka."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "S tem si danes {over} nad svojimi {plan}, beljakovin pa {protein} od {proteinTarget} g. Jutri je nova številka."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "Kar povem, kaj je bilo na krožniku"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "»{note}« — upoštevano, je že v številkah."
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "Zabeleženo."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "Zabeleženo. Danes ostane še {left}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "Zabeleženo. En obilan obrok ne pokvari dneva."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Za beleženje obrokov potrebuješ naročnino. Za nadaljevanje začni brezplačni trial na spletu."
@@ -226,6 +321,11 @@ msgstr "Beležim tole za {date} — je prav?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Obrok"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "Več kot pol dneva v enem obroku."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
