@@ -230,7 +230,7 @@ export const SCREEN_BUDGETS: Record<PerfScreen, ScreenBudget> = {
   // session (`microGoals`, resolved by the server), nothing to wait on.
   "you-nutrition-goals": { paintMs: 100, readyMs: 100 },
 
-  // The badge wall (ieat-app#1956): one read of `GET /v1/milestones`, a flat list of 36 medals that
+  // The badge wall (ieat-app#1956): one read of `GET /v1/milestones`, a flat list of medals that
   // are bundled images, so the allowance is the request and nothing else — the same cold case `meal` has.
   milestones: { paintMs: 100, readyMs: 250 },
 

@@ -9106,7 +9106,7 @@
           "unseen"
         ],
         "additionalProperties": false,
-        "description": "`GET /v1/milestones` — the wall. `badges` is every one of the 36, in Cal AI's order."
+        "description": "`GET /v1/milestones` — the wall. `badges` is every badge, in wall order."
       },
       "MilestonesSeenRequest": {
         "type": "object",

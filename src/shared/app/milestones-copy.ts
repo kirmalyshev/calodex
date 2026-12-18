@@ -2545,7 +2545,8 @@ export const MILESTONES_COPY: Localized<MilestonesCopy> = {
 export const milestonesCopyFor = (lang: Lang): MilestonesCopy => t(lang)(MILESTONES_COPY);
 
 /** The two new day-goal medals (#4595). Existing Cal AI badge names stay in BADGES; these
- * names and criteria are authored here in every language the app offers. */
+ * names and criteria are authored here in every language the app offers, and the English pair
+ * is asserted equal to BADGES so the two catalogues cannot drift. */
 export type NewGoalBadgeId = "42-double-take" | "43-hat-trick";
 export interface GoalBadgeWords { name: string; rule: string }
 const goalPair = (twoName: string, twoRule: string, threeName: string, threeRule: string): Record<NewGoalBadgeId, GoalBadgeWords> => ({
