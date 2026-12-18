@@ -16,10 +16,15 @@ const reviewedRows = (): PushTemplateRow[] =>
   );
 
 describe("plural categories", () => {
+  // CLDR 49 (ICU 79+, bundled in Bun 1.5) moved Vietnamese (`vi`) cardinal plurals from `other`
+  // alone to `one`/`other` (`i = 0 or n = 1`), matching `hi`/`bn`/`gu`/`kn`. Older runtimes
+  // (ICU ≤78, e.g. Bun 1.4) still report `other` alone. `pluralCategories` delegates to the
+  // runtime's `Intl.PluralRules`, so both are exact CLDR answers for their respective ICU data.
+  const icuMajor = Number(process.versions.icu?.split(".")[0] ?? 0);
   const want: Record<Lang, string[]> = {
     en: ["one", "other"], de: ["one", "other"],
     fr: ["one", "many", "other"], it: ["one", "many", "other"], es: ["one", "many", "other"],
-    ru: ["one", "few", "many", "other"], id: ["other"], vi: ["other"],
+    ru: ["one", "few", "many", "other"], id: ["other"], vi: icuMajor >= 79 ? ["one", "other"] : ["other"],
     "pt-BR": ["one", "many", "other"], ja: ["other"], ko: ["other"], "zh-Hans": ["other"], "zh-Hant": ["other"],
     tr: ["one", "other"], pl: ["one", "few", "many", "other"], nl: ["one", "other"],
     uk: ["one", "few", "many", "other"], sv: ["one", "other"], th: ["other"], hi: ["one", "other"],
@@ -43,6 +48,10 @@ describe("plural categories", () => {
 
   test("a block with every category its language needs passes", () => {
     for (const lang of LANGS) expect(validatePushText(block(want[lang]), lang, ["days"])).toEqual([]);
+  });
+  test("vi plural validation enforces the runtime's CLDR category set", () => {
+    const opposite = icuMajor >= 79 ? ["other"] : ["one", "other"];
+    expect(validatePushText(block(opposite), "vi", ["days"]).join()).toContain("one");
   });
   test("ru without few is refused, naming it", () => {
     const errs = validatePushText(block(["one", "many", "other"]), "ru", ["days"]);
