@@ -13,6 +13,7 @@ import { dateMinus } from "../dates.ts";
 import type { DaysResponse } from "../contract.ts";
 import { LANG_TAG, fill, numbers, t, weekdayLong, type CountForms, type Localized } from "../lang.ts";
 import type { Lang } from "../types.ts";
+import type { Badge } from "../milestones.ts";
 
 export interface StreakLine { lead: string; rest?: string }
 
@@ -2542,6 +2543,68 @@ export const MILESTONES_COPY: Localized<MilestonesCopy> = {
 };
 
 export const milestonesCopyFor = (lang: Lang): MilestonesCopy => t(lang)(MILESTONES_COPY);
+
+/** The two new day-goal medals (#4595). Existing Cal AI badge names stay in BADGES; these
+ * names and criteria are authored here in every language the app offers. */
+export type NewGoalBadgeId = "42-double-take" | "43-hat-trick";
+export interface GoalBadgeWords { name: string; rule: string }
+const goalPair = (twoName: string, twoRule: string, threeName: string, threeRule: string): Record<NewGoalBadgeId, GoalBadgeWords> => ({
+  "42-double-take": { name: twoName, rule: twoRule },
+  "43-hat-trick": { name: threeName, rule: threeRule },
+});
+export const GOAL_BADGE_COPY: Localized<Record<NewGoalBadgeId, GoalBadgeWords>> = {
+  en: goalPair("Double Take", "Hit calorie goal 2 days in a row", "Hat Trick", "Hit calorie goal 3 days in a row"),
+  fr: goalPair("Deux de suite", "Atteins ton objectif calorique 2 jours de suite", "Coup du chapeau", "Atteins ton objectif calorique 3 jours de suite"),
+  de: goalPair("Doppelt hält besser", "Erreiche dein Kalorienziel an 2 Tagen in Folge", "Hattrick", "Erreiche dein Kalorienziel an 3 Tagen in Folge"),
+  it: goalPair("Doppietta", "Raggiungi l'obiettivo calorico per 2 giorni di fila", "Tripletta", "Raggiungi l'obiettivo calorico per 3 giorni di fila"),
+  es: goalPair("Por partida doble", "Alcanza tu objetivo de calorías 2 días seguidos", "Triplete", "Alcanza tu objetivo de calorías 3 días seguidos"),
+  vi: goalPair("Hai ngày liên tiếp", "Đạt mục tiêu calo 2 ngày liên tiếp", "Ba ngày liên tiếp", "Đạt mục tiêu calo 3 ngày liên tiếp"),
+  id: goalPair("Dua Kali Beruntun", "Capai target kalori 2 hari berturut-turut", "Tiga Kali Beruntun", "Capai target kalori 3 hari berturut-turut"),
+  ru: goalPair("Два подряд", "Достигни цели по калориям 2 дня подряд", "Хет-трик", "Достигни цели по калориям 3 дня подряд"),
+  "pt-BR": goalPair("Dose dupla", "Atinja a meta de calorias por 2 dias seguidos", "Trinca", "Atinja a meta de calorias por 3 dias seguidos"),
+  ja: goalPair("2日連続", "カロリー目標を2日連続で達成", "ハットトリック", "カロリー目標を3日連続で達成"),
+  ko: goalPair("이틀 연속", "칼로리 목표를 2일 연속 달성", "해트트릭", "칼로리 목표를 3일 연속 달성"),
+  "zh-Hans": goalPair("连中两天", "连续2天达到热量目标", "帽子戏法", "连续3天达到热量目标"),
+  "zh-Hant": goalPair("連中兩天", "連續2天達到熱量目標", "帽子戲法", "連續3天達到熱量目標"),
+  tr: goalPair("İki Gün Üst Üste", "Kalori hedefine 2 gün üst üste ulaş", "Hat-trick", "Kalori hedefine 3 gün üst üste ulaş"),
+  pl: goalPair("Dwa z rzędu", "Osiągnij cel kalorii przez 2 dni z rzędu", "Hat-trick", "Osiągnij cel kalorii przez 3 dni z rzędu"),
+  nl: goalPair("Twee op rij", "Haal je caloriedoel 2 dagen op rij", "Hattrick", "Haal je caloriedoel 3 dagen op rij"),
+  uk: goalPair("Два поспіль", "Досягни цілі за калоріями 2 дні поспіль", "Хет-трик", "Досягни цілі за калоріями 3 дні поспіль"),
+  sv: goalPair("Två i rad", "Nå kalorimålet 2 dagar i rad", "Hattrick", "Nå kalorimålet 3 dagar i rad"),
+  th: goalPair("สองวันติด", "ทำตามเป้าหมายแคลอรีได้ 2 วันติด", "สามวันติด", "ทำตามเป้าหมายแคลอรีได้ 3 วันติด"),
+  hi: goalPair("लगातार दो दिन", "लगातार 2 दिन कैलोरी लक्ष्य हासिल करें", "हैट्रिक", "लगातार 3 दिन कैलोरी लक्ष्य हासिल करें"),
+  cs: goalPair("Dvakrát za sebou", "Dosáhni kalorického cíle 2 dny po sobě", "Hattrick", "Dosáhni kalorického cíle 3 dny po sobě"),
+  ro: goalPair("De două ori la rând", "Atinge ținta de calorii 2 zile la rând", "Hat-trick", "Atinge ținta de calorii 3 zile la rând"),
+  el: goalPair("Δύο στη σειρά", "Πέτυχε τον στόχο θερμίδων 2 μέρες στη σειρά", "Χατ τρικ", "Πέτυχε τον στόχο θερμίδων 3 μέρες στη σειρά"),
+  hu: goalPair("Kétszer egymás után", "Érd el a kalóriacélod 2 egymást követő napon", "Mesterhármas", "Érd el a kalóriacélod 3 egymást követő napon"),
+  da: goalPair("To i træk", "Nå dit kaloriemål 2 dage i træk", "Hattrick", "Nå dit kaloriemål 3 dage i træk"),
+  fi: goalPair("Kaksi peräkkäin", "Saavuta kaloritavoite 2 päivänä peräkkäin", "Hattutemppu", "Saavuta kaloritavoite 3 päivänä peräkkäin"),
+  no: goalPair("To på rad", "Nå kalorimålet 2 dager på rad", "Hattrick", "Nå kalorimålet 3 dager på rad"),
+  sk: goalPair("Dvakrát po sebe", "Dosiahni kalorický cieľ 2 dni po sebe", "Hetrik", "Dosiahni kalorický cieľ 3 dni po sebe"),
+  hr: goalPair("Dva zaredom", "Postigni kalorijski cilj 2 dana zaredom", "Hat-trick", "Postigni kalorijski cilj 3 dana zaredom"),
+  sl: goalPair("Dvakrat zapored", "Dosezi kalorični cilj 2 dni zapored", "Hat-trick", "Dosezi kalorični cilj 3 dni zapored"),
+  ca: goalPair("Dos seguits", "Assola l'objectiu de calories 2 dies seguits", "Hat-trick", "Assola l'objectiu de calories 3 dies seguits"),
+  ms: goalPair("Dua Hari Berturut", "Capai sasaran kalori 2 hari berturut-turut", "Tiga Hari Berturut", "Capai sasaran kalori 3 hari berturut-turut"),
+  "pt-PT": goalPair("Dose dupla", "Atinge o objetivo calórico 2 dias seguidos", "Triplo", "Atinge o objetivo calórico 3 dias seguidos"),
+  bn: goalPair("টানা দুই দিন", "টানা ২ দিন ক্যালরির লক্ষ্য পূরণ করো", "হ্যাটট্রিক", "টানা ৩ দিন ক্যালরির লক্ষ্য পূরণ করো"),
+  gu: goalPair("સળંગ બે દિવસ", "સળંગ ૨ દિવસ કેલરી લક્ષ્ય મેળવો", "હેટ્રિક", "સળંગ ૩ દિવસ કેલરી લક્ષ્ય મેળવો"),
+  kn: goalPair("ಸತತ ಎರಡು ದಿನ", "ಸತತ ೨ ದಿನ ಕ್ಯಾಲೊರಿ ಗುರಿ ತಲುಪಿ", "ಹ್ಯಾಟ್ರಿಕ್", "ಸತತ ೩ ದಿನ ಕ್ಯಾಲೊರಿ ಗುರಿ ತಲುಪಿ"),
+  ml: goalPair("തുടർച്ചയായി രണ്ട് ദിവസം", "തുടർച്ചയായി 2 ദിവസം കലോറി ലക്ഷ്യം കൈവരിക്കൂ", "ഹാട്രിക്", "തുടർച്ചയായി 3 ദിവസം കലോറി ലക്ഷ്യം കൈവരിക്കൂ"),
+  mr: goalPair("सलग दोन दिवस", "सलग २ दिवस कॅलरीचे लक्ष्य गाठा", "हॅटट्रिक", "सलग ३ दिवस कॅलरीचे लक्ष्य गाठा"),
+  or: goalPair("ଲଗାତାର ଦୁଇ ଦିନ", "ଲଗାତାର ୨ ଦିନ କ୍ୟାଲୋରି ଲକ୍ଷ୍ୟ ପୂରଣ କରନ୍ତୁ", "ହ୍ୟାଟ୍ରିକ୍", "ଲଗାତାର ୩ ଦିନ କ୍ୟାଲୋରି ଲକ୍ଷ୍ୟ ପୂରଣ କରନ୍ତୁ"),
+  pa: goalPair("ਲਗਾਤਾਰ ਦੋ ਦਿਨ", "ਲਗਾਤਾਰ ੨ ਦਿਨ ਕੈਲੋਰੀ ਟੀਚਾ ਪੂਰਾ ਕਰੋ", "ਹੈਟ੍ਰਿਕ", "ਲਗਾਤਾਰ ੩ ਦਿਨ ਕੈਲੋਰੀ ਟੀਚਾ ਪੂਰਾ ਕਰੋ"),
+  ta: goalPair("தொடர்ந்து இரண்டு நாள்", "தொடர்ந்து 2 நாட்கள் கலோரி இலக்கை அடையுங்கள்", "ஹாட்ரிக்", "தொடர்ந்து 3 நாட்கள் கலோரி இலக்கை அடையுங்கள்"),
+  te: goalPair("వరుసగా రెండు రోజులు", "వరుసగా 2 రోజులు క్యాలరీ లక్ష్యాన్ని చేరుకోండి", "హ్యాట్రిక్", "వరుసగా 3 రోజులు క్యాలరీ లక్ష్యాన్ని చేరుకోండి"),
+  bg: goalPair("Два поред", "Постигни калорийната цел 2 дни поред", "Хеттрик", "Постигни калорийната цел 3 дни поред"),
+  sq: goalPair("Dy ditë rresht", "Arrije synimin e kalorive 2 ditë rresht", "Tre ditë rresht", "Arrije synimin e kalorive 3 ditë rresht"),
+};
+
+export const goalBadgeWords = (lang: Lang, id: NewGoalBadgeId): GoalBadgeWords => t(lang)(GOAL_BADGE_COPY)[id];
+
+export const badgeWordsFor = (lang: Lang, badge: Badge): GoalBadgeWords =>
+  badge.id === "42-double-take" || badge.id === "43-hat-trick"
+    ? goalBadgeWords(lang, badge.id)
+    : { name: badge.name, rule: badge.rule };
 
 /**
  * The one honest line under the streak card (`web/milestones-streak.html`, `phone/milestones-streak.html`):

@@ -5,7 +5,7 @@
 
 import { BADGES } from "../../shared/milestones.ts";
 import { countText, numbers, weekdayLetters, weekdayLong } from "../../shared/lang.ts";
-import { milestonesCopyFor, streakCardLine, type MilestonesCopy } from "../../shared/app/milestones-copy.ts";
+import { badgeWordsFor, milestonesCopyFor, streakCardLine, type MilestonesCopy } from "../../shared/app/milestones-copy.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import type { DaysResponse, DiaryDay, MilestonesResponse, ProfileResponse } from "@eait/shared";
 import { getMilestones, postMilestonesSeen } from "../api.ts";
@@ -96,7 +96,7 @@ export function streakCard(d: DaysResponse, earned: number | null): HTMLElement 
 export const earnedCount = (m: MilestonesResponse | null): number | null =>
   m === null ? null : m.badges.filter((b) => b.earnedAt !== null).length;
 
-/** `#/milestones` — Day Streak and Badges earned on the left, the 36 badges in six columns. */
+/** `#/milestones` — Day Streak and Badges earned on the left, the wall in six columns. */
 export async function milestonesScreen(_frame: Frame): Promise<HTMLElement> {
   const c = milestonesCopyFor(lang);
   const n = numbers(lang);
@@ -151,11 +151,12 @@ export async function milestonesScreen(_frame: Frame): Promise<HTMLElement> {
   const card = el("div", "card mwall");
   const wall = el("div", "bwall");
   for (const b of BADGES) {
+    const words = badgeWordsFor(lang, b);
     const got = earnedAt.get(b.id) != null;
     const cell = el("div", got ? "bdg got" : "bdg lk");
     cell.setAttribute("role", "img");
-    cell.setAttribute("aria-label", `${b.name}, ${b.rule}, ${got ? c.earned : c.locked}`);
-    cell.append(img(b.id, "medal"), el("b", "", b.name), el("small", "", b.rule));
+    cell.setAttribute("aria-label", `${words.name}, ${words.rule}, ${got ? c.earned : c.locked}`);
+    cell.append(img(b.id, "medal"), el("b", "", words.name), el("small", "", words.rule));
     wall.append(cell);
   }
   card.append(wall);
@@ -194,6 +195,7 @@ export function badgeUnlocked(unseen: readonly string[], rows: MilestonesRespons
   const [id, ...also] = ids;
   const badge = id === undefined ? undefined : BADGE_BY_ID.get(id);
   if (id === undefined || badge === undefined) return;
+  const badgeWords = badgeWordsFor(lang, badge);
   void postMilestonesSeen([...unseen]).catch((err: unknown) => console.error(err));
   const c = milestonesCopyFor(lang).unlock;
   const { card, close } = openDialog(c.heading);
@@ -205,14 +207,14 @@ export function badgeUnlocked(unseen: readonly string[], rows: MilestonesRespons
   x.append(kitEl(ico("x")));
   x.addEventListener("click", close);
   const body = el("div", "ul");
-  body.append(img(id), el("div", "cap", c.heading), el("h2", "nm", badge.name), el("div", "cr", badge.rule));
+  body.append(img(id), el("div", "cap", c.heading), el("h2", "nm", badgeWords.name), el("div", "cr", badgeWords.rule));
   const goalDate = rows.find((b) => b.id === id)?.goalDate;
   if (goalDate !== undefined) body.append(el("div", "gday", weekdayLong(lang, goalDate)));
   if (also.length > 0) {
     const chips = el("div", "ulc");
     for (const other of also.slice(0, 2)) {
       const chip = el("span", "chip");
-      chip.append(img(other, "medal"), BADGE_BY_ID.get(other)!.name);
+      chip.append(img(other, "medal"), badgeWordsFor(lang, BADGE_BY_ID.get(other)!).name);
       chips.append(chip);
     }
     if (also.length > 2) chips.append(el("span", "chip more num", `+${numbers(lang)(also.length - 2)}`));
@@ -224,7 +226,7 @@ export function badgeUnlocked(unseen: readonly string[], rows: MilestonesRespons
   if (canShareFiles()) {
     const share = el("button", "b1", c.share) as HTMLButtonElement;
     share.type = "button";
-    share.addEventListener("click", () => { void shareMedal(id, badge.name).catch(() => {}); });
+    share.addEventListener("click", () => { void shareMedal(id, badgeWords.name).catch(() => {}); });
     actions.append(share);
   }
   const all = el("button", "b2") as HTMLButtonElement;

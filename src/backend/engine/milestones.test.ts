@@ -51,10 +51,16 @@ describe("milestones day-goal metadata", () => {
     const res = await milestones(deps, userId);
     if (!res) throw new Error("milestones missing");
     const one = res.badges.find((b) => b.id === "10-one-hit-wonder");
+    const two = res.badges.find((b) => b.id === "42-double-take");
+    const three = res.badges.find((b) => b.id === "43-hat-trick");
     const seven = res.badges.find((b) => b.id === "11-loyalty-iii");
 
     expect(one?.earnedAt).not.toBeNull();
     expect(one?.goalDate).toBe(dates[0]);
+    expect(two?.earnedAt).not.toBeNull();
+    expect(two?.goalDate).toBe(dates[1]);
+    expect(three?.earnedAt).not.toBeNull();
+    expect(three?.goalDate).toBe(dates[2]);
     expect(seven?.goalDate).toBe(dates[6]);
   });
 });
@@ -98,6 +104,19 @@ describe("closed-day badges are a morning moment", () => {
     const res = await milestones(deps, userId); // what Home reads when the app opens
     expect(await earned(userId)).toContain("10-one-hit-wonder");
     expect(res?.unseen).toContain("10-one-hit-wonder");
+  });
+
+  it("awards the second and third on-goal days on a morning open, never a meal write", async () => {
+    const { userId, target, today } = await openAccount();
+    for (const n of [3, 2, 1]) await store.insertMeal(meal(userId, dateMinus(today, n), target));
+    await evaluateMilestones(deps, userId);
+    expect(await earned(userId)).not.toContain("42-double-take");
+    expect(await earned(userId)).not.toContain("43-hat-trick");
+    const res = await milestones(deps, userId);
+    expect(res?.unseen).toContain("42-double-take");
+    expect(res?.unseen).toContain("43-hat-trick");
+    expect(res?.badges.find((b) => b.id === "42-double-take")?.goalDate).toBe(dateMinus(today, 2));
+    expect(res?.badges.find((b) => b.id === "43-hat-trick")?.goalDate).toBe(dateMinus(today, 1));
   });
 
   it("a backfill after the day's first open waits for the next morning", async () => {

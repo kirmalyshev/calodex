@@ -1,7 +1,7 @@
-// Milestones (ieat-app#1395): Cal AI's 36 badges, computed on the server.
+// Milestones (ieat-app#1395): Cal AI's 36 badges plus eait badges, computed on the server.
 //
-// The ids are the medal image keys of the boards (`img/medals/{id}.webp`), in Cal AI's order; names
-// and criteria are theirs word for word. `evaluate` is pure: the engine gathers the rows, this
+// The ids are the medal image keys of the boards (`img/medals/{id}.webp`), in wall order; the original
+// 36 names and criteria are Cal AI's. `evaluate` is pure: the engine gathers the rows, this
 // decides. A day under the calorie floor never counts toward a meal-derived criterion, so a badge
 // cannot be earned by eating below the floor `targets.ts` refuses to go under.
 
@@ -26,6 +26,8 @@ export const BADGES: readonly Badge[] = [
   b("08-mission-nutrition", "Mission: Nutrition", "Logged 50 meals"),
   b("09-the-logfather", "The Logfather", "Logged 500 meals"),
   b("10-one-hit-wonder", "One Hit Wonder", "Hit daily calorie goal once"),
+  b("42-double-take", "Double Take", "Hit calorie goal 2 days in a row"),
+  b("43-hat-trick", "Hat Trick", "Hit calorie goal 3 days in a row"),
   b("11-loyalty-iii", "Loyalty III", "Hit calorie goal 7 days straight"),
   b("12-bullseye", "Bullseye", "Hit calorie goal 30 days straight"),
   b("13-helping-hand", "Helping Hand", "Invited 1 friend"),
@@ -60,16 +62,16 @@ export const BADGES: readonly Badge[] = [
 
 export const BADGE_IDS: ReadonlySet<string> = new Set(BADGES.map((x) => x.id));
 
-/** The badges a closed day at or under the target earns. Their rows carry the day they belong to, so the celebration can name it (#4591). */
-export const DAY_GOAL_BADGE_IDS: ReadonlySet<string> = new Set(["10-one-hit-wonder", "11-loyalty-iii", "12-bullseye"]);
+/** The badges a closed day within the goal band earns. Their rows carry the day they belong to, so the celebration can name it (#4591). */
+export const DAY_GOAL_BADGE_IDS: ReadonlySet<string> = new Set(["10-one-hit-wonder", "42-double-take", "43-hat-trick", "11-loyalty-iii", "12-bullseye"]);
 
-/** The badges only a CLOSED day can complete (#4591): the three goal badges, the two health-score
+/** The badges only a CLOSED day can complete (#4591): the five goal badges, the two health-score
     extremes and the identical-day pair, every one read off `closed` in `evaluate`. Kirill, 18 Dec
     13:41: they are a morning moment — awarded at the first open of a new day, never from a meal
     write, so one can never read as the reward for the plate just photographed. A streak badge is
     not in the set: the forgiving streak counts today, so it can complete before any day closes. */
 export const CLOSED_DAY_BADGE_IDS: ReadonlySet<string> = new Set([
-  "10-one-hit-wonder", "11-loyalty-iii", "12-bullseye",
+  "10-one-hit-wonder", "42-double-take", "43-hat-trick", "11-loyalty-iii", "12-bullseye",
   "33-health-nut", "34-dumpster-diver", "35-doppelganger",
 ]);
 
@@ -173,6 +175,8 @@ export function goalBadgeDays(i: MilestoneInputs): ReadonlyMap<string, string> {
   let previous: string | null = null;
   for (const d of ordered) {
     run = previous !== null && dateMinus(d, 1) === previous ? run + 1 : 1;
+    if (run === 2 && !out.has("42-double-take")) out.set("42-double-take", d);
+    if (run === 3 && !out.has("43-hat-trick")) out.set("43-hat-trick", d);
     if (run === 7 && !out.has("11-loyalty-iii")) out.set("11-loyalty-iii", d);
     if (run === 30 && !out.has("12-bullseye")) out.set("12-bullseye", d);
     previous = d;
@@ -191,6 +195,8 @@ export function evaluate(i: MilestoneInputs): string[] {
 
   if (onGoal.size >= 1) earned.add("10-one-hit-wonder");
   const goalRun = longestRun(onGoal);
+  if (goalRun >= 2) earned.add("42-double-take");
+  if (goalRun >= 3) earned.add("43-hat-trick");
   if (goalRun >= 7) earned.add("11-loyalty-iii");
   if (goalRun >= 30) earned.add("12-bullseye");
 
