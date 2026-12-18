@@ -9078,6 +9078,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "goalDate": {
+                  "type": "string",
+                  "description": "The closed day a day-goal badge first completed on (#4591); absent on every other badge."
                 }
               },
               "required": [
