@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { dateMinus } from "./dates.ts";
-import { DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, splitBadgeCelebration, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
+import { DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
 
 const TODAY = "2026-10-10"; // a Saturday
 const meal = (date: string, kcal: number, nameEn: string[] = []): MilestoneMeal =>
@@ -64,17 +64,6 @@ describe("day-goal badge presentation (calodex_app#4591)", () => {
     expect(days.has("11-loyalty-iii")).toBe(false);
   });
 
-  it("splits deferred day-goal badges out of a meal-triggered celebration without dropping them", () => {
-    for (const id of ["10-one-hit-wonder", "11-loyalty-iii", "12-bullseye"]) expect(DAY_GOAL_BADGE_IDS.has(id)).toBe(true);
-    expect(splitBadgeCelebration(["07-forking-around", "10-one-hit-wonder", "01-rookie"], () => false)).toEqual({
-      present: ["07-forking-around", "01-rookie"],
-      deferred: ["10-one-hit-wonder"],
-    });
-    expect(splitBadgeCelebration(["07-forking-around", "10-one-hit-wonder"], () => true)).toEqual({
-      present: ["07-forking-around", "10-one-hit-wonder"],
-      deferred: [],
-    });
-  });
 });
 
 describe("phone-break badges (ieat-app#2129)", () => {

@@ -967,7 +967,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       // Badge Unlocked: once per draw of this screen, and only while celebrations are on.
       if (!unlockOpened && me.profile.milestone_celebrations && lastDays.unseenBadges.length > 0) {
         unlockOpened = true;
-        void presentAwards(lastDays.unseenBadges);
+        void presentAwards();
       }
     }
     barRow();

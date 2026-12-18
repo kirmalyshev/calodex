@@ -3,7 +3,7 @@
 // `web/milestones*.html`; the streak, the badges and the floor are all the server's — nothing
 // here counts a day or decides a badge.
 
-import { BADGES, earnedBadgeCelebrationSplit } from "../../shared/milestones.ts";
+import { BADGES } from "../../shared/milestones.ts";
 import { countText, numbers, weekdayLetters, weekdayLong } from "../../shared/lang.ts";
 import { milestonesCopyFor, streakCardLine, type MilestonesCopy } from "../../shared/app/milestones-copy.ts";
 import { ico } from "../../shared/ui/kit.ts";
@@ -188,8 +188,6 @@ const canShareFiles = (): boolean =>
  */
 let awardCard: HTMLElement | null = null;
 const WALL_ORDER = new Map(BADGES.map((b, i) => [b.id, i]));
-/** The start of this page open. A day-goal badge earned after it waits for the next open (#4591). */
-const WEB_OPENED_AT = Date.now();
 export function badgeUnlocked(unseen: readonly string[], rows: MilestonesResponse["badges"] = []): void {
   if (awardCard?.isConnected === true) return;
   const ids = [...new Set(unseen)].filter((id) => WALL_ORDER.has(id)).sort((a, b) => WALL_ORDER.get(b)! - WALL_ORDER.get(a)!);
@@ -275,18 +273,15 @@ export function checkAwardsSoon(wait = 1200, tries = 0): void {
 }
 
 /**
- * Read the award rows and open what this page open may present (#4591). The server stays
- * authoritative about what is unseen; a day-goal badge earned inside this open stays unseen for
- * the next one because it is filtered out before the seen POST.
+ * Read the award rows and open the celebration the moment it is earned (#4591). The rows ride
+ * along so a day-goal badge can name its day under the criterion. The server stays authoritative
+ * about what is unseen.
  */
-export async function presentAwards(unseenSeed?: readonly string[]): Promise<void> {
-  if (unseenSeed !== undefined && unseenSeed.length === 0) return;
+export async function presentAwards(): Promise<void> {
   try {
     const m = await getMilestones();
     if (m.unseen.length === 0) return;
-    const split = earnedBadgeCelebrationSplit(m.unseen, m.badges, WEB_OPENED_AT);
-    if (split.present.length === 0) return;
-    badgeUnlocked(split.present, m.badges);
+    badgeUnlocked(m.unseen, m.badges);
   } catch {
     // Not worth a message: an award that fails to show is still on the wall.
   }
