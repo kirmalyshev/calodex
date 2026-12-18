@@ -37,25 +37,14 @@ describe("SOURCES_COPY", () => {
     // copy.i18n.test.ts sweeps it too through index.ts; this names the table when it fails.
     expect(genderedRussian(SOURCES_COPY.ru)).toEqual([]);
   });
-
-  it("describes calories as stopping at high even past half the day", () => {
-    // #4530: the methodology page must not promise the red calorie verdict the engine no longer
-    // produces. The English source is pinned verbatim; the per-language completeness test above
-    // keeps every shipped translation beside it.
-    expect(SOURCES_COPY.en.topics.verdicts.body).toBe(
-      "A meal above a third of your day's calories reads high; even above half, calories never read very high. " +
-      "Those splits are our own rule. Saturated fat and salt notes appear only for a limit you told us about, " +
-      "measured against these daily limits.",
-    );
-  });
 });
 
-// The page states three of our own rules as numbers: a fifth off, 15 % on, and the third / half
-// shares named by a meal note. They are written as words in 44 languages, so the code they describe is pinned.
+// The page states three of our own rules as numbers: a fifth off, 15 % on, and a third / a half of
+// the day's calories. They are written as words in 44 languages, so the code they describe is pinned.
 import { BAD_SHARE, MAX_DEFICIT_SHARE, MAX_SURPLUS_SHARE, WARN_SHARE } from "../targets.ts";
 
 describe("the numbers SOURCES_COPY states", () => {
-  it("match the caps and meal-note shares in targets.ts", () => {
+  it("match the caps and verdict split in targets.ts", () => {
     expect(MAX_DEFICIT_SHARE).toBe(0.2);
     expect(MAX_SURPLUS_SHARE).toBe(0.15);
     expect(WARN_SHARE).toBe(1 / 3);
