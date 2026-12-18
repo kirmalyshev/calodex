@@ -1481,6 +1481,80 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.putAcquisition(crypto.randomUUID(), ads)).toBe(false);
     });
 
+    it("holds one row per AdServices token and walks its claim state machine", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const other = (await s.upsertDeviceUser(device(), "en")).userId;
+      const token = `asa-token-${crypto.randomUUID()}`;
+
+      await s.putPendingAttribution(u, token, 1_000, 10_000);
+      // The client's retry of the same token is the same row, not a queue of duplicates.
+      await s.putPendingAttribution(u, token, 2_000, 11_000);
+      // No such account: nothing written, as with every account-scoped write.
+      await s.putPendingAttribution(crypto.randomUUID(), `${token}-stranger`, 1_000, 10_000);
+      const held = await s.pendingAttributionsOf(u);
+      expect(held).toHaveLength(1);
+      expect(held[0]).toMatchObject({
+        userId: u, status: "pending", token, attempts: 0, nextAttemptAt: 1_000, expiresAt: 10_000, claimId: null,
+      });
+      expect(await s.pendingAttributionsOf(other)).toEqual([]);
+
+      expect(await s.claimPendingAttributions(999, 1_500, 10)).toEqual([]);
+      const [claim] = await s.claimPendingAttributions(1_000, 1_500, 10);
+      expect(claim).toMatchObject({ id: held[0]!.id, userId: u, token, attempts: 0, nextAttemptAt: 1_500 });
+      expect(claim!.claimId).toEqual(expect.any(String));
+      // The lease owns the row until 1.5 s: a second worker cannot take the same attempt.
+      expect(await s.claimPendingAttributions(1_000, 1_600, 10)).toEqual([]);
+      expect(await s.reschedulePendingAttribution(other, claim!.id, claim!.claimId!, 2_000)).toBe(false);
+      expect(await s.reschedulePendingAttribution(u, claim!.id, crypto.randomUUID(), 2_000)).toBe(false);
+      expect(await s.reschedulePendingAttribution(u, claim!.id, claim!.claimId!, 2_000)).toBe(true);
+
+      const [afterRetry] = await s.pendingAttributionsOf(u);
+      expect(afterRetry).toMatchObject({ status: "pending", token, attempts: 1, nextAttemptAt: 2_000, claimId: null });
+      // The stale claim's late answer is refused after the attempt has been rescheduled.
+      expect(await s.settlePendingAttribution(u, claim!.id, claim!.claimId!, "invalid")).toBe(false);
+
+      const [second] = await s.claimPendingAttributions(2_000, 2_500, 10);
+      expect(second).toMatchObject({ id: claim!.id, attempts: 1 });
+      expect(await s.settlePendingAttribution(u, second!.id, second!.claimId!, "invalid")).toBe(true);
+      const [terminal] = await s.pendingAttributionsOf(u);
+      expect(terminal).toMatchObject({ status: "invalid", token: null, claimId: null });
+      expect(await s.claimPendingAttributions(20_000, 21_000, 10)).toEqual([]);
+      // A redelivery after the terminal transition does not resurrect the token.
+      await s.putPendingAttribution(u, token, 20_000, 30_000);
+      expect(await s.pendingAttributionsOf(u)).toEqual([terminal!]);
+
+      // The requesting call can settle its own token before the retry loop ever claims it.
+      const direct = `${token}-direct`;
+      await s.putPendingAttribution(u, direct, 1_000, 10_000);
+      expect(await s.settlePendingAttributionByToken(other, direct, "expired")).toBe(false);
+      expect(await s.settlePendingAttributionByToken(u, direct, "expired")).toBe(true);
+
+      // A claimed attempt owns its row: the unclaimed write is the stale one while it is in flight.
+      const claimedToken = `${token}-claimed`;
+      await s.putPendingAttribution(u, claimedToken, 1_000, 10_000);
+      const [claimed] = await s.claimPendingAttributions(1_000, 1_500, 10);
+      expect(claimed).toMatchObject({ token: claimedToken });
+      expect(await s.settlePendingAttributionByToken(u, claimedToken, "expired")).toBe(false);
+      expect(await s.settlePendingAttribution(u, claimed!.id, claimed!.claimId!, "expired")).toBe(true);
+      expect((await s.pendingAttributionsOf(u)).find((row) => row.token !== null)).toBeUndefined();
+    });
+
+    it("moves a held AdServices token on a merge and erases it with the account", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putPendingAttribution(anon, `asa-token-${crypto.randomUUID()}`, 1_000, 10_000);
+      expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+      const moved = await s.pendingAttributionsOf(real);
+      expect(moved).toHaveLength(1);
+      expect(moved[0]!.userId).toBe(real);
+      expect(await s.pendingAttributionsOf(anon)).toEqual([]);
+
+      await s.deleteUser(real);
+      expect(await s.pendingAttributionsOf(real)).toEqual([]);
+    });
+
     it("keeps the /start consent banner's answer per account, null until asked (ieat-app#3621)", async () => {
       const s = await open();
       const a = (await s.upsertDeviceUser(device(), "en")).userId;
@@ -7528,6 +7602,9 @@ if (PG_URL) {
         // beside it; the writer is the resolved admin's id, never a scope.
         "adminValue", "adminValueHistory",
         "bumpOnboardingContentVersion", "campaignReport", "campaignsKilled", "claimJob", "claimPairingCode",
+        // #4627: the leader's AdServices retry loop claims across accounts; the claim id then
+        // scopes every guarded attempt write back to the row's own account.
+        "claimPendingAttributions",
         "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs", "foodById",
         "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent", "getOnboardingExamples",
         "getPrompts",

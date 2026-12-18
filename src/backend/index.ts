@@ -24,7 +24,7 @@ import { appleAdServices } from "./adservices.ts";
 import { posthogAnalytics } from "./analytics/posthog.ts";
 import { openRouterPorts } from "./llm/openrouter.ts";
 import { loadPrompts } from "./llm/prompt.ts";
-import { saveSwitch, collectPushReceipts, drainJobs, mealSlotTick, preloadMealCardAtBoot, pushTick, runCampaigns, startJobs, pruneAgedHealthDays, type EngineDeps } from "./engine/index.ts";
+import { saveSwitch, collectPushReceipts, drainJobs, mealSlotTick, preloadMealCardAtBoot, pushTick, reaskPendingAttributions, runCampaigns, startJobs, pruneAgedHealthDays, type EngineDeps } from "./engine/index.ts";
 import { refreshCatalog } from "./engine/catalog-refresh.ts";
 import { TURN_OUTCOME_TTL_MS } from "./engine/turns.ts";
 import { HEALTH_RETENTION_DAYS, localDate } from "@eait/shared";
@@ -315,6 +315,27 @@ const sweepHealthRetention = async () => {
   }
 };
 
+// ── AdServices attribution re-ask ────────────────────────────────────────────────────────────
+//
+// Apple's token answers for 24 h, often only after the person has closed the app's own 5/15/45 s
+// retry window (#4627). The minute pass belongs to the leader for the same reason the sweeps do;
+// the row claim is the real fence, so a takeover mid-attempt cannot write over the newer attempt.
+let reaskingAttribution = false;
+const reaskAttributionTokens = async () => {
+  if (reaskingAttribution) return;
+  reaskingAttribution = true;
+  try {
+    const r = await reaskPendingAttributions(deps);
+    if (r.claimed > 0) {
+      console.log(`[eait] AdServices re-ask: ${r.claimed} claimed, ${r.resolved} resolved, ${r.invalid} invalid, ${r.expired} expired, ${r.retried} rescheduled`);
+    }
+  } catch (e) {
+    console.error(`[eait] AdServices re-ask failed: ${(e as Error)?.message ?? e}`);
+  } finally {
+    reaskingAttribution = false;
+  }
+};
+
 // ── Catalog refresh ──────────────────────────────────────────────────────────────────────────
 //
 // `food_ref` follows fooddb's single current snapshot (ieat-app#1778, eait#649), keyed on its
@@ -396,6 +417,7 @@ const elect = async (): Promise<void> => {
     console.log("[eait] this replica is the leader");
     startTelegram();
     void sweepHealthRetention();
+    void reaskAttributionTokens();
     void refreshFoodCatalog();
     return;
   }
@@ -406,6 +428,7 @@ const elect = async (): Promise<void> => {
 await elect();
 setInterval(() => { void elect(); }, ELECTION_MS).unref?.();
 setInterval(() => { if (leader) void sweepHealthRetention(); }, DAY_MS).unref?.();
+setInterval(() => { if (leader) void reaskAttributionTokens(); }, 60_000).unref?.();
 setInterval(() => { if (leader) void refreshFoodCatalog(); }, HOUR_MS).unref?.();
 // The matcher index is per-PROCESS, but the snapshot load is leader-only: every replica rebuilds
 // its own hourly, so a non-leader's index is never older than an hour plus a boot.

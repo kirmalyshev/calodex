@@ -43,7 +43,7 @@ describe("attributeInstall", () => {
     expect((await store.acquisitionOf(u))?.via).toBe("adservices");
   });
 
-  it("passes pending, invalid and unavailable through, storing nothing", async () => {
+  it("passes pending, invalid and unavailable through without writing an acquisition", async () => {
     const { store, deps } = setup([{ kind: "pending" }, { kind: "invalid" }, { kind: "unavailable" }]);
     const u = await user(store);
     expect(await attributeInstall(deps, u, "tok")).toBe("pending");
@@ -84,6 +84,44 @@ describe("attributeInstall", () => {
     const u = await user(store);
     expect(await attributeInstall(deps, u, "tok")).toBe("unavailable");
     expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "pending", token: "tok" });
+  });
+
+  it("backs a still-pending row off, does not ask before its time, and resolves the later attempt", async () => {
+    const { store, deps, calls } = setup([
+      { kind: "pending" }, { kind: "unavailable" },
+      { kind: "attribution", attributed: false, campaignId: null, adGroupId: null, keywordId: null },
+    ]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok")).toBe("pending");
+    const [held] = await store.pendingAttributionsOf(u);
+
+    const first = await reaskPendingAttributions(deps, held!.nextAttemptAt);
+    expect(first).toMatchObject({ claimed: 1, retried: 1 });
+    const [waiting] = await store.pendingAttributionsOf(u);
+    expect(waiting).toMatchObject({ status: "pending", attempts: 1, token: "tok" });
+    expect(waiting!.nextAttemptAt).toBeGreaterThan(held!.nextAttemptAt);
+    expect(await reaskPendingAttributions(deps, held!.nextAttemptAt + 1_000)).toMatchObject({ claimed: 0 });
+    expect(calls).toEqual(["tok", "tok"]);
+
+    const second = await reaskPendingAttributions(deps, waiting!.nextAttemptAt);
+    expect(second).toMatchObject({ claimed: 1, resolved: 1 });
+    expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "resolved", token: null });
+    expect((await store.acquisitionOf(u))).toMatchObject({ source: "organic", via: "adservices" });
+  });
+
+  it("erases the held token as soon as the requesting call itself resolves or invalidates it", async () => {
+    const { store, deps } = setup([
+      { kind: "pending" }, { kind: "invalid" }, { kind: "pending" },
+      { kind: "attribution", attributed: false, campaignId: null, adGroupId: null, keywordId: null },
+    ]);
+    const u = await user(store);
+    expect(await attributeInstall(deps, u, "tok-invalid")).toBe("pending");
+    expect(await attributeInstall(deps, u, "tok-invalid")).toBe("invalid");
+    expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "invalid", token: null });
+
+    expect(await attributeInstall(deps, u, "tok-resolved")).toBe("pending");
+    expect(await attributeInstall(deps, u, "tok-resolved")).toBe("resolved");
+    expect((await store.pendingAttributionsOf(u))[1]).toMatchObject({ status: "resolved", token: null });
   });
 
   it("invalidates a pending token without storing an acquisition, and erases the token", async () => {
