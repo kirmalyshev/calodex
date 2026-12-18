@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "タンパク質は足りていますか？"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "今週の調子はどうですか？"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "今夜は何を食べたらいいですか？"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "更新しました — {kcal}kcal。{day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "この食事は飽和脂肪酸が多めです。リクエストがあったので採点しています。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "この食事はナトリウムが多めです。リクエストがあったので採点しています。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "今日は{plan}のうち残り{left}、タンパク質は{proteinTarget}g中{protein}です。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "今日は{plan}まであと{left}、タンパク質は{proteinTarget}g中{protein}です。その調子で。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "今日は{plan}まであと{left}、タンパク質は{proteinTarget}g中{protein}です。その調子で。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "今日は{plan}を{over}オーバー、タンパク質は{proteinTarget}g中{protein}です。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "今日は{plan}を{over}オーバー、タンパク質は{proteinTarget}g中{protein}です。増量プランでは超えるのが目的です。明日はまた新しい数字から。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "今日は{plan}を{over}オーバー、タンパク質は{proteinTarget}g中{protein}です。増量プランでは超えるのが目的です。明日はまた新しい数字から。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "おおよそでもカウントされます。今日は{plan}のうち残り約{left}です。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "おおよそでもカウントされます。今日は{plan}まであと約{left}です。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "おおよそでもカウントされます。今日は{plan}を約{over}オーバーです。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "おおよそでもカウントされます。今日は{plan}を約{over}オーバーです。明日はまた新しい数字から。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "これで今日の残りは{plan}のうち{left}、タンパク質は{proteinTarget}g中{protein}です。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "これで今日の残りは{plan}のうち{left}、タンパク質は{proteinTarget}g中{protein}です。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "これで今日は{plan}を{over}オーバー、タンパク質は{proteinTarget}g中{protein}です。明日はまた新しい数字から。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "これで今日は{plan}を{over}オーバー、タンパク質は{proteinTarget}g中{protein}です。明日はまた新しい数字から。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "食べたものを伝えるだけにします"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "「{note}」— 了解です、数字に反映しました。"
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "記録しました。"
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "記録しました。今日は残り{left}kcalです。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "記録しました。大きな食事をしても、その日がだめになるわけではありません。"
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "食事を記録するにはサブスクリプションが必要です。続けるにはWebで無料トライアルを始めてください。"
@@ -226,6 +321,11 @@ msgstr "{date}の分として記録します。合っていますか？"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "食事"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "1食で1日の半分以上をとっています。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

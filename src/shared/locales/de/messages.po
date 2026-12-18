@@ -15,6 +15,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "Bekomme ich genug Eiweiß?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "Wie läuft meine Woche?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "Was soll ich heute Abend essen?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "Aktualisiert — {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "Die gesättigten Fette laufen hier hoch. Bewertet nur, weil du mich darum gebeten hast."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "Das Natrium läuft hier hoch. Bewertet nur, weil du mich darum gebeten hast."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "Heute bleiben dir {left} von deinen {plan}, {protein} von {proteinTarget}g Eiweiß."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "heute sind noch {left} von deinen {plan} zu füllen, und {protein} von {proteinTarget}g Eiweiß. Weiter so."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "Heute sind noch {left} von deinen {plan} zu füllen, und {protein} von {proteinTarget}g Eiweiß. Weiter so."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "Heute {over} über deinen {plan}, {protein} von {proteinTarget}g Eiweiß."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "heute {over} über deinen {plan}, und {protein} von {proteinTarget}g Eiweiß. Drüber zu sein ist bei einem Aufbauplan der Sinn der Sache; morgen ist eine frische Zahl."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "Heute {over} über deinen {plan}, und {protein} von {proteinTarget}g Eiweiß. Drüber zu sein ist bei einem Aufbauplan der Sinn der Sache; morgen ist eine frische Zahl."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "Auch grob zählt es: heute bleiben dir etwa {left} von deinen {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "Auch grob zählt es: heute noch etwa {left} von deinen {plan} zu füllen."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "Auch grob zählt es: heute etwa {over} über deinen {plan}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "Auch grob zählt es: heute etwa {over} über deinen {plan}. Morgen ist eine frische Zahl."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "damit bleiben dir {left} von deinen {plan} für den Rest des Tages, und {protein} von {proteinTarget}g Eiweiß."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "Damit bleiben dir {left} von deinen {plan} für den Rest des Tages, und {protein} von {proteinTarget}g Eiweiß."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "damit bist du heute {over} über deinen {plan}, und {protein} von {proteinTarget}g Eiweiß. Morgen ist eine frische Zahl."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "Damit bist du heute {over} über deinen {plan}, und {protein} von {proteinTarget}g Eiweiß. Morgen ist eine frische Zahl."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "Ich sage dir einfach, was ich gegessen habe"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "„{note}“ — notiert, es steckt in den Zahlen."
 
@@ -204,16 +309,6 @@ msgid "tg.logged"
 msgstr "Eingetragen."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "Eingetragen. Heute noch {left}kcal übrig."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "Eingetragen. Eine große Mahlzeit ruiniert den Tag nicht."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Zum Erfassen von Mahlzeiten brauchst du ein Abo. Starte deine kostenlose Testphase im Web, um weiterzumachen."
@@ -232,6 +327,11 @@ msgstr "Ich trage das für den {date} ein — passt das?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Mahlzeit"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "Mehr als die Hälfte deines Tages in einer Mahlzeit."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

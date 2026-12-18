@@ -8,7 +8,7 @@
 
 import {
   type AppendLine, type AppendLinesResponse, type ChatEntry, type ChatHistoryResponse, type Lang, type MealRecord, type Profile,
-  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, bigMealSupportLine, capVerdictLines, explainTargets, firstVerdictLines,
+  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines, explainTargets, firstVerdictLines,
   isScriptedLineId, localDate, promptById, scriptedLine, scriptedParams, verdictInlineText, verdictLabels,
 } from "@eait/shared";
 import type { ChatAppend, ChatIntent, ChatMessage } from "../store.ts";
@@ -80,7 +80,7 @@ async function dayStanding(
   userId: string,
   meal: MealRecord,
   totals: DailyTotals,
-): Promise<{ targets: FoodTargets; eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number; guessed: boolean }; lang: Lang } | null> {
+): Promise<{ targets: FoodTargets; eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number }; lang: Lang } | null> {
   if (meal.date !== localDate(deps.config.timezone)) return null;
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
@@ -88,35 +88,15 @@ async function dayStanding(
   // rather than on the phone: this read is the only place either caller has a profile in hand.
   return {
     targets: explainTargets(profile).targets,
-    eatenToday: { kcal: totals.kcal, protein_g: totals.protein_g, satfat_g: totals.satfat_g, sodium_mg: totals.sodium_mg, guessed: totals.guessed },
+    eatenToday: { kcal: totals.kcal, protein_g: totals.protein_g, satfat_g: totals.satfat_g, sodium_mg: totals.sodium_mg },
     lang: profile.lang,
   };
 }
 
-const bigMealAppend = (
-  day: { targets: FoodTargets; eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number; guessed: boolean }; lang: Lang },
-  meal: MealRecord,
-): ChatAppend[] => {
-  const text = bigMealSupportLine({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang);
-  return text === null ? [] : [{ role: "assistant", kind: "text", text, speaker: "gabie", mealId: meal.id }];
-};
-
-/** The big meal's one supportive line as a thread append, or nothing when the meal is not past half the day. */
-export async function bigMealSupport(
-  deps: EngineDeps,
-  userId: string,
-  meal: MealRecord,
-  totals: DailyTotals,
-): Promise<ChatAppend[]> {
-  const day = await dayStanding(deps, userId, meal, totals);
-  return day ? bigMealAppend(day, meal) : [];
-}
-
 /**
- * What a landed meal still says under its card: the answer to a meal over half the day's
- * allowance, then the coach's computed cap lines (#130), one per declared cap verdict that is not
- * on plan. No running day's standing — #1066 retired that arithmetic; the card already carries the
- * numbers. The big-meal line is the one exception because the remainder is the answer, not a tally.
+ * What a landed meal still says under its card: the coach's computed cap lines (#130), one per
+ * declared cap verdict that is not on plan. No day's standing — #1066 retired the running
+ * arithmetic; the card already carries the numbers.
  *
  * NOT ON THE ACCOUNT'S FIRST MEAL: the greeting is speaking there. The callers pass this only when
  * the greeting produced no lines, which is exactly "the greeting is spent" — one condition, read
@@ -130,11 +110,8 @@ export async function afterLog(
 ): Promise<ChatAppend[]> {
   const day = await dayStanding(deps, userId, meal, totals);
   if (!day) return [];
-  return [
-    ...bigMealAppend(day, meal),
-    ...capVerdictLines({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang)
-      .map((text) => ({ role: "assistant" as const, kind: "text" as const, text, speaker: "gabie" as const, mealId: meal.id })),
-  ];
+  return capVerdictLines({ meal, targets: day.targets, verdicts: meal.verdicts, eatenToday: day.eatenToday }, day.lang)
+    .map((text) => ({ role: "assistant" as const, kind: "text" as const, text, speaker: "gabie" as const, mealId: meal.id }));
 }
 
 /**
@@ -176,8 +153,8 @@ export async function firstVerdict(
   const { targets } = explainTargets(profile);
   const lines: ChatAppend[] = firstVerdictLines({
     goal: profile.goal ?? "maintain", targets, via, verdicts: meal.verdicts, caption,
-    meal: { kcal: meal.kcal, satfat_g: meal.satfat_g, sodium_mg: meal.sodium_mg, confidence: meal.confidence, date: meal.date },
-    eatenToday: { kcal: totals.kcal, protein_g: totals.protein_g, satfat_g: totals.satfat_g, sodium_mg: totals.sodium_mg, guessed: totals.guessed },
+    meal: { kcal: meal.kcal, satfat_g: meal.satfat_g, sodium_mg: meal.sodium_mg, confidence: meal.confidence },
+    eatenToday: { kcal: totals.kcal, protein_g: totals.protein_g, satfat_g: totals.satfat_g, sodium_mg: totals.sodium_mg },
   }, profile.lang).map((text) => ({ role: "assistant", kind: "text", text, speaker: "gabie" as const, mealId: meal.id }));
   if (!(await deps.store.claimFirstVerdict(userId))) return { lines: [] };
   // Spent only when the greeting lands; a failed write hands it back for the next meal.

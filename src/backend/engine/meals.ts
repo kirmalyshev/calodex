@@ -14,12 +14,12 @@ import {
   type DailyTotals, type EditMealRequest, type LogPhotoResult, type MealAnalysis, type MealHint,
   type Lang, type MealChanged, type MealFocus, type MealItem, type MealLogged, type MealProposed, type MealQuestion, type MealRecord,
   type MealRedated, type MealUpdated, type PhotoEvent,
-  type Profile, type SavedMeal, type TargetGone, type ConfirmMealResult, type Refusal, type VerdictDimension, type FoodTargets, MAX_SAVED_MEALS, mealNames,
+  type Profile, type SavedMeal, type TargetGone, type ConfirmMealResult, type Refusal, type VerdictDimension, MAX_SAVED_MEALS, mealNames,
   explainTargets, verdictsFromTargets, visibleVerdicts,
 } from "@eait/shared";
 import {
   FOOD_LOG_DEFAULT_GRAMS, FOOD_LOG_MAX_GRAMS, LANG_TAG, type NumbersLogRequest, PHOTO_MODEL_CALLS, UNIT_KCAL, VERDICT_DIMENSIONS, dateMinus, healthScore, localDate, localTime,
-  mealCopyFor, mealIsGuessed, mealPastHalfAllowance, spellUnit, streamCopyFor, verdictHeadline, verdictInlineText,
+  mealCopyFor, mealIsGuessed, spellUnit, streamCopyFor, verdictHeadline, verdictInlineText,
   kcalNumbers, verdictLabels, verdictNoun, wholeNumbers, windowStart,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
@@ -31,7 +31,7 @@ import { catalogMicros, groundWhenOn, mealFromFood, recomputeFromSnapshot } from
 import { switchOn } from "./switches.ts";
 import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { afterCorrection, afterLog, bigMealSupport, firstVerdict, remember } from "./chat.ts";
+import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, emptyEstimate, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
@@ -414,7 +414,7 @@ export async function logPhotoTurn(
     kind: "logged", mealId: record.id,
     analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore, ...(record.label ? { label: record.label } : {}) },
     totals, date, hint: hintFor(analysis),
-    ...verdictWordsFor(record, explainTargets(profile).targets, profile.lang),
+    ...verdictWordsFor(record.verdicts, profile.lang),
     ...(question ? { question } : {}),
   } satisfies MealLogged;
 }
@@ -663,7 +663,7 @@ export async function editMeal(
   }
   return {
     kind: "updated", mealId, analysis: toAnalysis(updated), totals, date: updated.date, via: "manual",
-    line, ...verdictWordsFor(updated, profile ? explainTargets(profile).targets : undefined, lang),
+    line, ...verdictWordsFor(updated.verdicts, lang),
   };
 }
 
@@ -1028,7 +1028,7 @@ export async function rewriteMeal(
   if (line) await remember(deps, userId, () => afterCorrection(deps, userId, updated, totals, line));
   return {
     kind: "updated", mealId: existing.id, analysis: toAnalysis(updated), totals, date: updated.date,
-    via: "reanalysis", line, ...verdictWordsFor(updated, explainTargets(profile).targets, profile.lang),
+    via: "reanalysis", line, ...verdictWordsFor(updated.verdicts, profile.lang),
   };
 }
 
@@ -1053,28 +1053,20 @@ export function toAnalysis(m: MealRecord): MealAnalysis {
 /**
  * The verdict words a write result carries — the pills plus the one-sentence headline the
  * first-meal card draws — composed where the verdicts were recomputed, in the account's language.
- * A meal past half the day's allowance carries no headline: the support line is its one answer,
- * and a client re-drawing the card must not resurrect the judgement the thread replaced.
  */
-const verdictWordsFor = (
-  meal: Pick<MealRecord, "kcal" | "verdicts">,
-  targets: FoodTargets | undefined,
-  lang: Lang,
-) => ({
-  verdictLabels: verdictLabels(meal.verdicts, lang),
-  verdictHeadline: targets !== undefined && mealPastHalfAllowance(meal.kcal, targets.kcal)
-    ? null
-    : verdictHeadline(meal.verdicts, lang),
+const verdictWordsFor = (verdicts: MealRecord["verdicts"], lang: Lang) => ({
+  verdictLabels: verdictLabels(verdicts, lang),
+  verdictHeadline: verdictHeadline(verdicts, lang),
 });
 
 async function loggedAs(deps: EngineDeps, userId: string, id: string): Promise<MealLogged | null> {
   const already = await deps.store.getMeal(userId, id);
   if (!already) return null;
   const totals = sumTotals(await deps.store.mealsForDate(userId, already.date));
-  const profile = await deps.store.getProfile(userId);
+  const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
   return {
     kind: "logged", mealId: already.id, analysis: toAnalysis(already), totals, date: already.date,
-    hint: hintFor(already), ...verdictWordsFor(already, profile ? explainTargets(profile).targets : undefined, profile?.lang ?? "en"),
+    hint: hintFor(already), ...verdictWordsFor(already.verdicts, lang),
   };
 }
 
@@ -1174,9 +1166,9 @@ export async function confirmPendingMeal(
 
   await evaluateMilestones(deps, userId);
   const totals = sumTotals(await deps.store.mealsForDate(userId, pending.date));
-  const profile = await deps.store.getProfile(userId);
-  const lang = profile?.lang ?? "en";
+  const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
   await remember(deps, userId, async () => {
+    const profile = await deps.store.getProfile(userId);
     const greeting = profile ? await firstVerdict(deps, userId, profile, record, totals, "text") : { lines: [] };
     return {
       // The words were kept when they were said; this is the card, and on a first meal the verdict.
@@ -1193,7 +1185,7 @@ export async function confirmPendingMeal(
     kind: "logged", mealId: record.id,
     analysis: { ...pending.analysis, verdicts: record.verdicts, healthScore: record.healthScore },
     totals, date: pending.date, hint: hintFor(pending.analysis),
-    ...verdictWordsFor(record, profile ? explainTargets(profile).targets : undefined, lang),
+    ...verdictWordsFor(record.verdicts, lang),
   };
 }
 
@@ -1336,7 +1328,7 @@ export async function logFoodMeal(
       kind: "logged", mealId: record.id,
       analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
       totals, date, hint: hintFor(analysis),
-      ...verdictWordsFor(record, explainTargets(profile).targets, lang),
+      ...verdictWordsFor(record.verdicts, lang),
     } satisfies MealLogged;
   });
 }
@@ -1383,15 +1375,12 @@ export async function logNumbersMeal(
     await d.store.insertMeal(record);
     await evaluateMilestones(d, userId);
     const totals = sumTotals(await d.store.mealsForDate(userId, date));
-    await remember(d, userId, async () => [
-      { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
-      ...await bigMealSupport(d, userId, record, totals),
-    ]);
+    await remember(d, userId, [{ role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" }]);
     return {
       kind: "logged", mealId: record.id,
       analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
       totals, date, hint: "correction",
-      ...verdictWordsFor(record, explainTargets(profile).targets, profile.lang),
+      ...verdictWordsFor(record.verdicts, profile.lang),
     } satisfies MealLogged;
   });
 }
@@ -1457,14 +1446,11 @@ export async function logSavedMeal(
   await deps.store.insertMeal(record);
   await evaluateMilestones(deps, userId);
   const totals = sumTotals(await deps.store.mealsForDate(userId, date));
-  await remember(deps, userId, async () => [
-    { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
-    ...await bigMealSupport(deps, userId, record, totals),
-  ]);
+  await remember(deps, userId, [{ role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" }]);
   return {
     kind: "logged", mealId: record.id,
     analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
     totals, date, hint: "correction",
-    ...verdictWordsFor(record, profile ? explainTargets(profile).targets : undefined, profile?.lang ?? "en"),
+    ...verdictWordsFor(record.verdicts, profile?.lang ?? "en"),
   };
 }
