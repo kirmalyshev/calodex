@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "నాకు తగినంత ప్రోటీన్ అందుతోందా?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "నా వారం ఎలా సాగుతోంది?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "ఈ రాత్రి నేను ఏం తినాలి?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "అప్‌డేట్ అయింది — {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "ఇందులో సంతృప్త కొవ్వు ఎక్కువగా ఉంది. మీరు అడిగినందుకే దీన్ని అంచనా వేశాను."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "ఇందులో సోడియం ఎక్కువగా ఉంది. మీరు అడిగినందుకే దీన్ని అంచనా వేశాను."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "ఈరోజు మీ {plan}లో {left} మిగిలి ఉంది, ప్రోటీన్ {proteinTarget} gలో {protein}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "ఈరోజు మీ {plan}లో ఇంకా {left} పూర్తి చేయాలి, ప్రోటీన్ {proteinTarget} gలో {protein}. కొనసాగించండి."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "ఈరోజు మీ {plan}లో ఇంకా {left} పూర్తి చేయాలి, ప్రోటీన్ {proteinTarget} gలో {protein}. కొనసాగించండి."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "ఈరోజు మీ {plan} కంటే {over} ఎక్కువ, ప్రోటీన్ {proteinTarget} gలో {protein}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "ఈరోజు మీ {plan} కంటే {over} ఎక్కువ, ప్రోటీన్ {proteinTarget} gలో {protein}. బరువు పెంచే ప్లాన్‌లో దాన్ని దాటడమే ఉద్దేశం; రేపు కొత్త సంఖ్య."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "ఈరోజు మీ {plan} కంటే {over} ఎక్కువ, ప్రోటీన్ {proteinTarget} gలో {protein}. బరువు పెంచే ప్లాన్‌లో దాన్ని దాటడమే ఉద్దేశం; రేపు కొత్త సంఖ్య."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "అంచనా స్థూలమైనా, లెక్కలోకి వస్తుంది: ఈరోజు మీ {plan}లో సుమారు {left} మిగిలి ఉంది."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "అంచనా స్థూలమైనా, లెక్కలోకి వస్తుంది: ఈరోజు మీ {plan}లో సుమారు {left} ఇంకా పూర్తి చేయాలి."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "అంచనా స్థూలమైనా, లెక్కలోకి వస్తుంది: ఈరోజు మీ {plan} కంటే సుమారు {over} ఎక్కువ."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "అంచనా స్థూలమైనా, లెక్కలోకి వస్తుంది: ఈరోజు మీ {plan} కంటే సుమారు {over} ఎక్కువ. రేపు కొత్త సంఖ్య."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "దీంతో ఈరోజు మిగతా సమయానికి మీ {plan}లో {left} మిగులుతుంది, ప్రోటీన్ {proteinTarget} gలో {protein}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "దీంతో ఈరోజు మిగతా సమయానికి మీ {plan}లో {left} మిగులుతుంది, ప్రోటీన్ {proteinTarget} gలో {protein}."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "దీంతో ఈరోజు మీరు మీ {plan} కంటే {over} ఎక్కువకు చేరారు, ప్రోటీన్ {proteinTarget} gలో {protein}. రేపు కొత్త సంఖ్య."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "దీంతో ఈరోజు మీరు మీ {plan} కంటే {over} ఎక్కువకు చేరారు, ప్రోటీన్ {proteinTarget} gలో {protein}. రేపు కొత్త సంఖ్య."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "నేను తిన్నది మీకు చెప్పేస్తాను"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — గమనించాను, ఇది లెక్కల్లో చేరింది."
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "నమోదైంది."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "నమోదైంది. ఈరోజు {left}kcal మిగిలి ఉంది."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "నమోదైంది. ఒక పెద్ద భోజనం రోజును పాడుచేయదు."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "భోజనాలను నమోదు చేయడానికి సబ్‌స్క్రిప్షన్ అవసరం. కొనసాగడానికి వెబ్‌లో మీ ఉచిత ట్రయల్ మొదలుపెట్టండి."
@@ -226,6 +321,11 @@ msgstr "దీన్ని {date} తేదీకి నమోదు చేస�
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "భోజనం"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "ఒకే భోజనంలో మీ రోజులో సగానికి పైగా."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

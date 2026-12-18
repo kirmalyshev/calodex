@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "Menjo prou proteïna?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "Com va la meva setmana?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "Què hauria de sopar avui?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "Actualitzat — {kcal}kcal. {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "Aquest va alt de greix saturat. Només ho puntuo perquè m'ho has demanat."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "Aquest va alt de sodi. Només ho puntuo perquè m'ho has demanat."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "Et queden {left} de les teves {plan} avui, i portes {protein} dels {proteinTarget} g de proteïna."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "et queden {left} de les teves {plan} per omplir avui, i {protein} dels {proteinTarget} g de proteïna. Continua."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "Et queden {left} de les teves {plan} per omplir avui, i {protein} dels {proteinTarget} g de proteïna. Continua."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "{over} per sobre de les teves {plan} avui, i portes {protein} dels {proteinTarget} g de proteïna."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "{over} per sobre de les teves {plan} avui, i {protein} dels {proteinTarget} g de proteïna. En un pla per pujar de pes, passar-se és la idea; demà és un número nou."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "{over} per sobre de les teves {plan} avui, i {protein} dels {proteinTarget} g de proteïna. En un pla per pujar de pes, passar-se és la idea; demà és un número nou."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "Encara que sigui aproximat, compta: et queden aproximadament {left} de les teves {plan} avui."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "Encara que sigui aproximat, compta: et queden aproximadament {left} de les teves {plan} per omplir avui."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "Encara que sigui aproximat, compta: aproximadament {over} per sobre de les teves {plan} avui."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "Encara que sigui aproximat, compta: aproximadament {over} per sobre de les teves {plan} avui. Demà és un número nou."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "això et deixa {left} de les teves {plan} per a la resta del dia, i {protein} dels {proteinTarget} g de proteïna."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "Això et deixa {left} de les teves {plan} per a la resta del dia, i {protein} dels {proteinTarget} g de proteïna."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "això et posa {over} per sobre de les teves {plan} avui, i {protein} dels {proteinTarget} g de proteïna. Demà és un número nou."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "Això et posa {over} per sobre de les teves {plan} avui, i {protein} dels {proteinTarget} g de proteïna. Demà és un número nou."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "Només et diré què he menjat"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "«{note}» — anotat, ja és als números."
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "Registrat."
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "Registrat. Et queden {left}kcal avui."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "Registrat. Un àpat copiós no espatlla el dia."
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "Per registrar els àpats cal una subscripció. Comença la prova gratuïta al web per continuar."
@@ -226,6 +321,11 @@ msgstr "Registro això per al {date} — et sembla bé?"
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "Àpat"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "Més de la meitat del teu dia en un sol àpat."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

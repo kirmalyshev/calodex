@@ -63,8 +63,8 @@ describe("seedDevData", () => {
         ...Object.values(threadCopyFor(lang).firstVerdict.headline).filter((h): h is string => typeof h === "string"),
         firstVerdictLines({
           goal: "lose", targets: { kcal: 2000, protein_g: 140, fat_g: 67, carbs_g: 230 },
-          via: "photo", verdicts: {}, meal: { kcal: 500, satfat_g: 2, sodium_mg: 300, confidence: "high", date: "2026-09-16" },
-          eatenToday: { kcal: 500, protein_g: 30, satfat_g: 2, sodium_mg: 300, guessed: false },
+          via: "photo", verdicts: {}, meal: { kcal: 500, satfat_g: 2, sodium_mg: 300, confidence: "high" },
+          eatenToday: { kcal: 500, protein_g: 30, satfat_g: 2, sodium_mg: 300 },
         }, lang)[0]!,
       ];
       // The first few words, which is what identifies the sentence without pinning its figures.

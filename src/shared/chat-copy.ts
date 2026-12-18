@@ -74,7 +74,7 @@ export interface ThreadCopy {
      * is on plan, `caloriesOnPlan` when the calories are and a declared marker is not (its own
      * line follows), and the two share-of-day sentences for a calories pill that is high.
      */
-    headline: { onPlan: string; caloriesOnPlan: string; caloriesHigh: string; caloriesHighFirst: (v: { kcal: string; share: string }) => string };
+    headline: { onPlan: string; caloriesOnPlan: string; caloriesHigh: string; caloriesVeryHigh: string; caloriesHighFirst: (v: { kcal: string; share: string }) => string };
     /** The camera caption, quoted back. */
     noted: (v: { note: string }) => string;
   };
@@ -91,13 +91,6 @@ export interface ThreadCopy {
     veryHigh: (v: { nutrient: string; eaten: string; target: string; unit: string }) => string;
     easyTail: string;
   };
-  /**
-   * The answer to a meal over half the day's allowance: no judgement, only what remains — or,
-   * when nothing does, support with no numbers in it. `{left}` is the remaining kcal budget AFTER
-   * the meal, formatted for the language.
-   */
-  bigMealLeft: (v: { left: string }) => string;
-  bigMealOver: string;
 }
 
 const THREAD = (i18n: I18n): ThreadCopy => ({
@@ -132,6 +125,7 @@ const THREAD = (i18n: I18n): ThreadCopy => ({
       caloriesOnPlan: i18n._("thread.firstVerdict.headline.caloriesOnPlan", undefined, { message: "Calories on plan." }),
       caloriesHigh: i18n._("thread.firstVerdict.headline.caloriesHigh", undefined, { message: "A big share of your day in one meal." }),
       caloriesHighFirst: (v: { kcal: string; share: string }) => i18n._("thread.firstVerdict.headline.caloriesHighFirst", v, { message: "{kcal}kcal, about {share} of today. A lighter next meal evens it out." }),
+      caloriesVeryHigh: i18n._("thread.firstVerdict.headline.caloriesVeryHigh", undefined, { message: "More than half your day in one meal." }),
     },
     noted: (v: { note: string }) => i18n._("thread.firstVerdict.noted", v, { message: "“{note}” — noted, it's in the numbers." }),
   },
@@ -140,8 +134,6 @@ const THREAD = (i18n: I18n): ThreadCopy => ({
     veryHigh: (v) => i18n._("thread.capLine.veryHigh", v, { message: "{nutrient} is very high for one meal: {eaten} of your {target}{unit}." }),
     easyTail: i18n._("thread.capLine.easyTail", undefined, { message: "Go easy on it for the rest of today." }),
   },
-  bigMealLeft: (v) => i18n._("thread.bigMealLeft", v, { message: "Logged. {left}kcal left today." }),
-  bigMealOver: i18n._("thread.bigMealOver", undefined, { message: "Logged. One big meal doesn't ruin the day." }),
 });
 
 /** The thread's words in one language. English for one nobody has written yet. */

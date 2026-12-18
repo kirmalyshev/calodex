@@ -9,6 +9,111 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.2"
+#~ msgstr "ฉันได้โปรตีนพอไหม?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.0"
+#~ msgstr "สัปดาห์นี้ของฉันเป็นยังไงบ้าง?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.1"
+#~ msgstr "คืนนี้ควรกินอะไรดี?"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.correction"
+#~ msgstr "อัปเดตแล้ว — {kcal}kcal {day}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.satfat"
+#~ msgstr "มื้อนี้ไขมันอิ่มตัวค่อนข้างสูง ที่ประเมินให้เพราะคุณขอไว้เท่านั้น"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.sodium"
+#~ msgstr "มื้อนี้โซเดียมค่อนข้างสูง ที่ประเมินให้เพราะคุณขอไว้เท่านั้น"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.left"
+#~ msgstr "วันนี้เหลือ {left} จาก {plan} ของคุณ โปรตีน {protein} จาก {proteinTarget} ก."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainLeft"
+#~ msgstr "วันนี้ยังต้องเติมอีก {left} จาก {plan} ของคุณ และโปรตีน {protein} จาก {proteinTarget} ก. ทำต่อไปนะ"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainLeft"
+#~ msgstr "วันนี้ยังต้องเติมอีก {left} จาก {plan} ของคุณ และโปรตีน {protein} จาก {proteinTarget} ก. ทำต่อไปนะ"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.running.over"
+#~ msgstr "วันนี้เกิน {plan} ของคุณไป {over} โปรตีน {protein} จาก {proteinTarget} ก."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.gainOver"
+#~ msgstr "วันนี้เกิน {plan} ของคุณไป {over} และโปรตีน {protein} จาก {proteinTarget} ก. แผนเพิ่มน้ำหนักตั้งใจให้เกินอยู่แล้ว พรุ่งนี้เริ่มตัวเลขใหม่"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.gainOver"
+#~ msgstr "วันนี้เกิน {plan} ของคุณไป {over} และโปรตีน {protein} จาก {proteinTarget} ก. แผนเพิ่มน้ำหนักตั้งใจให้เกินอยู่แล้ว พรุ่งนี้เริ่มตัวเลขใหม่"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftOther"
+#~ msgstr "แม้จะคร่าวๆ ก็นับนะ: วันนี้เหลือประมาณ {left} จาก {plan} ของคุณ"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowLeftGain"
+#~ msgstr "แม้จะคร่าวๆ ก็นับนะ: วันนี้ยังต้องเติมอีกประมาณ {left} จาก {plan} ของคุณ"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverGain"
+#~ msgstr "แม้จะคร่าวๆ ก็นับนะ: วันนี้เกิน {plan} ของคุณไปประมาณ {over}"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.lowOverOther"
+#~ msgstr "แม้จะคร่าวๆ ก็นับนะ: วันนี้เกิน {plan} ของคุณไปประมาณ {over} พรุ่งนี้เริ่มตัวเลขใหม่"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherLeft"
+#~ msgstr "จึงเหลือ {left} จาก {plan} ของคุณสำหรับวันนี้ และโปรตีน {protein} จาก {proteinTarget} ก."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherLeft"
+#~ msgstr "จึงเหลือ {left} จาก {plan} ของคุณสำหรับวันนี้ และโปรตีน {protein} จาก {proteinTarget} ก."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmetic.otherOver"
+#~ msgstr "ทำให้วันนี้เกิน {plan} ของคุณไป {over} และโปรตีน {protein} จาก {proteinTarget} ก. พรุ่งนี้เริ่มตัวเลขใหม่"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.firstVerdict.arithmeticAlone.otherOver"
+#~ msgstr "ทำให้วันนี้เกิน {plan} ของคุณไป {over} และโปรตีน {protein} จาก {proteinTarget} ก. พรุ่งนี้เริ่มตัวเลขใหม่"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+#~ msgid "thread.coachStarters.busy"
+#~ msgstr "ขอเล่าเลยว่ากินอะไรไป"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.noted"
 msgstr "“{note}” — รับทราบ รวมไว้ในตัวเลขแล้ว"
 
@@ -198,16 +303,6 @@ msgid "tg.logged"
 msgstr "จดแล้ว"
 
 #. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealLeft"
-msgstr "จดแล้ว วันนี้เหลือ {left}kcal"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.bigMealOver"
-msgstr "จดแล้ว มื้อใหญ่มื้อเดียวไม่ทำลายทั้งวัน"
-
-#. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.refusal.subscription-required"
 msgstr "ต้องสมัครสมาชิกจึงจะจดมื้ออาหารได้ เริ่มทดลองใช้ฟรีบนเว็บเพื่อใช้งานต่อ"
@@ -226,6 +321,11 @@ msgstr "จะจดแบบนี้สำหรับ {date} — ถูกไ
 #: src/backend/telegram/copy.ts
 msgid "tg.meal"
 msgstr "มื้ออาหาร"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
+msgid "thread.firstVerdict.headline.caloriesVeryHigh"
+msgstr "มื้อเดียวกินเกินครึ่งของทั้งวันไปแล้ว"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
