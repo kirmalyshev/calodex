@@ -119,6 +119,17 @@ describe("closed-day badges are a morning moment", () => {
     expect(res?.badges.find((b) => b.id === "43-hat-trick")?.goalDate).toBe(dateMinus(today, 1));
   });
 
+  it("does not bridge an under-floor day between on-goal days", async () => {
+    const { userId, target, today } = await openAccount();
+    await store.insertMeal(meal(userId, dateMinus(today, 3), target));
+    await store.insertMeal(meal(userId, dateMinus(today, 2), 1));
+    await store.insertMeal(meal(userId, dateMinus(today, 1), target));
+    const res = await milestones(deps, userId);
+    expect(res?.unseen).toContain("10-one-hit-wonder");
+    expect(res?.unseen).not.toContain("42-double-take");
+    expect(res?.unseen).not.toContain("43-hat-trick");
+  });
+
   it("a backfill after the day's first open waits for the next morning", async () => {
     const { userId, target, today } = await openAccount();
     await milestones(deps, userId); // the morning's first open: evaluation runs, nothing to award yet
