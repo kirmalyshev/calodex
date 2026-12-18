@@ -60,7 +60,7 @@ export const BADGES: readonly Badge[] = [
 
 export const BADGE_IDS: ReadonlySet<string> = new Set(BADGES.map((x) => x.id));
 
-/** The badges a closed day at or under the target earns. Their celebration never belongs to the meal write that happened to evaluate them (#4591). */
+/** The badges a closed day at or under the target earns. Their rows carry the day they belong to, so the celebration can name it (#4591). */
 export const DAY_GOAL_BADGE_IDS: ReadonlySet<string> = new Set(["10-one-hit-wonder", "11-loyalty-iii", "12-bullseye"]);
 
 /** One logged meal, reduced to what a criterion reads. `createdDate`/`createdHour` are the instant it was LOGGED, in the account's zone. */
