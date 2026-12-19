@@ -101,6 +101,12 @@ export interface ChatCoreDeps {
   enqueue?: (turn: QueuedTurn) => Promise<void>;
   /** Whether this account's outbox has turns waiting to go: a new turn then joins the end of it. */
   waiting?: () => boolean;
+  /**
+   * The composer-blocking count crossed zero, in either direction. An outbox client holds its text
+   * drain while it is true and drains when it lifts (#4650): a turn queued behind this one must not
+   * reach the server beside it. Called on the transitions only.
+   */
+  onInflight?: (active: boolean) => void;
   /** A turn that needs the user went unanswered: its words go back in the composer, the bubble stays beside the failure line. */
   restore?: (words: string, entryId: string) => void;
 }
@@ -204,8 +210,18 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
   let pagedBack = false;
   // Two async owners (a send, a confirm) share the composer's busy state, so it is a count.
   let inflight = 0;
-  const begin = () => { inflight++; set({ busy: true }); };
-  const end = () => { if (--inflight <= 0) { inflight = 0; set({ busy: false }); } };
+  const begin = () => {
+    inflight++;
+    set({ busy: true });
+    if (inflight === 1) deps.onInflight?.(true);
+  };
+  const end = () => {
+    if (--inflight <= 0) {
+      inflight = 0;
+      set({ busy: false });
+      deps.onInflight?.(false);
+    }
+  };
   const settling = (id: string, on: boolean) => {
     const next = new Set(state.settling);
     if (on) next.add(id); else next.delete(id);

@@ -40,6 +40,7 @@ function harness(o: {
   pendings?: () => Promise<PendingMealsResponse>;
   enqueue?: (turn: QueuedTurn) => Promise<void>;
   waiting?: () => boolean;
+  inflight?: (active: boolean) => void;
   profileFn?: () => ProfileResponse | null;
 } = {}) {
   const fake = { pages: o.pages ?? [], refreshes: 0, cancelled: [] as string[] };
@@ -65,6 +66,7 @@ function harness(o: {
     uid: () => `c${++n}`,
     ...(o.enqueue ? { enqueue: o.enqueue } : {}),
     ...(o.waiting ? { waiting: o.waiting } : {}),
+    ...(o.inflight ? { onInflight: o.inflight } : {}),
   });
   return { core, fake };
 }
@@ -94,6 +96,26 @@ describe("a message typed in flight (calodex_app#4630)", () => {
     gate.resolve({ kind: "answered", text: "ok" });
     await first;
     await second;
+  });
+
+  it("keeps the drain closed until the running turn settles, not merely until the queued one is kept (#4650)", async () => {
+    // The outbox has no knowledge of the live turn; the core says when its count of composer-blocking
+    // round trips crosses zero. The queued send's own bookkeeping finishes long before the turn it is
+    // waiting behind, and must not be the signal that opens the drain.
+    const gate = deferred<HandleTextResult>();
+    const inflight: boolean[] = [];
+    const { core } = harness({
+      send: () => gate.promise,
+      enqueue: async () => {},
+      inflight: (active) => inflight.push(active),
+    });
+    const first = core.send("half that");
+    const second = core.send("and no oil");
+    await second;
+    expect(inflight).toEqual([true]);
+    gate.resolve({ kind: "answered", text: "ok" });
+    await first;
+    expect(inflight).toEqual([true, false]);
   });
 });
 
