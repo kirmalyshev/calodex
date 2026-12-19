@@ -8,7 +8,8 @@ export type PhotoQueueState = (typeof PHOTO_QUEUE_STATES)[number];
 
 /** `new` is where a job starts: a client creates the row in that state rather than moving it. */
 export const PHOTO_QUEUE_MOVES: Readonly<Record<PhotoQueueState | "new", readonly PhotoQueueState[]>> = {
-  new: ["reading", "waiting"],
+  // Creation, not moves: a client starts a row here. restoreSaved (phone) also starts persisted rows as failed, unsent or refused.
+  new: ["reading", "waiting", "failed", "unsent", "refused"],
   reading: ["reading", "waiting", "unsent", "question", "refused", "failed", "done"],
   waiting: ["reading", "failed"],
   unsent: ["reading", "failed"],

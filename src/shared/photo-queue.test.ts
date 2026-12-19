@@ -24,6 +24,10 @@ const WRITE_SITES: [string, From, PhotoQueueState][] = [
   ["phone: enqueue photo or update", "new", "reading"],
   ["phone: restore a waiting correction", "new", "waiting"],
   ["phone: restore a running job", "new", "reading"],
+  // restoreSaved (src/mobile/lib/photo-queue.ts) creates the persisted rows in their saved state, not in reading.
+  ["phone: restoreSaved a failed row", "new", "failed"],
+  ["phone: restoreSaved an unsent row", "new", "unsent"],
+  ["phone: restoreSaved a refused row", "new", "refused"],
   ["phone: resend a waiting job", "waiting", "reading"],
   ["phone: resend an unsent photo", "unsent", "reading"],
   ["phone: automatic retry or follow", "reading", "reading"],
