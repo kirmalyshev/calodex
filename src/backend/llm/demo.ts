@@ -200,8 +200,8 @@ export function demoPorts(): LlmPorts {
       ? nothingOnThePlate()
       : caption.includes(DEMO_GRAMS_QUESTION)
         // The grams question, canned like the seeded oil one — the analyzer's only other shape the
-        // rough card answers (#148). The low confidence rides with it: a question on a confident
-        // plate is one `mayAsk` would rightly never ask.
+        // rough card answers (#148). The low confidence rides with it: this canned plate is a rough
+        // read, not a confident one.
         ? { ...plateFor(hash(caption + input.images.length + (input.images[0]?.byteLength ?? 0))),
             confidence: "low" as const, question: DEMO_GRAMS_Q }
         : caption.includes(DEMO_OIL_CAPTION)

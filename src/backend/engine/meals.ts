@@ -425,8 +425,11 @@ export async function logPhotoTurn(
  * Four conditions, and every one of them is about whether an answer could help rather than about
  * whether the model wanted to ask:
  *
- *  - LOW CONFIDENCE ONLY. A question under a plate the card calls confident reads as the app
- *    doubting an estimate it just presented as good.
+ *  - NOT HIGH CONFIDENCE. A question under a plate the card calls confident reads as the app
+ *    doubting an estimate it just presented as good. Medium is not that: it is the cap a
+ *    look-alike carries, and suppressing the question there asks nothing (#4628). In practice the
+ *    cap in `prepareAnalysis` means a question never arrives here marked high; this stays the guard
+ *    rather than the mechanism.
  *  - NOT THE FIRST MEAL. The first card is the first verdict, and an interrogation on top
  *    of the one screen that has to show what this product does is one screen doing two jobs.
  *  - THE ACCOUNT CAN AFFORD THE REPLY. A tapped chip is a billed correction, so `checkCaps` is
@@ -446,7 +449,7 @@ async function mayAsk(
   analysis: AnalyzedMeal,
   question: MealQuestion | null,
 ): Promise<MealQuestion | null> {
-  if (!question || analysis.confidence !== "low") return null;
+  if (!question || analysis.confidence === "high") return null;
   if ((await deps.store.countUserAnalyses(userId)) <= 1) return null;
   if (await checkCaps(deps, userId, date, "text")) return null;
   return {

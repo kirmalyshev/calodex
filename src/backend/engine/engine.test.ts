@@ -562,11 +562,13 @@ describe("the question after the card", () => {
     expect((await chatHistory(d, userId, { limit: 10 })).entries.some((e) => "text" in e && e.text === QUESTION.text)).toBe(false);
   });
 
-  it("asks only about a plate it is unsure of", async () => {
-    for (const confidence of ["medium", "high"] as const) {
+  it("asks a medium-confidence question too — the question itself is the uncertainty signal", async () => {
+    // #4628: a look-alike is capped at medium, and suppressing the question there asks nothing.
+    // A raw high with a question reaches here as the same medium through `prepareAnalysis`.
+    for (const confidence of ["low", "medium", "high"] as const) {
       const userId = await onboard();
       const res = await second(makeDeps({}, asks({ confidence })), userId);
-      expect(res.question).toBeUndefined();
+      expect(res.question).toEqual(QUESTION);
     }
   });
 

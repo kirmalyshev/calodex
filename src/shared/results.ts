@@ -28,8 +28,8 @@ export interface MealLogged {
    * The one thing Calodex would ask about this plate, when there is one worth asking.
    *
    * ABSENT is the normal case, and the surface must render nothing for it: the engine only asks
-   * about a low-confidence plate, past an account's first meal, when the account could afford the
-   * reply. The answer goes back through the ordinary text turn with this meal in focus, so the
+   * about a plate it is not confident in, past an account's first meal, when the account could
+   * afford the reply. The answer goes back through the ordinary text turn with this meal in focus, so the
    * chips are a shortcut for typing rather than a route of their own.
    */
   question?: MealQuestion;
