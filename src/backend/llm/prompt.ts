@@ -177,7 +177,7 @@ export const RouteSchema = z.object({
  * foods whose nutrition is not interchangeable. One sentence, shared by both photo prompts, so
  * the lean experiment cannot drift back to the behaviour the full prompt fixed.
  */
-const LOOK_ALIKE_RULE = "When two foods look alike and choosing the wrong one would clearly change kcal or protein (breaded fish cake, chicken nugget or potato cake; one noodle soup or another), estimate the likelier one, set confidence at most \"medium\", and set question to ask which one it was — the likelier one first, the look-alike as another option — and never leave question null for such a food. If the item you choose is a fish cake, chicken nugget, potato cake or another fried or minced cake, those identities are never visually certain: always set question to choose among fish cake, chicken nugget and potato cake, even when the item looks exactly like one.";
+const LOOK_ALIKE_RULE = "When two foods look alike and choosing the wrong one would clearly change kcal or protein (breaded fish cake, chicken nugget or potato cake; one noodle soup or another), estimate the likelier one, set confidence at most \"medium\", and set question to ask which one it was — the likelier one first, the look-alike as another option — and never leave question null for such a food. If the item you choose is a fish cake, chicken nugget or potato cake, those identities are never visually certain: always set question to choose among fish cake, chicken nugget and potato cake, even when the item looks exactly like one.";
 
 export const SYSTEM = `You estimate the nutritional content of a meal from photographs.
 
