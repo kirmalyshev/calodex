@@ -136,6 +136,14 @@ describe("the prompt-side fields", () => {
     expect(out.question).toEqual(QUESTION);
   });
 
+  test("a high-confidence answer cannot carry an open question", () => {
+    // The question exists because identification or portion is not plain, and `high` is defined
+    // as both being plain. The prompt says so; this is the part a model cannot talk its way past.
+    expect(prepareAnalysis(plate({ question: QUESTION, confidence: "high" })).analysis.confidence).toBe("medium");
+    expect(prepareAnalysis(plate({ question: QUESTION, confidence: "medium" })).analysis.confidence).toBe("medium");
+    expect(prepareAnalysis(plate({ question: QUESTION, confidence: "low" })).analysis.confidence).toBe("low");
+  });
+
   test("no question is null, not undefined — the caller branches on it", () => {
     expect((prepareAnalysis(plate())).question).toBeNull();
     expect((prepareAnalysis(plate({ question: null }))).question).toBeNull();

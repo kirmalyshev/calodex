@@ -84,6 +84,9 @@ export function prepareAnalysis(analysis: AnalyzedMeal): {
   // A mark the item's own numbers cannot support is not stored either — `isCookingFat` argues why.
   const meal = {
     ...rest,
+    // `high` means identification and portion are both plain; an open question says one of them
+    // is not. The prompt is only a request — this is the same cap, enforced where the meal is made.
+    confidence: question && rest.confidence === "high" ? "medium" : rest.confidence,
     items: rest.items.map((raw) => {
       const it = reconcileKcal(raw);
       if (it.role !== "cooking-fat" || isCookingFat(it)) return it;

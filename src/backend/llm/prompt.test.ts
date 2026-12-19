@@ -10,7 +10,7 @@ import type { FoodTargets, Profile } from "@eait/shared";
 import { blankProfile } from "../store.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "./port.ts";
 import {
-  COACH_TOOL_DEFS, CoachReplySchema, MealAnalysisSchema, SYSTEM, SYSTEM_COACH, SYSTEM_ROUTE,
+  COACH_TOOL_DEFS, CoachReplySchema, MealAnalysisSchema, SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_COACH, SYSTEM_ROUTE,
   SYSTEM_TEXT_CORRECTION, SYSTEM_TEXT_MEAL, buildCoachContext, buildRouteText,
   buildTextCorrectionText, buildTextMealText, buildUserText, languageLine,
 } from "./prompt.ts";
@@ -76,6 +76,18 @@ const PLATE = {
 
 const QPROFILE = { lang: "en", restrictions: [] } as unknown as Profile;
 const QTARGETS: FoodTargets = { kcal: 2000, protein_g: 140, fat_g: 67, carbs_g: 230 };
+
+test("both photo prompts make a look-alike food a medium-confidence question", () => {
+  const rule = "When two foods look alike and choosing the wrong one would clearly change kcal or protein";
+  for (const prompt of [SYSTEM, SYSTEM_ANALYSIS_LEAN]) {
+    expect(prompt).toContain(rule);
+    expect(prompt).toContain('confidence at most "medium"');
+    expect(prompt).toContain("the look-alike as another option");
+    expect(prompt).toContain("never leave question null for such a food");
+    expect(prompt).toContain("If the item you choose is a fish cake, chicken nugget or potato cake");
+    expect(prompt).toContain("choose among fish cake, chicken nugget and potato cake");
+  }
+});
 
 test("the photo prompt is allowed one closed question, and never one about the eater", () => {
   expect(SYSTEM).toContain("Never ask about the user's body or goals.");

@@ -172,6 +172,13 @@ export const RouteSchema = z.object({
 
 // ── Photo analysis ───────────────────────────────────────────────────────────────────────────
 
+/**
+ * The ambiguity qwen rated `high` and never asked about (#4628): two visually near-identical
+ * foods whose nutrition is not interchangeable. One sentence, shared by both photo prompts, so
+ * the lean experiment cannot drift back to the behaviour the full prompt fixed.
+ */
+const LOOK_ALIKE_RULE = "When two foods look alike and choosing the wrong one would clearly change kcal or protein (breaded fish cake, chicken nugget or potato cake; one noodle soup or another), estimate the likelier one, set confidence at most \"medium\", and set question to ask which one it was — the likelier one first, the look-alike as another option — and never leave question null for such a food. If the item you choose is a fish cake, chicken nugget or potato cake, those identities are never visually certain: always set question to choose among fish cake, chicken nugget and potato cake, even when the item looks exactly like one.";
+
 export const SYSTEM = `You estimate the nutritional content of a meal from photographs.
 
 You are looking at ONE meal. Several images are different angles of that same meal, never separate meals.
@@ -186,6 +193,7 @@ Rules:
 - If the image contains no food or drink, set isFood to false, return zero totals and an empty items array, and say what you saw in notes.
 - Estimate. Never refuse and never hold the estimate back for something you would rather know first — a refusal reads to the user as a broken app.
 - If ONE answer from the eater would change the numbers most, put it in question — the question in the reply language, 2–4 short options, the most likely first. Examples: cooked in oil or dry; small, medium or large plate; chicken or turkey. Otherwise null. Never ask about the user's body or goals.
+- ${LOOK_ALIKE_RULE}
 - Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
@@ -214,6 +222,7 @@ Rules:
 - If the image contains no food or drink, set isFood to false, return zero totals and an empty items array, and say what you saw in notes.
 - Estimate. Never refuse and never hold the estimate back for something you would rather know first — a refusal reads to the user as a broken app.
 - If ONE answer from the eater would change the numbers most, put it in question — the question in the reply language, 2–4 short options, the most likely first. Examples: cooked in oil or dry; small, medium or large plate; chicken or turkey. Otherwise null. Never ask about the user's body or goals.
+- ${LOOK_ALIKE_RULE}
 - Per-item numbers are limited to grams and kcal_per_100g; the meal-level kcal/protein_g/carbs_g/fat_g are the only macros you give. Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
