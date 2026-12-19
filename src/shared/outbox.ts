@@ -103,7 +103,11 @@ export function createOutboxOrder(): OutboxOrder {
   let composerInFlight = false;
   let oldestNoteAt: string | null = null;
   const listeners = new Set<() => void>();
-  const changed = () => { for (const listener of listeners) listener(); };
+  const changed = () => {
+    for (const listener of listeners) {
+      try { listener(); } catch (e) { console.warn("[outbox] order listener failed:", e); }
+    }
+  };
 
   return {
     waits(entry) {

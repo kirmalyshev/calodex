@@ -388,4 +388,19 @@ describe("the outbox order (#4650)", () => {
     order.setJobs([]);
     expect(seen).toEqual([1, 1, 1, 1]);
   });
+
+  it("one listener's failure does not keep the next owner from hearing the lift", () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const order = createOutboxOrder();
+      const seen: number[] = [];
+      order.subscribe(() => { throw new Error("listener failed"); });
+      order.subscribe(() => seen.push(1));
+      order.setComposerInFlight(true);
+      expect(seen).toEqual([1]);
+    } finally {
+      console.warn = warn;
+    }
+  });
 });
