@@ -45,7 +45,7 @@ import type {
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
 import { blobSrc, ctaEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
-import { rereadUpdating, failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
+import { rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
@@ -342,7 +342,7 @@ export function takeTurn(
     } catch (err) {
       // Cleared BEFORE `render()`: a rebuilt chat screen waits on `outstanding`, and this turn is
       // still it, so waiting here would be the turn waiting on itself.
-      if (err instanceof Unauthenticated) { outstanding = null; await render(); return; }
+      if (err instanceof Unauthenticated) { outstanding = null; outboxOrder.setComposerInFlight(false); await render(); return; }
       // A write that landed is never "try again": that would log the meal twice. One that has its
       // own words — a turn kept for later — says those rather than "sent".
       report(wrote ? (typeof said === "string" ? said : COPY.sentReload) : refusalWords(err));
@@ -358,9 +358,11 @@ export function takeTurn(
     }
   })();
   outstanding = run;
+  outboxOrder.setComposerInFlight(true);
   void run.finally(() => {
     if (outstanding !== run) return;
     outstanding = null;
+    outboxOrder.setComposerInFlight(false);
     settled?.();
   });
 }
@@ -941,11 +943,14 @@ export async function flush(): Promise<void> {
   if (me.entitlement.active) {
     for (const e of [...outbox.entries]) if (e.userId === uid && e.held?.kind === "subscription-required") await outbox.resend(e.id, uid);
   }
-  // Which meals are being updated, asked before a correction goes: a reload or another device
+  // Which typed-turn jobs are running, asked before text goes: a reload, another tab or the phone
   // started updates this tab has not heard of.
-  if (outbox.entries.some((e) => e.focusMealId !== undefined && !e.held)) await rereadUpdating();
+  if (outbox.entries.some((e) => e.kind === "text" && !e.held)) await rereadUpdating();
   await outbox.drain(uid);
 }
+
+// A hold lifting is a drain prompt, not a redraw: the text that waited behind the turn goes now.
+outboxOrder.subscribe(() => { void flush(); });
 
 // ── The route table and the renderer ──────────────────────────────────────────────────────────
 

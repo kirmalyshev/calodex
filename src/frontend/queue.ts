@@ -15,7 +15,7 @@ import { blobSrc } from "./kit.ts";
 import {
   cachedProfile, el, flush, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords,
   } from "./shell.ts";
-import { holdWhileUpdating } from "./outbox.ts";
+import { holdWhileUpdating, outboxOrder } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
@@ -70,7 +70,11 @@ interface Job {
 // Rows live in this tab; a reload gets the server's running jobs back through `restoreJobs`.
 let jobs: Job[] = [];
 const views = new Set<() => void>();
-const changed = () => { for (const v of views) v(); };
+const changed = () => {
+  // The note jobs are an ordering input to the outbox's one typed-turn predicate (#4650).
+  outboxOrder.setJobs(jobs);
+  for (const v of views) v();
+};
 
 const RANGES = [[0, 15], [15, 45], [45, 80], [80, 99]] as const;
 const percent = (j: Job): number => {
