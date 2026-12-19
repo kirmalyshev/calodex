@@ -41,6 +41,8 @@ export function widen(l: z.infer<typeof LeanSchema>): z.infer<typeof MealAnalysi
   const share = (v: number, k: number) => Math.round(((v * k) / sum) * 10) / 10;
   return {
     ...l,
+    // A photo estimate never carries a user-stated total — that field is a correction's.
+    statedTotalKcal: null,
     satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
     items: l.items.map((i, n) => ({
       ...i, kcal: Math.round(kc[n]!),

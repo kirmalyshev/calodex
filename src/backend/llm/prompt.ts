@@ -126,7 +126,7 @@ export const MealAnalysisSchema = z.object({
   // committed to here BEFORE the rows it constrains, so the model itemises toward the number rather
   // than discovering it afterwards. The enforcement is not the model's arithmetic — it is
   // `prepareAnalysis`, which rescales the rows to it (calodex_app#4629).
-  statedTotalKcal: z.number().positive().nullable().optional()
+  statedTotalKcal: z.number().positive().nullable().default(null)
     .describe("The total kcal the user stated about this meal in their own words, as a bare number — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
   items: z.array(MealItemSchema),
   kcal: z.number().nonnegative(),
