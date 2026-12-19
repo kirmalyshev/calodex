@@ -237,6 +237,54 @@ describe("routeText", () => {
     expect(user!.content).toContain("The user said: In oil");
   });
 
+  test("a stated total survives the seam into the correction analysis (calodex_app#4629)", async () => {
+    // The eval's failure shape: rows unscaled because the field never reached prepareAnalysis.
+    // The model half of the channel is the schema description; this half is the transport's.
+    const stated = {
+      ...ANALYSIS, statedTotalKcal: 300, kcal: 300,
+      items: [{ name: "Laksa", name_en: "laksa", grams: 300, kcal: 400,
+        protein_g: 10, carbs_g: 40, fat_g: 20, kcal_per_100g: 133 }],
+    };
+    const { llm } = ports([{ intent: "correction" }, stated]);
+    const out = await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true } as unknown as Parameters<typeof llm.routeText>[0]);
+    expect(out.intent).toBe("correction");
+    const analysis = (out as { analysis: Record<string, unknown> }).analysis;
+    expect(analysis.statedTotalKcal).toBe(300);
+  });
+
+  test("the wire schema tells the model what statedTotalKcal is for", async () => {
+    // qwen3-vl never wrote the field off the prose rule alone: a weak model fills what the schema
+    // describes, not what the prompt mentions once. The instruction has to travel IN the schema.
+    const { llm, bodies } = ports([{ intent: "correction" }, ANALYSIS]);
+    await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true } as unknown as Parameters<typeof llm.routeText>[0]);
+    const schema = (bodies[1] as { response_format: { json_schema: { schema: { properties: Record<string, { description?: string }> } } } })
+      .response_format.json_schema.schema;
+    expect(schema.properties.statedTotalKcal?.description ?? "").toContain("total");
+  });
+
+  test("the wire schema REQUIRES statedTotalKcal, nullable (calodex_app#4629)", async () => {
+    // The description alone changed nothing: the eval tap still read ABSENT on 4/4 calls. A key in
+    // `required` is the one instruction a structured-output provider cannot drop — the model emits
+    // it as null when the user stated no total, which is the nullable half.
+    const { llm, bodies } = ports([{ intent: "correction" }, ANALYSIS]);
+    await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true } as unknown as Parameters<typeof llm.routeText>[0]);
+    const schema = (bodies[1] as { response_format: { json_schema: { schema: { required?: string[] } } } })
+      .response_format.json_schema.schema;
+    expect(schema.required ?? []).toContain("statedTotalKcal");
+  });
+
+  test("a response omitting statedTotalKcal still parses, as no stated total", async () => {
+    // Required on the WIRE, tolerant at the parse: a provider that drops the key anyway degrades
+    // to the old behaviour (no enforcement) instead of burning the schema retry on every answer.
+    const omitting = { ...ANALYSIS } as Record<string, unknown>;
+    delete omitting.statedTotalKcal;
+    const { llm } = ports([{ intent: "correction" }, omitting]);
+    const out = await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true } as unknown as Parameters<typeof llm.routeText>[0]);
+    expect(out.intent).toBe("correction");
+    const analysis = (out as { analysis: Record<string, unknown> }).analysis;
+    expect(analysis.statedTotalKcal ?? null).toBeNull();
+  });
+
   test("a correction with nothing to correct never reaches the correction prompt", async () => {
     // No focus meal, so there is no correction to make and the switch below degrades to `answer`
     // whatever comes back. The `text-meal` speculation beside the router (#70) is the only call

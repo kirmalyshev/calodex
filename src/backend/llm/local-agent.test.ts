@@ -78,6 +78,8 @@ const ANALYSIS = {
     protein_g: 13, carbs_g: 1.1, fat_g: 11, kcal_per_100g: 155 }],
   kcal: 155, protein_g: 13, carbs_g: 1.1, fat_g: 11, satfat_g: 3.3, fiber_g: 0,
   sugar_g: 1.1, sodium_mg: 124, confidence: "medium", notes: "",
+  // The wire schema requires the key, so a real reply carries it — null nearly always.
+  statedTotalKcal: null,
 };
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);

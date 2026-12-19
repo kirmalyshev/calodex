@@ -63,6 +63,55 @@ function reconcileKcal<T extends { ref?: string | undefined; kcal?: number | und
 /** One step down, and no further. `low` is already the loudest thing the card can say. */
 const DOWNGRADE: Record<string, string> = { high: "medium", medium: "low", low: "low" };
 
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/** The meal-level micros a portion scaling moves with the portion. */
+const MEAL_MICROS = ["satfat_g", "fiber_g", "sugar_g", "sodium_mg"] as const;
+
+/**
+ * The stated-total enforcement (calodex_app#4629). A correction the user states a total in —
+ * exact, or a maximum like "300 kcal at most" — carries the number in `statedTotalKcal`, because
+ * proportional rescaling over four macros x N rows is arithmetic a model cannot be trusted to do
+ * in its head: it wrote rows summing to 432 under notes swearing the 300 cap was applied. The rows
+ * ARE the portion — "half portion" is fewer grams, not a lower density — so grams, the four macros
+ * and the meal-level micros all scale by one factor, and `kcal_per_100g` alone stays: scaling
+ * grams and kcal together cannot move a density.
+ *
+ * DOWN only, never up. A ceiling the honest rows already satisfy is met, and an exact total above
+ * them is not a serving instruction: scaling up would invent food nobody ate. An item missing its
+ * kcal is no working to scale by, and the meal passes through unscaled — the reconciliation below
+ * already refuses to read a missing number as zero.
+ */
+function scaleToStatedTotal<T extends {
+  isFood: boolean;
+  items: Array<{ grams: number; kcal?: number | undefined; protein_g?: number | undefined; carbs_g?: number | undefined; fat_g?: number | undefined }>;
+}>(meal: T, stated: number | null | undefined): T {
+  if (!meal.isFood || meal.items.length === 0 || typeof stated !== "number" || !(stated > 0)) return meal;
+  let sum = 0;
+  for (const it of meal.items) {
+    if (typeof it.kcal !== "number") return meal;
+    sum += it.kcal;
+  }
+  if (!(sum > stated) || sum <= 0) return meal;
+  const f = stated / sum;
+  const num = (v: number | undefined, round: (n: number) => number): number | undefined =>
+    typeof v === "number" ? round(v * f) : undefined;
+  return {
+    ...meal,
+    items: meal.items.map((it) => ({
+      ...it,
+      grams: round1(it.grams * f),
+      kcal: num(it.kcal, Math.round),
+      protein_g: num(it.protein_g, round1),
+      carbs_g: num(it.carbs_g, round1),
+      fat_g: num(it.fat_g, round1),
+    })),
+    ...Object.fromEntries(
+      MEAL_MICROS.map((k) => [k, num((meal as Record<string, unknown>)[k] as number | undefined, round1)]),
+    ),
+  };
+}
+
 /**
  * Reconcile an analysis with itself, and take the prompt-side fields off it.
  *
@@ -80,9 +129,9 @@ export function prepareAnalysis(analysis: AnalyzedMeal): {
   analysis: AnalyzedMeal;
   question: { text: string; options: string[] } | null;
 } {
-  const { scale: _scale, labelRead: _labelRead, question, ...rest } = analysis;
+  const { scale: _scale, labelRead: _labelRead, statedTotalKcal, question, ...rest } = analysis;
   // A mark the item's own numbers cannot support is not stored either — `isCookingFat` argues why.
-  const meal = {
+  const meal = scaleToStatedTotal({
     ...rest,
     // `high` means identification and portion are both plain; an open question says one of them
     // is not. The prompt is only a request — this is the same cap, enforced where the meal is made.
@@ -93,7 +142,7 @@ export function prepareAnalysis(analysis: AnalyzedMeal): {
       const { role: _role, ...stripped } = it;
       return stripped;
     }),
-  };
+  }, statedTotalKcal);
   const out = { analysis: meal, question: question ?? null };
 
   // Nothing to reconcile against. A model that returned totals and no items has failed to itemise,

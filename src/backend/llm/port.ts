@@ -41,6 +41,13 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
    * Prompt-side like the two above — the engine turns it into `MealRecord.label` or a refusal.
    */
   labelRead?: "read" | "unreadable" | null | undefined;
+  /**
+   * A total the USER stated in a correction ("300 kcal at most"), written as a bare number because
+   * proportional rescaling over four macros x N rows is arithmetic a model cannot be trusted to do
+   * in its head — it writes the number, `prepareAnalysis` does the scaling (calodex_app#4629).
+   * Null on every estimate the user stated nothing about, which is nearly all of them.
+   */
+  statedTotalKcal?: number | null | undefined;
 };
 // Both live in an intersection rather than on the shared `MealAnalysis`, and that is the point of
 // them being here: they are PROMPT-SIDE. They explain or continue an estimate rather than describing
