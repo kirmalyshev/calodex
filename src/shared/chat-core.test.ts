@@ -73,6 +73,30 @@ const user = (core: ChatCore, id: string) =>
   core.state.entries.find((e): e is ThreadEntry & { role: "user" } => e.id === id && e.role === "user");
 const errors = (core: ChatCore) => core.state.entries.filter((e) => e.role === "error");
 
+describe("a message typed in flight (calodex_app#4630)", () => {
+  it("is queued behind the running turn, not dropped", async () => {
+    // The prod shape: a correction still in the model, the user types again, `inflight > 0` made
+    // `send` return undefined and the words were gone. The outbox already owns "kept turns go
+    // first"; an in-flight send is the same ordering need.
+    const gate = deferred<HandleTextResult>();
+    const enqueued: QueuedTurn[] = [];
+    const { core } = harness({
+      send: () => gate.promise,
+      enqueue: async (t) => { enqueued.push(t); },
+    });
+    const first = core.send("half that");
+    expect(first).not.toBeUndefined();
+    const second = core.send("and no oil");
+    expect(second).not.toBeUndefined();
+    await settle();
+    expect(enqueued).toHaveLength(1);
+    expect(enqueued[0]!.text).toBe("and no oil");
+    gate.resolve({ kind: "answered", text: "ok" });
+    await first;
+    await second;
+  });
+});
+
 describe("send's four failure branches", () => {
   it("a refusal the user can answer keeps its words, marked refused, across the next page", async () => {
     const { core } = harness({ send: () => Promise.reject(refused("subscription-required")) });
@@ -170,7 +194,10 @@ describe("a page that lands while the turn is out", () => {
 });
 
 describe("one turn at a time", () => {
-  it("is busy while a send is out, and refuses a second send until it lands", async () => {
+  it("is busy while a send is out, and refuses a second send until it lands, with no outbox to hold it", async () => {
+    // A client with no outbox cannot queue the words: the refusal stands there, unchanged. The
+    // production clients both carry one, and for them calodex_app#4630 queues the turn — the test
+    // beside this one. The busy signal itself is untouched either way.
     const turn = deferred<HandleTextResult>();
     const { core } = harness({ send: () => turn.promise });
     const first = core.send("one")!;
