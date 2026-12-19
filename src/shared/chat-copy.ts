@@ -106,6 +106,7 @@ const THREAD = (i18n: I18n): ThreadCopy => ({
     "camera-denied": (v) => i18n._("thread.scripted.camera-denied", v, { message: "No camera, no problem. Pick a photo from your library, or just tell me what you ate — both get macros." }),
     "onboarding-done": (v) => i18n._("thread.scripted.onboarding-done", v, { message: "Good — that's onboarding done, and the first day started. One more thing before you go, and it's the only time I'll ask." }),
     "dropped": (v) => i18n._("thread.scripted.dropped", v, { message: "Dropped it." }),
+    "correction-no-change": (v) => i18n._("thread.scripted.correction-no-change", v, { message: "Numbers unchanged — tell me exactly what's off: \"it was chicken, not fish\", \"half the rice\"." }),
   },
   coach: { name: i18n._("thread.coach.name", undefined, { message: "Calodex" }) },
   coachStarters: {

@@ -364,6 +364,11 @@ msgstr "Inget loggat i dag än."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Siffrorna oförändrade — säg exakt vad som är fel: \"det var kyckling, inte fisk\", \"halva risen\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Enligt planen."
 

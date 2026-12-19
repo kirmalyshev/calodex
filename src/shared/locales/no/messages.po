@@ -364,6 +364,11 @@ msgstr "Ingenting logget i dag ennå."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Tallene uendret — si nøyaktig hva som er galt: \"det var kylling, ikke fisk\", \"halvparten av risen\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Innenfor planen."
 

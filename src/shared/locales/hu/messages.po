@@ -364,6 +364,11 @@ msgstr "Ma még semmi nincs rögzítve."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "A számok változatlanok — mondd pontosan, mi a baj: „csirke volt, nem hal\", „fél adag rizs\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "A terv szerint."
 

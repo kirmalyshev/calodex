@@ -364,6 +364,11 @@ msgstr "Dnes zatím nic zapsáno."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Čísla beze změny — řekni přesně, co je špatně: „bylo to kuře, ne ryba\", „půlka rýže\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Podle plánu."
 

@@ -370,6 +370,11 @@ msgstr "Hôm nay chưa ghi gì cả."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Số liệu không đổi — hãy nói chính xác điều gì sai: \"đó là gà, không phải cá\", \"một nửa phần cơm\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Đúng kế hoạch."
 

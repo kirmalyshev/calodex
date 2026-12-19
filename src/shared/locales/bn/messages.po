@@ -364,6 +364,11 @@ msgstr "আজ এখনও কিছু লগ হয়নি।"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "সংখ্যা অপরিবর্তিত — ঠিক কী ভুল বলুন: \"সেটা মুরগি ছিল, মাছ নয়\", \"অর্ধেক ভাত\"।"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "প্ল্যান অনুযায়ী।"
 

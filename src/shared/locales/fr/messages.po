@@ -370,6 +370,11 @@ msgstr "Rien d'enregistré aujourd'hui pour l'instant."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Nombres inchangés — dis-moi exactement ce qui cloche : « c'était du poulet, pas du poisson », « la moitié du riz »."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Dans le plan."
 

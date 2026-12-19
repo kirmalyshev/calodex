@@ -364,6 +364,11 @@ msgstr "ଆଜି ଏପର୍ଯ୍ୟନ୍ତ କିଛି ଲଗ୍ ହୋ�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "ସଂଖ୍ୟା ଅପରିବର୍ତ୍ତିତ — ଠିକ୍ କଣ ଭୁଲ୍ କୁହ: \"ତାହା କୁକୁଡ଼ା ଥିଲା, ମାଛ ନୁହେଁ\", \"ଅଧା ଭାତ\"।"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "ପ୍ଲାନ୍ ଅନୁସାରେ।"
 

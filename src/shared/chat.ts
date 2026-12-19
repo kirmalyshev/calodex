@@ -61,6 +61,8 @@ export const SCRIPTED_LINES = {
   "onboarding-done": null,
   /** A proposed meal the user said no to. The words the app already shows. */
   "dropped": null,
+  /** A correction that left the numbers untouched (calodex_app#4630): the turn still answers. */
+  "correction-no-change": null,
 } as const;
 
 export type ScriptedLineId = keyof typeof SCRIPTED_LINES;
@@ -77,7 +79,7 @@ const neutral = (text: string): string => text.replace(/[“”"]/g, "'").replac
  */
 export const SCRIPTED_PARAMS: Record<ScriptedLineId, readonly string[]> = {
   "camera-closed": [], "trial-started": ["price"], "trial-day-one": [], "restored": [],
-  "camera-denied": [], "onboarding-done": [], "dropped": [], "camera-primer": [], "fix-prompt": [], "already-in": [],
+  "camera-denied": [], "onboarding-done": [], "dropped": [], "correction-no-change": [], "camera-primer": [], "fix-prompt": [], "already-in": [],
   "notify-primer": [],
 };
 const MAX_PARAM_LENGTH = 64;

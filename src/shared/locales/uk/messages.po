@@ -364,6 +364,11 @@ msgstr "Сьогодні поки нічого не записано."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Числа не змінилися — скажи точно, що не так: «це була курка, не риба», «половина рису»."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "За планом."
 

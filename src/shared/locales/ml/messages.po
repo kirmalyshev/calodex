@@ -364,6 +364,11 @@ msgstr "ഇന്ന് ഇതുവരെ ഒന്നും രേഖപ്പ
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "സംഖ്യകൾ മാറ്റമില്ല — കൃത്യമായി എന്താണ് തെറ്റെന്ന് പറയൂ: \"അത് ചിക്കനായിരുന്നു, മീനല്ല\", \"പകുതി ചോറ്\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "പ്ലാൻ പ്രകാരം."
 

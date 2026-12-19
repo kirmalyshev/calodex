@@ -364,6 +364,11 @@ msgstr "आज अभी तक कुछ दर्ज नहीं हुआ।
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "आंकड़े अपरिवर्तित — बताएं बिल्कुल क्या गलत है: \"वह चिकन था, मछली नहीं\", \"आधा चावल\"।"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "प्लान के मुताबिक।"
 

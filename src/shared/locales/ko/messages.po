@@ -364,6 +364,11 @@ msgstr "오늘은 아직 기록이 없어요."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "숫자 그대로예요 — 정확히 뭐가 다른지 알려주세요: \"생선이 아니라 닭고기였어요\", \"밥 절반\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "플랜대로예요."
 

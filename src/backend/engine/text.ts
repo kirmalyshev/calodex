@@ -492,7 +492,13 @@ async function keep(
       // which returned before this thunk.
       if (result.kind === "updated" && before !== null) {
         const meal = await deps.store.getMeal(userId, result.mealId);
-        const line = meal ? changeLine(before, meal, profile) : null;
+        // calodex_app#4630: a correction that moves nothing computes a null change line, and the
+        // cap lines can have nothing to add — the turn then kept the user's words and answered
+        // silence, which is how the nuggets correction ended a trial. The turn always answers:
+        // the fallback says the numbers did not move and asks what is off. `line` carries the
+        // same sentence, because the type promises the screen the SAME line the thread holds.
+        const computed = meal ? changeLine(before, meal, profile) : null;
+        const line = meal !== null && computed === null ? scriptedLine("correction-no-change", profile.lang) : computed;
         result.line = line;
         if (meal) { const after = await afterCorrection(deps, userId, meal, result.totals, line); lines.push(...after.lines); supersede = after.supersede; }
       }

@@ -1079,6 +1079,38 @@ describe("reconciling what the model answered", () => {
     expect(res.analysis.kcal).toBe(557);
     expect((await store.getMeal(userId, first.mealId))!.kcal).toBe(557);
   });
+
+  it("a correction that changes nothing still ends the thread on an assistant row (calodex_app#4630)", async () => {
+    // The prod shape: intent `correction`, the user row written, no assistant row at all — the
+    // change line computes null when the corrected meal carries the same numbers, and the cap
+    // lines have nothing to say, so the turn kept the words and nothing else.
+    const SAME: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Basmati rice", name_en: "basmati rice", grams: 200, kcal: 260, protein_g: 5, carbs_g: 56, fat_g: 0.6, kcal_per_100g: 130 },
+        { name: "Grilled chicken", name_en: "grilled chicken", grams: 180, kcal: 297, protein_g: 56, carbs_g: 0, fat_g: 6.5, kcal_per_100g: 165 },
+      ],
+      kcal: 557, protein_g: 61, carbs_g: 56, fat_g: 7.1,
+      satfat_g: 2, fiber_g: 3, sugar_g: 2, sodium_mg: 300,
+      confidence: "high", notes: "",
+    };
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      analyzePhoto: async () => SAME,
+      routeText: async () => ({ intent: "correction", analysis: SAME }),
+    };
+    const d = makeDeps({}, llm);
+    const userId = await onboard();
+    const first = await logPhotoMeal(d, userId, photo());
+    if (first.kind !== "logged") throw new Error("expected logged");
+    const res = await handleText(d, userId, { text: "it was chicken, not fish", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    const { entries } = await chatHistory(d, userId, { limit: 20 });
+    const last = entries[entries.length - 1]!;
+    expect(last).toMatchObject({ role: "assistant", kind: "text" });
+    // And it says what happened and asks one thing — never a silent turn.
+    expect("text" in last && last.text).toBe(scriptedLine("correction-no-change", "en"));
+  });
 });
 
 // The repertoire is an IDENTIFICATION prior — the twenty things this person actually eats, handed

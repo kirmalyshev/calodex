@@ -193,7 +193,9 @@ export interface MealUpdated {
   /**
    * The change, named — the SAME line the engine writes into the thread ("Rice 150 → 200g: 540 →
    * 605kcal. …", `changeLine`, #119), returned so the screen that made the write can show it
-   * without a second read. Null when the edit moved nothing (a rename), matching the thread.
+   * without a second read. Null when the edit moved nothing (a rename) — except on the
+   * natural-language path, where the thread never answers silence (calodex_app#4630): there it is
+   * the "numbers unchanged, what is off" line, matching the thread.
    */
   line: string | null;
 }

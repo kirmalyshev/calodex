@@ -364,6 +364,11 @@ msgstr "Tänään ei vielä kirjauksia."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Luvut ennallaan — kerro tarkalleen, mikä on vialla: \"se oli kanaa, ei kalaa\", \"puolet riisistä\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Suunnitelman mukaan."
 

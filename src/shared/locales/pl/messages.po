@@ -364,6 +364,11 @@ msgstr "Dziś jeszcze nic nie zapisano."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Liczby bez zmian — powiedz dokładnie, co się nie zgadza: „to był kurczak, nie ryba\", „połowa ryżu\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Zgodnie z planem."
 
