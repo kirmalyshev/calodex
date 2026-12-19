@@ -237,6 +237,31 @@ describe("routeText", () => {
     expect(user!.content).toContain("The user said: In oil");
   });
 
+  test("a stated total survives the seam into the correction analysis (calodex_app#4629)", async () => {
+    // The eval's failure shape: rows unscaled because the field never reached prepareAnalysis.
+    // The model half of the channel is the schema description; this half is the transport's.
+    const stated = {
+      ...ANALYSIS, statedTotalKcal: 300, kcal: 300,
+      items: [{ name: "Laksa", name_en: "laksa", grams: 300, kcal: 400,
+        protein_g: 10, carbs_g: 40, fat_g: 20, kcal_per_100g: 133 }],
+    };
+    const { llm } = ports([{ intent: "correction" }, stated]);
+    const out = await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true });
+    expect(out.intent).toBe("correction");
+    const analysis = (out as { analysis: Record<string, unknown> }).analysis;
+    expect(analysis.statedTotalKcal).toBe(300);
+  });
+
+  test("the wire schema tells the model what statedTotalKcal is for", async () => {
+    // qwen3-vl never wrote the field off the prose rule alone: a weak model fills what the schema
+    // describes, not what the prompt mentions once. The instruction has to travel IN the schema.
+    const { llm, bodies } = ports([{ intent: "correction" }, ANALYSIS]);
+    await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true });
+    const schema = (bodies[1] as { response_format: { json_schema: { schema: { properties: Record<string, { description?: string }> } } } })
+      .response_format.json_schema.schema;
+    expect(schema.properties.statedTotalKcal?.description ?? "").toContain("total");
+  });
+
   test("a correction with nothing to correct never reaches the correction prompt", async () => {
     // No focus meal, so there is no correction to make and the switch below degrades to `answer`
     // whatever comes back. The `text-meal` speculation beside the router (#70) is the only call
