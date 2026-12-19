@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { OUTCOME_UNKNOWN } from "./contract.ts";
-import { attemptOf, createOutbox, joinsQueue, type OutboxEvent, type OutboxPorts, type Queued } from "./outbox.ts";
+import { attemptOf, createOutbox, createOutboxOrder, joinsQueue, type OutboxEvent, type OutboxPorts, type Queued } from "./outbox.ts";
 import { LOST, UNANSWERED, keptState, type RefusedTurn } from "./results.ts";
 
 /** Thrown by the fake transport, carrying what the client's extractor would have read off it. */
@@ -9,7 +9,7 @@ class Failed extends Error { constructor(readonly turn: RefusedTurn) { super(tur
 /** Storage, which two outboxes may share: two browser tabs over one IndexedDB. */
 type Disk = { entries: Queued<string>[]; failNextSave?: boolean };
 
-function harness(saved: Queued<string>[] | Disk = []) {
+function harness(saved: Queued<string>[] | Disk = [], extra: Partial<OutboxPorts<string>> = {}) {
   const store: Disk = Array.isArray(saved) ? { entries: structuredClone(saved) } : saved;
   const sent: string[] = [];
   const released: string[] = [];
@@ -25,6 +25,7 @@ function harness(saved: Queued<string>[] | Disk = []) {
     failureOf: (e) => (e instanceof Failed ? e.turn : { kind: "offline" }),
     release: (e) => { released.push(...e.photos); },
     uid: () => `new-${++ids}`,
+    ...extra,
   };
   const box = createOutbox(ports);
   const events: OutboxEvent<string>[] = [];
@@ -37,8 +38,8 @@ function harness(saved: Queued<string>[] | Disk = []) {
 
 const photo = (id: string, userId = "u1"): Queued<string> =>
   ({ id, userId, kind: "photo", text: null, photos: [`${id}.jpg`], capturedAt: "2026-09-17T08:00:00.000Z" });
-const text = (id: string, words: string, userId = "u1"): Queued<string> =>
-  ({ id, userId, kind: "text", text: words, photos: [], capturedAt: "2026-09-17T08:00:00.000Z" });
+const text = (id: string, words: string, userId = "u1", capturedAt = "2026-09-17T08:00:00.000Z"): Queued<string> =>
+  ({ id, userId, kind: "text", text: words, photos: [], capturedAt });
 
 describe("what an attempt says about a queued turn", () => {
   it("retries only what never got an answer, and holds everything the server said", () => {
@@ -321,3 +322,70 @@ describe("the outbox", () => {
   });
 });
 
+
+describe("the outbox order (#4650)", () => {
+  const noteJob = (capturedAt: string, state: "reading" | "waiting" | "done") => ({
+    capturedAt, state, update: { kind: "note" as const },
+  });
+
+  it("holds text said after a note job while the job is reading or waiting, never the text said before it", async () => {
+    const order = createOutboxOrder();
+    const job = noteJob("2026-09-17T08:10:00.000Z", "reading");
+    order.setJobs([job]);
+    const h = harness([
+      text("older", "typed before", "u1", "2026-09-17T08:09:00.000Z"),
+      text("newer", "typed after", "u1", "2026-09-17T08:11:00.000Z"),
+    ], { waits: order.waits });
+    await h.box.ready;
+    await h.box.drain("u1");
+    expect(h.sent).toEqual(["older"]);
+    expect(h.disk().map((e) => e.id)).toEqual(["newer"]);
+
+    job.state = "waiting";
+    order.setJobs([job]);
+    await h.box.drain("u1");
+    expect(h.sent).toEqual(["older"]);
+
+    job.state = "done";
+    order.setJobs([job]);
+    await h.box.drain("u1");
+    expect(h.sent).toEqual(["older", "newer"]);
+  });
+
+  it("only a note job holds typed text: another update and a photo entry do not", async () => {
+    const order = createOutboxOrder();
+    order.setJobs([{ capturedAt: "2026-09-17T08:10:00.000Z", state: "reading", update: { kind: "ingredients" } }]);
+    const h = harness([
+      text("words", "still goes", "u1", "2026-09-17T08:11:00.000Z"),
+      { ...photo("photo"), capturedAt: "2026-09-17T08:11:00.000Z" },
+    ], { waits: order.waits });
+    await h.box.ready;
+    await h.box.drain("u1");
+    expect(h.sent).toEqual(["words", "photo"]);
+  });
+
+  it("the composer's own live turn holds every typed drain until it settles", async () => {
+    const order = createOutboxOrder();
+    order.setComposerInFlight(true);
+    const h = harness([text("a", "while it is out")], { waits: order.waits });
+    await h.box.ready;
+    await h.box.drain("u1");
+    expect(h.sent).toEqual([]);
+    order.setComposerInFlight(false);
+    await h.box.drain("u1");
+    expect(h.sent).toEqual(["a"]);
+  });
+
+  it("tells its owner when either live-turn input changes, so a held drain is asked again", () => {
+    const order = createOutboxOrder();
+    const seen: number[] = [];
+    order.subscribe(() => seen.push(1));
+    order.setComposerInFlight(true);
+    order.setComposerInFlight(true);
+    order.setComposerInFlight(false);
+    order.setJobs([noteJob("2026-09-17T08:10:00.000Z", "reading")]);
+    order.setJobs([noteJob("2026-09-17T08:10:00.000Z", "reading")]);
+    order.setJobs([]);
+    expect(seen).toEqual([1, 1, 1, 1]);
+  });
+});

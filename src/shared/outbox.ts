@@ -11,7 +11,8 @@
 // photos as file URIs; the browser keeps both in IndexedDB. The order, the holds and what counts as
 // "try again later" are decided here once, where `bun test` reaches them.
 
-import { OUTCOME_UNKNOWN, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs } from "./contract.ts";
+import { OUTCOME_UNKNOWN, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs, type MealUpdateKind } from "./contract.ts";
+import type { PhotoQueueState } from "./photo-queue.ts";
 import { UNANSWERED, type RefusedTurn } from "./results.ts";
 
 export interface Queued<Photo> {
@@ -73,6 +74,64 @@ const SEND_DEADLINE = Symbol("send-deadline");
  */
 export const joinsQueue = (entries: readonly Queued<unknown>[], userId: string): boolean =>
   entries.some((e) => e.userId === userId && e.held === undefined);
+
+/** The photo-queue row the outbox's typed-turn ordering needs, and nothing else of either client's job type. */
+export interface OutboxOrderJob {
+  capturedAt: string;
+  state: PhotoQueueState;
+  update: { kind: MealUpdateKind } | null;
+}
+
+/**
+ * The dynamic ordering between a client's two ways of writing a typed turn (#4650). A chat send can
+ * be the composer's own round trip, a note job on the meal-update queue, or an outbox drain; a drain
+ * that goes beside either live shape reaches the server first and the writes land in reverse. One
+ * instance takes both live inputs, and its ONE predicate is the outbox port's whole `waits`.
+ */
+export interface OutboxOrder {
+  /** Whether this queued turn must not go yet. Photos never wait for typed turns. */
+  waits(entry: Pick<Queued<unknown>, "kind" | "capturedAt">): boolean;
+  /** The composer's own round trip started or settled. */
+  setComposerInFlight(active: boolean): void;
+  /** The queue's current rows, after every change to one. */
+  setJobs(jobs: readonly OutboxOrderJob[]): void;
+  /** Called when an input changed, in either direction: the owner asks the outbox to drain again. */
+  subscribe(listener: () => void): () => void;
+}
+
+export function createOutboxOrder(): OutboxOrder {
+  let composerInFlight = false;
+  let oldestNoteAt: string | null = null;
+  const listeners = new Set<() => void>();
+  const changed = () => { for (const listener of listeners) listener(); };
+
+  return {
+    waits(entry) {
+      if (entry.kind !== "text") return false;
+      // A note job is itself the user's earlier typed turn. Text said after it waits; text already
+      // queued before it remains the older write and goes first. ISO text compares in order.
+      return composerInFlight || (oldestNoteAt !== null && entry.capturedAt >= oldestNoteAt);
+    },
+    setComposerInFlight(active) {
+      if (composerInFlight === active) return;
+      composerInFlight = active;
+      changed();
+    },
+    setJobs(jobs) {
+      const notes = jobs
+        .filter((j) => j.update?.kind === "note" && (j.state === "reading" || j.state === "waiting"))
+        .map((j) => j.capturedAt).sort();
+      const nextOldest = notes[0] ?? null;
+      if (nextOldest === oldestNoteAt) return;
+      oldestNoteAt = nextOldest;
+      changed();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+  };
+}
 
 export type OutboxEvent<Photo> =
   | { kind: "sent"; entry: Queued<Photo>; result: { kind: string } }

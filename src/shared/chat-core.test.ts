@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { createChatCore, type ChatClient, type ChatCore, type Failure, type QueuedTurn } from "./chat-core.ts";
+import { createChatCore, createInflightCount, type ChatClient, type ChatCore, type Failure, type QueuedTurn } from "./chat-core.ts";
 import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
-import type { HandleTextResult, TargetGone } from "./results.ts";
+import type { ConfirmMealResult, HandleTextResult, TargetGone } from "./results.ts";
 import { chatRows, hasLiveSuggestions, visibleEntries } from "./thread.ts";
 import type { ThreadEntry } from "./thread.ts";
 
@@ -34,6 +34,7 @@ const offline: Failure = { kind: "offline", refusal: false };
 
 function harness(o: {
   send?: () => Promise<HandleTextResult>;
+  confirm?: () => Promise<ConfirmMealResult>;
   pages?: (ChatHistoryResponse | Promise<ChatHistoryResponse>)[];
   profile?: ProfileResponse | null;
   del?: (id: string) => Promise<DeleteLineResponse | TargetGone>;
@@ -47,7 +48,7 @@ function harness(o: {
   const client: ChatClient = {
     chatHistory: () => Promise.resolve(fake.pages.shift() ?? page()),
     sendMessage: o.send ?? (() => Promise.resolve({ kind: "answered", text: "ok" })),
-    confirmPending: () => Promise.reject(new Error("not in these tests")),
+    confirmPending: o.confirm ?? (() => Promise.reject(new Error("not in these tests"))),
     cancelPending: (id) => { fake.cancelled.push(id); return Promise.resolve({ kind: "cancelled" }); },
     pendings: o.pendings ?? (() => Promise.resolve({ proposals: [] })),
     deleteLine: o.del ?? (() => Promise.reject(new Error("not in these tests"))),
@@ -96,6 +97,67 @@ describe("a message typed in flight (calodex_app#4630)", () => {
     gate.resolve({ kind: "answered", text: "ok" });
     await first;
     await second;
+  });
+
+  it("reports a confirm overlapping a send as one opening and one close, not a close per round trip", async () => {
+    const sending = deferred<HandleTextResult>();
+    const confirming = deferred<ConfirmMealResult>();
+    const inflight: boolean[] = [];
+    const { core } = harness({
+      send: () => sending.promise,
+      confirm: () => confirming.promise,
+      inflight: (active) => inflight.push(active),
+    });
+    const sent = core.send("half that");
+    const confirmed = core.confirm("entry", "pending");
+    await settle();
+    expect(inflight).toEqual([true]);
+    sending.resolve({ kind: "answered", text: "ok" });
+    await sent;
+    expect(inflight).toEqual([true]);
+    confirming.reject(refused("internal"));
+    await confirmed;
+    expect(inflight).toEqual([true, false]);
+  });
+
+  it("a throwing inflight consumer cannot trap the count or skip a confirm's settling cleanup", async () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const { core } = harness({
+        inflight: () => { throw new Error("consumer failed"); },
+      });
+      await core.send("two eggs");
+      expect(core.state.busy).toBe(false);
+      await core.confirm("entry", "pending");
+      expect(core.state.settling.has("entry")).toBe(false);
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  it("the zero-crossing count ignores an extra end and reports the consumer after its own bookkeeping", () => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      const order: string[] = [];
+      const count = createInflightCount(
+        (busy) => order.push(`busy:${busy}`),
+        (active) => { order.push(`active:${active}`); throw new Error("consumer failed"); },
+      );
+      count.end();
+      expect(order).toEqual([]);
+      count.begin();
+      count.begin();
+      count.end();
+      expect(order).toEqual(["busy:true", "active:true"]);
+      count.end();
+      expect(order).toEqual(["busy:true", "active:true", "busy:false", "active:false"]);
+      count.end();
+      expect(order).toEqual(["busy:true", "active:true", "busy:false", "active:false"]);
+    } finally {
+      console.warn = warn;
+    }
   });
 
   it("keeps the drain closed until the running turn settles, not merely until the queued one is kept (#4650)", async () => {
