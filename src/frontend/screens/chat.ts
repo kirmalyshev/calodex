@@ -277,9 +277,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // send it again by itself) or refused (the server's reason inside, and Resend or Delete; the
     // turns behind it go on without it). Calodex never speaks for her send, and her words never go back to the field.
     for (const e of keptLines) {
-      const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } });
+      // Resend and Delete are the outbox's own writes, never a live composer turn: their drain
+      // still runs INSIDE this turn with the controls locked, the way it did before #4650.
+      const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } }, false);
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-      const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
+      const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); }, false);
       const li = keptLineEl(e, "li", { resend, drop });
       li.className += rise(e.id, idx++);
       list.append(li);
@@ -413,13 +415,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // screen hands it its own notice and redraw.
   // ONE TURN AT A TIME, held here because every path to a turn comes through: a redraw mid-turn
   // brings back controls the turn never disabled.
-  const turn = (write: () => Promise<string | void>): void => {
+  const turn = (write: () => Promise<string | void>, typed = true): void => {
     if (outstandingTurn() !== null) return;
     takeTurn(wrap, tell, draw, uid, write, undefined, () => {
       // The turn's own redraw drew these while it was still out.
       for (const b of wrap.querySelectorAll<HTMLButtonElement>("button[data-held]")) b.disabled = false;
       arm();
-    });
+    }, typed);
     voice?.sync();
   };
 
@@ -532,7 +534,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
       }, retry);
       return saved;
-    });
+    }, false);
   };
 
   /** The boards' busy state ("web-chat-busy", #70): HER line is a thread line from the instant she
@@ -720,7 +722,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
         });
       } catch (e) { words.value = text; arm(); throw e; }
-    });
+    }, false);
   });
   arm();
 

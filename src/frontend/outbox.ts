@@ -9,7 +9,7 @@
 // The order, the holds and what counts as "try again later" are `src/shared/outbox.ts`, by RELATIVE
 // path for the reason `main.ts` gives for `stream.ts`.
 
-import { createOutbox, type Outbox, type Queued } from "../shared/outbox.ts";
+import { createOutbox, createOutboxOrder, type Outbox, type Queued } from "../shared/outbox.ts";
 import {
   PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs, uploadAllowanceMs,
 } from "../shared/contract.ts";
@@ -136,13 +136,22 @@ export const holdWhileUpdating = (is: (mealId: string) => boolean, reread: () =>
   rereadUpdating = reread;
 };
 
+/** The browser's instance of the shared typed-turn order (#4650): the shell and the queue feed it. */
+export const outboxOrder = createOutboxOrder();
+
+/**
+ * The web outbox's one drain predicate, exported so the behavioural test exercises IT rather than
+ * the source text (#4650): typed turns wait behind either live typed shape; a kept correction also
+ * waits while its own meal is being updated (calodex_app#4361). Every Resend and drain asks here.
+ */
+export const outboxWaits = (entry: Pick<WebQueued, "kind" | "capturedAt" | "focusMealId">): boolean =>
+  outboxOrder.waits(entry) || (entry.focusMealId !== undefined && mealBusy(entry.focusMealId));
+
 export const outbox: Outbox<File> = createOutbox<File>({
   load: async () => (await idb<WebQueued[] | undefined>("readonly", (s) => s.get(KEY))) ?? [],
   save: async (entries) => { await idb("readwrite", (s) => s.put(entries, KEY)); },
   send: (entry, signal) => sendTurn(entry, undefined, signal),
-  // A kept correction waits while its meal is being updated (calodex_app#4361): only it, and every
-  // Resend and drain asks here.
-  waits: (entry) => entry.focusMealId !== undefined && mealBusy(entry.focusMealId),
+  waits: outboxWaits,
   sendDeadlineMs,
   failureOf,
   // The Blobs are IN the record, so saving the list without the entry is what lets go of them.
@@ -158,6 +167,6 @@ export const outbox: Outbox<File> = createOutbox<File>({
 // A held line's Resend drains without a flush, so it asks about running updates itself.
 const resend = outbox.resend;
 outbox.resend = async (id, userId) => {
-  if (outbox.entries.some((e) => e.id === id && e.focusMealId !== undefined)) await rereadUpdating();
+  if (outbox.entries.some((e) => e.id === id && e.kind === "text")) await rereadUpdating();
   await resend(id, userId);
 };

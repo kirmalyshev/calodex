@@ -59,6 +59,40 @@ export interface Failure {
   refusal: boolean;
 }
 
+/**
+ * A count of overlapping round trips, reported as ZERO CROSSINGS only. `end` beyond the opens is
+ * ignored rather than reporting a second close, and the active consumer is called after the count
+ * and busy state are already correct, inside a guard: its failure is never the orchestration's.
+ */
+export function createInflightCount(
+  reportBusy: (busy: boolean) => void,
+  reportActive?: (active: boolean) => void,
+): { begin(): void; end(): void; readonly count: number } {
+  let count = 0;
+  let active = false;
+  const report = (next: boolean): void => {
+    if (active === next) return;
+    active = next;
+    try { reportActive?.(next); } catch (e) { console.warn("[chat] inflight consumer failed:", e); }
+  };
+  return {
+    get count() { return count; },
+    begin() {
+      count++;
+      if (count !== 1) return;
+      reportBusy(true);
+      report(true);
+    },
+    end() {
+      if (count === 0) return;
+      count--;
+      if (count > 0) return;
+      reportBusy(false);
+      report(false);
+    },
+  };
+}
+
 /** A typed turn handed to the outbox: its id is the one it was sent with, so a re-send is a replay (#708). */
 export interface QueuedTurn {
   id: string;
@@ -101,6 +135,12 @@ export interface ChatCoreDeps {
   enqueue?: (turn: QueuedTurn) => Promise<void>;
   /** Whether this account's outbox has turns waiting to go: a new turn then joins the end of it. */
   waiting?: () => boolean;
+  /**
+   * The composer-blocking count crossed zero, in either direction. An outbox client holds its text
+   * drain while it is true and drains when it lifts (#4650): a turn queued behind this one must not
+   * reach the server beside it. Called on the transitions only.
+   */
+  onInflight?: (active: boolean) => void;
   /** A turn that needs the user went unanswered: its words go back in the composer, the bubble stays beside the failure line. */
   restore?: (words: string, entryId: string) => void;
 }
@@ -203,9 +243,9 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
   // in which case the thread starts over from the newest page rather than splice across a gap.
   let pagedBack = false;
   // Two async owners (a send, a confirm) share the composer's busy state, so it is a count.
-  let inflight = 0;
-  const begin = () => { inflight++; set({ busy: true }); };
-  const end = () => { if (--inflight <= 0) { inflight = 0; set({ busy: false }); } };
+  const inflightCount = createInflightCount((busy) => set({ busy }), deps.onInflight);
+  const begin = inflightCount.begin;
+  const end = inflightCount.end;
   const settling = (id: string, on: boolean) => {
     const next = new Set(state.settling);
     if (on) next.add(id); else next.delete(id);
@@ -322,7 +362,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
       // Not while a turn is out: its line can land before its proposal does. And not when a LATER
       // stored typed line carries a pendingId of its own — that proposal retired this one, so it
       // was superseded, not timed out (#282).
-      if (inflight > 0) return next;
+      if (inflightCount.count > 0) return next;
       const lastTyped = next.reduce((last, x, j) => x.role === "user" && x.stored && x.pendingId ? j : last, -1);
       const expired = next.flatMap((e, i): ThreadEntry[] => {
         const id = e.role === "user" && e.stored ? e.pendingId : null;
@@ -426,8 +466,8 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
     // drop behind "no assistant reply". A client keeping an outbox now queues them behind the
     // running turn instead (the focus below is captured as it stands NOW, which is what the
     // words meant); one without keeps the refusal, which is the composer's to keep the text on.
-    if (!body || (inflight > 0 && !deps.enqueue)) return undefined;
-    const inFlight = inflight > 0;
+    if (!body || (inflightCount.count > 0 && !deps.enqueue)) return undefined;
+    const inFlight = inflightCount.count > 0;
     const asked = uid();
     // Taken at the tap, with the focus: a turn that ends up queued is sent later as it was said.
     const capturedAt = new Date().toISOString();

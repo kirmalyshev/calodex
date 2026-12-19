@@ -911,7 +911,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       arm();
       voice?.sent();
       return saved;
-    });
+    }, false);
   });
 
   // ── The draw ──────────────────────────────────────────────────────────────────────────
@@ -1126,9 +1126,11 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         if (keptLines.length > 0) {
           const box = el("div", "hkept");
           for (const e of keptLines) {
-            const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } });
+            // Resend and Delete are the outbox's own writes, never a live composer turn: their
+            // drain still runs INSIDE this turn with the controls locked, as before #4650.
+            const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } }, false);
             // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-            const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); });
+            const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); }, false);
             box.append(keptLineEl(e, "div", { resend, drop }));
           }
           right.push(box);
@@ -1205,7 +1207,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   };
   // One write, then the day AS THE SERVER NOW HAS IT — the diary's composer posts like the chat's
   // (#52), so the machinery is `takeTurn` with this screen's notice and redraw handed in.
-  const turn = (write: () => Promise<string | void>): void => {
+  const turn = (write: () => Promise<string | void>, typed = true): void => {
     turning = true;
     // The composer and the cards live in the side column — outside `wrap` — so takeTurn sweeps it
     // as its second tree and unlocks it with `wrap`'s own controls after the redraw. A hand sweep
@@ -1220,7 +1222,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       } finally {
         turning = false;
       }
-    }, frame.side);
+    }, frame.side, undefined, typed);
   };
 
   // A proposal made on Chat stands here too — read back once, like the thread's, when the page

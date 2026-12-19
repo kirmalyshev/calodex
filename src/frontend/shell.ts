@@ -45,7 +45,7 @@ import type {
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
 import { blobSrc, ctaEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
-import { rereadUpdating, failureOf, noAnswer, outbox, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
+import { rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
@@ -310,6 +310,13 @@ export function takeTurn(
   also?: HTMLElement,
   /** After THIS turn stops being the outstanding one: the composer's own live state recomputes. */
   settled?: () => void,
+  /**
+   * Whether THIS orchestration reports the write as a live typed turn (#4650). It does for the
+   * chat's other round trips (confirm, cancel, delete), so a typed drain waits beside them too.
+   * A composer send passes false: `sendOrKeep` reports only the round trip itself, ending the input
+   * before a kept turn's own first drain begins; the outbox's Resend and Delete pass false as well.
+   */
+  typed = true,
 ): void {
   // Every control — `input, button` alone left a textarea live, and words typed into it while the
   // turn was out were what the turn's own `value = ""` then took away (the second message of #438
@@ -342,7 +349,7 @@ export function takeTurn(
     } catch (err) {
       // Cleared BEFORE `render()`: a rebuilt chat screen waits on `outstanding`, and this turn is
       // still it, so waiting here would be the turn waiting on itself.
-      if (err instanceof Unauthenticated) { outstanding = null; await render(); return; }
+      if (err instanceof Unauthenticated) { outstanding = null; if (typed) outboxOrder.setComposerInFlight(false); await render(); return; }
       // A write that landed is never "try again": that would log the meal twice. One that has its
       // own words — a turn kept for later — says those rather than "sent".
       report(wrote ? (typeof said === "string" ? said : COPY.sentReload) : refusalWords(err));
@@ -358,9 +365,11 @@ export function takeTurn(
     }
   })();
   outstanding = run;
+  if (typed) outboxOrder.setComposerInFlight(true);
   void run.finally(() => {
     if (outstanding !== run) return;
     outstanding = null;
+    if (typed) outboxOrder.setComposerInFlight(false);
     settled?.();
   });
 }
@@ -878,7 +887,17 @@ export async function sendOrKeep(
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), sendDeadlineMs(entry));
     try {
-      const r = await sendTurn(entry, hooks?.onLine, abort.signal);
+      // The composer send's LIVE typed-turn input (#4650) ends where the round trip does — before a
+      // no-answer turn is kept and its own first drain starts. Marking the whole `takeTurn` as well
+      // kept it up through that drain's kickoff, and the lift's listener queued a second drain
+      // behind the first: every kept turn was retried twice at once.
+      outboxOrder.setComposerInFlight(true);
+      let r: MessageResponse | PhotoLast;
+      try {
+        r = await sendTurn(entry, hooks?.onLine, abort.signal);
+      } finally {
+        outboxOrder.setComposerInFlight(false);
+      }
       answered(r);
       const kind: string = r.kind;
       if (kind === "logged") {
@@ -941,11 +960,15 @@ export async function flush(): Promise<void> {
   if (me.entitlement.active) {
     for (const e of [...outbox.entries]) if (e.userId === uid && e.held?.kind === "subscription-required") await outbox.resend(e.id, uid);
   }
-  // Which meals are being updated, asked before a correction goes: a reload or another device
-  // started updates this tab has not heard of.
-  if (outbox.entries.some((e) => e.focusMealId !== undefined && !e.held)) await rereadUpdating();
+  // Which typed-turn jobs are running, asked before text goes: a reload, another tab or the phone
+  // started updates this tab has not heard of. Not while the composer is out: every typed drain
+  // holds behind it regardless, so the read would only cost a round trip and change nothing.
+  if (!outboxOrder.composerInFlight() && outbox.entries.some((e) => e.kind === "text" && !e.held)) await rereadUpdating();
   await outbox.drain(uid);
 }
+
+// A hold lifting is a drain prompt, not a redraw: the text that waited behind the turn goes now.
+outboxOrder.subscribe(() => { void flush(); });
 
 // ── The route table and the renderer ──────────────────────────────────────────────────────────
 
