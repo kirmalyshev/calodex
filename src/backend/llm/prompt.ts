@@ -122,6 +122,11 @@ export const MealAnalysisSchema = z.object({
     reference: z.string(),
     plate_diameter_cm: z.number().positive().optional(),
   }).nullable().optional(),
+  // Before `items` like `scale`: a correction the user states a total in ("300 kcal at most") is
+  // committed to here BEFORE the rows it constrains, so the model itemises toward the number rather
+  // than discovering it afterwards. The enforcement is not the model's arithmetic — it is
+  // `prepareAnalysis`, which rescales the rows to it (calodex_app#4629).
+  statedTotalKcal: z.number().positive().nullable().optional(),
   items: z.array(MealItemSchema),
   kcal: z.number().nonnegative(),
   protein_g: z.number().nonnegative(),
@@ -479,7 +484,7 @@ Rules:
 - Estimate. Do not refuse and do not ask questions — you will never get an answer, and a refusal reads to the user as a broken app.
 - Do not invent food they did not mention, and do not drop food they did not take off — except when the identity-correction rule below applies.
 - If the words name a different dish or food than the one logged ("this is laksa", "not fish cake, chicken nuggets"), treat it as an identity correction: replace the items of the mistaken dish with the named dish or food, use the photograph when one is attached to read what is actually on the plate and estimate its amount, keep only what the new identity can contain or the photograph clearly shows separately, and drop the ones the new identity does not contain. Never keep a wrongly named item merely because it was already logged.
-- A total the user states overrides your estimate: scale the corrected items to it. When they word it as a maximum ("300 kcal at most"), use that number as the total rather than estimating above it.
+- A total the user states overrides your estimate: write it in statedTotalKcal (the number only, whether they worded it exact or as a maximum like "300 kcal at most"), scale the corrected items down toward it as well as you can, and use it as the kcal total. The rows are then rescaled to the number exactly, so the items and the total never disagree — write the number even when your own estimate would be higher.
 - Weights are grams of the food as served. Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.
 - name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.

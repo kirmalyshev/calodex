@@ -149,6 +149,54 @@ describe("the prompt-side fields", () => {
   });
 });
 
+describe("a total the user states (calodex_app#4629)", () => {
+  // "It is laksa, half portion, 300 kcal at most": the model replaced the dish but its items sum
+  // to 432 while its notes swear the cap was applied. Proportional arithmetic over four macros x N
+  // rows is exactly what a model cannot be trusted to do in its head — so it writes the number in
+  // `statedTotalKcal` and the arithmetic happens here, where it is deterministic.
+  test("items summing past the stated total are scaled down to it, proportionally", () => {
+    const { analysis } = prepareAnalysis(plate({ kcal: 300, statedTotalKcal: 300 }));
+    expect(analysis.kcal).toBe(300);
+    // The plate sums to 400, so every row scales by 0.75 — grams included, because "half portion"
+    // is a portion, not a lower density.
+    expect(analysis.items[0]!.grams).toBeCloseTo(75, 1);
+    expect(analysis.items[0]!.kcal).toBeCloseTo(225, 0);
+    expect(analysis.items[1]!.grams).toBeCloseTo(75, 1);
+    expect(analysis.items[1]!.kcal).toBeCloseTo(75, 0);
+    // The density is the item's own: scaling grams and kcal by one factor cannot move it.
+    expect(analysis.items[0]!.kcal_per_100g).toBe(300);
+  });
+
+  test("macros and the meal-level micros scale by the same factor", () => {
+    const { analysis } = prepareAnalysis(plate({ kcal: 200, statedTotalKcal: 200 }));
+    expect(analysis.kcal).toBe(200);
+    expect(analysis.protein_g).toBeCloseTo(20, 0);
+    expect(analysis.carbs_g).toBeCloseTo(40, 0);
+    expect(analysis.fat_g).toBeCloseTo(10, 0);
+    expect(analysis.satfat_g).toBeCloseTo(3, 1);
+    expect(analysis.sodium_mg).toBeCloseTo(450, 0);
+  });
+
+  test("a stated total is never scaled UP to — a ceiling is not a serving instruction", () => {
+    // "300 at most" over a plate whose items honestly sum to 250 is already satisfied: scaling up
+    // would invent food nobody ate.
+    const { analysis } = prepareAnalysis(plate({ kcal: 300, statedTotalKcal: 500 }));
+    expect(analysis.kcal).toBe(400);
+    expect(analysis.items[0]!.grams).toBe(100);
+  });
+
+  test("items already inside the stated total are left alone", () => {
+    const { analysis } = prepareAnalysis(plate({ statedTotalKcal: 400 }));
+    expect(analysis.items[0]!.grams).toBe(100);
+    expect(analysis.kcal).toBe(400);
+  });
+
+  test("the stated total is prompt-side: stripped, never stored", () => {
+    const { analysis } = prepareAnalysis(plate({ statedTotalKcal: 300 }));
+    expect(analysis).not.toHaveProperty("statedTotalKcal");
+  });
+});
+
 describe("the cooking-fat mark", () => {
   // #317 — to the schema `role` is a single-value enum, and a model can fill a field rather than
   // decide it: qwen3-vl marked EVERY item on every production read, and `buildRepertoire` skips
