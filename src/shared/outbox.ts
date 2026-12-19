@@ -80,6 +80,8 @@ export interface OutboxOrderJob {
   capturedAt: string;
   state: PhotoQueueState;
   update: { kind: MealUpdateKind } | null;
+  /** The server never received this one (`/jobs` does not know it): not a live turn anywhere, so it holds nothing. */
+  absent?: boolean;
 }
 
 /**
@@ -93,6 +95,8 @@ export interface OutboxOrder {
   waits(entry: Pick<Queued<unknown>, "kind" | "capturedAt">): boolean;
   /** The composer's own round trip started or settled. */
   setComposerInFlight(active: boolean): void;
+  /** Whether that round trip is out — while it is every typed drain holds, so asking the server about jobs would change nothing. */
+  composerInFlight(): boolean;
   /** The queue's current rows, after every change to one. */
   setJobs(jobs: readonly OutboxOrderJob[]): void;
   /** Called when an input changed, in either direction: the owner asks the outbox to drain again. */
@@ -101,7 +105,7 @@ export interface OutboxOrder {
 
 export function createOutboxOrder(): OutboxOrder {
   let composerInFlight = false;
-  let oldestNoteAt: string | null = null;
+  let oldestNoteAt: number | null = null;
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of listeners) {
@@ -113,18 +117,27 @@ export function createOutboxOrder(): OutboxOrder {
     waits(entry) {
       if (entry.kind !== "text") return false;
       // A note job is itself the user's earlier typed turn. Text said after it waits; text already
-      // queued before it remains the older write and goes first. ISO text compares in order.
-      return composerInFlight || (oldestNoteAt !== null && entry.capturedAt >= oldestNoteAt);
+      // queued before it remains the older write and goes first. The compare is on the INSTANT:
+      // ISO text does not compare in order once formats mix (`…00Z` against `…00.500Z`), and a tie
+      // holds because it cannot prove the text is the older turn. One of the sides can be the
+      // server's clock (a restored job's `createdAt`), so a skewed client clock can order the
+      // hold wrong by the skew — the conservative direction, never a dropped turn.
+      return composerInFlight || (oldestNoteAt !== null && Date.parse(entry.capturedAt) >= oldestNoteAt);
     },
     setComposerInFlight(active) {
       if (composerInFlight === active) return;
       composerInFlight = active;
       changed();
     },
+    composerInFlight() {
+      return composerInFlight;
+    },
     setJobs(jobs) {
       const notes = jobs
-        .filter((j) => j.update?.kind === "note" && (j.state === "reading" || j.state === "waiting"))
-        .map((j) => j.capturedAt).sort();
+        .filter((j) => j.update?.kind === "note" && !j.absent && (j.state === "reading" || j.state === "waiting"))
+        .map((j) => Date.parse(j.capturedAt))
+        .filter((at) => !Number.isNaN(at))
+        .sort((a, b) => a - b);
       const nextOldest = notes[0] ?? null;
       if (nextOldest === oldestNoteAt) return;
       oldestNoteAt = nextOldest;

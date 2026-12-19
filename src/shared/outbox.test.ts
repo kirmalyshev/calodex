@@ -403,4 +403,36 @@ describe("the outbox order (#4650)", () => {
       console.warn = warn;
     }
   });
+
+  it("compares capture instants, not ISO text: a later millisecond holds however it is written", () => {
+    const order = createOutboxOrder();
+    order.setJobs([noteJob("2026-09-17T08:10:00Z", "reading")]);
+    // .500 later than the job's whole second — a string compare misses it, the instant does not.
+    expect(order.waits({ kind: "text", capturedAt: "2026-09-17T08:10:00.500Z" })).toBe(true);
+    order.setJobs([noteJob("2026-09-17T08:10:00.500Z", "reading")]);
+    // And the whole second is the earlier turn here, so it still goes first.
+    expect(order.waits({ kind: "text", capturedAt: "2026-09-17T08:10:00Z" })).toBe(false);
+  });
+
+  it("holds text captured at the note's own instant: a tie cannot prove the text is older", () => {
+    const order = createOutboxOrder();
+    order.setJobs([noteJob("2026-09-17T08:10:00.000Z", "reading")]);
+    expect(order.waits({ kind: "text", capturedAt: "2026-09-17T08:10:00.000Z" })).toBe(true);
+  });
+
+  it("the oldest note is the oldest instant, not the first row or the first string", () => {
+    const order = createOutboxOrder();
+    order.setJobs([
+      noteJob("2026-09-17T08:10:00.500Z", "reading"),
+      noteJob("2026-09-17T08:10:00Z", "waiting"),
+    ]);
+    // The second row is 500ms earlier; text at .250 is said after IT, so it waits.
+    expect(order.waits({ kind: "text", capturedAt: "2026-09-17T08:10:00.250Z" })).toBe(true);
+  });
+
+  it("a note the server never saw (absent) holds nothing: it is not a live turn anywhere", () => {
+    const order = createOutboxOrder();
+    order.setJobs([{ ...noteJob("2026-09-17T08:10:00.000Z", "waiting"), absent: true }]);
+    expect(order.waits({ kind: "text", capturedAt: "2026-09-17T08:11:00.000Z" })).toBe(false);
+  });
 });
