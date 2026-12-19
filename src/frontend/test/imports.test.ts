@@ -33,6 +33,7 @@ const WEB_MODULES = new Set([
   "budget.ts",
   "meal-edit.ts",      // the grams→kcal rescale and the PATCH body (#188) — pure, contract+types
   "meal-names.ts",     // what a meal is called on one line — pure
+  "photo-queue.ts",    // the queue's states and its one move table (#4625) — pure
   "voice.ts",          // the composer's dictation rules (calodex_app#4104) — pure, contract only
   "meal-share.ts",     // one-line dish + kcal + macros + link share text (#3875) — pure, reads lang + meal-copy
   "meal-portions.ts",  // the portions switch's display arithmetic (#3877) — pure, types only
