@@ -246,7 +246,7 @@ describe("routeText", () => {
         protein_g: 10, carbs_g: 40, fat_g: 20, kcal_per_100g: 133 }],
     };
     const { llm } = ports([{ intent: "correction" }, stated]);
-    const out = await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true });
+    const out = await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true } as unknown as Parameters<typeof llm.routeText>[0]);
     expect(out.intent).toBe("correction");
     const analysis = (out as { analysis: Record<string, unknown> }).analysis;
     expect(analysis.statedTotalKcal).toBe(300);
@@ -256,7 +256,7 @@ describe("routeText", () => {
     // qwen3-vl never wrote the field off the prose rule alone: a weak model fills what the schema
     // describes, not what the prompt mentions once. The instruction has to travel IN the schema.
     const { llm, bodies } = ports([{ intent: "correction" }, ANALYSIS]);
-    await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true });
+    await llm.routeText({ ...ROUTE_INPUT, focusMeal: FOCUS, focusMealNote: true } as unknown as Parameters<typeof llm.routeText>[0]);
     const schema = (bodies[1] as { response_format: { json_schema: { schema: { properties: Record<string, { description?: string }> } } } })
       .response_format.json_schema.schema;
     expect(schema.properties.statedTotalKcal?.description ?? "").toContain("total");
