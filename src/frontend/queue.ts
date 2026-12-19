@@ -19,8 +19,9 @@ import { holdWhileUpdating } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
+import { move, type PhotoQueueState } from "../shared/photo-queue.ts";
 
-type State = "reading" | "waiting" | "question" | "refused" | "failed";
+type State = PhotoQueueState;
 
 /** What a job that changes a logged meal carries: the meal as it stood, and the body that is sent again on Try again. */
 interface Update {
@@ -153,7 +154,7 @@ export async function restoreJobs(): Promise<void> {
   for (const j of res === null ? [] : waiting) {
     // Listed as running, its POST did arrive and only the answer was lost: follow it.
     if (!res!.jobs.some((e) => e.jobId === j.id && e.state.kind === "running")) { j.absent = true; continue; }
-    j.state = "reading";
+    move(j, "reading");
     changed();
     void follow(j);
   }
@@ -257,11 +258,11 @@ async function run(job: Job): Promise<void> {
     } else await api(`/meals/photo/queue`, { method: "POST", body: form });
   } catch (e) {
     if (e instanceof ApiError) return settle(job, null, refusalWords(e));
-    job.state = "waiting";
+    move(job, "waiting");
     job.absent = false;
     changed();
     // Unless `/jobs` found it running in the meantime: then it is followed already.
-    addEventListener("online", () => { if (job.state !== "waiting") return; job.state = "reading"; changed(); void run(job); }, { once: true });
+    addEventListener("online", () => { if (job.state !== "waiting") return; move(job, "reading"); changed(); void run(job); }, { once: true });
     return;
   }
   job.step = 2;
@@ -298,7 +299,7 @@ async function follow(job: Job): Promise<void> {
 function settleUpdate(job: Job, result: PhotoLast | MealUpdateLast | null, words: string | null): void {
   if (result?.kind === "updated" || result?.kind === "redated" || result?.kind === "target-gone") { drop(job); redrawScreen(); return; }
   const failed = result === null || result.kind === "outcome-unknown" || result.kind === "analysis-failed" || result.kind === "provider-down";
-  job.state = failed ? "failed" : "refused";
+  move(job, failed ? "failed" : "refused");
   job.down = result?.kind === "provider-down";
   job.words = result === null ? words
     : result.kind === "answered" ? result.text
@@ -323,7 +324,8 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
     });
     if (postAnalysisPaywallDue(fresh)) markPostAnalysisPaywall(fresh!.profile.user_id);
     if (result.question) {
-      Object.assign(job, { state: "question", mealId: result.mealId, kcal: result.analysis.kcal, items: result.analysis.items });
+      move(job, "question");
+      Object.assign(job, { mealId: result.mealId, kcal: result.analysis.kcal, items: result.analysis.items });
       changed();
     } else drop(job);
     redrawScreen();
@@ -340,7 +342,7 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
     }
   }
   analytics.capture("meal_photo_failed", { result: result === null ? "refused" : result.kind === "not-food" ? "refused" : result.kind });
-  job.state = result?.kind === "not-food" ? "refused" : "failed";
+  move(job, result?.kind === "not-food" ? "refused" : "failed");
   job.down = result?.kind === "provider-down";
   job.words = result === null || result.kind === "not-food" || result.kind === "analysis-failed" || result.kind === "outcome-unknown"
     ? words : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
@@ -353,7 +355,8 @@ function remove(job: Job): void {
 }
 
 function retry(job: Job): void {
-  Object.assign(job, { id: crypto.randomUUID(), step: 1, line: null, items: [], state: "reading", words: null, down: false });
+  move(job, "reading");
+  Object.assign(job, { id: crypto.randomUUID(), step: 1, line: null, items: [], words: null, down: false });
   changed();
   void run(job);
 }
