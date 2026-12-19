@@ -13,10 +13,10 @@
 import { z } from "zod";
 import { cleanSuggestions, splitLines } from "@eait/shared";
 import { LeanSchema, widen } from "./lean.ts";
-import type { AnalyzePhoto, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteResult, RouteText } from "./port.ts";
+import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteResult, RouteText } from "./port.ts";
 import { GatewayRefusal, MAX_COACH_ROUNDS, clampDayOffset, emptyEstimate, imageMime } from "./port.ts";
 import {
-  COACH_TOOL_DEFS, CoachReplySchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS,
+  COACH_TOOL_DEFS, CoachReplySchema, CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS,
   RouteSchema, buildCoachContext, buildRouteText, buildTextCorrectionText,
   buildTextMealText, buildUserText, coachLine, type Prompts,
 } from "./prompt.ts";
@@ -749,7 +749,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
     // Settled either way: an intent that does not use it must not leave a rejection unlistened.
     spec?.catch(() => {});
 
-    let out: Awaited<typeof routing>;
+    let out: Omit<Awaited<typeof routing>, "analysis"> & { analysis?: AnalyzedMeal | undefined };
     try {
       out = await routing;
     } catch (e) {
@@ -809,7 +809,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
       let analysis = await complete(
         P.text_correction,
         withImages(correction),
-        MealAnalysisSchema,
+        CorrectionAnalysisSchema,
         "text-correction",
         // The router call above already generated and was billed — the same rule as the meal branch.
         true,
@@ -821,7 +821,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
       );
       // One more draw on the degenerate answer — see the meal branch below.
       if (emptyEstimate(analysis)) {
-        analysis = await complete(P.text_correction, withImages(correction + EMPTY_ESTIMATE_RETRY), MealAnalysisSchema, "text-correction", true, input.onDelta, deadline, input.onCost, input.signal,
+        analysis = await complete(P.text_correction, withImages(correction + EMPTY_ESTIMATE_RETRY), CorrectionAnalysisSchema, "text-correction", true, input.onDelta, deadline, input.onCost, input.signal,
           { name: "text-correction", onCall: input.onCall });
       }
       out = { ...out, analysis };

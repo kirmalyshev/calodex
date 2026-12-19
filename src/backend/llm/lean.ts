@@ -16,7 +16,8 @@ import { MealAnalysisSchema } from "./prompt.ts";
 export const LeanItemSchema = z.object({
   name: z.string().min(1),
   name_en: z.string().min(1),
-  grams: z.number().nonnegative(),
+  grams: z.number().positive()
+    .describe("Estimated edible weight in grams as served, ALWAYS > 0; never 0."),
   kcal_per_100g: z.number().nonnegative(),
   role: z.enum(["cooking-fat"]).optional(),
 });
@@ -41,8 +42,6 @@ export function widen(l: z.infer<typeof LeanSchema>): z.infer<typeof MealAnalysi
   const share = (v: number, k: number) => Math.round(((v * k) / sum) * 10) / 10;
   return {
     ...l,
-    // A photo estimate never carries a user-stated total — that field is a correction's.
-    statedTotalKcal: null,
     satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
     items: l.items.map((i, n) => ({
       ...i, kcal: Math.round(kc[n]!),

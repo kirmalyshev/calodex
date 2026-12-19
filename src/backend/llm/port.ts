@@ -56,14 +56,46 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
 // field with nothing to say.
 
 /**
- * The analyzer's degenerate answer: `isFood` true and not one item named. The schema admits it —
- * `items` may be empty and every total is honestly nonnegative — so nothing downstream refused it
- * either, and a vague description reached the diary as a 0kcal "Meal" whose every verdict read on
- * plan (#248, the qwen analyzer on a text it would not itemise). It is a failed estimate, not an
- * empty plate: the port retried once (#248), and every path that would still record it refuses it.
+ * The analyzer's degenerate answer: `isFood` true with unusable items that CANNOT be derived.
+ *
+ * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
+ * 2. Any item at `grams <= 0` — a food item on a plate always has positive weight; `0 g` is a
+ *    refused portion, not an ingredient (calodex_app#4663).
+ * 3. Every item reporting `kcal <= 0` with no usable density (`grams × kcal_per_100g / 100`
+ *    rounding to 0) while the meal total is `> 0` — the meal claims calories no item carries and
+ *    nothing can be derived from density. (An item with `grams > 0` and `kcal_per_100g > 0` whose
+ *    `kcal` is 0 is COMPUTABLE — `prepareAnalysis` derives `grams × kcal_per_100g / 100` — and a
+ *    0 kcal drink with `meal.kcal === 0` stays valid.)
+ *
+ * Every path routes through this single check: the LLM transports retry once on it
+ * (`EMPTY_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
+ * storing a broken meal silently.
  */
-export function emptyEstimate(analysis: AnalyzedMeal): boolean {
-  return analysis.isFood && analysis.items.length === 0;
+export function emptyEstimate(analysis: Pick<AnalyzedMeal, "isFood" | "items" | "kcal">): boolean {
+  if (!analysis.isFood) return false;
+  if (analysis.items.length === 0) return true;
+  for (const it of analysis.items) {
+    if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
+  }
+  const hasDerivableKcal = (it: AnalyzedMeal["items"][number]): boolean =>
+    it.grams > 0
+    && typeof it.kcal_per_100g === "number"
+    && it.kcal_per_100g > 0
+    && Math.round((it.grams * it.kcal_per_100g) / 100) > 0;
+  if (
+    analysis.kcal > 0
+    && analysis.items.every((it) => typeof it.kcal === "number" && it.kcal <= 0 && !hasDerivableKcal(it))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Structural diagnostic for logs when `emptyEstimate` refuses an analysis (never names food or user text). */
+export function emptyEstimateSummary(analysis: Pick<AnalyzedMeal, "items" | "kcal">): string {
+  const zeroGrams = analysis.items.filter((it) => !Number.isFinite(it.grams) || it.grams <= 0).length;
+  const zeroKcal = analysis.items.filter((it) => typeof it.kcal === "number" && it.kcal <= 0).length;
+  return `kcal=${analysis.kcal}, items=${analysis.items.length}, zeroGrams=${zeroGrams}, zeroKcal=${zeroKcal}`;
 }
 
 /**

@@ -83,7 +83,12 @@ export function normalizePromptText(raw: string, maxLen = 300): string {
  */
 export const MealItemSchema = z.object({
   name: z.string().min(1),
-  grams: z.number().nonnegative(),
+  // Positive, never 0 (calodex_app#4663): qwen3-vl answered Russian household measures ("тарелка
+  // борща", "большой кусок хлеба") with grams: 0, kcal: 0 while keeping kcal_per_100g and a 250
+  // kcal meal total. Both the wire schema's exclusiveMinimum and the description say > 0, and a
+  // provider that emits 0 anyway fails safeParse and triggers complete()'s schema retry.
+  grams: z.number().positive()
+    .describe("Estimated edible weight in grams as served, ALWAYS > 0. Convert household measures ('a plate', 'a bowl', 'a slice', 'a big piece') to realistic grams; never 0."),
   // Optional in the SHAPE — a missing one must not reject the analysis — but the description is
   // the ask: a single-value enum and an optional string are both fields a weak model reads as
   // "fill me everywhere / never", and qwen3-vl did exactly that on all nine audited reads (#317).
@@ -112,7 +117,7 @@ export const MealItemSchema = z.object({
 export const MAX_QUESTION = 120;
 export const MAX_OPTION = 24;
 
-export const MealAnalysisSchema = z.object({
+const MEAL_ANALYSIS_HEAD = {
   isFood: z.boolean(),
   // BEFORE `items`, deliberately: a model fills a JSON schema roughly in the order it declares its
   // properties, so naming the reference it is measuring against comes before the weights measured
@@ -122,12 +127,9 @@ export const MealAnalysisSchema = z.object({
     reference: z.string(),
     plate_diameter_cm: z.number().positive().optional(),
   }).nullable().optional(),
-  // Before `items` like `scale`: a correction the user states a total in ("300 kcal at most") is
-  // committed to here BEFORE the rows it constrains, so the model itemises toward the number rather
-  // than discovering it afterwards. The enforcement is not the model's arithmetic — it is
-  // `prepareAnalysis`, which rescales the rows to it (calodex_app#4629).
-  statedTotalKcal: z.number().positive().nullable().default(null)
-    .describe("The total kcal the user stated about this meal in their own words, as a bare number — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
+};
+
+const MEAL_ANALYSIS_BODY = {
   items: z.array(MealItemSchema),
   kcal: z.number().nonnegative(),
   protein_g: z.number().nonnegative(),
@@ -150,6 +152,25 @@ export const MealAnalysisSchema = z.object({
   // Whether the frame is a nutrition-facts label (ieat-app#2087). Prompt-side like `scale` and
   // `question`: `analyzePhotos` reads it and `prepareAnalysis` takes it off.
   labelRead: z.enum(["read", "unreadable"]).nullable().optional(),
+};
+
+export const MealAnalysisSchema = z.object({
+  ...MEAL_ANALYSIS_HEAD,
+  ...MEAL_ANALYSIS_BODY,
+});
+
+/**
+ * The correction call's schema (calodex_app#4629, calodex_app#4663): `MealAnalysisSchema` plus
+ * `statedTotalKcal` BEFORE `items`. Kept OFF `MealAnalysisSchema` because `SYSTEM_TEXT_MEAL` never
+ * mentions `statedTotalKcal`, and putting it as a required field on fresh meals caused qwen3-vl to
+ * fill a tiny number that `scaleToStatedTotal` then scaled every item to 0 g / 0 kcal with.
+ * `min(10)` stops constrained decoding from emitting 0.01 / 1 as a stand-in for `null`.
+ */
+export const CorrectionAnalysisSchema = z.object({
+  ...MEAL_ANALYSIS_HEAD,
+  statedTotalKcal: z.number().min(10).nullable().default(null)
+    .describe("The total kcal the user stated about this meal in their own words, as a bare number (>= 10) — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
+  ...MEAL_ANALYSIS_BODY,
 });
 
 export const RouteSchema = z.object({
@@ -416,7 +437,7 @@ Rules:
 - If the message names no food or drink at all, set isFood to false, return zero totals and an empty items array, and say so in notes.
 - Estimate. Do not refuse and do not ask questions — you will never get an answer, and a refusal reads to the user as a broken app.
 - Do not invent food they did not mention, and do not drop food they did.
-- Weights are grams of the food as served. Liquids in grams too.
+- Weights are grams of the food as served (always > 0 — convert household measures like "a plate" or "a big piece" to realistic grams; never 0). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. There is no photo, so scale is null.
 - name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
@@ -428,7 +449,7 @@ Rules:
  * same answer again — the retry works only because it says so out loud.
  */
 export const EMPTY_ESTIMATE_RETRY =
-  "\n\nEstimate anyway. Where the description is vague, take one ordinary serving of each food named. An empty items list is never the right answer when the user named food.";
+  "\n\nEstimate anyway. Where the description is vague or uses household measures ('a plate', 'a bowl', 'a slice', 'a big piece'), take one realistic serving in grams (> 0) and compute matching kcal and macros for every item. An empty items list or a 0 g / 0 kcal food item is never the right answer when the user named food.";
 
 /**
  * Today's logged meals, rendered for the prompts that analyse typed text — one line each.
@@ -495,7 +516,7 @@ Rules:
 - Do not invent food they did not mention, and do not drop food they did not take off — except when the identity-correction rule below applies.
 - If the words name a different dish or food than the one logged ("this is laksa", "not fish cake, chicken nuggets"), treat it as an identity correction: replace the items of the mistaken dish with the named dish or food, use the photograph when one is attached to read what is actually on the plate and estimate its amount, keep only what the new identity can contain or the photograph clearly shows separately, and drop the ones the new identity does not contain. Never keep a wrongly named item merely because it was already logged.
 - A total the user states overrides your estimate: write it in statedTotalKcal (the number only, whether they worded it exact or as a maximum like "300 kcal at most"), scale the corrected items down toward it as well as you can, and use it as the kcal total. The rows are then rescaled to the number exactly, so the items and the total never disagree — write the number even when your own estimate would be higher.
-- Weights are grams of the food as served. Liquids in grams too.
+- Weights are grams of the food as served (always > 0; drop an item the user removed instead of setting it to 0 g). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.
 - name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
 - notes describes the corrected meal, never the meal as it was first misread: at most two short sentences about what drove the corrected estimate or what you were unsure about, and empty when there is nothing useful to say. No preamble, no advice, no disclaimers.

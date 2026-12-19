@@ -34,7 +34,7 @@ import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, 
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
-import { clampDayOffset, emptyEstimate, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
+import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
 import { isAnonymous } from "./identity.ts";
@@ -276,7 +276,7 @@ export async function analyzePhotos(
     const g0 = Date.now();
     const grounded = await groundWhenOn(deps, "grounding.photo", analysis, profile.country);
     groundMs = Date.now() - g0;
-    prepared = prepareAnalysis(grounded.analysis);
+    prepared = prepareAnalysis(grounded.analysis, { allowStatedTotal: false });
   } finally {
     // Inside the finally: the timing lands even where grounding throws — an answer already came
     // back, and a failure's timing is data too.
@@ -298,7 +298,8 @@ export async function analyzePhotos(
     return { kind: "not-food" };
   }
   if (emptyEstimate(analysis)) {
-    // The model claimed food and itemised none of it — a failed read, not an empty plate (#248).
+    // The model claimed food and returned empty or zero-gram/zero-kcal items (#248, calodex_app#4663).
+    console.error(`[eait] refusing degenerate photo estimate (${emptyEstimateSummary(analysis)})`);
     return { kind: "analysis-failed" };
   }
   return { kind: "read", analysis, question: prepared.question, images, ...(copy.applied ? { modelCopy: copy.applied } : {}), analysisId, fromLabel: label === true || (label !== false && labelMark === "read") };
@@ -1110,10 +1111,14 @@ export async function confirmPendingMeal(
   // so whichever removes the row decides it; the other finds it gone and answers with what stands.
   if (!(await deps.store.dropPending(userId, pendingId))) return (await alreadyLogged()) ?? { kind: "expired" };
 
-  // A proposal written before the empty-estimate gate (#248), or by a deploy that did not have it:
-  // whatever the row claims, an analysis with no items is never recorded. The claim has already
-  // dropped it, so a retry meets "expired" rather than being offered the same nothing again.
-  if (!pending.analysis.isFood || pending.analysis.items.length === 0) return { kind: "analysis-failed" };
+  // A proposal written before the empty-estimate gate (#248, calodex_app#4663), or by a deploy that
+  // did not have it: whatever the row claims, a degenerate food estimate is never recorded. The
+  // claim has already dropped it, so a retry meets "expired" rather than being offered the same
+  // broken estimate again.
+  if (!pending.analysis.isFood || emptyEstimate(pending.analysis)) {
+    if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${emptyEstimateSummary(pending.analysis)})`);
+    return { kind: "analysis-failed" };
+  }
 
   // Hands the proposal back, so the retry the screen offers can log it instead of meeting "expired"
   // for a sentence already billed. `putPending` refuses a row whose meal exists, which closes the

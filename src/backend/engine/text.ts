@@ -17,7 +17,7 @@ import type { EngineDeps } from "./deps.ts";
 import type { ChatAppend, ChatIntent, PendingMeal } from "../store.ts";
 import { normalizePromptText } from "../llm/prompt.ts";
 import { itemScanner } from "../llm/partial.ts";
-import { clampDayOffset, emptyEstimate, type AnalyzedMeal } from "../llm/port.ts";
+import { clampDayOffset, emptyEstimate, emptyEstimateSummary, type AnalyzedMeal } from "../llm/port.ts";
 import { prepareAnalysis } from "./analysis.ts";
 import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
@@ -301,14 +301,20 @@ export async function textTurn(
         // itself recomputes anyway, since the caps can move while a proposal sits.
         // A typed meal is rough by construction — the portions are a guess however
         // sure the model is of the dish — the card's low-confidence read uses this field.
-        const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis);
+        const { analysis: reconciled } = prepareAnalysis(
+          (await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis,
+          { allowStatedTotal: false },
+        );
         // The router's intent names food, but the analysis behind it may still answer otherwise —
         // or claim food while naming not one item of it (#248: the analyzer declining a vague
         // description with `items: []` at `isFood: true`). The first is the photo path's own
         // refusal; the second is a failed estimate. Refused before the pending is written, or a
         // confirm logs a 0kcal "Meal" whose every verdict reads on plan.
         if (!reconciled.isFood) return { kind: "not-food" };
-        if (emptyEstimate(reconciled)) return { kind: "analysis-failed" };
+        if (emptyEstimate(reconciled)) {
+          console.error(`[eait] refusing degenerate text meal estimate (${emptyEstimateSummary(reconciled)})`);
+          return { kind: "analysis-failed" };
+        }
         const verdicts = await gatedVerdicts(deps, userId, reconciled);
         const analysis: MealAnalysis = {
           ...reconciled,
@@ -349,7 +355,10 @@ export async function textTurn(
         const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis);
         // The same gate a fresh meal takes (#248): a correction that comes back not-food or with no
         // items is a failed estimate, and writing it would zero the meal it claims to fix.
-        if (!reconciled.isFood || emptyEstimate(reconciled)) return { kind: "analysis-failed" };
+        if (!reconciled.isFood || emptyEstimate(reconciled)) {
+          if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${emptyEstimateSummary(reconciled)})`);
+          return { kind: "analysis-failed" };
+        }
         if (focus === null && contextTarget !== null) {
           // The router picked this meal from the list read at turn start, so the correction was
           // computed from THAT snapshot (#2695). Read it again with its version: if the numbers moved

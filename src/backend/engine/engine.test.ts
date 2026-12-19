@@ -1763,6 +1763,137 @@ describe("chat", () => {
     expect((await confirmPendingMeal(deps, b, res.pendingId)).kind).toBe("expired");
   });
 
+  it("refuses a text meal whose food items came back at 0 g and 0 kcal while total > 0 (calodex_app#4663)", async () => {
+    const userId = await onboard();
+    const broken: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      satfat_g: 2, fiber_g: 4, sugar_g: 5, sodium_mg: 700,
+      confidence: "low", notes: "",
+    };
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ({ intent: "meal", dayOffset: 0, analysis: broken }),
+    };
+    const res = await handleText(makeDeps({}, llm), userId, { text: "Тарелка борща и большой кусок хлеба" });
+    expect(res.kind).toBe("analysis-failed");
+    expect(await store.pendingsFor(userId)).toHaveLength(0);
+    expect((await day(deps, userId))!.meals).toHaveLength(0);
+  });
+
+  it("derives item kcal when grams and density are present, refuses un-derivable 0 kcal meals, and keeps water/garnishes (calodex_app#4663)", async () => {
+    const userId = await onboard();
+    const mk = (analysis: AnalyzedMeal): LlmPorts => ({
+      ...demoPorts(),
+      routeText: async () => ({ intent: "meal", dayOffset: 0, analysis }),
+    });
+    // Exact live-probe reply shape: positive grams + density, item kcal 0, meal total 520 -> derived and proposed.
+    const computable: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 350, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 50 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 120, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 520, protein_g: 18, carbs_g: 75, fat_g: 14, satfat_g: 3, fiber_g: 6, sugar_g: 5, sodium_mg: 900,
+      confidence: "low", notes: "",
+    };
+    const derived = await handleText(makeDeps({}, mk(computable)), userId, { text: "тарелка борща и большой кусок хлеба" });
+    expect(derived.kind).toBe("proposed");
+    if (derived.kind !== "proposed") throw new Error("expected proposed");
+    expect(derived.analysis.items.map((i) => i.kcal)).toEqual([175, 312]);
+    expect(derived.analysis.kcal).toBe(487);
+
+    // A stray statedTotalKcal on a fresh text meal (not a correction) is ignored, never scaling items down.
+    const strayStated: AnalyzedMeal = {
+      isFood: true,
+      statedTotalKcal: 15,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 350, kcal: 175, protein_g: 8, carbs_g: 20, fat_g: 7, kcal_per_100g: 50 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 120, kcal: 312, protein_g: 10, carbs_g: 60, fat_g: 2, kcal_per_100g: 260 },
+      ],
+      kcal: 487, protein_g: 18, carbs_g: 80, fat_g: 9, satfat_g: 2, fiber_g: 5, sugar_g: 4, sodium_mg: 800,
+      confidence: "low", notes: "",
+    };
+    const freshMeal = await handleText(makeDeps({}, mk(strayStated)), userId, { text: "тарелка борща и большой кусок хлеба" });
+    expect(freshMeal.kind).toBe("proposed");
+    if (freshMeal.kind !== "proposed") throw new Error("expected proposed");
+    expect(freshMeal.analysis.kcal).toBe(487);
+    expect(freshMeal.analysis.items.map((i) => i.grams)).toEqual([350, 120]);
+
+    // All items 0 kcal with 0 density (un-derivable) while meal total is 250 -> refused.
+    const allZeroWithTotal: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Soup", name_en: "soup", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 }],
+      kcal: 250, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(allZeroWithTotal)), userId, { text: "soup" })).kind).toBe("analysis-failed");
+
+    // Legitimate zero-kcal drink with positive grams and meal total 0 -> accepted.
+    const water: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Water", name_en: "water", grams: 250, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 }],
+      kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "high", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(water)), userId, { text: "a glass of water" })).kind).toBe("proposed");
+
+    // Legitimate tiny garnish whose grams * density / 100 rounds to 0 alongside a real dish -> accepted.
+    const withGarnish: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Chicken", name_en: "chicken breast", grams: 200, kcal: 330, protein_g: 62, carbs_g: 0, fat_g: 7, kcal_per_100g: 165 },
+        { name: "Parsley", name_en: "parsley", grams: 1, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 36 },
+      ],
+      kcal: 330, protein_g: 62, carbs_g: 0, fat_g: 7, satfat_g: 2, fiber_g: 0, sugar_g: 0, sodium_mg: 120,
+      confidence: "medium", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(withGarnish)), userId, { text: "chicken with parsley" })).kind).toBe("proposed");
+  });
+
+  it("refuses zero-gram food items on photo, correction, and stale pending confirm (calodex_app#4663)", async () => {
+    const userId = await onboard();
+    const broken: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      satfat_g: 2, fiber_g: 4, sugar_g: 5, sodium_mg: 700,
+      confidence: "low", notes: "",
+    };
+    // Photo path
+    const photoLlm: LlmPorts = { ...demoPorts(), analyzePhoto: async () => broken };
+    expect((await logPhotoMeal(makeDeps({}, photoLlm), userId, photo())).kind).toBe("analysis-failed");
+    expect((await day(deps, userId))!.meals).toHaveLength(0);
+
+    // Correction path (must leave existing meal untouched)
+    const logged = await logPhotoMeal(deps, userId, photo(2));
+    if (logged.kind !== "logged") throw new Error("expected logged");
+    const corrLlm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ({ intent: "correction", analysis: broken }),
+    };
+    expect((await handleText(makeDeps({}, corrLlm), userId, { text: "half portion", focusMealId: logged.mealId })).kind).toBe("analysis-failed");
+    expect((await store.getMeal(userId, logged.mealId))!.kcal).toBe(logged.analysis.kcal);
+
+    // Stale pending meal written before the guard
+    const pendingId = crypto.randomUUID();
+    await store.putPending({
+      id: pendingId, userId,
+      analysis: { ...broken, verdicts: {}, healthScore: null },
+      date: localDate(deps.config.timezone),
+      expiresAt: Date.now() + 60_000,
+    });
+    expect((await confirmPendingMeal(deps, userId, pendingId)).kind).toBe("analysis-failed");
+    expect(await store.getMeal(userId, pendingId)).toBeNull();
+  });
+
   it("back-dates a proposal when the user said yesterday", async () => {
     const userId = await onboard();
     const res = await handleText(deps, userId, { text: "I had ramen yesterday" });
