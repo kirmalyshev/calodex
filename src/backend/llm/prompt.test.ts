@@ -83,6 +83,9 @@ test("both photo prompts make a look-alike food a medium-confidence question", (
     expect(prompt).toContain(rule);
     expect(prompt).toContain('confidence at most "medium"');
     expect(prompt).toContain("the look-alike as another option");
+    expect(prompt).toContain("never leave question null for such a food");
+    expect(prompt).toContain("If the item you choose is a fish cake, chicken nugget, potato cake or another fried or minced cake");
+    expect(prompt).toContain("choose among fish cake, chicken nugget and potato cake");
   }
 });
 
