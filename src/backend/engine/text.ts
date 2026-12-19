@@ -301,7 +301,10 @@ export async function textTurn(
         // itself recomputes anyway, since the caps can move while a proposal sits.
         // A typed meal is rough by construction — the portions are a guess however
         // sure the model is of the dish — the card's low-confidence read uses this field.
-        const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis);
+        const { analysis: reconciled } = prepareAnalysis(
+          (await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis,
+          { allowStatedTotal: false },
+        );
         // The router's intent names food, but the analysis behind it may still answer otherwise —
         // or claim food while naming not one item of it (#248: the analyzer declining a vague
         // description with `items: []` at `isFood: true`). The first is the photo path's own

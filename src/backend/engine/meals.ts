@@ -276,7 +276,7 @@ export async function analyzePhotos(
     const g0 = Date.now();
     const grounded = await groundWhenOn(deps, "grounding.photo", analysis, profile.country);
     groundMs = Date.now() - g0;
-    prepared = prepareAnalysis(grounded.analysis);
+    prepared = prepareAnalysis(grounded.analysis, { allowStatedTotal: false });
   } finally {
     // Inside the finally: the timing lands even where grounding throws — an answer already came
     // back, and a failure's timing is data too.

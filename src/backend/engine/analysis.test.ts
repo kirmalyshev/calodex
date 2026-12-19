@@ -212,6 +212,48 @@ describe("a total the user states (calodex_app#4629)", () => {
     }));
     expect(analysis.items[1]!.grams).toBeGreaterThan(0);
   });
+
+  test("a bogus tiny statedTotalKcal (< 10) is ignored rather than zeroing items out (calodex_app#4663)", () => {
+    const { analysis } = prepareAnalysis(plate({
+      items: [item(175, { grams: 350, kcal_per_100g: 50 }), item(312, { grams: 120, kcal_per_100g: 260 })],
+      kcal: 487,
+      statedTotalKcal: 0.01,
+    }));
+    expect(analysis.items.map((i) => i.grams)).toEqual([350, 120]);
+    expect(analysis.items.map((i) => i.kcal)).toEqual([175, 312]);
+    expect(analysis.kcal).toBe(487);
+  });
+});
+
+describe("deriving computable zero-kcal items from grams × density (calodex_app#4663)", () => {
+  test("positive grams + density with kcal 0 and total 520 derives item kcal, splits meal macros, and recomputes total", () => {
+    const { analysis } = prepareAnalysis(plate({
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 350, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 50 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 120, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 520, protein_g: 18, carbs_g: 75, fat_g: 14,
+    }));
+    expect(analysis.items.map((i) => i.kcal)).toEqual([175, 312]);
+    expect(analysis.kcal).toBe(487);
+    expect(analysis.protein_g).toBeCloseTo(18, 0);
+    expect(analysis.carbs_g).toBeCloseTo(75, 0);
+    expect(analysis.fat_g).toBeCloseTo(14, 0);
+  });
+
+  test("when another item already carries macros, derives only the missing item's kcal without rewriting sibling macros", () => {
+    const { analysis } = prepareAnalysis(plate({
+      items: [
+        item(300, { name: "Chicken", grams: 200, protein_g: 60, carbs_g: 0, fat_g: 6, kcal_per_100g: 150 }),
+        { name: "Bread", name_en: "bread", grams: 50, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 430, protein_g: 64, carbs_g: 25, fat_g: 7,
+    }));
+    expect(analysis.items.map((i) => i.kcal)).toEqual([300, 130]);
+    expect(analysis.items[0]!.protein_g).toBe(60);
+    expect(analysis.items[1]!.protein_g).toBe(0);
+    expect(analysis.kcal).toBe(430);
+  });
 });
 
 describe("the cooking-fat mark", () => {

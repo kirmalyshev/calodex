@@ -117,7 +117,7 @@ export const MealItemSchema = z.object({
 export const MAX_QUESTION = 120;
 export const MAX_OPTION = 24;
 
-export const MealAnalysisSchema = z.object({
+const MEAL_ANALYSIS_HEAD = {
   isFood: z.boolean(),
   // BEFORE `items`, deliberately: a model fills a JSON schema roughly in the order it declares its
   // properties, so naming the reference it is measuring against comes before the weights measured
@@ -127,12 +127,9 @@ export const MealAnalysisSchema = z.object({
     reference: z.string(),
     plate_diameter_cm: z.number().positive().optional(),
   }).nullable().optional(),
-  // Before `items` like `scale`: a correction the user states a total in ("300 kcal at most") is
-  // committed to here BEFORE the rows it constrains, so the model itemises toward the number rather
-  // than discovering it afterwards. The enforcement is not the model's arithmetic — it is
-  // `prepareAnalysis`, which rescales the rows to it (calodex_app#4629).
-  statedTotalKcal: z.number().positive().nullable().default(null)
-    .describe("The total kcal the user stated about this meal in their own words, as a bare number — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
+};
+
+const MEAL_ANALYSIS_BODY = {
   items: z.array(MealItemSchema),
   kcal: z.number().nonnegative(),
   protein_g: z.number().nonnegative(),
@@ -155,6 +152,25 @@ export const MealAnalysisSchema = z.object({
   // Whether the frame is a nutrition-facts label (ieat-app#2087). Prompt-side like `scale` and
   // `question`: `analyzePhotos` reads it and `prepareAnalysis` takes it off.
   labelRead: z.enum(["read", "unreadable"]).nullable().optional(),
+};
+
+export const MealAnalysisSchema = z.object({
+  ...MEAL_ANALYSIS_HEAD,
+  ...MEAL_ANALYSIS_BODY,
+});
+
+/**
+ * The correction call's schema (calodex_app#4629, calodex_app#4663): `MealAnalysisSchema` plus
+ * `statedTotalKcal` BEFORE `items`. Kept OFF `MealAnalysisSchema` because `SYSTEM_TEXT_MEAL` never
+ * mentions `statedTotalKcal`, and putting it as a required field on fresh meals caused qwen3-vl to
+ * fill a tiny number that `scaleToStatedTotal` then scaled every item to 0 g / 0 kcal with.
+ * `min(10)` stops constrained decoding from emitting 0.01 / 1 as a stand-in for `null`.
+ */
+export const CorrectionAnalysisSchema = z.object({
+  ...MEAL_ANALYSIS_HEAD,
+  statedTotalKcal: z.number().min(10).nullable().default(null)
+    .describe("The total kcal the user stated about this meal in their own words, as a bare number (>= 10) — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
+  ...MEAL_ANALYSIS_BODY,
 });
 
 export const RouteSchema = z.object({

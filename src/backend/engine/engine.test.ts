@@ -1785,22 +1785,46 @@ describe("chat", () => {
     expect((await day(deps, userId))!.meals).toHaveLength(0);
   });
 
-  it("refuses food items with 0 kcal contradicting density or meal total, while keeping water and tiny garnishes (calodex_app#4663)", async () => {
+  it("derives item kcal when grams and density are present, refuses un-derivable 0 kcal meals, and keeps water/garnishes (calodex_app#4663)", async () => {
     const userId = await onboard();
     const mk = (analysis: AnalyzedMeal): LlmPorts => ({
       ...demoPorts(),
       routeText: async () => ({ intent: "meal", dayOffset: 0, analysis }),
     });
-    // Positive grams + positive density predicting 90 kcal, yet kcal: 0 -> refused.
-    const badDensity: AnalyzedMeal = {
+    // Exact live-probe reply shape: positive grams + density, item kcal 0, meal total 520 -> derived and proposed.
+    const computable: AnalyzedMeal = {
       isFood: true,
-      items: [{ name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 }],
-      kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 350, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 50 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 120, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 520, protein_g: 18, carbs_g: 75, fat_g: 14, satfat_g: 3, fiber_g: 6, sugar_g: 5, sodium_mg: 900,
       confidence: "low", notes: "",
     };
-    expect((await handleText(makeDeps({}, mk(badDensity)), userId, { text: "тарелка борща" })).kind).toBe("analysis-failed");
+    const derived = await handleText(makeDeps({}, mk(computable)), userId, { text: "тарелка борща и большой кусок хлеба" });
+    expect(derived.kind).toBe("proposed");
+    if (derived.kind !== "proposed") throw new Error("expected proposed");
+    expect(derived.analysis.items.map((i) => i.kcal)).toEqual([175, 312]);
+    expect(derived.analysis.kcal).toBe(487);
 
-    // All items 0 kcal (even with 0 density) while meal total is 250 -> refused.
+    // A stray statedTotalKcal on a fresh text meal (not a correction) is ignored, never scaling items down.
+    const strayStated: AnalyzedMeal = {
+      isFood: true,
+      statedTotalKcal: 15,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 350, kcal: 175, protein_g: 8, carbs_g: 20, fat_g: 7, kcal_per_100g: 50 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 120, kcal: 312, protein_g: 10, carbs_g: 60, fat_g: 2, kcal_per_100g: 260 },
+      ],
+      kcal: 487, protein_g: 18, carbs_g: 80, fat_g: 9, satfat_g: 2, fiber_g: 5, sugar_g: 4, sodium_mg: 800,
+      confidence: "low", notes: "",
+    };
+    const freshMeal = await handleText(makeDeps({}, mk(strayStated)), userId, { text: "тарелка борща и большой кусок хлеба" });
+    expect(freshMeal.kind).toBe("proposed");
+    if (freshMeal.kind !== "proposed") throw new Error("expected proposed");
+    expect(freshMeal.analysis.kcal).toBe(487);
+    expect(freshMeal.analysis.items.map((i) => i.grams)).toEqual([350, 120]);
+
+    // All items 0 kcal with 0 density (un-derivable) while meal total is 250 -> refused.
     const allZeroWithTotal: AnalyzedMeal = {
       isFood: true,
       items: [{ name: "Soup", name_en: "soup", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 }],

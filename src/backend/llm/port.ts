@@ -56,24 +56,16 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
 // field with nothing to say.
 
 /**
- * Minimum energy implied by `grams × kcal_per_100g / 100` before `kcal <= 0` on that item counts
- * as a contradiction rather than rounding noise on a tiny garnish (1 g parsley, 2 g garlic, or a
- * scaled-down condiment).
- */
-const ZERO_KCAL_DENSITY_FLOOR_KCAL = 5;
-
-/**
- * The analyzer's degenerate answer: `isFood` true with unusable items.
+ * The analyzer's degenerate answer: `isFood` true with unusable items that CANNOT be derived.
  *
  * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
  * 2. Any item at `grams <= 0` — a food item on a plate always has positive weight; `0 g` is a
- *    refused portion, not an ingredient (calodex_app#4663: borscht + bread logged at 0 g / 0 kcal
- *    under a 250 kcal total).
- * 3. Any item at `kcal <= 0` whose own `grams × kcal_per_100g / 100 >= 5` — positive weight and
- *    energy density predicting real energy yet zero kcal reported (while a tiny garnish rounding
- *    to 0 kcal and a 250 g glass of water at 0 kcal/100 g stay valid).
- * 4. Every item reporting `kcal <= 0` while the meal total is `> 0` (the meal claims calories no
- *    item carries; a 0 kcal drink with `meal.kcal === 0` stays valid).
+ *    refused portion, not an ingredient (calodex_app#4663).
+ * 3. Every item reporting `kcal <= 0` with no usable density (`grams × kcal_per_100g / 100`
+ *    rounding to 0) while the meal total is `> 0` — the meal claims calories no item carries and
+ *    nothing can be derived from density. (An item with `grams > 0` and `kcal_per_100g > 0` whose
+ *    `kcal` is 0 is COMPUTABLE — `prepareAnalysis` derives `grams × kcal_per_100g / 100` — and a
+ *    0 kcal drink with `meal.kcal === 0` stays valid.)
  *
  * Every path routes through this single check: the LLM transports retry once on it
  * (`EMPTY_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
@@ -84,18 +76,15 @@ export function emptyEstimate(analysis: Pick<AnalyzedMeal, "isFood" | "items" | 
   if (analysis.items.length === 0) return true;
   for (const it of analysis.items) {
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
-    if (
-      typeof it.kcal === "number"
-      && it.kcal <= 0
-      && typeof it.kcal_per_100g === "number"
-      && (it.grams * it.kcal_per_100g) / 100 >= ZERO_KCAL_DENSITY_FLOOR_KCAL
-    ) {
-      return true;
-    }
   }
+  const hasDerivableKcal = (it: AnalyzedMeal["items"][number]): boolean =>
+    it.grams > 0
+    && typeof it.kcal_per_100g === "number"
+    && it.kcal_per_100g > 0
+    && Math.round((it.grams * it.kcal_per_100g) / 100) > 0;
   if (
     analysis.kcal > 0
-    && analysis.items.every((it) => typeof it.kcal === "number" && it.kcal <= 0)
+    && analysis.items.every((it) => typeof it.kcal === "number" && it.kcal <= 0 && !hasDerivableKcal(it))
   ) {
     return true;
   }

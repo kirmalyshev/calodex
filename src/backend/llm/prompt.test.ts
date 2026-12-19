@@ -10,7 +10,7 @@ import type { FoodTargets, Profile } from "@eait/shared";
 import { blankProfile } from "../store.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "./port.ts";
 import {
-  COACH_TOOL_DEFS, CoachReplySchema, MealAnalysisSchema, SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_COACH, SYSTEM_ROUTE,
+  COACH_TOOL_DEFS, CoachReplySchema, CorrectionAnalysisSchema, MealAnalysisSchema, SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_COACH, SYSTEM_ROUTE,
   SYSTEM_TEXT_CORRECTION, SYSTEM_TEXT_MEAL, buildCoachContext, buildRouteText,
   buildTextCorrectionText, buildTextMealText, buildUserText, languageLine,
 } from "./prompt.ts";
@@ -120,6 +120,16 @@ test("MealItemSchema refuses 0 g items while accepting positive-gram zero-kcal d
     protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0,
   };
   expect(MealAnalysisSchema.safeParse({ ...PLATE, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, items: [water] }).success).toBe(true);
+});
+
+test("statedTotalKcal lives on CorrectionAnalysisSchema only (min 10), never MealAnalysisSchema (calodex_app#4663)", () => {
+  expect("statedTotalKcal" in MealAnalysisSchema.shape).toBe(false);
+  expect("statedTotalKcal" in CorrectionAnalysisSchema.shape).toBe(true);
+  // Rejects tiny positive leakage (< 10 kcal); accepts real totals and null.
+  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: 0.01 }).success).toBe(false);
+  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: 1 }).success).toBe(false);
+  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: 300 }).success).toBe(true);
+  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: null }).success).toBe(true);
 });
 
 const QUESTION = { text: "Cooked in oil, or dry?", options: ["In oil", "Dry"] };

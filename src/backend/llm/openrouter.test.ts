@@ -314,12 +314,22 @@ describe("routeText", () => {
     expect(gramsSchema.description ?? "").toContain("grams");
   });
 
-  test("positive-gram items with 0 kcal while density > 0 trigger EMPTY_ESTIMATE_RETRY (calodex_app#4663)", async () => {
-    const zeroKcal = {
+  test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
+    await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });
+    const textMealBody = bodies.find((b) => schemaOf(b) === "text-meal") as {
+      response_format: { json_schema: { schema: { properties: Record<string, unknown>; required?: string[] } } };
+    };
+    expect(textMealBody.response_format.json_schema.schema.properties).not.toHaveProperty("statedTotalKcal");
+    expect(textMealBody.response_format.json_schema.schema.required ?? []).not.toContain("statedTotalKcal");
+  });
+
+  test("un-derivable 0 kcal items (no density) under a positive meal total trigger EMPTY_ESTIMATE_RETRY (calodex_app#4663)", async () => {
+    const zeroNoDensity = {
       ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
       items: [
-        { name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
-        { name: "Кусок хлеба", name_en: "bread", grams: 60, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+        { name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 60, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 },
       ],
     };
     const fixed = {
@@ -329,7 +339,7 @@ describe("routeText", () => {
         { name: "Кусок хлеба", name_en: "bread", grams: 60, kcal: 156, protein_g: 5, carbs_g: 28, fat_g: 2, kcal_per_100g: 260 },
       ],
     };
-    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, zeroKcal, fixed]);
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, zeroNoDensity, fixed]);
     const out = await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });
     expect(out.intent).toBe("meal");
     const items = (out as { analysis: { items: Array<{ grams: number; kcal: number }> } }).analysis.items;

@@ -43,10 +43,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { cleanSuggestions } from "@eait/shared";
-import type { AnalyzePhoto, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteResult, RouteText } from "./port.ts";
+import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteResult, RouteText } from "./port.ts";
 import { MAX_COACH_ROUNDS, clampDayOffset, emptyEstimate, imageMime } from "./port.ts";
 import {
-  COACH_TOOL_DEFS, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS, RouteSchema,
+  COACH_TOOL_DEFS, CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS, RouteSchema,
   buildCoachContext, buildRouteText, buildTextCorrectionText, buildTextMealText, buildUserText,
   coachLine, type Prompts,
 } from "./prompt.ts";
@@ -434,7 +434,7 @@ export function localAgentPorts(opts: Options): LlmPorts {
       : null;
     spec?.catch(() => {});
 
-    let out: Awaited<typeof routing>;
+    let out: Omit<Awaited<typeof routing>, "analysis"> & { analysis?: AnalyzedMeal | undefined };
     try {
       out = await routing;
     } catch (e) {
@@ -462,13 +462,13 @@ export function localAgentPorts(opts: Options): LlmPorts {
       });
       let analysis = await complete(
         { system: P.text_correction, user: correction, images, model: opts.model },
-        MealAnalysisSchema, "text-correction", deadline, input.onCost, input.signal,
+        CorrectionAnalysisSchema, "text-correction", deadline, input.onCost, input.signal,
           { name: "text-correction", onCall: input.onCall },
       );
       if (emptyEstimate(analysis)) {
         analysis = await complete(
           { system: P.text_correction, user: correction + EMPTY_ESTIMATE_RETRY, images, model: opts.model },
-          MealAnalysisSchema, "text-correction", deadline, input.onCost, input.signal,
+          CorrectionAnalysisSchema, "text-correction", deadline, input.onCost, input.signal,
             { name: "text-correction", onCall: input.onCall },
         );
       }
