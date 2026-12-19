@@ -100,7 +100,7 @@ function scaleToStatedTotal<T extends {
     ...meal,
     items: meal.items.map((it) => ({
       ...it,
-      grams: round1(it.grams * f),
+      grams: it.grams > 0 ? Math.max(0.1, round1(it.grams * f)) : 0,
       kcal: num(it.kcal, Math.round),
       protein_g: num(it.protein_g, round1),
       carbs_g: num(it.carbs_g, round1),

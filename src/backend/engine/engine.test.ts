@@ -1763,6 +1763,113 @@ describe("chat", () => {
     expect((await confirmPendingMeal(deps, b, res.pendingId)).kind).toBe("expired");
   });
 
+  it("refuses a text meal whose food items came back at 0 g and 0 kcal while total > 0 (calodex_app#4663)", async () => {
+    const userId = await onboard();
+    const broken: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      satfat_g: 2, fiber_g: 4, sugar_g: 5, sodium_mg: 700,
+      confidence: "low", notes: "",
+    };
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ({ intent: "meal", dayOffset: 0, analysis: broken }),
+    };
+    const res = await handleText(makeDeps({}, llm), userId, { text: "Тарелка борща и большой кусок хлеба" });
+    expect(res.kind).toBe("analysis-failed");
+    expect(await store.pendingsFor(userId)).toHaveLength(0);
+    expect((await day(deps, userId))!.meals).toHaveLength(0);
+  });
+
+  it("refuses food items with 0 kcal contradicting density or meal total, while keeping water and tiny garnishes (calodex_app#4663)", async () => {
+    const userId = await onboard();
+    const mk = (analysis: AnalyzedMeal): LlmPorts => ({
+      ...demoPorts(),
+      routeText: async () => ({ intent: "meal", dayOffset: 0, analysis }),
+    });
+    // Positive grams + positive density predicting 90 kcal, yet kcal: 0 -> refused.
+    const badDensity: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 }],
+      kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(badDensity)), userId, { text: "тарелка борща" })).kind).toBe("analysis-failed");
+
+    // All items 0 kcal (even with 0 density) while meal total is 250 -> refused.
+    const allZeroWithTotal: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Soup", name_en: "soup", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 }],
+      kcal: 250, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(allZeroWithTotal)), userId, { text: "soup" })).kind).toBe("analysis-failed");
+
+    // Legitimate zero-kcal drink with positive grams and meal total 0 -> accepted.
+    const water: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Water", name_en: "water", grams: 250, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0 }],
+      kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "high", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(water)), userId, { text: "a glass of water" })).kind).toBe("proposed");
+
+    // Legitimate tiny garnish whose grams * density / 100 rounds to 0 alongside a real dish -> accepted.
+    const withGarnish: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Chicken", name_en: "chicken breast", grams: 200, kcal: 330, protein_g: 62, carbs_g: 0, fat_g: 7, kcal_per_100g: 165 },
+        { name: "Parsley", name_en: "parsley", grams: 1, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 36 },
+      ],
+      kcal: 330, protein_g: 62, carbs_g: 0, fat_g: 7, satfat_g: 2, fiber_g: 0, sugar_g: 0, sodium_mg: 120,
+      confidence: "medium", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(withGarnish)), userId, { text: "chicken with parsley" })).kind).toBe("proposed");
+  });
+
+  it("refuses zero-gram food items on photo, correction, and stale pending confirm (calodex_app#4663)", async () => {
+    const userId = await onboard();
+    const broken: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+      kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      satfat_g: 2, fiber_g: 4, sugar_g: 5, sodium_mg: 700,
+      confidence: "low", notes: "",
+    };
+    // Photo path
+    const photoLlm: LlmPorts = { ...demoPorts(), analyzePhoto: async () => broken };
+    expect((await logPhotoMeal(makeDeps({}, photoLlm), userId, photo())).kind).toBe("analysis-failed");
+    expect((await day(deps, userId))!.meals).toHaveLength(0);
+
+    // Correction path (must leave existing meal untouched)
+    const logged = await logPhotoMeal(deps, userId, photo(2));
+    if (logged.kind !== "logged") throw new Error("expected logged");
+    const corrLlm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ({ intent: "correction", analysis: broken }),
+    };
+    expect((await handleText(makeDeps({}, corrLlm), userId, { text: "half portion", focusMealId: logged.mealId })).kind).toBe("analysis-failed");
+    expect((await store.getMeal(userId, logged.mealId))!.kcal).toBe(logged.analysis.kcal);
+
+    // Stale pending meal written before the guard
+    const pendingId = crypto.randomUUID();
+    await store.putPending({
+      id: pendingId, userId,
+      analysis: { ...broken, verdicts: {}, healthScore: null },
+      date: localDate(deps.config.timezone),
+      expiresAt: Date.now() + 60_000,
+    });
+    expect((await confirmPendingMeal(deps, userId, pendingId)).kind).toBe("analysis-failed");
+    expect(await store.getMeal(userId, pendingId)).toBeNull();
+  });
+
   it("back-dates a proposal when the user said yesterday", async () => {
     const userId = await onboard();
     const res = await handleText(deps, userId, { text: "I had ramen yesterday" });

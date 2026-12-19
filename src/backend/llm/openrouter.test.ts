@@ -285,6 +285,58 @@ describe("routeText", () => {
     expect(analysis.statedTotalKcal ?? null).toBeNull();
   });
 
+  test("zero-gram items on text-meal fail schema validation and retry once (calodex_app#4663)", async () => {
+    const zeroGrams = {
+      ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 0, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+    };
+    const fixed = {
+      ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 90, protein_g: 3, carbs_g: 12, fat_g: 3, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 60, kcal: 156, protein_g: 5, carbs_g: 28, fat_g: 2, kcal_per_100g: 260 },
+      ],
+    };
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, zeroGrams, fixed]);
+    const out = await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });
+    expect(out.intent).toBe("meal");
+    const items = (out as { analysis: { items: Array<{ grams: number; kcal: number }> } }).analysis.items;
+    expect(items.map((i) => i.grams)).toEqual([300, 60]);
+    // The wire schema requires grams > 0 so attempt 0 triggers the schema retry.
+    const textMealBody = bodies.find((b) => schemaOf(b) === "text-meal") as {
+      response_format: { json_schema: { schema: { properties: { items: { items: { properties: { grams: { exclusiveMinimum?: number; description?: string } } } } } } } };
+    };
+    const gramsSchema = textMealBody.response_format.json_schema.schema.properties.items.items.properties.grams;
+    expect(gramsSchema.exclusiveMinimum).toBe(0);
+    expect(gramsSchema.description ?? "").toContain("grams");
+  });
+
+  test("positive-gram items with 0 kcal while density > 0 trigger EMPTY_ESTIMATE_RETRY (calodex_app#4663)", async () => {
+    const zeroKcal = {
+      ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 60, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 260 },
+      ],
+    };
+    const fixed = {
+      ...ANALYSIS, kcal: 246, protein_g: 8, carbs_g: 40, fat_g: 5,
+      items: [
+        { name: "Тарелка борща", name_en: "borscht", grams: 300, kcal: 90, protein_g: 3, carbs_g: 12, fat_g: 3, kcal_per_100g: 30 },
+        { name: "Кусок хлеба", name_en: "bread", grams: 60, kcal: 156, protein_g: 5, carbs_g: 28, fat_g: 2, kcal_per_100g: 260 },
+      ],
+    };
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, zeroKcal, fixed]);
+    const out = await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });
+    expect(out.intent).toBe("meal");
+    const items = (out as { analysis: { items: Array<{ grams: number; kcal: number }> } }).analysis.items;
+    expect(items.map((i) => i.kcal)).toEqual([90, 156]);
+    expect(bodies.filter((b) => schemaOf(b) === "text-meal")).toHaveLength(2);
+  });
+
   test("a correction with nothing to correct never reaches the correction prompt", async () => {
     // No focus meal, so there is no correction to make and the switch below degrades to `answer`
     // whatever comes back. The `text-meal` speculation beside the router (#70) is the only call

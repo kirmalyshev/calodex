@@ -56,14 +56,57 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
 // field with nothing to say.
 
 /**
- * The analyzer's degenerate answer: `isFood` true and not one item named. The schema admits it —
- * `items` may be empty and every total is honestly nonnegative — so nothing downstream refused it
- * either, and a vague description reached the diary as a 0kcal "Meal" whose every verdict read on
- * plan (#248, the qwen analyzer on a text it would not itemise). It is a failed estimate, not an
- * empty plate: the port retried once (#248), and every path that would still record it refuses it.
+ * Minimum energy implied by `grams × kcal_per_100g / 100` before `kcal <= 0` on that item counts
+ * as a contradiction rather than rounding noise on a tiny garnish (1 g parsley, 2 g garlic, or a
+ * scaled-down condiment).
  */
-export function emptyEstimate(analysis: AnalyzedMeal): boolean {
-  return analysis.isFood && analysis.items.length === 0;
+const ZERO_KCAL_DENSITY_FLOOR_KCAL = 5;
+
+/**
+ * The analyzer's degenerate answer: `isFood` true with unusable items.
+ *
+ * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
+ * 2. Any item at `grams <= 0` — a food item on a plate always has positive weight; `0 g` is a
+ *    refused portion, not an ingredient (calodex_app#4663: borscht + bread logged at 0 g / 0 kcal
+ *    under a 250 kcal total).
+ * 3. Any item at `kcal <= 0` whose own `grams × kcal_per_100g / 100 >= 5` — positive weight and
+ *    energy density predicting real energy yet zero kcal reported (while a tiny garnish rounding
+ *    to 0 kcal and a 250 g glass of water at 0 kcal/100 g stay valid).
+ * 4. Every item reporting `kcal <= 0` while the meal total is `> 0` (the meal claims calories no
+ *    item carries; a 0 kcal drink with `meal.kcal === 0` stays valid).
+ *
+ * Every path routes through this single check: the LLM transports retry once on it
+ * (`EMPTY_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
+ * storing a broken meal silently.
+ */
+export function emptyEstimate(analysis: Pick<AnalyzedMeal, "isFood" | "items" | "kcal">): boolean {
+  if (!analysis.isFood) return false;
+  if (analysis.items.length === 0) return true;
+  for (const it of analysis.items) {
+    if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
+    if (
+      typeof it.kcal === "number"
+      && it.kcal <= 0
+      && typeof it.kcal_per_100g === "number"
+      && (it.grams * it.kcal_per_100g) / 100 >= ZERO_KCAL_DENSITY_FLOOR_KCAL
+    ) {
+      return true;
+    }
+  }
+  if (
+    analysis.kcal > 0
+    && analysis.items.every((it) => typeof it.kcal === "number" && it.kcal <= 0)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Structural diagnostic for logs when `emptyEstimate` refuses an analysis (never names food or user text). */
+export function emptyEstimateSummary(analysis: Pick<AnalyzedMeal, "items" | "kcal">): string {
+  const zeroGrams = analysis.items.filter((it) => !Number.isFinite(it.grams) || it.grams <= 0).length;
+  const zeroKcal = analysis.items.filter((it) => typeof it.kcal === "number" && it.kcal <= 0).length;
+  return `kcal=${analysis.kcal}, items=${analysis.items.length}, zeroGrams=${zeroGrams}, zeroKcal=${zeroKcal}`;
 }
 
 /**

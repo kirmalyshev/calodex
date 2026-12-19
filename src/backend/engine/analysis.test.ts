@@ -203,6 +203,15 @@ describe("a total the user states (calodex_app#4629)", () => {
     const { analysis } = prepareAnalysis(plate({ statedTotalKcal: 300 }));
     expect(analysis).not.toHaveProperty("statedTotalKcal");
   });
+
+  test("scaling down to a stated total never rounds a positive-gram item to 0 g (calodex_app#4663)", () => {
+    const { analysis } = prepareAnalysis(plate({
+      items: [item(500, { grams: 200 }), item(1, { name: "Garnish", grams: 0.2, kcal_per_100g: 500 })],
+      kcal: 501,
+      statedTotalKcal: 50,
+    }));
+    expect(analysis.items[1]!.grams).toBeGreaterThan(0);
+  });
 });
 
 describe("the cooking-fat mark", () => {
