@@ -11,6 +11,7 @@
 // call. There is no method here that can reach a row without being told whose it is.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import type { AppId, DistributionChannel, PushPlatform, CampaignStatus, CampaignTemplateKey, PushKind, Segment, PushOpenAction, SendKind, SendLogState } from "@eait/shared";
 import type { PromptSource } from "./llm/prompt.ts";
 import type {
@@ -278,6 +279,43 @@ export interface Acquisition {
   adGroup: string | null;
   keyword: string | null;
   via: "adservices" | "revenuecat";
+}
+
+/** The states one held AdServices token moves through. Terminal rows keep no token. */
+export type PendingAttributionStatus = "pending" | "resolved" | "invalid" | "expired";
+/** The one transition table every writer checks; `pending → pending` is a claim or a backoff reschedule. */
+export const PENDING_ATTRIBUTION_TRANSITIONS: Record<PendingAttributionStatus, readonly PendingAttributionStatus[]> = {
+  pending: ["pending", "resolved", "invalid", "expired"],
+  resolved: [],
+  invalid: [],
+  expired: [],
+};
+
+/**
+ * One AdServices token held for the server's retry loop. The raw token exists only while `status`
+ * is `pending`; a terminal transition nulls it. Times are epoch ms. `claimId` fences the retry
+ * attempt in flight, so a late answer from an older claim cannot move a newer one.
+ */
+export interface PendingAttribution {
+  id: string;
+  userId: string;
+  status: PendingAttributionStatus;
+  token: string | null;
+  attempts: number;
+  nextAttemptAt: number;
+  expiresAt: number;
+  claimId: string | null;
+}
+
+/**
+ * The row id for one install token. Deterministic so the client's retry of the same token is the
+ * same row rather than a queue of duplicates; a uuid-shaped sha256 because the token itself can be
+ * longer than a Postgres btree key. The token is the whole key: one install's token survives an
+ * account merge as the same row.
+ */
+export function pendingAttributionId(token: string): string {
+  const hex = createHash("sha256").update(`eait-adservices\0${token}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 /** One RevenueCat webhook delivery, as logged. `price` is RevenueCat's, in USD. */
@@ -1739,6 +1777,44 @@ export interface Store {
    * written — that guard, or no such account.
    */
   putAcquisition(userId: string, acquisition: Acquisition): Promise<boolean>;
+
+  /**
+   * Hold this install's token for the server-side retry loop, pending until `expiresAt` (epoch ms;
+   * Apple tokens live 24 h). The row id is `pendingAttributionId`, so sending the same token again
+   * is idempotent. The token is never logged and is nulled by the terminal transition.
+   */
+  putPendingAttribution(userId: string, token: string, nextAttemptAt: number, expiresAt: number): Promise<void>;
+  /** This account's held-token rows, oldest first. Internal retry state, never sent to a client. */
+  pendingAttributionsOf(userId: string): Promise<PendingAttribution[]>;
+  /**
+   * Claim up to `limit` due pending rows across accounts for the retry loop: each gets a fresh
+   * `claimId` and is not due again before `claimUntil` (epoch ms), which is also the lease after
+   * which a crashed worker's row becomes claimable. Unscoped because the loop is cluster work;
+   * it returns internal ids and tokens to the engine alone.
+   */
+  claimPendingAttributions(now: number, claimUntil: number, limit: number): Promise<PendingAttribution[]>;
+  /**
+   * Keep a still-pending claimed row for `nextAttemptAt`, incrementing its ask count and clearing
+   * the claim. Guarded by `status = pending` and the claim id; false means another writer settled
+   * or reclaimed it first.
+   */
+  reschedulePendingAttribution(userId: string, id: string, claimId: string, nextAttemptAt: number): Promise<boolean>;
+  /**
+   * Move a claimed row to `resolved`, `invalid` or `expired`, nulling the raw token in the same
+   * guarded statement. The move must be listed in `PENDING_ATTRIBUTION_TRANSITIONS`; false is a
+   * late or illegal write.
+   */
+  settlePendingAttribution(
+    userId: string, id: string, claimId: string, outcome: Exclude<PendingAttributionStatus, "pending">,
+  ): Promise<boolean>;
+  /**
+   * Settle the row for a token the server has just asked about in the requesting call itself, before
+   * any retry-loop claim exists. Guarded by `status = pending`; false means the loop or another
+   * request already moved it. The token is the lookup key and is never logged.
+   */
+  settlePendingAttributionByToken(
+    userId: string, token: string, outcome: Exclude<PendingAttributionStatus, "pending">,
+  ): Promise<boolean>;
   /**
    * The visitor's answer to the /start consent banner (ieat-app#3621), written when /start mints
    * this account, whenever its signed-in visitor answers or resets the banner, and at a sign-in (a

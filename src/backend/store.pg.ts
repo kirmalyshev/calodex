@@ -34,8 +34,9 @@ import { type ChatMessage,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type OnboardingExperimentRules, type ScreenTemplateRecord, type OnboardingVariant, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type SendLogRow, type Store, type SwitchFlip, type SwitchKey, type AdminValueKey,
-  type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type RevenueCatEventRow, type SponsorCode,
+  type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type PendingAttribution, type RevenueCatEventRow, type SponsorCode,
   type AdminRecognition, type AdminRecognitionListRow,
+  PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
 } from "./store.ts";
 
 /**
@@ -120,6 +121,7 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   milestones: "user_id",
   turns: "user_id",
   revenuecat_events: "user_id",
+  adservices_tokens: "user_id",
   // A grant and a share belong to the REFERRER — the account whose card counts them. Every write to
   // either that names another account (a grant, a merge) is unscoped and says why in `SCOPE`.
   referral_grants: "referrer_id",
@@ -798,6 +800,26 @@ create table if not exists revenuecat_events (
   acq_keyword                 text
 );
 create index if not exists revenuecat_events_user_idx on revenuecat_events(user_id, event_at);
+-- AdServices tokens awaiting the server-side retry loop (calodex_app#4627). One row per install
+-- token; the raw token exists ONLY while status is pending and is nulled by the same guarded write
+-- that resolves, invalidates or expires the row. Terminal rows keep the state, never the token.
+create table if not exists adservices_tokens (
+  id              uuid primary key,
+  user_id         uuid not null references users(id) on delete cascade,
+  token           text,
+  status          text not null check (status in ('pending', 'resolved', 'invalid', 'expired')),
+  attempts        integer not null default 0,
+  next_attempt_at timestamptz not null,
+  expires_at      timestamptz not null,
+  claim_id        uuid,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  check ((status = 'pending' and token is not null)
+      or (status <> 'pending' and token is null and claim_id is null))
+);
+create index if not exists adservices_tokens_due_idx on adservices_tokens(next_attempt_at) where status = 'pending';
+-- Account deletion and merge address the rows by owner; the retry index above cannot serve either.
+create index if not exists adservices_tokens_user_idx on adservices_tokens(user_id);
 -- The promotion code a purchase redeemed (ieat-app#3604), RevenueCat's offer_code; null when none.
 alter table revenuecat_events add column if not exists offer_code text;
 -- Whether the most recently applied grant came from RevenueCat's SANDBOX. Added with its repair in
@@ -2295,6 +2317,13 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   acquisitionOf: 0,
   // From the app's own token, or from the webhook naming the account as `putEntitlement` does.
   putAcquisition: 0,
+  putPendingAttribution: 0,
+  pendingAttributionsOf: 0,
+  // The cluster retry loop claims across accounts; the rows it returns go only to that engine loop.
+  claimPendingAttributions: "unscoped",
+  reschedulePendingAttribution: 0,
+  settlePendingAttribution: 0,
+  settlePendingAttributionByToken: 0,
   webAttributionConsentOf: 0,
   setWebAttributionConsent: 0,
   adoptWebAttributionConsent: 0,
@@ -2410,6 +2439,16 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   insertMeal: (args) => (args[0] as { user_id: string }).user_id,
   putPending: (args) => (args[0] as { userId: string }).userId,
 };
+
+function toPendingAttribution(r: Record<string, unknown>): PendingAttribution {
+  return {
+    id: String(r.id), userId: String(r.user_id), status: r.status as PendingAttribution["status"],
+    token: r.token == null ? null : String(r.token), attempts: Number(r.attempts),
+    nextAttemptAt: new Date(r.next_attempt_at as string).getTime(),
+    expiresAt: new Date(r.expires_at as string).getTime(),
+    claimId: r.claim_id == null ? null : String(r.claim_id),
+  };
+}
 
 export async function postgresStore(
   databaseUrl: string,
@@ -3429,6 +3468,8 @@ export async function postgresStore(
         // across two user ids reads as two abandoned runs.
         await tx`update onboarding_events set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         await tx`update revenuecat_events set user_id = ${intoUserId} where user_id = ${fromUserId}`;
+        // A token still waiting for Apple is the same install's token after the merge.
+        await tx`update adservices_tokens set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // Where the person came from: the anonymous session's answer fills a gap, or replaces a
         // RevenueCat copy with Apple's own — the rule `putAcquisition` keeps. Matches store.memory.ts.
         await tx`
@@ -4105,6 +4146,71 @@ export async function postgresStore(
         update users set acq_source = ${a.source}, acq_campaign = ${a.campaign}, acq_adgroup = ${a.adGroup},
           acq_keyword = ${a.keyword}, acq_via = ${a.via}
         where id = ${userId} and acq_via is distinct from 'adservices'
+        returning id`;
+      return rows.length > 0;
+    },
+
+    async putPendingAttribution(userId, token, nextAttemptAt, expiresAt) {
+      // `insert … select` keeps the no-such-account answer empty rather than a foreign-key error,
+      // matching the memory store. The deterministic id makes the client's retry idempotent.
+      await sql`
+        insert into adservices_tokens (id, user_id, token, status, next_attempt_at, expires_at)
+        select ${pendingAttributionId(token)}::uuid, ${userId}::uuid, ${token}, 'pending',
+          ${new Date(nextAttemptAt)}, ${new Date(expiresAt)}
+        where exists (select 1 from users where id = ${userId}::uuid)
+        on conflict (id) do nothing`;
+    },
+
+    async pendingAttributionsOf(userId) {
+      const rows = await sql`
+        select id, user_id, status, token, attempts, next_attempt_at, expires_at, claim_id
+        from adservices_tokens where user_id = ${userId} order by created_at, id`;
+      return rows.map(toPendingAttribution);
+    },
+
+    async claimPendingAttributions(nowMs, claimUntil, limit) {
+      const rows = await sql`
+        with picked as (
+          select id from adservices_tokens
+          where status = 'pending' and next_attempt_at <= ${new Date(nowMs)}
+          order by next_attempt_at
+          limit ${limit}
+          for update skip locked
+        )
+        update adservices_tokens t
+        set claim_id = gen_random_uuid(), next_attempt_at = ${new Date(claimUntil)}, updated_at = now()
+        from picked
+        where t.id = picked.id and t.status = 'pending'
+        returning t.id, t.user_id, t.status, t.token, t.attempts, t.next_attempt_at, t.expires_at, t.claim_id`;
+      return rows.map(toPendingAttribution);
+    },
+
+    async reschedulePendingAttribution(userId, id, claimId, nextAttemptAt) {
+      if (!PENDING_ATTRIBUTION_TRANSITIONS.pending.includes("pending")) return false;
+      const rows = await sql`
+        update adservices_tokens
+        set attempts = attempts + 1, next_attempt_at = ${new Date(nextAttemptAt)}, claim_id = null, updated_at = now()
+        where id = ${id}::uuid and user_id = ${userId}::uuid and status = 'pending' and claim_id = ${claimId}::uuid
+        returning id`;
+      return rows.length > 0;
+    },
+
+    async settlePendingAttribution(userId, id, claimId, outcome) {
+      if (!PENDING_ATTRIBUTION_TRANSITIONS.pending.includes(outcome)) return false;
+      const rows = await sql`
+        update adservices_tokens
+        set status = ${outcome}, token = null, claim_id = null, updated_at = now()
+        where id = ${id}::uuid and user_id = ${userId}::uuid and status = 'pending' and claim_id = ${claimId}::uuid
+        returning id`;
+      return rows.length > 0;
+    },
+
+    async settlePendingAttributionByToken(userId, token, outcome) {
+      if (!PENDING_ATTRIBUTION_TRANSITIONS.pending.includes(outcome)) return false;
+      const rows = await sql`
+        update adservices_tokens
+        set status = ${outcome}, token = null, claim_id = null, updated_at = now()
+        where id = ${pendingAttributionId(token)}::uuid and user_id = ${userId}::uuid and status = 'pending' and claim_id is null
         returning id`;
       return rows.length > 0;
     },

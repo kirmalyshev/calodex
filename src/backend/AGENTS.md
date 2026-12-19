@@ -253,6 +253,13 @@ naming it too.
   them, which matters because a dump runs nightly by cron and is rsynced off the box on purpose.
   Expiry is IDLE time, not age: 180 days without a request, slid forward on use. An absolute one
   signs out the people who use the app most, on a schedule, for no benefit.
+- **An AdServices attribution token may be stored only as a pending retry row, and never past
+  Apple's 24-hour token life** (calodex_app#4627). It cannot be stored as a hash because the server
+  must send the same token back to Apple, so `adservices_tokens.token` exists only while the row is
+  `pending`; it is never logged, and the one guarded write that resolves, invalidates or expires the
+  row nulls it. The terminal row stays as a tombstone so the client's next redelivery cannot
+  resurrect a token Apple has already closed, and the row moves with a merge and goes with account
+  deletion. The deterministic row id is a hash of the token, not the token itself.
 - **The paid tier is SERVER state, and the RevenueCat webhook is its only source.**
   - The App Store takes the payment and RevenueCat posts to `/v1/revenuecat/webhook`. The route is
     off entirely unless `EAIT__BACKEND__REVENUECAT_WEBHOOK_TOKEN` is set. It answers 404 then, like
@@ -537,7 +544,7 @@ naming it too.
   scheduled sender only while a build that still reads it can run; drop it with that shim.
 - **The singletons run on the LEADER, and leadership is a Postgres advisory lock** (#414). The
   evening line, the daily sweeps (health retention, turn outcomes, settled jobs, abandoned accounts, idle
-  tokens, expired pendings) and the Telegram poll each exist once per cluster, not once per
+  tokens, expired pendings), the minutely AdServices attribution re-ask and the Telegram poll each exist once per cluster, not once per
   process: `index.ts` contests `store.tryLeadership()` every 15 s, the lock is a session lock on
   its own connection so it dies with the holder, and a SIGTERM drains then releases rather than
   making the next leader wait. The 20:30 line's second lock is its `push_claim` row,

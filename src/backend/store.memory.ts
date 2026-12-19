@@ -25,7 +25,8 @@ import { type ChatMessage,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
-  type Acquisition, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
+  type Acquisition, type PendingAttribution, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
+  PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
 } from "./store.ts";
 
 /** A stored funnel event: what the client sent, plus who and when we received it. */
@@ -238,6 +239,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   const entitlements = new Map<string, StoredWithClocks>();
   /** `users.acq_*` (ieat-app#3196), a map for the reason `roles` is one. */
   const acquisitions = new Map<string, Acquisition>();
+  /** `adservices_tokens`, keyed by the deterministic token id; terminal rows keep no token. */
+  const pendingAttributions = new Map<string, PendingAttribution>();
   /** `users.web_attribution_consent` (ieat-app#3621). */
   const webConsent = new Map<string, boolean>();
   /** `revenuecat_events`, keyed on RevenueCat's event id as its primary key is. */
@@ -574,6 +577,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     staffSet.delete(userId);
     channels.delete(userId);
     acquisitions.delete(userId);
+    for (const [id, row] of pendingAttributions) if (row.userId === userId) pendingAttributions.delete(id);
     webConsent.delete(userId);
     for (const [id, e] of rcEvents) if (e.userId === userId) rcEvents.delete(id);
     // Same again (S8): consent stamps are `users` columns in Postgres and a map here — an account
@@ -1284,6 +1288,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const fromAcq = acquisitions.get(fromUserId);
       if (mergedAcquisitionWins(fromAcq, acquisitions.get(intoUserId))) acquisitions.set(intoUserId, fromAcq);
       acquisitions.delete(fromUserId);
+      for (const row of pendingAttributions.values()) if (row.userId === fromUserId) row.userId = intoUserId;
       // The /start banner's answer (ieat-app#3621).
       const fromConsent = webConsent.get(fromUserId);
       // A Decline on either side wins; a lone answer carries over (matches store.pg.ts).
@@ -1619,6 +1624,61 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async putAcquisition(userId, acquisition) {
       if (!users.has(userId) || acquisitions.get(userId)?.via === "adservices") return false;
       acquisitions.set(userId, { ...acquisition });
+      return true;
+    },
+
+    async putPendingAttribution(userId, token, nextAttemptAt, expiresAt) {
+      if (!users.has(userId)) return;
+      const id = pendingAttributionId(token);
+      if (pendingAttributions.has(id)) return;
+      pendingAttributions.set(id, {
+        id, userId, status: "pending", token, attempts: 0, nextAttemptAt, expiresAt, claimId: null,
+      });
+    },
+
+    async pendingAttributionsOf(userId) {
+      return [...pendingAttributions.values()].filter((row) => row.userId === userId).map(clone);
+    },
+
+    async claimPendingAttributions(nowMs, claimUntil, limit) {
+      const due = [...pendingAttributions.values()]
+        .filter((row) => row.status === "pending" && row.nextAttemptAt <= nowMs)
+        .sort((a, b) => a.nextAttemptAt - b.nextAttemptAt)
+        .slice(0, limit);
+      for (const row of due) {
+        row.claimId = crypto.randomUUID();
+        row.nextAttemptAt = claimUntil;
+      }
+      return due.map(clone);
+    },
+
+    async reschedulePendingAttribution(userId, id, claimId, nextAttemptAt) {
+      const row = pendingAttributions.get(id);
+      if (!row || row.userId !== userId || row.status !== "pending" || row.claimId !== claimId) return false;
+      if (!PENDING_ATTRIBUTION_TRANSITIONS[row.status].includes("pending")) return false;
+      row.attempts += 1;
+      row.nextAttemptAt = nextAttemptAt;
+      row.claimId = null;
+      return true;
+    },
+
+    async settlePendingAttribution(userId, id, claimId, outcome) {
+      const row = pendingAttributions.get(id);
+      if (!row || row.userId !== userId || row.claimId !== claimId) return false;
+      if (!PENDING_ATTRIBUTION_TRANSITIONS[row.status].includes(outcome)) return false;
+      row.status = outcome;
+      row.token = null;
+      row.claimId = null;
+      return true;
+    },
+
+    async settlePendingAttributionByToken(userId, token, outcome) {
+      const row = pendingAttributions.get(pendingAttributionId(token));
+      if (!row || row.userId !== userId || row.claimId !== null) return false;
+      if (!PENDING_ATTRIBUTION_TRANSITIONS[row.status].includes(outcome)) return false;
+      row.status = outcome;
+      row.token = null;
+      row.claimId = null;
       return true;
     },
 
