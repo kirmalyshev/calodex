@@ -3,6 +3,7 @@
 // — never a client counter.
 
 import type { ProfileResponse } from "@eait/shared/contract";
+import { freeAnalysesLeft } from "../shared/free-analyses.ts";
 
 /** Whether this host sells plans in the browser (the web equivalent of iOS `PURCHASES_CONFIGURED`). */
 export const webSells = (me: Pick<ProfileResponse, "paywall"> | null | undefined): boolean =>
@@ -11,10 +12,7 @@ export const webSells = (me: Pick<ProfileResponse, "paywall"> | null | undefined
 /** Free analyses left to display on Home: 0 when entitled, when the host sells nothing, or when spent. */
 export const freeAnalysesLeftOf = (
   me: Pick<ProfileResponse, "paywall" | "entitlement" | "limits"> | null | undefined,
-): number => {
-  if (!webSells(me) || me?.entitlement?.active) return 0;
-  return Math.max(0, me?.limits?.freeAnalysesLeft ?? 0);
-};
+): number => freeAnalysesLeft(me, webSells(me));
 
 /** Whether Home's upload/composer gives way to the subscribe dock (`freeAnalysesLeft === 0`, unentitled, selling host). */
 export const webDockBlocked = (

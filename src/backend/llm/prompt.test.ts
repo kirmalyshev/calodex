@@ -140,6 +140,14 @@ test("the correction prompt words the question exactly as the router does", () =
 // The stored photo goes back to the model with the words, and the prompt says so only when it does:
 // a text-logged meal has no picture, and a sentence claiming one is attached would send the model
 // looking for what is not there.
+test("the correction prompt replaces a wrongly identified dish instead of scaling it", () => {
+  expect(SYSTEM_TEXT_CORRECTION).toContain("replace the items of the mistaken dish with the named dish or food");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("drop the ones the new identity does not contain");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("use the photograph when one is attached");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("A total the user states overrides your estimate");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("notes describes the corrected meal, never the meal as it was first misread");
+});
+
 test("the correction prompt says the photographs are attached only when they are", () => {
   const input = { text: "half that", profile: QPROFILE, targets: QTARGETS, focusMeal: { kcal: 400 } };
   expect(buildTextCorrectionText(input)).not.toContain("photograph");

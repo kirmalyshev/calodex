@@ -1553,6 +1553,24 @@ describe("editing the answer", () => {
     expect((await store.getMeal(userId, meal.mealId))!.corrected).toBe(true);
   });
 
+  it("rewrites the meal notes with the correction's own notes", async () => {
+    const userId = await onboard();
+    const meal = await logged(userId);
+    const corrected: MealAnalysis = { ...meal.analysis, notes: "Now read as laksa, not the first identification." };
+    const out = await applyCorrection(deps, userId, meal.mealId, corrected);
+    if (out.kind !== "updated") throw new Error("expected updated");
+    expect((await store.getMeal(userId, meal.mealId))!.notes).toBe("Now read as laksa, not the first identification.");
+  });
+
+  it("clears stale meal notes when the correction has nothing useful to add", async () => {
+    const userId = await onboard();
+    const meal = await logged(userId);
+    const corrected: MealAnalysis = { ...meal.analysis, notes: "" };
+    const out = await applyCorrection(deps, userId, meal.mealId, corrected);
+    if (out.kind !== "updated") throw new Error("expected updated");
+    expect((await store.getMeal(userId, meal.mealId))!.notes).toBe("");
+  });
+
   it("routes a correction from chat when a meal is in focus", async () => {
     const userId = await onboard();
     const meal = await logged(userId);

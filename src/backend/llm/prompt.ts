@@ -470,9 +470,10 @@ export function buildTextMealText(input: {
  * message is two words: analysed as a MEAL, "In oil" is a plate consisting of one serving of oil,
  * and `applyCorrection` writes it over the food the user actually ate, marked `corrected: true`.
  *
- * So this prompt is given the plate and told to change only what the words change. Everything below
- * step 1 is `SYSTEM_TEXT_MEAL`'s rules verbatim, because the answer is the same shape and the two
- * must not drift into producing different analyses of the same sentence.
+ * So this prompt is given the plate and told to change only what the words change. Its estimating
+ * rules are `SYSTEM_TEXT_MEAL`'s, because the answer is the same shape and the two must not drift;
+ * the identity-correction rules are its own, because a correction can say the first read was the
+ * wrong dish rather than merely the wrong amount.
  */
 export const SYSTEM_TEXT_CORRECTION = `You correct a meal that is already logged, using the user's own words about it.
 
@@ -485,11 +486,13 @@ Work in this order:
 Rules:
 - isFood is true: this meal was logged as food and the correction is to the food, never to whether there was any.
 - Estimate. Do not refuse and do not ask questions — you will never get an answer, and a refusal reads to the user as a broken app.
-- Do not invent food they did not mention, and do not drop food they did not take off.
+- Do not invent food they did not mention, and do not drop food they did not take off — except when the identity-correction rule below applies.
+- If the words name a different dish or food than the one logged ("this is laksa", "not fish cake, chicken nuggets"), treat it as an identity correction: replace the items of the mistaken dish with the named dish or food, use the photograph when one is attached to read what is actually on the plate and estimate its amount, keep only what the new identity can contain or the photograph clearly shows separately, and drop the ones the new identity does not contain. Never keep a wrongly named item merely because it was already logged.
+- A total the user states overrides your estimate: scale the corrected items to it. When they word it as a maximum ("300 kcal at most"), use that number as the total rather than estimating above it.
 - Weights are grams of the food as served. Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.
 - name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
-- notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
+- notes describes the corrected meal, never the meal as it was first misread: at most two short sentences about what drove the corrected estimate or what you were unsure about, and empty when there is nothing useful to say. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
 /**
