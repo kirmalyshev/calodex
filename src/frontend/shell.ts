@@ -310,6 +310,13 @@ export function takeTurn(
   also?: HTMLElement,
   /** After THIS turn stops being the outstanding one: the composer's own live state recomputes. */
   settled?: () => void,
+  /**
+   * Whether this turn is a typed send's own round trip (#4650). It is for everything the composer
+   * sends, so the outbox's typed drain waits behind it. It is NOT for a Resend or Delete of a kept
+   * line: those are the outbox's own writes, and flagging them would hold their very drain shut —
+   * the send would slip out after the controls unlock, beside a typed turn that started meanwhile.
+   */
+  typed = true,
 ): void {
   // Every control — `input, button` alone left a textarea live, and words typed into it while the
   // turn was out were what the turn's own `value = ""` then took away (the second message of #438
@@ -342,7 +349,7 @@ export function takeTurn(
     } catch (err) {
       // Cleared BEFORE `render()`: a rebuilt chat screen waits on `outstanding`, and this turn is
       // still it, so waiting here would be the turn waiting on itself.
-      if (err instanceof Unauthenticated) { outstanding = null; outboxOrder.setComposerInFlight(false); await render(); return; }
+      if (err instanceof Unauthenticated) { outstanding = null; if (typed) outboxOrder.setComposerInFlight(false); await render(); return; }
       // A write that landed is never "try again": that would log the meal twice. One that has its
       // own words — a turn kept for later — says those rather than "sent".
       report(wrote ? (typeof said === "string" ? said : COPY.sentReload) : refusalWords(err));
@@ -358,11 +365,11 @@ export function takeTurn(
     }
   })();
   outstanding = run;
-  outboxOrder.setComposerInFlight(true);
+  if (typed) outboxOrder.setComposerInFlight(true);
   void run.finally(() => {
     if (outstanding !== run) return;
     outstanding = null;
-    outboxOrder.setComposerInFlight(false);
+    if (typed) outboxOrder.setComposerInFlight(false);
     settled?.();
   });
 }
@@ -944,8 +951,9 @@ export async function flush(): Promise<void> {
     for (const e of [...outbox.entries]) if (e.userId === uid && e.held?.kind === "subscription-required") await outbox.resend(e.id, uid);
   }
   // Which typed-turn jobs are running, asked before text goes: a reload, another tab or the phone
-  // started updates this tab has not heard of.
-  if (outbox.entries.some((e) => e.kind === "text" && !e.held)) await rereadUpdating();
+  // started updates this tab has not heard of. Not while the composer is out: every typed drain
+  // holds behind it regardless, so the read would only cost a round trip and change nothing.
+  if (!outboxOrder.composerInFlight() && outbox.entries.some((e) => e.kind === "text" && !e.held)) await rereadUpdating();
   await outbox.drain(uid);
 }
 

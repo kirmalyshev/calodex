@@ -139,13 +139,19 @@ export const holdWhileUpdating = (is: (mealId: string) => boolean, reread: () =>
 /** The browser's instance of the shared typed-turn order (#4650): the shell and the queue feed it. */
 export const outboxOrder = createOutboxOrder();
 
+/**
+ * The web outbox's one drain predicate, exported so the behavioural test exercises IT rather than
+ * the source text (#4650): typed turns wait behind either live typed shape; a kept correction also
+ * waits while its own meal is being updated (calodex_app#4361). Every Resend and drain asks here.
+ */
+export const outboxWaits = (entry: Pick<WebQueued, "kind" | "capturedAt" | "focusMealId">): boolean =>
+  outboxOrder.waits(entry) || (entry.focusMealId !== undefined && mealBusy(entry.focusMealId));
+
 export const outbox: Outbox<File> = createOutbox<File>({
   load: async () => (await idb<WebQueued[] | undefined>("readonly", (s) => s.get(KEY))) ?? [],
   save: async (entries) => { await idb("readwrite", (s) => s.put(entries, KEY)); },
   send: (entry, signal) => sendTurn(entry, undefined, signal),
-  // One drain predicate: typed turns wait behind either live typed shape (#4650); a kept correction
-  // also waits while its own meal is being updated (calodex_app#4361). Every Resend and drain asks here.
-  waits: (entry) => outboxOrder.waits(entry) || (entry.focusMealId !== undefined && mealBusy(entry.focusMealId)),
+  waits: outboxWaits,
   sendDeadlineMs,
   failureOf,
   // The Blobs are IN the record, so saving the list without the entry is what lets go of them.

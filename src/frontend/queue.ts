@@ -73,7 +73,10 @@ const views = new Set<() => void>();
 const changed = () => {
   // The note jobs are an ordering input to the outbox's one typed-turn predicate (#4650).
   outboxOrder.setJobs(jobs);
-  for (const v of views) v();
+  // One throwing view must not reject the caller — a flush waiting on `restoreJobs` would lose its drain.
+  for (const v of views) {
+    try { v(); } catch (e) { console.warn("[queue] view failed:", e); }
+  }
 };
 
 const RANGES = [[0, 15], [15, 45], [45, 80], [80, 99]] as const;
@@ -157,7 +160,13 @@ export async function restoreJobs(): Promise<void> {
   const res = await api<JobsResponse>(`/jobs?state=active`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
   for (const j of res === null ? [] : waiting) {
     // Listed as running, its POST did arrive and only the answer was lost: follow it.
-    if (!res!.jobs.some((e) => e.jobId === j.id && e.state.kind === "running")) { j.absent = true; continue; }
+    if (!res!.jobs.some((e) => e.jobId === j.id && e.state.kind === "running")) {
+      // Absent is an ordering input too (#4650): a note the server never saw holds no typed text,
+      // so the outbox's order must hear it now — not only when some later change happens to run.
+      j.absent = true;
+      changed();
+      continue;
+    }
     move(j, "reading");
     changed();
     void follow(j);
@@ -166,6 +175,8 @@ export async function restoreJobs(): Promise<void> {
     if (e.state.kind !== "running" || jobs.some((j) => j.id === e.jobId)) return [];
     const s = e.state;
     return [{
+      // `createdAt` is the SERVER's clock, compared in the outbox's order against this client's
+      // `capturedAt`s: a skew between the two can order the hold wrong by the skew, never drop a turn.
       id: e.jobId, photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: e.createdAt,
       step: s.step, line: s.line, items: s.items, state: "reading", words: null, mealId: null, kcal: null, flyFrom: null,
       update: s.update ? { ...s.update, body: null, name: "", kcal: 0 } : null,
