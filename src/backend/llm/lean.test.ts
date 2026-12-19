@@ -50,12 +50,18 @@ describe("widen", () => {
     expect(analysis.items.reduce((s, i) => s + (i.protein_g ?? 0), 0)).toBeCloseTo(analysis.protein_g, 0);
   });
 
-  test("an item of zero grams does not divide by zero", () => {
+  test("a zero-kcal drink with positive grams does not divide by zero", () => {
     const zeroed = widen(LeanSchema.parse({
-      ...LEAN, items: [{ name: "Rice", name_en: "rice", grams: 0, kcal_per_100g: 0 }],
+      ...LEAN, items: [{ name: "Water", name_en: "water", grams: 250, kcal_per_100g: 0 }],
     }));
     expect(zeroed.items[0]!.kcal).toBe(0);
     expect(zeroed.items[0]!.protein_g).toBe(0);
+  });
+
+  test("LeanSchema refuses a zero-gram food item (calodex_app#4663)", () => {
+    expect(LeanSchema.safeParse({
+      ...LEAN, items: [{ name: "Rice", name_en: "rice", grams: 0, kcal_per_100g: 130 }],
+    }).success).toBe(false);
   });
 });
 

@@ -16,7 +16,8 @@ import { MealAnalysisSchema } from "./prompt.ts";
 export const LeanItemSchema = z.object({
   name: z.string().min(1),
   name_en: z.string().min(1),
-  grams: z.number().nonnegative(),
+  grams: z.number().positive()
+    .describe("Estimated edible weight in grams as served, ALWAYS > 0; never 0."),
   kcal_per_100g: z.number().nonnegative(),
   role: z.enum(["cooking-fat"]).optional(),
 });

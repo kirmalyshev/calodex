@@ -83,7 +83,12 @@ export function normalizePromptText(raw: string, maxLen = 300): string {
  */
 export const MealItemSchema = z.object({
   name: z.string().min(1),
-  grams: z.number().nonnegative(),
+  // Positive, never 0 (calodex_app#4663): qwen3-vl answered Russian household measures ("тарелка
+  // борща", "большой кусок хлеба") with grams: 0, kcal: 0 while keeping kcal_per_100g and a 250
+  // kcal meal total. Both the wire schema's exclusiveMinimum and the description say > 0, and a
+  // provider that emits 0 anyway fails safeParse and triggers complete()'s schema retry.
+  grams: z.number().positive()
+    .describe("Estimated edible weight in grams as served, ALWAYS > 0. Convert household measures ('a plate', 'a bowl', 'a slice', 'a big piece') to realistic grams; never 0."),
   // Optional in the SHAPE — a missing one must not reject the analysis — but the description is
   // the ask: a single-value enum and an optional string are both fields a weak model reads as
   // "fill me everywhere / never", and qwen3-vl did exactly that on all nine audited reads (#317).
@@ -416,7 +421,7 @@ Rules:
 - If the message names no food or drink at all, set isFood to false, return zero totals and an empty items array, and say so in notes.
 - Estimate. Do not refuse and do not ask questions — you will never get an answer, and a refusal reads to the user as a broken app.
 - Do not invent food they did not mention, and do not drop food they did.
-- Weights are grams of the food as served. Liquids in grams too.
+- Weights are grams of the food as served (always > 0 — convert household measures like "a plate" or "a big piece" to realistic grams; never 0). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. There is no photo, so scale is null.
 - name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
@@ -428,7 +433,7 @@ Rules:
  * same answer again — the retry works only because it says so out loud.
  */
 export const EMPTY_ESTIMATE_RETRY =
-  "\n\nEstimate anyway. Where the description is vague, take one ordinary serving of each food named. An empty items list is never the right answer when the user named food.";
+  "\n\nEstimate anyway. Where the description is vague or uses household measures ('a plate', 'a bowl', 'a slice', 'a big piece'), take one realistic serving in grams (> 0) and compute matching kcal and macros for every item. An empty items list or a 0 g / 0 kcal food item is never the right answer when the user named food.";
 
 /**
  * Today's logged meals, rendered for the prompts that analyse typed text — one line each.
@@ -495,7 +500,7 @@ Rules:
 - Do not invent food they did not mention, and do not drop food they did not take off — except when the identity-correction rule below applies.
 - If the words name a different dish or food than the one logged ("this is laksa", "not fish cake, chicken nuggets"), treat it as an identity correction: replace the items of the mistaken dish with the named dish or food, use the photograph when one is attached to read what is actually on the plate and estimate its amount, keep only what the new identity can contain or the photograph clearly shows separately, and drop the ones the new identity does not contain. Never keep a wrongly named item merely because it was already logged.
 - A total the user states overrides your estimate: write it in statedTotalKcal (the number only, whether they worded it exact or as a maximum like "300 kcal at most"), scale the corrected items down toward it as well as you can, and use it as the kcal total. The rows are then rescaled to the number exactly, so the items and the total never disagree — write the number even when your own estimate would be higher.
-- Weights are grams of the food as served. Liquids in grams too.
+- Weights are grams of the food as served (always > 0; drop an item the user removed instead of setting it to 0 g). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.
 - name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
 - notes describes the corrected meal, never the meal as it was first misread: at most two short sentences about what drove the corrected estimate or what you were unsure about, and empty when there is nothing useful to say. No preamble, no advice, no disclaimers.

@@ -107,6 +107,21 @@ test("the schema takes a closed question and refuses an open one", () => {
   expect(MealAnalysisSchema.parse({ ...PLATE, question: null }).question).toBeNull();
 });
 
+test("MealItemSchema refuses 0 g items while accepting positive-gram zero-kcal drinks (calodex_app#4663)", () => {
+  const borscht = {
+    name: "Тарелка борща", name_en: "borscht", grams: 0, kcal: 0,
+    protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 30,
+  };
+  expect(MealAnalysisSchema.safeParse({ ...PLATE, kcal: 250, items: [borscht] }).success).toBe(false);
+  expect(MealAnalysisSchema.safeParse({ ...PLATE, kcal: 250, items: [{ ...borscht, grams: -5 }] }).success).toBe(false);
+
+  const water = {
+    name: "Water", name_en: "water", grams: 250, kcal: 0,
+    protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 0,
+  };
+  expect(MealAnalysisSchema.safeParse({ ...PLATE, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, items: [water] }).success).toBe(true);
+});
+
 const QUESTION = { text: "Cooked in oil, or dry?", options: ["In oil", "Dry"] };
 const ASKED = `Calodex asked about this meal: "Cooked in oil, or dry?" (options: In oil / Dry). The user's message is the answer; treat it as a correction of the focus meal.`;
 
