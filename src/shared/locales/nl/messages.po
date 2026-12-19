@@ -364,6 +364,11 @@ msgstr "Vandaag nog niets gelogd."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Cijfers ongewijzigd — vertel me precies wat er niet klopt: \"het was kip, geen vis\", \"de helft van de rijst\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Volgens plan."
 

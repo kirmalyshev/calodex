@@ -364,6 +364,11 @@ msgstr "Encara no hi ha res registrat avui."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Xifres sense canvis — digueu-me exactament què no va bé: «era pollastre, no peix», «la meitat de l'arròs»."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Dins del pla."
 

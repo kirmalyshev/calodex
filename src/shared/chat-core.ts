@@ -422,7 +422,12 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
 
   const send = (text: string): Promise<void> | undefined => {
     const body = text.trim();
-    if (!body || inflight > 0) return undefined;
+    // calodex_app#4630: a turn already in flight used to refuse the words silently — the prod
+    // drop behind "no assistant reply". A client keeping an outbox now queues them behind the
+    // running turn instead (the focus below is captured as it stands NOW, which is what the
+    // words meant); one without keeps the refusal, which is the composer's to keep the text on.
+    if (!body || (inflight > 0 && !deps.enqueue)) return undefined;
+    const inFlight = inflight > 0;
     const asked = uid();
     // Taken at the tap, with the focus: a turn that ends up queued is sent later as it was said.
     const capturedAt = new Date().toISOString();
@@ -454,8 +459,10 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
     return (async () => {
       try {
         // KEPT TURNS GO FIRST (#708): with this account's queue still waiting, a new turn joins its end
-        // rather than reaching the server ahead of turns said before it.
-        if (deps.waiting?.() && await keep()) return;
+        // rather than reaching the server ahead of turns said before it. A turn in flight is the
+        // same ordering need (#4630): the words join the queue and drain when it settles, and only
+        // a client with no outbox at all sends them alongside — answered, never dropped.
+        if ((inFlight || deps.waiting?.()) && await keep()) return;
         const result = await deps.client().sendMessage(body, focus, asked, capturedAt);
         // A page fetched while this was in flight may already have superseded the bubble — and the
         // server writes the reply in the same batch as the words, so that page carries the reply

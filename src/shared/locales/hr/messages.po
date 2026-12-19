@@ -364,6 +364,11 @@ msgstr "Danas još ništa nije zabilježeno."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Brojevi nepromijenjeni — reci točno što je krivo: „bila je kokoš, ne riba\", „pola riže\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "U planu."
 

@@ -364,6 +364,11 @@ msgstr "ఈరోజు ఇంకా ఏదీ నమోదు కాలేద�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "సంఖ్యలు మారలేదు — ఖచ్చితంగా ఏమి తప్పో చెప్పు: \"అది చికెన్, చేప కాదు\", \"సగం అన్నం\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "ప్లాన్ ప్రకారమే."
 

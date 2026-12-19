@@ -364,6 +364,11 @@ msgstr "วันนี้ยังไม่ได้จดอะไร"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "ตัวเลขไม่เปลี่ยน — บอกให้ชัดเลยว่าอะไรผิด: \"มันเป็นไก่ ไม่ใช่ปลา\" \"ข้าวครึ่งเดียว\""
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "ตามแผน"
 

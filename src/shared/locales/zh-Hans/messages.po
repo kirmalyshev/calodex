@@ -364,6 +364,11 @@ msgstr "今天还没有记录。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "数字没有变化——告诉我到底哪里不对：“是鸡肉，不是鱼”“米饭一半”。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "符合计划。"
 

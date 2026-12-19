@@ -364,6 +364,11 @@ msgstr "Nimic înregistrat azi încă."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Cifre neschimbate — spune-mi exact ce e greșit: „era pui, nu pește\", „jumătate din orez\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Conform planului."
 

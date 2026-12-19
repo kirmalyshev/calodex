@@ -364,6 +364,11 @@ msgstr "Belum ada yang dicatat hari ini."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Angka tidak berubah — beritahu dengan tepat apa yang salah: \"itu ayam, bukan ikan\", \"separuh nasi\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Ikut pelan."
 

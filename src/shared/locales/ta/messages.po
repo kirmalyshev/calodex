@@ -364,6 +364,11 @@ msgstr "இன்று இன்னும் எதுவும் பதிவ
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "எண்கள் மாறவில்லை — சரியாக என்ன தவறு என்று சொல்: \"அது கோழி, மீன் அல்ல\", \"பாதி சாதம்\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "திட்டப்படி."
 

@@ -364,6 +364,11 @@ msgstr "今日はまだ記録がありません。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "数値は変わっていません — 何が違うか正確に教えてください：「魚じゃなくて鶏肉」「ご飯半分」。"
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "プランどおりです。"
 

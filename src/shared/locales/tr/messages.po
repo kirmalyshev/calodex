@@ -364,6 +364,11 @@ msgstr "Bugün henüz kayıt yok."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
+msgid "thread.scripted.correction-no-change"
+msgstr "Sayılar değişmedi — tam olarak neyin yanlış olduğunu söyle: \"tavuktu, balık değil\", \"yarım pilav\"."
+
+#. js-lingui-explicit-id
+#: src/shared/chat-copy.ts
 msgid "thread.firstVerdict.headline.onPlan"
 msgstr "Plana uygun."
 
