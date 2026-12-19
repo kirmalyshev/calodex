@@ -818,6 +818,8 @@ create table if not exists adservices_tokens (
       or (status <> 'pending' and token is null and claim_id is null))
 );
 create index if not exists adservices_tokens_due_idx on adservices_tokens(next_attempt_at) where status = 'pending';
+-- Account deletion and merge address the rows by owner; the retry index above cannot serve either.
+create index if not exists adservices_tokens_user_idx on adservices_tokens(user_id);
 -- The promotion code a purchase redeemed (ieat-app#3604), RevenueCat's offer_code; null when none.
 alter table revenuecat_events add column if not exists offer_code text;
 -- Whether the most recently applied grant came from RevenueCat's SANDBOX. Added with its repair in
