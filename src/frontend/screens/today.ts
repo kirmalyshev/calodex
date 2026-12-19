@@ -911,7 +911,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       arm();
       voice?.sent();
       return saved;
-    });
+    }, false);
   });
 
   // ── The draw ──────────────────────────────────────────────────────────────────────────
@@ -1126,7 +1126,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         if (keptLines.length > 0) {
           const box = el("div", "hkept");
           for (const e of keptLines) {
-            // Resend and Delete are the outbox's own writes, not typed turns: unflagged, so their
+            // Resend and Delete are the outbox's own writes, never a live composer turn: their
             // drain still runs INSIDE this turn with the controls locked, as before #4650.
             const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } }, false);
             // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.

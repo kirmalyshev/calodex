@@ -798,7 +798,13 @@ async function redrawnMidTurn(page: Page) {
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => posted).toEqual(["two boiled eggs"]);
   // Another tab keeps a turn and it goes on the drain: the thread is drawn again mid-turn, with
-  // fresh controls the turn never disabled.
+  // fresh controls the turn never disabled. A PHOTO, because #4650 holds every typed drain behind
+  // the live turn — using words here would test the ordering itself rather than the redraw.
+  let photoPosts = 0;
+  await page.route("**/api/v1/meals/photo", (route) => {
+    photoPosts++;
+    return route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "analysis-failed" }) });
+  });
   await page.evaluate(`new Promise((done, fail) => {
     const open = indexedDB.open("eait", 1);
     open.onsuccess = () => {
@@ -806,13 +812,14 @@ async function redrawnMidTurn(page: Page) {
       const read = store.get("entries");
       read.onsuccess = () => {
         const first = read.result[0];
-        store.put([...read.result, { id: crypto.randomUUID(), userId: first.userId, kind: "text", text: "a glass of milk", photos: [], capturedAt: new Date().toISOString() }], "entries").onsuccess = () => done();
+        const photo = new File([new Uint8Array([255, 216, 255, 224])], "kept.jpg", { type: "image/jpeg" });
+        store.put([...read.result, { id: crypto.randomUUID(), userId: first.userId, kind: "photo", text: null, photos: [photo], capturedAt: new Date().toISOString() }], "entries").onsuccess = () => done();
       };
       read.onerror = fail;
     };
   })`);
   await page.evaluate("dispatchEvent(new Event(\"online\"))");
-  await expect.poll(() => posted).toContain("a glass of milk");
+  await expect.poll(() => photoPosts).toBe(1);
   return { posted, resend, release };
 }
 

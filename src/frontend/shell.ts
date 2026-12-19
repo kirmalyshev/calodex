@@ -311,10 +311,10 @@ export function takeTurn(
   /** After THIS turn stops being the outstanding one: the composer's own live state recomputes. */
   settled?: () => void,
   /**
-   * Whether this turn is a typed send's own round trip (#4650). It is for everything the composer
-   * sends, so the outbox's typed drain waits behind it. It is NOT for a Resend or Delete of a kept
-   * line: those are the outbox's own writes, and flagging them would hold their very drain shut —
-   * the send would slip out after the controls unlock, beside a typed turn that started meanwhile.
+   * Whether THIS orchestration reports the write as a live typed turn (#4650). It does for the
+   * chat's other round trips (confirm, cancel, delete), so a typed drain waits beside them too.
+   * A composer send passes false: `sendOrKeep` reports only the round trip itself, ending the input
+   * before a kept turn's own first drain begins; the outbox's Resend and Delete pass false as well.
    */
   typed = true,
 ): void {
@@ -887,7 +887,17 @@ export async function sendOrKeep(
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), sendDeadlineMs(entry));
     try {
-      const r = await sendTurn(entry, hooks?.onLine, abort.signal);
+      // The composer send's LIVE typed-turn input (#4650) ends where the round trip does — before a
+      // no-answer turn is kept and its own first drain starts. Marking the whole `takeTurn` as well
+      // kept it up through that drain's kickoff, and the lift's listener queued a second drain
+      // behind the first: every kept turn was retried twice at once.
+      outboxOrder.setComposerInFlight(true);
+      let r: MessageResponse | PhotoLast;
+      try {
+        r = await sendTurn(entry, hooks?.onLine, abort.signal);
+      } finally {
+        outboxOrder.setComposerInFlight(false);
+      }
       answered(r);
       const kind: string = r.kind;
       if (kind === "logged") {
