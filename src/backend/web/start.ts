@@ -1737,9 +1737,9 @@ async function routeStart(
     // A filtered page keeps its pick: `answer` in the query beats the resolved hint, but only
     // once it has proven to be one of the offered values.
     const asked = url.searchParams.get("answer");
-    const selected: CountryCode = asked !== null && offeredValues.includes(asked)
+    const selected: CountryCode | null = asked !== null && offeredValues.includes(asked)
       ? asked as CountryCode
-      : resolved.country;
+      : resolved.country === "other" ? null : resolved.country;
     // The board is the 16-country one (W3): the ask, the search field, the flag grid with the
     // resolved pick preselected — `country()` draws it, not the walk's `question()`. The sentinel's
     // label is the content's own — the validator requires it, so there is no English fallback.
