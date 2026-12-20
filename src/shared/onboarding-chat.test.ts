@@ -221,7 +221,7 @@ describe("the made-for-you cards (#4021)", () => {
 
 describe("what Calodex asks", () => {
   it("reads the admin's words for a profile question", () => {
-    expect(askLines(promptById("goal"), { content, lang: "en" }, profile())[0]).toContain("What are you here to do?");
+    expect(askLines(promptById("goal"), { content, lang: "en" }, profile())[0]).toContain("What's your goal?");
   });
 
   it("asks the diet and medical questions from their own screens' asks", () => {

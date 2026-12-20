@@ -307,7 +307,7 @@ const DE: OnboardingContent = {
   screens: [
     {
       id: "goal",
-      asks: { goal: { lines: ["Was willst du erreichen?"] } },
+      asks: { goal: { lines: ["Was ist dein Ziel?"] } },
       options: {
         lose: { label: "Abnehmen" },
         maintain: { label: "Mein Gewicht halten" },
@@ -569,7 +569,7 @@ const IT: OnboardingContent = {
   screens: [
     {
       id: "goal",
-      asks: { goal: { lines: ["Cosa vuoi ottenere?"] } },
+      asks: { goal: { lines: ["Qual è il tuo obiettivo?"] } },
       options: {
         lose: { label: "Perdere peso" },
         maintain: { label: "Mantenere il peso" },
@@ -831,7 +831,7 @@ const ES: OnboardingContent = {
   screens: [
     {
       id: "goal",
-      asks: { goal: { lines: ["¿Para qué estás aquí?"] } },
+      asks: { goal: { lines: ["¿Cuál es tu objetivo?"] } },
       options: {
         lose: { label: "Perder peso" },
         maintain: { label: "Mantener mi peso" },
@@ -1093,7 +1093,7 @@ const VI: OnboardingContent = {
   screens: [
     {
       id: "goal",
-      asks: { goal: { lines: ["Bạn đến đây để làm gì?"] } },
+      asks: { goal: { lines: ["Mục tiêu của bạn là gì?"] } },
       options: {
         lose: { label: "Giảm cân" },
         maintain: { label: "Giữ cân nặng của mình" },
@@ -1355,7 +1355,7 @@ const ID: OnboardingContent = {
   screens: [
     {
       id: "goal",
-      asks: { goal: { lines: ["Kamu ke sini untuk apa?"] } },
+      asks: { goal: { lines: ["Apa tujuanmu?"] } },
       options: {
         lose: { label: "Menurunkan berat badan" },
         maintain: { label: "Jaga berat badan aku" },
@@ -1940,7 +1940,7 @@ const SQ: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Çfarë synon?"] },
+        goal: { lines: ["Cili është synimi yt?"] },
       },
       options: {
         lose: { label: "Të humbasësh peshë" },
@@ -2722,7 +2722,7 @@ const TE: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["మీరు ఇక్కడ ఏం చేయాలనుకుంటున్నారు?"] },
+        goal: { lines: ["మీ లక్ష్యం ఏమిటి?"] },
       },
       options: {
         lose: { label: "బరువు తగ్గడం" },
@@ -3094,7 +3094,7 @@ const TA: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["நீங்கள் எதற்காக இங்கே வந்தீர்கள்?"] },
+        goal: { lines: ["உங்கள் இலக்கு என்ன?"] },
       },
       options: {
         lose: { label: "எடையைக் குறை" },
@@ -3466,7 +3466,7 @@ const PA: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["ਤੁਸੀਂ ਇੱਥੇ ਕਿਸ ਲਈ ਹੋ?"] },
+        goal: { lines: ["ਤੁਹਾਡਾ ਟੀਚਾ ਕੀ ਹੈ?"] },
       },
       options: {
         lose: { label: "ਭਾਰ ਘਟਾਓ" },
@@ -3838,7 +3838,7 @@ const OR: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["ଆପଣ ଏଠାରେ କ'ଣ କରିବାକୁ ଚାହାଁନ୍ତି?"] },
+        goal: { lines: ["ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ କ’ଣ?"] },
       },
       options: {
         lose: { label: "ଓଜନ କମାଇବା" },
@@ -4210,7 +4210,7 @@ const MR: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["तुम्हाला काय साध्य करायचे आहे?"] },
+        goal: { lines: ["तुमचे ध्येय काय आहे?"] },
       },
       options: {
         lose: { label: "वजन कमी करा" },
@@ -4582,7 +4582,7 @@ const ML: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["ഇവിടെ എന്താണ് നിങ്ങളുടെ ലക്ഷ്യം?"] },
+        goal: { lines: ["നിങ്ങളുടെ ലക്ഷ്യം എന്താണ്?"] },
       },
       options: {
         lose: { label: "ഭാരം കുറയ്ക്കുക" },
@@ -4954,7 +4954,7 @@ const KN: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["ನೀವು ಇಲ್ಲಿ ಏನು ಮಾಡಲು ಬಂದಿದ್ದೀರಿ?"] },
+        goal: { lines: ["ನಿಮ್ಮ ಗುರಿ ಏನು?"] },
       },
       options: {
         lose: { label: "ತೂಕ ಇಳಿಸಿ" },
@@ -5326,7 +5326,7 @@ const GU: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["તમે અહીં શું કરવા માંગો છો?"] },
+        goal: { lines: ["તમારું લક્ષ્ય શું છે?"] },
       },
       options: {
         lose: { label: "વજન ઘટાડો" },
@@ -5698,7 +5698,7 @@ const BN: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["আপনি এখানে কী করতে চান?"] },
+        goal: { lines: ["আপনার লক্ষ্য কী?"] },
       },
       options: {
         lose: { label: "ওজন কমান" },
@@ -6070,7 +6070,7 @@ const PT_PT: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["O que queres alcançar?"] },
+        goal: { lines: ["Qual é o teu objetivo?"] },
       },
       options: {
         lose: { label: "Perder peso" },
@@ -6442,7 +6442,7 @@ const MS: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Apa tujuan anda di sini?"] },
+        goal: { lines: ["Apakah matlamat anda?"] },
       },
       options: {
         lose: { label: "Turunkan berat badan" },
@@ -6814,7 +6814,7 @@ const CA: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Què vols aconseguir?"] },
+        goal: { lines: ["Quin és el teu objectiu?"] },
       },
       options: {
         lose: { label: "Baixar de pes" },
@@ -7186,7 +7186,7 @@ const SL: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Kaj želiš doseči?"] },
+        goal: { lines: ["Kakšen cilj imaš?"] },
       },
       options: {
         lose: { label: "Izgubiti težo" },
@@ -7558,7 +7558,7 @@ const HR: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Što želiš postići?"] },
+        goal: { lines: ["Koji je tvoj cilj?"] },
       },
       options: {
         lose: { label: "Smršaviti" },
@@ -7930,7 +7930,7 @@ const SK: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Čo tu chceš dosiahnuť?"] },
+        goal: { lines: ["Aký je tvoj cieľ?"] },
       },
       options: {
         lose: { label: "Schudnúť" },
@@ -8302,7 +8302,7 @@ const NO: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Hva vil du oppnå?"] },
+        goal: { lines: ["Hva er målet ditt?"] },
       },
       options: {
         lose: { label: "Gå ned i vekt" },
@@ -8674,7 +8674,7 @@ const FI: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Mitä haluat saavuttaa?"] },
+        goal: { lines: ["Mikä on tavoitteesi?"] },
       },
       options: {
         lose: { label: "Pudottaa painoa" },
@@ -9046,7 +9046,7 @@ const DA: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Hvad er du her for?"] },
+        goal: { lines: ["Hvad er dit mål?"] },
       },
       options: {
         lose: { label: "Tabe mig" },
@@ -9790,7 +9790,7 @@ const EL: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Τι θέλεις να πετύχεις;"] },
+        goal: { lines: ["Ποιος είναι ο στόχος σου;"] },
       },
       options: {
         lose: { label: "Απώλεια βάρους" },
@@ -10162,7 +10162,7 @@ const RO: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Ce vrei să obții?"] },
+        goal: { lines: ["Care este obiectivul tău?"] },
       },
       options: {
         lose: { label: "Să slăbesc" },
@@ -10534,7 +10534,7 @@ const CS: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Co je tvůj cíl?"] },
+        goal: { lines: ["Jaký je tvůj cíl?"] },
       },
       options: {
         lose: { label: "Zhubnout" },
@@ -10906,7 +10906,7 @@ const HI: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["आप यहाँ किसलिए हैं?"] },
+        goal: { lines: ["आपका लक्ष्य क्या है?"] },
       },
       options: {
         lose: { label: "वज़न घटाएँ" },
@@ -11278,7 +11278,7 @@ const TH: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["คุณอยากทำอะไร?"] },
+        goal: { lines: ["เป้าหมายของคุณคืออะไร?"] },
       },
       options: {
         lose: { label: "ลดน้ำหนัก" },
@@ -11650,7 +11650,7 @@ const SV: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Vad vill du uppnå?"] },
+        goal: { lines: ["Vad är ditt mål?"] },
       },
       options: {
         lose: { label: "Gå ner i vikt" },
@@ -12394,7 +12394,7 @@ const NL: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["Wat wil je bereiken?"] },
+        goal: { lines: ["Wat is je doel?"] },
       },
       options: {
         lose: { label: "Afvallen" },
@@ -13882,7 +13882,7 @@ const ZH_HANS: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["你想达成什么目标？"] },
+        goal: { lines: ["你的目标是什么？"] },
       },
       options: {
         lose: { label: "减重" },
@@ -14254,7 +14254,7 @@ const KO: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["어떤 목표가 있으세요?"] },
+        goal: { lines: ["목표가 뭐예요?"] },
       },
       options: {
         lose: { label: "체중 감량" },
@@ -14998,7 +14998,7 @@ const PT_BR: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["O que você quer alcançar?"] },
+        goal: { lines: ["Qual é o seu objetivo?"] },
       },
       options: {
         lose: { label: "Perder peso" },

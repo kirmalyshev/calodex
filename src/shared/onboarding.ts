@@ -1193,7 +1193,8 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
   // new number.
   // v30 (#4020): diet is a set and the medical list gains three localized rows plus own text.
   // v31 (#4218): the country ask reads "Which country do you live in?" with a one-line why, in every language.
-  version: 31,
+  // v32 (calodex_app#4764): the goal ask is "What's your goal?" — same question, new words, same funnel rule.
+  version: 32,
   welcome: {
     lines: [],
     cta: "Get started",
@@ -1203,7 +1204,7 @@ export const DEFAULT_ONBOARDING_CONTENT_RAW: OnboardingContent = {
     {
       id: "goal",
       asks: {
-        goal: { lines: ["What are you here to do?"] },
+        goal: { lines: ["What's your goal?"] },
       },
       options: {
         lose: { label: "Lose weight" },
