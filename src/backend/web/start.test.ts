@@ -3711,6 +3711,13 @@ describe("the session account, before and after sign-up (S8)", () => {
   it("narrows the grid with ?q= for a browser without the one script", async () => {
     const session = await answerAll(undefined, ANSWERS);
     const signed = await signIn("country-search", "google", "en", session);
+    const ranked = await (await get("/start/country?q=Sudan&answer=ss", signed)).text();
+    expect([...ranked.matchAll(/name="answer" value="([a-z]+)"/g)].map(m => m[1])).toEqual(["sd", "ss", "other"]);
+    for (const answer of ["de", "us", "other"]) {
+      const typo = await (await get("/start/country?q=Germny&answer=" + answer, signed)).text();
+      expect([...typo.matchAll(/name="answer" value="([a-z]+)"/g)].map(m => m[1])).toEqual(["de", "other"]);
+      expect(typo).not.toMatch(/name="answer" value="[^"]+" checked|type="hidden" name="answer"/);
+    }
     const html = await (await get("/start/country?q=aus", signed)).text();
     const rendered = [...html.matchAll(/name="answer" value="([a-z]+)"/g)].map((m) => m[1]);
     expect(rendered).toContain("au");
