@@ -785,6 +785,46 @@ export function countrySearchFold(s: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
+/** Keep self-contained: /start embeds this function with the shared fold. */
+export function rankCountries(
+  ordered: readonly CountryCode[], query: string,
+  names: (code: Exclude<CountryCode, "other">) => string[], fold: (s: string) => string,
+): { options: CountryCode[]; suggestions: boolean } {
+  const q = fold(query);
+  if (!q) return { options: [...ordered], suggestions: false };
+  const exact: CountryCode[] = [], prefix: CountryCode[] = [], contains: CountryCode[] = [];
+  const candidates = new Map<CountryCode, string[]>();
+  for (const code of ordered) {
+    if (code === "other") continue;
+    const labels = names(code).map(fold);
+    if (labels.includes(q)) exact.push(code);
+    else if (labels.some(n => n.startsWith(q))) prefix.push(code);
+    else if (labels.some(n => n.includes(q))) contains.push(code);
+    else candidates.set(code, labels);
+  }
+  const options = [...exact, ...prefix, ...contains];
+  const chars = Array.from(q);
+  function oneEdit(name: string): boolean {
+    const target = Array.from(name);
+    if (Math.abs(chars.length - target.length) > 1) return false;
+    let i = 0;
+    while (i < chars.length && chars[i] === target[i]) i++;
+    const tail = (a: string[], start: number) => a.slice(start).join("");
+    if (chars.length > target.length) return tail(chars, i + 1) === tail(target, i);
+    if (chars.length < target.length) return tail(chars, i) === tail(target, i + 1);
+    return tail(chars, i + 1) === tail(target, i + 1) ||
+      (chars[i] === target[i + 1] && chars[i + 1] === target[i] &&
+       tail(chars, i + 2) === tail(target, i + 2));
+  }
+  const fallback = !options.length && chars.length >= 5;
+  if (fallback) {
+    for (const [code, labels] of candidates) if (labels.some(oneEdit)) options.push(code);
+  }
+  const suggestions = fallback && options.length > 0;
+  options.push("other");
+  return { options, suggestions };
+}
+
 /** True when the query is inside the country's local or English name (`other` never matches). */
 export function countryMatches(code: CountryCode, lang: Lang, query: string): boolean {
   if (code === "other") return false;
