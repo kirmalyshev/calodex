@@ -1322,3 +1322,47 @@ describe("the lean photo prompt", () => {
     expect(itemProps).toHaveProperty("kcal");
   });
 });
+
+// OpenAI strict structured output (calodex_app#4813): every property is in `required`, every
+// object refuses extra keys, and an optional field is spelled `T | null` on the wire. The model
+// answers null for "absent"; the parse turns that null back into an absent key.
+function strictViolations(node: unknown, path = "$"): string[] {
+  if (!node || typeof node !== "object") return [];
+  const n = node as Record<string, unknown>;
+  const out: string[] = [];
+  if (n.type === "object" && n.properties) {
+    const props = n.properties as Record<string, unknown>;
+    const required = (n.required as string[] | undefined) ?? [];
+    if (n.additionalProperties !== false) out.push(`${path} additionalProperties`);
+    for (const key of Object.keys(props)) {
+      if (!required.includes(key)) out.push(`${path}.${key} not required`);
+      out.push(...strictViolations(props[key], `${path}.${key}`));
+    }
+  }
+  if (n.items) out.push(...strictViolations(n.items, `${path}[]`));
+  for (const branch of (n.anyOf as unknown[] | undefined) ?? []) out.push(...strictViolations(branch, path));
+  return out;
+}
+
+describe("meal_analysis wire schema is strict-compatible (calodex_app#4813)", () => {
+  test("every property is required and every object closes its keys", async () => {
+    const { llm, bodies } = ports([ANALYSIS]);
+    await llm.analyzePhoto(PHOTO_INPUT);
+    const body = bodies.find((b) => schemaOf(b) === "meal_analysis") as unknown as {
+      response_format: { json_schema: { schema: unknown } };
+    };
+    expect(strictViolations(body.response_format.json_schema.schema)).toEqual([]);
+  });
+
+  test("a null for an optional field parses as an absent one", async () => {
+    const nulls = {
+      ...ANALYSIS,
+      scale: null, question: null, labelRead: null,
+      items: [{ ...ANALYSIS.items[0]!, role: null, density_source: undefined }],
+    };
+    const { llm } = ports([nulls]);
+    const out = await llm.analyzePhoto(PHOTO_INPUT);
+    expect(out.items[0]).not.toHaveProperty("role");
+    expect(out.kcal).toBe(155);
+  });
+});
