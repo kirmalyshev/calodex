@@ -15,6 +15,7 @@ import { cleanSuggestions, splitLines } from "@eait/shared";
 import { LeanSchema, widen } from "./lean.ts";
 import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteResult, RouteText } from "./port.ts";
 import { GatewayRefusal, MAX_COACH_ROUNDS, clampDayOffset, emptyEstimate, imageMime } from "./port.ts";
+import { absentNulls, strictSchema } from "./strict.ts";
 import {
   COACH_TOOL_DEFS, CoachReplySchema, CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS,
   RouteSchema, buildCoachContext, buildRouteText, buildTextCorrectionText,
@@ -539,6 +540,8 @@ export function openRouterPorts(opts: Options): LlmPorts {
     let retried429 = false;
     let retriedStall = false;
     let model = opts.model;
+    // The schema the model is told, and the one its reply is read back against (calodex_app#4813).
+    const jsonSchema = z.toJSONSchema(schema, { io: "output" });
     // The send index inside this `complete()` is a row's `attempt` — a 429 retry and the schema
     // retry each move it, so one row reads as one provider call.
     let sends = 0;
@@ -577,7 +580,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         ],
         response_format: {
           type: "json_schema" as const,
-          json_schema: { name: schemaName, schema: z.toJSONSchema(schema, { io: "output" }) },
+          json_schema: { name: schemaName, schema: strictSchema(jsonSchema) },
         },
       };
 
@@ -639,7 +642,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         lastError = "not valid JSON";
         continue;
       }
-      const result = schema.safeParse(parsed);
+      const result = schema.safeParse(absentNulls(parsed, jsonSchema));
       if (result.success) {
         emitCall(payload.draft, "ok");
         call?.onRaw?.({ text: raw, modelServed: payload.draft?.modelServed ?? null });
