@@ -71,6 +71,59 @@ describe("every language's onboarding content", () => {
     }
   });
 
+  it("asks the goal question in natural spoken phrasing in every shipped language", () => {
+    const expected: Partial<Record<Lang, string>> = {
+      en: "What's your goal?",
+      fr: "Quel est ton objectif ?",
+      de: "Was ist dein Ziel?",
+      it: "Qual è il tuo obiettivo?",
+      es: "¿Cuál es tu objetivo?",
+      vi: "Mục tiêu của bạn là gì?",
+      id: "Apa tujuanmu?",
+      ru: "Какая у тебя цель?",
+      "pt-BR": "Qual é o seu objetivo?",
+      ja: "目標は何ですか？",
+      ko: "목표가 뭐예요?",
+      "zh-Hans": "你的目标是什么？",
+      "zh-Hant": "你的目標是什麼？",
+      tr: "Hedefin ne?",
+      pl: "Jaki jest twój cel?",
+      nl: "Wat is je doel?",
+      uk: "Яка в тебе мета?",
+      sv: "Vad är ditt mål?",
+      th: "เป้าหมายของคุณคืออะไร?",
+      hi: "आपका लक्ष्य क्या है?",
+      cs: "Jaký je tvůj cíl?",
+      ro: "Care este obiectivul tău?",
+      el: "Ποιος είναι ο στόχος σου;",
+      hu: "Mi a célod?",
+      da: "Hvad er dit mål?",
+      fi: "Mikä on tavoitteesi?",
+      no: "Hva er målet ditt?",
+      sk: "Aký je tvoj cieľ?",
+      hr: "Koji je tvoj cilj?",
+      sl: "Kakšen cilj imaš?",
+      ca: "Quin és el teu objectiu?",
+      ms: "Apakah matlamat anda?",
+      "pt-PT": "Qual é o teu objetivo?",
+      bn: "আপনার লক্ষ্য কী?",
+      gu: "તમારું લક્ષ્ય શું છે?",
+      kn: "ನಿಮ್ಮ ಗುರಿ ಏನು?",
+      ml: "നിങ്ങളുടെ ലക്ഷ്യം എന്താണ്?",
+      mr: "तुमचे ध्येय काय आहे?",
+      or: "ଆପଣଙ୍କ ଲକ୍ଷ୍ୟ କ’ଣ?",
+      pa: "ਤੁਹਾਡਾ ਟੀਚਾ ਕੀ ਹੈ?",
+      ta: "உங்கள் இலக்கு என்ன?",
+      te: "మీ లక్ష్యం ఏమిటి?",
+      bg: "Каква е целта ти?",
+      sq: "Cili është synimi yt?",
+    };
+    for (const lang of LANGS_READY) {
+      const line = onboardingContentFor(lang).screens.find((screen) => screen.id === "goal")?.asks.goal?.lines[0];
+      expect(line, lang).toBe(expected[lang]);
+    }
+  });
+
   it("passes the validator the admin's own saves go through", () => {
     for (const lang of LANGS) {
       const result = validateOnboardingContent(onboardingContentFor(lang));
