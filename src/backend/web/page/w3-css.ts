@@ -99,6 +99,8 @@ export const W3_CSS = `
 .ob .pln .ph-src-quiet:hover { color: var(--ink); }
 .ob .pln .ph-src-quiet svg { width: 14px; height: 14px; stroke: var(--faint); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ob .pln .kcb { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 16px; background: var(--bg); }
+.ob .pln .kcb::after { content: ""; width: 48px; flex: none; }
+.ob .pln .kcb > div { flex: 1; min-width: 0; text-align: center; }
 .ob .pln .kcb .tile { width: 48px; height: 48px; flex: none; border-radius: 50%; background: #FBEFD9; display: grid; place-items: center; }
 .ob .pln .kcb .tile .ico { width: 26px; height: 26px; color: #D48A1C; }
 .ob .pln .kcb b { display: block; font-size: 40px; font-weight: 700; letter-spacing: -.04em; line-height: 1; }

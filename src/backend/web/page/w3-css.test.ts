@@ -24,3 +24,13 @@ describe("the loader's caption ticker", () => {
     expect(W3_CSS).toContain(`@keyframes k-roll { to { transform: translateY(calc(-${px(rule(".ob .ld .cap p"), "height")}px * (var(--rows) - 1))); } }`);
   });
 });
+
+
+describe("the daily-kcal row (calodex_app#4739)", () => {
+  it("centres the figure across the whole beige row by balancing the flame's width", () => {
+    expect(rule(".ob .pln .kcb::after")).toBeDefined();
+    expect(rule(".ob .pln .kcb::after")).toContain("width: 48px");
+    expect(rule(".ob .pln .kcb > div")).toContain("flex: 1");
+    expect(rule(".ob .pln .kcb > div")).toContain("text-align: center");
+  });
+});
