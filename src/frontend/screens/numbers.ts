@@ -8,7 +8,7 @@
 import { NUMBERS_MAX_GRAMS, NUMBERS_MAX_KCAL, NUMBERS_MAX_SODIUM_MG, NUMBERS_NAME_MAX } from "../../shared/contract.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
 import { numbersCopyFor } from "../../shared/app/numbers-copy.ts";
-import { UNIT_KCAL, spellUnit, wholeNumbers } from "../../shared/lang.ts";
+import { UNIT_KCAL, spellUnit, kcalNumbers } from "../../shared/lang.ts";
 import type { Lang } from "../../shared/types.ts";
 import { ApiError, api } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
@@ -42,7 +42,7 @@ const parse = (v: string): number | null => {
 export function numbersSheet(o: NumbersOpts): HTMLElement {
   const c = numbersCopyFor(o.lang);
   const fs = foodSearchCopyFor(o.lang);
-  const num = wholeNumbers(o.lang);
+  const num = kcalNumbers(o.lang);
   const g = spellUnit(o.lang, "g");
 
   const sheet = el("div", "fs nf");

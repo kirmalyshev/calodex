@@ -961,22 +961,23 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const bars = planHowBars(b, b.planKcal);
     const planCopy = planCopyFor(lang);
     const kcalUnit = spellUnit(lang, "kcal");
+    const kn = kcalNumbers(lang);
 
     if (bars !== null) {
       const burnHead = el("div", "ph-burn-head");
       const burnTxt = el("span", "t12 m");
       const burnVal = el("b", "ph-ink");
-      burnVal.append(el("span", "num", nWhole(bars.burnKcal)), ` ${kcalUnit}`);
+      burnVal.append(el("span", "num", kn(bars.burnKcal)), ` ${kcalUnit}`);
       burnTxt.append(`${planCopy.youBurn} `, burnVal);
       burnHead.append(burnTxt);
 
       const segLbls = el("div", "ph-seg-lbls");
       const restLbl = el("span", "");
       restLbl.style.flex = String(bars.restKcal);
-      restLbl.append(`${planCopy.rest} `, el("b", "num ph-ink", nWhole(bars.restKcal)));
+      restLbl.append(`${planCopy.rest} `, el("b", "num ph-ink", kn(bars.restKcal)));
       const actLbl = el("span", "ph-seg-r");
       actLbl.style.flex = String(bars.activityKcal);
-      actLbl.append(`${planCopy.activity} `, el("b", "num ph-acc", `+${nWhole(bars.activityKcal)}`));
+      actLbl.append(`${planCopy.activity} `, el("b", "num ph-acc", `+${kn(bars.activityKcal)}`));
       segLbls.append(restLbl, actLbl);
 
       const burnTrack = el("div", "ph-burn-track");
@@ -997,15 +998,15 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       const eatBar = el("div", `ph-eat-bar${bars.kind === "lose" ? "" : " ph-eat-full"}${bars.kind === "gain" ? " ph-eat-gain" : ""}`);
       eatBar.style.flex = bars.kind === "lose" ? String(bars.targetKcal) : "1";
       const eatV = el("span", "ph-eat-v");
-      eatV.append(el("b", "num", nWhole(bars.targetKcal)), el("span", "", kcalUnit));
+      eatV.append(el("b", "num", kn(bars.targetKcal)), el("span", "", kcalUnit));
       eatBar.append(eatV);
       if (bars.kind === "gain") {
-        eatBar.append(el("b", "num ph-surplus", `+${nWhole(bars.surplusKcal)}`));
+        eatBar.append(el("b", "num ph-surplus", `+${kn(bars.surplusKcal)}`));
         mainBar.append(eatBar);
       } else if (bars.kind === "lose") {
         const gapBar = el("div", "ph-gap-bar");
         gapBar.style.flex = String(bars.gapKcal);
-        gapBar.append(el("b", "num", `−${nWhole(bars.gapKcal)}`));
+        gapBar.append(el("b", "num", `−${kn(bars.gapKcal)}`));
         mainBar.append(eatBar, gapBar);
       } else {
         mainBar.append(eatBar);
@@ -1019,7 +1020,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       }
       body.append(visual);
     } else {
-      body.append(statRow(you.planLabel, fill(you.kcalADay, { kcal: nWhole(b.planKcal) }), true));
+      body.append(statRow(you.planLabel, fill(you.kcalADay, { kcal: kn(b.planKcal) }), true));
     }
 
     const src = sourcesRow();
@@ -1027,7 +1028,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     src.replaceChildren(el("span", "", sourcesCopyFor(lang).entry), kitEl(ico("chevron-right")));
 
     body.append(
-      el("span", "pest", fill(you.floorMarker, { floor: nWhole(b.floorKcal) })),
+      el("span", "pest", fill(you.floorMarker, { floor: kn(b.floorKcal) })),
       el("div", "ph-hr"),
       src,
     );
