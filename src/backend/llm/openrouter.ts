@@ -542,6 +542,9 @@ export function openRouterPorts(opts: Options): LlmPorts {
     let model = opts.model;
     // The schema the model is told, and the one its reply is read back against (calodex_app#4813).
     const jsonSchema = z.toJSONSchema(schema, { io: "output" });
+    // Only OpenAI's strict structured output needs every key required; every other model keeps the
+    // schema it has always been sent, byte for byte, and its reply is parsed as it always was.
+    const strict = openRouter && opts.model.startsWith("openai/");
     // The send index inside this `complete()` is a row's `attempt` — a 429 retry and the schema
     // retry each move it, so one row reads as one provider call.
     let sends = 0;
@@ -580,7 +583,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         ],
         response_format: {
           type: "json_schema" as const,
-          json_schema: { name: schemaName, schema: strictSchema(jsonSchema) },
+          json_schema: { name: schemaName, schema: strict ? strictSchema(jsonSchema) : jsonSchema },
         },
       };
 
@@ -642,7 +645,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         lastError = "not valid JSON";
         continue;
       }
-      const result = schema.safeParse(absentNulls(parsed, jsonSchema));
+      const result = schema.safeParse(strict ? absentNulls(parsed, jsonSchema) : parsed);
       if (result.success) {
         emitCall(payload.draft, "ok");
         call?.onRaw?.({ text: raw, modelServed: payload.draft?.modelServed ?? null });

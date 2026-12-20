@@ -59,10 +59,14 @@ function fakeFetch(payloads: unknown[]) {
 }
 
 function ports(payloads: unknown[]) {
+  return portsFor("test-model", payloads);
+}
+
+function portsFor(model: string, payloads: unknown[]) {
   const { impl, bodies } = fakeFetch(payloads);
   return {
     llm: openRouterPorts({
-      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      apiKey: "test-key-not-a-secret", model, chatModel: "test-chat-model",
       baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
       fetchImpl: impl,
     }),
@@ -1346,7 +1350,7 @@ function strictViolations(node: unknown, path = "$"): string[] {
 
 describe("meal_analysis wire schema is strict-compatible (calodex_app#4813)", () => {
   test("every property is required and every object closes its keys", async () => {
-    const { llm, bodies } = ports([ANALYSIS]);
+    const { llm, bodies } = portsFor("openai/gpt-6.2-sol", [ANALYSIS]);
     await llm.analyzePhoto(PHOTO_INPUT);
     const body = bodies.find((b) => schemaOf(b) === "meal_analysis") as unknown as {
       response_format: { json_schema: { schema: unknown } };
@@ -1360,7 +1364,7 @@ describe("meal_analysis wire schema is strict-compatible (calodex_app#4813)", ()
       scale: null, question: null, labelRead: null,
       items: [{ ...ANALYSIS.items[0]!, role: null, density_source: undefined }],
     };
-    const { llm } = ports([nulls]);
+    const { llm } = portsFor("openai/gpt-6.2-sol", [nulls]);
     const out = await llm.analyzePhoto(PHOTO_INPUT);
     expect(out.items[0]).not.toHaveProperty("role");
     expect(out.kcal).toBe(155);
