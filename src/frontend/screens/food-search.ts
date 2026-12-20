@@ -9,7 +9,7 @@ import type { FoodSearchResponse } from "@eait/shared/contract";
 import type { FoodRef } from "@eait/shared";
 import { numbersCopyFor } from "../../shared/app/numbers-copy.ts";
 import { foodLogChoice, foodSearchCopyFor, isLoggableFood } from "../../shared/app/food-search-copy.ts";
-import { wholeNumbers } from "../../shared/lang.ts";
+import { kcalNumbers } from "../../shared/lang.ts";
 import type { Lang } from "../../shared/types.ts";
 import { ApiError, api } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
@@ -37,7 +37,7 @@ const DEBOUNCE_MS = 250;
 export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
   const c = foodSearchCopyFor(o.lang);
   const nc = numbersCopyFor(o.lang);
-  const num = wholeNumbers(o.lang);
+  const num = kcalNumbers(o.lang);
   let left = o.left;
   let seq = 0;
 
