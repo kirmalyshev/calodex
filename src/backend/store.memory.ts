@@ -2592,7 +2592,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return [...meals.values()]
         .filter((m) => m.user_id === userId && m.date === date)
         .sort((a, b) => a.ts.localeCompare(b.ts))
-        .map((m) => scored(clone(m)));
+        .map((m) => ({ ...scored(clone(m)), version: versions.get(m.id) ?? 0 }));
     },
 
     async mealsSince(userId, from, to, limit) {

@@ -2741,6 +2741,8 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getMealVersioned(other, m.id)).toBeNull();
       expect(await s.updateMealIfVersion(u, m.id, { kcal: 111 }, read.version)).toMatchObject({ kcal: 111 });
       expect(await s.updateMealIfVersion(u, m.id, { kcal: 222 }, read.version)).toBe("conflict");
+      // The day read carries it, one higher than before the write (calodex_app#4899).
+      expect((await s.mealsForDate(u, m.date)).find((x) => x.id === m.id)!.version).toBe(read.version + 1);
       expect((await s.getMeal(u, m.id))!.kcal).toBe(111);
       // A number-changing write moves the version, the unconditional one included.
       const mid = (await s.getMealVersioned(u, m.id))!.version;

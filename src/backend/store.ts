@@ -2422,7 +2422,8 @@ export interface Store {
   updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number): Promise<MealRecord | "conflict" | null>;
   /** The meal and its photos (#608). True when this call removed the caller's meal. */
   deleteMeal(userId: string, mealId: string): Promise<boolean>;
-  mealsForDate(userId: string, date: string): Promise<MealRecord[]>;
+  /** With each meal's `version`: the phone's mirror into Apple Health orders two copies by it. */
+  mealsForDate(userId: string, date: string): Promise<VersionedMeal[]>;
   /**
    * The meals dated within `[from, to]`, both inclusive, NEWEST first, at most `limit`.
    *

@@ -444,6 +444,11 @@ export interface MealRecord extends MealAnalysis {
    * once — the correction that answers it clears this with the same write that changes the numbers.
    */
   question?: MealQuestion | null;
+  /**
+   * How many times its numbers were written over: 0 as logged, one more with every change, never less.
+   * What says which of two copies of the meal is newer (Apple Health, calodex_app#4899). Set by the day read.
+   */
+  version?: number;
   /** How many photos are stored for it. Absent on rows from before photos existed, and in fixtures — read as 0. */
   photos?: number;
   /**

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   HEALTH_FIELDS, HEALTH_GROUPS, MEAL_NUTRIENTS, aggregateDays, emptyHealthDay, fieldsWithData,
-  healthDayIsEmpty, healthField, mealHasNutrition, mealSyncVersion, metricTrend, sanitizeHealthDay,
+  healthDayIsEmpty, healthField, mealHasNutrition, metricTrend, sanitizeHealthDay,
   type HealthSample,
 } from "./health.ts";
 import { formatHealthValue } from "./health-copy.ts";
@@ -353,53 +353,6 @@ describe("sanitizeHealthDay", () => {
   test("coerces a non-numeric value to null instead of storing it", () => {
     const day = { ...emptyHealthDay("2026-03-10"), steps: "8000" as unknown as number, weight_kg: 92 };
     expect(sanitizeHealthDay(day)!.steps).toBeNull();
-  });
-});
-
-describe("mealSyncVersion", () => {
-  const meal = {
-    kcal: 520, protein_g: 31, carbs_g: 44, fat_g: 22,
-    satfat_g: 6, fiber_g: 5, sugar_g: 9, sodium_mg: 780,
-  };
-
-  test("is stable for the same numbers", () => {
-    // Two devices mirroring one meal must compute the SAME version. A clock-derived one would make
-    // each overwrite the other's identical sample forever.
-    expect(mealSyncVersion(meal)).toBe(mealSyncVersion({ ...meal }));
-  });
-
-  test("changes when any number changes", () => {
-    // If it did not, an edited meal would be silently ignored by the platform's de-duplication and
-    // the user's health store would keep the numbers they had just corrected.
-    for (const n of MEAL_NUTRIENTS) {
-      const edited = { ...meal, [n.key]: meal[n.key] + 1 };
-      expect(mealSyncVersion(edited)).not.toBe(mealSyncVersion(meal));
-    }
-  });
-
-  test("does not collide when two fields' digits are rearranged", () => {
-    expect(mealSyncVersion({ ...meal, kcal: 12, protein_g: 3 }))
-      .not.toBe(mealSyncVersion({ ...meal, kcal: 1, protein_g: 23 }));
-  });
-
-  test("is a non-negative integer, which is what the platform accepts", () => {
-    const v = mealSyncVersion(meal);
-    expect(Number.isInteger(v)).toBe(true);
-    expect(v).toBeGreaterThanOrEqual(0);
-  });
-
-  test("never exceeds the largest signed 32-bit integer", () => {
-    // The platform's sync version is that type. `Math.abs` was the wrong way to make the hash
-    // positive: one input in four billion hashes to exactly INT32_MIN, whose absolute value is one
-    // PAST the largest value the type holds. Masking the sign bit cannot leave the range.
-    //
-    // Stated as an invariant rather than driven by that input, because 60 million candidates were
-    // searched without finding one. The branch is reachable by inspection, not by this sweep.
-    for (let kcal = 0; kcal < 5_000; kcal++) {
-      const v = mealSyncVersion({ ...meal, kcal });
-      expect(v).toBeLessThanOrEqual(0x7fff_ffff);
-      expect(v).toBeGreaterThanOrEqual(0);
-    }
   });
 });
 

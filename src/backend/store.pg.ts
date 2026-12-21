@@ -5382,7 +5382,7 @@ export async function postgresStore(
       const rows = await sql`
         select * from meals where user_id = ${userId} and date = ${date} order by ts asc`;
       const restrictions = await restrictionsOf(userId);
-      return rows.map((r: MealRow) => toMeal(r, restrictions));
+      return rows.map((r: MealRow) => ({ ...toMeal(r, restrictions), version: Number(r.version) }));
     },
 
     async mealsSince(userId, from, to, limit) {
