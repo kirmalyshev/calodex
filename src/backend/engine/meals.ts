@@ -1426,13 +1426,20 @@ export async function saveMealFromLog(
  * server like `redateMeal`'s offset, never a client date. The numbers come from the saved row; the
  * verdicts and the score are computed here against the account's targets NOW, never copied from
  * the meal it was saved from or from an earlier re-log. No model call, so nothing is charged — but
- * the paywall holds (`checkFreeLog`).
+ * the paywall holds (`checkFreeLog`). Run through `once`: a re-sent tap replays instead of logging twice.
  */
 export async function logSavedMeal(
   deps: EngineDeps,
   userId: string,
   savedId: string,
   dayOffset: unknown,
+  clientId?: string,
+): Promise<MealLogged | Refusal | TargetGone> {
+  return once<MealLogged | Refusal | TargetGone>(deps, userId, clientId, 0, (d) => logSavedTurn(d, userId, savedId, dayOffset));
+}
+
+async function logSavedTurn(
+  deps: EngineDeps, userId: string, savedId: string, dayOffset: unknown,
 ): Promise<MealLogged | Refusal | TargetGone> {
   const saved = await deps.store.getSavedMeal(userId, savedId);
   if (!saved) return { kind: "target-gone", on: "saved-meal" };

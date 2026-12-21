@@ -178,7 +178,7 @@ export const API: readonly Endpoint[] = [
     responses: { 200: { type: "object", properties: { ok: { const: true } }, required: ["ok"] }, 409: ERROR } },
   { route: "savedMealLog", method: "POST", path: "/v1/saved-meals/{id}/log", auth: "bearer",
     summary: "Log a saved meal as a NEW meal `dayOffset` days back (0 = today). Verdicts are computed now, never copied. Unbilled; does not spend the free sample, but refused (402 subscription-required) once it is gone and there is no entitlement.",
-    request: { json: "RedateMealRequest" },
+    request: { json: "SavedMealLogRequest" },
     responses: { 200: "MealLogged", 400: ERROR, 409: ERROR, 429: ERROR }, refuses: true },
   { route: "pending", method: "GET", path: "/v1/meals/pending", auth: "bearer",
     summary: "The caller's live proposals, oldest first.", responses: { 200: "PendingMealsResponse" } },

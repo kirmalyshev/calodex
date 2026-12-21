@@ -17,6 +17,7 @@ test("a refusal of ours answers the turn; an edge failure or `internal` does not
   expect(answeredTurn(402, "subscription-required")).toBe(true);
   expect(answeredTurn(503, "provider-down")).toBe(true);
   expect(answeredTurn(400)).toBe(true);
+  expect(answeredTurn(409, "outcome-unknown")).toBe(true);
   expect(answeredTurn(500, "internal")).toBe(false);
   expect(answeredTurn(502)).toBe(false);
   expect(answeredTurn(429)).toBe(false);

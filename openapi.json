@@ -2418,7 +2418,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RedateMealRequest"
+                "$ref": "#/components/schemas/SavedMealLogRequest"
               }
             }
           }
@@ -12952,6 +12952,22 @@
         ],
         "additionalProperties": false,
         "description": "A meal the account bookmarked to log again: a name and the composition in grams. The nutrient totals are the SERVER's snapshot of the source meal at save time — never a client's claim — and `verdicts` are deliberately absent: they are computed against the targets at the moment of every re-log, never copied from the original."
+      },
+      "SavedMealLogRequest": {
+        "type": "object",
+        "properties": {
+          "dayOffset": {
+            "type": "number"
+          },
+          "clientId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dayOffset"
+        ],
+        "description": "`POST /v1/saved-meals/:id/log`. `clientId` is the tap's own id, as  {@link  MessageRequest }  has it: sent again after a lost answer, the meal is logged once. Absent from builds before it."
       },
       "SavedMealsResponse": {
         "type": "object",

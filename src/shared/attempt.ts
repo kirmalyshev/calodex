@@ -2,7 +2,6 @@
 // may have run it. Both clients read these, so a fix to one is a fix to the other.
 
 import { OUTCOME_UNKNOWN } from "./contract.ts";
-import { outcomeUnknown } from "./results.ts";
 
 /**
  * The meal a photo job wrote before it ended unknown, or null: named by the server's job, never
@@ -16,12 +15,13 @@ export function landedMealOfUnknown(result: { kind: string; mealId?: string; why
 export const followAgain = (status: number): boolean => status === 429 || status >= 500;
 
 /**
- * Whether an HTTP error answered the turn. Our own named refusal did, and so did any other 4xx; an
- * edge's 5xx and `internal` leave it open, like no response at all. A turn left open is sent again
- * under the SAME id, which the server runs once; only an answered one gets a new id.
+ * Whether an HTTP error answered the turn. Our own named refusal did, `outcome-unknown`
+ * included (that id is answered the same way forever), and so did any other 4xx; an edge's 5xx and
+ * `internal` leave it open, like no response at all. A turn left open is sent again under the SAME
+ * id, which the server runs once; only an answered one gets a new id.
  */
 export const answeredTurn = (status: number, kind?: string): boolean =>
-  kind !== undefined ? !outcomeUnknown(kind) : !followAgain(status);
+  kind !== undefined ? kind !== "internal" : !followAgain(status);
 
 /**
  * The id one intended write is sent under: the same one until an answer settles it, a new one after.

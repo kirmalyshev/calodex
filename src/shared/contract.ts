@@ -611,7 +611,7 @@ export const ROUTES = {
   /** DELETE — remove one saved meal. Meals already logged from it are untouched. */
   savedMeal: (id: string) => `/v1/saved-meals/${encodeURIComponent(id)}`,
   /**
-   * POST `{ dayOffset }` ({@link RedateMealRequest}) — log the saved composition as a NEW meal on
+   * POST `{ dayOffset, clientId }` ({@link SavedMealLogRequest}) — log the saved composition as a NEW meal on
    * today minus `dayOffset` (the day open on Home), unbilled. Answers `MealLogged | TargetGone`.
    */
   savedMealLog: (id: string) => `/v1/saved-meals/${encodeURIComponent(id)}/log`,
@@ -2488,6 +2488,14 @@ export const NUMBERS_NAME_MAX = 80;
 export const NUMBERS_MAX_KCAL = 5000;
 export const NUMBERS_MAX_GRAMS = 500;
 export const NUMBERS_MAX_SODIUM_MG = 20000;
+
+/**
+ * `POST /v1/saved-meals/:id/log`. `clientId` is the tap's own id, as {@link MessageRequest} has it: sent
+ * again after a lost answer, the meal is logged once. Absent from builds before it.
+ */
+export interface SavedMealLogRequest extends RedateMealRequest {
+  clientId?: string;
+}
 
 /**
  * `POST /v1/meals/numbers`. A meal typed by hand: the name and the four required numbers, then the
