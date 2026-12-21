@@ -819,10 +819,12 @@ export function configDefaults(): Config {
     llmModel: "qwen/qwen3-vl-235b-a22b-instruct",
     llmChatModel: "x-ai/grok-4.6",
     llmReasoningEffort: "off",
-    // Parasail is the named provider for the shipped analyzer: on 90 days of prod photo calls
-    // (llm_calls) it answered p50 7.5 s / p90 13 s, against Venice p90 25 s and DeepInfra p90 30 s
-    // (the old pin). provider.order takes the endpoint's SLUG (`parasail`, the part before the
-    // `/fp8` tag), not the display name — "Parasail" matches no provider and would fail every call.
+    // Parasail is the preferred provider for the shipped analyzer: on 90 days of prod photo calls
+    // (llm_calls) it answered p50 7.5 s / p90 13 s, against Venice p90 25 s and DeepInfra p90 30 s.
+    // It is a preference, not a pin: OpenRouter falls back to another provider when Parasail cannot
+    // serve the call, so an outage does not fail photos. provider.order takes the endpoint's SLUG
+    // (`parasail`, the part before the `/fp8` tag), not the display name — "Parasail" matches no
+    // provider and would fail every call.
     llmProviderOrder: "parasail",
     // Fastest answer wins (eait#621): OpenRouter's default routing weights price, and the
     // measured spread between providers was tens of seconds a photo.

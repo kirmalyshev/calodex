@@ -50,10 +50,10 @@ interface Options {
    */
   reasoningEffort?: string | undefined;
   /**
-   * Pins the nutrition calls — the analyzer, the router, every correction, all running on `model` —
-   * to these OpenRouter providers, with no fallback. The privacy page promises the photo reaches
-   * OpenRouter and the provider serving our model and NOBODY ELSE, so routing may not roam to
-   * whoever is cheapest that hour. The coach (`chatModel`) is deliberately not pinned: it has its
+   * Prefers these OpenRouter providers, in order, for the nutrition calls — the analyzer, the router,
+   * every correction, all running on `model` — and lets OpenRouter fall back to another provider
+   * when none of them can serve the call (`allow_fallbacks: true`), so an outage of the first one
+   * does not fail photos. The coach (`chatModel`) is deliberately not pinned: it has its
    * own provider list and its own privacy story. From `EAIT__BACKEND__LLM_PROVIDER_ORDER`.
    */
   providerOrder?: string[] | undefined;
@@ -567,7 +567,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         // routing may pick; both ride in the one `provider` object.
         ...(openRouter && (opts.providerOrder?.length || opts.providerSort)
           ? { provider: {
-              ...(opts.providerOrder && opts.providerOrder.length > 0 ? { order: opts.providerOrder, allow_fallbacks: false } : {}),
+              ...(opts.providerOrder && opts.providerOrder.length > 0 ? { order: opts.providerOrder, allow_fallbacks: true } : {}),
               ...(opts.providerSort ? { sort: opts.providerSort } : {}),
             } }
           : {}),
