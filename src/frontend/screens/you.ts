@@ -20,6 +20,8 @@ import {
   countryLabel, countryMatches, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
 import { dietsOf, medicalOptionsOf, toggleDiet } from "../../shared/restrictions.ts";
+import { checkDirection } from "../../shared/onboarding-chat.ts";
+import { chatCopyFor } from "../../shared/onboarding-chat-copy.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import {
   weightDisplayValue, weightToKg, type UnitSystem,
@@ -828,13 +830,18 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         if (res.targets.kcal !== prevKcal) {
           parts.push(fill(you.phone.planRevised, { from: `${kcalNumbers(lang)(prevKcal)}`, to: `${kcalNumbers(lang)(res.targets.kcal)}` }));
         }
+        if (patchBody.goal !== undefined && p.target_weight_kg !== null && res.profile.target_weight_kg === null
+          && patchBody.target_weight_kg === undefined) parts.push(chatCopyFor(lang).goalEdit.cleared);
         if (parts.length > 0) toast(parts.join(" · "));
       } catch (err) {
         if (err instanceof Unauthenticated) { close(); await render(); return; }
         const r = err instanceof ApiError && err.status === 422 ? err.body as ProfileRejected | null : null;
         const words = r?.reason === "target-weight-below-healthy-bmi" && r.minHealthyKg !== undefined
           ? fill(you.web.belowHealthy, { kg: n(r.minHealthyKg) })
-          : keptWords(err, you.web.saveFailedBody);
+          : (r?.reason === "target-against-goal" && draft.goal !== null && p.weight_kg !== null
+            ? checkDirection(draft.goal, p.weight_kg, weightToKg(units(), Number(draft.target)), lang,
+              (content ?? onboardingContentFor(lang)).refusals, units())?.line : undefined)
+          ?? keptWords(err, you.web.saveFailedBody);
         notice.replaceChildren(el("b", "", you.web.saveFailedTitle), el("span", "t13 m", words));
         notice.hidden = false;
       } finally {

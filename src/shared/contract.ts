@@ -1260,7 +1260,8 @@ export interface PatchProfileRequest {
 export interface ProfileRejected {
   error: "invalid-profile";
   field: keyof PatchProfileRequest;
-  reason: "target-weight-below-healthy-bmi" | "age-below-minimum" | "out-of-range";
+  /** `target-against-goal`: gaining to a weight at or under today's, or losing to one at or over it. The words are `checkDirection`'s. */
+  reason: "target-weight-below-healthy-bmi" | "target-against-goal" | "age-below-minimum" | "out-of-range";
   /** Present for `target-weight-below-healthy-bmi` — what the app shows as the lowest it accepts. */
   minHealthyKg?: number;
 }
