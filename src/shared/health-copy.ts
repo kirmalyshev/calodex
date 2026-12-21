@@ -1122,6 +1122,8 @@ export function formatHealthValue(
   }
   const n = latn(new Intl.NumberFormat(LANG_TAG[lang], {
     minimumFractionDigits: spec.decimals, maximumFractionDigits: spec.decimals,
+    // A kcal figure is the product-wide exception: 2000, never a grouped "2,000" (#1364).
+    useGrouping: spec.unit !== "kcal",
   }).format(value));
   return `${n}${spec.unit ? `${spellUnit(lang, spec.unit)}` : ""}`;
 }
