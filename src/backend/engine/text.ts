@@ -63,6 +63,12 @@ export interface HandleTextInput {
    * also chat's automatic focus.
    */
   focusMealNote?: boolean;
+  /**
+   * Server-internal: this turn may only PROPOSE a new meal (#1180). A connected assistant's words are
+   * not the person's, so a reading that would change a logged meal at once, amend the offer standing
+   * in the app or answer a question is `not-food`, and writes nothing. Charged like any read.
+   */
+  newMealOnly?: boolean;
   /** The phone's id for this turn, stored on the user line: a second request carrying it is answered from the first (#708). */
   clientId?: string;
   /** When the words were sent. A queued turn reads "yesterday" against the day it was typed. */
@@ -112,7 +118,7 @@ export async function textTurn(
   // the plate "only half the bread" talks about (#1117). Both lookups refuse an expired row, so a
   // stale id degrades the same as none.
   let focusPending: PendingMeal | null = null;
-  if (focus === null) {
+  if (focus === null && input.newMealOnly !== true) {
     focusPending = input.focusMealId !== undefined
       ? await deps.store.getPending(userId, input.focusMealId)
       : null;
@@ -262,6 +268,7 @@ export async function textTurn(
   return result;
 
   async function route(): Promise<HandleTextResult> {
+    if (input.newMealOnly === true && routed.intent !== "meal") return { kind: "not-food" };
     switch (routed.intent) {
       case "answer": {
         // The router said it is a question; the coach answers it, with the thread and the tools.

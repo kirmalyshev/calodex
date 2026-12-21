@@ -1,6 +1,6 @@
 # Calodex MCP server: design
 
-Status: approved design for #1180. Connecting and the read tools are built; the write tools and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
+Status: approved design for #1180. Connecting, the read tools and the write tools are built; undo and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
 assistant, signs in, says what it may do, and works with their own diary. It is a third transport over
 the engine, like Telegram: no product logic of its own, and no credential shared with the operator tool.
 
@@ -64,7 +64,8 @@ Two engine changes the write tools need:
 
 - **`handleText` gets a "new meal only" mode.** Today the router may read "the lunch was bigger" as a
   correction and change a meal with no confirmation. In this mode any other reading writes nothing and
-  says so. It also ignores a proposal standing in the app instead of amending it.
+  says so. It also never amends a proposal standing in the app; an account has one live
+  proposal, so a new one replaces it, as in the app.
 - **Undo, for changes made over MCP only.** Such a correction or deletion first saves the meal as it was,
   photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. A
   scheduled job purges the copies, and deleting everything in the app wipes them at once. Deleting a meal

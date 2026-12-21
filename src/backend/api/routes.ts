@@ -507,6 +507,8 @@ export function createRouter(
           deps, issuer: mcpIssuer(req), hasSignIn: Object.keys(providers).length > 0,
           limitCalls: (id) => deps.config.linesRateLimitPerHour <= 0 ? null
             : limiter.check(`mcp:${id}`, { limit: deps.config.linesRateLimitPerHour, windowMs: HOUR }),
+          limitBilled: (id) => deps.config.analysisRateLimitPerDay <= 0
+            || limiter.check(`mcp-analysis:${id}`, { limit: deps.config.analysisRateLimitPerDay, windowMs: DAY }) === null,
         });
       }
 
