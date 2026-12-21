@@ -1,6 +1,6 @@
 # Calodex MCP server: design
 
-Status: approved design for #1180. Connecting is built; the tools and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
+Status: approved design for #1180. Connecting and the read tools are built; the write tools and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
 assistant, signs in, says what it may do, and works with their own diary. It is a third transport over
 the engine, like Telegram: no product logic of its own, and no credential shared with the operator tool.
 

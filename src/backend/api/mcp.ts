@@ -3,9 +3,10 @@
 //
 // OFF IS 404 ON EVERY PATH, like `/admin`: the switch, and a host with no web sign-in to consent with.
 
-import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_SCOPES } from "@eait/shared";
-import { MCP_PATH, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
+import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
+import { toolServer } from "../mcp/tools.ts";
 import { START_PREFIX } from "../web/start.ts";
 
 const RESOURCE_METADATA = "/.well-known/oauth-protected-resource";
@@ -33,12 +34,6 @@ export interface McpContext {
   /** Per ACCOUNT: every Claude user arrives from Claude's own addresses. Null means go ahead. */
   limitCalls: (userId: string) => number | null;
 }
-
-// No tool is registered yet; the read and write tools come in their own change.
-const server = createMcpHandler(() => new McpServer({ name: "calodex", version: "1.0.0" }), {
-  maxRequestBodySize: MAX_CALL_BYTES,
-  onerror: (e) => console.error(`[eait] mcp: ${e.message}`),
-});
 
 /** The posted form, or null when it is not one, or is too big to be one. Checked before it is read. */
 async function form(req: Request): Promise<URLSearchParams | null> {
@@ -110,5 +105,10 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   }
   const wait = ctx.limitCalls(access.userId);
   if (wait !== null) return json({ error: "rate-limited" }, 429, { "retry-after": String(wait) });
-  return server.fetch(req);
+  // Dated by the zone the person's phone last reported: an assistant's servers have no zone of theirs.
+  const deps = await forAccount(ctx.deps, access.userId);
+  return createMcpHandler(() => toolServer(deps, access), {
+    maxRequestBodySize: MAX_CALL_BYTES,
+    onerror: (e) => console.error(`[eait] mcp: ${e.name}`),
+  }).fetch(req);
 }
