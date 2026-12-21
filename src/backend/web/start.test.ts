@@ -4958,6 +4958,22 @@ describe("refer a friend", () => {
     expect(await store.bonusUntil(userId)).not.toBeNull();
   });
 
+  it("applies the friend's link on the way to the checkout, so a purchase with no trial keeps both weeks (calodex_app#4899)", async () => {
+    router({ ...CONFIG, webPaywall: { ...CONFIG.webPaywall, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    const out = await get("/start/checkout?plan=yearly", `${session}; eait_ref=${code}`);
+    expect(out.headers.get("location")).toBe(`https://pay.example/y?u=${userId}`);
+    expect(out.headers.getSetCookie().some((c) => c.startsWith("eait_ref=;"))).toBe(true);
+    expect((await store.referralOf(userId))!.applied).toBe(true);
+    // The payment lands after the code: the friend counts, and the referrer is rewarded.
+    expect(await store.grantReferralWeek(userId, new Date(Date.now() + 1000).toISOString(), 7, "tx-e1", "otx-e1")).toBe(true);
+    expect(await store.bonusUntil(referrer)).not.toBeNull();
+  });
+
   it("a walk with no ?ref= goes from the country straight to the product (#3195)", async () => {
     const session = await answerAll(undefined, ANSWERS);
     const signed = await signIn("no-ref-walk", "google", undefined, session);

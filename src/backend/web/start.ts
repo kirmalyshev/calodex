@@ -2014,17 +2014,25 @@ async function routeStart(
     // Asking is guessing, so the code is read only inside the sign-in allowance.
     const asked = url.searchParams.get("code");
     const wait = asked === null ? null : ctx.limitAuth();
+    // A friend's link is applied BEFORE the payment (calodex_app#4899): after it, the account "has
+    // paid" and the country answer refuses the code, so neither side gets its week.
+    const pay = async (to: string) => {
+      const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
+      if (ref === null || ctx.limitReferral() !== null) return seeOther(to);
+      await redeemReferral(ctx.deps, userId, ref);
+      return seeOther(to, [clearCookie(REF_COOKIE, secure)]);
+    };
     // Over the allowance the code is refused, never silently dropped: a page said "10% off" and a plain link would charge full price.
     if (wait !== null) return tooManyAttempts(wait, profile.lang);
     const held = asked === null ? null : await checkoutPromo(ctx.deps, asked, userId);
-    if (held?.kind === "trial") return seeOther(held.checkoutUrl.replaceAll("{userId}", encodeURIComponent(userId)));
+    if (held?.kind === "trial") return pay(held.checkoutUrl.replaceAll("{userId}", encodeURIComponent(userId)));
     if (target === "") return notFound();
     const link = target.replaceAll("{userId}", encodeURIComponent(userId));
     // A live discount code (S4, #3695) becomes RevenueCat's own `discount_code`; anything else is the plain link.
-    if (held === null) return seeOther(link);
+    if (held === null) return pay(link);
     const out = new URL(link);
     out.searchParams.set("discount_code", held.discountCode);
-    return seeOther(out.toString());
+    return pay(out.toString());
   }
 
   // ── Redeem code (S4, kirmalyshev-org/calodex_app#3695) ─────────────────────────────────────
