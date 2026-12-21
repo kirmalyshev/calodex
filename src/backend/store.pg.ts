@@ -158,6 +158,9 @@ export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">>
   tokens: "own", identities: "own",
   // A ten-minute code for the account that is going.
   pairing_codes: "dropped",
+  // An assistant is let into the account that consented, and only a signed-in one can. Moved, it would
+  // open the real account to a consent its owner never gave.
+  mcp_codes: "dropped", mcp_connections: "dropped", mcp_tokens: "dropped",
 };
 
 /**

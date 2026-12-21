@@ -5777,6 +5777,19 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       expect(await s.spendMcpCode(hash)).toBeNull();
     });
 
+    it("ends at a merge: a consent never follows an anonymous session into the real account", async () => {
+      const s = await open();
+      const [anon, real] = [await user(), await s.createUser("en")];
+      await s.addIdentity(real, "google", crypto.randomUUID());
+      const [t, hash] = [await pair(), await secret()];
+      await s.openMcpConnection(anon, grant, t);
+      await s.putMcpCode(anon, hash, code());
+      expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+      expect(await s.spendMcpCode(hash)).toBeNull();
+      expect(await s.mcpConnections(real)).toEqual([]);
+    });
+
     it("never spends an expired code", async () => {
       const s = await open();
       const hash = await secret();

@@ -832,12 +832,12 @@ export function createRouter(
       }
 
       if (pathname === ROUTES.connections || CONNECTION_PATH.test(pathname)) {
-        if (Object.keys(providers).length === 0 || !(await mcpEnabled(deps))) return json({ error: "not found" }, 404);
+        if (Object.keys(providers).length === 0 || !(await mcpEnabled(own))) return json({ error: "not found" }, 404);
         const match = CONNECTION_PATH.exec(pathname);
         const id = match === null ? null : decodeURIComponent(match[1]!);
-        if (req.method === "GET" && id === null) return json(await connections(deps, userId, mcpIssuer(req)));
+        if (req.method === "GET" && id === null) return json(await connections(own, userId, mcpIssuer(req)));
         if (req.method === "DELETE" && id !== null) {
-          const left = await disconnect(deps, userId, id, mcpIssuer(req));
+          const left = await disconnect(own, userId, id, mcpIssuer(req));
           return left === null ? json({ error: "not found" }, 404) : json(left);
         }
       }

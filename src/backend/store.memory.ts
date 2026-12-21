@@ -1296,6 +1296,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // rather than silently start addressing someone else's diary.
       for (const [h, row] of tokens) if (row.userId === fromUserId) tokens.delete(h);
       users.delete(fromUserId);
+      dropMcpOf(fromUserId);
       for (const [from, into] of mergedAway) if (into === fromUserId) mergedAway.set(from, intoUserId);
       mergedAway.set(fromUserId, intoUserId);
       // Goes with the row, exactly as `eraseUser` takes it. Postgres gets both of these for free —
