@@ -13,7 +13,7 @@ import { attachMic } from "../voice.ts";
 import { dateMinus, isCalendarDate } from "../../shared/dates.ts";
 import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
-import { LANG_TAG, countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
+import { countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
 import { presentAwards, typingDraft } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
@@ -39,7 +39,7 @@ import { failureOf, outbox } from "../outbox.ts";
 import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
   keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
-  setRedraw,
+  setRedraw, timeFmt,
   sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
 import {
@@ -89,12 +89,9 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   /** Pending 1 s rise to `#/pay` after a free analysis lands on screen (#3942). */
   let postPayTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // The boards' date format, "Thursday 24 September", for the proposal's day; the row's time is the account's timezone — the server's figures are already zoned.
+  // The boards' date format, "Thursday 24 September", for the proposal's day.
   const dateText = dayText;
-  const timeFmt = new Intl.DateTimeFormat(LANG_TAG[lang], {
-    timeZone: me.timezone, hour: "2-digit", minute: "2-digit", hour12: false,
-  });
-  const mealTime = (iso: string): string => timeFmt.format(new Date(iso));
+  const mealTime = (iso: string): string => timeFmt(new Date(iso), me.timezone);
 
   // The week containing `viewing` — Monday first, as the strips draw.
   const mondayOf = (d: string): string =>
