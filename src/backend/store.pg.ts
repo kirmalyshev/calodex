@@ -29,7 +29,7 @@ import { syncShippedPrompts } from "./llm/prompt.ts";
 import { buildFoodIndex } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, mergeEntitlements, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
@@ -2440,6 +2440,34 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   putPending: (args) => (args[0] as { userId: string }).userId,
 };
 
+/** Each account's record with both grant clocks, its row locked: null holds none, absent is no account. */
+async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Record<string, ClockedEntitlement | null>> {
+  const rows = await tx`
+    select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
+           entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
+           entitlement_event_at
+    from users where id = any(${uuidArray(ids)}::uuid[]) for update`;
+  const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+  return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), !r.entitlement_event_at ? null : {
+    expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
+    trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
+    lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
+    lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
+    sandbox: r.entitlement_sandbox === true,
+  }]));
+}
+
+async function writeEntitlement(tx: TransactionSQL, id: string, e: ClockedEntitlement): Promise<void> {
+  const at = (v: string | null) => (v === null ? null : new Date(v));
+  await tx`
+    update users set
+      entitlement_expires_at = ${at(e.expiresAt)}, entitlement_expires_event_at = ${at(e.expiresEventAt)},
+      entitlement_trial = ${e.trial === true}, entitlement_sandbox = ${e.sandbox === true}, entitlement_product_id = ${e.productId},
+      entitlement_lifetime_product_id = ${e.lifetimeProductId},
+      entitlement_lifetime_event_at = ${at(e.lifetimeEventAt)}, entitlement_event_at = ${new Date(e.eventAt)}
+    where id = ${id}`;
+}
+
 function toPendingAttribution(r: Record<string, unknown>): PendingAttribution {
   return {
     id: String(r.id), userId: String(r.user_id), status: r.status as PendingAttribution["status"],
@@ -3427,41 +3455,15 @@ export async function postgresStore(
         // common direction, not an exotic one: the paywall sells from onboarding and from the
         // camera refusal, both of which happen before anybody signs in.
         //
-        // PER GRANT, NEWER CLOCK WINS — the same rule `putEntitlement` applies, expressed the same
-        // way: one statement per grant, each ordered against its own stream. `coalesce` was the
-        // rule here until 2026-09-14 and it is not the same test. A LAPSED subscription is still a
-        // stored grant, so gap-filling kept the dead one and silently dropped the purchase made on
-        // the anonymous session minutes before sign-in — seen in production, one account, `yearly`
-        // expired 07:12 kept over a live purchase at 07:18. A grant travels WHOLE: the date, its
-        // clock and its trial flag, or the survivor ends up with one period described by another's.
-        await tx`
-          update users into_u set
-            entitlement_expires_at       = from_u.entitlement_expires_at,
-            entitlement_expires_event_at = from_u.entitlement_expires_event_at,
-            entitlement_trial            = from_u.entitlement_trial,
-            entitlement_sandbox          = from_u.entitlement_sandbox,
-            entitlement_product_id       = from_u.entitlement_product_id
-          from users from_u
-          where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}
-            and from_u.entitlement_expires_event_at is not null
-            and (into_u.entitlement_expires_event_at is null
-                 or into_u.entitlement_expires_event_at < from_u.entitlement_expires_event_at)`;
-        await tx`
-          update users into_u set
-            entitlement_lifetime_product_id = from_u.entitlement_lifetime_product_id,
-            entitlement_lifetime_event_at   = from_u.entitlement_lifetime_event_at,
-            entitlement_sandbox             = from_u.entitlement_sandbox
-          from users from_u
-          where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}
-            and from_u.entitlement_lifetime_event_at is not null
-            and (into_u.entitlement_lifetime_event_at is null
-                 or into_u.entitlement_lifetime_event_at < from_u.entitlement_lifetime_event_at)`;
-        // The existence marker and the admin's grant, which belong to no entitlement and always move.
+        // `mergeEntitlements` is the rule, for both stores.
+        const { [fromUserId]: fromPaid, [intoUserId]: intoPaid } = await lockEntitlements(tx, [fromUserId, intoUserId]);
+        const paid = mergeEntitlements(fromPaid ?? null, intoPaid ?? null, now());
+        if (paid !== null) await writeEntitlement(tx, intoUserId, paid);
+        // The admin's grants, which belong to no entitlement and always move.
         await tx`
           update users into_u set
             free_analyses = coalesce(into_u.free_analyses, from_u.free_analyses),
-            push_daily_max = coalesce(into_u.push_daily_max, from_u.push_daily_max),
-            entitlement_event_at = greatest(into_u.entitlement_event_at, from_u.entitlement_event_at)
+            push_daily_max = coalesce(into_u.push_daily_max, from_u.push_daily_max)
           from users from_u
           where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}`;
         // Funnel rows move too: signing in halfway through onboarding is normal, and a run split
@@ -4011,39 +4013,14 @@ export async function postgresStore(
       // Both rows locked, the shared rule applied, both written back, all in one transaction: the
       // decision reads only rows this transaction holds, so a concurrent delivery waits for it.
       return await inTx(async (tx) => {
-        const rows = await tx`
-          select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
-                 entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
-                 entitlement_event_at
-          from users where id in (${fromUserId}, ${intoUserId}) for update`;
-        const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
-        const read = (id: string): ClockedEntitlement | null | undefined => {
-          const r = rows.find((x: { id: string }) => x.id === id);
-          if (!r) return undefined;
-          if (!r.entitlement_event_at) return null;
-          return {
-            expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
-            trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
-            lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
-            lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
-            sandbox: r.entitlement_sandbox === true,
-          };
-        };
-        const from = read(fromUserId);
-        const into = read(intoUserId);
+        const held = await lockEntitlements(tx, [fromUserId, intoUserId]);
+        const from = held[fromUserId];
+        const into = held[intoUserId];
         if (!from || into === undefined) return false;
         const plan = planTransfer(from, into, eventAtIso, now());
         if (plan === null) return false;
-        const at = (v: string | null) => (v === null ? null : new Date(v));
-        for (const [id, e] of [[intoUserId, plan.into], [fromUserId, plan.from]] as const) {
-          await tx`
-            update users set
-              entitlement_expires_at = ${at(e.expiresAt)}, entitlement_expires_event_at = ${at(e.expiresEventAt)},
-              entitlement_trial = ${e.trial === true}, entitlement_sandbox = ${e.sandbox === true}, entitlement_product_id = ${e.productId},
-              entitlement_lifetime_product_id = ${e.lifetimeProductId},
-              entitlement_lifetime_event_at = ${at(e.lifetimeEventAt)}, entitlement_event_at = ${new Date(e.eventAt)}
-            where id = ${id}`;
-        }
+        await writeEntitlement(tx, intoUserId, plan.into);
+        await writeEntitlement(tx, fromUserId, plan.from);
         return true;
       });
     },

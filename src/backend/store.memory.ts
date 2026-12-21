@@ -19,7 +19,7 @@ import { buildFoodIndex } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, isTester, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
   type MealPatch, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
@@ -340,9 +340,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** The later of two instants, tolerating the first not existing yet. */
   const newest = (a: string | undefined, b: string): string =>
     a !== undefined && Date.parse(a) > Date.parse(b) ? a : b;
-  /** Whether grant clock `a` beats `b`: an absent `a` never wins, an absent `b` always loses. */
-  const beats = (a: string | null, b: string | null): boolean =>
-    a !== null && (b === null || Date.parse(a) > Date.parse(b));
   const blank = (c: StoredWithClocks | undefined): StoredWithClocks => c ?? {
     expiresAt: null, expiresEventAt: null, lifetimeProductId: null, lifetimeEventAt: null,
     productId: "", eventAt: "", trial: false,
@@ -1161,28 +1158,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       for (const m of chat) if (m.userId === fromUserId) m.userId = intoUserId;
       // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
-      // The paid tier moves too — see store.pg.ts for why this is the one entry here that is
-      // somebody's money. Per grant, NEWER CLOCK WINS, whole grant at a time.
-      const from = entitlements.get(fromUserId);
-      if (from) {
-        const into = entitlements.get(intoUserId);
-        const takeSub = beats(from.expiresEventAt, into?.expiresEventAt ?? null);
-        const takeLife = beats(from.lifetimeEventAt, into?.lifetimeEventAt ?? null);
-        entitlements.set(intoUserId, {
-          expiresAt: takeSub ? from.expiresAt : into?.expiresAt ?? null,
-          expiresEventAt: takeSub ? from.expiresEventAt : into?.expiresEventAt ?? null,
-          // The period's trial flag belongs to the period, so it travels with it or not at all.
-          trial: takeSub ? from.trial === true : into?.trial === true,
-          // Postgres copies the flag in both grant statements: whichever grant moved brings it.
-          sandbox: takeSub || takeLife ? from.sandbox === true : into?.sandbox === true,
-          lifetimeProductId: takeLife ? from.lifetimeProductId : into?.lifetimeProductId ?? null,
-          lifetimeEventAt: takeLife ? from.lifetimeEventAt : into?.lifetimeEventAt ?? null,
-          // The subscription's id travels with the subscription; a lifetime never names it.
-          productId: takeSub ? from.productId : into?.productId ?? "",
-          eventAt: newest(into?.eventAt, from.eventAt),
-        });
-        entitlements.delete(fromUserId);
-      }
+      // The paid tier moves too: `mergeEntitlements`, the rule both stores apply.
+      const paid = mergeEntitlements(entitlements.get(fromUserId) ?? null, entitlements.get(intoUserId) ?? null, now());
+      if (paid) entitlements.set(intoUserId, paid);
+      entitlements.delete(fromUserId);
       // The admin's grant moves the same way: into a gap, never over the survivor's own.
       const ownCap = freeAnalyses.get(fromUserId);
       if (ownCap !== undefined && !freeAnalyses.has(intoUserId)) freeAnalyses.set(intoUserId, ownCap);

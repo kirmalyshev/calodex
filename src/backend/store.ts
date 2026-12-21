@@ -2945,6 +2945,36 @@ export function planTransfer(
   };
 }
 
+/**
+ * What the survivor of a merge holds, for both stores. The subscription follows `planTransfer`'s
+ * rule: a live one beats a lapsed one, the later end wins between two live ones, and only between two
+ * lapsed ones does the newer event. The unlock is one product, so its newer event is the truth,
+ * a refund included. Clocks only move forward. Null when the merged-away account holds no record.
+ */
+export function mergeEntitlements(
+  from: ClockedEntitlement | null, into: ClockedEntitlement | null, now: number,
+): ClockedEntitlement | null {
+  if (from === null) return into;
+  if (into === null) return from;
+  const ms = (v: string | null) => (v === null ? -Infinity : Date.parse(v));
+  const later = (a: string | null, b: string | null) => (ms(a) > ms(b) ? a : b);
+  const fromLive = ms(from.expiresAt) > now;
+  const intoLive = ms(into.expiresAt) > now;
+  const takeSub = fromLive || intoLive
+    ? fromLive && (!intoLive || ms(from.expiresAt) > ms(into.expiresAt))
+    : ms(from.expiresEventAt) > ms(into.expiresEventAt);
+  const takeLife = ms(from.lifetimeEventAt) > ms(into.lifetimeEventAt);
+  const sub = takeSub ? from : into;
+  return {
+    expiresAt: sub.expiresAt, expiresEventAt: later(from.expiresEventAt, into.expiresEventAt),
+    trial: sub.trial === true, productId: sub.productId,
+    lifetimeProductId: (takeLife ? from : into).lifetimeProductId,
+    lifetimeEventAt: later(from.lifetimeEventAt, into.lifetimeEventAt),
+    eventAt: later(from.eventAt, into.eventAt)!,
+    sandbox: (takeSub || takeLife ? from : into).sandbox === true,
+  };
+}
+
 export function blankProfile(userId: string, lang: Lang): Profile {
   return {
     user_id: userId, lang, goal: null, sex: null, birth_year: null, height_cm: null,

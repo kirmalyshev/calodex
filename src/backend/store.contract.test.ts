@@ -1090,6 +1090,32 @@ function contract(name: string, make: () => Promise<Store>) {
       })).toBe(false);
     });
 
+    // #4899 D1: the account signed into holds a lapsed monthly whose expiry event is NEWER than the
+    // live yearly bought on the anonymous session. Event order alone deleted the yearly.
+    it("keeps a live subscription across a merge over a lapsed one with a newer event", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      const day = 86_400_000;
+      const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
+      const yearly = { expiresAt: iso(300 * day), productId: "yearly", eventAt: iso(-65 * day) };
+      const lapsed = { expiresAt: iso(-2 * day), productId: "monthly", eventAt: iso(-1 * day) };
+      await s.putEntitlement(anon, yearly);
+      await s.putEntitlement(real, lapsed);
+      await s.mergeUsers(anon, real);
+      expect(await s.getEntitlement(real)).toMatchObject({ expiresAt: yearly.expiresAt, productId: "yearly" });
+      // The clock moved forward only, so the lapse cannot be applied again.
+      expect(await s.putEntitlement(real, lapsed)).toBe(false);
+
+      // Two live ones: the later end, whichever side holds it and whichever event is newer.
+      const anon2 = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real2 = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putEntitlement(real2, yearly);
+      await s.putEntitlement(anon2, { expiresAt: iso(20 * day), productId: "monthly", eventAt: iso(-1 * day) });
+      await s.mergeUsers(anon2, real2);
+      expect((await s.getEntitlement(real2))?.productId).toBe("yearly");
+    });
+
     // Same rule on the other grant, which has its own clock.
     it("takes the newer unlock across a merge", async () => {
       const s = await open();
