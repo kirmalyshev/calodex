@@ -12327,7 +12327,7 @@
                 "type": "null"
               }
             ],
-            "description": "The live promotion (ieat-app#3604), or null — the `paywall.promo.newyear` admin switch on AND this server's clock inside the operator's `EAIT__BACKEND__PROMO_NEWYEAR_*` window, read on every response so a flip or the window's end lands on the next fetch, no deploy.\n\nDEFAULT NULL: the switch ships off and nothing is configured. WHILE IT IS LIVE THE EXIT OFFER IS NOT: `exitOfferEnabled` answers false on both platforms (the stored switches are not written) and `paywall.exitOffer` is null, so a decline never meets a second discount. A server that predates the field sends none — read that as null."
+            "description": "The live promotion (ieat-app#3604), or null — the `paywall.promo.newyear` admin switch on AND this server's clock inside the operator's `EAIT__BACKEND__PROMO_NEWYEAR_*` window, read on every response so a flip or the window's end lands on the next fetch, no deploy.\n\nDEFAULT NULL: the switch ships off and nothing is configured. WHILE IT IS LIVE THE EXIT OFFER IS NOT: `exitOfferEnabled` answers false on both platforms (the stored switches are not written) and `paywall.exitOffer` is null, so a decline never meets a second discount. The web keeps its exit offer while the promotion has no web checkout (calodex_app#4906). A server that predates the field sends none — read that as null."
           },
           "coachName": {
             "type": "string",
