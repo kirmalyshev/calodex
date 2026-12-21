@@ -37,7 +37,10 @@ infrastructure as code. It is not machine provisioning, and it is not going to b
 `.env.prod` only when absent (generated passwords are never regenerated: the app role's password is
 only read by initdb), takes the model key from the environment or a no-echo prompt, and never puts a
 secret in argv. Local mode sets `EAIT__DEPLOY__BIND_ADDR=127.0.0.1`, `EAIT__DEPLOY__HTTP_PORT=8080` and a
-`http://localhost` site address; `EAIT__DEPLOY__BIND_ADDR`, `EAIT__DEPLOY__HTTP_PORT` and
+`http://localhost` site address, and `EAIT__BACKEND__MAIL_PROVIDER=log`, so the sign-in code is read
+from the backend's log. With a domain it never writes `log` — a live code in a public host's log is
+an account for whoever reads it — and says that a mail key or an OAuth client is needed. It checks
+`/start` as well as `/health`: a stack nobody can sign in to is not up. `EAIT__DEPLOY__BIND_ADDR`, `EAIT__DEPLOY__HTTP_PORT` and
 `EAIT__DEPLOY__HTTPS_PORT` only move the PUBLISHED side of Caddy's ports.
 
 ## The one rule everything here serves
