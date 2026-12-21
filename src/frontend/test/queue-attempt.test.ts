@@ -161,7 +161,7 @@ it("F2: an update a 5xx met has failed, not waits, and Try again sends the same 
   answer = () => new Response("", { status: 502 });
   queue.enqueueUpdate({ id: "m1", items: [], kcal: 100 }, { kind: "reread" });
   await Bun.sleep(20);
-  const job = queue.jobsNow().find((j) => j.update !== null);
+  const job = queue.jobsNow().find((j: { update: unknown }) => j.update !== null);
   expect(job.state).toBe("failed");
   const first = job.id;
   queue.retry(job);
