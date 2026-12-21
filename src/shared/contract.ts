@@ -1710,8 +1710,8 @@ export interface PushTokenRequest {
   /**
    * The IANA zone the phone dates its days in (`Intl.DateTimeFormat().resolvedOptions().timeZone`),
    * sent on every launch. Optional on the wire and ignored when it is not a zone this server knows,
-   * so an older build, or a runtime that reports nothing, still registers. The 20:30 line and the
-   * one-a-day slot use it; absent, they use the instance zone.
+   * so an older build, or a runtime that reports nothing, still registers. The account's day follows
+   * it; `TIMEZONE_HEADER` is the newer way to say the same on every request.
    */
   timezone?: string;
 }
@@ -1725,6 +1725,14 @@ export interface PushTokenRequest {
  * CLIENT-REPORTED, so it classifies accounts in the admin and gates nothing else, ever.
  */
 export const CHANNEL_HEADER = "x-eait-channel";
+
+/**
+ * The IANA zone of the device making the request, on every request of the app and the web app
+ * (calodex_app#4899). The account's day starts and ends by it: this request is answered in it, and the
+ * server keeps it for what it sends on its own (a push, a queued photo). A value that is not a zone is
+ * ignored, and absent (an older build) the zone last reported stands.
+ */
+export const TIMEZONE_HEADER = "x-eait-timezone";
 
 export const DISTRIBUTION_CHANNELS = ["appstore", "testflight", "dev"] as const;
 export type DistributionChannel = (typeof DISTRIBUTION_CHANNELS)[number];

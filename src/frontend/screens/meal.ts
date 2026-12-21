@@ -99,7 +99,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
   const dateText = dayText;
   const dayName = (d: string): string =>
     d === today ? COPY.today : d === dateMinus(today, 1) ? COPY.yesterday : dateText(d);
-  const mealTime = (m: MealRecord): string => localTime(zone, new Date(m.ts));
+  const mealTime = (m: MealRecord): string => localTime(m.logged_zone ?? zone, new Date(m.ts));
   const meta = (m: MealRecord): string =>
     fill(mc.sheetWhen, { day: dayName(m.date), time: mealTime(m) });
 

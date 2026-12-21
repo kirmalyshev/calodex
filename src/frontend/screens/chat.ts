@@ -179,7 +179,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           dl.append(el("i", "ico i-alert-circle"), copy().phone.notLogged);
           li.append(dl);
         }
-        const ts = el("div", "ts", timeFmt(new Date((meal ?? entry).ts)));
+        const ts = el("div", "ts", timeFmt(new Date((meal ?? entry).ts), meal?.meal?.logged_zone));
         // Its proposal is gone with nothing answering it (no card, no reply, not held): it timed
         // out, and after a reload that is all the page can know. Her failed send, as on the phone:
         // the red ! and Resend; the line is stored, so the ! offers Resend alone.
@@ -302,7 +302,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       leave.href = "#/chat";
       leave.setAttribute("aria-label", logCopyFor(lang).close);
       leave.append(el("i", "ico i-x"));
-      li.append(leave, mealCard(focusMeal, true), el("div", "ts", timeFmt(new Date(focusMeal.ts))));
+      li.append(leave, mealCard(focusMeal, true), el("div", "ts", timeFmt(new Date(focusMeal.ts), focusMeal.logged_zone)));
       const say = el("li", `them${rise(`focus-say:${focusMeal.id}`, idx++)}`);
       say.append(sayBlock((col) => {
         // Her weakest guess, named as the board names it: the two biggest reads. The join word

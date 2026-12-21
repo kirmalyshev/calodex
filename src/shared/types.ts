@@ -459,6 +459,9 @@ export interface MealRecord extends MealAnalysis {
   photo_compression?: number | null;
   /** The longest edge, in px, of the photos the model read, recorded like `photo_compression`: null when nothing was resized. */
   photo_max_edge?: number | null;
+  /** The IANA zone `date` was read in when the meal was logged (calodex_app#4899), so its clock time stays
+      what it was after travel. Absent on an older meal: the server's own zone dated it. */
+  logged_zone?: string;
   /** The phone break taken after this meal (ieat-app#2129): how long, and whether it was held to the end. Null until one is recorded; absent on bare rows. */
   focus?: MealFocus | null;
   /** Set when the meal was read off a nutrition label (ieat-app#2087); null on every other meal. */

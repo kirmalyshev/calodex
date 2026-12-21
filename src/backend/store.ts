@@ -1999,7 +1999,8 @@ export interface Store {
   /** Scoped. The zone the app reported, or null. */
   timezoneOf(userId: string): Promise<string | null>;
   /** Scoped. Store the zone the app reported on open (already validated by the caller). */
-  setTimezone(userId: string, timezone: string): Promise<void>;
+  /** A browser's zone (`web`) never replaces one a phone reported: the pushes follow the phone. */
+  setTimezone(userId: string, timezone: string, by?: "app" | "web"): Promise<void>;
   /** Scoped. Store the distribution channel the app reported (ieat-app#2899): the latest wins, the
    *  first is kept. A no-op write when it has not changed. */
   setChannel(userId: string, channel: DistributionChannel): Promise<void>;

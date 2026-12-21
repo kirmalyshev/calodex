@@ -331,6 +331,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
    * profiles hold only what the port declares.
    */
   const timezones = new Map<string, string>();
+  /** Accounts whose zone a phone reported (`users.timezone_by`). */
+  const phoneZones = new Set<string>();
   /** `push_claim`: `${userId}|${localDate}|${sender}` -> the kind that claimed. */
   const pushSlots = new Map<string, PushKind>();
   /** `users.push_daily_max`. */
@@ -599,6 +601,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     pushOff.delete(userId);
     // The evening line's claim goes with the account, like the consent stamp beside it.
     timezones.delete(userId);
+    phoneZones.delete(userId);
     for (const k of [...pushSlots.keys()]) if (k.startsWith(`${userId}|`)) pushSlots.delete(k);
     pushDailyMax.delete(userId);
     for (const [k, r] of sendLog) if (r.userId === userId) { sendLog.delete(k); pushOpens.delete(`${userId}|${k}`); }
@@ -1299,8 +1302,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // The merged-away zone and slots were handled above (the zone only fills a gap); what is left
       // of it dies with the row, as Postgres drops it.
       const fromZone = timezones.get(fromUserId);
-      if (fromZone !== undefined && !timezones.has(intoUserId)) timezones.set(intoUserId, fromZone);
+      if (fromZone !== undefined && !timezones.has(intoUserId)) {
+        timezones.set(intoUserId, fromZone);
+        if (phoneZones.has(fromUserId)) phoneZones.add(intoUserId);
+      }
       timezones.delete(fromUserId);
+      phoneZones.delete(fromUserId);
       return moved;
     },
 
@@ -1803,8 +1810,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (users.has(userId)) channels.set(userId, { latest: channel, first: channels.get(userId)?.first ?? channel });
     },
 
-    async setTimezone(userId, timezone) {
-      if (users.has(userId)) timezones.set(userId, timezone);
+    async setTimezone(userId, timezone, by = "app") {
+      if (!users.has(userId) || (by === "web" && phoneZones.has(userId))) return;
+      timezones.set(userId, timezone);
+      if (by === "app") phoneZones.add(userId);
     },
 
     async claimPushSlot(userId, localDate, kind, ref, defaultMax = null) {

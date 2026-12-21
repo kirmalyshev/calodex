@@ -168,7 +168,7 @@ export const MERGE_COLUMNS: Readonly<Record<string, "profile" | "own" | "kept">>
   sodium_goal_mg: "profile", milestone_celebrations: "profile", streak_on_home: "profile", addback_burned: "profile",
   addback_rollover: "profile", meal_focus_offer: "profile", country: "profile", restrictions: "profile", medical_limitations: "profile",
   food_allergies: "profile", product_limitations: "profile", onboarded_at: "profile", filled_fields: "profile", weight_measured_at: "profile",
-  first_verdict_at: "own", free_analyses: "own", push_daily_max: "own", timezone: "own", web_attribution_consent: "own",
+  first_verdict_at: "own", free_analyses: "own", push_daily_max: "own", timezone: "own", timezone_by: "own", web_attribution_consent: "own",
   push_off_at: "own", push_offers_at: "own", meal_reminders: "own",
   entitlement_expires_at: "own", entitlement_product_id: "own", entitlement_event_at: "own", entitlement_lifetime_product_id: "own",
   entitlement_lifetime_event_at: "own", entitlement_trial: "own", entitlement_expires_event_at: "own", entitlement_sandbox: "own", entitlement_store: "own",
@@ -359,6 +359,8 @@ alter table users add column if not exists last_notified_date text;
 -- null falls back to the instance zone. last_notified_date stays as a column (a rollback of the
 -- code finds it) but nothing writes it any more; its state moves into push_slot once, below.
 alter table users add column if not exists timezone text;
+-- Which client reported it, app or web; null is a row older than this column. A browser never replaces a phone.
+alter table users add column if not exists timezone_by text;
 create table if not exists push_slot (
   user_id    uuid not null references users(id) on delete cascade,
   local_date text not null,
@@ -1070,6 +1072,7 @@ alter table meals add column if not exists photos integer not null default 0;
 alter table meals add column if not exists photo_compression double precision;
 -- The longest edge, in px, the photos were resized to before they were sent (ieat-app#3421). NULLABLE for the same reason.
 alter table meals add column if not exists photo_max_edge double precision;
+alter table meals add column if not exists logged_zone text;
 
 create table if not exists pendings (
   id         uuid primary key,
@@ -2044,6 +2047,7 @@ function toMeal(r: MealRow, restrictions: readonly string[]): MealRecord {
     question: json<MealQuestion | null>(r.question, null),
     photos: num(r.photos),
     photo_compression: (r.photo_compression === null || r.photo_compression === undefined ? null : num(r.photo_compression)),
+    ...(r.logged_zone ? { logged_zone: r.logged_zone as string } : {}),
     photo_max_edge: (r.photo_max_edge === null || r.photo_max_edge === undefined ? null : num(r.photo_max_edge)),
     focus: json<MealFocus | null>(r.focus, null),
     label: json<MealLabel | null>(r.label, null),
@@ -3628,6 +3632,7 @@ export async function postgresStore(
           on conflict do nothing`;
         await tx`
           update users into_u set timezone = coalesce(into_u.timezone, from_u.timezone),
+            timezone_by = case when into_u.timezone is null then from_u.timezone_by else into_u.timezone_by end,
             -- What was chosen on this phone a minute ago fills a gap: notifications off, offers, reminder times.
             push_off_at = coalesce(into_u.push_off_at, from_u.push_off_at),
             push_offers_at = coalesce(into_u.push_offers_at, from_u.push_offers_at),
@@ -5324,13 +5329,13 @@ export async function postgresStore(
       const rows = await sql`
         insert into meals (id, user_id, ts, date, is_food, items, kcal, protein_g, carbs_g, fat_g,
                            satfat_g, fiber_g, sugar_g, sodium_mg, verdicts, confidence, notes,
-                           corrected, model, question, label, portions, photo_compression, photo_max_edge)
+                           corrected, model, question, label, portions, photo_compression, photo_max_edge, logged_zone)
         values (${m.id}, ${m.user_id}, ${m.ts}, ${m.date}, ${m.isFood},
                 ${m.items}, ${m.kcal}, ${m.protein_g}, ${m.carbs_g}, ${m.fat_g},
                 ${m.satfat_g}, ${m.fiber_g}, ${m.sugar_g}, ${m.sodium_mg},
                 ${m.verdicts}, ${m.confidence}, ${m.notes}, ${m.corrected},
                 ${m.model}, ${m.question ?? null}, ${m.label ?? null}, ${m.portions ?? null},
-                ${m.photo_compression ?? null}, ${m.photo_max_edge ?? null})
+                ${m.photo_compression ?? null}, ${m.photo_max_edge ?? null}, ${m.logged_zone ?? null})
         on conflict (id) do nothing returning id`;
       return rows.length > 0;
     },
@@ -5834,8 +5839,10 @@ export async function postgresStore(
         where id = ${userId} and channel is distinct from ${channel}`;
     },
 
-    async setTimezone(userId, timezone) {
-      await sql`update users set timezone = ${timezone} where id = ${userId}`;
+    async setTimezone(userId, timezone, by = "app") {
+      await sql`
+        update users set timezone = ${timezone}, timezone_by = ${by}
+        where id = ${userId} and (${by} = 'app' or timezone_by is distinct from 'app')`;
     },
 
     async claimPushSlot(userId, localDate, kind, ref, defaultMax = null) {

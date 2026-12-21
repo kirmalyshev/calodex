@@ -8690,6 +8690,10 @@
             ],
             "description": "The question still open on this meal, or null once it has been answered.\n\nOn the ROW rather than on `MealAnalysis`, because it is not part of the meal: it describes what would improve the estimate, and `toAnalysis` leaves it behind. One question per meal, asked once — the correction that answers it clears this with the same write that changes the numbers."
           },
+          "version": {
+            "type": "number",
+            "description": "How many times its numbers were written over: 0 as logged, one more with every change, never less. What says which of two copies of the meal is newer (Apple Health, calodex_app#4899). Set by the day read."
+          },
           "photos": {
             "type": "number",
             "description": "How many photos are stored for it. Absent on rows from before photos existed, and in fixtures — read as 0."
@@ -8707,6 +8711,10 @@
               "null"
             ],
             "description": "The longest edge, in px, of the photos the model read, recorded like `photo_compression`: null when nothing was resized."
+          },
+          "logged_zone": {
+            "type": "string",
+            "description": "The IANA zone `date` was read in when the meal was logged (calodex_app#4899), so its clock time stays what it was after travel. Absent on an older meal: the server's own zone dated it."
           },
           "focus": {
             "anyOf": [
@@ -12651,7 +12659,7 @@
           },
           "timezone": {
             "type": "string",
-            "description": "The IANA zone the phone dates its days in (`Intl.DateTimeFormat().resolvedOptions().timeZone`), sent on every launch. Optional on the wire and ignored when it is not a zone this server knows, so an older build, or a runtime that reports nothing, still registers. The 20:30 line and the one-a-day slot use it; absent, they use the instance zone."
+            "description": "The IANA zone the phone dates its days in (`Intl.DateTimeFormat().resolvedOptions().timeZone`), sent on every launch. Optional on the wire and ignored when it is not a zone this server knows, so an older build, or a runtime that reports nothing, still registers. The account's day follows it; `TIMEZONE_HEADER` is the newer way to say the same on every request."
           }
         },
         "required": [

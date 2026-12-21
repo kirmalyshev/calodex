@@ -320,7 +320,7 @@ async function newMeal(
     id: crypto.randomUUID(), user_id: userId, ts: ts.toISOString(), verdicts,
     // The stores recompute it on every READ, so a later edit cannot leave it describing old numbers.
     healthScore: healthScore({ ...analysis, verdicts }, profile?.restrictions ?? []),
-    corrected: false, question: null,
+    corrected: false, question: null, logged_zone: deps.config.timezone,
     ...own,
   };
 }

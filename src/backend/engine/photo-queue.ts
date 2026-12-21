@@ -11,6 +11,7 @@ import {
 import { imageMime } from "../llm/port.ts";
 import type { JobRecord } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
+import { forAccount, inZone, zoneOf } from "./zone.ts";
 import { deleteMealById } from "./lines.ts";
 import { editMeal, logPhotoTurn, reanalyzeMeal, type LogPhotoInput } from "./meals.ts";
 import { textTurn } from "./text.ts";
@@ -59,7 +60,9 @@ const after = <T extends object>(port: T, name: keyof T, done: () => void): T =>
     },
   });
 
-type PhotoRequest = Pick<LogPhotoInput, "caption" | "capturedAt" | "receivedAt" | "label" | "compression" | "maxEdge">;
+type PhotoRequest = Pick<LogPhotoInput, "caption" | "capturedAt" | "receivedAt" | "label" | "compression" | "maxEdge">
+  /** The zone of the device that sent it, so the meal is dated where it was taken (calodex_app#4899). */
+  & { timezone?: string };
 
 const HANDLERS: Record<JobKind, JobHandler> = {
   photo: {
@@ -72,7 +75,7 @@ const HANDLERS: Record<JobKind, JobHandler> = {
       const photos = await deps.store.jobPhotos(userId, clientId);
       let items: MealItem[] = [];
       const result = await logPhotoTurn(deps, userId, {
-        ...(job.request as PhotoRequest),
+        ...(job.request as Omit<PhotoRequest, "timezone">),
         images: photos.map((p) => async () => p.bytes), clientId,
         job: { clientId, owner, lost, analysisId: job.analysisId },
       }, (e) => {
@@ -183,7 +186,9 @@ let unlisten: (() => Promise<void>) | null = null;
 const failed = (what: string) => (e: unknown) => console.error(`[eait] ${what}: ${(e as Error)?.message ?? e}`);
 
 /** One claimed job, start to settle. Every write carries the lease; a lost one ends the attempt with nothing more written. */
-async function runJob(deps: EngineDeps, job: JobRecord): Promise<void> {
+async function runJob(instance: EngineDeps, job: JobRecord): Promise<void> {
+  const sent = (job.request as PhotoRequest).timezone;
+  const deps = sent === undefined ? await forAccount(instance, job.userId) : inZone(instance, zoneOf(instance, sent));
   const h = HANDLERS[job.kind as JobKind];
   const { userId, clientId } = job;
   // A failed note hands its words back; the others have the meal or photo itself to show.
@@ -296,6 +301,7 @@ export async function queuePhoto(
   const photos = (await Promise.all(input.images.map((r) => r())))
     .map((bytes) => ({ mime: imageMime(bytes) ?? "application/octet-stream", bytes }));
   const request: PhotoRequest = {
+    timezone: deps.config.timezone,
     ...(input.caption !== undefined ? { caption: input.caption } : {}),
     ...(input.capturedAt !== undefined ? { capturedAt: input.capturedAt } : {}),
     ...(input.receivedAt !== undefined ? { receivedAt: input.receivedAt } : {}),

@@ -42,7 +42,7 @@ import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
-import {
+import { forAccount,
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
   onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, welcomeHeroFor, exitOfferEnabledOf, promoOf, verifyEmailCode,
@@ -50,7 +50,6 @@ import {
   type EngineDeps,
 } from "../engine/index.ts";
 import { analyticsRequestOf, track } from "../engine/analytics.ts";
-import { zoneOf } from "../engine/notify.ts";
 import { checkoutPromo, normalizePromoCode, redeemPromo } from "../engine/promo-code.ts";
 import { clickParamsOf, isConsentChoice, sendWebVisit, type ConsentChoice } from "../engine/appsflyer-web.ts";
 import { observedAddress } from "../api/ratelimit.ts";
@@ -805,6 +804,8 @@ async function routeStart(
   // identity — the cookie's — and sign-up writes Apple or Google onto it.
   const session = cookies[SESSION_COOKIE] ?? "";
   const userId = session === "" ? null : await ctx.store.userIdForToken(session);
+  // These pages run no script, so they are dated in the zone a device of this account last reported.
+  if (userId !== null) ctx = { ...ctx, deps: await forAccount(ctx.deps, userId) };
 
   // ── The front door ────────────────────────────────────────────────────────────────────────
   if (req.method === "GET" && (pathname === START_PREFIX || pathname === `${START_PREFIX}/`)) {
@@ -2152,7 +2153,7 @@ async function routeStart(
       termsHref: legalUrls(config).terms || null,
       closeHref: next === undefined ? closeTo : withCode(`${START_PREFIX}/offer?step=${next}`),
       // The account's own zone, as the phone and the web app date the first charge (calodex_app#4899).
-      timezone: zoneOf(ctx.deps, await ctx.store.timezoneOf(userId)),
+      timezone: ctx.deps.config.timezone,
       now: new Date(),
       lang: profile.lang,
     }), 200, {

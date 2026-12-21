@@ -91,7 +91,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
 
   // The boards' date format, "Thursday 24 September", for the proposal's day.
   const dateText = dayText;
-  const mealTime = (iso: string): string => timeFmt(new Date(iso), me.timezone);
+  const mealTime = (m: Pick<MealRecord, "ts" | "logged_zone">): string => timeFmt(new Date(m.ts), m.logged_zone ?? me.timezone);
 
   // The week containing `viewing` — Monday first, as the strips draw.
   const mondayOf = (d: string): string =>
@@ -1173,7 +1173,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     // The row opens the meal's own breakdown — design's ruling (#91's Q7): `#/meal/:id`, W6's
     // prefix. The board draws `.meal` without a glyph; the link is the affordance.
     const row = mealRowEl(meal, {
-      time: mealTime(meal.ts),
+      time: mealTime(meal),
       href: `#/meal/${encodeURIComponent(meal.id)}?d=${encodeURIComponent(viewing)}`,
     });
     // The photo rides behind the bearer — `apiBlob`'s bytes through `blobSrc`, a data URL: the

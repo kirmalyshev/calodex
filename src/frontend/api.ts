@@ -19,6 +19,7 @@
 //     dependence invisible the day somebody changes it.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
+import { TIMEZONE_HEADER } from "../shared/contract.ts";
 import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
 
 let bearer: string | null = null;
@@ -86,10 +87,13 @@ export const onRevoked = (fn: () => void): void => { revokedListener = fn; };
 /** Drop only what this tab holds — for a 401, where the credential is already dead. */
 export const forget = (): void => { bearer = null; };
 
+/** Read once per page load: `me.timezone` answers it, and the page dates everything by that. */
+const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+
 const send = (path: string, init: RequestInit): Promise<Response> => fetch(`/api/v1${path}`, {
   ...init,
   credentials: "omit",
-  headers: { ...init.headers, authorization: `Bearer ${bearer}` },
+  headers: { ...init.headers, [TIMEZONE_HEADER]: BROWSER_ZONE, authorization: `Bearer ${bearer}` },
 });
 
 /**

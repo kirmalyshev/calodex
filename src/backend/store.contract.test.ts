@@ -1984,6 +1984,37 @@ function contract(name: string, make: () => Promise<Store>) {
         // and the campaign the merged-away account was handed is not sent again either
         expect(await s.claimPushSlot(real, "2026-10-09", "campaign", "c1")).toEqual({ claimed: false, reason: "sender-taken" });
         expect(await s.timezoneOf(real)).toBe("Asia/Tokyo");
+        // It is still a phone's zone after the merge.
+        await s.setTimezone(real, "Europe/Berlin", "web");
+        expect(await s.timezoneOf(real)).toBe("Asia/Tokyo");
+      });
+
+      it("keeps the zone a meal was logged in, and names none on a meal that has none", async () => {
+        const s = await open();
+        const { userId } = await s.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+        const base = {
+          user_id: userId, ts: "2026-08-20T22:30:00.000Z", date: "2026-08-20", isFood: true, items: [], kcal: 500, protein_g: 1, carbs_g: 1,
+          fat_g: 1, satfat_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, verdicts: {}, healthScore: null, confidence: "high" as const, notes: "",
+          corrected: false, model: null,
+        };
+        const [here, older] = [crypto.randomUUID(), crypto.randomUUID()];
+        await s.insertMeal({ ...base, id: here, logged_zone: "America/New_York" });
+        await s.insertMeal({ ...base, id: older });
+        expect((await s.getMeal(userId, here))?.logged_zone).toBe("America/New_York");
+        expect((await s.getMeal(userId, older))?.logged_zone).toBeUndefined();
+      });
+
+      it("keeps a phone's zone over a browser's, and a browser's until a phone reports", async () => {
+        const s = await open();
+        const { userId } = await s.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+        await s.setTimezone(userId, "Europe/Paris", "web");
+        await s.setTimezone(userId, "Europe/Berlin", "web");
+        expect(await s.timezoneOf(userId)).toBe("Europe/Berlin");
+        await s.setTimezone(userId, "America/New_York", "app");
+        await s.setTimezone(userId, "Europe/Berlin", "web");
+        expect(await s.timezoneOf(userId)).toBe("America/New_York");
+        await s.setTimezone(userId, "Asia/Tokyo", "app");
+        expect(await s.timezoneOf(userId)).toBe("Asia/Tokyo");
       });
 
       it("refuses a claim for an account that does not exist", async () => {

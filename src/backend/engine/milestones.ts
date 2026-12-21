@@ -16,8 +16,7 @@ import { mergedWeights, trustedWeights } from "./weights.ts";
 async function gather(deps: EngineDeps, userId: string) {
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
-  const zone = deps.config.timezone;
-  const today = localDate(zone);
+  const today = localDate(deps.config.timezone);
   const outcome = explainTargets(profile);
   const [rows, weights, health] = await Promise.all([
     deps.store.milestoneMeals(userId),
@@ -27,6 +26,8 @@ async function gather(deps: EngineDeps, userId: string) {
   const food = rows.filter((r) => r.meal.isFood);
   const meals: MilestoneMeal[] = food.map(({ meal, createdAt }) => {
     const at = new Date(createdAt);
+    // Read where it was logged: after travel, today's zone would turn an evening meal into a night one.
+    const zone = meal.logged_zone ?? deps.instanceZone ?? deps.config.timezone;
     return {
       date: meal.date,
       createdDate: localDate(zone, at),

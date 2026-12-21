@@ -33,6 +33,7 @@ import type { EngineDeps } from "./deps.ts";
 import { adminRangeOf, adminWindowEcho } from "./admin.ts";
 import { readReferralBonus } from "./entitlement.ts";
 import { CATCH_UP_MS, claimSend, instantOf, isStaffAccount, sendLogged, sendRoom, zoneOf } from "./notify.ts";
+import { inZone } from "./zone.ts";
 import { campaignWords } from "./push-templates.ts";
 import { pushDevices, pushOffersAllowed } from "./push-consent.ts";
 
@@ -263,7 +264,7 @@ export async function runCampaigns(deps: EngineDeps, opts: { now?: number } = {}
         const c = await deps.store.getCampaign(listed.id);
         if (!c || (c.status !== "scheduled" && c.status !== "running")) break;
         if (!inRollout(userId, c.id, c.rolloutPct)) continue;
-        const facts = await factsFor(deps, userId, date, now);
+        const facts = await factsFor(inZone(deps, zone), userId, date, now);
         if (!facts || !reaches(c, userId, facts)) continue;
         const variant = CAMPAIGN_VARIANTS[variantOf(userId, c.id, c.variants)]!;
         const words = await campaignWords(deps, c.templateKey, facts.lang, variant, c.variants, langs);
