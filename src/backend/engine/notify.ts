@@ -32,7 +32,7 @@ import { rotatedVariant, sendableCopy, sendLogUses } from "./push-templates.ts";
 import {
   DEFAULT_MEAL_REMINDERS, LOG_REPLY_CATEGORY, MEAL_SLOT_CATCH_UP_MINUTES, NOTIFICATION_IDS,
   PUSH_TEMPLATE_VARIANTS, forgivingStreak, hasAnyMealReminderOn, streakMealTimes, windowStart,
-  DIARY_WINDOW_DAYS, entitlementActive, isPushRoute, isTimezone,
+  DIARY_WINDOW_DAYS, entitlementLive, isPushRoute, isTimezone,
   eveningPrescription,
   explainTargets, fillNotification, localDate, notificationCopyFor, storedNotificationCopy,
   kcalNumbers,
@@ -42,6 +42,7 @@ import type { PushMessage, PushTicket } from "../push/port.ts";
 import type { PushAudienceRow } from "../store.ts";
 import { sumTotals } from "./meals.ts";
 import { pushDevices } from "./push-consent.ts";
+import { readReferralBonus } from "./entitlement.ts";
 import type { EngineDeps } from "./deps.ts";
 import { apiHostOf } from "../push/choose.ts";
 import { ownImage } from "../push/expo.ts";
@@ -93,9 +94,10 @@ export async function dailyNotification(
   date: string,
   now: number = Date.now(),
 ): Promise<DailyNotification | null> {
-  const stored = await deps.store.getEntitlement(userId);
-  if (!entitlementActive(stored?.expiresAt, now)) {
-    // No subscription: the plain nudge (#730), which reads nothing about the day.
+  const { stored, end } = await readReferralBonus(deps, userId, now);
+  // Entitled by ANY grant — a lifetime unlock and bonus days carry no subscription period.
+  if (!entitlementLive(stored, now, end)) {
+    // Not entitled: the plain nudge (#730), which reads nothing about the day.
     const profile = await deps.store.getProfile(userId);
     if (!profile?.onboarded_at) return null;
     // A key with a missing or draft language is not sent at all (`sendableCopy`): half of a
