@@ -8,7 +8,7 @@ import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
 import { MEAL_UPDATE_STEPS } from "../shared/contract.ts";
-import type { DayResponse, JobsResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
+import type { JobsResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
 import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
@@ -19,6 +19,7 @@ import { holdWhileUpdating, outboxOrder } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
+import { landedMealOfUnknown } from "../shared/attempt.ts";
 import { move, type PhotoQueueState } from "../shared/photo-queue.ts";
 
 type State = PhotoQueueState;
@@ -78,6 +79,10 @@ const changed = () => {
     try { v(); } catch (e) { console.warn("[queue] view failed:", e); }
   }
 };
+
+/** Every row, and the way to take one off: for tests, which have no DOM to read. */
+export const jobsNow = (): readonly Job[] => jobs;
+export const dropJob = (job: Job): void => drop(job);
 
 const RANGES = [[0, 15], [15, 45], [45, 80], [80, 99]] as const;
 const percent = (j: Job): number => {
@@ -346,15 +351,11 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
     redrawScreen();
     return;
   }
-  // ponytail: an unknown outcome is checked against today's meals by capture time; a meal landed then is the answer.
-  if (result?.kind === "outcome-unknown") {
-    const day = await api<DayResponse>(`/diary/day`).catch(() => null);
-    const at = Date.parse(job.capturedAt);
-    if (day?.meals.some((m) => Math.abs(Date.parse(m.ts) - at) < 6 * 60_000 && !jobs.some((j) => j.mealId === m.id))) {
-      drop(job);
-      redrawScreen();
-      return;
-    }
+  // Landed only when the server's job names its meal; a neighbour in time is another meal.
+  if (result !== null && landedMealOfUnknown(result) !== null) {
+    drop(job);
+    redrawScreen();
+    return;
   }
   analytics.capture("meal_photo_failed", { result: result === null ? "refused" : result.kind === "not-food" ? "refused" : result.kind });
   move(job, result?.kind === "not-food" ? "refused" : "failed");
