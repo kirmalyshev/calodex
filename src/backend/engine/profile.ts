@@ -173,7 +173,7 @@ export async function profileView(deps: EngineDeps, userId: string): Promise<Pro
   if (!profile) return null;
   const { targets, basis } = explainTargets(profile);
   const entitlement = await entitlementFor(deps, userId);
-  const promo = await promoOf(deps, new Date());
+  const promo = await promoOf(deps, new Date(), profile.country);
   const exitOfferEnabled = await exitOfferEnabledOf(deps, promo);
   return {
     profile, targets, microGoals: microGoals(profile, targets), basis, onboarded: profile.onboarded_at !== null,
@@ -543,7 +543,7 @@ export async function patchProfile(
 
   const { targets, basis } = explainTargets(profile);
   const entitlement = await entitlementFor(deps, userId);
-  const promo = await promoOf(deps, new Date());
+  const promo = await promoOf(deps, new Date(), profile.country);
   const exitOfferEnabled = await exitOfferEnabledOf(deps, promo);
   return {
     ok: true,

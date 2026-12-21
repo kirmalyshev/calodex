@@ -11716,7 +11716,31 @@
               "string",
               "null"
             ],
-            "description": "The App Store offer code to redeem on the phone; null when none is configured."
+            "description": "For iOS builds up to 1.1.60 only, which show their compiled-in price for whatever code this is: a code of the App Store offer that list came from, never `iosOffer`'s (calodex_app#4906). Null when none is configured, and for an account in an excluded or unknown country."
+          },
+          "iosOffer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "offer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "offer"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The App Store offer code to redeem on the phone, and the App Store Connect reference name of the offer it belongs to; null when none is configured. StoreKit cannot price a code before it is redeemed, so a client draws the promotion only when its own price list is `offer`'s."
           },
           "skipTrialStep": {
             "type": "boolean",
@@ -11729,6 +11753,7 @@
           "trialDays",
           "endsAt",
           "iosCode",
+          "iosOffer",
           "skipTrialStep"
         ],
         "additionalProperties": false,
