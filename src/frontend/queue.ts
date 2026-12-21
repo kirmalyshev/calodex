@@ -19,7 +19,7 @@ import { holdWhileUpdating, outboxOrder } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
-import { landedMealOfUnknown } from "../shared/attempt.ts";
+import { answeredTurn, followAgain, landedMealOfUnknown } from "../shared/attempt.ts";
 import { move, type PhotoQueueState } from "../shared/photo-queue.ts";
 
 type State = PhotoQueueState;
@@ -66,6 +66,8 @@ interface Job {
   update: Update | null;
   /** `provider-down` — OUR side refused (ieat-app#3435): the row draws its own honest words. */
   down?: boolean;
+  /** The server has no answer for this `id` yet, so Try again sends the same one: it may have run. */
+  unanswered?: boolean;
 }
 
 // Rows live in this tab; a reload gets the server's running jobs back through `restoreJobs`.
@@ -277,7 +279,7 @@ async function run(job: Job): Promise<void> {
       });
     } else await api(`/meals/photo/queue`, { method: "POST", body: form });
   } catch (e) {
-    if (e instanceof ApiError) return settle(job, null, refusalWords(e));
+    if (e instanceof ApiError && answeredTurn(e.status, e.body?.error)) return settle(job, null, refusalWords(e));
     move(job, "waiting");
     job.absent = false;
     changed();
@@ -309,7 +311,11 @@ async function follow(job: Job): Promise<void> {
       return settle(job, last.result, null);
     } catch (e) {
       if (!jobs.includes(job)) return;
-      if (e instanceof ApiError) return settle(job, null, refusalWords(e));
+      // A 5xx says nothing about the job; a 404 is a turn the server never got, so its id is still good.
+      if (e instanceof ApiError && !followAgain(e.status)) {
+        job.unanswered = e.status === 404;
+        return settle(job, null, refusalWords(e));
+      }
       await new Promise((r) => setTimeout(r, 3000));
     }
   }
@@ -370,9 +376,9 @@ function remove(job: Job): void {
   void api(`/meals/photo/queue/${encodeURIComponent(job.id)}`, { method: "DELETE" }).catch(() => {}).then(redrawScreen);
 }
 
-function retry(job: Job): void {
+export function retry(job: Job): void {
   move(job, "reading");
-  Object.assign(job, { id: crypto.randomUUID(), step: 1, line: null, items: [], words: null, down: false });
+  Object.assign(job, { id: job.unanswered ? job.id : crypto.randomUUID(), step: 1, line: null, items: [], words: null, down: false, unanswered: false });
   changed();
   void run(job);
 }

@@ -1,5 +1,5 @@
 // The web photo queue against a scripted server: what each answer does to the row (calodex_app#4899).
-import { afterAll, afterEach, beforeAll, expect, it } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, it } from "bun:test";
 
 // Browser modules, loaded by a computed path: this tsconfig has no DOM, and a literal import would pull them into it.
 const load = (name: string) => import(`../${name}.ts`);
@@ -27,7 +27,7 @@ beforeAll(async () => {
   setRedraw(async () => {});
   await signIn();
 });
-afterEach(() => { posts = []; for (const j of queue.jobsNow()) queue.dropJob(j); });
+beforeEach(() => { posts = []; for (const j of queue.jobsNow()) queue.dropJob(j); });
 afterAll(() => { globalThis.fetch = real.fetch; (globalThis as Record<string, unknown>).FileReader = real.FileReader; setRedraw(null); forget(); });
 
 const photo = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
@@ -47,4 +47,37 @@ it("F1: an unknown outcome that names its meal landed", async () => {
   await queue.enqueue([photo()]);
   await Bun.sleep(20);
   expect(queue.jobsNow()).toEqual([]);
+});
+
+it("F2: one failed status read does not fail a photo the server is still reading", async () => {
+  let asked = 0;
+  answer = (method) => method === "POST" ? json({}, 202) : ++asked === 1 ? new Response("", { status: 502 }) : settled({ kind: "outcome-unknown", mealId: "m1" });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect(queue.jobsNow().map((j: { state: string }) => j.state)).toEqual(["reading"]);
+  await Bun.sleep(3100);
+  expect(queue.jobsNow()).toEqual([]);
+});
+
+it("F2: an upload an edge failed waits, and goes again under its own id", async () => {
+  answer = () => new Response("", { status: 502 });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect(queue.jobsNow().map((j: { state: string }) => j.state)).toEqual(["waiting"]);
+});
+
+it("F2: Try again keeps the id of a turn the server never answered, and mints one for an answered turn", async () => {
+  answer = (method) => method === "POST" ? json({}, 202) : json({ error: "not-found" }, 404);
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  queue.retry(queue.jobsNow()[0]);
+  await Bun.sleep(20);
+  expect(posts[1]).toBe(posts[0]!);
+  answer = (method) => method === "POST" ? json({}, 202) : settled({ kind: "analysis-failed" });
+  queue.retry(queue.jobsNow()[0]);
+  await Bun.sleep(20);
+  expect(posts[2]).toBe(posts[0]!);
+  queue.retry(queue.jobsNow()[0]);
+  await Bun.sleep(20);
+  expect(posts[3]).not.toBe(posts[0]!);
 });
