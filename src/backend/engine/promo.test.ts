@@ -139,7 +139,8 @@ describe("ProfileResponse.promo and the exit offer it suppresses", () => {
     await store.patchProfile(u, { country: "de" });
     expect((await profileView(deps, u))!.promo?.iosCode).toBe("OLDCODE");
     const moved = await patchProfile(deps, u, { country: "my" });
-    expect(moved.ok && moved.view.promo?.iosCode).toBeNull();
+    if (!moved?.ok) throw new Error("the country write was refused");
+    expect(moved.view.promo).toMatchObject({ id: "newyear", iosCode: null });
     expect((await profileView(deps, u))!.promo?.iosCode).toBeNull();
   });
 

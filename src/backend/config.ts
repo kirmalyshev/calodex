@@ -1555,14 +1555,14 @@ export function webPaywallFromEnv(): WebPaywallConfig {
   }
   return w;
 }
+
 /** Empty = Malaysia, so a host that never set it cannot sell the old price there; `none` = nobody. */
 function legacyExcludedCountries(): string[] {
-  const name = "EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES";
-  const codes = list(name).map((c) => c.toLowerCase());
+  const codes = list("EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES").map((c) => c.toLowerCase());
   if (codes.length === 0) return ["my"];
   if (codes.length === 1 && codes[0] === "none") return [];
   const bad = codes.find((c) => countryFromRegion(c) === "other");
-  if (bad !== undefined) throw new Error(`[eait] ${name} must be ISO 3166 alpha-2 codes, or "none" alone, not "${bad}"`);
+  if (bad !== undefined) throw new Error(`[eait] EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES must be ISO 3166 alpha-2 codes, or "none" alone, not "${bad}"`);
   return codes;
 }
 
