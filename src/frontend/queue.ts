@@ -8,7 +8,7 @@ import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
 import { MEAL_UPDATE_STEPS } from "../shared/contract.ts";
-import type { JobsResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
+import type { JobsResponse, ProfileResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
 import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
@@ -19,6 +19,7 @@ import { holdWhileUpdating, outboxOrder } from "./outbox.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
+import { keeper, type KeptPhoto } from "./queue-keep.ts";
 import { answeredTurn, followAgain, landedMealOfUnknown } from "../shared/attempt.ts";
 import { move, type PhotoQueueState } from "../shared/photo-queue.ts";
 
@@ -48,6 +49,10 @@ interface Job {
   /** A `waiting` job `/jobs` does not list: the server has no live run of it. */
   absent?: boolean;
   id: string;
+  /** The row's name at rest (`queue-keep.ts`): `id` is its current attempt. Absent on a row that is not kept. */
+  key?: string;
+  /** The account it was made under; it is never sent under another. Empty before a profile landed. */
+  userId: string;
   photos: File[];
   /** The JPEG quality `photos` were encoded at (ieat-app#3421), sent on the form so the meal records it. `undefined` when anything went up untouched — claimed only for bytes it was applied to. */
   compress: number | undefined;
@@ -66,11 +71,13 @@ interface Job {
   update: Update | null;
   /** `provider-down` — OUR side refused (ieat-app#3435): the row draws its own honest words. */
   down?: boolean;
+  /** Refused on the paywall: sent again once the account is entitled. */
+  paywalled?: boolean;
   /** The server has no answer for this `id` yet, so Try again sends the same one: it may have run. */
   unanswered?: boolean;
 }
 
-// Rows live in this tab; a reload gets the server's running jobs back through `restoreJobs`.
+// A photo's row is also at rest until it lands or goes; a reload gets it, and the server's running jobs, back through `restoreJobs`.
 let jobs: Job[] = [];
 const views = new Set<() => void>();
 const changed = () => {
@@ -93,6 +100,25 @@ const percent = (j: Job): number => {
   const [from, to] = RANGES[j.step - 1]!;
   return Math.min(to - 1, from + j.items.length * 6);
 };
+const accountNow = (): string => cachedProfile()?.profile.user_id ?? "";
+
+// One storage write at a time, in the order the rows changed. A browser that refuses keeps the row in this tab only.
+let writes: Promise<unknown> = Promise.resolve();
+const store = (write: () => Promise<void>): void => {
+  writes = writes.then(write).catch((e) => console.warn("[queue] not kept:", e));
+};
+/** Writes a photo's row as it stands. `waiting` is kept as `reading`: both are sent again under the same id. */
+const keep = (job: Job): void => {
+  if (job.key === undefined || job.photos.length === 0 || !jobs.includes(job)) return;
+  const row: KeptPhoto = {
+    key: job.key, id: job.id, userId: job.userId, photos: job.photos, compress: job.compress, maxEdge: job.maxEdge, capturedAt: job.capturedAt,
+    state: job.state === "failed" || job.state === "refused" ? job.state : "reading",
+    words: job.words, unanswered: job.unanswered === true, paywalled: job.paywalled === true, down: job.down === true,
+  };
+  store(() => keeper.put(row));
+};
+const letGo = (job: Job): void => { const { key } = job; if (key !== undefined) store(() => keeper.remove(key)); };
+
 const photoJobs = (): Job[] => jobs.filter((j) => j.update === null);
 
 const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) => {
@@ -114,20 +140,23 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   const compress = appliedAt(images, photos, quality);
   const maxEdge = appliedAt(images, photos, edge);
   if (photos.length === 0) return;
+  const id = crypto.randomUUID();
   const job: Job = {
-    id: crypto.randomUUID(), photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
+    id, key: id, userId: accountNow(), photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null,
     flyFrom: from === undefined ? null : { ...from, at: Date.now() }, update: null,
   };
   jobs = [job, ...jobs];
   // The diary's queue: the first meal has its own flow (`first-meal.ts`), through `sendOrKeep`.
   analytics.capture("meal_photo_queued", { is_first_meal: false, has_caption: false });
+  keep(job);
   changed();
   redrawScreen();
   void run(job);
 }
 
 const drop = (job: Job) => {
+  letGo(job);
   flyers.get(job)?.cancel();
   jobs = jobs.filter((j) => j !== job);
   changed();
@@ -138,7 +167,7 @@ const drop = (job: Job) => {
 /** A change to a logged meal joins the queue (#1347); its row stays where the meal is. */
 export function enqueueUpdate(meal: MealRecord, body: MealUpdateBody, grams?: { index: number; value: string }): void {
   const job: Job = {
-    id: crypto.randomUUID(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: new Date().toISOString(),
+    id: crypto.randomUUID(), userId: accountNow(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null, flyFrom: null,
     update: { kind: body.kind, mealId: meal.id, steps: MEAL_UPDATE_STEPS[body.kind], body, name: names(meal.items), kcal: meal.kcal, ...(grams ? { grams } : {}) },
   };
@@ -161,6 +190,7 @@ const thumbOf = (job: Job, meal: MealRecord): void => {
  */
 export async function restoreJobs(): Promise<void> {
   if (!signedIn()) return;
+  await restoreKept();
   // Asked about the jobs waiting NOW: one that starts waiting during the read is not answered by it.
   const waiting = jobs.filter((j) => j.state === "waiting");
   // A deadline, because the outbox's drain waits on this read.
@@ -184,7 +214,7 @@ export async function restoreJobs(): Promise<void> {
     return [{
       // `createdAt` is the SERVER's clock, compared in the outbox's order against this client's
       // `capturedAt`s: a skew between the two can order the hold wrong by the skew, never drop a turn.
-      id: e.jobId, photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: e.createdAt,
+      id: e.jobId, userId: accountNow(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: e.createdAt,
       step: s.step, line: s.line, items: s.items, state: "reading", words: null, mealId: null, kcal: null, flyFrom: null,
       update: s.update ? { ...s.update, body: null, name: "", kcal: 0 } : null,
     }];
@@ -196,6 +226,55 @@ export async function restoreJobs(): Promise<void> {
   for (const j of found) void follow(j);
 }
 
+
+/** The photos this browser still holds, back as their rows: a failed one stays failed, an upload is sent again under its own id. */
+let restoring: Promise<void> | null = null;
+const restoreKept = (): Promise<void> => restoring ??= (async () => {
+  const kept = await keeper.all().catch(() => []);
+  if (kept.length === 0) return;
+  const me = await api<ProfileResponse>("/profile").catch(() => null);
+  if (me === null) { restoring = null; return; }
+  const back: Job[] = [];
+  for (const { state, ...k } of kept) {
+    if (k.userId !== me.profile.user_id) { store(() => keeper.remove(k.key)); continue; }
+    if (jobs.some((j) => j.key === k.key)) continue;
+    back.push({ ...k, thumb: await dataUrl(k.photos[0]!).catch(() => ""), step: 1, line: null, items: [], state, mealId: null, kcal: null, flyFrom: null, update: null });
+  }
+  if (back.length === 0) return;
+  jobs = [...jobs, ...back.sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))];
+  changed();
+  redrawScreen();
+  for (const j of back) if (j.state === "reading") void run(j);
+  void flushQueue();
+})();
+
+/**
+ * Sends again what waits. The browser's `online` alone is not enough: a server that was down never
+ * fires it. The account is asked for, not remembered, because a re-mint can change whose bearer this is.
+ */
+let flushing = false;
+export async function flushQueue(): Promise<void> {
+  if (flushing || !signedIn() || !jobs.some((j) => j.state === "waiting")) return;
+  flushing = true;
+  try {
+    const me = await api<ProfileResponse>("/profile").catch(() => null);
+    if (me === null) return;
+    for (const j of [...jobs]) {
+      if (j.state !== "waiting") continue;
+      move(j, "reading");
+      changed();
+      void run(j);
+    }
+  } finally { flushing = false; }
+}
+
+/** This browser is signing out: every row and every photo at rest goes. */
+export async function clearQueue(): Promise<void> {
+  jobs = [];
+  changed();
+  store(() => keeper.clear());
+  await writes;
+}
 
 /** A meal's row that turns into its queued row in place while it has a job, and back to `plain()` when it has none. */
 export function inPlace(meal: MealRecord, plain: () => Element): HTMLElement {
@@ -283,8 +362,7 @@ async function run(job: Job): Promise<void> {
     move(job, "waiting");
     job.absent = false;
     changed();
-    // Unless `/jobs` found it running in the meantime: then it is followed already.
-    addEventListener("online", () => { if (job.state !== "waiting") return; move(job, "reading"); changed(); void run(job); }, { once: true });
+    // `flushQueue` sends it again, unless `/jobs` finds it running first.
     return;
   }
   job.step = 2;
@@ -368,6 +446,7 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
   job.down = result?.kind === "provider-down";
   job.words = result === null || result.kind === "not-food" || result.kind === "analysis-failed" || result.kind === "outcome-unknown"
     ? words : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
+  keep(job);
   changed();
 }
 
@@ -379,6 +458,7 @@ function remove(job: Job): void {
 export function retry(job: Job): void {
   move(job, "reading");
   Object.assign(job, { id: job.unanswered ? job.id : crypto.randomUUID(), step: 1, line: null, items: [], words: null, down: false, unanswered: false });
+  keep(job);
   changed();
   void run(job);
 }

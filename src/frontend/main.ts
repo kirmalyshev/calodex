@@ -17,7 +17,7 @@ import { payScreen } from "./screens/pay.ts";
 import { checkAwardsSoon, milestoneSettingsScreen, milestonesScreen } from "./screens/milestones.ts";
 import { onRevoked, onWrite } from "./api.ts";
 import * as analytics from "./analytics.ts";
-import { acceptDrops, restoreJobs } from "./queue.ts";
+import { acceptDrops, flushQueue, restoreJobs } from "./queue.ts";
 import { startPush } from "./push.ts";
 
 // The new-award popup (#2148) follows any write: the server decides what was earned.
@@ -39,3 +39,6 @@ screen("#/", (frame) => homeScreen(frame));
 
 void start().then(restoreJobs).then(() => startPush().catch(() => {}));
 acceptDrops();
+addEventListener("online", () => { void flushQueue(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) void flushQueue(); });
+setInterval(() => { void flushQueue(); }, 30_000);

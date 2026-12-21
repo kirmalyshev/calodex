@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "bun:test";
 
 // Browser modules, loaded by a computed path: this tsconfig has no DOM, and a literal import would pull them into it.
 const load = (name: string) => import(`../${name}.ts`);
-const [{ forget, signIn }, queue, { setRedraw }] = await Promise.all(["api", "queue", "shell"].map(load));
+const [{ forget, signIn }, queue, { setRedraw }, { keeper }] = await Promise.all(["api", "queue", "shell", "queue-keep"].map(load));
 
 const real = { fetch: globalThis.fetch, FileReader: (globalThis as Record<string, unknown>).FileReader };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -11,6 +11,15 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 /** Every request the queue made, and the script that answers it. */
 let posts: string[] = [];
 let answer: (method: string, url: string, id: string | null) => Response | Promise<Response> = () => json({});
+
+/** What the browser holds at rest: the rows a reload brings back. */
+const rest = new Map<string, Record<string, unknown>>();
+Object.assign(keeper, {
+  put: async (row: Record<string, unknown>) => { rest.set(String(row.key), row); },
+  remove: async (key: string) => { rest.delete(key); },
+  all: async () => [...rest.values()],
+  clear: async () => { rest.clear(); },
+});
 
 beforeAll(async () => {
   (globalThis as Record<string, unknown>).FileReader = class {
@@ -27,10 +36,11 @@ beforeAll(async () => {
   setRedraw(async () => {});
   await signIn();
 });
-beforeEach(() => { posts = []; for (const j of queue.jobsNow()) queue.dropJob(j); });
+beforeEach(() => { posts = []; rest.clear(); for (const j of queue.jobsNow()) queue.dropJob(j); });
 afterAll(() => { globalThis.fetch = real.fetch; (globalThis as Record<string, unknown>).FileReader = real.FileReader; setRedraw(null); forget(); });
 
 const photo = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
+const PROFILE = { profile: { user_id: "" }, entitlement: { active: false } };
 const settled = (result: unknown) => json({ kind: "settled", jobId: "j", result });
 
 it("F1: a photo whose outcome is unknown stays, whatever other meal the day holds near it", async () => {
@@ -80,4 +90,24 @@ it("F2: Try again keeps the id of a turn the server never answered, and mints on
   queue.retry(queue.jobsNow()[0]);
   await Bun.sleep(20);
   expect(posts[3]).not.toBe(posts[0]!);
+});
+
+it("F3: a waiting photo is at rest, goes again without an `online` event, and is let go when it lands", async () => {
+  answer = () => new Response("", { status: 502 });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect([...rest.values()].map((r) => [r.id, r.state])).toEqual([[posts[0], "reading"]]);
+  answer = (method, url) => url.endsWith("/profile") ? json(PROFILE) : method === "POST" ? json({}, 202) : settled({ kind: "outcome-unknown", mealId: "m1" });
+  await queue.flushQueue();
+  await Bun.sleep(20);
+  expect(posts[1]).toBe(posts[0]!);
+  expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
+});
+
+it("F3: signing out takes the rows and the photos at rest", async () => {
+  answer = () => new Response("", { status: 502 });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  await queue.clearQueue();
+  expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });

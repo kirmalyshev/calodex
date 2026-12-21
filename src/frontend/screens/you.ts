@@ -11,6 +11,7 @@
 // the reminders, #97), the provenance off `/v1/weights`. The panels PATCH and redraw off the
 // recomputed view. Nothing here derives a target or counts a day.
 
+import { clearQueue } from "../queue.ts";
 import { dateMinus, localDate, weekStart } from "../../shared/dates.ts";
 import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
@@ -421,6 +422,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       on the server, and what is left is the local teardown. */
   const leave = async (): Promise<void> => {
     await outbox.clear().catch(() => {});
+    await clearQueue();
     await signOut();
     analytics.reset();
     closeAllPanels();
