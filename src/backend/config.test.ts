@@ -99,7 +99,7 @@ describe("loadConfig", () => {
   });
 
   it("prefers parasail for the nutrition calls by default — the provider SLUG, not the name — and lets env override or roam", () => {
-    expect(configDefaults().llmProviderOrder).toBe("parasail");
+    expect(configDefaults().llmProviderOrder).toBe("parasail,deepinfra");
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_ORDER: "alibaba,novita" });
     expect(loadConfig().llmProviderOrder).toBe("alibaba,novita");
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_ORDER: "" });
