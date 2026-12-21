@@ -156,3 +156,21 @@ it("F14: more photos than one meal takes are refused before anything uploads, an
   expect([posts, queue.jobsNow()]).toEqual([[], []]);
   expect(said.join(" ")).toContain("4");
 });
+
+it("F2: an update a 5xx met has failed, not waits, and Try again sends the same id", async () => {
+  answer = () => new Response("", { status: 502 });
+  queue.enqueueUpdate({ id: "m1", items: [], kcal: 100 }, { kind: "reread" });
+  await Bun.sleep(20);
+  const job = queue.jobsNow().find((j) => j.update !== null);
+  expect(job.state).toBe("failed");
+  const first = job.id;
+  queue.retry(job);
+  await Bun.sleep(20);
+  expect(job.id).toBe(first);
+  answer = () => json({ error: "cap-exceeded" }, 429);
+  queue.retry(job);
+  await Bun.sleep(20);
+  queue.retry(job);
+  expect(job.id).not.toBe(first);
+  queue.dropJob(job);
+});

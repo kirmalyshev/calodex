@@ -365,7 +365,11 @@ async function run(job: Job): Promise<void> {
       });
     } else await api(`/meals/photo/queue`, { method: "POST", body: form });
   } catch (e) {
-    if (e instanceof ApiError && answeredTurn(e.status, e.body?.error)) {
+    const answered = e instanceof ApiError && answeredTurn(e.status, e.body?.error);
+    // An update waits only for a connection, as on the phone: any status ends the wait that locks its meal's
+    // composer, and one that did not answer the turn leaves the id good for Try again.
+    if (e instanceof ApiError && (answered || job.update !== null)) {
+      job.unanswered = !answered;
       job.paywalled = e.body?.error === "subscription-required";
       return settle(job, null, refusalWords(e));
     }
