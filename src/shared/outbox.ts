@@ -210,7 +210,7 @@ export interface Outbox<Photo> {
   /** False, and nothing done, for the turn on its way: its upload runs on, and it would be logged anyway. */
   discard(id: string): Promise<boolean>;
   /** Everything goes, photos included: the account on this device is ending. */
-  clear(): Promise<void>;
+  clear(keep?: string | null): Promise<void>;
   /** An anonymous account merged into a real one: its turns are the survivor's now. */
   retag(from: string, to: string): Promise<void>;
 }
@@ -357,8 +357,8 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
       if (gone) await ports.release(gone);
       return gone !== undefined;
     },
-    async clear() {
-      const gone = await change((prev) => ({ next: [], out: prev }));
+    async clear(keep = null) {
+      const gone = await change((prev) => ({ next: prev.filter((e) => e.userId === keep), out: prev.filter((e) => e.userId !== keep) }));
       for (const e of gone) await ports.release(e);
     },
     retag: (from, to) => change((prev) => ({ next: prev.map((e) => (e.userId === from ? { ...e, userId: to } : e)), out: undefined })),

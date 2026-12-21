@@ -227,6 +227,16 @@ describe("the outbox", () => {
     expect(h.disk()).toEqual([]);
   });
 
+  it("keeps the turns of the account it is told to keep, and only those", async () => {
+    const h = harness([photo("a"), text("b", "hi")]);
+    await h.box.ready;
+    await h.box.clear(h.box.entries[0]!.userId);
+    expect(h.box.entries.map((e) => e.id)).toEqual(["a", "b"]);
+    await h.box.clear("somebody-else");
+    expect(h.box.entries).toEqual([]);
+    expect(h.released).toEqual(["a.jpg"]);
+  });
+
   it("believes nothing it could not save, so a turn its caller was told was not kept is never sent", async () => {
     const h = harness();
     await h.box.ready;
