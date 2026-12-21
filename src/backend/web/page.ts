@@ -30,3 +30,4 @@ export * from "./page/plan.ts";
 export * from "./page/country.ts";
 export * from "./page/referral.ts";
 export * from "./page/applink.ts";
+export * from "./page/connect.ts";

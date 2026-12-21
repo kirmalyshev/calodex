@@ -15,6 +15,10 @@ export {
   logPhotoMeal, logFoodMeal, logNumbersMeal, editMeal, applyCorrection, attachPhotos, changeLine, confirmPendingMeal, cancelPendingMeal, pendingMeals, reanalyzeMeal, redateMeal, focusMeal, logSavedMeal, saveMealFromLog, sumTotals,
   toAnalysis, type LogPhotoInput,
 } from "./meals.ts";
+export {
+  MCP_PATH, allowMcpAuthorization, connections, denyMcpAuthorization, disconnect, mcpAccess, mcpClientListed, mcpEnabled,
+  mcpToken, readMcpAuthorization, revokeMcpToken,
+} from "./mcp.ts";
 export { handleText, type HandleTextInput } from "./text.ts";
 export { mealCard, preloadMealCardAtBoot } from "./meal-card-lazy.ts";
 export type { MealCardImage, MealCardInput } from "./meal-card.ts";

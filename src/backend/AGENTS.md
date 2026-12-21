@@ -384,6 +384,13 @@ naming it too.
   is comparing `state` against its own cookie. Without that comparison a stranger finishes a sign-in
   as themselves in somebody else's browser, and that person then types their weight into the
   stranger's account.
+- **A connected AI assistant holds credentials of its own** (#1180, `docs/mcp.md`): `mcp_connections`
+  and `mcp_tokens`, never a row in `tokens`. `resolveUserId` never reads them and `mcpAccess` reads
+  nothing else, so an assistant's token opens nothing under `/v1` and an app session opens nothing
+  at `/mcp`. A client is fetched, and answered, only on a host in `mcpClientHosts`; until its
+  document and redirect address are both verified, a refusal is a page and never a redirect. All of
+  it is 404 while the `mcp.server` switch is off. Its calls are counted per ACCOUNT, because every
+  user of one assistant arrives from that assistant's own addresses.
 - **An identity comes out of a verified token, never out of a request.** `auth/verify.ts` checks
   signature, issuer, expiry AND audience. Skipping the audience check makes any other app's token a
   valid login here. An unconfigured audience list must refuse the route, never verify without it.

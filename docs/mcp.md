@@ -1,6 +1,6 @@
 # Calodex MCP server: design
 
-Status: approved design for #1180, not built yet. A person adds one URL to Claude, ChatGPT or another
+Status: approved design for #1180. Connecting is built; the tools and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
 assistant, signs in, says what it may do, and works with their own diary. It is a third transport over
 the engine, like Telegram: no product logic of its own, and no credential shared with the operator tool.
 
@@ -24,6 +24,8 @@ is deprecated there and is not built). We fetch it only from hosts in `EAIT__BAC
 default `claude.ai,chatgpt.com`. That stops a stranger registering a client called "Claude", and stops the
 server being made to fetch internal addresses. Another assistant is one more host in that list, which
 a self-hoster can set. An assistant that is not listed gets a page saying so, and is never redirected to.
+The address the answer goes to must match the document exactly and be on a listed host too, or be a program
+on the person's own computer.
 
 **Storage.** `mcp_connections` (account, client, scopes, created, last used) and `mcp_tokens` (sha256 only,
 kind, expiry, spent). Both under row-level security, both erased with the account. They are not rows in

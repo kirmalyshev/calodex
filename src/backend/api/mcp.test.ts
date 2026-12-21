@@ -1,0 +1,480 @@
+// Connecting an AI assistant, end to end over `Request` objects, and once with the official client
+// over a real socket. The tests are the "Threats" table of docs/mcp.md, row by row. What is faked is
+// the assistant's metadata document and Google's token endpoint; everything between them is real.
+
+import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
+import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from "@modelcontextprotocol/client";
+import { ROUTES, type ConnectionsResponse } from "@eait/shared";
+import { configDefaults, type Config } from "../config.ts";
+import { AuthError, type Verifier } from "../auth/verify.ts";
+import type { EngineDeps } from "../engine/index.ts";
+import { demoPorts } from "../llm/demo.ts";
+import { logMail } from "../mail/log.ts";
+import { mcpClients } from "../mcp/clients.ts";
+import { fakePush } from "../push/fake.ts";
+import { memoryStore } from "../store.memory.ts";
+import type { Store } from "../store.ts";
+import { createRouter } from "./routes.ts";
+
+const verifier: Verifier = {
+  async verify(provider, idToken) {
+    const [marker, p, subject] = idToken.split(":");
+    if (marker !== "ok" || p !== provider || !subject) throw new AuthError("invalid");
+    return { provider, subject, email: `${subject}@example.com` };
+  },
+  async verifyAppleNotification() { throw new AuthError("not-in-these-tests"); },
+};
+
+const ORIGIN = "http://localhost";
+const CLIENT = "https://claude.ai/oauth/client";
+const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+const VERIFIER = "v".repeat(64);
+const s256 = async (v: string) =>
+  Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))).toString("base64url");
+
+const DOCUMENT = {
+  client_id: CLIENT, client_name: "Claude",
+  redirect_uris: [CALLBACK, "http://localhost/callback", "https://evil.example/cb"],
+  token_endpoint_auth_method: "none",
+};
+
+let config: Config;
+let store: Store;
+let handle: (req: Request) => Promise<Response>;
+let fetched: string[];
+let serve: (url: string) => Response;
+
+function build(over: Partial<Config> = {}): void {
+  config = {
+    ...configDefaults(), port: 0, databaseUrl: "memory://test",
+    llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
+    googleAudiences: ["web"], googleWebClientId: "web", googleWebClientSecret: "secret", ...over,
+  };
+  store = memoryStore();
+  const deps: EngineDeps = { store, config, llm: demoPorts(), push: fakePush(), mail: logMail() };
+  handle = createRouter(deps, store, verifier, {
+    mcpClients: mcpClients(config, async (url) => { fetched.push(url); return serve(url); }),
+    webProviders: { google: {
+      clientId: "web", local: true, authorizeEndpoint: "https://google.example/authorize", extraAuthorizeParams: {},
+      async exchange(code) { return `ok:google:${code}`; },
+    } },
+  });
+}
+
+beforeEach(async () => {
+  fetched = [];
+  serve = () => Response.json(DOCUMENT);
+  build();
+  await store.setSwitch("mcp.server", true, crypto.randomUUID());
+});
+afterEach(() => { setSystemTime(); });
+
+/** A signed-in, onboarded person: their account, app token and web session cookie. */
+async function person(subject: string = crypto.randomUUID()) {
+  const userId = await store.createUser("en");
+  await store.addIdentity(userId, "google", subject);
+  await store.setIdentityEmail(userId, "google", subject, "pat@example.com");
+  await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+  const token = await store.issueToken(userId);
+  return { userId, token, cookie: `eait_web=${token}` };
+}
+
+const query = async (over: Record<string, string | null> = {}): Promise<URLSearchParams> => {
+  const all: Record<string, string | null> = {
+    response_type: "code", client_id: CLIENT, redirect_uri: CALLBACK, state: "s-1",
+    code_challenge: await s256(VERIFIER), code_challenge_method: "S256",
+    resource: `${ORIGIN}/mcp`, scope: "diary:read diary:write", ...over,
+  };
+  return new URLSearchParams(Object.entries(all).filter((e): e is [string, string] => e[1] !== null));
+};
+const get = (path: string, headers: Record<string, string> = {}) => handle(new Request(`${ORIGIN}${path}`, { headers }));
+const post = (path: string, body: URLSearchParams, headers: Record<string, string> = {}) => {
+  const text = body.toString();
+  return handle(new Request(`${ORIGIN}${path}`, {
+    method: "POST", body: text,
+    headers: { "content-type": "application/x-www-form-urlencoded", "content-length": String(text.length), ...headers },
+  }));
+};
+
+async function consent(cookie: string, request: URLSearchParams, scopes = ["diary:read"], decision = "allow", headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
+  const body = new URLSearchParams({ request: request.toString(), decision });
+  for (const s of scopes) body.append("scope", s);
+  return post("/start/connect", body, { cookie, ...headers });
+}
+const codeOf = (res: Response) => new URL(res.headers.get("location")!).searchParams.get("code")!;
+const trade = (code: string, over: Record<string, string> = {}) => post("/oauth/token", new URLSearchParams({
+  grant_type: "authorization_code", code, client_id: CLIENT, redirect_uri: CALLBACK, code_verifier: VERIFIER, resource: `${ORIGIN}/mcp`, ...over,
+}));
+const refresh = (token: string, over: Record<string, string> = {}) =>
+  post("/oauth/token", new URLSearchParams({ grant_type: "refresh_token", refresh_token: token, client_id: CLIENT, ...over }));
+
+type Tokens = { access_token: string; refresh_token: string; scope: string; expires_in: number; token_type: string };
+async function connected(scopes = ["diary:read"]) {
+  const who = await person();
+  const tokens = await (await trade(codeOf(await consent(who.cookie, await query(), scopes)))).json() as Tokens;
+  return { ...who, tokens };
+}
+const ping = (token: string | null, headers: Record<string, string> = {}) => handle(new Request(`${ORIGIN}/mcp`, {
+  method: "POST",
+  headers: {
+    "content-type": "application/json", accept: "application/json, text/event-stream",
+    ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...headers,
+  },
+  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "1" } } }),
+}));
+
+describe("discovery", () => {
+  it("leads an assistant from the endpoint to this server's own OAuth", async () => {
+    const res = await ping(null);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/mcp"`);
+    const resource = await (await get("/.well-known/oauth-protected-resource/mcp")).json();
+    expect(resource).toMatchObject({ resource: `${ORIGIN}/mcp`, authorization_servers: [ORIGIN] });
+    const server = await (await get("/.well-known/oauth-authorization-server")).json();
+    expect(server).toMatchObject({
+      issuer: ORIGIN, code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"],
+      client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true,
+    });
+    expect(server).not.toHaveProperty("registration_endpoint");
+  });
+
+  it("is named by the configured web origin, whatever host asked", async () => {
+    build({ publicWebUrl: "https://app.example.com" });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    expect(await (await get("/.well-known/oauth-authorization-server")).json()).toMatchObject({ issuer: "https://app.example.com" });
+  });
+});
+
+describe("the switch", () => {
+  it("off, every path is 404 and a token already issued stops working", async () => {
+    const { tokens, token, cookie } = await connected();
+    expect((await ping(tokens.access_token)).status).toBe(200);
+    await store.setSwitch("mcp.server", false, crypto.randomUUID());
+    expect((await ping(tokens.access_token)).status).toBe(404);
+    expect((await refresh(tokens.refresh_token)).status).toBe(404);
+    for (const p of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server"]) {
+      expect((await get(p)).status).toBe(404);
+    }
+    expect((await get(`/start/connect?${await query()}`, { cookie })).status).toBe(404);
+    expect((await get(ROUTES.connections, { authorization: `Bearer ${token}` })).status).toBe(404);
+  });
+
+  it("is off on a database that says nothing", async () => {
+    build();
+    expect((await ping(null)).status).toBe(404);
+  });
+});
+
+describe("consent", () => {
+  it("names the assistant, its host, the account and where the answer goes, with writing left unticked", async () => {
+    const { cookie } = await person();
+    const res = await get(`/start/connect?${await query()}`, { cookie });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("content-security-policy")).toContain("https://claude.ai");
+    const body = await res.text();
+    for (const s of ["Connect Claude to", "claude.ai", "pat@example.com"]) expect(body).toContain(s);
+    expect(body).toMatch(/value="diary:read" checked/);
+    expect(body).toMatch(/value="diary:write">/);
+  });
+
+  it("asks a stranger to sign in first, fetching nothing for them, and brings them back", async () => {
+    const asked = await get(`/start/connect?${await query()}`);
+    expect(asked.headers.get("location")).toBe("/start/signup");
+    expect(fetched).toEqual([]);
+    const waiting = /eait_connect=([^;]*)/.exec(asked.headers.get("set-cookie") ?? "")![0];
+
+    await person("known");
+    const kick = await post("/start/auth/google", new URLSearchParams({ terms: "yes" }), { cookie: waiting });
+    const oauth = /eait_oauth=([^;]*)/.exec(kick.headers.get("set-cookie") ?? "")![0];
+    const state = new URL(kick.headers.get("location")!).searchParams.get("state")!;
+    const back = await get(`/start/auth/google/callback?code=known&state=${state}`, { cookie: `${waiting}; ${oauth}` });
+    const to = new URL(back.headers.get("location")!, ORIGIN);
+    expect(to.pathname).toBe("/start/connect");
+    expect(to.searchParams.get("client_id")).toBe(CLIENT);
+    expect(to.searchParams.get("state")).toBe("s-1");
+  });
+
+  it("treats an anonymous session as nobody signed in", async () => {
+    const { userId } = await store.upsertDeviceUser("d".repeat(40), "en");
+    const res = await get(`/start/connect?${await query()}`, { cookie: `eait_web=${await store.issueToken(userId)}` });
+    expect(res.headers.get("location")).toBe("/start/signup");
+  });
+
+  it("returns the state and this server's name with the code, and grants only what was ticked", async () => {
+    const { cookie } = await person();
+    const res = await consent(cookie, await query(), ["diary:read"]);
+    const to = new URL(res.headers.get("location")!);
+    expect(to.origin + to.pathname).toBe(CALLBACK);
+    expect(to.searchParams.get("state")).toBe("s-1");
+    expect(to.searchParams.get("iss")).toBe(ORIGIN);
+    expect((await (await trade(codeOf(res))).json() as Tokens).scope).toBe("diary:read");
+  });
+
+  it("never grants a scope the assistant did not ask for", async () => {
+    const { cookie } = await person();
+    const res = await consent(cookie, await query({ scope: "diary:read" }), ["diary:read", "diary:write"]);
+    expect((await (await trade(codeOf(res))).json() as Tokens).scope).toBe("diary:read");
+  });
+
+  it("answers a no, and a yes to nothing, with access_denied", async () => {
+    const { cookie } = await person();
+    for (const res of [await consent(cookie, await query(), ["diary:read"], "deny"), await consent(cookie, await query(), [])]) {
+      const to = new URL(res.headers.get("location")!);
+      expect(to.searchParams.get("error")).toBe("access_denied");
+      expect(to.searchParams.has("code")).toBe(false);
+    }
+  });
+
+  it("refuses a form posted from another site, or from nowhere it can name", async () => {
+    const { cookie } = await person();
+    for (const headers of [{ "sec-fetch-site": "cross-site", origin: "https://evil.example" }, { origin: "null" }, {}] as Record<string, string>[]) {
+      const res = await consent(cookie, await query(), ["diary:read"], "allow", headers);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("location")).toBeNull();
+    }
+  });
+});
+
+describe("who may ask", () => {
+  const page = async (over: Record<string, string | null>) => {
+    const { cookie } = await person();
+    return get(`/start/connect?${await query(over)}`, { cookie });
+  };
+
+  it("tells the person an unlisted assistant cannot be connected, and never fetches or redirects to it", async () => {
+    for (const client_id of [
+      "https://evil.example/oauth/client", "http://claude.ai/oauth/client", "https://claude.ai:8443/oauth/client",
+      "https://claude.ai.evil.example/c", "https://claude.ai@evil.example/c", "https://127.0.0.1/c", "https://claude.ai/", "claude",
+    ]) {
+      const res = await page({ client_id });
+      expect(res.status).toBe(400);
+      expect(res.headers.get("location")).toBeNull();
+      expect(await res.text()).toContain("This assistant can&#39;t be connected");
+    }
+    expect(fetched).toEqual([]);
+  });
+
+  it("tells it to a stranger before asking them to sign in", async () => {
+    expect((await get(`/start/connect?${await query({ client_id: "https://evil.example/c" })}`)).status).toBe(400);
+  });
+
+  it("serves a host the operator added", async () => {
+    build({ mcpClientHosts: ["assistant.example"] });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const id = "https://assistant.example/client.json";
+    serve = () => Response.json({ client_id: id, client_name: "Mine", redirect_uris: ["https://assistant.example/cb"] });
+    expect((await page({ client_id: id, redirect_uri: "https://assistant.example/cb" })).status).toBe(200);
+    expect((await page({})).status).toBe(400);
+  });
+
+  it("never redirects to an address that is not the client's, or is off the list", async () => {
+    for (const redirect_uri of [
+      `${CALLBACK}/x`, `${CALLBACK}?a=1`, "https://evil.example/cb", "http://claude.ai/api/mcp/auth_callback",
+      "http://localhost/other", "http://localhost@evil.example/callback", "javascript:alert(1)", null,
+    ]) {
+      const res = await page({ redirect_uri });
+      expect(res.status).toBe(400);
+      expect(res.headers.get("location")).toBeNull();
+    }
+  });
+
+  it("lets a program on this computer listen on any port", async () => {
+    const res = await page({ redirect_uri: "http://localhost:3118/callback" });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("a program on this computer");
+  });
+
+  it("refuses a document that is not what it says", async () => {
+    const bad: (() => Response)[] = [
+      () => Response.json({ ...DOCUMENT, client_id: "https://claude.ai/other" }),
+      () => Response.json({ ...DOCUMENT, token_endpoint_auth_method: "private_key_jwt" }),
+      () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } }),
+      () => new Response(JSON.stringify(DOCUMENT), { headers: { "content-type": "text/html" } }),
+      () => Response.json({ ...DOCUMENT, client_name: "x".repeat(70_000) }),
+      () => new Response("{", { headers: { "content-type": "application/json" } }),
+    ];
+    for (const answer of bad) { serve = answer; expect((await page({})).status).toBe(400); }
+  });
+
+  it("tells a verified client what else was wrong", async () => {
+    for (const [over, error] of [
+      [{ response_type: "token" }, "unsupported_response_type"],
+      [{ code_challenge: null }, "invalid_request"],
+      [{ code_challenge_method: "plain" }, "invalid_request"],
+      [{ resource: "https://other.example/mcp" }, "invalid_target"],
+      [{ scope: "admin" }, "invalid_scope"],
+    ] as const) {
+      const res = await page(over);
+      expect(new URL(res.headers.get("location")!).searchParams.get("error")).toBe(error);
+    }
+  });
+});
+
+describe("codes and tokens", () => {
+  it("issues an hour's access and a refresh token", async () => {
+    const { tokens } = await connected();
+    expect(tokens).toMatchObject({ token_type: "Bearer", expires_in: 3600 });
+    expect((await ping(tokens.access_token)).status).toBe(200);
+  });
+
+  it("spends a code once, and only for the client, redirect and verifier it was made for", async () => {
+    const { cookie } = await person();
+    const fresh = async () => codeOf(await consent(cookie, await query()));
+    const used = await fresh();
+    expect((await trade(used)).status).toBe(200);
+    expect(await (await trade(used)).json()).toEqual({ error: "invalid_grant" });
+    for (const over of [
+      { code_verifier: "w".repeat(64) }, { redirect_uri: "http://localhost/callback" }, { client_id: "https://chatgpt.com/oauth/client.json" },
+    ]) {
+      const code = await fresh();
+      expect(await (await trade(code, over)).json()).toEqual({ error: "invalid_grant" });
+      // A wrong try spends it: the right one afterwards is refused too.
+      expect((await trade(code)).status).toBe(400);
+    }
+    expect(await (await trade(await fresh(), { resource: "https://other.example" })).json()).toEqual({ error: "invalid_target" });
+  });
+
+  it("lets a code lapse after a minute and an access token after an hour", async () => {
+    const { cookie } = await person();
+    const code = codeOf(await consent(cookie, await query()));
+    setSystemTime(Date.now() + 61_000);
+    expect((await trade(code)).status).toBe(400);
+    const { tokens } = await connected();
+    setSystemTime(Date.now() + 60 * 60 * 1000);
+    expect((await ping(tokens.access_token)).status).toBe(401);
+    expect((await refresh(tokens.refresh_token)).status).toBe(200);
+  });
+
+  it("ends the whole connection when a spent refresh token comes back late", async () => {
+    const { tokens } = await connected();
+    const next = await (await refresh(tokens.refresh_token)).json() as Tokens;
+    expect((await ping(next.access_token)).status).toBe(200);
+    setSystemTime(Date.now() + 31_000);
+    expect((await refresh(tokens.refresh_token)).status).toBe(400);
+    expect((await ping(next.access_token)).status).toBe(401);
+    expect((await refresh(next.refresh_token)).status).toBe(400);
+  });
+
+  it("opens nothing under /v1, and an app session opens nothing at /mcp", async () => {
+    const { tokens, token } = await connected(["diary:read", "diary:write"]);
+    for (const path of [ROUTES.profile, ROUTES.day, ROUTES.identities, ROUTES.connections]) {
+      expect((await get(path, { authorization: `Bearer ${tokens.access_token}` })).status).toBe(401);
+    }
+    await store.setRole((await person()).userId, "admin");
+    expect((await get("/admin/api/users", { authorization: `Bearer ${tokens.access_token}` })).status).toBe(401);
+    expect((await get("/start/connect", { cookie: `eait_web=${tokens.access_token}` })).status).toBe(400);
+    expect((await ping(token)).status).toBe(401);
+    expect((await ping(tokens.refresh_token)).status).toBe(401);
+  });
+
+  it("refuses a page on another site, and is not reachable under /api", async () => {
+    const { tokens } = await connected();
+    expect((await ping(tokens.access_token, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await ping(tokens.access_token, { origin: "https://claude.ai" })).status).toBe(200);
+    expect((await get("/api/.well-known/oauth-authorization-server")).status).toBe(404);
+  });
+
+  it("counts calls per account, so one person cannot spend another's", async () => {
+    build({ linesRateLimitPerHour: 2 });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const [a, b] = [await connected(), await connected()];
+    expect([(await ping(a.tokens.access_token)).status, (await ping(a.tokens.access_token)).status]).toEqual([200, 200]);
+    const over = await ping(a.tokens.access_token);
+    expect(over.status).toBe(429);
+    expect(Number(over.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await ping(b.tokens.access_token)).status).toBe(200);
+  });
+});
+
+describe("leaving", () => {
+  const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+  const list = async (token: string) => (await get(ROUTES.connections, auth(token))).json() as Promise<ConnectionsResponse>;
+  const drop = (id: string, token: string) => handle(new Request(`${ORIGIN}${ROUTES.connection(id)}`, { method: "DELETE", headers: auth(token) }));
+
+  it("lists the connection and disconnects it", async () => {
+    const { token, tokens } = await connected();
+    const { url, connections } = await list(token);
+    expect(url).toBe(`${ORIGIN}/mcp`);
+    expect(connections).toMatchObject([{ name: "Claude", host: "claude.ai", scopes: ["diary:read"] }]);
+    const res = await drop(connections[0]!.id, token);
+    expect(await res.json()).toEqual({ url, connections: [] });
+    expect((await ping(tokens.access_token)).status).toBe(401);
+    expect((await refresh(tokens.refresh_token)).status).toBe(400);
+  });
+
+  it("answers another account's connection as one that does not exist", async () => {
+    const [mine, theirs] = [await connected(), await connected()];
+    const id = (await list(theirs.token)).connections[0]!.id;
+    expect((await drop(id, mine.token)).status).toBe(404);
+    expect((await drop(crypto.randomUUID(), mine.token)).status).toBe(404);
+    expect((await ping(theirs.tokens.access_token)).status).toBe(200);
+  });
+
+  it("stops on the assistant's own revoke, on sign-out everywhere, on deletion, and when its host leaves the list", async () => {
+    const a = await connected();
+    expect((await post("/oauth/revoke", new URLSearchParams({ token: a.tokens.refresh_token, client_id: CLIENT }))).status).toBe(200);
+    expect((await ping(a.tokens.access_token)).status).toBe(401);
+
+    const b = await connected();
+    await handle(new Request(`${ORIGIN}${ROUTES.authSignOutEverywhere}`, { method: "POST", headers: auth(b.token) }));
+    expect((await ping(b.tokens.access_token)).status).toBe(401);
+
+    const c = await connected();
+    await store.deleteUser(c.userId);
+    expect((await ping(c.tokens.access_token)).status).toBe(401);
+
+    const d = await connected();
+    config.mcpClientHosts = ["chatgpt.com"];
+    expect((await ping(d.tokens.access_token)).status).toBe(401);
+    expect((await refresh(d.tokens.refresh_token)).status).toBe(400);
+  });
+});
+
+describe("the official client, over a socket", () => {
+  let server: ReturnType<typeof Bun.serve> | null = null;
+  afterAll(() => { void server?.stop(true); });
+
+  it("discovers, asks for consent, connects, and is refused after a disconnect", async () => {
+    server = Bun.serve({ port: 0, fetch: (req) => handle(req) });
+    const base = `http://localhost:${server.port}`;
+    const who = await person();
+    let verifierKept = "";
+    let saved: unknown;
+    let sentTo: URL | null = null;
+    const provider: OAuthClientProvider = {
+      redirectUrl: "http://localhost:3118/callback",
+      clientMetadataUrl: CLIENT,
+      clientMetadata: { client_name: "Claude", redirect_uris: ["http://localhost:3118/callback"], token_endpoint_auth_method: "none" },
+      clientInformation: () => ({ client_id: CLIENT }),
+      state: () => "from-the-client",
+      tokens: () => saved as never,
+      saveTokens: (t) => { saved = t; },
+      redirectToAuthorization: (u) => { sentTo = u; },
+      saveCodeVerifier: (v) => { verifierKept = v; },
+      codeVerifier: () => verifierKept,
+    };
+    const first = new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { authProvider: provider });
+    await expect(new Client({ name: "test", version: "1" }).connect(first)).rejects.toThrow();
+    expect(sentTo).not.toBeNull();
+
+    // The person's browser: open the page, press Allow, follow the redirect to the client.
+    const asked = sentTo! as URL;
+    expect(asked.origin + asked.pathname).toBe(`${base}/start/connect`);
+    expect((await fetch(asked, { headers: { cookie: who.cookie } })).status).toBe(200);
+    const allowed = await fetch(`${base}/start/connect`, {
+      method: "POST", redirect: "manual", headers: { cookie: who.cookie, origin: base },
+      body: new URLSearchParams([["request", asked.searchParams.toString()], ["decision", "allow"], ["scope", "diary:read"]]),
+    });
+    await first.finishAuth(new URL(allowed.headers.get("location")!).searchParams);
+
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { authProvider: provider }));
+    expect(client.getServerVersion()?.name).toBe("calodex");
+    await client.close();
+
+    await store.revokeMcpConnections(who.userId);
+    await expect(new Client({ name: "test", version: "1" })
+      .connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { authProvider: provider }))).rejects.toThrow();
+  });
+});
