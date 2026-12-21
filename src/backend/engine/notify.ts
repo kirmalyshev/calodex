@@ -42,6 +42,7 @@ import type { PushMessage, PushTicket } from "../push/port.ts";
 import type { PushAudienceRow } from "../store.ts";
 import { sumTotals } from "./meals.ts";
 import { pushDevices } from "./push-consent.ts";
+import { mealsOfLocalDay } from "./local-day.ts";
 import { readReferralBonus } from "./entitlement.ts";
 import type { EngineDeps } from "./deps.ts";
 import { apiHostOf } from "../push/choose.ts";
@@ -93,6 +94,8 @@ export async function dailyNotification(
   userId: string,
   date: string,
   now: number = Date.now(),
+  /** The zone `date` was read in: the account's own (calodex_app#4899). */
+  zone: string = deps.config.timezone,
 ): Promise<DailyNotification | null> {
   const { stored, end } = await readReferralBonus(deps, userId, now);
   // Entitled by ANY grant — a lifetime unlock and bonus days carry no subscription period.
@@ -110,7 +113,7 @@ export async function dailyNotification(
   const profile = await deps.store.getProfile(userId);
   if (!profile?.onboarded_at) return null;
 
-  const meals = await deps.store.mealsForDate(userId, date);
+  const meals = await mealsOfLocalDay(deps, userId, zone, date);
   const totals = sumTotals(meals);
   const { targets } = explainTargets(profile);
 
@@ -360,7 +363,7 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       // The evening line has its own switch beside the meal slots (#902); the triggers above are not it.
       if (savedReminders?.evening === false) { skipped["evening-off"]++; continue; }
 
-      const message = await dailyNotification(deps, userId, date, now);
+      const message = await dailyNotification(deps, userId, date, now, zone);
       if (message === null) { skipped["nothing-to-say"]++; continue; }
       // The subscriber's line reads the day against the plan (`streak`); everyone else's plain
       // nudge is the lower `evening` kind.
@@ -436,7 +439,7 @@ async function mealTimeTrigger(
 
   const rows = await deps.store.totalsSince(userId, windowStart(date, DIARY_WINDOW_DAYS));
   const read = forgivingStreak(new Map(rows.map((r) => [r.date, r.kcal])), date, explainTargets(profile).basis.floorKcal);
-  if (!rows.some((r) => r.date === date) && read.streak >= STREAK_PUSH_MIN) {
+  if (read.streak >= STREAK_PUSH_MIN && (await mealsOfLocalDay(deps, userId, zone, date)).length === 0) {
     // At most one meal-time push per local day across `streak-risk` and `reminder-offer`.
     if (!(await sendRoom(deps, userId, date, "onboarding", "reminder-offer"))) return null;
     const copy = await sendableCopy(deps, "streak-risk", profile.lang);
@@ -596,6 +599,9 @@ const RECEIPT_GIVE_UP_MS = 24 * 60 * 60 * 1000;
  * the row stays `accepted`; it is asked for again on the next pass. Returns tokens dropped.
  */
 export async function collectPushReceipts(deps: EngineDeps, now: number = Date.now()): Promise<number> {
+  // A send takes seconds; one still `queued` after a receipt's delay lost its process.
+  const stuck = await deps.store.expireStuckSends(now - RECEIPT_DELAY_MS);
+  if (stuck > 0) console.log(`[eait] push: ${stuck} send(s) interrupted before their ticket`);
   const waiting = (await deps.store.sendsAwaitingReceipt(500))
     .filter((r) => now - Date.parse(r.createdAt) >= RECEIPT_DELAY_MS);
   if (waiting.length === 0) return 0;

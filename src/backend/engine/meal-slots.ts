@@ -24,6 +24,7 @@ import {
   DEFAULT_MEAL_REMINDERS, MEAL_SLOTS, MEAL_SLOT_CATCH_UP_MINUTES, localDate, localTime, mealReminderCopyFor,
   mealSlotsDue,
 } from "@eait/shared";
+import { mealsOfLocalDay } from "./local-day.ts";
 import type { EngineDeps } from "./deps.ts";
 import { pushDevices } from "./push-consent.ts";
 import { claimSend, sendLogged, zoneOf } from "./notify.ts";
@@ -67,7 +68,7 @@ export async function mealSlotTick(deps: EngineDeps, opts: { now?: number } = {}
       const profile = await deps.store.getProfile(userId);
       if (!profile?.onboarded_at) continue;
       const date = localDate(zone, at);
-      const meals = await deps.store.mealsForDate(userId, date);
+      const meals = await mealsOfLocalDay(deps, userId, zone, date);
       const copy = mealReminderCopyFor(profile.lang);
       for (const slot of mealSlotsDue(settings, meals.map((m) => m.ts), zone, at)) {
         const claim = await claimSend(deps, userId, date, "meal", slot);
