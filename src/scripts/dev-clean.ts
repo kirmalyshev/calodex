@@ -1,7 +1,6 @@
-// `./dev clean [--yes]` — retire every worktree of this repo that is finished.
-//
-//   bun src/scripts/dev-clean.ts          dry run: one KEEP/STALE line per worktree, and the plan
-//   bun src/scripts/dev-clean.ts --yes    apply the plan
+// `./dev clean` — retire every worktree of this repo that is finished. It applies at once: one
+// KEEP/STALE line per worktree, then each STALE one's steps as they run. `--yes` is accepted and
+// does nothing, so callers written for the old dry-run mode keep working.
 //
 // Ported from the private monorepo's `./dev clean` and its `worktree-sweep` verdict (the same
 // `KEEP|STALE <path> <reason>` shape, so one fleet host reads both the same way). What is kept is
@@ -131,9 +130,8 @@ function unpushedCount(path: string): number | null {
 }
 
 if (import.meta.main) {
-  const apply = process.argv.includes("--yes");
   const bad = process.argv.slice(2).filter((a) => a !== "--yes");
-  if (bad.length > 0) { console.error(`dev clean: unknown argument ${bad[0]} (usage: ./dev clean [--yes])`); process.exit(2); }
+  if (bad.length > 0) { console.error(`dev clean: unknown argument ${bad[0]} (usage: ./dev clean)`); process.exit(2); }
 
   const entries = parseWorktrees(sh(["git", "worktree", "list", "--porcelain"]) ?? "");
   if (entries.length === 0) { console.error("dev clean: not inside a git repository with worktrees"); process.exit(1); }
@@ -164,15 +162,10 @@ if (import.meta.main) {
     console.log(`${v.stale ? "STALE" : "KEEP "} ${r.path}  ${v.reason}`);
     if (!v.stale) continue;
     const steps = retirePlan(r, mainPath);
-    const w = Math.max(...steps.map((s) => s.label.length));
-    for (const s of steps) console.log(`  ${s.label.padEnd(w)}  ${s.cmd.join(" ")}`);
     plans.push([r, steps]);
   }
 
-  if (!apply) {
-    console.log(plans.length ? "\ndry run: nothing was changed — ./dev clean --yes applies it" : "\nnothing to retire");
-    process.exit(0);
-  }
+  if (plans.length === 0) console.log("\nnothing to retire");
   let failed = 0;
   for (const [r, steps] of plans) {
     const name = r.branch;

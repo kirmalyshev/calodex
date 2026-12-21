@@ -71,24 +71,24 @@ describe("./dev clean on a real repository", () => {
   });
   afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
-  test("the dry run lists each verdict and the plan, and removes nothing", () => {
+  test("with no flag it retires the stale worktree, keeps the rest and says why", () => {
     const { code, out } = clean();
     expect(code).toBe(0);
     expect(out).toContain(`KEEP  ${join(dir, "main")}  it is the main worktree`);
     expect(out).toContain(`STALE ${wt("done")}  on origin/main (done)`);
-    expect(out).toContain(`  remove the worktree  git worktree remove ${wt("done")}`);
+    expect(out).toContain("✓ done: remove the worktree");
     expect(out).toContain(`KEEP  ${wt("dirty")}  it has 1 uncommitted change`);
     expect(out).toContain(`KEEP  ${wt("unmerged")}  unmerged`);
-    expect(out).toContain("dry run: nothing was changed — ./dev clean --yes applies it");
-    for (const n of ["done", "dirty", "unmerged"]) expect(existsSync(wt(n))).toBe(true);
-  });
-
-  test("--yes retires the stale worktree and only that one", () => {
-    const { code, out } = clean("--yes");
-    expect(out).toContain("✓ done: remove the worktree");
-    expect(code).toBe(0);
+    expect(out).not.toContain("dry run");
     expect(existsSync(wt("done"))).toBe(false);
     expect(existsSync(join(wt("dirty"), "new"))).toBe(true);
+    expect(existsSync(wt("unmerged"))).toBe(true);
+  });
+
+  test("--yes is still accepted, as a no-op", () => {
+    const { code, out } = clean("--yes");
+    expect(code).toBe(0);
+    expect(out).toContain("nothing to retire");
     expect(existsSync(wt("unmerged"))).toBe(true);
   });
 });
