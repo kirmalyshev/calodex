@@ -1169,6 +1169,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const ownPushMax = pushDailyMax.get(fromUserId);
       if (ownPushMax !== undefined && !pushDailyMax.has(intoUserId)) pushDailyMax.set(intoUserId, ownPushMax);
       pushDailyMax.delete(fromUserId);
+      // Notifications off, offers and reminder times: what the session chose fills a gap (store.pg.ts).
+      for (const chosen of [pushOff, pushOffers, mealReminders] as Map<string, unknown>[]) {
+        if (chosen.has(fromUserId) && !chosen.has(intoUserId)) chosen.set(intoUserId, chosen.get(fromUserId));
+        chosen.delete(fromUserId);
+      }
 
       // Funnel rows move with the account. Signing in halfway through onboarding is a normal thing
       // to do, and a run split across two user ids reads as two abandoned runs.

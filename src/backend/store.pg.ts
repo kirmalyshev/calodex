@@ -135,6 +135,57 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
 };
 
 /**
+ * What `mergeUsers` does with each user-scoped table when an anonymous session joins a real account.
+ * `moves`: every row changes owner, run from this list. `own`: a rule of its own, written out in
+ * `mergeUsers`. `dropped`: goes with the anonymous row, on purpose. A new table in `RLS_TABLES`
+ * takes a line here, or `merge-rules.test.ts` names it: a forgotten one is data lost at sign-in.
+ */
+export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">> = {
+  users: "own", meals: "own", meal_photos: "moves", pendings: "moves", portion_corrections: "moves", saved_meals: "own",
+  analyses: "moves", llm_calls: "moves", recognitions: "moves", turns: "own",
+  onboarding_events: "moves", onboarding_assignments: "own", onboarding_served: "moves", chat_messages: "moves",
+  // An address, not a credential: the same phone is now signed into the real account.
+  push_tokens: "moves",
+  push_slot: "own", push_claim: "own", send_log: "moves", push_open: "moves", campaign_send: "own",
+  health_days: "own", weights: "own", milestones: "own",
+  revenuecat_events: "moves", adservices_tokens: "moves",
+  referral_grants: "own", referral_events: "own", referral_refunds: "own", promo_redemptions: "own", merged_users: "own",
+  // Deleted, never moved: what let somebody into the emptied account must not open the real one.
+  tokens: "own", identities: "own",
+  // A ten-minute code for the account that is going.
+  pairing_codes: "dropped",
+};
+
+/**
+ * The same for every column of `users`, the row that is deleted. `profile`: an answer or a setting,
+ * carried by the sign-in's overlay (`engine/identity.ts`) or not at all. `own`: moved by a statement
+ * in `mergeUsers`. `kept`: the surviving account's own value stands and this one goes.
+ */
+export const MERGE_COLUMNS: Readonly<Record<string, "profile" | "own" | "kept">> = {
+  lang: "profile", goal: "profile", sex: "profile", birth_year: "profile", height_cm: "profile", weight_kg: "profile",
+  target_weight_kg: "profile", activity: "profile", pace: "profile", units: "profile", struggles: "profile", counted_before: "profile",
+  barriers: "profile", situations: "profile", streak_goal_days: "profile", fiber_goal_g: "profile", sugar_goal_g: "profile",
+  sodium_goal_mg: "profile", milestone_celebrations: "profile", streak_on_home: "profile", addback_burned: "profile",
+  addback_rollover: "profile", meal_focus_offer: "profile", country: "profile", restrictions: "profile", medical_limitations: "profile",
+  food_allergies: "profile", product_limitations: "profile", onboarded_at: "profile", filled_fields: "profile", weight_measured_at: "profile",
+  first_verdict_at: "own", free_analyses: "own", push_daily_max: "own", timezone: "own", web_attribution_consent: "own",
+  push_off_at: "own", push_offers_at: "own", meal_reminders: "own",
+  entitlement_expires_at: "own", entitlement_product_id: "own", entitlement_event_at: "own", entitlement_lifetime_product_id: "own",
+  entitlement_lifetime_event_at: "own", entitlement_trial: "own", entitlement_expires_event_at: "own", entitlement_sandbox: "own",
+  acq_source: "own", acq_campaign: "own", acq_adgroup: "own", acq_keyword: "own", acq_via: "own",
+  referred_by: "own", referred_at: "own", bonus_until: "own", referral_banked_days: "own",
+  id: "kept", device_id: "kept", created_at: "kept", referral_code: "kept",
+  // Granted out of band; a merge must not carry one (see the column).
+  role: "kept", staff: "kept", tester: "kept",
+  // Reported again by the next request of the build that is signing in.
+  channel: "kept", channel_first: "kept",
+  // Stamped on the surviving account by the sign-in itself (`recordConsent`).
+  terms_accepted_at: "kept", marketing_consent_at: "kept",
+  // The ledger of the day belongs to the account whose days they are; `last_notified_date` is `push_slot`'s old home.
+  closed_day_evaluated: "kept", last_notified_date: "kept",
+};
+
+/**
  * The policies, and the three decisions inside them.
  *
  * FORCE, NOT JUST ENABLE. `enable row level security` alone is decorative here, because the backend
@@ -3415,18 +3466,14 @@ export async function postgresStore(
         if (overlay !== undefined && Object.keys(overlay).length > 0) await applyProfilePatch(intoUserId, overlay);
         const moved = await tx`
           update meals set user_id = ${intoUserId} where user_id = ${fromUserId} returning id`;
-        await tx`update meal_photos set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        await tx`update pendings set user_id = ${intoUserId} where user_id = ${fromUserId}`;
+        // Table names come from the frozen list, never from a caller.
+        for (const [table, rule] of Object.entries(MERGE_TABLES)) {
+          if (rule === "moves") await tx.unsafe(`update ${table} set user_id = $1 where user_id = $2`, [intoUserId, fromUserId]);
+        }
         await tx`
           update pgboss.job set data = jsonb_set(data, '{userId}', to_jsonb(${intoUserId}::text))
           where data->>'userId' = ${fromUserId}
             and data->>'clientId' not in (select client_id from job_rows where user_id = ${intoUserId})`;
-        await tx`update analyses set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // The calls the anonymous session's turns made belong to the account they became — the
-        // rows measure real provider calls either way, and the metrics keep their owner.
-        await tx`update llm_calls set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // The recognizer's answers move with them — they are the account's own history too.
-        await tx`update recognitions set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // A turn the anonymous session sent is replayed by the same phone under the real account. One
         // id claimed on both sides keeps the survivor's; the other goes with the anonymous row.
         await tx`
@@ -3438,13 +3485,10 @@ export async function postgresStore(
           update turns t set outcome = f.outcome from turns f
           where f.user_id = ${fromUserId} and t.user_id = ${intoUserId}
             and f.client_id = t.client_id and t.outcome is null and f.outcome is not null`;
-        // What the app has learned about this person's portions is learned before they sign in.
-        await tx`update portion_corrections set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // A source meal the real account already saved keeps ITS row; the other goes with the account.
         await tx`
           update saved_meals set user_id = ${intoUserId} where user_id = ${fromUserId}
             and source_meal_id not in (select source_meal_id from saved_meals where user_id = ${intoUserId})`;
-        await tx`update chat_messages set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
         await tx`
           update users set first_verdict_at = coalesce(
@@ -3467,12 +3511,6 @@ export async function postgresStore(
             push_daily_max = coalesce(into_u.push_daily_max, from_u.push_daily_max)
           from users from_u
           where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}`;
-        // Funnel rows move too: signing in halfway through onboarding is normal, and a run split
-        // across two user ids reads as two abandoned runs.
-        await tx`update onboarding_events set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        await tx`update revenuecat_events set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // A token still waiting for Apple is the same install's token after the merge.
-        await tx`update adservices_tokens set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // Where the person came from: the anonymous session's answer fills a gap, or replaces a
         // RevenueCat copy with Apple's own — the rule `putAcquisition` keeps. Matches store.memory.ts.
         await tx`
@@ -3502,8 +3540,6 @@ export async function postgresStore(
               select 1 from onboarding_assignments t
               where t.user_id = ${intoUserId} and t.experiment_id = a.experiment_id)`;
         await tx`update onboarding_assignments set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // What was served moves with the funnel rows it explains, every row: each is a dated serving.
-        await tx`update onboarding_served set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // Health days move, but NEVER over a day the real account already has. The direction is
         // anonymous -> real, and the real account's history is the one with deliberate corrections
         // in it. Filling a gap is a gift; overwriting is data loss with no undo. Matches
@@ -3534,14 +3570,6 @@ export async function postgresStore(
         // Telegram the account this one merged into. Matches `store.memory.ts`; a test says so, and
         // a dropped link is re-made in one tap (`linkTelegram` moves it).
         await tx`delete from identities where user_id = ${fromUserId}`;
-        // The DEVICE moves with the account. A push token is an address, not a credential: the same
-        // phone is now signed into the real account, so its evening line belongs there. It is the
-        // opposite decision from the bearer tokens below, and for the opposite reason — moving a
-        // credential would let a signed-out session back in, while moving an address is the whole
-        // point of a merge. Deleting it instead would cost the user their 20:30 line until their next
-        // launch; leaving it on the emptied account would send that account's numbers to a phone
-        // whose owner has since signed in as somebody else.
-        await tx`update push_tokens set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // THE DAY'S SLOT MOVES TOO. The anonymous session may already have been sent today's line;
         // a surviving account without it would be sent a second one. Never over a day the
         // surviving account already holds (its claim stands), and the send history follows so a
@@ -3554,16 +3582,16 @@ export async function postgresStore(
           insert into push_claim (user_id, local_date, sender, kind, ref, created_at)
             select ${intoUserId}, local_date, sender, kind, ref, created_at from push_claim where user_id = ${fromUserId}
           on conflict (user_id, local_date, sender) do nothing`;
-        await tx`update send_log set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // The opens follow their sends. A send id is unique across accounts, so the survivor can
-        // hold no row for the same (user, send) and there is nothing to dedupe against.
-        await tx`update push_open set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         await tx`
           insert into campaign_send (user_id, campaign_id, created_at)
             select ${intoUserId}, campaign_id, created_at from campaign_send where user_id = ${fromUserId}
           on conflict do nothing`;
         await tx`
-          update users into_u set timezone = coalesce(into_u.timezone, from_u.timezone)
+          update users into_u set timezone = coalesce(into_u.timezone, from_u.timezone),
+            -- What was chosen on this phone a minute ago fills a gap: notifications off, offers, reminder times.
+            push_off_at = coalesce(into_u.push_off_at, from_u.push_off_at),
+            push_offers_at = coalesce(into_u.push_offers_at, from_u.push_offers_at),
+            meal_reminders = coalesce(into_u.meal_reminders, from_u.meal_reminders)
           from users from_u where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}`;
 
         // THE REFERRAL MOVES TOO (#899). The survivor's own referred_by stands and the anonymous

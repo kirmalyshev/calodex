@@ -3179,6 +3179,25 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.dropPending(u, dead.id)).toBe(false);
     });
 
+    it("carries what the session chose about notifications into a gap, and never over the account's own (calodex_app#4899)", async () => {
+      const s = await open();
+      const session = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+      const times = (time: string) => ({ breakfast: { on: true, time }, lunch: { on: false, time: "13:00" }, dinner: { on: false, time: "19:00" } });
+      const [anon, real] = [await session(), await s.createUser("en")];
+      await s.setPushOff(anon, true);
+      await s.setPushOffers(anon, true);
+      await s.setMealReminders(anon, times("07:10"));
+      await s.mergeUsers(anon, real);
+      expect(await s.pushOffOf(real)).not.toBeNull();
+      expect(await s.pushOffersOf(real)).not.toBeNull();
+      expect(await s.mealRemindersOf(real)).toEqual(times("07:10"));
+
+      const again = await session();
+      await s.setMealReminders(again, times("09:00"));
+      await s.mergeUsers(again, real);
+      expect(await s.mealRemindersOf(real)).toEqual(times("07:10"));
+    });
+
     it("lands a proposal whole: the meal in, this offer and every other one out, or nothing (calodex_app#4899)", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
