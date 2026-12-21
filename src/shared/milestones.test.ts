@@ -2,11 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { dateMinus } from "./dates.ts";
 import { BADGES, CLOSED_DAY_BADGE_IDS, DAY_GOAL_BADGE_IDS, evaluate, goalBadgeDays, type MilestoneInputs, type MilestoneMeal } from "./milestones.ts";
 
+/** The same target on every day a test logs. */
+const every = (kcal: number): ReadonlyMap<string, number> =>
+  Object.assign(new Map<string, number>(), { get: () => kcal });
 const TODAY = "2026-10-10"; // a Saturday
 const meal = (date: string, kcal: number, nameEn: string[] = []): MilestoneMeal =>
   ({ date, createdDate: date, createdHour: 12, kcal, nameEn, healthScore: null });
 const inputs = (over: Partial<MilestoneInputs> = {}): MilestoneInputs => ({
-  today: TODAY, floorKcal: 1200, targetKcal: 1800, streakLongest: 0, meals: [], weights: [], workouts: [],
+  today: TODAY, floorKcal: 1200, targetByDate: every(1800), streakLongest: 0, meals: [], weights: [], workouts: [],
   dayScores: new Map(), focusCompleted: 0, ...over,
 });
 
@@ -60,7 +63,7 @@ describe("the closed-day badge set (calodex_app#4591)", () => {
 
 describe("the on-goal band (calodex_app#4591, Kirill 18 Dec 13:41)", () => {
   // Excellent adherence, not anything under the plan: a closed day is on goal within ±10% of
-  // the plan, and never below the floor. targetKcal 1800 → [1620, 1980].
+  // the plan, and never below the floor. target 1800 → [1620, 1980].
   it("counts the exact band edges as on goal", () => {
     expect(evaluate(inputs({ meals: [meal("2026-10-09", 1620)] }))).toContain("10-one-hit-wonder");
     expect(evaluate(inputs({ meals: [meal("2026-10-09", 1980)] }))).toContain("10-one-hit-wonder");
@@ -76,8 +79,8 @@ describe("the on-goal band (calodex_app#4591, Kirill 18 Dec 13:41)", () => {
 
   it("refuses a day over the floor but under the band", () => {
     // floor 1200, target 1400 → band [1260, 1540]: 1220 is a real day (over floor) but not excellent adherence.
-    expect(evaluate(inputs({ targetKcal: 1400, meals: [meal("2026-10-09", 1220)] }))).not.toContain("10-one-hit-wonder");
-    expect(evaluate(inputs({ targetKcal: 1400, meals: [meal("2026-10-09", 1260)] }))).toContain("10-one-hit-wonder");
+    expect(evaluate(inputs({ targetByDate: every(1400), meals: [meal("2026-10-09", 1220)] }))).not.toContain("10-one-hit-wonder");
+    expect(evaluate(inputs({ targetByDate: every(1400), meals: [meal("2026-10-09", 1260)] }))).toContain("10-one-hit-wonder");
   });
 
   it("a day totals its meals before the band is applied", () => {

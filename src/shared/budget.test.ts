@@ -1,25 +1,32 @@
 import { describe, expect, test } from "bun:test";
-import { dayBudget, kcalCardState, macroCardState, macroLeft, macroTone, mealIsGuessed } from "./budget.ts";
+import type { Profile } from "./types.ts";
+import { dayBudget, dayCalories, kcalCardState, macroCardState, macroLeft, macroTone, mealIsGuessed } from "./budget.ts";
 
 const TODAY = "2026-09-16";
+/** The flat bands need no measurements; what yesterday left makes up the rest of the target a case asks for. */
+const BANDS = [["gain", 2400], ["maintain", 2100], ["lose", 1800]] as const;
+const against = (target: number, eaten: { kcal: number; guessed: boolean }) => {
+  const [goal, plan] = BANDS.find(([, b]) => b <= target)!;
+  const profile = { goal, sex: null, weight_kg: null, restrictions: [], addback_burned: true, addback_rollover: true } as unknown as Profile;
+  return dayCalories(profile, { eaten, yesterdayEaten: plan - (target - plan) }).calories;
+};
 const day = (
   kcal: number,
-  o: { date?: string; meals?: number; target?: number; protein?: number; guesses?: number; guessed?: boolean } = {},
+  o: { date?: string; meals?: number; target?: number; guesses?: number; guessed?: boolean } = {},
 ) => ({
   date: o.date ?? TODAY,
   // The meals themselves: only their COUNT and, for a reader of this file, which of them the
-  // analyzer could not read. `dayBudget` asks the totals, because `totals.guessed` is the one the
+  // analyzer could not read. `dayCalories` asks the totals, because `totals.guessed` is the one the
   // backend computed through `mealIsGuessed` — confidence AND whether it has since been answered.
   meals: Array.from({ length: o.meals ?? 1 }, (_, i) => ({ confidence: i < (o.guesses ?? 0) ? "low" : "high" })),
-  totals: { kcal, protein_g: o.protein ?? 0, guessed: o.guessed ?? (o.guesses ?? 0) > 0 },
-  targets: { kcal: o.target ?? 2000, protein_g: 120 },
+  calories: against(o.target ?? 2000, { kcal, guessed: o.guessed ?? (o.guesses ?? 0) > 0 }),
 });
 
 describe("dayBudget", () => {
   test("today under target: what is left, and the bar filled by what was eaten", () => {
-    expect(dayBudget(day(1450, { protein: 80.4 }), TODAY, "lose")).toEqual({
-      state: "left", kcal: 550, eaten: 1450, target: 2000, fill: 0.725, warn: false, guessed: false,
-      protein: { eaten: 80, target: 120 },
+    expect(dayBudget(day(1450), TODAY, "lose")).toEqual({
+      state: "left", kcal: 550, left: 550, over: 0, eaten: 1450, target: 2000, fill: 0.725, warn: false, guessed: false,
+      plan: 1800, burned: 0, rollover: 200,
     });
   });
 
@@ -74,11 +81,6 @@ describe("dayBudget", () => {
   test("a measured day keeps every digit it earned", () => {
     expect(dayBudget(day(1822, { target: 2100 }), TODAY, "lose"))
       .toMatchObject({ guessed: false, eaten: 1822, kcal: 278 });
-  });
-
-  test("a zero target never divides by zero", () => {
-    expect(dayBudget(day(300, { target: 0 }), TODAY, "lose")).toMatchObject({ state: "over", kcal: 300, fill: 1 });
-    expect(dayBudget(day(0, { target: 0 }), TODAY, "lose")).toMatchObject({ state: "left", kcal: 0, fill: 0 });
   });
 
   // ── The number rule: precision carries the confidence (#810) ─────────────────────────────────

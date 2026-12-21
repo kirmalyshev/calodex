@@ -6,6 +6,7 @@
 // built in code on every call, and the point of these tests is that a hostile row cannot reach any
 // of them however it is written.
 
+import { cal } from "../../shared/day-calories.fixture.ts";
 import { describe, expect, test } from "bun:test";
 import { openRouterPorts } from "./openrouter.ts";
 import { PROMPT_DEFAULTS, promptsFrom, type Prompts } from "./prompt.ts";
@@ -54,7 +55,7 @@ const ANALYSIS = {
 const COACH_INPUT: CoachInput = {
   text: "how did my week go?",
   context: {
-    profile: PROFILE, targets: TARGETS,
+    profile: PROFILE, targets: TARGETS, calories: cal(0, 2000),
     basis: { bmr: 1900, tdee: 2900, activityDeltaKcal: 1000, requestedDeltaKcal: -500, appliedDeltaKcal: -500, shareCapApplied: false, floorKcal: 1500, floorApplied: false, usedFallbackBand: false, burnedAddKcal: 0, rolloverAddKcal: 0, planKcal: 0 },
     today: "2026-09-02", localTime: "19:10", todayMeals: [], week: [], projection: null,
   },

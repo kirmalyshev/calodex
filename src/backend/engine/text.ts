@@ -10,7 +10,7 @@
 import { modelCopy } from "./model-copy.ts";
 import {
   type HandleTextResult, type MealAnalysis, type MealProposed, type MealRecord, type MealRedated,
-  type PhotoEvent, type Profile, explainTargets, streamCopyFor,
+  type PhotoEvent, type Profile, streamCopyFor,
 } from "@eait/shared";
 import { TEXT_MODEL_CALLS, dateMinus, healthScore, keepsALine, localDate, scriptedLine, verdictInlineText, verdictLabels, windowStart } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
@@ -21,7 +21,8 @@ import { clampDayOffset, emptyEstimate, emptyEstimateSummary, type AnalyzedMeal 
 import { prepareAnalysis } from "./analysis.ts";
 import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { applyCorrection, changeLine, dropOtherPendings, gatedVerdicts, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
+import { applyCorrection, changeLine, dropOtherPendings, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
+import { dayLedger, gatedVerdicts, judged } from "./day-ledger.ts";
 import { afterCorrection, remember } from "./chat.ts";
 import { ROUTER_RECENT_LINES, coachTurn, recentLines } from "./coach.ts";
 import { eatenAt, once } from "./turns.ts";
@@ -145,7 +146,7 @@ export async function textTurn(
   // said, and nothing tested the length — which is the whole of why it survived (#182). The router
   // and the coach now reason over the same seven days the sentence "this week" claims.
   const week = await deps.store.totalsSince(userId, windowStart(today, CONTEXT_DAYS));
-  const { targets } = explainTargets(profile);
+  const { calories, targets } = (await dayLedger(deps, userId, profile, today))(today, sumTotals(todayRows));
   // Read ONCE for the turn: the router sees the tail, the coach the window. The message itself is
   // not in it — `keep` writes it after the turn — so neither has to skip it. `discussed` is the
   // meal the thread last showed, for the coach's "this meal" when no pin names one (#3309).
@@ -187,7 +188,7 @@ export async function textTurn(
   try {
     clock.calledAt = Date.now();
     routed = await deps.llm.routeText({
-      text: input.text, profile, targets,
+      text: input.text, profile, targets, calories,
       todayMeals: todayRows.map((m) => ({
         mealId: m.id, items: m.items, kcal: m.kcal, protein_g: m.protein_g,
         carbs_g: m.carbs_g, fat_g: m.fat_g, satfat_g: m.satfat_g, fiber_g: m.fiber_g, sugar_g: m.sugar_g, sodium_mg: m.sodium_mg,
@@ -315,7 +316,7 @@ export async function textTurn(
           console.error(`[eait] refusing degenerate text meal estimate (${emptyEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }
-        const verdicts = await gatedVerdicts(deps, userId, reconciled);
+        const verdicts = await gatedVerdicts(deps, userId, reconciled, date);
         const analysis: MealAnalysis = {
           ...reconciled,
           confidence: "low",
@@ -392,7 +393,7 @@ export async function textTurn(
         if (await deps.store.setPendingDate(userId, focusPending!.id, date)) {
           const now = (await deps.store.getPending(userId, focusPending!.id)) ?? { ...focusPending!, date };
           // Verdicts recomputed, never the stored ones: the card must describe today's targets.
-          const verdicts = await gatedVerdicts(deps, userId, now.analysis);
+          const verdicts = await gatedVerdicts(deps, userId, now.analysis, now.date);
           return {
             kind: "proposed", pendingId: now.id,
             analysis: { ...now.analysis, verdicts, healthScore: healthScore({ ...now.analysis, verdicts }, profile.restrictions) },
@@ -427,7 +428,7 @@ function sameNumbers(a: MealRecord, b: MealRecord): boolean {
 async function amendPending(
   deps: EngineDeps, userId: string, held: PendingMeal, reconciled: AnalyzedMeal, profile: Profile,
 ): Promise<HandleTextResult> {
-  const verdicts = await gatedVerdicts(deps, userId, reconciled);
+  const verdicts = await gatedVerdicts(deps, userId, reconciled, held.date);
   const analysis: MealAnalysis = {
     ...reconciled,
     confidence: "low",
@@ -506,7 +507,7 @@ async function keep(
         // silence, which is how the nuggets correction ended a trial. The turn always answers:
         // the fallback says the numbers did not move and asks what is off. `line` carries the
         // same sentence, because the type promises the screen the SAME line the thread holds.
-        const computed = meal ? changeLine(before, meal, profile) : null;
+        const computed = meal ? changeLine((await judged(deps, userId, [before]))[0]!, meal, profile) : null;
         const line = meal !== null && computed === null ? scriptedLine("correction-no-change", profile.lang) : computed;
         result.line = line;
         if (meal) { const after = await afterCorrection(deps, userId, meal, result.totals, line); lines.push(...after.lines); supersede = after.supersede; }

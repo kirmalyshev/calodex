@@ -84,7 +84,7 @@ export function numbersSheet(o: NumbersOpts): HTMLElement {
 
   const note = el("p", "nf-note");
   note.hidden = true;
-  const line = el("p", "fs-line", o.left === null ? "" : fill(fs.logging, { day: fs.today, left: num(Math.max(0, o.left)) }));
+  const line = el("p", "fs-line", o.left === null ? "" : fill(fs.logging, { day: fs.today, left: num(o.left) }));
   const log = el("button", "nf-cta", c.cta) as HTMLButtonElement;
   log.type = "button";
   const scroll = el("div", "fs-body");

@@ -3059,8 +3059,10 @@ function contract(name: string, make: () => Promise<Store>) {
       const totals = await s.totalsSince(u, "2026-08-01");
       expect(totals).toHaveLength(1);
       expect(totals[0]).toEqual({
-        date: "2026-08-01", kcal: 300, protein_g: 30, carbs_g: 50, fat_g: 11, satfat_g: 3,
+        date: "2026-08-01", kcal: 300, protein_g: 30, carbs_g: 50, fat_g: 11, satfat_g: 3, guessed: false,
       });
+      await s.insertMeal(meal(u, { confidence: "low", date: "2026-08-01" }));
+      expect((await s.totalsSince(u, "2026-08-01"))[0]!.guessed).toBe(true);
     });
 
     // ── The manual weigh-in log (`weights`) ──────────────────────────────────────────────────

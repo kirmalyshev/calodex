@@ -186,10 +186,10 @@ export function telegramHandlers(deps: EngineDeps) {
       const own = await forAccount(deps, userId);
       const today = await day(own, userId);
       if (today === null) return chat.send(refusalText(config, { kind: "not-onboarded" }, lang));
-      const { totals, targets } = today;
+      const { totals, targets, calories } = today;
       const n = wholeNumbers(lang);
       const head = copy.todayHead({
-        eaten: kcalNumbers(lang)(totals.kcal), plan: kcalNumbers(lang)(targets.kcal),
+        eaten: kcalNumbers(lang)(calories.eaten), plan: kcalNumbers(lang)(calories.target),
         protein: n(totals.protein_g), proteinTarget: n(targets.protein_g),
       });
       const meals = today.meals.map((m) =>

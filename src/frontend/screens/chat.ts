@@ -767,7 +767,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     let landed = false;
     const sheet = foodSearchSheet({
       lang,
-      left: day === null ? null : day.targets.kcal - day.totals.kcal,
+      left: day === null ? null : day.calories.left,
       // Live only when a plain text turn could start now. Her draft (words or photos) is never
       // taken along or written over: beside one, the question goes on its own.
       canTell: () => !lockedSend(),
@@ -788,7 +788,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const day = await api<DayResponse>("/diary/day").catch(() => null);
     const sheet = numbersSheet({
       lang,
-      left: day === null ? null : day.targets.kcal - day.totals.kcal,
+      left: day === null ? null : day.calories.left,
       ...(name !== undefined && name !== "" ? { name } : {}),
       onLogged: () => { void draw(); },
       onClose: () => sheet.remove(),

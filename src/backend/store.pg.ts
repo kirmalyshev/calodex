@@ -5467,12 +5467,14 @@ export async function postgresStore(
     async totalsSince(userId, since) {
       const rows = await sql`
         select date, sum(kcal) as kcal, sum(protein_g) as protein_g,
-               sum(carbs_g) as carbs_g, sum(fat_g) as fat_g, sum(satfat_g) as satfat_g
+               sum(carbs_g) as carbs_g, sum(fat_g) as fat_g, sum(satfat_g) as satfat_g,
+               bool_or(confidence = 'low' and not corrected) as guessed
         from meals where user_id = ${userId} and date >= ${since}
         group by date order by date desc`;
       return rows.map((r: Record<string, unknown>): DayTotals => ({
         date: String(r.date), kcal: num(r.kcal), protein_g: num(r.protein_g),
         carbs_g: num(r.carbs_g), fat_g: num(r.fat_g), satfat_g: num(r.satfat_g),
+        guessed: r.guessed === true,
       }));
     },
 

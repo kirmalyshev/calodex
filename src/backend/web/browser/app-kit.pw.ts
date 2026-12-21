@@ -17,15 +17,16 @@ import {
   weightChartSvg, type WeekDayRow,
 } from "@eait/shared/ui/kit";
 import { expect, test } from "./fixtures.ts";
+import { cal } from "../../../shared/day-calories.fixture.ts";
 
 const WEEK: WeekDayRow[] = [
-  { date: "2026-09-21", kcal: 1410, logged: true, when: "past", targetKcal: 1434 },
-  { date: "2026-09-22", kcal: 1500, logged: true, when: "past", targetKcal: 1434 },
-  { date: "2026-09-23", kcal: 0, logged: false, when: "past", targetKcal: 1434 },
-  { date: "2026-09-24", kcal: 900, logged: true, when: "today", targetKcal: 1434 },
-  { date: "2026-09-25", kcal: null, logged: false, when: "future", targetKcal: 1434 },
-  { date: "2026-09-26", kcal: null, logged: false, when: "future", targetKcal: 1434 },
-  { date: "2026-09-27", kcal: null, logged: false, when: "future", targetKcal: 1434 },
+  { date: "2026-09-21", calories: cal(1410, 1434), logged: true, when: "past" },
+  { date: "2026-09-22", calories: cal(1500, 1434), logged: true, when: "past" },
+  { date: "2026-09-23", calories: cal(0, 1434), logged: false, when: "past" },
+  { date: "2026-09-24", calories: cal(900, 1434), logged: true, when: "today" },
+  { date: "2026-09-25", calories: null, logged: false, when: "future" },
+  { date: "2026-09-26", calories: null, logged: false, when: "future" },
+  { date: "2026-09-27", calories: null, logged: false, when: "future" },
 ];
 
 // A 1×1 gif, so the hero draws something an image loader can hold.
@@ -75,7 +76,7 @@ async function kitSheet(page: Page): Promise<void> {
       [{ t: 0, kg: 74.6 }, { t: 15, kg: 74 }, { t: 31, kg: 73.4 }],
       { first: "74.6", last: "73.4", from: "24 Aug", to: "24 Sep" },
     ),
-    weekBarsSvg([1200, 1400, 1350, 800, null, null, null], 1434, {
+    weekBarsSvg([cal(1200, 1434), cal(1400, 1434), cal(1350, 1434), cal(800, 1434), null, null, null], 1434, {
       todayIndex: 3, letters: ["M", "T", "W", "T", "F", "S", "S"], planLabel: "1,434",
     }),
     cta({ text: "See my plan", kind: "p" }),
