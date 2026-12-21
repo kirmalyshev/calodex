@@ -544,6 +544,102 @@
         ]
       }
     },
+    "/v1/connections": {
+      "get": {
+        "operationId": "get_connections",
+        "summary": "The AI assistants connected to this account, and the MCP address to add in one. 404 while the MCP server is switched off.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/connections/{id}": {
+      "delete": {
+        "operationId": "delete_connection",
+        "summary": "Disconnect one assistant. Answers what is left.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/profile": {
       "get": {
         "operationId": "get_profile",
@@ -6235,6 +6331,26 @@
           }
         ]
       },
+      "ConnectionsResponse": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address a person adds in their assistant."
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpConnection"
+            }
+          }
+        },
+        "required": [
+          "url",
+          "connections"
+        ],
+        "additionalProperties": false
+      },
       "CountForms": {
         "type": "object",
         "properties": {
@@ -8199,6 +8315,52 @@
           {
             "$ref": "#/components/schemas/Refusal"
           }
+        ]
+      },
+      "McpConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name in the assistant's own metadata document, e.g. \"Claude\"."
+          },
+          "host": {
+            "type": "string",
+            "description": "The host that vouches for that name, e.g. \"claude.ai\"."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpScope"
+            }
+          },
+          "connectedAt": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "description": "To the hour: when the assistant last asked for something."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "host",
+          "scopes",
+          "connectedAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false,
+        "description": "One assistant connected to the account."
+      },
+      "McpScope": {
+        "type": "string",
+        "enum": [
+          "diary:read",
+          "diary:write"
         ]
       },
       "MealAnalysis": {

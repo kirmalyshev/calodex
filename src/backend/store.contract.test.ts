@@ -5604,6 +5604,134 @@ function pendingLifetime(name: string, make: (opts: StoreOptions) => Promise<Sto
   });
 }
 
+/** What an assistant's credentials owe (#1180): one use per code, rotation, reuse detection, scoping. */
+function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Store>) {
+  describe(`mcp credentials — ${name}`, () => {
+    const HOUR = 60 * 60 * 1000;
+    const GRACE = 30_000;
+    const CLIENT = "https://claude.ai/oauth/client";
+    let clock = Date.parse("2026-12-22T12:00:00Z");
+    let store: Store | null = null;
+    const open = async () => (store ??= await make({ now: () => clock }));
+    afterAll(async () => { await store?.close(); });
+    const secret = () => hashToken(crypto.randomUUID());
+    const grant = { clientId: CLIENT, clientName: "Claude", scopes: ["diary:read" as const] };
+    const pair = async () => ({
+      accessHash: await secret(), accessExpiresAt: clock + HOUR,
+      refreshHash: await secret(), refreshExpiresAt: clock + 720 * HOUR,
+    });
+    const user = async () => (await (await open()).upsertDeviceUser(device(), "en")).userId;
+    const code = () => ({ ...grant, redirectUri: "https://claude.ai/cb", challenge: "c", expiresAt: clock + 60_000 });
+
+    it("spends a code once, with everything the token request is checked against", async () => {
+      const s = await open();
+      const userId = await user();
+      const hash = await secret();
+      await s.putMcpCode(userId, hash, code());
+      expect(await s.spendMcpCode(hash)).toEqual({ ...code(), userId });
+      expect(await s.spendMcpCode(hash)).toBeNull();
+    });
+
+    it("never spends an expired code", async () => {
+      const s = await open();
+      const hash = await secret();
+      await s.putMcpCode(await user(), hash, code());
+      clock += 61_000;
+      expect(await s.spendMcpCode(hash)).toBeNull();
+    });
+
+    it("resolves an access token until it expires, and never a refresh token", async () => {
+      const s = await open();
+      const userId = await user();
+      const t = await pair();
+      const connectionId = await s.openMcpConnection(userId, grant, t);
+      expect(await s.mcpAccess(t.accessHash)).toEqual({ userId, connectionId, clientId: CLIENT, scopes: ["diary:read"] });
+      expect(await s.mcpAccess(t.refreshHash)).toBeNull();
+      clock += HOUR;
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+    });
+
+    it("rotates a refresh token, serves a repeat inside the grace, and ends the connection after it", async () => {
+      const s = await open();
+      const userId = await user();
+      const first = await pair();
+      const connectionId = await s.openMcpConnection(userId, grant, first);
+      const second = await pair();
+      expect((await s.refreshMcpConnection(first.refreshHash, CLIENT, second, GRACE))?.connectionId).toBe(connectionId);
+      const repeat = await pair();
+      expect(await s.refreshMcpConnection(first.refreshHash, CLIENT, repeat, GRACE)).not.toBeNull();
+      clock += GRACE + 1;
+      expect(await s.refreshMcpConnection(first.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      // The newest tokens die with it: nobody can say which holder is the thief.
+      for (const t of [second, repeat]) expect(await s.mcpAccess(t.accessHash)).toBeNull();
+      expect(await s.refreshMcpConnection(second.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+
+    it("refuses a refresh by another client, an access token as a refresh, and an expired one", async () => {
+      const s = await open();
+      const t = await pair();
+      const userId = await user();
+      await s.openMcpConnection(userId, grant, t);
+      expect(await s.refreshMcpConnection(t.refreshHash, "https://chatgpt.com/x", await pair(), GRACE)).toBeNull();
+      expect(await s.refreshMcpConnection(t.accessHash, CLIENT, await pair(), GRACE)).toBeNull();
+      clock += 720 * HOUR;
+      expect(await s.refreshMcpConnection(t.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+    });
+
+    it("lists and revokes only the caller's own connections", async () => {
+      const s = await open();
+      const [mine, theirs] = [await user(), await user()];
+      const t = await pair();
+      const id = await s.openMcpConnection(theirs, grant, t);
+      expect(await s.mcpConnections(mine)).toEqual([]);
+      expect(await s.revokeMcpConnection(mine, id)).toBe(false);
+      expect(await s.revokeMcpConnection(mine, "not-a-uuid")).toBe(false);
+      expect(await s.mcpAccess(t.accessHash)).not.toBeNull();
+      expect(await s.mcpConnections(theirs)).toEqual([{ ...grant, id, createdAt: clock, lastUsedAt: clock }]);
+      expect(await s.revokeMcpConnection(theirs, id)).toBe(true);
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+    });
+
+    it("ends a connection by either of its tokens, for the client that holds it", async () => {
+      const s = await open();
+      const t = await pair();
+      await s.openMcpConnection(await user(), grant, t);
+      await s.revokeMcpToken(t.refreshHash, "https://chatgpt.com/x");
+      expect(await s.mcpAccess(t.accessHash)).not.toBeNull();
+      await s.revokeMcpToken(t.refreshHash, CLIENT);
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+    });
+
+    it("revokes everything of one account, a code in flight included, and goes with the account", async () => {
+      const s = await open();
+      const userId = await user();
+      const [t, hash] = [await pair(), await secret()];
+      await s.openMcpConnection(userId, grant, t);
+      await s.putMcpCode(userId, hash, code());
+      await s.revokeMcpConnections(userId);
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+      expect(await s.spendMcpCode(hash)).toBeNull();
+      const again = await pair();
+      await s.openMcpConnection(userId, grant, again);
+      await s.deleteUser(userId);
+      expect(await s.mcpAccess(again.accessHash)).toBeNull();
+    });
+
+    it("prunes a connection only when no token of it can work again", async () => {
+      const s = await open();
+      const userId = await user();
+      await s.openMcpConnection(userId, grant, await pair());
+      clock += 2 * HOUR;
+      await s.pruneMcp();
+      expect(await s.mcpConnections(userId)).toHaveLength(1);
+      clock += 720 * HOUR;
+      expect(await s.pruneMcp()).toBeGreaterThanOrEqual(1);
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+  });
+}
+
 /**
  * The pairing code's lifetime, under an injected clock.
  *
@@ -6857,6 +6985,7 @@ tokenLifetime("memory", async (o) => memoryStore(o));
 referrals("memory", async (o) => memoryStore(o));
 pendingLifetime("memory", async (o) => memoryStore(o));
 pairingCodes("memory", async (o) => memoryStore(o));
+mcpCredentials("memory", async (o) => memoryStore(o));
 abandonedAccounts("memory", async (o) => memoryStore(o));
 adminRanges("memory", async (o) => memoryStore(o));
 
@@ -6963,6 +7092,7 @@ if (PG_URL) {
   });
   pendingLifetime("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   pairingCodes("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
+  mcpCredentials("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   abandonedAccounts("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   adminRanges("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
 
@@ -7615,7 +7745,9 @@ if (PG_URL) {
         // ieat-app#3167: screen templates and their assets are global content, like onboarding_content.
         "issueSponsorCode", "knownTemplateAssets",
         "listCampaigns", "listOnboardingExperiments", "listPushTemplates", "listScreenTemplates",
-        "markCampaignRunning", "mergeUsers", "mergedInto",
+        "markCampaignRunning",
+        // #1180: an assistant's credential resolves to its account, like a bearer token.
+        "mcpAccess", "mergeUsers", "mergedInto",
         // #687: a RevenueCat TRANSFER moves a grant between two accounts, like the merge.
         "moveEntitlement",
         "moveIdentity", "offProductByBarcode", "onboardingAssignments", "onboardingExperimentFunnel",
@@ -7628,7 +7760,7 @@ if (PG_URL) {
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",
         "promptRevisions", "pruneAbandonedAccounts", "pruneExpiredPendings", "pruneExpiredTokens",
-        "pruneHealthDaysBefore", "pushAudience", "pushOpenStats",
+        "pruneHealthDaysBefore", "pruneMcp", "pushAudience", "pushOpenStats",
         // email_codes belongs to no account — the address is the subject of a future identity,
         // and scoping to a user that may not exist yet is not a concept the table has (#569).
         "putEmailCode",
@@ -7636,9 +7768,10 @@ if (PG_URL) {
         "putOffProducts", "putOnboardingContent", "putOnboardingExamples", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "redeemSponsorCode", "referralOf", "referralStats",
         // #615: rebuilds the food index over `food_ref`, a table belonging to nobody.
         "refreshFoodIndex",
-        "releaseJobs", "restoreEmailCode", "revokeReferralWeek",
+        "refreshMcpConnection",
+        "releaseJobs", "restoreEmailCode", "revokeMcpToken", "revokeReferralWeek",
         "revokeToken", "runningOnboardingExperiment", "screenTemplate", "searchFoods", "seedPushTemplates", "sendsAwaitingReceipt",
-        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "sponsorCodeSent", "sponsorCodes", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
+        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "spendMcpCode", "sponsorCodeSent", "sponsorCodes", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
         // calodex_app#3917: takes back an email send whose mail failed — email_codes, like putEmailCode.
         "unsendEmailCode", "updateCampaign",
         "upsertDeviceUser", "userIdForIdentity", "userIdForToken",

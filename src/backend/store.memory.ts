@@ -27,6 +27,7 @@ import { type ChatMessage,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type Acquisition, type PendingAttribution, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
   PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
+  MCP_USED_REFRESH_MS, type McpCode, type McpConnectionRow, type McpTokenPair,
 } from "./store.ts";
 
 /** A stored funnel event: what the client sent, plus who and when we received it. */
@@ -383,6 +384,22 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   // itself would be the one environment where a dump is a way in, and demo mode is where this
   // flow gets driven.
   const pairingCodes = new Map<string, { userId: string; expiresAt: number }>();
+  // The assistants' credentials (#1180), keyed by hash as in Postgres.
+  const mcpCodes = new Map<string, McpCode & { userId: string }>();
+  const mcpConns = new Map<string, McpConnectionRow & { userId: string }>();
+  const mcpTokens = new Map<string, { connectionId: string; kind: "access" | "refresh"; expiresAt: number; spentAt: number | null }>();
+  const dropMcpConnection = (id: string): void => {
+    mcpConns.delete(id);
+    for (const [h, t] of mcpTokens) if (t.connectionId === id) mcpTokens.delete(h);
+  };
+  const putMcpTokens = (connectionId: string, t: McpTokenPair): void => {
+    mcpTokens.set(t.accessHash, { connectionId, kind: "access", expiresAt: t.accessExpiresAt, spentAt: null });
+    mcpTokens.set(t.refreshHash, { connectionId, kind: "refresh", expiresAt: t.refreshExpiresAt, spentAt: null });
+  };
+  const dropMcpOf = (userId: string): void => {
+    for (const [h, c] of mcpCodes) if (c.userId === userId) mcpCodes.delete(h);
+    for (const [id, c] of mcpConns) if (c.userId === userId) dropMcpConnection(id);
+  };
   // Email sign-in codes, keyed by row id — spent rows are KEPT (`usedAt` set), because the
   // hour's sends are counted from them, exactly as the Postgres table keeps them (#569).
   const emailCodes = new Map<string, {
@@ -601,6 +618,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     // In Postgres this is the cascade on the foreign key; here it is this line. A code that
     // outlived its account would mint a session for a user id nothing resolves.
     for (const [h, c] of pairingCodes) if (c.userId === userId) pairingCodes.delete(h);
+    dropMcpOf(userId);
     // The thread holds the medical free text a person typed at Calodex. It goes with the account.
     for (let i = chat.length - 1; i >= 0; i--) if (chat[i]!.userId === userId) chat.splice(i, 1);
     firstVerdictSpoken.delete(userId);
@@ -2801,6 +2819,78 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (row === undefined) return null;
       pairingCodes.delete(codeHash);
       return row.expiresAt > now() ? row.userId : null;
+    },
+
+    async putMcpCode(userId, codeHash, code) {
+      for (const [h, c] of mcpCodes) if (c.expiresAt <= now()) mcpCodes.delete(h);
+      mcpCodes.set(codeHash, { ...code, userId });
+    },
+
+    async spendMcpCode(codeHash) {
+      const row = mcpCodes.get(codeHash);
+      if (row === undefined) return null;
+      mcpCodes.delete(codeHash);
+      return row.expiresAt > now() ? row : null;
+    },
+
+    async openMcpConnection(userId, grant, tokens) {
+      const id = crypto.randomUUID();
+      mcpConns.set(id, { ...grant, id, userId, createdAt: now(), lastUsedAt: now() });
+      putMcpTokens(id, tokens);
+      return id;
+    },
+
+    async refreshMcpConnection(refreshHash, clientId, tokens, graceMs) {
+      const t = mcpTokens.get(refreshHash);
+      const c = t === undefined ? undefined : mcpConns.get(t.connectionId);
+      if (t === undefined || c === undefined || t.kind !== "refresh" || c.clientId !== clientId || t.expiresAt <= now()) return null;
+      if (t.spentAt !== null && now() - t.spentAt > graceMs) {
+        dropMcpConnection(c.id);
+        return null;
+      }
+      t.spentAt ??= now();
+      c.lastUsedAt = now();
+      putMcpTokens(c.id, tokens);
+      return { userId: c.userId, connectionId: c.id, clientId, scopes: [...c.scopes] };
+    },
+
+    async mcpAccess(accessHash) {
+      const t = mcpTokens.get(accessHash);
+      const c = t === undefined ? undefined : mcpConns.get(t.connectionId);
+      if (t === undefined || c === undefined || t.kind !== "access" || t.expiresAt <= now()) return null;
+      if (now() - c.lastUsedAt >= MCP_USED_REFRESH_MS) c.lastUsedAt = now();
+      return { userId: c.userId, connectionId: c.id, clientId: c.clientId, scopes: [...c.scopes] };
+    },
+
+    async mcpConnections(userId) {
+      const live = new Set([...mcpTokens.values()].filter((t) => t.spentAt === null && t.expiresAt > now()).map((t) => t.connectionId));
+      return [...mcpConns.values()].filter((c) => c.userId === userId && live.has(c.id))
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1))
+        .map(({ userId: _, ...c }) => ({ ...c, scopes: [...c.scopes] }));
+    },
+
+    async revokeMcpConnection(userId, connectionId) {
+      if (mcpConns.get(connectionId)?.userId !== userId) return false;
+      dropMcpConnection(connectionId);
+      return true;
+    },
+
+    async revokeMcpConnections(userId) {
+      dropMcpOf(userId);
+    },
+
+    async revokeMcpToken(tokenHash, clientId) {
+      const id = mcpTokens.get(tokenHash)?.connectionId;
+      if (id !== undefined && mcpConns.get(id)?.clientId === clientId) dropMcpConnection(id);
+    },
+
+    async pruneMcp() {
+      for (const [h, c] of mcpCodes) if (c.expiresAt <= now()) mcpCodes.delete(h);
+      for (const [h, t] of mcpTokens) if (t.expiresAt <= now()) mcpTokens.delete(h);
+      const held = new Set([...mcpTokens.values()].map((t) => t.connectionId));
+      let removed = 0;
+      for (const id of [...mcpConns.keys()]) if (!held.has(id)) { mcpConns.delete(id); removed++; }
+      return removed;
     },
 
     async putEmailCode(email, codeHash, expiresAt, limits) {

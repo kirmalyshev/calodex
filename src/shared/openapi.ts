@@ -83,6 +83,12 @@ export const API: readonly Endpoint[] = [
   { route: "identity", method: "DELETE", path: "/v1/auth/identities/{provider}", auth: "bearer",
     summary: "Unlink one provider. Removing the last way in erases the account; the answer says which.",
     responses: { 200: "UnlinkResponse", 404: ERROR } },
+  { route: "connections", method: "GET", path: "/v1/connections", auth: "bearer",
+    summary: "The AI assistants connected to this account, and the MCP address to add in one. 404 while the MCP server is switched off.",
+    responses: { 200: "ConnectionsResponse", 404: ERROR } },
+  { route: "connection", method: "DELETE", path: "/v1/connections/{id}", auth: "bearer",
+    summary: "Disconnect one assistant. Answers what is left.",
+    responses: { 200: "ConnectionsResponse", 404: ERROR } },
 
   // ── Profile and onboarding ──
   { route: "profile", method: "GET", path: "/v1/profile", auth: "bearer",

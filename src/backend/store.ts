@@ -18,7 +18,7 @@ import type {
   DayTotals, ExampleTable, HealthDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
   OnboardingContent, OnboardingContentSet,
   OnboardingEvent, OnboardingEventContext, OnboardingPlace, FirstVerdictArm, Profile, Provider, ChatEvent, ChatSpeaker, PushTemplateRow } from "@eait/shared";
-import type { FoodRef, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
+import type { FoodRef, McpScope, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
 import type { ArmScreens, FunnelDimensions, FunnelFilters, MealItem, ScreenTemplate, ScreenTemplateDraft, TemplateSlot } from "@eait/shared";
 import type { RouteResult } from "./llm/port.ts";
 import { ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
@@ -679,8 +679,50 @@ export const SWITCH_KEYS = [
   "voice.input",
   // The New Year promotion's kill switch (ieat-app#3604): live only while on AND inside its dates.
   "paywall.promo.newyear",
+  // The MCP server (#1180): off, every path of it answers 404 and no token it issued works.
+  "mcp.server",
 ] as const;
 export type SwitchKey = (typeof SWITCH_KEYS)[number];
+
+/** What a person allowed one assistant to do (#1180). `clientId` is the URL of its metadata document. */
+export interface McpGrant {
+  clientId: string;
+  clientName: string;
+  scopes: McpScope[];
+}
+
+/** An authorization code's record: the grant, and what the token request must match. */
+export interface McpCode extends McpGrant {
+  redirectUri: string;
+  /** PKCE S256: base64url(sha256(verifier)). */
+  challenge: string;
+  /** Epoch ms. */
+  expiresAt: number;
+}
+
+/** One access and one refresh token, hashed, each with its expiry in epoch ms. */
+export interface McpTokenPair {
+  accessHash: string;
+  accessExpiresAt: number;
+  refreshHash: string;
+  refreshExpiresAt: number;
+}
+
+export interface McpAccess {
+  userId: string;
+  connectionId: string;
+  clientId: string;
+  scopes: McpScope[];
+}
+
+export interface McpConnectionRow extends McpGrant {
+  id: string;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+/** How stale a connection's `last_used_at` may get before a call writes it forward. */
+export const MCP_USED_REFRESH_MS = 60 * 60 * 1000;
 
 /**
  * The admin's numeric knobs — the counterpart of SWITCH_KEYS, in `admin_values` because a
@@ -1558,6 +1600,39 @@ export interface Store {
    * cannot make it live again.
    */
   claimPairingCode(codeHash: string): Promise<string | null>;
+
+  // ── Connected assistants (#1180, docs/mcp.md) ────────────────────────────────────────────────
+  //
+  // Credentials of their OWN, never rows in `tokens`: an assistant's token must open nothing under
+  // `/v1`, and an app session must open nothing at `/mcp`. Every secret crosses this port as its
+  // `hashToken()` and is stored as nothing else.
+
+  /** Keep one authorization code. Sweeps every expired one on the way, as `putPairingCode` does. */
+  putMcpCode(userId: string, codeHash: string, code: McpCode): Promise<void>;
+  /** Spend a code: one guarded delete, so one caller wins. Null for unknown, spent and expired alike. */
+  spendMcpCode(codeHash: string): Promise<(McpCode & { userId: string }) | null>;
+  /** Open a connection with its first pair of tokens. Returns its id. */
+  openMcpConnection(userId: string, grant: McpGrant, tokens: McpTokenPair): Promise<string>;
+  /**
+   * Replace a refresh token. The presented one is marked spent, not deleted, so its reuse can be
+   * recognised: within `graceMs` of being spent it is a client that lost the answer and is served;
+   * after that it is a stolen copy, and the whole connection goes. Null is a refusal.
+   */
+  refreshMcpConnection(
+    refreshHash: string, clientId: string, tokens: McpTokenPair, graceMs: number,
+  ): Promise<McpAccess | null>;
+  /** Resolve an ACCESS token. The only way a request at `/mcp` becomes a userId. */
+  mcpAccess(accessHash: string): Promise<McpAccess | null>;
+  /** The account's connections that can still be used, newest first. */
+  mcpConnections(userId: string): Promise<McpConnectionRow[]>;
+  /** Scoped. False when the id is not one of this account's. */
+  revokeMcpConnection(userId: string, connectionId: string): Promise<boolean>;
+  /** Every connection of the account, for a sign-out everywhere. */
+  revokeMcpConnections(userId: string): Promise<void>;
+  /** End the connection a token of either kind belongs to, when `clientId` holds it. */
+  revokeMcpToken(tokenHash: string, clientId: string): Promise<void>;
+  /** Delete expired codes and tokens, and connections with no token left. Returns connections removed. */
+  pruneMcp(): Promise<number>;
 
   // ── Email sign-in codes ──────────────────────────────────────────────────────────────────────
   //

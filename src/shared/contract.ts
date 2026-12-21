@@ -460,6 +460,14 @@ export const ROUTES = {
    * session be locked out of an account that still exists.
    */
   identity: (provider: Provider) => `/v1/auth/identities/${encodeURIComponent(provider)}`,
+  /**
+   * GET — the AI assistants this account is connected to over MCP, and the address to add in one
+   * (`docs/mcp.md`). Answers {@link ConnectionsResponse}; 404 while the `mcp.server` switch is off,
+   * which is how a client asks whether to draw the row.
+   */
+  connections: "/v1/connections",
+  /** DELETE — disconnect one assistant. Its tokens stop working on their next use. 404 for an unknown id. */
+  connection: (id: string) => `/v1/connections/${encodeURIComponent(id)}`,
   profile: "/v1/profile",
   /** GET — the onboarding copy this server is currently serving. Editable in the admin. */
   onboarding: "/v1/onboarding",
@@ -886,6 +894,34 @@ export interface AuthProviderResponse {
 
 export interface IdentitiesResponse {
   identities: { provider: Provider; linkedAt: string }[];
+}
+
+/**
+ * What a connected assistant may do (`docs/mcp.md`). `diary:read` sees meals, targets and typed
+ * weights; `diary:write` logs, corrects and deletes meals.
+ */
+export const MCP_SCOPES = ["diary:read", "diary:write"] as const;
+export type McpScope = (typeof MCP_SCOPES)[number];
+export const isMcpScope = (v: unknown): v is McpScope =>
+  typeof v === "string" && (MCP_SCOPES as readonly string[]).includes(v);
+
+/** One assistant connected to the account. */
+export interface McpConnection {
+  id: string;
+  /** The name in the assistant's own metadata document, e.g. "Claude". */
+  name: string;
+  /** The host that vouches for that name, e.g. "claude.ai". */
+  host: string;
+  scopes: McpScope[];
+  connectedAt: string;
+  /** To the hour: when the assistant last asked for something. */
+  lastUsedAt: string;
+}
+
+export interface ConnectionsResponse {
+  /** The address a person adds in their assistant. */
+  url: string;
+  connections: McpConnection[];
 }
 
 /**
