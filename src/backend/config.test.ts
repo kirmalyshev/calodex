@@ -44,7 +44,7 @@ const VARS = [
   "EAIT__BACKEND__WEB_EXIT_OFFER_URL", "EAIT__BACKEND__WEB_EXIT_OFFER_PRICE",
   "EAIT__BACKEND__WEB_EXIT_OFFER_REGULAR_PRICE", "EAIT__BACKEND__WEB_CURRENCY",
   "EAIT__BACKEND__PROMO_NEWYEAR_FROM", "EAIT__BACKEND__PROMO_NEWYEAR_UNTIL", "EAIT__BACKEND__PROMO_NEWYEAR_PERCENT",
-  "EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE", "EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL",
+  "EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER", "EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL",
   "EAIT__BACKEND__WEB_PRICE_NEWYEAR", "EAIT__BACKEND__PROMO_NEWYEAR_SKIP_TRIAL_STEP",
   "EAIT__BACKEND__APPLE_SERVICE_ID", "EAIT__BACKEND__APPLE_TEAM_ID", "EAIT__BACKEND__APPLE_KEY_ID",
   "EAIT__BACKEND__APPLE_PRIVATE_KEY",
@@ -581,6 +581,7 @@ describe("the New Year promotion", () => {
     withRequired({ ...WINDOW,
       EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS: "7",
       EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE: "NEWYEAR",
+      EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER: " newyear-v2 ",
       EAIT__BACKEND__WEB_CHECKOUT_YEARLY_URL: "https://pay.rev.cat/y/{userId}",
       EAIT__BACKEND__WEB_PRICE_YEARLY: "39.99",
       EAIT__BACKEND__WEB_CURRENCY: "EUR",
@@ -592,6 +593,7 @@ describe("the New Year promotion", () => {
       percent: 40,
       trialDays: 7,
       iosCode: "NEWYEAR",
+      iosOffer: "newyear-v2",
       webCheckoutUrl: "https://pay.rev.cat/ny/{userId}",
       webPrice: 23.99,
       skipTrialStep: true,
@@ -600,7 +602,7 @@ describe("the New Year promotion", () => {
 
   it("defaults the trial to none and the codes to empty", () => {
     withRequired(WINDOW);
-    expect(loadConfig().promoNewYear).toMatchObject({ trialDays: 0, iosCode: "", webCheckoutUrl: "", webPrice: 0 });
+    expect(loadConfig().promoNewYear).toMatchObject({ trialDays: 0, iosCode: "", iosOffer: "", webCheckoutUrl: "", webPrice: 0 });
   });
 
   // ieat-app#3606: the web paywall draws the promotion's yearly price, so a web checkout for it
@@ -675,6 +677,14 @@ describe("the New Year promotion", () => {
     expect(() => loadConfig()).toThrow(/PROMO_NEWYEAR_FROM/);
   });
 
+  it("refuses an iOS code without the offer its prices belong to, and an offer without a code", () => {
+    withRequired({ ...WINDOW, EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE: "NEWYEAR" });
+    expect(() => loadConfig()).toThrow(/PROMO_NEWYEAR_IOS_OFFER/);
+    clear();
+    withRequired({ ...WINDOW, EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER: "newyear-v2" });
+    expect(() => loadConfig()).toThrow(/PROMO_NEWYEAR_IOS_CODE/);
+  });
+
   it("refuses half a window", () => {
     withRequired({ ...WINDOW, EAIT__BACKEND__PROMO_NEWYEAR_UNTIL: "" });
     expect(() => loadConfig()).toThrow(/PROMO_NEWYEAR/);
@@ -688,6 +698,7 @@ describe("the New Year promotion", () => {
       ["EAIT__BACKEND__PROMO_NEWYEAR_PERCENT", "40"],
       ["EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", "7"],
       ["EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE", "NEWYEAR"],
+      ["EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER", "newyear-v2"],
       ["EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL", "https://pay.rev.cat/ny/{userId}"],
     ] as const) {
       withRequired({ [k]: v });

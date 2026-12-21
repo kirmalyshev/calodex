@@ -11562,11 +11562,32 @@
             "description": "When it stops being live — an ISO-8601 instant, exclusive."
           },
           "iosCode": {
-            "type": [
-              "string",
-              "null"
+            "type": "null",
+            "description": "Always null. An iOS build that reads this prices the code off its compiled-in list with nothing to check it against, so it would show a price Apple no longer charges (calodex_app#4906)."
+          },
+          "iosOffer": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "offer": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "offer"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
             ],
-            "description": "The App Store offer code to redeem on the phone; null when none is configured."
+            "description": "The App Store offer code to redeem on the phone, and the App Store Connect reference name of the offer it belongs to; null when none is configured. StoreKit cannot price a code before it is redeemed, so a client draws the promotion only when its own price list is `offer`'s."
           },
           "skipTrialStep": {
             "type": "boolean",
@@ -11579,6 +11600,7 @@
           "trialDays",
           "endsAt",
           "iosCode",
+          "iosOffer",
           "skipTrialStep"
         ],
         "additionalProperties": false,

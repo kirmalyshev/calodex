@@ -16,6 +16,7 @@ const PROMO: PromoConfig = {
   percent: 40,
   trialDays: 7,
   iosCode: "NEWYEAR",
+  iosOffer: "newyear-v2",
   webCheckoutUrl: "https://pay.rev.cat/ny/{userId}",
   webPrice: 23.99,
   skipTrialStep: true,
@@ -28,7 +29,7 @@ describe("promoWindow", () => {
 
   it("is the promotion while armed and inside [from, until)", () => {
     expect(promoWindow(PROMO, true, inside)).toEqual({
-      id: "newyear", percent: 40, trialDays: 7, endsAt: "2027-01-08T00:00:00.000Z", iosCode: "NEWYEAR", skipTrialStep: true,
+      id: "newyear", percent: 40, trialDays: 7, endsAt: "2027-01-08T00:00:00.000Z", iosCode: null, iosOffer: { code: "NEWYEAR", offer: "newyear-v2" }, skipTrialStep: true,
     });
     // `from` is inclusive.
     expect(promoWindow(PROMO, true, at(PROMO.from))).not.toBeNull();
@@ -52,8 +53,13 @@ describe("promoWindow", () => {
     expect(promoWindow({ ...PROMO, skipTrialStep: false }, true, inside)?.skipTrialStep).toBe(false);
   });
 
-  it("sends a null iOS code when none is configured, never an empty string", () => {
-    expect(promoWindow({ ...PROMO, iosCode: "" }, true, inside)?.iosCode).toBeNull();
+  it("sends no iOS offer when none is configured, never an empty string", () => {
+    expect(promoWindow({ ...PROMO, iosCode: "", iosOffer: "" }, true, inside)?.iosOffer).toBeNull();
+  });
+
+  // calodex_app#4906: a build that reads `iosCode` prices the code off a list nothing can check.
+  it("never sends the code in the field older builds read", () => {
+    expect(promoWindow(PROMO, true, inside)?.iosCode).toBeNull();
   });
 });
 
@@ -114,7 +120,7 @@ describe("ProfileResponse.promo and the exit offer it suppresses", () => {
     await store.setSwitch("paywall.exit-offer.web", true, admin);
     await store.setSwitch("paywall.promo.newyear", true, admin);
     const view = (await profileView(deps, u))!;
-    expect(view.promo).toMatchObject({ id: "newyear", percent: 40, trialDays: 7, iosCode: "NEWYEAR" });
+    expect(view.promo).toMatchObject({ id: "newyear", percent: 40, trialDays: 7, iosCode: null, iosOffer: { code: "NEWYEAR", offer: "newyear-v2" } });
     expect(view.exitOfferEnabled).toEqual({ ios: false, web: false });
     expect(view.paywall.exitOffer).toBeNull();
     expect(view.paywall.promoCheckoutUrl).toBe(`https://pay.rev.cat/ny/${u}`);
