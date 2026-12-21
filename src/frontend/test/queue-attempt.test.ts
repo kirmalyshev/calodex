@@ -111,3 +111,15 @@ it("F3: signing out takes the rows and the photos at rest", async () => {
   await queue.clearQueue();
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
+
+it("F16: a photo waiting for one account never goes out under another", async () => {
+  answer = () => new Response("", { status: 502 });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  queue.jobsNow()[0].userId = "somebody-else";
+  answer = (method, url) => url.endsWith("/profile") ? json(PROFILE) : json({}, 202);
+  await queue.flushQueue();
+  await Bun.sleep(20);
+  expect(posts).toHaveLength(1);
+  expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
+});

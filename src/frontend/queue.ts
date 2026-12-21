@@ -100,6 +100,7 @@ const percent = (j: Job): number => {
   const [from, to] = RANGES[j.step - 1]!;
   return Math.min(to - 1, from + j.items.length * 6);
 };
+/** The signed-in account, or "" before its profile landed. */
 const accountNow = (): string => cachedProfile()?.profile.user_id ?? "";
 
 // One storage write at a time, in the order the rows changed. A browser that refuses keeps the row in this tab only.
@@ -260,6 +261,7 @@ export async function flushQueue(): Promise<void> {
     const me = await api<ProfileResponse>("/profile").catch(() => null);
     if (me === null) return;
     for (const j of [...jobs]) {
+      if (j.userId !== "" && j.userId !== me.profile.user_id) { drop(j); continue; }
       if (j.state !== "waiting") continue;
       move(j, "reading");
       changed();
