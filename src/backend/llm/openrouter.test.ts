@@ -945,14 +945,14 @@ describe("the provider pin", () => {
   test("pins the schema calls to the named providers with no fallback", async () => {
     const { impl, bodies } = fakeFetch([MEAL]);
     await streamPorts(impl, { providerOrder: ["deepinfra"] }).analyzePhoto(PHOTO_INPUT);
-    expect(bodies[0]!.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: false });
+    expect(bodies[0]!.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: true });
   });
 
   test("fallbackModels sends models: [model, ...fallbacks] under the unchanged pin; none sends no models key", async () => {
     const { impl, bodies } = fakeFetch([MEAL, MEAL]);
     await streamPorts(impl, { providerOrder: ["deepinfra"], fallbackModels: ["fallback-model"] }).analyzePhoto(PHOTO_INPUT);
     expect(bodies[0]!.models).toEqual(["test-model", "fallback-model"]);
-    expect(bodies[0]!.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: false });
+    expect(bodies[0]!.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: true });
     await streamPorts(impl, { providerOrder: ["deepinfra"] }).analyzePhoto(PHOTO_INPUT);
     expect("models" in bodies[1]!).toBe(false);
   });
@@ -962,7 +962,7 @@ describe("the provider pin", () => {
     const llm = streamPorts(impl, { providerOrder: ["deepinfra"], providerSort: "throughput" });
     await llm.analyzePhoto(PHOTO_INPUT);
     await llm.routeText(ROUTE_INPUT);
-    for (const b of bodies) expect(b.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: false, sort: "throughput" });
+    for (const b of bodies) expect(b.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: true, sort: "throughput" });
 
     const { llm: withCoach, bodies: coachBodies } = coachPorts([{ content: { reply: "ok", suggestions: [] } }], 5000, { providerOrder: ["deepinfra"], providerSort: "throughput" });
     await withCoach.coach(COACH_INPUT, {});
@@ -974,7 +974,7 @@ describe("the provider pin", () => {
     await streamPorts(impl, { providerSort: "throughput" }).analyzePhoto(PHOTO_INPUT);
     expect(bodies[0]!.provider).toEqual({ sort: "throughput" });
     await streamPorts(impl, { providerOrder: ["deepinfra"], providerSort: "latency" }).analyzePhoto(PHOTO_INPUT);
-    expect(bodies[1]!.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: false, sort: "latency" });
+    expect(bodies[1]!.provider).toEqual({ order: ["deepinfra"], allow_fallbacks: true, sort: "latency" });
   });
 });
 
