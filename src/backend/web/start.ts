@@ -21,7 +21,7 @@
 import {
   ageFrom, type OnboardingPlace,
   AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
-  countryOptions, fill, paywallPercent, redeemCopyFor,
+  countryOptions, fill, paywallChain, paywallPercent, redeemCopyFor,
   chatCopyFor as CHAT,
   askPlaceholder, checkDirection, checkNumber, defaultUnits, dietsOf, disabledScreens, ftInToCm,
   heightToCm, isAnswered, promptsFor,
@@ -50,6 +50,7 @@ import {
   type EngineDeps,
 } from "../engine/index.ts";
 import { analyticsRequestOf, track } from "../engine/analytics.ts";
+import { zoneOf } from "../engine/notify.ts";
 import { checkoutPromo, normalizePromoCode, redeemPromo } from "../engine/promo-code.ts";
 import { clickParamsOf, isConsentChoice, sendWebVisit, type ConsentChoice } from "../engine/appsflyer-web.ts";
 import { observedAddress } from "../api/ratelimit.ts";
@@ -2107,10 +2108,9 @@ async function routeStart(
     const code = discount === null ? null : asCode;
     const hasCode = code !== null;
     const trialSteps = trial !== null && wp.yearly !== null;
-    const chain: OfferStep[] = trialSteps
-      ? ["try" as const, ...(wp.exitOffer !== null ? ["offer" as const] : [])]
-      : ["plans", ...(wp.yearly !== null && wp.yearly.trialDays > 0 && !skipTry && !hasCode ? ["try" as const] : []),
-        ...(wp.exitOffer !== null ? ["offer" as const] : [])];
+    const chain: OfferStep[] = paywallChain(trialSteps ? "try" : "plans", {
+      try: wp.yearly !== null && wp.yearly.trialDays > 0 && !skipTry && !hasCode, offer: wp.exitOffer !== null,
+    });
     const asked = url.searchParams.get("step");
     const step = chain.find((s) => s === asked) ?? chain[0]!;
     const next = chain[chain.indexOf(step) + 1];
@@ -2151,7 +2151,8 @@ async function routeStart(
       privacyHref: legalUrls(config).privacy || null,
       termsHref: legalUrls(config).terms || null,
       closeHref: next === undefined ? closeTo : withCode(`${START_PREFIX}/offer?step=${next}`),
-      timezone: config.timezone,
+      // The account's own zone, as the phone and the web app date the first charge (calodex_app#4899).
+      timezone: zoneOf(ctx.deps, await ctx.store.timezoneOf(userId)),
       now: new Date(),
       lang: profile.lang,
     }), 200, {

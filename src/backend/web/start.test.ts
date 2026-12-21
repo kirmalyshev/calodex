@@ -12,7 +12,7 @@ import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
-import { FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
+import { dayMonthAt, FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -3170,6 +3170,19 @@ describe("the soft offer after the plan", () => {
     expect(html).toMatch(/aria-label="[^"]*"[^>]*>×<\/a>/);
     expect(html).toContain('href="/start/country"');
     expect(html).not.toContain('/start/streak');
+  });
+
+  it("dates the first charge in the account's own zone, not the server's (calodex_app#4899)", async () => {
+    const session = await toPlan(true);
+    const { rows } = await store.adminListUsers({ limit: 1, today: localDate(CONFIG.timezone) });
+    const at = new Date(Date.now() + PAYWALL.yearlyTrialDays * 86_400_000);
+    // Of the two edges of the calendar, the one standing on another day than the server right now.
+    const day = (zone: string) => localDate(zone, at);
+    const zone = ["Pacific/Kiritimati", "Etc/GMT+12"].find((z) => day(z) !== day(CONFIG.timezone))!;
+    await store.setTimezone(rows[0]!.userId, zone);
+    const html = await (await get("/start/offer?step=try", session)).text();
+    expect(html).toContain(dayMonthAt("en", zone, at));
+    expect(html).not.toContain(dayMonthAt("en", CONFIG.timezone, at));
   });
 
   it("keeps the offer behind its own route — the plan leads straight to it (#3906)", async () => {
