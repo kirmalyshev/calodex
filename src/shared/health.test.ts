@@ -5,6 +5,7 @@ import {
   type HealthSample,
 } from "./health.ts";
 import { formatHealthValue } from "./health-copy.ts";
+import { LANGS } from "./types.ts";
 
 const BERLIN = "Europe/Berlin";
 
@@ -429,10 +430,19 @@ describe("formatHealthValue", () => {
     expect(formatHealthValue(healthField("exercise_minutes")!, 60, "en")).toBe("1h 0m");
   });
 
+  test("a kcal figure never groups thousands, in any language", () => {
+    expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, "en")).toBe("2000kcal");
+    expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, "de")).toBe("2000kcal");
+    expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, "ru")).toBe("2000ккал");
+    for (const lang of LANGS) {
+      expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, lang).startsWith("2000"), lang).toBe(true);
+    }
+  });
+
   test("every other metric keeps its own unit and precision", () => {
     expect(formatHealthValue(healthField("weight_kg")!, 93.75, "en")).toBe("93.8kg");
-    // GROUPED, like every other figure in the product — this used to be `toFixed`, so a German
-    // read `9887` under a plan card reading `1.900kcal`.
+    // GROUPED, because only kcal is the product-wide exception — a step count still takes the
+    // language's own thousands separator.
     expect(formatHealthValue(healthField("steps")!, 9887, "en")).toBe("9,887");
     expect(formatHealthValue(healthField("steps")!, 9887, "de")).toBe("9.887");
     expect(formatHealthValue(healthField("weight_kg")!, 93.75, "de")).toBe("93,8kg");

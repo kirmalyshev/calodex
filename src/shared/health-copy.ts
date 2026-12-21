@@ -10,7 +10,7 @@
 // ENGLISH IS NOT REPEATED HERE. It is derived from `HEALTH_FIELDS` and `HEALTH_GROUPS`, which
 // already carry it, so there is exactly one English spelling of "Lean mass" in this repo.
 
-import { LANG_TAG, latn, spellUnit, t, type CountForms, type Localized } from "./lang.ts";
+import { kcalNumbers, LANG_TAG, latn, spellUnit, t, type CountForms, type Localized } from "./lang.ts";
 import { HEALTH_FIELDS, HEALTH_GROUPS, type HealthFieldSpec } from "./health.ts";
 import type { Lang, Pace } from "./types.ts";
 import type { TrendPeriod } from "./trend.ts";
@@ -1120,8 +1120,10 @@ export function formatHealthValue(
     const whole = Math.round(value);
     return `${Math.floor(whole / 60)}${hm.h} ${whole % 60}${hm.m}`;
   }
-  const n = latn(new Intl.NumberFormat(LANG_TAG[lang], {
+  // `kcalNumbers` is the one whole-kcal figure formatter: 2000, never a grouped "2,000" (#1364).
+  const n = spec.unit === "kcal" && spec.decimals === 0 ? kcalNumbers(lang)(value) : latn(new Intl.NumberFormat(LANG_TAG[lang], {
     minimumFractionDigits: spec.decimals, maximumFractionDigits: spec.decimals,
+    useGrouping: spec.unit !== "kcal",
   }).format(value));
   return `${n}${spec.unit ? `${spellUnit(lang, spec.unit)}` : ""}`;
 }
