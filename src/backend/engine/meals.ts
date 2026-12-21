@@ -494,7 +494,7 @@ async function mayAsk(
  * total scaled by `servings / stored`. `null` when the meal was not read from a label. The totals
  * stay `per serving x servings` — per-serving is derived at read, so nothing can disagree.
  */
-function scaledMeal(meal: MealRecord, f: number) {
+function scaledMeal(meal: AnalyzedMeal, f: number) {
   const r1 = (n: number) => Math.round(n * 10) / 10;
   return {
     items: meal.items.map((it) => ({
@@ -1027,7 +1027,9 @@ export async function rewriteMeal(
     caption, onEvent, new Date(), Date.now(), job, "reread");
   if (read.kind !== "read") return read;
   onCounting?.();
-  const { analysis } = read;
+  // A label reads as ONE serving; the count the person set is theirs and outlives the re-read.
+  const servings = existing.label?.servings ?? 1;
+  const analysis = read.fromLabel && servings !== 1 ? { ...read.analysis, ...scaledMeal(read.analysis, servings) } : read.analysis;
   const updated = await deps.store.updateMealIfVersion(userId, existing.id, {
     items: analysis.items, kcal: analysis.kcal, protein_g: analysis.protein_g, carbs_g: analysis.carbs_g,
     fat_g: analysis.fat_g, satfat_g: analysis.satfat_g, fiber_g: analysis.fiber_g, sugar_g: analysis.sugar_g,
@@ -1035,6 +1037,7 @@ export async function rewriteMeal(
     verdicts: await gatedVerdicts(deps, userId, analysis),
     // A re-read replaces the values with a fresh machine estimate, so `corrected` resets to false and `question` clears.
     confidence: analysis.confidence, corrected: false, model: deps.config.llmModel, question: null, portions: null,
+    label: read.fromLabel ? { servings } : null,
   }, existing.version);
   // The numbers changed while the re-read ran (#2695): the read is refused, never silently dropped
   // or laid over the edit. The photos a caller added are not stored and the caption line is not

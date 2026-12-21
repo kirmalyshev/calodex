@@ -2,13 +2,13 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { configDefaults, type Config } from "../config.ts";
-import { demoPorts } from "../llm/demo.ts";
+import { DEMO_LABEL, demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { localDate } from "@eait/shared";
-import { logNumbersMeal, logSavedMeal, patchProfile, saveMealFromLog, type EngineDeps } from "./index.ts";
+import { editMeal, logNumbersMeal, logPhotoMeal, logSavedMeal, patchProfile, reanalyzeMeal, saveMealFromLog, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
   ...configDefaults(), port: 0, databaseUrl: "memory://test", llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
@@ -43,5 +43,21 @@ describe("a saved meal logged again (D4)", () => {
 
     await logSavedMeal(deps, user, saved.meal.id, 0, "tap-2");
     expect(await meals()).toHaveLength(3);
+  });
+});
+
+const jpeg = () => new Uint8Array([0xff, 0xd8, 1, 1, 1, 1, 1, 1, 1, 1]);
+
+describe("a label meal read again (D2)", () => {
+  it("keeps the servings the person set, in the count and in the numbers", async () => {
+    const one = await logPhotoMeal(deps, user, { images: [async () => jpeg()], caption: DEMO_LABEL });
+    if (one.kind !== "logged") throw new Error(one.kind);
+    await editMeal(deps, user, one.mealId, { servings: 3 });
+    const before = (await store.getMeal(user, one.mealId))!;
+    expect((await reanalyzeMeal(deps, user, one.mealId)).kind).toBe("updated");
+    const after = (await store.getMeal(user, one.mealId))!;
+    expect(after.label).toEqual({ servings: 3 });
+    expect(after.kcal).toBe(before.kcal);
+    expect(after.items[0]!.grams).toBe(before.items[0]!.grams);
   });
 });
