@@ -98,8 +98,8 @@ describe("loadConfig", () => {
     expect(c.llmReasoningEffort).toBe("low");
   });
 
-  it("pins the nutrition calls to deepinfra by default — the provider SLUG, not the name — and lets env override or roam", () => {
-    expect(configDefaults().llmProviderOrder).toBe("deepinfra");
+  it("pins the nutrition calls to parasail by default — the provider SLUG, not the name — and lets env override or roam", () => {
+    expect(configDefaults().llmProviderOrder).toBe("parasail");
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_ORDER: "alibaba,novita" });
     expect(loadConfig().llmProviderOrder).toBe("alibaba,novita");
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_ORDER: "" });
