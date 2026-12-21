@@ -86,6 +86,8 @@ describe("YOU_COPY", () => {
     expect(en.floorMarker).toBe("never below {floor}");
     expect(en.appleHealth).toBe("Apple Health");
     expect(en.connected).toBe("connected");
+    expect(en.healthOff).toBe("off in Health");
+    expect(en.healthNotConnected).toBe("not connected");
     expect(en.subscription).toBe("Subscription");
     expect(en.freeTrialDay).toBe("free trial · day {n}");
     // The row's other states (#175): paid, lifetime, lapsed (dated and bare), and never bought.
