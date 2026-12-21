@@ -20,7 +20,7 @@ import type {
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, isMcpScope, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, entitlementActive, healthScore, isMcpScope, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -29,7 +29,7 @@ import { syncShippedPrompts } from "./llm/prompt.ts";
 import { buildFoodIndex } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, mergeEntitlements, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
@@ -136,6 +136,57 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   promo_redemptions: "user_id",
   // A merged-away id belongs to the account that absorbed it (#2694); read and written unscoped.
   merged_users: "into_id",
+};
+
+/**
+ * What `mergeUsers` does with each user-scoped table when an anonymous session joins a real account.
+ * `moves`: every row changes owner, run from this list. `own`: a rule of its own, written out in
+ * `mergeUsers`. `dropped`: goes with the anonymous row, on purpose. A new table in `RLS_TABLES`
+ * takes a line here, or `merge-rules.test.ts` names it: a forgotten one is data lost at sign-in.
+ */
+export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">> = {
+  users: "own", meals: "own", meal_photos: "moves", pendings: "moves", portion_corrections: "moves", saved_meals: "own",
+  analyses: "moves", llm_calls: "moves", recognitions: "moves", turns: "own",
+  onboarding_events: "moves", onboarding_assignments: "own", onboarding_served: "moves", chat_messages: "moves",
+  // An address, not a credential: the same phone is now signed into the real account.
+  push_tokens: "moves",
+  push_slot: "own", push_claim: "own", send_log: "moves", push_open: "moves", campaign_send: "own",
+  health_days: "own", weights: "own", milestones: "own",
+  revenuecat_events: "moves", adservices_tokens: "moves",
+  referral_grants: "own", referral_events: "own", referral_refunds: "own", promo_redemptions: "own", merged_users: "own",
+  // Deleted, never moved: what let somebody into the emptied account must not open the real one.
+  tokens: "own", identities: "own",
+  // A ten-minute code for the account that is going.
+  pairing_codes: "dropped",
+};
+
+/**
+ * The same for every column of `users`, the row that is deleted. `profile`: an answer or a setting,
+ * carried by the sign-in's overlay (`engine/identity.ts`) or not at all. `own`: moved by a statement
+ * in `mergeUsers`. `kept`: the surviving account's own value stands and this one goes.
+ */
+export const MERGE_COLUMNS: Readonly<Record<string, "profile" | "own" | "kept">> = {
+  lang: "profile", goal: "profile", sex: "profile", birth_year: "profile", height_cm: "profile", weight_kg: "profile",
+  target_weight_kg: "profile", activity: "profile", pace: "profile", units: "profile", struggles: "profile", counted_before: "profile",
+  barriers: "profile", situations: "profile", streak_goal_days: "profile", fiber_goal_g: "profile", sugar_goal_g: "profile",
+  sodium_goal_mg: "profile", milestone_celebrations: "profile", streak_on_home: "profile", addback_burned: "profile",
+  addback_rollover: "profile", meal_focus_offer: "profile", country: "profile", restrictions: "profile", medical_limitations: "profile",
+  food_allergies: "profile", product_limitations: "profile", onboarded_at: "profile", filled_fields: "profile", weight_measured_at: "profile",
+  first_verdict_at: "own", free_analyses: "own", push_daily_max: "own", timezone: "own", timezone_by: "own", web_attribution_consent: "own",
+  push_off_at: "own", push_offers_at: "own", meal_reminders: "own",
+  entitlement_expires_at: "own", entitlement_product_id: "own", entitlement_event_at: "own", entitlement_lifetime_product_id: "own",
+  entitlement_lifetime_event_at: "own", entitlement_trial: "own", entitlement_expires_event_at: "own", entitlement_sandbox: "own", entitlement_store: "own",
+  acq_source: "own", acq_campaign: "own", acq_adgroup: "own", acq_keyword: "own", acq_via: "own",
+  referred_by: "own", referred_at: "own", bonus_until: "own", referral_banked_days: "own",
+  id: "kept", device_id: "kept", created_at: "kept", referral_code: "kept",
+  // Granted out of band; a merge must not carry one (see the column).
+  role: "kept", staff: "kept", tester: "kept",
+  // Reported again by the next request of the build that is signing in.
+  channel: "kept", channel_first: "kept",
+  // Stamped on the surviving account by the sign-in itself (`recordConsent`).
+  terms_accepted_at: "kept", marketing_consent_at: "kept",
+  // The ledger of the day belongs to the account whose days they are; `last_notified_date` is `push_slot`'s old home.
+  closed_day_evaluated: "kept", last_notified_date: "kept",
 };
 
 /**
@@ -312,6 +363,8 @@ alter table users add column if not exists last_notified_date text;
 -- null falls back to the instance zone. last_notified_date stays as a column (a rollback of the
 -- code finds it) but nothing writes it any more; its state moves into push_slot once, below.
 alter table users add column if not exists timezone text;
+-- Which client reported it, app or web; null is a row older than this column. A browser never replaces a phone.
+alter table users add column if not exists timezone_by text;
 create table if not exists push_slot (
   user_id    uuid not null references users(id) on delete cascade,
   local_date text not null,
@@ -826,6 +879,14 @@ create index if not exists adservices_tokens_due_idx on adservices_tokens(next_a
 create index if not exists adservices_tokens_user_idx on adservices_tokens(user_id);
 -- The promotion code a purchase redeemed (ieat-app#3604), RevenueCat's offer_code; null when none.
 alter table revenuecat_events add column if not exists offer_code text;
+-- Where the current subscription was bought, so a client can say where it is cancelled
+-- (calodex_app#4899). Filled from the event log for rows older than the column; null when unknown.
+alter table users add column if not exists entitlement_store text;
+update users u set entitlement_store = (
+  select e.store from revenuecat_events e
+   where e.user_id = u.id and e.product_id = u.entitlement_product_id and e.store is not null
+   order by e.event_at desc limit 1)
+ where u.entitlement_store is null and u.entitlement_expires_at is not null;
 -- Whether the most recently applied grant came from RevenueCat's SANDBOX. Added with its repair in
 -- one step, so the heuristic below runs exactly once, on rows written BEFORE the column existed;
 -- every grant written after that carries its own event's flag.
@@ -1015,6 +1076,7 @@ alter table meals add column if not exists photos integer not null default 0;
 alter table meals add column if not exists photo_compression double precision;
 -- The longest edge, in px, the photos were resized to before they were sent (ieat-app#3421). NULLABLE for the same reason.
 alter table meals add column if not exists photo_max_edge double precision;
+alter table meals add column if not exists logged_zone text;
 
 create table if not exists pendings (
   id         uuid primary key,
@@ -2027,6 +2089,7 @@ function toMeal(r: MealRow, restrictions: readonly string[]): MealRecord {
     question: json<MealQuestion | null>(r.question, null),
     photos: num(r.photos),
     photo_compression: (r.photo_compression === null || r.photo_compression === undefined ? null : num(r.photo_compression)),
+    ...(r.logged_zone ? { logged_zone: r.logged_zone as string } : {}),
     photo_max_edge: (r.photo_max_edge === null || r.photo_max_edge === undefined ? null : num(r.photo_max_edge)),
     focus: json<MealFocus | null>(r.focus, null),
     label: json<MealLabel | null>(r.label, null),
@@ -2069,7 +2132,7 @@ const toPhoto = (r: Record<string, unknown>): StoredPhoto =>
 const PROFILE_COLUMNS = [
   "lang", "goal", "sex", "birth_year", "height_cm", "weight_kg", "target_weight_kg",
   "activity", "pace", "units", "struggles", "counted_before", "barriers", "situations", "streak_goal_days", "fiber_goal_g", "sugar_goal_g", "sodium_goal_mg", "milestone_celebrations", "streak_on_home", "addback_burned", "addback_rollover", "meal_focus_offer", "country", "restrictions", "medical_limitations",
-  "food_allergies", "product_limitations", "onboarded_at",
+  "food_allergies", "product_limitations", "onboarded_at", "weight_measured_at",
 ] as const;
 
 /** The columns whose write moves `meals.version` (#2695): the numbers and what describes them. A write touching any of these invalidates a read taken before it. Must match `NUMBER_KEYS` in `store.memory.ts`. */
@@ -2216,6 +2279,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   countOnboardedSince: "unscoped",
   pushAudience: "unscoped",
   sendsAwaitingReceipt: "unscoped",
+  expireStuckSends: "unscoped",
   pushOpenStats: "unscoped",
   listCampaigns: "unscoped",
   getCampaign: "unscoped",
@@ -2360,6 +2424,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   consentOf: 0,
   getProfile: 0,
   patchProfile: 0,
+  swapRestrictions: 0,
   getEntitlement: 0,
   // The one user id in this codebase that comes out of a request body. Declaring it is TIGHTER than
   // not: the webhook then cannot write a row belonging to anybody but the account it names.
@@ -2433,6 +2498,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   getPending: 0,
   pendingsFor: 0,
   dropPending: 0,
+  landPending: 0,
   updatePending: 0,
   setPendingDate: 0,
   getMealVersioned: 0,
@@ -2495,6 +2561,60 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   insertMeal: (args) => (args[0] as { user_id: string }).user_id,
   putPending: (args) => (args[0] as { userId: string }).userId,
 };
+
+/** Each account's record with both grant clocks, its row locked: null holds none, absent is no account. */
+async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Record<string, ClockedEntitlement | null>> {
+  const rows = await tx`
+    select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
+           entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
+           entitlement_event_at, entitlement_store
+    from users where id = any(${uuidArray(ids)}::uuid[]) for update`;
+  const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+  return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), !r.entitlement_event_at ? null : {
+    expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
+    trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
+    lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
+    lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
+    sandbox: r.entitlement_sandbox === true, store: (r.entitlement_store as string | null) ?? null,
+  }]));
+}
+
+/**
+ * The banked days an account used since its paid period ended, taken off the bank (#899): the bank
+ * runs from the later of the subscription's end and the dated week's. Called right BEFORE a write
+ * that moves that end past now — a transfer, a merge, a free code — and never otherwise, or the same
+ * days are spent twice. `putEntitlement` does the same inside its own clock-guarded statement.
+ */
+async function spendBank(tx: TransactionSQL, id: string, at: Date): Promise<void> {
+  await tx`
+    update users set referral_banked_days = greatest(0, referral_banked_days
+      - floor(extract(epoch from (${at}::timestamptz - greatest(entitlement_expires_at, bonus_until))) / 86400)::int)
+    where id = ${id} and referral_banked_days > 0 and greatest(entitlement_expires_at, bonus_until) < ${at}::timestamptz`;
+}
+
+/** Free days from a code. Behind a subscription that is paid for they WAIT in the bank; otherwise they are a dated week from now. */
+async function creditDays(tx: TransactionSQL, id: string, days: number, at: Date): Promise<void> {
+  const banked = await tx`
+    update users set referral_banked_days = referral_banked_days + ${days}::int
+    where id = ${id} and entitlement_expires_at > ${at}::timestamptz returning id`;
+  if (banked.length > 0) return;
+  await spendBank(tx, id, at);
+  await tx`
+    update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${days}::int)
+    where id = ${id}`;
+}
+
+async function writeEntitlement(tx: TransactionSQL, id: string, e: ClockedEntitlement): Promise<void> {
+  const at = (v: string | null) => (v === null ? null : new Date(v));
+  await tx`
+    update users set
+      entitlement_expires_at = ${at(e.expiresAt)}, entitlement_expires_event_at = ${at(e.expiresEventAt)},
+      entitlement_trial = ${e.trial === true}, entitlement_sandbox = ${e.sandbox === true}, entitlement_product_id = ${e.productId},
+      entitlement_store = ${e.store ?? null},
+      entitlement_lifetime_product_id = ${e.lifetimeProductId},
+      entitlement_lifetime_event_at = ${at(e.lifetimeEventAt)}, entitlement_event_at = ${new Date(e.eventAt)}
+    where id = ${id}`;
+}
 
 function toPendingAttribution(r: Record<string, unknown>): PendingAttribution {
   return {
@@ -3448,18 +3568,14 @@ export async function postgresStore(
         if (overlay !== undefined && Object.keys(overlay).length > 0) await applyProfilePatch(intoUserId, overlay);
         const moved = await tx`
           update meals set user_id = ${intoUserId} where user_id = ${fromUserId} returning id`;
-        await tx`update meal_photos set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        await tx`update pendings set user_id = ${intoUserId} where user_id = ${fromUserId}`;
+        // Table names come from the frozen list, never from a caller.
+        for (const [table, rule] of Object.entries(MERGE_TABLES)) {
+          if (rule === "moves") await tx.unsafe(`update ${table} set user_id = $1 where user_id = $2`, [intoUserId, fromUserId]);
+        }
         await tx`
           update pgboss.job set data = jsonb_set(data, '{userId}', to_jsonb(${intoUserId}::text))
           where data->>'userId' = ${fromUserId}
             and data->>'clientId' not in (select client_id from job_rows where user_id = ${intoUserId})`;
-        await tx`update analyses set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // The calls the anonymous session's turns made belong to the account they became — the
-        // rows measure real provider calls either way, and the metrics keep their owner.
-        await tx`update llm_calls set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // The recognizer's answers move with them — they are the account's own history too.
-        await tx`update recognitions set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // A turn the anonymous session sent is replayed by the same phone under the real account. One
         // id claimed on both sides keeps the survivor's; the other goes with the anonymous row.
         await tx`
@@ -3471,13 +3587,10 @@ export async function postgresStore(
           update turns t set outcome = f.outcome from turns f
           where f.user_id = ${fromUserId} and t.user_id = ${intoUserId}
             and f.client_id = t.client_id and t.outcome is null and f.outcome is not null`;
-        // What the app has learned about this person's portions is learned before they sign in.
-        await tx`update portion_corrections set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // A source meal the real account already saved keeps ITS row; the other goes with the account.
         await tx`
           update saved_meals set user_id = ${intoUserId} where user_id = ${fromUserId}
             and source_meal_id not in (select source_meal_id from saved_meals where user_id = ${intoUserId})`;
-        await tx`update chat_messages set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
         await tx`
           update users set first_verdict_at = coalesce(
@@ -3489,49 +3602,21 @@ export async function postgresStore(
         // common direction, not an exotic one: the paywall sells from onboarding and from the
         // camera refusal, both of which happen before anybody signs in.
         //
-        // PER GRANT, NEWER CLOCK WINS — the same rule `putEntitlement` applies, expressed the same
-        // way: one statement per grant, each ordered against its own stream. `coalesce` was the
-        // rule here until 2026-09-14 and it is not the same test. A LAPSED subscription is still a
-        // stored grant, so gap-filling kept the dead one and silently dropped the purchase made on
-        // the anonymous session minutes before sign-in — seen in production, one account, `yearly`
-        // expired 07:12 kept over a live purchase at 07:18. A grant travels WHOLE: the date, its
-        // clock and its trial flag, or the survivor ends up with one period described by another's.
-        await tx`
-          update users into_u set
-            entitlement_expires_at       = from_u.entitlement_expires_at,
-            entitlement_expires_event_at = from_u.entitlement_expires_event_at,
-            entitlement_trial            = from_u.entitlement_trial,
-            entitlement_sandbox          = from_u.entitlement_sandbox,
-            entitlement_product_id       = from_u.entitlement_product_id
-          from users from_u
-          where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}
-            and from_u.entitlement_expires_event_at is not null
-            and (into_u.entitlement_expires_event_at is null
-                 or into_u.entitlement_expires_event_at < from_u.entitlement_expires_event_at)`;
-        await tx`
-          update users into_u set
-            entitlement_lifetime_product_id = from_u.entitlement_lifetime_product_id,
-            entitlement_lifetime_event_at   = from_u.entitlement_lifetime_event_at,
-            entitlement_sandbox             = from_u.entitlement_sandbox
-          from users from_u
-          where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}
-            and from_u.entitlement_lifetime_event_at is not null
-            and (into_u.entitlement_lifetime_event_at is null
-                 or into_u.entitlement_lifetime_event_at < from_u.entitlement_lifetime_event_at)`;
-        // The existence marker and the admin's grant, which belong to no entitlement and always move.
+        // `mergeEntitlements` is the rule, for both stores.
+        const { [fromUserId]: fromPaid, [intoUserId]: intoPaid } = await lockEntitlements(tx, [fromUserId, intoUserId]);
+        const paid = mergeEntitlements(fromPaid ?? null, intoPaid ?? null, now());
+        // A live period stops both banks: each first pays for the days it already covered.
+        if (paid !== null && entitlementActive(paid.expiresAt, now())) {
+          for (const id of [fromUserId, intoUserId]) await spendBank(tx, id, new Date(now()));
+        }
+        if (paid !== null) await writeEntitlement(tx, intoUserId, paid);
+        // The admin's grants, which belong to no entitlement and always move.
         await tx`
           update users into_u set
             free_analyses = coalesce(into_u.free_analyses, from_u.free_analyses),
-            push_daily_max = coalesce(into_u.push_daily_max, from_u.push_daily_max),
-            entitlement_event_at = greatest(into_u.entitlement_event_at, from_u.entitlement_event_at)
+            push_daily_max = coalesce(into_u.push_daily_max, from_u.push_daily_max)
           from users from_u
           where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}`;
-        // Funnel rows move too: signing in halfway through onboarding is normal, and a run split
-        // across two user ids reads as two abandoned runs.
-        await tx`update onboarding_events set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        await tx`update revenuecat_events set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // A token still waiting for Apple is the same install's token after the merge.
-        await tx`update adservices_tokens set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // Where the person came from: the anonymous session's answer fills a gap, or replaces a
         // RevenueCat copy with Apple's own — the rule `putAcquisition` keeps. Matches store.memory.ts.
         await tx`
@@ -3561,8 +3646,6 @@ export async function postgresStore(
               select 1 from onboarding_assignments t
               where t.user_id = ${intoUserId} and t.experiment_id = a.experiment_id)`;
         await tx`update onboarding_assignments set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // What was served moves with the funnel rows it explains, every row: each is a dated serving.
-        await tx`update onboarding_served set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // Health days move, but NEVER over a day the real account already has. The direction is
         // anonymous -> real, and the real account's history is the one with deliberate corrections
         // in it. Filling a gap is a gift; overwriting is data loss with no undo. Matches
@@ -3593,14 +3676,6 @@ export async function postgresStore(
         // Telegram the account this one merged into. Matches `store.memory.ts`; a test says so, and
         // a dropped link is re-made in one tap (`linkTelegram` moves it).
         await tx`delete from identities where user_id = ${fromUserId}`;
-        // The DEVICE moves with the account. A push token is an address, not a credential: the same
-        // phone is now signed into the real account, so its evening line belongs there. It is the
-        // opposite decision from the bearer tokens below, and for the opposite reason — moving a
-        // credential would let a signed-out session back in, while moving an address is the whole
-        // point of a merge. Deleting it instead would cost the user their 20:30 line until their next
-        // launch; leaving it on the emptied account would send that account's numbers to a phone
-        // whose owner has since signed in as somebody else.
-        await tx`update push_tokens set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // THE DAY'S SLOT MOVES TOO. The anonymous session may already have been sent today's line;
         // a surviving account without it would be sent a second one. Never over a day the
         // surviving account already holds (its claim stands), and the send history follows so a
@@ -3613,16 +3688,17 @@ export async function postgresStore(
           insert into push_claim (user_id, local_date, sender, kind, ref, created_at)
             select ${intoUserId}, local_date, sender, kind, ref, created_at from push_claim where user_id = ${fromUserId}
           on conflict (user_id, local_date, sender) do nothing`;
-        await tx`update send_log set user_id = ${intoUserId} where user_id = ${fromUserId}`;
-        // The opens follow their sends. A send id is unique across accounts, so the survivor can
-        // hold no row for the same (user, send) and there is nothing to dedupe against.
-        await tx`update push_open set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         await tx`
           insert into campaign_send (user_id, campaign_id, created_at)
             select ${intoUserId}, campaign_id, created_at from campaign_send where user_id = ${fromUserId}
           on conflict do nothing`;
         await tx`
-          update users into_u set timezone = coalesce(into_u.timezone, from_u.timezone)
+          update users into_u set timezone = coalesce(into_u.timezone, from_u.timezone),
+            timezone_by = case when into_u.timezone is null then from_u.timezone_by else into_u.timezone_by end,
+            -- What was chosen on this phone a minute ago fills a gap: notifications off, offers, reminder times.
+            push_off_at = coalesce(into_u.push_off_at, from_u.push_off_at),
+            push_offers_at = coalesce(into_u.push_offers_at, from_u.push_offers_at),
+            meal_reminders = coalesce(into_u.meal_reminders, from_u.meal_reminders)
           from users from_u where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}`;
 
         // THE REFERRAL MOVES TOO (#899). The survivor's own referred_by stands and the anonymous
@@ -3675,6 +3751,13 @@ export async function postgresStore(
 
     async patchProfile(userId, patch: ProfilePatch) {
       return await applyProfilePatch(userId, patch);
+    },
+
+    async swapRestrictions(userId, from, to) {
+      const rows = await sql`
+        update users set restrictions = ${toPgTextArray(to)}
+        where id = ${userId} and restrictions = ${toPgTextArray(from)}::text[] returning id`;
+      return rows.length > 0;
     },
 
     async bonusUntil(userId) {
@@ -3798,8 +3881,7 @@ export async function postgresStore(
       if (got.length === 0) {
         return (await sql`select 1 from sponsor_codes where code = ${code}`).length > 0 ? "already" : "unknown";
       }
-      await sql`update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num((got[0] as { days: unknown }).days)}::int)
-        where id = ${userId}`;
+      await inTx((tx) => creditDays(tx, userId, num((got[0] as { days: unknown }).days), at));
       return "ok";
     },
 
@@ -3821,11 +3903,7 @@ export async function postgresStore(
         insert into promo_redemptions (user_id, code, redeemed_at) values (${userId}, ${code}, ${at}::timestamptz)
         on conflict do nothing returning user_id`;
       if (ins.length === 0) return "already";
-      if (c.kind === "free") {
-        await sql`
-          update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num(c.days)}::int)
-          where id = ${userId}`;
-      }
+      if (c.kind === "free") await inTx((tx) => creditDays(tx, userId, num(c.days), at));
       return "ok";
     },
 
@@ -4044,7 +4122,7 @@ export async function postgresStore(
     async getEntitlement(userId) {
       const rows = await sql`
         select entitlement_expires_at, entitlement_product_id, entitlement_event_at,
-               entitlement_lifetime_product_id, entitlement_trial, entitlement_sandbox
+               entitlement_lifetime_product_id, entitlement_trial, entitlement_sandbox, entitlement_store
         from users where id = ${userId}`;
       const r = rows[0];
       // `entitlement_event_at` is what proves a record exists, NOT either grant: an account can
@@ -4059,6 +4137,7 @@ export async function postgresStore(
         productId: (r.entitlement_product_id as string | null) ?? "",
         eventAt: new Date(r.entitlement_event_at as string).toISOString(),
         trial: r.entitlement_trial === true,
+        ...(r.entitlement_store ? { store: String(r.entitlement_store) } : {}),
         ...(r.entitlement_sandbox === true ? { sandbox: true } : {}),
       };
     },
@@ -4073,39 +4152,15 @@ export async function postgresStore(
       // Both rows locked, the shared rule applied, both written back, all in one transaction: the
       // decision reads only rows this transaction holds, so a concurrent delivery waits for it.
       return await inTx(async (tx) => {
-        const rows = await tx`
-          select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
-                 entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
-                 entitlement_event_at
-          from users where id in (${fromUserId}, ${intoUserId}) for update`;
-        const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
-        const read = (id: string): ClockedEntitlement | null | undefined => {
-          const r = rows.find((x: { id: string }) => x.id === id);
-          if (!r) return undefined;
-          if (!r.entitlement_event_at) return null;
-          return {
-            expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
-            trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
-            lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
-            lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
-            sandbox: r.entitlement_sandbox === true,
-          };
-        };
-        const from = read(fromUserId);
-        const into = read(intoUserId);
+        const held = await lockEntitlements(tx, [fromUserId, intoUserId]);
+        const from = held[fromUserId];
+        const into = held[intoUserId];
         if (!from || into === undefined) return false;
         const plan = planTransfer(from, into, eventAtIso, now());
         if (plan === null) return false;
-        const at = (v: string | null) => (v === null ? null : new Date(v));
-        for (const [id, e] of [[intoUserId, plan.into], [fromUserId, plan.from]] as const) {
-          await tx`
-            update users set
-              entitlement_expires_at = ${at(e.expiresAt)}, entitlement_expires_event_at = ${at(e.expiresEventAt)},
-              entitlement_trial = ${e.trial === true}, entitlement_sandbox = ${e.sandbox === true}, entitlement_product_id = ${e.productId},
-              entitlement_lifetime_product_id = ${e.lifetimeProductId},
-              entitlement_lifetime_event_at = ${at(e.lifetimeEventAt)}, entitlement_event_at = ${new Date(e.eventAt)}
-            where id = ${id}`;
-        }
+        if (entitlementActive(plan.into.expiresAt, now())) await spendBank(tx, intoUserId, new Date(now()));
+        await writeEntitlement(tx, intoUserId, plan.into);
+        await writeEntitlement(tx, fromUserId, plan.from);
         return true;
       });
     },
@@ -4322,6 +4377,7 @@ export async function postgresStore(
             entitlement_expires_event_at = ${eventAt},
             entitlement_product_id       = ${patch.productId},
             entitlement_trial            = ${patch.trial === true},
+            entitlement_store            = ${patch.store ?? null},
             entitlement_sandbox          = ${patch.sandbox === true},
             entitlement_event_at = greatest(coalesce(entitlement_event_at, ${eventAt}), ${eventAt})
           where id = ${userId}
@@ -5335,13 +5391,13 @@ export async function postgresStore(
       const rows = await sql`
         insert into meals (id, user_id, ts, date, is_food, items, kcal, protein_g, carbs_g, fat_g,
                            satfat_g, fiber_g, sugar_g, sodium_mg, verdicts, confidence, notes,
-                           corrected, model, question, label, portions, photo_compression, photo_max_edge)
+                           corrected, model, question, label, portions, photo_compression, photo_max_edge, logged_zone)
         values (${m.id}, ${m.user_id}, ${m.ts}, ${m.date}, ${m.isFood},
                 ${m.items}, ${m.kcal}, ${m.protein_g}, ${m.carbs_g}, ${m.fat_g},
                 ${m.satfat_g}, ${m.fiber_g}, ${m.sugar_g}, ${m.sodium_mg},
                 ${m.verdicts}, ${m.confidence}, ${m.notes}, ${m.corrected},
                 ${m.model}, ${m.question ?? null}, ${m.label ?? null}, ${m.portions ?? null},
-                ${m.photo_compression ?? null}, ${m.photo_max_edge ?? null})
+                ${m.photo_compression ?? null}, ${m.photo_max_edge ?? null}, ${m.logged_zone ?? null})
         on conflict (id) do nothing returning id`;
       return rows.length > 0;
     },
@@ -5393,7 +5449,7 @@ export async function postgresStore(
       const rows = await sql`
         select * from meals where user_id = ${userId} and date = ${date} order by ts asc`;
       const restrictions = await restrictionsOf(userId);
-      return rows.map((r: MealRow) => toMeal(r, restrictions));
+      return rows.map((r: MealRow) => ({ ...toMeal(r, restrictions), version: Number(r.version) }));
     },
 
     async mealsSince(userId, from, to, limit) {
@@ -5654,6 +5710,12 @@ export async function postgresStore(
       if (!UUID.test(pendingId)) return false;
       const rows = await sql`delete from pendings where id = ${pendingId} and user_id = ${userId} and expires_at > ${new Date(now())} returning id`;
       return rows.length > 0;
+    },
+
+    async landPending(userId, meal) {
+      if (!(await methods.dropPending(userId, meal.id))) return false;
+      await sql`delete from pendings where user_id = ${userId}`;
+      return await methods.insertMeal(meal);
     },
 
     async putPairingCode(userId, codeHash, expiresAt) {
@@ -5942,8 +6004,10 @@ export async function postgresStore(
         where id = ${userId} and channel is distinct from ${channel}`;
     },
 
-    async setTimezone(userId, timezone) {
-      await sql`update users set timezone = ${timezone} where id = ${userId}`;
+    async setTimezone(userId, timezone, by = "app") {
+      await sql`
+        update users set timezone = ${timezone}, timezone_by = ${by}
+        where id = ${userId} and (${by} = 'app' or timezone_by is distinct from 'app')`;
     },
 
     async claimPushSlot(userId, localDate, kind, ref, defaultMax = null) {
@@ -6008,6 +6072,12 @@ export async function postgresStore(
         where state = 'accepted' and receipt_at is null and ticket_id is not null
         order by created_at limit ${limit}`;
       return (rows as Record<string, unknown>[]).map(sendRow);
+    },
+
+    async expireStuckSends(before) {
+      const rows = await sql`update send_log set state = 'expired', receipt_error = 'interrupted', receipt_at = now()
+        where state = 'queued' and created_at < ${new Date(before)} returning id`;
+      return (rows as unknown[]).length;
     },
 
     async recordPushOpen(userId, sendId, action) {
@@ -6075,7 +6145,7 @@ export async function postgresStore(
                 ${r.localSendTime}, ${r.rolloutPct}, ${r.promotional}, ${r.variants}, ${r.holdoutPct}, ${r.createdBy})`;
     },
 
-    async updateCampaign(id, p) {
+    async updateCampaign(id, p, from) {
       // `case when` keeps one statement for any subset of fields, as `settleSend` does.
       const rows = await sql`update campaigns set
           name = case when ${p.name !== undefined} then ${p.name ?? null} else name end,
@@ -6088,7 +6158,7 @@ export async function postgresStore(
           variants = case when ${p.variants !== undefined} then ${p.variants ?? null} else variants end,
           holdout_pct = case when ${p.holdoutPct !== undefined} then ${p.holdoutPct ?? null} else holdout_pct end,
           updated_at = now()
-        where id = ${id} returning *`;
+        where id = ${id} and (${from ?? null}::text is null or status = ${from ?? null}) returning *`;
       return rows[0] ? campaignRow(rows[0] as Record<string, unknown>) : null;
     },
 
@@ -6595,9 +6665,9 @@ export async function postgresStore(
           const j = await tx`
             select data->>'analysisId' as analysis_id from pgboss.job
             where data->>'userId' = ${userId} and data->>'clientId' = ${opts.job.clientId}
-              and state = 'active' and data->>'owner' = ${opts.job.owner}
+              and state = 'active' and data->>'owner' = ${opts.job.owner} and not data ? 'removedAt'
             for update`;
-          // Lost BEFORE anything is written: a dead attempt orphans no charge.
+          // Lost BEFORE anything is written: a dead attempt orphans no charge, and a removed job owes none.
           if (j.length === 0) return "lost" as const;
           stamped = j[0].analysis_id as string | null;
           if (stamped !== null) {
@@ -6681,12 +6751,16 @@ export async function postgresStore(
     // job whose heartbeat lapsed, up to the queue's `retryLimit` of 1 — two attempts, as before.
     // The owner and the per-job heartbeat window are ours, stamped right after the claim.
     async claimJob(owner, registry, leaseMs) {
+     return await inTx(async (tx) => {
+      // The claim and its heartbeat commit together: a process that died between them left a job no
+      // heartbeat could fail, live for pg-boss's own fifteen minutes (calodex_app#4899).
+      const db = fromBunSql(tx as unknown as Parameters<typeof fromBunSql>[0]);
       for (const { kind, version, grouped } of registry) {
         for (let v = 1; v <= version; v++) {
           // `groupConcurrency: 1` is pg-boss's own answer to one-job-per-group (#1347): a created
           // job whose group a running job already holds is filtered out of the fetch, so the next
           // eligible job claims instead and the waiting one runs when the first settles.
-          const [job] = await boss.fetch(await jobQueue(kind, v), { batchSize: 1, ...(grouped ? { groupConcurrency: 1 } : {}) });
+          const [job] = await boss.fetch(await jobQueue(kind, v), { batchSize: 1, db, ...(grouped ? { groupConcurrency: 1 } : {}) });
           if (!job) continue;
           await sql`
             update pgboss.job set heartbeat_on = now(), heartbeat_seconds = ${heartbeatSeconds(leaseMs)},
@@ -6697,6 +6771,7 @@ export async function postgresStore(
         }
       }
       return null;
+     });
     },
 
     async heartbeatJobs(owner, leaseMs) {

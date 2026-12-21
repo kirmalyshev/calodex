@@ -32,7 +32,7 @@ import { rotatedVariant, sendableCopy, sendLogUses } from "./push-templates.ts";
 import {
   DEFAULT_MEAL_REMINDERS, LOG_REPLY_CATEGORY, MEAL_SLOT_CATCH_UP_MINUTES, NOTIFICATION_IDS,
   PUSH_TEMPLATE_VARIANTS, forgivingStreak, hasAnyMealReminderOn, streakMealTimes, windowStart,
-  DIARY_WINDOW_DAYS, entitlementActive, isPushRoute, isTimezone,
+  DIARY_WINDOW_DAYS, entitlementLive, isPushRoute, isTimezone,
   eveningPrescription,
   explainTargets, fillNotification, localDate, notificationCopyFor, storedNotificationCopy,
   kcalNumbers,
@@ -42,6 +42,8 @@ import type { PushMessage, PushTicket } from "../push/port.ts";
 import type { PushAudienceRow } from "../store.ts";
 import { sumTotals } from "./meals.ts";
 import { pushDevices } from "./push-consent.ts";
+import { inZone, zoneOf } from "./zone.ts";
+import { readReferralBonus } from "./entitlement.ts";
 import type { EngineDeps } from "./deps.ts";
 import { apiHostOf } from "../push/choose.ts";
 import { ownImage } from "../push/expo.ts";
@@ -92,10 +94,13 @@ export async function dailyNotification(
   userId: string,
   date: string,
   now: number = Date.now(),
+  /** The zone `date` was read in: the account's own (calodex_app#4899). */
+  zone: string = deps.config.timezone,
 ): Promise<DailyNotification | null> {
-  const stored = await deps.store.getEntitlement(userId);
-  if (!entitlementActive(stored?.expiresAt, now)) {
-    // No subscription: the plain nudge (#730), which reads nothing about the day.
+  const { stored, end } = await readReferralBonus(deps, userId, now);
+  // Entitled by ANY grant — a lifetime unlock and bonus days carry no subscription period.
+  if (!entitlementLive(stored, now, end)) {
+    // Not entitled: the plain nudge (#730), which reads nothing about the day.
     const profile = await deps.store.getProfile(userId);
     if (!profile?.onboarded_at) return null;
     // A key with a missing or draft language is not sent at all (`sendableCopy`): half of a
@@ -230,10 +235,7 @@ export async function isStaffAccount(deps: EngineDeps, userId: string): Promise<
   return deps.config.campaignStaffIds.includes(userId) || await deps.store.isStaff(userId);
 }
 
-/** The zone an account dates its days in: its own, when the app has reported a usable one. */
-export function zoneOf(deps: EngineDeps, reported: string | null): string {
-  return reported !== null && isTimezone(reported) ? reported : deps.config.timezone;
-}
+export { zoneOf } from "./zone.ts";
 
 /**
  * Why a visited account got nothing this minute. `not-due`: outside its own evening-line time
@@ -288,6 +290,7 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
     // ONE ACCOUNT AT A TIME: one account's failing read is one account's failure, not everybody's night.
     try {
       const zone = zoneOf(deps, timezone);
+      const own = inZone(deps, zone);
       const date = localDate(zone, new Date(now));
 
       // The catch-up window is for a TICK that was late, never for an account that did not exist
@@ -302,22 +305,22 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
         && !afterTodaysAt(audienceRow.deviceAt, at)
         && !afterTodaysAt(audienceRow.onboardedAt, at);
 
-      const savedReminders = await deps.store.mealRemindersOf(userId);
+      const savedReminders = await own.store.mealRemindersOf(userId);
       const effectiveReminders = savedReminders ?? DEFAULT_MEAL_REMINDERS;
       const dueMeal = streakMealTimes(effectiveReminders)
         .some((time) => inWindow(instantOf(zone, date, time), STREAK_MEAL_CATCH_UP_MS));
-      const dueEvening = inWindow(instantOf(zone, date, deps.config.eveningLineTime), CATCH_UP_MS);
+      const dueEvening = inWindow(instantOf(zone, date, own.config.eveningLineTime), CATCH_UP_MS);
       if (!dueMeal && !dueEvening) {
         skipped["not-due"]++; continue;
       }
 
       if (dueMeal) {
-        const trigger = await mealTimeTrigger(deps, audienceRow, effectiveReminders, date, now, zone);
+        const trigger = await mealTimeTrigger(own, audienceRow, effectiveReminders, date, now, zone);
         if (trigger !== null) {
-          const claim = await claimSend(deps, userId, date, trigger.kind, trigger.message.id);
+          const claim = await claimSend(own, userId, date, trigger.kind, trigger.message.id);
           if (!claim.claimed) { skipped[claim.reason]++; continue; }
           const out = await sendLogged(
-            deps, userId, await pushDevices(deps, userId),
+            own, userId, await pushDevices(own, userId),
             {
               kind: trigger.kind, ref: trigger.message.id, templateKey: trigger.message.id,
               lang: trigger.message.lang, variant: trigger.variant,
@@ -336,12 +339,12 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
 
       // The evening triggers go before the evening line and are the SAME sender: a day that gets an
       // onboarding push from the tick gets no evening line from it.
-      const trigger = await onboardingTrigger(deps, audienceRow, date, now, zone);
+      const trigger = await onboardingTrigger(own, audienceRow, date, now, zone);
       if (trigger !== null) {
-        const claim = await claimSend(deps, userId, date, trigger.kind, trigger.message.id);
+        const claim = await claimSend(own, userId, date, trigger.kind, trigger.message.id);
         if (!claim.claimed) { skipped[claim.reason]++; continue; }
         const out = await sendLogged(
-          deps, userId, await pushDevices(deps, userId),
+          own, userId, await pushDevices(own, userId),
           {
             kind: trigger.kind, ref: trigger.message.id, templateKey: trigger.message.id,
             lang: trigger.message.lang, variant: trigger.variant,
@@ -358,15 +361,15 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       // The evening line has its own switch beside the meal slots (#902); the triggers above are not it.
       if (savedReminders?.evening === false) { skipped["evening-off"]++; continue; }
 
-      const message = await dailyNotification(deps, userId, date, now);
+      const message = await dailyNotification(own, userId, date, now, zone);
       if (message === null) { skipped["nothing-to-say"]++; continue; }
       // The subscriber's line reads the day against the plan (`streak`); everyone else's plain
       // nudge is the lower `evening` kind.
       const kind: PushKind = message.id === "evening" ? "streak" : "evening";
-      const claim = await claimSend(deps, userId, date, kind, message.id);
+      const claim = await claimSend(own, userId, date, kind, message.id);
       if (!claim.claimed) { skipped[claim.reason]++; continue; }
       const out = await sendLogged(
-        deps, userId, await pushDevices(deps, userId),
+        own, userId, await pushDevices(own, userId),
         { kind, ref: message.id, templateKey: message.id, lang: message.lang },
         { title: message.title, body: message.body, categoryId: LOG_REPLY_CATEGORY },
       );
@@ -434,7 +437,7 @@ async function mealTimeTrigger(
 
   const rows = await deps.store.totalsSince(userId, windowStart(date, DIARY_WINDOW_DAYS));
   const read = forgivingStreak(new Map(rows.map((r) => [r.date, r.kcal])), date, explainTargets(profile).basis.floorKcal);
-  if (!rows.some((r) => r.date === date) && read.streak >= STREAK_PUSH_MIN) {
+  if (read.streak >= STREAK_PUSH_MIN && (await deps.store.mealsForDate(userId, date)).length === 0) {
     // At most one meal-time push per local day across `streak-risk` and `reminder-offer`.
     if (!(await sendRoom(deps, userId, date, "onboarding", "reminder-offer"))) return null;
     const copy = await sendableCopy(deps, "streak-risk", profile.lang);
@@ -594,6 +597,9 @@ const RECEIPT_GIVE_UP_MS = 24 * 60 * 60 * 1000;
  * the row stays `accepted`; it is asked for again on the next pass. Returns tokens dropped.
  */
 export async function collectPushReceipts(deps: EngineDeps, now: number = Date.now()): Promise<number> {
+  // A send takes seconds; one still `queued` after a receipt's delay lost its process.
+  const stuck = await deps.store.expireStuckSends(now - RECEIPT_DELAY_MS);
+  if (stuck > 0) console.log(`[eait] push: ${stuck} send(s) interrupted before their ticket`);
   const waiting = (await deps.store.sendsAwaitingReceipt(500))
     .filter((r) => now - Date.parse(r.createdAt) >= RECEIPT_DELAY_MS);
   if (waiting.length === 0) return 0;

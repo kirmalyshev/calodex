@@ -13,6 +13,7 @@ import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
+import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
 import { foodSearchSheet } from "./food-search.ts";
@@ -23,7 +24,7 @@ import { countText, spellUnit, wholeNumbers, kcalNumbers, UNIT_KCAL, LANG_TAG } 
 import type { IconName } from "../../shared/ui/icons.ts";
 import type { CoachFocus, MealRecord } from "@eait/shared";
 import type {
-  ChatEntry, ChatHistoryResponse, DayResponse,
+  ChatHistoryResponse, DayResponse,
   AttachPhotosResponse, MessageResponse, PendingMealsResponse, PhotoLast, ProfileResponse,
 } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
@@ -44,15 +45,6 @@ import {
 import { attachMic } from "../voice.ts";
 
 const copy = () => chatScreenCopyFor(lang);
-
-/**
- * "No" on her proposal, as the stored page carries it: her line made a proposal (`pendingId`) and
- * the next line is his text, not the meal's card — the engine's "Dropped it.". Read off the shape,
- * not the words, so the browser bundle stays clear of the i18n stack.
- */
-const declined = (line: ChatEntry | undefined, next: ChatEntry | undefined): boolean =>
-  line !== undefined && line.role === "user" && line.kind === "text" && line.pendingId !== null &&
-  next !== undefined && next.role === "assistant" && next.kind === "text";
 
 // The LIVE answer's extras — the suggestion rows and the macro bar — drawn under the line it
 // wrote: the stored entry keeps only the words, so the answer's own result carries them until a
@@ -145,7 +137,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const pending = heldProposal()?.pendingId;
     if (pending !== undefined && entries.some((e) => e.kind === "meal" && e.mealId === pending)) setHeldProposal(null);
     const held = heldProposal();
-    const heldTimedOut = held !== null && Date.parse(held.expiresAt) <= Date.now();
+    const heldTimedOut = held !== null && !proposalLive(held.expiresAt, Date.now());
 
     const list = el("ul", "thread");
     // #1520, Telegram's thread: HER bubble carries what happened to her send — the meal it logged,
@@ -157,8 +149,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // The newest line that proposed a meal: the only one whose proposal can have timed out
     // unanswered rather than been retired by a newer one (the phone's `lastTyped`, #282).
     const lastProposing = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
-    for (const [i, entry] of entries.entries()) {
+    // The rows are the phone's own (`threadRows`): her bubble and what became of it, or a line of his.
+    const stored = new Map(entries.map((e) => [e.id, e]));
+    for (const row of threadRows(fromHistory(entries))) {
+      const entry = stored.get(row.entry.id)!;
       if (entry.role === "user") {
+        const next = row.kind === "me" && row.outcome !== null ? stored.get(row.outcome.id) : undefined;
         const li = el("li", `me${entry.kind === "photo" ? " pic" : ""}${rise(entry.id, idx++)}`);
         if (entry.kind === "photo") {
           const hero = el("div", "hero");
@@ -169,8 +165,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           li.append(el("p", "said", entry.text));
         }
         // The meal her send logged rides IN her bubble, its time the bubble's time.
-        const next = entries[i + 1];
-        const meal = next !== undefined && next.role === "assistant" && next.kind === "meal" ? next : null;
+        const meal = next?.role === "assistant" && next.kind === "meal" ? next : null;
         if (meal !== null) {
           li.classList.add("mealb");
           if (meal.meal !== null) li.append(mealCard(meal.meal, false, entry.kind === "photo"));
@@ -178,18 +173,18 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         }
         // "No" on her proposal (`chat-proposal-no`): his scripted "Dropped it." is HER bubble's
         // refused "Not logged" — her words stay, the results went, nothing reached the diary.
-        if (declined(entry, next)) {
+        if (row.kind === "me" && row.state === "refused") {
           li.classList.add("refused");
           const dl = el("div", "dl");
           dl.append(el("i", "ico i-alert-circle"), copy().phone.notLogged);
           li.append(dl);
         }
-        const ts = el("div", "ts", timeFmt(new Date((meal ?? entry).ts)));
+        const ts = el("div", "ts", timeFmt(new Date((meal ?? entry).ts), meal?.meal?.logged_zone));
         // Its proposal is gone with nothing answering it (no card, no reply, not held): it timed
         // out, and after a reload that is all the page can know. Her failed send, as on the phone:
         // the red ! and Resend; the line is stored, so the ! offers Resend alone.
-        if (i === lastProposing && entry.kind === "text" && entry.pendingId !== held?.pendingId
-          && (next === undefined || next.role === "user")
+        if (entry === entries[lastProposing] && entry.kind === "text" && entry.pendingId !== held?.pendingId
+          && next === undefined
           && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === entry.pendingId)) {
           const words = entry.text;
           const resend = (): void => sendText(words, true);
@@ -205,23 +200,19 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         list.append(li);
         lastMe = li;
       } else if (entry.kind === "meal") {
-        // Absorbed by the line above it; a card with no line of hers above is still hers.
-        const prev = entries[i - 1];
-        if (prev !== undefined && prev.role === "user") continue;
+        // A card with no line of hers above is still hers.
         const li = el("li", `me mealb${rise(entry.id, idx++)}`);
         if (entry.meal !== null) li.append(mealCard(entry.meal, false, true));
         else li.append(el("p", "dl m", mealLine(null)));
         li.append(el("div", "ts", timeFmt(new Date(entry.ts))));
         list.append(li);
         lastMe = li;
-      } else if (declined(entries[i - 1], entry)) {
-        continue; // absorbed by her bubble above as "Not logged"
       } else {
         // An assistant line — the coach's, or the app's own (`states-offline`'s stored line) — is a
         // bubble on his side either way, the time inside it.
         const li = el("li", `them${rise(entry.id, idx++)}`);
         const live = liveAnswer !== null && entry.speaker === "gabie" && entry.text === liveAnswer.text
-          && i === entries.findLastIndex((e) => e.role === "assistant" && e.kind === "text") ? liveAnswer : null;
+          && entry === entries.findLast((e) => e.role === "assistant" && e.kind === "text") ? liveAnswer : null;
         li.append(sayBlock((col) => {
           // The live answer's bar leads the words when the server sent `focus`.
           if (live !== null && live.focus !== null) col.append(focusBar(live.focus));
@@ -311,7 +302,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       leave.href = "#/chat";
       leave.setAttribute("aria-label", logCopyFor(lang).close);
       leave.append(el("i", "ico i-x"));
-      li.append(leave, mealCard(focusMeal, true), el("div", "ts", timeFmt(new Date(focusMeal.ts))));
+      li.append(leave, mealCard(focusMeal, true), el("div", "ts", timeFmt(new Date(focusMeal.ts), focusMeal.logged_zone)));
       const say = el("li", `them${rise(`focus-say:${focusMeal.id}`, idx++)}`);
       say.append(sayBlock((col) => {
         // Her weakest guess, named as the board names it: the two biggest reads. The join word

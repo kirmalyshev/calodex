@@ -23,7 +23,7 @@ import { MAX_MEAL_PORTIONS, MEAL_CARD_TEXT_MAX, cleanMealCardText } from "../../
 import type { FoodSearchResponse } from "@eait/shared/contract";
 import { dateMinus, isCalendarDate, localDate, localTime, weekStart } from "../../shared/dates.ts";
 import { UNIT_KCAL, countText, kcalNumbers, numbers, spellUnit, wholeNumbers } from "../../shared/lang.ts";
-import { mealEditParams, mealEditRequest, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
+import { itemEditRequest, mealEditParams, previewKcal, scaledItem } from "../../shared/meal-edit.ts";
 import { formatMealShareText } from "../../shared/meal-share.ts";
 import { mealPortionAmount, mealPortionBases, mealPortionBasisText, mealPortionCount, type MealPortionBasis } from "../../shared/meal-portions.ts";
 import { mealCopyFor } from "../../shared/app/meal-copy.ts";
@@ -57,6 +57,7 @@ import {
   sourcesRow,
 } from "../shell.ts";
 import * as analytics from "../analytics.ts";
+import { portionsSession } from "../portions-session.ts";
 import { toast } from "../panel.ts";
 
 // The screen the meal was opened from — Update closes back to it, where the row carries the progress.
@@ -98,13 +99,14 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
   const dateText = dayText;
   const dayName = (d: string): string =>
     d === today ? COPY.today : d === dateMinus(today, 1) ? COPY.yesterday : dateText(d);
-  const mealTime = (m: MealRecord): string => localTime(zone, new Date(m.ts));
+  const mealTime = (m: MealRecord): string => localTime(m.logged_zone ?? zone, new Date(m.ts));
   const meta = (m: MealRecord): string =>
     fill(mc.sheetWhen, { day: dayName(m.date), time: mealTime(m) });
 
   // The portions switch is display state, never a write: the stored meal stays the one portion the
   // diary logged. Whole and per-100g are views of it through `meal-portions.ts`; the write path is
   // only the stepper's `{ portions }` PATCH, where the server rescales and recomputes verdicts.
+  const portionsEdit = portionsSession((meal, portions) => enqueueUpdate(meal, { kind: "ingredients", edit: { portions } }));
   const basisSelections = new Map<string, MealPortionBasis>();
   const portionBasis = (meal: MealRecord): MealPortionBasis => {
     if (mealPortionCount(meal) <= 1) return "portion";
@@ -405,7 +407,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
    * `web/meal-ingredient.html` (#188): the name, the meal it belongs to, the amount in grams with
    * "was" under it, the item's kcal live off its own density, this meal's stored total and
    * verdicts. The bin PATCHes the item off the meal at once; Done PATCHes the grams —
-   * `mealEditRequest` sends `{ items }` alone and a Done that moved nothing writes nothing.
+   * `itemEditRequest` names the one item and a Done that moved nothing writes nothing.
    */
   const ingredientPanel = (meal: MealRecord, index: number): { node: HTMLElement; focus: HTMLElement } => {
     const item = meal.items[index]!;
@@ -458,7 +460,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
                 `${kn(Math.round(f.kcal_per_100g))}${UNIT_KCAL[lang]} / ${fill(mc.phoneGrams, { n: n(100) })}`));
             }
             row.addEventListener("click", () => {
-              enqueueUpdate(meal, { kind: "ingredients", edit: { swap: { index, ref: f.id } } });
+              enqueueUpdate(meal, { kind: "ingredients", edit: { swap: { index, ref: f.id, name: item.name } } });
               closeOverlay();
             });
             return row;
@@ -574,10 +576,10 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     });
     drawMove();
 
-    // Both writes end in the same PATCH: items only — the server derives the totals, and the
+    // Both writes end in the same PATCH: this one item — the server derives the totals, and the
     // detail re-reads them on the redraw.
-    const applyItems = (items: MealItem[], typed?: string): void => {
-      const req = mealEditRequest(meal, items);
+    const apply = (g: number | null, typed?: string): void => {
+      const req = itemEditRequest(meal, index, g);
       if (req === null) { closeOverlay(); return; }
       enqueueUpdate(meal, { kind: "ingredients", edit: req }, typed === undefined ? undefined : { index, value: typed });
       closeOverlay();
@@ -586,10 +588,9 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     done.type = "button";
     done.addEventListener("click", () => {
       const g = gramsNow();
-      applyItems(g === null ? [...meal.items]
-        : meal.items.map((it, i) => (i === index ? scaledItem(it, g) : it)), grams.value);
+      apply(g ?? item.grams, grams.value);
     });
-    bin.addEventListener("click", () => applyItems(meal.items.filter((_, i) => i !== index)));
+    bin.addEventListener("click", () => apply(null));
     // Grams put back after a failed save draw their preview like typed ones.
     if (grams.value !== `${item.grams}`) grams.dispatchEvent(new Event("input"));
     dlg.append(done);
@@ -864,7 +865,6 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     const count = mealPortionCount(meal);
     const basis = portionBasis(meal);
     const figures = shareFigures(meal);
-    const countString = countText(lang)(mc.portionsCount, count);
     const basisLine = count <= 1 ? null : mealPortionBasisText(meal, basis, lang);
     if (count <= 1) {
       // A plate is the meal sheet it always was: title left, the one kcal figure right. The
@@ -917,14 +917,22 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     for (const [button, label, delta] of [[fewer, mc.portionsFewer, -1], [more, mc.portionsMore, 1]] as const) {
       button.type = "button";
       button.setAttribute("aria-label", label);
-      button.disabled = updating || (delta < 0 ? count <= 1 : count >= MAX_MEAL_PORTIONS);
       button.addEventListener("click", () => {
-        const next = Math.min(MAX_MEAL_PORTIONS, Math.max(1, count + delta));
-        if (next !== count) enqueueUpdate(meal, { kind: "ingredients", edit: { portions: next } });
+        portionsEdit.step(meal, delta);
+        paintCount();
       });
     }
+    const shownCount = el("b", "num svnum");
+    // A burst moves only the figure; the write goes out when it settles (#4537).
+    const paintCount = (): void => {
+      const shown = portionsEdit.shown(meal, updating);
+      shownCount.textContent = countText(lang)(mc.portionsCount, shown);
+      fewer.disabled = updating || shown <= 1;
+      more.disabled = updating || shown >= MAX_MEAL_PORTIONS;
+    };
+    paintCount();
     const portionsCtl = el("span", "portionsctl");
-    portionsCtl.append(fewer, el("b", "num svnum", countString), more);
+    portionsCtl.append(fewer, shownCount, more);
     stepperRow.append(el("span", "svlab", mc.portionsLabel), portionsCtl);
     sheet.append(stepperRow);
     // The health score is the SERVER'S (`MealRecord.healthScore`, S10): drawn, never computed here.

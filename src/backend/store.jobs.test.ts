@@ -310,6 +310,17 @@ function jobs(name: string, make: () => Promise<Store>) {
       expect(await s.settleJob(userId, j.clientId, a, { kind: "done" })).toBe(true);
     });
 
+    it("charges nothing for a job removed while it ran (calodex_app#4899)", async () => {
+      const { s, userId } = await fresh();
+      const j = job();
+      await s.enqueueJob(userId, j);
+      const owner = `a-${crypto.randomUUID()}`;
+      await s.claimJob(owner, REGISTRY, LEASE_MS);
+      await s.removeJob(userId, j.clientId);
+      expect(await s.chargeAnalysis(userId, "2026-08-17", "photo", { job: { clientId: j.clientId, owner } })).toBe("lost");
+      await s.settleJob(userId, j.clientId, owner, { kind: "removed" });
+    });
+
     it("pushes once, and never for a removed or followed job", async () => {
       const { s, userId } = await fresh();
       const pushed = job(), removed = job(), followed = job();

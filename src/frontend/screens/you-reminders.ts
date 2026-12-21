@@ -5,7 +5,7 @@
 // the new position, a failure puts it back.
 
 import { getPushConsent, setPushConsent } from "../api.ts";
-import { pushSupported, subscribeWeb } from "../push.ts";
+import { pushSupported, subscribeWeb, subscribedHere } from "../push.ts";
 import { el } from "../shell.ts";
 import { remindersWebCopyFor } from "../../shared/app/reminders-web-copy.ts";
 import { MEAL_SLOTS, mealReminderCopyFor, type MealReminders } from "../../shared/meal-reminders.ts";
@@ -29,7 +29,7 @@ export async function mealReminderRows(
   // keeps the old line: the reminders are the iPhone's.
   const key = consent.webPushKey;
   const canWeb = pushSupported() && key !== null;
-  const subscribed = canWeb && consent.notifications && Notification.permission === "granted";
+  const subscribed = canWeb && consent.notifications && await subscribedHere().catch(() => false);
   const C = remindersWebCopyFor(lang);
   const note = el("div", "sub", subscribed ? C.note : words.webNote);
   rows.push(head, note);

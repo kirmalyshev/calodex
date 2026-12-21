@@ -80,6 +80,12 @@ export interface Entitlement {
    */
   productId?: string | null;
   /**
+   * Where the live subscription was bought, so a client says where it is cancelled: the App Store
+   * has nothing of a web purchase (calodex_app#4899). Null when none is live or the store is not
+   * known. OPTIONAL like `lapsed`.
+   */
+  source?: SubscriptionSource | null;
+  /**
    * The end of the referral week (#899) — a friend's free week, or the weeks a referrer earned —
    * while it is the ONLY grant keeping this account in, else null. Sent on that condition for the
    * reason `expiresAt` is: a date beside a live subscription or a lifetime unlock would describe a
@@ -87,6 +93,18 @@ export interface Entitlement {
    * referral week and not the lifetime unlock. OPTIONAL like `lapsed`.
    */
   bonusUntil?: string | null;
+}
+
+export type SubscriptionSource = "app_store" | "play_store" | "web";
+
+/** RevenueCat's `store` as a client needs it. Null for one it cannot send anybody to. */
+export function subscriptionSource(store: string | null | undefined): SubscriptionSource | null {
+  switch (store) {
+    case "APP_STORE": case "MAC_APP_STORE": return "app_store";
+    case "PLAY_STORE": return "play_store";
+    case "RC_BILLING": case "STRIPE": case "PADDLE": return "web";
+    default: return null;
+  }
 }
 
 /** What an account that has never purchased looks like. The overwhelmingly common case. */

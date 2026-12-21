@@ -54,7 +54,7 @@ export interface NewJob {
  * write enforces the larger of the two, so a grant edited mid-charge is still read under the lock.
  */
 export type SpendLimit = { over: "day"; max: number } | { over: "lifetime"; floor: number };
-/** `chargeAnalysis`'s answer: the charge's id and whether this call took it, `"cap"` on the limit, `"lost"` on a gone lease. */
+/** `chargeAnalysis`'s answer: the charge's id and whether this call took it, `"cap"` on the limit, `"lost"` on a gone lease or a removed job. */
 export type ChargeOutcome = { analysisId: string; fresh: boolean } | "cap" | "lost";
 
 export interface JobRecord {
@@ -265,6 +265,8 @@ export interface StoredEntitlement {
   /** The most recently applied grant came from RevenueCat's SANDBOX (TestFlight, Test Store), ieat-app#2899.
    *  Present only when true — both implementations leave it off otherwise. Decides nothing but the admin's tester read. */
   sandbox?: boolean;
+  /** RevenueCat's `store` for the current SUBSCRIPTION, verbatim (`APP_STORE`, `RC_BILLING`). Absent when unknown. */
+  store?: string | null;
 }
 
 /**
@@ -387,6 +389,8 @@ export interface EntitlementPatch {
   /** The event came from RevenueCat's SANDBOX environment. Written on every applied patch, so it
    *  describes the most recently applied grant. Absent reads as false. */
   sandbox?: boolean;
+  /** Which store sold the subscription this event describes. Written with the expiry only. */
+  store?: string | null;
 }
 
 /**
@@ -1783,6 +1787,12 @@ export interface Store {
   // ── Profile ────────────────────────────────────────────────────────────────────────────────
   getProfile(userId: string): Promise<Profile | null>;
   patchProfile(userId: string, patch: ProfilePatch): Promise<Profile>;
+  /**
+   * Scoped. `restrictions` moves from exactly `from` to `to`; false when it is no longer `from`.
+   * One column holds the diet and the medical answers, so a list composed from an older read must
+   * not land over the other half (calodex_app#4899).
+   */
+  swapRestrictions(userId: string, from: readonly string[], to: readonly string[]): Promise<boolean>;
 
   // ── The paid tier ──────────────────────────────────────────────────────────────────────────
   //
@@ -2064,7 +2074,8 @@ export interface Store {
   /** Scoped. The zone the app reported, or null. */
   timezoneOf(userId: string): Promise<string | null>;
   /** Scoped. Store the zone the app reported on open (already validated by the caller). */
-  setTimezone(userId: string, timezone: string): Promise<void>;
+  /** A browser's zone (`web`) never replaces one a phone reported: the pushes follow the phone. */
+  setTimezone(userId: string, timezone: string, by?: "app" | "web"): Promise<void>;
   /** Scoped. Store the distribution channel the app reported (ieat-app#2899): the latest wins, the
    *  first is kept. A no-op write when it has not changed. */
   setChannel(userId: string, channel: DistributionChannel): Promise<void>;
@@ -2102,6 +2113,12 @@ export interface Store {
   settleSend(userId: string, id: string, patch: SendPatch): Promise<void>;
   /** Accepted rows whose receipt has not been read yet, oldest first, across users. */
   sendsAwaitingReceipt(limit: number): Promise<SendLogRow[]>;
+  /**
+   * Rows still `queued` from before `before`, across users: the process sending them died (a deploy)
+   * between the row and its ticket. Whether they went out is unknown, so they end `expired`, reason
+   * `interrupted`, and are never sent again. Returns how many.
+   */
+  expireStuckSends(before: number): Promise<number>;
   /** Scoped. This account's newest rows first. */
   sendLogFor(userId: string, limit: number): Promise<SendLogRow[]>;
   /** Admin, every account: the newest rows first (#844). Every row but dry and held-out ones (they carry no text and would fill the list), admin test sends included (`variant: "admin-test"`). The caller clamps `limit`. */
@@ -2129,8 +2146,8 @@ export interface Store {
   listCampaigns(): Promise<CampaignRow[]>;
   getCampaign(id: string): Promise<CampaignRow | null>;
   createCampaign(row: CampaignRow): Promise<void>;
-  /** The updated row, or null when there is no such campaign. */
-  updateCampaign(id: string, patch: CampaignPatch): Promise<CampaignRow | null>;
+  /** The updated row, or null when there is no such campaign, or, given `from`, when it has left that status since the caller read it. */
+  updateCampaign(id: string, patch: CampaignPatch, from?: CampaignStatus): Promise<CampaignRow | null>;
   /**
    * `scheduled` -> `running`, guarded in the statement: true only when this call moved it. A
    * campaign killed or paused between the runner's read and this write stays so.
@@ -2481,7 +2498,8 @@ export interface Store {
   updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number): Promise<MealRecord | "conflict" | null>;
   /** The meal and its photos (#608). True when this call removed the caller's meal. */
   deleteMeal(userId: string, mealId: string): Promise<boolean>;
-  mealsForDate(userId: string, date: string): Promise<MealRecord[]>;
+  /** With each meal's `version`: the phone's mirror into Apple Health orders two copies by it. */
+  mealsForDate(userId: string, date: string): Promise<VersionedMeal[]>;
   /**
    * The meals dated within `[from, to]`, both inclusive, NEWEST first, at most `limit`.
    *
@@ -2642,6 +2660,12 @@ export interface Store {
   pendingsFor(userId: string): Promise<PendingMeal[]>;
   /** True when this call removed a LIVE row. The drop is the CLAIM on a proposal: confirm and cancel both take it first, and whoever gets false lost the race — or found it expired, which nobody may claim. */
   dropPending(userId: string, pendingId: string): Promise<boolean>;
+  /**
+   * The confirm, in one transaction: the live proposal under `meal.id` goes, every other offer of the
+   * account goes with it (#69), and the meal is written. False, and nothing written, when no live
+   * proposal stood there — a cancel, an expiry or another confirm came first. A throw leaves the proposal.
+   */
+  landPending(userId: string, meal: MealRecord): Promise<boolean>;
   /**
    * Rewrite a live proposal — a correction on an offer still standing amends it rather than
    * logging over it (#1117). Scoped like every write here, and live-only like `dropPending`:
@@ -3004,7 +3028,7 @@ export function planTransfer(
       ...base,
       ...(takeSub ? {
         expiresAt: from.expiresAt, expiresEventAt: stamp(into?.expiresEventAt), trial: from.trial === true,
-        productId: from.productId,
+        productId: from.productId, store: from.store ?? null,
       } : {}),
       ...(takeLife ? { lifetimeProductId: from.lifetimeProductId, lifetimeEventAt: stamp(into?.lifetimeEventAt) } : {}),
       eventAt: stamp(into?.eventAt),
@@ -3017,6 +3041,36 @@ export function planTransfer(
       ...(takeLife ? { lifetimeProductId: null, lifetimeEventAt: at } : {}),
       eventAt: stamp(from.eventAt),
     },
+  };
+}
+
+/**
+ * What the survivor of a merge holds, for both stores. The subscription follows `planTransfer`'s
+ * rule: a live one beats a lapsed one, the later end wins between two live ones, and only between two
+ * lapsed ones does the newer event. The unlock is one product, so its newer event is the truth,
+ * a refund included. Clocks only move forward. Null when the merged-away account holds no record.
+ */
+export function mergeEntitlements(
+  from: ClockedEntitlement | null, into: ClockedEntitlement | null, now: number,
+): ClockedEntitlement | null {
+  if (from === null) return into;
+  if (into === null) return from;
+  const ms = (v: string | null) => (v === null ? -Infinity : Date.parse(v));
+  const later = (a: string | null, b: string | null) => (ms(a) > ms(b) ? a : b);
+  const fromLive = ms(from.expiresAt) > now;
+  const intoLive = ms(into.expiresAt) > now;
+  const takeSub = fromLive || intoLive
+    ? fromLive && (!intoLive || ms(from.expiresAt) > ms(into.expiresAt))
+    : ms(from.expiresEventAt) > ms(into.expiresEventAt);
+  const takeLife = ms(from.lifetimeEventAt) > ms(into.lifetimeEventAt);
+  const sub = takeSub ? from : into;
+  return {
+    expiresAt: sub.expiresAt, expiresEventAt: later(from.expiresEventAt, into.expiresEventAt),
+    trial: sub.trial === true, productId: sub.productId, store: sub.store ?? null,
+    lifetimeProductId: (takeLife ? from : into).lifetimeProductId,
+    lifetimeEventAt: later(from.lifetimeEventAt, into.lifetimeEventAt),
+    eventAt: later(from.eventAt, into.eventAt)!,
+    sandbox: (takeSub || takeLife ? from : into).sandbox === true,
   };
 }
 

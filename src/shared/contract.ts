@@ -619,7 +619,7 @@ export const ROUTES = {
   /** DELETE — remove one saved meal. Meals already logged from it are untouched. */
   savedMeal: (id: string) => `/v1/saved-meals/${encodeURIComponent(id)}`,
   /**
-   * POST `{ dayOffset }` ({@link RedateMealRequest}) — log the saved composition as a NEW meal on
+   * POST `{ dayOffset, clientId }` ({@link SavedMealLogRequest}) — log the saved composition as a NEW meal on
    * today minus `dayOffset` (the day open on Home), unbilled. Answers `MealLogged | TargetGone`.
    */
   savedMealLog: (id: string) => `/v1/saved-meals/${encodeURIComponent(id)}/log`,
@@ -1296,7 +1296,8 @@ export interface PatchProfileRequest {
 export interface ProfileRejected {
   error: "invalid-profile";
   field: keyof PatchProfileRequest;
-  reason: "target-weight-below-healthy-bmi" | "age-below-minimum" | "out-of-range";
+  /** `target-against-goal`: gaining to a weight at or under today's, or losing to one at or over it. The words are `checkDirection`'s. */
+  reason: "target-weight-below-healthy-bmi" | "target-against-goal" | "age-below-minimum" | "out-of-range";
   /** Present for `target-weight-below-healthy-bmi` — what the app shows as the lowest it accepts. */
   minHealthyKg?: number;
 }
@@ -1512,7 +1513,14 @@ export interface EditMealRequest {
    * nutrition itself; a client cannot send a number the catalog does not carry. Applied after
    * `items`, to the index in the resulting list.
    */
-  swap?: { index: number; ref: string };
+  swap?: { index: number; ref: string; name?: string };
+  /**
+   * ONE item, at new `grams` or gone (`remove`), named as well as numbered (calodex_app#4899). The
+   * server applies it to the plate as it stands, so an edit made over an older read cannot put a
+   * whole old plate back over what the chat added meanwhile; an item that is no longer there answers
+   * `meal-changed`. Sent ALONE. What the clients send; `items` stays for shipped builds.
+   */
+  item?: { index: number; name: string; grams: number } | { index: number; name: string; remove: true };
   kcal?: number;
   protein_g?: number;
   carbs_g?: number;
@@ -1596,9 +1604,17 @@ export function isEditMealRequest(body: unknown): body is EditMealRequest {
   if (b.swap !== undefined) {
     const w = b.swap as Record<string, unknown> | null;
     if (typeof w !== "object" || w === null || Array.isArray(w)) return false;
-    if (Object.keys(w).some((k) => k !== "index" && k !== "ref")) return false;
+    if (Object.keys(w).some((k) => k !== "index" && k !== "ref" && k !== "name")) return false;
+    if (w.name !== undefined && (typeof w.name !== "string" || w.name.length > MAX_ITEM_NAME)) return false;
     if (!Number.isInteger(w.index) || (w.index as number) < 0 || (w.index as number) >= MAX_MEAL_ITEMS) return false;
     if (typeof w.ref !== "string" || w.ref.length === 0 || w.ref.length > MAX_ITEM_NAME) return false;
+  }
+  if (b.item !== undefined) {
+    const w = b.item as Record<string, unknown> | null;
+    if (typeof w !== "object" || w === null || Array.isArray(w) || Object.keys(b).some((k) => k !== "item")) return false;
+    if (Object.keys(w).length !== 3 || typeof w.name !== "string" || w.name.length > MAX_ITEM_NAME) return false;
+    if (!Number.isInteger(w.index) || (w.index as number) < 0 || (w.index as number) >= MAX_MEAL_ITEMS) return false;
+    if (w.remove !== true && !(amount(w.grams) && "grams" in w)) return false;
   }
   if (b.items !== undefined) {
     if (!Array.isArray(b.items) || b.items.length > MAX_MEAL_ITEMS) return false;
@@ -1730,8 +1746,8 @@ export interface PushTokenRequest {
   /**
    * The IANA zone the phone dates its days in (`Intl.DateTimeFormat().resolvedOptions().timeZone`),
    * sent on every launch. Optional on the wire and ignored when it is not a zone this server knows,
-   * so an older build, or a runtime that reports nothing, still registers. The 20:30 line and the
-   * one-a-day slot use it; absent, they use the instance zone.
+   * so an older build, or a runtime that reports nothing, still registers. The account's day follows
+   * it; `TIMEZONE_HEADER` is the newer way to say the same on every request.
    */
   timezone?: string;
 }
@@ -1745,6 +1761,14 @@ export interface PushTokenRequest {
  * CLIENT-REPORTED, so it classifies accounts in the admin and gates nothing else, ever.
  */
 export const CHANNEL_HEADER = "x-eait-channel";
+
+/**
+ * The IANA zone of the device making the request, on every request of the app and the web app
+ * (calodex_app#4899). The account's day starts and ends by it: this request is answered in it, and the
+ * server keeps it for what it sends on its own (a push, a queued photo). A value that is not a zone is
+ * ignored, and absent (an older build) the zone last reported stands.
+ */
+export const TIMEZONE_HEADER = "x-eait-timezone";
 
 export const DISTRIBUTION_CHANNELS = ["appstore", "testflight", "dev"] as const;
 export type DistributionChannel = (typeof DISTRIBUTION_CHANNELS)[number];
@@ -2524,6 +2548,14 @@ export const NUMBERS_NAME_MAX = 80;
 export const NUMBERS_MAX_KCAL = 5000;
 export const NUMBERS_MAX_GRAMS = 500;
 export const NUMBERS_MAX_SODIUM_MG = 20000;
+
+/**
+ * `POST /v1/saved-meals/:id/log`. `clientId` is the tap's own id, as {@link MessageRequest} has it: sent
+ * again after a lost answer, the meal is logged once. Absent from builds before it.
+ */
+export interface SavedMealLogRequest extends RedateMealRequest {
+  clientId?: string;
+}
 
 /**
  * `POST /v1/meals/numbers`. A meal typed by hand: the name and the four required numbers, then the

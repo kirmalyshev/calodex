@@ -8,7 +8,7 @@
 
 import { MAX_PROFILE_TEXT,
   BARRIERS, COUNTED_BEFORE, DIETS, LANGS, MEDICAL_TAGS, PACES, RESTRICTION_TAGS, SEXES, SITUATIONS, STREAK_GOALS, STRUGGLES, UNITS,
-  checkTargetWeight, explainTargets,
+  againstGoal, checkTargetWeight, explainTargets,
   ageFrom, isAcceptableWeightKg, isDietTag, isMedicalTag, dateMinus, localDate, migrateActivityLevel, offerMath,
   paywallPrice, perMonth, threadCopyFor, payCopyFor, yearlySave, yearlySaveLine,
   type Lang, type Pace, type PatchProfileRequest, type Profile,
@@ -229,6 +229,7 @@ export async function patchProfile(
   deps: EngineDeps,
   userId: string,
   req: PatchProfileRequest,
+  attempt = 0,
 ): Promise<PatchOutcome | null> {
   const current = await deps.store.getProfile(userId);
   if (!current) return null;
@@ -458,6 +459,21 @@ export async function patchProfile(
     if (req.goal === null) return reject("goal", "out-of-range");
     if (req.weight_kg === null) return reject("weight_kg", "out-of-range");
   }
+  // The stored target against what this patch changes around it (calodex_app#4899). A target being
+  // SET on the wrong side of the weight is refused; one already stored gives way to a new goal or a
+  // corrected height, the way `reconcileGoalEdit` reads them: an intent and a fact.
+  const { goal, weight_kg: weight, target_weight_kg: target } = merged;
+  if (target !== null) {
+    const goalMoved = patch.goal !== undefined && patch.goal !== current.goal;
+    const targetMoved = patch.target_weight_kg !== undefined && target !== current.target_weight_kg;
+    const against = goal !== null && weight !== null && againstGoal(goal, weight, target);
+    if (targetMoved && against) return reject("target_weight_kg", "target-against-goal");
+    if (!targetMoved && ((goalMoved && against)
+      || (patch.height_cm !== undefined && !checkTargetWeight(target, merged.height_cm).ok))) {
+      patch.target_weight_kg = null;
+      merged.target_weight_kg = null;
+    }
+  }
   // A maintainer is asked neither a target nor a pace (`stepApplies`). Leaving maintain after
   // onboarding brings both into scope. The target is NOT required with the goal: the web walk asks
   // one field per PATCH and the target question does not exist while the goal is `maintain`, so a
@@ -506,6 +522,14 @@ export async function patchProfile(
     patch.filled_fields = [...new Set([...(patch.filled_fields ?? current.filled_fields ?? []), "pace"])];
   }
 
+  // Composed from `current`: if another answer moved the list since, this one is worked out again.
+  if (patch.restrictions !== undefined) {
+    if (!(await deps.store.swapRestrictions(userId, current.restrictions, patch.restrictions))) {
+      if (attempt >= 5) throw new Error("restrictions kept moving under a profile patch");
+      return patchProfile(deps, userId, req, attempt + 1);
+    }
+    delete patch.restrictions;
+  }
   const profile = await deps.store.patchProfile(userId, patch);
 
   // A typed weight is also a weigh-in (#84): the log the Progress chart draws has a manual half,

@@ -12,7 +12,7 @@ import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
-import { FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
+import { dayMonthAt, FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -3172,6 +3172,19 @@ describe("the soft offer after the plan", () => {
     expect(html).not.toContain('/start/streak');
   });
 
+  it("dates the first charge in the account's own zone, not the server's (calodex_app#4899)", async () => {
+    const session = await toPlan(true);
+    const { rows } = await store.adminListUsers({ limit: 1, today: localDate(CONFIG.timezone) });
+    const at = new Date(Date.now() + PAYWALL.yearlyTrialDays * 86_400_000);
+    // Of the two edges of the calendar, the one standing on another day than the server right now.
+    const day = (zone: string) => localDate(zone, at);
+    const zone = ["Pacific/Kiritimati", "Etc/GMT+12"].find((z) => day(z) !== day(CONFIG.timezone))!;
+    await store.setTimezone(rows[0]!.userId, zone);
+    const html = await (await get("/start/offer?step=try", session)).text();
+    expect(html).toContain(dayMonthAt("en", zone, at));
+    expect(html).not.toContain(dayMonthAt("en", CONFIG.timezone, at));
+  });
+
   it("keeps the offer behind its own route — the plan leads straight to it (#3906)", async () => {
     const session = await toPlan();
     const html = await (await get("/start/plan", session)).text();
@@ -4956,6 +4969,22 @@ describe("refer a friend", () => {
     const userId = await webUser(signed);
     expect((await store.referralOf(userId))!.applied).toBe(true);
     expect(await store.bonusUntil(userId)).not.toBeNull();
+  });
+
+  it("applies the friend's link on the way to the checkout, so a purchase with no trial keeps both weeks (calodex_app#4899)", async () => {
+    router({ ...CONFIG, webPaywall: { ...PAYWALL, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    const out = await get("/start/checkout?plan=yearly", `${session}; eait_ref=${code}`);
+    expect(out.headers.get("location")).toBe(`https://pay.example/y?u=${userId}`);
+    expect(out.headers.getSetCookie().some((c) => c.startsWith("eait_ref=;"))).toBe(true);
+    expect((await store.referralOf(userId))!.applied).toBe(true);
+    // The payment lands after the code: the friend counts, and the referrer is rewarded.
+    expect(await store.grantReferralWeek(userId, new Date(Date.now() + 1000).toISOString(), 7, "tx-e1", "otx-e1")).toBe(true);
+    expect(await store.bonusUntil(referrer)).not.toBeNull();
   });
 
   it("a walk with no ?ref= goes from the country straight to the product (#3195)", async () => {

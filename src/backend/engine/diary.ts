@@ -62,7 +62,7 @@ export async function day(
   // by instant would interleave those. A tie on the shown minute falls to the meal's ts, newest
   // first as well.
   const meals = (await deps.store.mealsForDate(userId, on))
-    .map((m) => ({ m, at: localTime(deps.config.timezone, new Date(m.ts)) }))
+    .map((m) => ({ m, at: localTime(m.logged_zone ?? deps.config.timezone, new Date(m.ts)) }))
     .sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : a.m.ts > b.m.ts ? -1 : a.m.ts < b.m.ts ? 1 : 0))
     .map(({ m }) => m)
     // The row's own words, worded HERE — the web bundle carries no i18n catalog, so a meal's

@@ -104,7 +104,7 @@ export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTu
   const projected = projectGoal(input.profile, basis);
   const context: CoachContext = {
     profile: input.profile, targets, basis, today, localTime: localTime(zone),
-    todayMeals: input.todayRows.map((m) => ({ time: localTime(zone, new Date(m.ts)), items: m.items.map((i) => i.name), kcal: m.kcal, protein_g: m.protein_g })),
+    todayMeals: input.todayRows.map((m) => ({ time: localTime(m.logged_zone ?? zone, new Date(m.ts)), items: m.items.map((i) => i.name), kcal: m.kcal, protein_g: m.protein_g })),
     week: input.week,
     ...(input.discussed ? { focusMeal: input.discussed } : {}),
     projection: projected === null ? null
@@ -160,7 +160,7 @@ export function coachTools(deps: EngineDeps, userId: string, today: string): Coa
       }
       const rows = await deps.store.mealsSince(userId, from, to, COACH_MEALS_LIMIT);
       return rows.map((m) => ({
-        date: m.date, time: localTime(deps.config.timezone, new Date(m.ts)),
+        date: m.date, time: localTime(m.logged_zone ?? deps.config.timezone, new Date(m.ts)),
         items: m.items.map((i) => ({ name: i.name, grams: i.grams })),
         kcal: Math.round(m.kcal), protein_g: Math.round(m.protein_g), carbs_g: Math.round(m.carbs_g),
         fat_g: Math.round(m.fat_g), satfat_g: Math.round(m.satfat_g), fiber_g: Math.round(m.fiber_g),

@@ -2,6 +2,7 @@
 // whole contract, and it is what keeps the HTTP API a front end rather than the engine itself.
 
 export type { EngineDeps } from "./deps.ts";
+export { forAccount } from "./zone.ts";
 export { checkCaps, type CapScope } from "./caps.ts";
 export { adminUserChat, adminUserDiary, adminRangeOf, adminWindowEcho, ADMIN_MEAL_ROWS, adminRecognitions, adminRecognition, type AdminDiary } from "./admin.ts";
 export {

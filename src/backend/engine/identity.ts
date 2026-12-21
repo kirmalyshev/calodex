@@ -12,9 +12,10 @@
 import { PROVIDERS, signsIn } from "@eait/shared";
 import type { AuthProviderResponse, Lang, LinkOutcome, Provider } from "@eait/shared";
 import { AuthError, type IdentityVerifier, type VerifiedIdentity } from "../auth/verify.ts";
-import type { ProfilePatch } from "../store.ts";
+import { blankProfile, type ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { claimCode } from "./pairing.ts";
+import { followNewestWeighIn, newestWeighIn } from "./weights.ts";
 
 /**
  * An account is anonymous while `device` is the only thing that SIGNS ANYBODY IN to it.
@@ -126,11 +127,15 @@ export async function completeSignIn(
       const answered = await deps.store.getProfile(currentUserId);
       if (answered !== null) {
         overlay = {};
+        const untouched = blankProfile(currentUserId, answered.lang) as unknown as Record<string, unknown>;
         for (const [k, v] of Object.entries(answered)) {
           // `user_id` is not a field, `lang` is never re-decided by a sign-in (above), and null
           // is "never answered", not an answer — the field only the stale account filled survives.
           // A field the SYSTEM filled is not an answer, so it is not copied, and `filled_fields`
           // itself is provenance, not a field (ieat-app#2676).
+          // Nor is a value the row was BORN with (a switch still on, no restrictions yet), except that
+          // no restrictions is an answer once the walk is complete.
+          if (JSON.stringify(v) === JSON.stringify(untouched[k]) && !(k === "restrictions" && answered.onboarded_at !== null)) continue;
           if (k !== "user_id" && k !== "lang" && k !== "filled_fields" && v !== null
             && !(answered.filled_fields ?? []).includes(k)) {
             (overlay as Record<string, unknown>)[k] = v;
@@ -142,6 +147,7 @@ export async function completeSignIn(
         if (kept.length !== staleFilled.length) overlay.filled_fields = kept;
       }
     }
+    const [brought, held] = [await newestWeighIn(deps, currentUserId), await newestWeighIn(deps, existing)];
     const moved = await deps.store.mergeUsers(currentUserId, existing, overlay);
     userId = existing;
     if (moved === "not-anonymous") {
@@ -159,6 +165,13 @@ export async function completeSignIn(
       outcome = "merged";
       mergedMeals = moved;
       deps.analytics?.merge(existing, currentUserId);
+      // The session's weigh-ins moved into the log. When the newest one is theirs, the profile the
+      // plan is computed from follows it. The merge is committed, so a failure here is a log line.
+      if (brought && (!held || brought.date > held.date)) {
+        await followNewestWeighIn(deps, existing).catch((e: unknown) => {
+          console.error(`[eait] merged weight not followed: ${(e as Error)?.message ?? e}`);
+        });
+      }
     }
   } else {
     // Two accounts that both have real identities. Merging them is a decision with no safe

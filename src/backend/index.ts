@@ -32,6 +32,7 @@ import { memoryStore } from "./store.memory.ts";
 import { postgresStore } from "./store.pg.ts";
 import { SWITCH_KEYS, type Store, type SwitchKey } from "./store.ts";
 import { createBot, superviseBot } from "./telegram/bot.ts";
+import { leaderBot } from "./telegram/leader-bot.ts";
 import { installBrandSource, withRequestBrand } from "./brand.ts";
 
 const demo = process.argv.includes("--demo");
@@ -390,18 +391,14 @@ const ELECTION_MS = 15_000;
 let leader = false;
 /** Set the moment a shutdown starts: `/health` goes 503 and the election stops re-contesting. */
 let draining = false;
-let telegram: { stop(): Promise<void> } | null = null;
 const telegramConfigured = !demo && config.telegramBotToken !== "";
-const startTelegram = (): void => {
-  if (!telegramConfigured || telegram !== null) return;
-  telegram = superviseBot(createBot(deps, config.telegramBotToken), {
-    up(username) {
+const telegram = leaderBot(() => superviseBot(createBot(deps, config.telegramBotToken), {
+  up(username) {
       if (config.telegramBotUsername !== username) console.log(`[eait] telegram connector on as @${username}`);
       config.telegramBotUsername = username;
     },
-    down() { config.telegramBotUsername = ""; },
-  });
-};
+  down() { config.telegramBotUsername = ""; },
+}));
 const elect = async (): Promise<void> => {
   if (draining) return;
   let held: boolean;
@@ -420,15 +417,14 @@ const elect = async (): Promise<void> => {
   leader = held;
   if (held) {
     console.log("[eait] this replica is the leader");
-    startTelegram();
+    if (telegramConfigured) telegram.on();
     void sweepHealthRetention();
     void reaskAttributionTokens();
     void refreshFoodCatalog();
     return;
   }
   console.log("[eait] leadership lost; the singletons stop here");
-  await telegram?.stop();
-  telegram = null;
+  await telegram.off();
 };
 await elect();
 setInterval(() => { void elect(); }, ELECTION_MS).unref?.();
@@ -720,7 +716,7 @@ console.log(`[eait] config ${JSON.stringify(redact(config))}`);
 //
 // DORMANT UNLESS A TOKEN IS SET, and never under `--demo`: one line says which. It long-polls on
 // the LEADER — a second replica running a second poll is a 409 from Telegram, and a deploy is
-// when that second replica exists — so `startTelegram` runs inside the election above rather
+// when that second replica exists — so `telegram.on` runs inside the election above rather
 // than here. The username getMe answers is written onto the config, which is what draws every
 // Connect Telegram link.
 if (!telegramConfigured) {
@@ -743,7 +739,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     await stopping;
     // The connector before the pool: a handler still running holds the store, and it must finish
     // its turn before the pool it writes through is gone.
-    await telegram?.stop();
+    await telegram.off();
     // Released, not left for a dead session to hand back: the next leader takes the singletons
     // at once instead of after the lock times out.
     await store.releaseLeadership();

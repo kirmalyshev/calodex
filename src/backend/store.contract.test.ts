@@ -1090,6 +1090,32 @@ function contract(name: string, make: () => Promise<Store>) {
       })).toBe(false);
     });
 
+    // #4899 D1: the account signed into holds a lapsed monthly whose expiry event is NEWER than the
+    // live yearly bought on the anonymous session. Event order alone deleted the yearly.
+    it("keeps a live subscription across a merge over a lapsed one with a newer event", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      const day = 86_400_000;
+      const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
+      const yearly = { expiresAt: iso(300 * day), productId: "yearly", eventAt: iso(-65 * day) };
+      const lapsed = { expiresAt: iso(-2 * day), productId: "monthly", eventAt: iso(-1 * day) };
+      await s.putEntitlement(anon, yearly);
+      await s.putEntitlement(real, lapsed);
+      await s.mergeUsers(anon, real);
+      expect(await s.getEntitlement(real)).toMatchObject({ expiresAt: yearly.expiresAt, productId: "yearly" });
+      // The clock moved forward only, so the lapse cannot be applied again.
+      expect(await s.putEntitlement(real, lapsed)).toBe(false);
+
+      // Two live ones: the later end, whichever side holds it and whichever event is newer.
+      const anon2 = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real2 = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putEntitlement(real2, yearly);
+      await s.putEntitlement(anon2, { expiresAt: iso(20 * day), productId: "monthly", eventAt: iso(-1 * day) });
+      await s.mergeUsers(anon2, real2);
+      expect((await s.getEntitlement(real2))?.productId).toBe("yearly");
+    });
+
     // Same rule on the other grant, which has its own clock.
     it("takes the newer unlock across a merge", async () => {
       const s = await open();
@@ -1807,6 +1833,9 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.markCampaignRunning(id)).toBe(true);
         expect((await s.getCampaign(id))?.status).toBe("running");
         await s.updateCampaign(id, { status: "killed" });
+        // A write from a status it has since left changes nothing (calodex_app#4899, E9).
+        expect(await s.updateCampaign(id, { status: "paused" }, "running")).toBeNull();
+        expect((await s.getCampaign(id))!.status).toBe("killed");
         expect(await s.markCampaignRunning(id)).toBe(false);
         expect((await s.getCampaign(id))?.status).toBe("killed");
       });
@@ -1955,11 +1984,57 @@ function contract(name: string, make: () => Promise<Store>) {
         // and the campaign the merged-away account was handed is not sent again either
         expect(await s.claimPushSlot(real, "2026-10-09", "campaign", "c1")).toEqual({ claimed: false, reason: "sender-taken" });
         expect(await s.timezoneOf(real)).toBe("Asia/Tokyo");
+        // It is still a phone's zone after the merge.
+        await s.setTimezone(real, "Europe/Berlin", "web");
+        expect(await s.timezoneOf(real)).toBe("Asia/Tokyo");
+      });
+
+      it("keeps the zone a meal was logged in, and names none on a meal that has none", async () => {
+        const s = await open();
+        const { userId } = await s.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+        const base = {
+          user_id: userId, ts: "2026-08-20T22:30:00.000Z", date: "2026-08-20", isFood: true, items: [], kcal: 500, protein_g: 1, carbs_g: 1,
+          fat_g: 1, satfat_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, verdicts: {}, healthScore: null, confidence: "high" as const, notes: "",
+          corrected: false, model: null,
+        };
+        const [here, older] = [crypto.randomUUID(), crypto.randomUUID()];
+        await s.insertMeal({ ...base, id: here, logged_zone: "America/New_York" });
+        await s.insertMeal({ ...base, id: older });
+        expect((await s.getMeal(userId, here))?.logged_zone).toBe("America/New_York");
+        expect((await s.getMeal(userId, older))?.logged_zone).toBeUndefined();
+      });
+
+      it("keeps a phone's zone over a browser's, and a browser's until a phone reports", async () => {
+        const s = await open();
+        const { userId } = await s.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+        await s.setTimezone(userId, "Europe/Paris", "web");
+        await s.setTimezone(userId, "Europe/Berlin", "web");
+        expect(await s.timezoneOf(userId)).toBe("Europe/Berlin");
+        await s.setTimezone(userId, "America/New_York", "app");
+        await s.setTimezone(userId, "Europe/Berlin", "web");
+        expect(await s.timezoneOf(userId)).toBe("America/New_York");
+        await s.setTimezone(userId, "Asia/Tokyo", "app");
+        expect(await s.timezoneOf(userId)).toBe("Asia/Tokyo");
       });
 
       it("refuses a claim for an account that does not exist", async () => {
         const s = await open();
         await expect(s.claimPushSlot(crypto.randomUUID(), "2026-10-08", "streak", null)).rejects.toThrow();
+      });
+
+      it("ends a send its process never settled, and leaves a settled one alone (calodex_app#4899, E7)", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const [stuck, done] = [crypto.randomUUID(), crypto.randomUUID()];
+        for (const id of [stuck, done]) {
+          await s.createSend(u, { id, kind: "streak", ref: "evening", templateKey: "evening", lang: "en", variant: null, token: `tok-${id}`, state: "queued" });
+        }
+        await s.settleSend(u, done, { state: "accepted", ticketId: `t-${done}` });
+        await s.expireStuckSends(Date.now() - 60_000);
+        const states = async () => Object.fromEntries((await s.sendLogFor(u, 5)).map((r) => [r.id, [r.state, r.receiptError]]));
+        expect(await states()).toEqual({ [stuck]: ["queued", null], [done]: ["accepted", null] });
+        expect(await s.expireStuckSends(Date.now() + 60_000)).toBeGreaterThan(0);
+        expect(await states()).toEqual({ [stuck]: ["expired", "interrupted"], [done]: ["accepted", null] });
       });
 
       it("records a send, settles it from the ticket, then from the receipt", async () => {
@@ -2247,6 +2322,15 @@ function contract(name: string, make: () => Promise<Store>) {
       const updated = (await s.updateMeal(u, m.id, { sodium_mg: 3000 }))!;
       expect(updated.healthScore!.parts.find((p) => p.factor === "salt")!.points).toBe(-2);
       expect(updated.healthScore!.score).toBe(4);
+    });
+
+    it("swaps restrictions only from the list the caller read (calodex_app#4899)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      expect(await s.swapRestrictions(u, [], ["ldl", "kidneys"])).toBe(true);
+      expect(await s.swapRestrictions(u, [], ["vegan"])).toBe(false);
+      expect(await s.swapRestrictions(u, ["ldl", "kidneys"], [])).toBe(true);
+      expect((await s.getProfile(u))!.restrictions).toEqual([]);
     });
 
     it("personalises a part off the account's declared restrictions (#118)", async () => {
@@ -2688,6 +2772,8 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getMealVersioned(other, m.id)).toBeNull();
       expect(await s.updateMealIfVersion(u, m.id, { kcal: 111 }, read.version)).toMatchObject({ kcal: 111 });
       expect(await s.updateMealIfVersion(u, m.id, { kcal: 222 }, read.version)).toBe("conflict");
+      // The day read carries it, one higher than before the write (calodex_app#4899).
+      expect((await s.mealsForDate(u, m.date)).find((x) => x.id === m.id)!.version).toBe(read.version + 1);
       expect((await s.getMeal(u, m.id))!.kcal).toBe(111);
       // A number-changing write moves the version, the unconditional one included.
       const mid = (await s.getMealVersioned(u, m.id))!.version;
@@ -3151,6 +3237,50 @@ function contract(name: string, make: () => Promise<Store>) {
       const dead = { ...live, id: crypto.randomUUID(), expiresAt: Date.now() - 1_000 };
       await s.putPending(dead);
       expect(await s.dropPending(u, dead.id)).toBe(false);
+    });
+
+    it("carries what the session chose about notifications into a gap, and never over the account's own (calodex_app#4899)", async () => {
+      const s = await open();
+      const session = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+      const times = (time: string) => ({ breakfast: { on: true, time }, lunch: { on: false, time: "13:00" }, dinner: { on: false, time: "19:00" } });
+      const [anon, real] = [await session(), await s.createUser("en")];
+      await s.setPushOff(anon, true);
+      await s.setPushOffers(anon, true);
+      await s.setMealReminders(anon, times("07:10"));
+      await s.mergeUsers(anon, real);
+      expect(await s.pushOffOf(real)).not.toBeNull();
+      expect(await s.pushOffersOf(real)).not.toBeNull();
+      expect(await s.mealRemindersOf(real)).toEqual(times("07:10"));
+
+      const again = await session();
+      await s.setMealReminders(again, times("09:00"));
+      await s.mergeUsers(again, real);
+      expect(await s.mealRemindersOf(real)).toEqual(times("07:10"));
+    });
+
+    it("stores when a weight was measured, which the import guard reads (calodex_app#4899)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const at = "2026-08-01T07:00:00.000Z";
+      expect((await s.patchProfile(u, { weight_kg: 70, weight_measured_at: at })).weight_measured_at).toBe(at);
+      expect((await s.patchProfile(u, { weight_measured_at: null })).weight_measured_at).toBeNull();
+    });
+
+    it("lands a proposal whole: the meal in, this offer and every other one out, or nothing (calodex_app#4899)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const offer = () => ({ id: crypto.randomUUID(), userId: u, analysis: meal(u), date: "2026-08-17", expiresAt: Date.now() + 600_000 });
+      const [a, b] = [offer(), offer()];
+      await s.putPending(a);
+      await s.putPending(b);
+      // A write that fails keeps the offer: the claim and the meal are one transaction. The memory store refuses no row.
+      if (name !== "memory") await expect(s.landPending(u, { ...meal(u), id: a.id, date: null as never, ts: "not-a-time" })).rejects.toThrow();
+      expect(await s.getPending(u, a.id)).not.toBeNull();
+      expect(await s.landPending(u, { ...meal(u), id: a.id })).toBe(true);
+      expect(await s.getMeal(u, a.id)).not.toBeNull();
+      expect(await s.pendingsFor(u)).toEqual([]);
+      expect(await s.landPending(u, { ...meal(u), id: b.id })).toBe(false);
+      expect(await s.getMeal(u, b.id)).toBeNull();
     });
 
     it("counts photo analyses per user and every analysis in the day's metrics", async () => {
@@ -4420,6 +4550,21 @@ function contract(name: string, make: () => Promise<Store>) {
         ]);
         // No filter: every one of them.
         expect(ids.every((id) => all.has(id))).toBe(true);
+      });
+
+      it("keeps the store a subscription was bought in, through a transfer and a merge (calodex_app#4899, F8)", async () => {
+        const s = await open();
+        const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+        const [a, b, c] = [await mk(), await mk(), await mk()];
+        const sub = { expiresAt: new Date(Date.now() + 86_400_000).toISOString(), productId: "yearly", eventAt: "2026-11-15T10:00:00.000Z" };
+        await s.putEntitlement(a, { ...sub, store: "RC_BILLING" });
+        // An unlock says nothing about where the subscription is cancelled.
+        await s.putEntitlement(a, { lifetimeProductId: "lifetime", productId: "lifetime", eventAt: "2026-11-15T11:00:00.000Z", store: "APP_STORE" });
+        expect((await s.getEntitlement(a))!.store).toBe("RC_BILLING");
+        await s.moveEntitlement(a, b, "2026-11-16T10:00:00.000Z");
+        expect((await s.getEntitlement(b))!.store).toBe("RC_BILLING");
+        await s.mergeUsers(b, c);
+        expect((await s.getEntitlement(c))!.store).toBe("RC_BILLING");
       });
 
       it("stores a sandbox grant as `sandbox: true` and a production one as no key, per grant", async () => {
@@ -6315,6 +6460,52 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.bankedDays(referrer)).toBe(11);
     });
 
+    /** Fourteen banked days whose subscription ended three days ago. */
+    const lapsedWithBank = async (s: Store, id: string, anon = false) => {
+      const who = anon ? (await s.upsertDeviceUser(device(), "en")).userId : await s.createUser("en");
+      await s.putEntitlement(who, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+      const friend = await s.createUser("en");
+      await s.redeemReferral(friend, await codeOf(s, who), 7);
+      await s.grantReferralWeek(friend, at(0), 14, `t-${id}-${RUN}`, "");
+      await s.putEntitlement(who, { expiresAt: at(-3), productId: "monthly", eventAt: at(-2), trial: false });
+      return who;
+    };
+
+    it("spends the days a lapse used whichever way the paid period arrives (calodex_app#4899, D10)", async () => {
+      const s = await open();
+      const paying = async () => {
+        const id = (await s.upsertDeviceUser(device(), "en")).userId;
+        await s.putEntitlement(id, { expiresAt: at(30), productId: "monthly", eventAt: at(-1), trial: false });
+        return id;
+      };
+      const transferred = await lapsedWithBank(s, "move");
+      expect(await s.moveEntitlement(await paying(), transferred, at(0))).toBe(true);
+      expect(await s.bankedDays(transferred)).toBe(11);
+
+      const survivor = await lapsedWithBank(s, "into");
+      await s.mergeUsers(await paying(), survivor);
+      expect(await s.bankedDays(survivor)).toBe(11);
+
+      const payer = await paying();
+      await s.mergeUsers(await lapsedWithBank(s, "from", true), payer);
+      expect(await s.bankedDays(payer)).toBe(11);
+    });
+
+    it("keeps a free code's days for after the period already paid for (calodex_app#4899, E6)", async () => {
+      const s = await open();
+      const code = `FREE${RUN.toUpperCase()}`;
+      await s.putPromoCode({ code, kind: "free", days: 14, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null });
+      const u = await s.createUser("en");
+      await s.putEntitlement(u, { expiresAt: at(30), productId: "monthly", eventAt: at(-1), trial: false });
+      expect(await s.redeemPromoCampaign(u, code, clock)).toBe("ok");
+      expect([await s.bankedDays(u), await s.bonusUntil(u)]).toEqual([14, null]);
+
+      // Not paying, with a bank running: three of its days are gone, and the code's come before the rest.
+      const lapsed = await lapsedWithBank(s, "code");
+      expect(await s.redeemPromoCampaign(lapsed, code, clock)).toBe("ok");
+      expect([await s.bankedDays(lapsed), await s.bonusUntil(lapsed)]).toEqual([11, at(14)]);
+    });
+
     // Review 4: a reward earned while the referrer is LAPSED with banked days running starts after
     // what is left of the bank, and folds the bank into the date in the same write.
     it("adds a reward earned in a lapse after the banked days still running, and folds them", async () => {
@@ -7735,7 +7926,9 @@ if (PG_URL) {
         // #4627: the leader's AdServices retry loop claims across accounts; the claim id then
         // scopes every guarded attempt write back to the row's own account.
         "claimPendingAttributions",
-        "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs", "foodById",
+        "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs",
+        // calodex_app#4899: the sends a dead process left queued, swept across accounts like the receipts.
+        "expireStuckSends", "foodById",
         "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent", "getOnboardingExamples",
         "getPrompts",
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —

@@ -13,11 +13,12 @@ import { attachMic } from "../voice.ts";
 import { dateMinus, isCalendarDate } from "../../shared/dates.ts";
 import { dayBudget, kcalCardState, macroLeft } from "../../shared/budget.ts";
 import { trialReminder } from "../../shared/entitlement.ts";
-import { LANG_TAG, countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
+import { countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
 import { presentAwards, typingDraft } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
+import { rollDay } from "../day-roll.ts";
 import { enqueue, inPlace, queueEl, queueLength, queuedMealIds } from "../queue.ts";
 import { scoresAppCopy } from "../../shared/app/scores-copy.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
@@ -38,7 +39,7 @@ import { failureOf, outbox } from "../outbox.ts";
 import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
   keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
-  setRedraw,
+  setRedraw, timeFmt,
   sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
 import {
@@ -71,7 +72,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   const calendar = new Intl.DateTimeFormat("en-CA", {
     timeZone: me.timezone, year: "numeric", month: "2-digit", day: "2-digit",
   });
-  const today = calendar.format(new Date());
+  let today = calendar.format(new Date());
 
   // THE DAY THE STRIP IS LOOKING AT — today until a chevron or a week cell moves it (#71).
   // `/v1/diary/day` answers for any date, so the only bound is the future, which has no diary yet.
@@ -88,12 +89,9 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   /** Pending 1 s rise to `#/pay` after a free analysis lands on screen (#3942). */
   let postPayTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // The boards' date format, "Thursday 24 September", for the proposal's day; the row's time is the account's timezone — the server's figures are already zoned.
+  // The boards' date format, "Thursday 24 September", for the proposal's day.
   const dateText = dayText;
-  const timeFmt = new Intl.DateTimeFormat(LANG_TAG[lang], {
-    timeZone: me.timezone, hour: "2-digit", minute: "2-digit", hour12: false,
-  });
-  const mealTime = (iso: string): string => timeFmt.format(new Date(iso));
+  const mealTime = (m: Pick<MealRecord, "ts" | "logged_zone">): string => timeFmt(new Date(m.ts), m.logged_zone ?? me.timezone);
 
   // The week containing `viewing` — Monday first, as the strips draw.
   const mondayOf = (d: string): string =>
@@ -927,7 +925,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
    *  "lifetime" or an unrecognized id falls to the cancel-only line rather than a guess. */
   const trialRenewal = (productId: string | null | undefined): string | null => {
     const w = me.paywall;
-    if (w === undefined || productId === null || productId === undefined) return null;
+    // These are the web's prices; an App Store subscription renews at Apple's.
+    if (w === undefined || productId === null || productId === undefined || me.entitlement?.source === "app_store") return null;
     const pay = payCopyFor(lang);
     if (/month/i.test(productId) && w.monthly !== null) {
       return fill(pay.pricePerMonth, { price: w.monthly.price });
@@ -941,6 +940,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   /** The day as the server now has it, redrawn after every write and every navigation. */
   async function draw(): Promise<void> {
     const mine = ++dayDrawing;
+    ({ today, viewing } = rollDay({ today, viewing }, calendar.format(new Date())));
     const monday = mondayOf(viewing);
     if (cardDate !== null && cardDate !== viewing) {
       // The day switched — the card dashes and the diary column spins while the new day fetches.
@@ -1173,7 +1173,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     // The row opens the meal's own breakdown — design's ruling (#91's Q7): `#/meal/:id`, W6's
     // prefix. The board draws `.meal` without a glyph; the link is the affordance.
     const row = mealRowEl(meal, {
-      time: mealTime(meal.ts),
+      time: mealTime(meal),
       href: `#/meal/${encodeURIComponent(meal.id)}?d=${encodeURIComponent(viewing)}`,
     });
     // The photo rides behind the bearer — `apiBlob`'s bytes through `blobSrc`, a data URL: the
@@ -1231,6 +1231,14 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     setHeldProposal((await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals.at(-1) ?? null);
   }
   await draw();
+
+  // Midnight passes with nobody touching the page: seen on the way back to the tab, or by the minute.
+  const roll = (): void => {
+    if (!wrap.isConnected) { document.removeEventListener("visibilitychange", roll); clearInterval(minute); return; }
+    if (calendar.format(new Date()) !== today) void draw();
+  };
+  document.addEventListener("visibilitychange", roll);
+  const minute = setInterval(roll, 60_000);
 
   setRedraw(async () => { if (wrap.isConnected) await redrawAndAsk(); });
   // A kept turn's notice carried from a screen that is gone is decided again now: minutes may

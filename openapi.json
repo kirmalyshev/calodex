@@ -2514,7 +2514,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RedateMealRequest"
+                "$ref": "#/components/schemas/SavedMealLogRequest"
               }
             }
           }
@@ -6805,6 +6805,9 @@
               },
               "ref": {
                 "type": "string"
+              },
+              "name": {
+                "type": "string"
               }
             },
             "required": [
@@ -6813,6 +6816,52 @@
             ],
             "additionalProperties": false,
             "description": "Change what item `index` IS to the catalog row `ref` (a `food_ref` id from `GET /v1/foods`), at the item's own grams, with no model in between (ieat-app#2192). The server reads the row's nutrition itself; a client cannot send a number the catalog does not carry. Applied after `items`, to the index in the resulting list."
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "grams": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "grams"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "remove": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "remove"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "ONE item, at new `grams` or gone (`remove`), named as well as numbered (calodex_app#4899). The server applies it to the plate as it stands, so an edit made over an older read cannot put a whole old plate back over what the chat added meanwhile; an item that is no longer there answers `meal-changed`. Sent ALONE. What the clients send; `items` stays for shipped builds."
           },
           "kcal": {
             "type": "number"
@@ -6897,6 +6946,17 @@
               "null"
             ],
             "description": "The subscription's store product id — RevenueCat's `product_id`, e.g. `yearly` — while a subscription grant is live, so a client can ask the STORE what the renewal costs rather than compile a price in. Null while no subscription period is live (a lifetime unlock is a different grant and does not renew). OPTIONAL like `lapsed` — a server older than the field sends none, and a client that cannot name the product shows the renewal without its price."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the live subscription was bought, so a client says where it is cancelled: the App Store has nothing of a web purchase (calodex_app#4899). Null when none is live or the store is not known. OPTIONAL like `lapsed`."
           },
           "bonusUntil": {
             "type": [
@@ -8792,6 +8852,10 @@
             ],
             "description": "The question still open on this meal, or null once it has been answered.\n\nOn the ROW rather than on `MealAnalysis`, because it is not part of the meal: it describes what would improve the estimate, and `toAnalysis` leaves it behind. One question per meal, asked once — the correction that answers it clears this with the same write that changes the numbers."
           },
+          "version": {
+            "type": "number",
+            "description": "How many times its numbers were written over: 0 as logged, one more with every change, never less. What says which of two copies of the meal is newer (Apple Health, calodex_app#4899). Set by the day read."
+          },
           "photos": {
             "type": "number",
             "description": "How many photos are stored for it. Absent on rows from before photos existed, and in fixtures — read as 0."
@@ -8809,6 +8873,10 @@
               "null"
             ],
             "description": "The longest edge, in px, of the photos the model read, recorded like `photo_compression`: null when nothing was resized."
+          },
+          "logged_zone": {
+            "type": "string",
+            "description": "The IANA zone `date` was read in when the meal was logged (calodex_app#4899), so its clock time stays what it was after travel. Absent on an older meal: the server's own zone dated it."
           },
           "focus": {
             "anyOf": [
@@ -12366,9 +12434,11 @@
             "type": "string",
             "enum": [
               "target-weight-below-healthy-bmi",
+              "target-against-goal",
               "age-below-minimum",
               "out-of-range"
-            ]
+            ],
+            "description": "`target-against-goal`: gaining to a weight at or under today's, or losing to one at or over it. The words are `checkDirection`'s."
           },
           "minHealthyKg": {
             "type": "number",
@@ -12751,7 +12821,7 @@
           },
           "timezone": {
             "type": "string",
-            "description": "The IANA zone the phone dates its days in (`Intl.DateTimeFormat().resolvedOptions().timeZone`), sent on every launch. Optional on the wire and ignored when it is not a zone this server knows, so an older build, or a runtime that reports nothing, still registers. The 20:30 line and the one-a-day slot use it; absent, they use the instance zone."
+            "description": "The IANA zone the phone dates its days in (`Intl.DateTimeFormat().resolvedOptions().timeZone`), sent on every launch. Optional on the wire and ignored when it is not a zone this server knows, so an older build, or a runtime that reports nothing, still registers. The account's day follows it; `TIMEZONE_HEADER` is the newer way to say the same on every request."
           }
         },
         "required": [
@@ -13115,6 +13185,22 @@
         "additionalProperties": false,
         "description": "A meal the account bookmarked to log again: a name and the composition in grams. The nutrient totals are the SERVER's snapshot of the source meal at save time — never a client's claim — and `verdicts` are deliberately absent: they are computed against the targets at the moment of every re-log, never copied from the original."
       },
+      "SavedMealLogRequest": {
+        "type": "object",
+        "properties": {
+          "dayOffset": {
+            "type": "number"
+          },
+          "clientId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "dayOffset"
+        ],
+        "description": "`POST /v1/saved-meals/:id/log`. `clientId` is the tap's own id, as  {@link  MessageRequest }  has it: sent again after a lost answer, the meal is logged once. Absent from builds before it."
+      },
       "SavedMealsResponse": {
         "type": "object",
         "properties": {
@@ -13388,6 +13474,14 @@
           "support",
           "busy",
           "ideas"
+        ]
+      },
+      "SubscriptionSource": {
+        "type": "string",
+        "enum": [
+          "app_store",
+          "play_store",
+          "web"
         ]
       },
       "TargetBasis": {

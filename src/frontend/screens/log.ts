@@ -518,8 +518,8 @@ export function logScreen(frame: Frame): HTMLElement {
       if (kind === "analysis-failed" || kind === "provider-down" || outcomeUnknown(kind)) {
         // "Nothing was logged. Your photo is kept." — kept HELD, so the drain does not quietly
         // send it again and Chat's card offers "Send it again" on it (states-failed is W7's). A
-        // resend mints a new client id (`outbox.resend`) — replaying the id would answer the
-        // stored failure (#708) without calling the model.
+        // resend mints a new client id once the server answered this one (`outbox.resend`): replaying
+        // the id would answer the stored failure (#708) without calling the model.
         try {
           await outbox.add({ ...entry, held: { kind } });
           location.hash = "#/chat";

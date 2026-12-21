@@ -10,23 +10,24 @@ import {
   type MilestoneMeal, type MilestonesResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import { mergedWeights } from "./weights.ts";
+import { mergedWeights, trustedWeights } from "./weights.ts";
 
 /** Everything `evaluate` needs, read once. Null when the account has no profile to take a target from. */
 async function gather(deps: EngineDeps, userId: string) {
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
-  const zone = deps.config.timezone;
-  const today = localDate(zone);
+  const today = localDate(deps.config.timezone);
   const outcome = explainTargets(profile);
   const [rows, weights, health] = await Promise.all([
     deps.store.milestoneMeals(userId),
-    mergedWeights(deps, userId, "0001-01-01"),
+    mergedWeights(deps, userId, "0001-01-01").then(trustedWeights),
     deps.store.healthDaysSince(userId, "0001-01-01"),
   ]);
   const food = rows.filter((r) => r.meal.isFood);
   const meals: MilestoneMeal[] = food.map(({ meal, createdAt }) => {
     const at = new Date(createdAt);
+    // Read where it was logged: after travel, today's zone would turn an evening meal into a night one.
+    const zone = meal.logged_zone ?? deps.instanceZone ?? deps.config.timezone;
     return {
       date: meal.date,
       createdDate: localDate(zone, at),

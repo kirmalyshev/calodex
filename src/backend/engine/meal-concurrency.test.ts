@@ -60,8 +60,8 @@ describe("#2695", () => {
   it("hole 5: an insert that throws after committing leaves no live proposal", async () => {
     const p = pending();
     await deps.store.putPending(p);
-    const real = deps.store.insertMeal.bind(deps.store);
-    deps = { ...deps, store: { ...deps.store, insertMeal: async (m) => { await real(m); throw new Error("deadline"); } } };
+    const real = deps.store.landPending.bind(deps.store);
+    deps = { ...deps, store: { ...deps.store, landPending: async (u, m) => { await real(u, m); throw new Error("deadline"); } } };
     expect((await confirmPendingMeal(deps, userId, p.id)).kind).toBe("logged");
     expect(await deps.store.getMeal(userId, p.id)).not.toBeNull();
     expect(await deps.store.getPending(userId, p.id)).toBeNull();
