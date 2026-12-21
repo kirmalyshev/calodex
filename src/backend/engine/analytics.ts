@@ -137,6 +137,22 @@ export async function track<E extends AnalyticsEventName>(
 
 const PERSON_KEYS = ["acq_source", "acq_campaign", "acq_adgroup", "acq_keyword", "referrer"] as const;
 
+/**
+ * The person's acquisition keys as the account now holds them, with no event to ride on: an
+ * attribution can land after the app has closed, when no client is left to send them
+ * (calodex_app#4886). Never throws.
+ */
+export async function setPersonAcquisition(deps: EngineDeps, userId: string): Promise<void> {
+  if (!deps.analytics) return;
+  try {
+    const profile = await deps.store.getProfile(userId);
+    const server = profile && await analyticsServerContext(deps, userId, profile);
+    if (server) deps.analytics.setPerson(userId, Object.fromEntries(PERSON_KEYS.map((k) => [k, server[k]])));
+  } catch (e) {
+    console.error(`[eait] analytics: person not set: ${(e as Error | null)?.name ?? "error"}`);
+  }
+}
+
 /** The columns `onboarding_events` carries: the request's half and the account's. `template` is the row's own, from the body. */
 export async function onboardingEventContext(
   deps: EngineDeps, userId: string, request: AnalyticsRequest,

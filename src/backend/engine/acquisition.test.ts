@@ -5,6 +5,7 @@ import { logMail } from "../mail/log.ts";
 import { fakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { AdServicesAnswer } from "../adservices.ts";
+import { fakeAnalytics } from "../analytics/fake.ts";
 import { attributeInstall, reaskPendingAttributions, type EngineDeps } from "./index.ts";
 
 function setup(answers: AdServicesAnswer[]) {
@@ -157,5 +158,46 @@ describe("attributeInstall", () => {
     expect(out).toMatchObject({ claimed: 1, resolved: 1 });
     expect(calls).toEqual(["tok"]);
     expect((await store.pendingAttributionsOf(u))[0]).toMatchObject({ status: "resolved", token: null });
+  });
+});
+
+describe("the analytics person learns the attribution (calodex_app#4886)", () => {
+  const paid: AdServicesAnswer = { kind: "attribution", attributed: true, campaignId: "11", adGroupId: "22", keywordId: "33" };
+  const person = { acq_source: "apple_search_ads", acq_campaign: "11", acq_adgroup: "22", acq_keyword: "33", referrer: null };
+
+  it("when Apple answers the app's own request", async () => {
+    const { store, deps } = setup([paid]);
+    const analytics = fakeAnalytics();
+    const u = await user(store);
+    await attributeInstall({ ...deps, analytics }, u, "tok");
+    expect(analytics.persons).toEqual([{ userId: u, props: person }]);
+  });
+
+  it("when the server's own re-ask resolves it after the app has closed", async () => {
+    const { store, deps } = setup([{ kind: "pending" }, paid]);
+    const analytics = fakeAnalytics();
+    const u = await user(store);
+    await attributeInstall({ ...deps, analytics }, u, "tok");
+    expect(analytics.persons).toEqual([]);
+    const [held] = await store.pendingAttributionsOf(u);
+    await reaskPendingAttributions({ ...deps, analytics }, held!.nextAttemptAt);
+    expect(analytics.persons).toEqual([{ userId: u, props: person }]);
+  });
+
+  it("clears a campaign Apple's answer says was not one", async () => {
+    const { store, deps } = setup([{ kind: "attribution", attributed: false, campaignId: null, adGroupId: null, keywordId: null }]);
+    const analytics = fakeAnalytics();
+    const u = await user(store);
+    await store.putAcquisition(u, { source: "apple_search_ads", campaign: "x", adGroup: null, keyword: null, via: "revenuecat" });
+    await attributeInstall({ ...deps, analytics }, u, "tok");
+    expect(analytics.persons).toEqual([{ userId: u, props: { acq_source: "organic", acq_campaign: null, acq_adgroup: null, acq_keyword: null, referrer: null } }]);
+  });
+
+  it("never fails the attribution when the sink throws", async () => {
+    const { store, deps } = setup([paid]);
+    const u = await user(store);
+    const analytics = { ...fakeAnalytics(), setPerson: () => { throw new Error("down"); } };
+    expect(await attributeInstall({ ...deps, analytics }, u, "tok")).toBe("resolved");
+    expect((await store.acquisitionOf(u))?.campaign).toBe("11");
   });
 });
