@@ -1482,7 +1482,7 @@ shared.youCopyFor ta 94fc667e8a46123e
 shared.youCopyFor te a027e3cf11a1ded7
 shared.youCopyFor ar 0caad1505312c1bb
 shared.youCopyFor bg b0b7042b87978bf6
-shared.youCopyFor sq 2fe57b93f06bf6d6
+shared.youCopyFor sq eceaa2970867f724
 mail.mailCopyFor en 959970eb0620594e
 mail.mailCopyFor fr e6106749ad8fc978
 mail.mailCopyFor de 25a810109e517d28

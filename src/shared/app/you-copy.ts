@@ -1496,7 +1496,7 @@ export const YOU_COPY: Localized<YouCopy> = {
     appleHealth: "Apple Health",
     connected: "e lidhur",
     healthOff: "i çaktivizuar",
-    healthNotConnected: "i palidhur",
+    healthNotConnected: "e palidhur",
     subscription: "Abonimi",
     freeTrialDay: "provë falas · dita {n}",
     subscriptionUntil: "deri më {date}",
