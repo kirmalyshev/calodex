@@ -23,7 +23,7 @@ import {
   kcalNumbers, verdictLabels, verdictNoun, wholeNumbers, windowStart,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import type { VersionedMeal } from "../store.ts";
+import type { ChatAppend, VersionedMeal } from "../store.ts";
 
 import { MAX_OPTION, MAX_QUESTION, normalizePromptText } from "../llm/prompt.ts";
 import { isCookingFat, prepareAnalysis } from "./analysis.ts";
@@ -305,6 +305,64 @@ export async function analyzePhotos(
   return { kind: "read", analysis, question: prepared.question, images, ...(copy.applied ? { modelCopy: copy.applied } : {}), analysisId, fromLabel: label === true || (label !== false && labelMark === "read") };
 }
 
+/**
+ * A new meal's row, for every way of logging one. The verdicts and the score are computed HERE against
+ * the account's targets now, never taken from a client, a model or an older row.
+ */
+async function newMeal(
+  deps: EngineDeps, userId: string, profile: Profile | null, analysis: AnalyzedMeal,
+  at: { id?: string; ts: Date; date: string; model: string | null } & Partial<Pick<MealRecord, "label" | "question" | "photo_compression" | "photo_max_edge">>,
+): Promise<MealRecord> {
+  const verdicts = await gatedVerdicts(deps, userId, analysis);
+  const { ts, ...own } = at;
+  return {
+    ...analysis,
+    id: crypto.randomUUID(), user_id: userId, ts: ts.toISOString(), verdicts,
+    // The stores recompute it on every READ, so a later edit cannot leave it describing old numbers.
+    healthScore: healthScore({ ...analysis, verdicts }, profile?.restrictions ?? []),
+    corrected: false, question: null,
+    ...own,
+  };
+}
+
+/**
+ * What follows every landed meal: the badges, the day's totals, the card in the thread and the
+ * answer. `greets` names the ways that also speak: the first verdict on an account's first meal, and
+ * the cap line otherwise. A meal typed as numbers or repeated from a saved one lands quietly.
+ */
+async function mealLanded(
+  deps: EngineDeps, userId: string, profile: Profile | null, analysis: AnalyzedMeal, record: MealRecord,
+  how: { hint: MealLogged["hint"]; greets?: "photo" | "text"; caption?: string | null; before?: ChatAppend[]; question?: MealQuestion | null },
+): Promise<MealLogged> {
+  await evaluateMilestones(deps, userId);
+  const totals = sumTotals(await deps.store.mealsForDate(userId, record.date));
+  await remember(deps, userId, async () => {
+    const greeting = profile && how.greets ? await firstVerdict(deps, userId, profile, record, totals, how.greets, how.caption ?? null) : { lines: [] };
+    return {
+      lines: [
+        ...(how.before ?? []),
+        { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
+        ...greeting.lines,
+        // A declared cap that ran high still gets its line (#130); an empty greeting is exactly
+        // the condition for saying it here: the greeting is spent, and it is already known.
+        ...(how.greets && greeting.lines.length === 0 ? await afterLog(deps, userId, record, totals) : []),
+        // LAST, and a plain assistant line like any other model prose in this thread: the estimate
+        // is delivered, then queried. There is no line kind for it, because a question that needed
+        // one would be a question the Chat tab could not show when the app scrolls back to it.
+        ...(how.question ? [{ role: "assistant", kind: "text", text: how.question.text, speaker: "gabie", model: deps.config.llmModel } as const] : []),
+      ],
+      ...(greeting.undo ? { undo: greeting.undo } : {}),
+    };
+  });
+  return {
+    kind: "logged", mealId: record.id,
+    analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore, ...(record.label ? { label: record.label } : {}) },
+    totals, date: record.date, hint: how.hint,
+    ...verdictWordsFor(record.verdicts, profile?.lang ?? "en"),
+    ...(how.question ? { question: how.question } : {}),
+  };
+}
+
 export async function logPhotoMeal(
   deps: EngineDeps,
   userId: string,
@@ -347,20 +405,9 @@ export async function logPhotoTurn(
   const { analysis, images, analysisId } = read;
   const question = await mayAsk(deps, userId, today, analysis, read.question);
 
-  const verdicts = await gatedVerdicts(deps, userId, analysis);
-  const record: MealRecord = {
-    ...analysis,
-    id: crypto.randomUUID(),
-    user_id: userId,
-    ts: eaten.toISOString(),
-    date,
-    verdicts,
-    // Computed at write for the card this turn returns; the stores recompute it on every READ, so
-    // a later edit can never leave the score describing numbers that changed.
-    healthScore: healthScore({ ...analysis, verdicts }, profile.restrictions),
-    corrected: false,
+  const record = await newMeal(deps, userId, profile, analysis, {
+    ts: eaten, date, model: deps.config.llmModel,
     ...(read.fromLabel ? { label: { servings: 1 } } : {}),
-    model: deps.config.llmModel,
     // Stored, because the answer arrives as its own turn and has to find the question again — and
     // named explicitly rather than left to the spread, which would carry the analyzer's raw one
     // past every condition `mayAsk` just applied.
@@ -368,7 +415,7 @@ export async function logPhotoTurn(
     // The coefficient the photos were sent with (ieat-app#3421); null on a send that carried none.
     photo_compression: read.modelCopy?.compression ?? input.compression ?? null,
     photo_max_edge: read.modelCopy?.maxEdge ?? input.maxEdge ?? null,
-  };
+  });
   let stored = true;
   if (job) {
     // A queued photo's bytes are already stored: the meal adopts them in its own insert's transaction.
@@ -388,36 +435,12 @@ export async function logPhotoTurn(
     (e: unknown) => { console.error(`[eait] recognition not linked: ${(e as Error)?.message ?? e}`); },
   );
 
-  await evaluateMilestones(deps, userId);
-  const totals = sumTotals(await deps.store.mealsForDate(userId, date));
-  // The bubble names the meal; the bytes are fetched through the scoped route, never carried in a
-  // line. Then the card, then — on the account's first meal only — Calodex's verdict in the design's words.
-  await remember(deps, userId, async () => {
-    const greeting = await firstVerdict(deps, userId, profile, record, totals, "photo", input.caption ?? null);
-    return {
-      lines: [
-        // A bubble that names a meal with no photo behind it is an empty frame in the thread.
-        { role: "user", kind: "photo", text: input.caption ?? null, mealId: stored ? record.id : null, analysisId },
-        { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
-        ...greeting.lines,
-        // A declared cap that ran high still gets its line (#130); an empty greeting is exactly
-        // the condition for saying it here — the greeting is spent — and it is already known.
-        ...(greeting.lines.length === 0 ? await afterLog(deps, userId, record, totals) : []),
-        // LAST, and a plain assistant line like any other model prose in this thread: the estimate
-        // is delivered, then queried. There is no line kind for it, because a question that needed
-        // one would be a question the Chat tab could not show when the app scrolls back to it.
-        ...(question ? [{ role: "assistant", kind: "text", text: question.text, speaker: "gabie", model: deps.config.llmModel } as const] : []),
-      ],
-      ...(greeting.undo ? { undo: greeting.undo } : {}),
-    };
+  return mealLanded(deps, userId, profile, analysis, record, {
+    hint: hintFor(analysis), greets: "photo", caption: input.caption ?? null, question,
+    // The bubble names the meal; the bytes are fetched through the scoped route. One that names a meal
+    // with no photo behind it is an empty frame in the thread.
+    before: [{ role: "user", kind: "photo", text: input.caption ?? null, mealId: stored ? record.id : null, analysisId }],
   });
-  return {
-    kind: "logged", mealId: record.id,
-    analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore, ...(record.label ? { label: record.label } : {}) },
-    totals, date, hint: hintFor(analysis),
-    ...verdictWordsFor(record.verdicts, profile.lang),
-    ...(question ? { question } : {}),
-  } satisfies MealLogged;
 }
 
 /**
@@ -1117,21 +1140,10 @@ export async function confirmPendingMeal(
     return { kind: "analysis-failed" };
   }
 
-  const verdicts = await gatedVerdicts(deps, userId, pending.analysis);
-  const restrictions = (await deps.store.getProfile(userId))?.restrictions ?? [];
-  const record: MealRecord = {
-    ...pending.analysis,
-    id: pendingId,
-    user_id: userId,
-    ts: new Date().toISOString(),
-    date: pending.date,
-    verdicts,
-    // A pending row written before #118 carries no score — it is computed here, never trusted
-    // off the stored proposal.
-    healthScore: healthScore({ ...pending.analysis, verdicts }, restrictions),
-    corrected: false,
-    model: deps.config.llmModel,
-  };
+  const profile = await deps.store.getProfile(userId);
+  const record = await newMeal(deps, userId, profile, pending.analysis, {
+    id: pendingId, ts: new Date(), date: pending.date, model: deps.config.llmModel,
+  });
   // The claim and the meal are ONE write: a confirm and a cancel racing reach one outcome, and a
   // failure leaves the proposal for the retry the screen offers.
   let landed: boolean;
@@ -1146,29 +1158,8 @@ export async function confirmPendingMeal(
   }
   if (!landed) return (await alreadyLogged()) ?? { kind: "expired" };
 
-  await evaluateMilestones(deps, userId);
-  const totals = sumTotals(await deps.store.mealsForDate(userId, pending.date));
-  const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
-  await remember(deps, userId, async () => {
-    const profile = await deps.store.getProfile(userId);
-    const greeting = profile ? await firstVerdict(deps, userId, profile, record, totals, "text") : { lines: [] };
-    return {
-      // The words were kept when they were said; this is the card, and on a first meal the verdict.
-      lines: [
-        { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
-        ...greeting.lines,
-        // The same cap lines a photo meal gets: a confirmed estimate is a landed meal.
-        ...(greeting.lines.length === 0 ? await afterLog(deps, userId, record, totals) : []),
-      ],
-      ...(greeting.undo ? { undo: greeting.undo } : {}),
-    };
-  });
-  return {
-    kind: "logged", mealId: record.id,
-    analysis: { ...pending.analysis, verdicts: record.verdicts, healthScore: record.healthScore },
-    totals, date: pending.date, hint: hintFor(pending.analysis),
-    ...verdictWordsFor(record.verdicts, lang),
-  };
+  // The words were kept when they were said; this is the card, and on a first meal the verdict.
+  return mealLanded(deps, userId, profile, pending.analysis, record, { hint: hintFor(pending.analysis), greets: "text" });
 }
 
 export async function cancelPendingMeal(
@@ -1279,39 +1270,9 @@ export async function logFoodMeal(
 
     const eaten = eatenAt(input.capturedAt);
     const date = localDate(d.config.timezone, eaten);
-    const verdicts = await gatedVerdicts(d, userId, analysis);
-    const record: MealRecord = {
-      ...analysis,
-      id: crypto.randomUUID(),
-      user_id: userId,
-      ts: eaten.toISOString(),
-      date,
-      verdicts,
-      healthScore: healthScore({ ...analysis, verdicts }, profile.restrictions),
-      corrected: false,
-      model: null,
-      question: null,
-    };
+    const record = await newMeal(d, userId, profile, analysis, { ts: eaten, date, model: null });
     await d.store.insertMeal(record);
-    await evaluateMilestones(d, userId);
-    const totals = sumTotals(await d.store.mealsForDate(userId, date));
-    await remember(d, userId, async () => {
-      const greeting = await firstVerdict(d, userId, profile, record, totals, "text");
-      return {
-        lines: [
-          { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
-          ...greeting.lines,
-          ...(greeting.lines.length === 0 ? await afterLog(d, userId, record, totals) : []),
-        ],
-        ...(greeting.undo ? { undo: greeting.undo } : {}),
-      };
-    });
-    return {
-      kind: "logged", mealId: record.id,
-      analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
-      totals, date, hint: hintFor(analysis),
-      ...verdictWordsFor(record.verdicts, lang),
-    } satisfies MealLogged;
+    return mealLanded(d, userId, profile, analysis, record, { hint: hintFor(analysis), greets: "text" });
   });
 }
 
@@ -1347,23 +1308,9 @@ export async function logNumbersMeal(
       // The user stood behind these numbers; they are not an estimate to second-guess.
       confidence: "high", notes: "",
     };
-    const verdicts = await gatedVerdicts(d, userId, analysis);
-    const record: MealRecord = {
-      ...analysis,
-      id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date, verdicts,
-      healthScore: healthScore({ ...analysis, verdicts }, profile.restrictions),
-      corrected: false, model: null, question: null,
-    };
+    const record = await newMeal(d, userId, profile, analysis, { ts: new Date(), date, model: null });
     await d.store.insertMeal(record);
-    await evaluateMilestones(d, userId);
-    const totals = sumTotals(await d.store.mealsForDate(userId, date));
-    await remember(d, userId, [{ role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" }]);
-    return {
-      kind: "logged", mealId: record.id,
-      analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
-      totals, date, hint: "correction",
-      ...verdictWordsFor(record.verdicts, profile.lang),
-    } satisfies MealLogged;
+    return mealLanded(d, userId, profile, analysis, record, { hint: "correction" });
   });
 }
 
@@ -1418,28 +1365,14 @@ async function logSavedTurn(
   if (refused) return refused;
   const date = dateMinus(localDate(deps.config.timezone), clampDayOffset(dayOffset));
   const profile = await deps.store.getProfile(userId);
-  const analysis = {
+  const analysis: AnalyzedMeal = {
     isFood: true, items: saved.items.map((i) => ({ ...i })),
     kcal: saved.kcal, protein_g: saved.protein_g, carbs_g: saved.carbs_g, fat_g: saved.fat_g,
     satfat_g: saved.satfat_g, fiber_g: saved.fiber_g, sugar_g: saved.sugar_g, sodium_mg: saved.sodium_mg,
     // A re-log repeats numbers somebody already stood behind; it is not an estimate to second-guess.
     confidence: "high", notes: "",
   };
-  const verdicts = await gatedVerdicts(deps, userId, analysis);
-  const record: MealRecord = {
-    ...analysis,
-    id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date, verdicts,
-    healthScore: healthScore({ ...analysis, verdicts }, profile?.restrictions ?? []),
-    corrected: false, model: null,
-  };
+  const record = await newMeal(deps, userId, profile, analysis, { ts: new Date(), date, model: null });
   await deps.store.insertMeal(record);
-  await evaluateMilestones(deps, userId);
-  const totals = sumTotals(await deps.store.mealsForDate(userId, date));
-  await remember(deps, userId, [{ role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" }]);
-  return {
-    kind: "logged", mealId: record.id,
-    analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore },
-    totals, date, hint: "correction",
-    ...verdictWordsFor(record.verdicts, profile?.lang ?? "en"),
-  };
+  return mealLanded(deps, userId, profile, analysis, record, { hint: "correction" });
 }
