@@ -2021,7 +2021,12 @@ async function routeStart(
     const pay = async (to: string) => {
       const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
       if (ref === null || ctx.limitReferral() !== null) return seeOther(to);
-      await redeemReferral(ctx.deps, userId, ref);
+      try {
+        await redeemReferral(ctx.deps, userId, ref);
+      } catch (e) {
+        console.error(`[eait] checkout: the friend's link was not applied: ${(e as Error | null)?.name ?? "error"}`);
+        return seeOther(to);
+      }
       return seeOther(to, [clearCookie(REF_COOKIE, secure)]);
     };
     // Over the allowance the code is refused, never silently dropped: a page said "10% off" and a plain link would charge full price.

@@ -4971,6 +4971,19 @@ describe("refer a friend", () => {
     expect(await store.bonusUntil(userId)).not.toBeNull();
   });
 
+  it("a code that cannot be applied right now never stands between a person and the checkout (calodex_app#4899)", async () => {
+    router({ ...CONFIG, webPaywall: { ...CONFIG.webPaywall, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
+    const code = await codeOf(await store.createUser("en"));
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    store.redeemReferral = async () => { throw new Error("db down"); };
+    const out = await get("/start/checkout?plan=yearly", `${session}; eait_ref=${code}`);
+    expect(out.headers.get("location")).toBe(`https://pay.example/y?u=${userId}`);
+    // Kept, so the next step can still apply it.
+    expect(out.headers.getSetCookie().some((c) => c.startsWith("eait_ref=;"))).toBe(false);
+  });
+
   it("applies the friend's link on the way to the checkout, so a purchase with no trial keeps both weeks (calodex_app#4899)", async () => {
     router({ ...CONFIG, webPaywall: { ...PAYWALL, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
     const referrer = await store.createUser("en");
