@@ -5,6 +5,7 @@ import {
   type HealthSample,
 } from "./health.ts";
 import { formatHealthValue } from "./health-copy.ts";
+import { LANGS } from "./types.ts";
 
 const BERLIN = "Europe/Berlin";
 
@@ -433,6 +434,9 @@ describe("formatHealthValue", () => {
     expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, "en")).toBe("2000kcal");
     expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, "de")).toBe("2000kcal");
     expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, "ru")).toBe("2000ккал");
+    for (const lang of LANGS) {
+      expect(formatHealthValue({ unit: "kcal", decimals: 0 }, 2000, lang).startsWith("2000"), lang).toBe(true);
+    }
   });
 
   test("every other metric keeps its own unit and precision", () => {
