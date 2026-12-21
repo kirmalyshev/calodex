@@ -22,3 +22,17 @@ export const followAgain = (status: number): boolean => status === 429 || status
  */
 export const answeredTurn = (status: number, kind?: string): boolean =>
   kind !== undefined ? !outcomeUnknown(kind) : !followAgain(status);
+
+/**
+ * The id one intended write is sent under: the same one until an answer settles it, a new one after.
+ * For a button that writes directly, with no queue behind it. The capture time rides with the id, so
+ * a write sent twice is dated once.
+ */
+export function attemptIds(uid: () => string, now: () => Date = () => new Date()) {
+  let open: { clientId: string; capturedAt: string } | null = null;
+  return {
+    current: (): { clientId: string; capturedAt: string } => open ??= { clientId: uid(), capturedAt: now().toISOString() },
+    /** The write landed, or was refused by name. */
+    settled: (): void => { open = null; },
+  };
+}

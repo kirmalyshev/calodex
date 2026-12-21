@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answeredTurn, followAgain, landedMealOfUnknown } from "./attempt.ts";
+import { answeredTurn, attemptIds, followAgain, landedMealOfUnknown } from "./attempt.ts";
 
 test("an unknown outcome landed only when the server names its meal by job id", () => {
   expect(landedMealOfUnknown({ kind: "outcome-unknown", why: "error", mealId: "m1" })).toBe("m1");
@@ -20,4 +20,13 @@ test("a refusal of ours answers the turn; an edge failure or `internal` does not
   expect(answeredTurn(500, "internal")).toBe(false);
   expect(answeredTurn(502)).toBe(false);
   expect(answeredTurn(429)).toBe(false);
+});
+
+test("one intended write keeps its id until it is settled", () => {
+  let n = 0;
+  const ids = attemptIds(() => `id${++n}`);
+  const first = ids.current();
+  expect(ids.current()).toBe(first);
+  ids.settled();
+  expect(ids.current().clientId).toBe("id2");
 });
