@@ -6689,6 +6689,9 @@
               },
               "ref": {
                 "type": "string"
+              },
+              "name": {
+                "type": "string"
               }
             },
             "required": [
@@ -6697,6 +6700,52 @@
             ],
             "additionalProperties": false,
             "description": "Change what item `index` IS to the catalog row `ref` (a `food_ref` id from `GET /v1/foods`), at the item's own grams, with no model in between (ieat-app#2192). The server reads the row's nutrition itself; a client cannot send a number the catalog does not carry. Applied after `items`, to the index in the resulting list."
+          },
+          "item": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "grams": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "grams"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "number"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "remove": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "index",
+                  "name",
+                  "remove"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "ONE item, at new `grams` or gone (`remove`), named as well as numbered (calodex_app#4899). The server applies it to the plate as it stands, so an edit made over an older read cannot put a whole old plate back over what the chat added meanwhile; an item that is no longer there answers `meal-changed`. Sent ALONE. What the clients send; `items` stays for shipped builds."
           },
           "kcal": {
             "type": "number"
@@ -6781,6 +6830,17 @@
               "null"
             ],
             "description": "The subscription's store product id — RevenueCat's `product_id`, e.g. `yearly` — while a subscription grant is live, so a client can ask the STORE what the renewal costs rather than compile a price in. Null while no subscription period is live (a lifetime unlock is a different grant and does not renew). OPTIONAL like `lapsed` — a server older than the field sends none, and a client that cannot name the product shows the renewal without its price."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the live subscription was bought, so a client says where it is cancelled: the App Store has nothing of a web purchase (calodex_app#4899). Null when none is live or the store is not known. OPTIONAL like `lapsed`."
           },
           "bonusUntil": {
             "type": [
@@ -12204,9 +12264,11 @@
             "type": "string",
             "enum": [
               "target-weight-below-healthy-bmi",
+              "target-against-goal",
               "age-below-minimum",
               "out-of-range"
-            ]
+            ],
+            "description": "`target-against-goal`: gaining to a weight at or under today's, or losing to one at or over it. The words are `checkDirection`'s."
           },
           "minHealthyKg": {
             "type": "number",
@@ -13242,6 +13304,14 @@
           "support",
           "busy",
           "ideas"
+        ]
+      },
+      "SubscriptionSource": {
+        "type": "string",
+        "enum": [
+          "app_store",
+          "play_store",
+          "web"
         ]
       },
       "TargetBasis": {
