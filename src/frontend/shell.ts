@@ -618,6 +618,14 @@ export const dayText = (d: string): string =>
     timeZone: "UTC", weekday: "long", day: "numeric", month: "long",
   }).format(new Date(`${d}T12:00:00Z`));
 
+/** The dark pill the saved boards draw at the top — a few seconds, then it goes on its own. */
+export function toast(text: string): void {
+  const t = el("div", "toast", text);
+  t.setAttribute("role", "status");
+  document.body.append(t);
+  setTimeout(() => t.remove(), 3600);
+}
+
 export function textField(placeholder: string): HTMLInputElement {
   const input = el("input", "") as HTMLInputElement;
   input.type = "text";

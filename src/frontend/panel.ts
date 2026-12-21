@@ -116,10 +116,4 @@ export function openDialog(label: string): { card: HTMLElement; close: () => voi
   return { card, ...present(card, card) };
 }
 
-/** The dark pill the saved boards draw at the top — a few seconds, then it goes on its own. */
-export function toast(text: string): void {
-  const t = el("div", "toast", text);
-  t.setAttribute("role", "status");
-  document.body.append(t);
-  setTimeout(() => t.remove(), 3600);
-}
+export { toast } from "./shell.ts";

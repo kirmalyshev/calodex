@@ -147,3 +147,12 @@ it("F4: a photo the paywall refused goes once the account has paid, from the sen
     expect(queue.jobsNow()).toEqual([]);
   }
 });
+
+it("F14: more photos than one meal takes are refused before anything uploads, and said", async () => {
+  const said: string[] = [];
+  const g = globalThis as Record<string, unknown>;
+  g.document = { createElement: () => ({ setAttribute() {}, remove() {}, set textContent(t: string) { said.push(t); } }), body: { append() {} } };
+  try { await queue.enqueue(Array.from({ length: 5 }, photo)); } finally { delete g.document; }
+  expect([posts, queue.jobsNow()]).toEqual([[], []]);
+  expect(said.join(" ")).toContain("4");
+});
