@@ -4,7 +4,7 @@
 import type { RevenueCatEventRow } from "../store.ts";
 import type { AdServicesAnswer } from "../adservices.ts";
 import { ANALYTICS_EVENTS, type AnalyticsEventName, type AttributionStatus } from "@eait/shared";
-import { track } from "./analytics.ts";
+import { setPersonAcquisition, track } from "./analytics.ts";
 import { survivorOf } from "./entitlement.ts";
 import type { EngineDeps } from "./deps.ts";
 
@@ -72,6 +72,7 @@ const writeAttribution = async (deps: EngineDeps, userId: string, a: Extract<AdS
   await deps.store.putAcquisition(userId, a.attributed
     ? { source: "apple_search_ads", campaign: a.campaignId, adGroup: a.adGroupId, keyword: a.keywordId, via: "adservices" }
     : { source: "organic", campaign: null, adGroup: null, keyword: null, via: "adservices" });
+  await setPersonAcquisition(deps, userId);
 };
 
 /**
