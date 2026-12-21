@@ -1,4 +1,4 @@
-import { BRANDS, DEFAULT_APP, MIN_MODEL_CALL_TIMEOUT_MS, REMINDER_TIME, SERVER_LLM_TIMEOUT_MS } from "@eait/shared";
+import { BRANDS, DEFAULT_APP, countryFromRegion, MIN_MODEL_CALL_TIMEOUT_MS, REMINDER_TIME, SERVER_LLM_TIMEOUT_MS } from "@eait/shared";
 import { DEFAULT_SESSION_TTL_MS } from "./auth/tokens.ts";
 import { AGENT_PROVIDERS } from "./llm/local-agent.ts";
 
@@ -57,6 +57,10 @@ export interface PromoConfig {
   iosCode: string;
   /** The App Store Connect reference name of the offer `iosCode` redeems; set exactly when the code is. */
   iosOffer: string;
+  /** A code of the offer that builds up to 1.1.60 carry the prices of (calodex_app#4906); "" = they show no promotion. */
+  iosLegacyCode: string;
+  /** Lowercase ISO countries whose accounts never get `iosLegacyCode`; empty = none are excluded. */
+  iosLegacyExcludedCountries: string[];
   /** The web checkout template, `{userId}` in it; "" = no web checkout for it. */
   webCheckoutUrl: string;
   /**
@@ -1551,11 +1555,22 @@ export function webPaywallFromEnv(): WebPaywallConfig {
   }
   return w;
 }
+/** Empty = Malaysia, so a host that never set it cannot sell the old price there; `none` = nobody. */
+function legacyExcludedCountries(): string[] {
+  const name = "EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES";
+  const codes = list(name).map((c) => c.toLowerCase());
+  if (codes.length === 0) return ["my"];
+  if (codes.length === 1 && codes[0] === "none") return [];
+  const bad = codes.find((c) => countryFromRegion(c) === "other");
+  if (bad !== undefined) throw new Error(`[eait] ${name} must be ISO 3166 alpha-2 codes, or "none" alone, not "${bad}"`);
+  return codes;
+}
+
 /**
  * The New Year promotion's env block, read and validated at boot (ieat-app#3604).
  *
  * ALL EMPTY = no promotion (null). HALF A PROMOTION IS REFUSED, the web paywall's rule: any of the
- * seven set needs the whole window — `FROM`, `UNTIL` after it, and a whole `PERCENT` in 1–90 —
+ * eight set needs the whole window — `FROM`, `UNTIL` after it, and a whole `PERCENT` in 1–90 —
  * because a window with no end is a discount that never stops, and a code with no window is a
  * setting that silently does nothing. An instant must name its zone (`Z` or `+01:00`): a bare
  * date or local time is read in whatever zone the host runs in.
@@ -1568,6 +1583,7 @@ export function promoNewYearFromEnv(yearlyPrice = webPaywallFromEnv().yearlyPric
     trialDays: process.env.EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS ?? "",
     iosCode: (process.env.EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE ?? "").trim(),
     iosOffer: (process.env.EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER ?? "").trim(),
+    iosLegacyCode: (process.env.EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_CODE ?? "").trim(),
     webCheckoutUrl: checkoutTemplate("EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL", process.env.EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL),
     webPrice: process.env.EAIT__BACKEND__WEB_PRICE_NEWYEAR ?? "",
   };
@@ -1591,6 +1607,9 @@ export function promoNewYearFromEnv(yearlyPrice = webPaywallFromEnv().yearlyPric
   if ((raw.iosCode === "") !== (raw.iosOffer === "")) {
     throw new Error("[eait] EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE and EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER are set together or not at all — the app prices the code by the offer it names");
   }
+  if (raw.iosLegacyCode !== "" && raw.iosLegacyCode.toUpperCase() === raw.iosCode.toUpperCase()) {
+    throw new Error("[eait] EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_CODE must not be EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE — builds up to 1.1.60 would show the old offer's price and Apple would charge the new one's");
+  }
   // The exit offer's rule (ieat-app#3606): a web checkout the paywall cannot price is a card with a
   // hole in it, and a promotion that does not undercut the yearly plan it strikes through saves nothing.
   const webPrice = price("EAIT__BACKEND__WEB_PRICE_NEWYEAR", raw.webPrice);
@@ -1610,6 +1629,8 @@ export function promoNewYearFromEnv(yearlyPrice = webPaywallFromEnv().yearlyPric
     trialDays: int("EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", 0),
     iosCode: raw.iosCode,
     iosOffer: raw.iosOffer,
+    iosLegacyCode: raw.iosLegacyCode,
+    iosLegacyExcludedCountries: legacyExcludedCountries(),
     webCheckoutUrl: raw.webCheckoutUrl,
     webPrice,
     // A behaviour flag, not a setting: the env files ship it, so it is outside the "any set" check above.

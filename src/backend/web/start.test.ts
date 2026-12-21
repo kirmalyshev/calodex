@@ -2575,7 +2575,7 @@ describe("the soft offer after the plan", () => {
     // screen with values swapped — the no-trial title, the promotion band, the regular yearly price
     // struck before the promotion's, its per-month, its footer — and yearly checks out at plan=newyear.
     const NY = { from: new Date(Date.now() - 3_600_000).toISOString(), until: new Date(Date.now() + 3_600_000).toISOString(),
-      percent: 40, trialDays: 0, iosCode: "", iosOffer: "", webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true };
+      percent: 40, trialDays: 0, iosCode: "", iosOffer: "", iosLegacyCode: "", iosLegacyExcludedCountries: [], webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true };
     const promoA = async (promoNewYear: typeof NY | null, armed = true): Promise<string> => {
       router({ ...CONFIG, webPaywall: FULL, promoNewYear }, undefined, undefined, true);
       if (armed) await store.setSwitch("paywall.promo.newyear", true, crypto.randomUUID());
@@ -3023,7 +3023,7 @@ describe("the soft offer after the plan", () => {
         exitOfferCheckoutUrl: "https://pay.exit.example/x/{userId}", exitOfferPrice: 23.99, exitOfferRegularPrice: 39.99,
       },
       promoNewYear: { from: "2026-12-26T00:00:00Z", until: "2027-01-02T00:00:00Z", percent: 40, trialDays: 0,
-        iosCode: "", iosOffer: "", webCheckoutUrl: "https://pay.promo.example/ny/{userId}", webPrice: 23.99, skipTrialStep: true },
+        iosCode: "", iosOffer: "", iosLegacyCode: "", iosLegacyExcludedCountries: [], webCheckoutUrl: "https://pay.promo.example/ny/{userId}", webPrice: 23.99, skipTrialStep: true },
     }, undefined, undefined, true);
     const session = await answerAll(undefined, ANSWERS);
 
@@ -3095,7 +3095,7 @@ describe("the soft offer after the plan", () => {
   const NEWYEAR = {
     from: new Date(Date.now() - 3_600_000).toISOString(),
     until: new Date(Date.now() + 3_600_000).toISOString(),
-    percent: 40, trialDays: 0, iosCode: "", iosOffer: "", webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true,
+    percent: 40, trialDays: 0, iosCode: "", iosOffer: "", iosLegacyCode: "", iosLegacyExcludedCountries: [], webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true,
   };
   it("routes plan=newyear to the promotion's checkout only while it is live", async () => {
     router({ ...CONFIG, webPaywall: PAYWALL, promoNewYear: NEWYEAR });
