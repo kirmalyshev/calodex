@@ -78,3 +78,36 @@ describe("a photo removed from the queue (D3)", () => {
     expect(await store.countUserAnalyses(user)).toBe(0);
   });
 });
+
+describe("one ingredient edited over an older read (B4)", () => {
+  const plate = async () => {
+    const id = crypto.randomUUID();
+    await store.insertMeal({
+      id, user_id: user, ts: new Date().toISOString(), date: localDate(CONFIG.timezone), isFood: true,
+      items: [
+        { name: "Rice", grams: 200, kcal: 260, kcal_per_100g: 130, protein_g: 5, carbs_g: 56, fat_g: 1 },
+        { name: "Cheese", grams: 100, kcal: 400, protein_g: 25, carbs_g: 0, fat_g: 33 },
+      ],
+      kcal: 660, protein_g: 30, carbs_g: 56, fat_g: 34, satfat_g: 2, fiber_g: 3, sugar_g: 4, sodium_mg: 300,
+      verdicts: {}, healthScore: null, confidence: "high", notes: "", corrected: false, model: "test",
+    });
+    return id;
+  };
+  const items = async (id: string) => (await store.getMeal(user, id))!.items.map((i) => [i.name, i.grams, i.kcal]);
+
+  it("changes that one and keeps what the chat added meanwhile", async () => {
+    const id = await plate();
+    expect((await editMeal(deps, user, id, { item: { index: 0, name: "Rice", grams: 150 } })).kind).toBe("updated");
+    expect(await items(id)).toEqual([["Rice", 150, 195], ["Cheese", 100, 400]]);
+    expect((await store.getMeal(user, id))!.kcal).toBe(595);
+  });
+
+  it("removes by name wherever it moved to, and refuses one that is gone", async () => {
+    const id = await plate();
+    expect((await editMeal(deps, user, id, { item: { index: 0, name: "Cheese", remove: true } })).kind).toBe("updated");
+    expect(await items(id)).toEqual([["Rice", 200, 260]]);
+    expect(await editMeal(deps, user, id, { item: { index: 1, name: "Cheese", grams: 50 } })).toEqual({ kind: "meal-changed" });
+    expect((await editMeal(deps, user, id, { item: { index: 0, name: "Rice", grams: 0 } })).kind).toBe("target-gone");
+    expect(await items(id)).toEqual([["Rice", 200, 260]]);
+  });
+});

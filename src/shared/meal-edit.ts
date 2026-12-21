@@ -7,9 +7,9 @@
 //     MealItem's own comment; an item without one falls back to plain proportion — the same
 //     rule `firstMealEdit` applies to a whole plate, so a grams edit and a portion agree where
 //     they meet.
-//  2. THE CLIENT SENDS ITEMS, NEVER MEAL TOTALS. `editMeal` derives the meal's kcal and macros
-//     from the items on an items-only patch — totals the client computed would be a second copy
-//     of that rule. Verdicts are recomputed server-side off the user's caps after every write
+//  2. THE CLIENT NAMES ONE ITEM, NEVER THE PLATE OR ITS TOTALS. `editMeal` applies it to the stored
+//     plate and derives the meal's kcal and macros — totals the client computed would be a second
+//     copy of that rule. Verdicts are recomputed server-side off the user's caps after every write
 //     either way, so nothing a client sends can paint over them.
 
 import type { EditMealRequest } from "./contract.ts";
@@ -38,23 +38,25 @@ export function scaledItem(item: MealItem, grams: number): MealItem {
   };
 }
 
-const ITEM_TOTALS = ["kcal", "protein_g", "carbs_g", "fat_g"] as const;
+/**
+ * The `PATCH /v1/meals/:id` body for one ingredient at new grams, or gone (`null`) — or NULL when
+ * nothing moved, so a Done pressed unchanged writes nothing (#49's rule). It names the item instead
+ * of sending the plate: the plate may have changed since this screen read it.
+ */
+export function itemEditRequest(meal: Pick<MealAnalysis, "items">, index: number, grams: number | null): EditMealRequest | null {
+  const item = meal.items[index];
+  if (item === undefined || item.grams === grams) return null;
+  return { item: { index, name: item.name, ...(grams === null ? { remove: true } : { grams }) } };
+}
 
 /**
- * The `PATCH /v1/meals/:id` body for an edited item list — `{ items }` and nothing else; the
- * server derives the meal's totals from them — or NULL when nothing moved, so a Done pressed
- * unchanged writes nothing (#49's rule: no card about a meal that did not change).
+ * Where the item an edit names sits on the plate as it is NOW: at its index, or, when the plate was
+ * reordered, wherever its name sits exactly once. -1 when it is gone.
  */
-export function mealEditRequest(
-  meal: Pick<MealAnalysis, "items">,
-  items: MealItem[],
-): EditMealRequest | null {
-  const same = meal.items.length === items.length && meal.items.every((o, i) => {
-    const it = items[i]!;
-    return o.name === it.name && o.name_en === it.name_en && o.grams === it.grams &&
-      ITEM_TOTALS.every((f) => o[f] === it[f]);
-  });
-  return same ? null : { items };
+export function itemIndex(items: readonly MealItem[], at: { index: number; name: string }): number {
+  if (items[at.index]?.name === at.name) return at.index;
+  const found = items.flatMap((i, n) => (i.name === at.name ? [n] : []));
+  return found.length === 1 ? found[0]! : -1;
 }
 
 /**

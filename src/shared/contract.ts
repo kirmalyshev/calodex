@@ -1477,7 +1477,14 @@ export interface EditMealRequest {
    * nutrition itself; a client cannot send a number the catalog does not carry. Applied after
    * `items`, to the index in the resulting list.
    */
-  swap?: { index: number; ref: string };
+  swap?: { index: number; ref: string; name?: string };
+  /**
+   * ONE item, at new `grams` or gone (`remove`), named as well as numbered (calodex_app#4899). The
+   * server applies it to the plate as it stands, so an edit made over an older read cannot put a
+   * whole old plate back over what the chat added meanwhile; an item that is no longer there answers
+   * `meal-changed`. Sent ALONE. What the clients send; `items` stays for shipped builds.
+   */
+  item?: { index: number; name: string; grams: number } | { index: number; name: string; remove: true };
   kcal?: number;
   protein_g?: number;
   carbs_g?: number;
@@ -1561,9 +1568,17 @@ export function isEditMealRequest(body: unknown): body is EditMealRequest {
   if (b.swap !== undefined) {
     const w = b.swap as Record<string, unknown> | null;
     if (typeof w !== "object" || w === null || Array.isArray(w)) return false;
-    if (Object.keys(w).some((k) => k !== "index" && k !== "ref")) return false;
+    if (Object.keys(w).some((k) => k !== "index" && k !== "ref" && k !== "name")) return false;
+    if (w.name !== undefined && (typeof w.name !== "string" || w.name.length > MAX_ITEM_NAME)) return false;
     if (!Number.isInteger(w.index) || (w.index as number) < 0 || (w.index as number) >= MAX_MEAL_ITEMS) return false;
     if (typeof w.ref !== "string" || w.ref.length === 0 || w.ref.length > MAX_ITEM_NAME) return false;
+  }
+  if (b.item !== undefined) {
+    const w = b.item as Record<string, unknown> | null;
+    if (typeof w !== "object" || w === null || Array.isArray(w) || Object.keys(b).some((k) => k !== "item")) return false;
+    if (Object.keys(w).length !== 3 || typeof w.name !== "string" || w.name.length > MAX_ITEM_NAME) return false;
+    if (!Number.isInteger(w.index) || (w.index as number) < 0 || (w.index as number) >= MAX_MEAL_ITEMS) return false;
+    if (w.remove !== true && !(amount(w.grams) && "grams" in w)) return false;
   }
   if (b.items !== undefined) {
     if (!Array.isArray(b.items) || b.items.length > MAX_MEAL_ITEMS) return false;

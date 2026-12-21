@@ -32,6 +32,7 @@ const WEB_MODULES = new Set([
   "meal-reminders.ts",
   "budget.ts",
   "meal-edit.ts",      // the grams→kcal rescale and the PATCH body (#188) — pure, contract+types
+  "meal-portions-edit.ts", // the portions stepper's burst (#4537) — pure, contract only
   "meal-names.ts",     // what a meal is called on one line — pure
   "attempt.ts",        // what an answer to one send proves — pure
   "photo-queue.ts",    // the queue's states and its one move table (#4625) — pure

@@ -4,7 +4,8 @@
 // and the meal's totals are the SERVER's job on an items-only patch (`editMeal` derives them).
 
 import { describe, expect, it } from "bun:test";
-import { mealEditParams, mealEditRequest, scaledItem } from "./meal-edit.ts";
+import { isEditMealRequest } from "./contract.ts";
+import { itemEditRequest, itemIndex, mealEditParams, scaledItem } from "./meal-edit.ts";
 import type { MealItem } from "./types.ts";
 
 const rice = (over: Partial<MealItem> = {}): MealItem => ({
@@ -37,19 +38,30 @@ describe("scaledItem — one ingredient at a new amount", () => {
   });
 });
 
-describe("mealEditRequest — the PATCH body is items, or null when nothing moved", () => {
-  it("is null when the items are the same", () => {
-    expect(mealEditRequest(MEAL, MEAL.items)).toBeNull();
+describe("itemEditRequest — the PATCH body names one item, or is null when nothing moved", () => {
+  it("is null for the stored grams and for an index that names nothing", () => {
+    expect(itemEditRequest(MEAL, 1, 150)).toBeNull();
+    expect(itemEditRequest(MEAL, 9, 10)).toBeNull();
   });
-  it("sends the edited items and nothing else — the server derives the totals", () => {
-    const items = [salmon, scaledItem(rice(), 200), broccoli];
-    const req = mealEditRequest(MEAL, items);
-    expect(req).toEqual({ items });
-    expect(req).not.toHaveProperty("kcal");
-    expect(req).not.toHaveProperty("protein_g");
+  it("names the item and its new amount, never the plate or a total", () => {
+    expect(itemEditRequest(MEAL, 1, 200)).toEqual({ item: { index: 1, name: "Rice", grams: 200 } });
+    expect(itemEditRequest(MEAL, 1, null)).toEqual({ item: { index: 1, name: "Rice", remove: true } });
   });
-  it("sends the shortened list on a removal", () => {
-    expect(mealEditRequest(MEAL, [salmon, broccoli])).toEqual({ items: [salmon, broccoli] });
+  it("is a body the server accepts, alone", () => {
+    expect(isEditMealRequest(itemEditRequest(MEAL, 1, 200))).toBe(true);
+    expect(isEditMealRequest(itemEditRequest(MEAL, 1, null))).toBe(true);
+    expect(isEditMealRequest({ item: { index: 1, name: "Rice", grams: 200 }, kcal: 1 })).toBe(false);
+    expect(isEditMealRequest({ item: { index: 1, name: "Rice" } })).toBe(false);
+    expect(isEditMealRequest({ item: { index: -1, name: "Rice", grams: 2 } })).toBe(false);
+  });
+});
+
+describe("itemIndex — the item on the plate as it is now", () => {
+  it("finds it where it was, or by a name that sits there once", () => {
+    expect(itemIndex(MEAL.items, { index: 1, name: "Rice" })).toBe(1);
+    expect(itemIndex([broccoli, salmon, rice()], { index: 1, name: "Rice" })).toBe(2);
+    expect(itemIndex([salmon, broccoli], { index: 1, name: "Rice" })).toBe(-1);
+    expect(itemIndex([rice(), salmon, rice()], { index: 1, name: "Rice" })).toBe(-1);
   });
 });
 

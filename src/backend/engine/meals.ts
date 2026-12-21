@@ -32,7 +32,7 @@ import { switchOn } from "./switches.ts";
 import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
-import { scriptedLine } from "@eait/shared";
+import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
@@ -568,7 +568,13 @@ export async function editMeal(
   const atP = request.portions === undefined ? null : atPortions(existing, request.portions);
   const scaledCount = atN ?? atP;
   const { items: sentItems, ...sentTotals } = request;
-  const patch: EditMealRequest = sentItems !== undefined && sentItems.length > 0 && sentItems.every((i) => i.grams === 0)
+  // One named item, applied to the plate as it stands (calodex_app#4899).
+  const one = request.item === undefined ? null : { ...request.item, at: itemIndex(existing.items, request.item) };
+  if (one?.at === -1) return { kind: "meal-changed" };
+  const edited = one === null ? null
+    : existing.items.flatMap((it, i) => (i !== one.at ? [it] : "remove" in one ? [] : [scaledItem(it, one.grams)]));
+  if (edited !== null && edited.length > 0 && edited.every((i) => i.grams === 0)) return { kind: "target-gone", on: "correction" };
+  const patch: EditMealRequest = edited !== null ? { items: edited } : sentItems !== undefined && sentItems.length > 0 && sentItems.every((i) => i.grams === 0)
     ? sentTotals : request;
 
   // A client's `ref` is a CLAIM, never provenance (#562): it survives only where the STORED meal
@@ -586,14 +592,17 @@ export async function editMeal(
   let items = reconciled;
   if (request.swap !== undefined) {
     const base = reconciled ?? existing.items;
-    const target = base[request.swap.index];
+    const named = request.swap.name;
+    const at = named === undefined ? request.swap.index : itemIndex(base, { index: request.swap.index, name: named });
+    if (at === -1) return { kind: "meal-changed" };
+    const target = base[at];
     const food = target === undefined ? null : await deps.store.foodById(request.swap.ref);
     const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
     const name = food === null ? "" : (lang === "de" ? food.name_de : lang === "en" ? food.name_en : food.names[lang]) ?? food.name;
     const grounded = target === undefined || food === null || !(target.grams > 0) ? null : mealFromFood(food, target.grams, name)?.items[0];
     if (!grounded || target === undefined) return { kind: "target-gone", on: "correction" };
     const swapped: MealItem = { ...grounded, ...(target.role !== undefined ? { role: target.role } : {}) };
-    items = base.map((it, i) => (i === request.swap!.index ? swapped : it));
+    items = base.map((it, i) => (i === at ? swapped : it));
   }
 
   // When a patch replaces the items but says nothing about a total, the total is DERIVED from the
