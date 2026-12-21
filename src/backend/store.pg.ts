@@ -171,7 +171,7 @@ export const MERGE_COLUMNS: Readonly<Record<string, "profile" | "own" | "kept">>
   first_verdict_at: "own", free_analyses: "own", push_daily_max: "own", timezone: "own", web_attribution_consent: "own",
   push_off_at: "own", push_offers_at: "own", meal_reminders: "own",
   entitlement_expires_at: "own", entitlement_product_id: "own", entitlement_event_at: "own", entitlement_lifetime_product_id: "own",
-  entitlement_lifetime_event_at: "own", entitlement_trial: "own", entitlement_expires_event_at: "own", entitlement_sandbox: "own",
+  entitlement_lifetime_event_at: "own", entitlement_trial: "own", entitlement_expires_event_at: "own", entitlement_sandbox: "own", entitlement_store: "own",
   acq_source: "own", acq_campaign: "own", acq_adgroup: "own", acq_keyword: "own", acq_via: "own",
   referred_by: "own", referred_at: "own", bonus_until: "own", referral_banked_days: "own",
   id: "kept", device_id: "kept", created_at: "kept", referral_code: "kept",
@@ -873,6 +873,14 @@ create index if not exists adservices_tokens_due_idx on adservices_tokens(next_a
 create index if not exists adservices_tokens_user_idx on adservices_tokens(user_id);
 -- The promotion code a purchase redeemed (ieat-app#3604), RevenueCat's offer_code; null when none.
 alter table revenuecat_events add column if not exists offer_code text;
+-- Where the current subscription was bought, so a client can say where it is cancelled
+-- (calodex_app#4899). Filled from the event log for rows older than the column; null when unknown.
+alter table users add column if not exists entitlement_store text;
+update users u set entitlement_store = (
+  select e.store from revenuecat_events e
+   where e.user_id = u.id and e.product_id = u.entitlement_product_id and e.store is not null
+   order by e.event_at desc limit 1)
+ where u.entitlement_store is null and u.entitlement_expires_at is not null;
 -- Whether the most recently applied grant came from RevenueCat's SANDBOX. Added with its repair in
 -- one step, so the heuristic below runs exactly once, on rows written BEFORE the column existed;
 -- every grant written after that carries its own event's flag.
@@ -2499,7 +2507,7 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
   const rows = await tx`
     select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
            entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
-           entitlement_event_at
+           entitlement_event_at, entitlement_store
     from users where id = any(${uuidArray(ids)}::uuid[]) for update`;
   const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
   return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), !r.entitlement_event_at ? null : {
@@ -2507,7 +2515,7 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
     trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
     lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
     lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
-    sandbox: r.entitlement_sandbox === true,
+    sandbox: r.entitlement_sandbox === true, store: (r.entitlement_store as string | null) ?? null,
   }]));
 }
 
@@ -2542,6 +2550,7 @@ async function writeEntitlement(tx: TransactionSQL, id: string, e: ClockedEntitl
     update users set
       entitlement_expires_at = ${at(e.expiresAt)}, entitlement_expires_event_at = ${at(e.expiresEventAt)},
       entitlement_trial = ${e.trial === true}, entitlement_sandbox = ${e.sandbox === true}, entitlement_product_id = ${e.productId},
+      entitlement_store = ${e.store ?? null},
       entitlement_lifetime_product_id = ${e.lifetimeProductId},
       entitlement_lifetime_event_at = ${at(e.lifetimeEventAt)}, entitlement_event_at = ${new Date(e.eventAt)}
     where id = ${id}`;
@@ -4046,7 +4055,7 @@ export async function postgresStore(
     async getEntitlement(userId) {
       const rows = await sql`
         select entitlement_expires_at, entitlement_product_id, entitlement_event_at,
-               entitlement_lifetime_product_id, entitlement_trial, entitlement_sandbox
+               entitlement_lifetime_product_id, entitlement_trial, entitlement_sandbox, entitlement_store
         from users where id = ${userId}`;
       const r = rows[0];
       // `entitlement_event_at` is what proves a record exists, NOT either grant: an account can
@@ -4061,6 +4070,7 @@ export async function postgresStore(
         productId: (r.entitlement_product_id as string | null) ?? "",
         eventAt: new Date(r.entitlement_event_at as string).toISOString(),
         trial: r.entitlement_trial === true,
+        ...(r.entitlement_store ? { store: String(r.entitlement_store) } : {}),
         ...(r.entitlement_sandbox === true ? { sandbox: true } : {}),
       };
     },
@@ -4300,6 +4310,7 @@ export async function postgresStore(
             entitlement_expires_event_at = ${eventAt},
             entitlement_product_id       = ${patch.productId},
             entitlement_trial            = ${patch.trial === true},
+            entitlement_store            = ${patch.store ?? null},
             entitlement_sandbox          = ${patch.sandbox === true},
             entitlement_event_at = greatest(coalesce(entitlement_event_at, ${eventAt}), ${eventAt})
           where id = ${userId}

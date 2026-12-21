@@ -694,6 +694,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       expiresAt: e.expiresAt, lifetimeProductId: e.lifetimeProductId,
       productId: e.productId, eventAt: e.eventAt, trial: e.trial === true,
       ...(e.sandbox === true ? { sandbox: true } : {}),
+      ...(e.store ? { store: e.store } : {}),
     };
   };
 
@@ -1735,6 +1736,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           // answered undefined where the other answers false is a divergence only the contract
           // test would notice.
           trial: patch.trial === true,
+          store: patch.store ?? null,
           sandbox: patch.sandbox === true,
         });
         return true;

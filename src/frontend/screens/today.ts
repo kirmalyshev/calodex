@@ -925,7 +925,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
    *  "lifetime" or an unrecognized id falls to the cancel-only line rather than a guess. */
   const trialRenewal = (productId: string | null | undefined): string | null => {
     const w = me.paywall;
-    if (w === undefined || productId === null || productId === undefined) return null;
+    // These are the web's prices; an App Store subscription renews at Apple's.
+    if (w === undefined || productId === null || productId === undefined || me.entitlement?.source === "app_store") return null;
     const pay = payCopyFor(lang);
     if (/month/i.test(productId) && w.monthly !== null) {
       return fill(pay.pricePerMonth, { price: w.monthly.price });

@@ -1088,7 +1088,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       body.append(card, statRow(you.phone.beforeEnds, you.phone.weRemind));
       const yearly = /year/i.test(e.productId ?? "");
       const plan = yearly ? me!.paywall?.yearly : me!.paywall?.monthly;
-      if (plan) body.append(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
+      // The web price is the web's: an App Store subscription renews at Apple's own.
+      if (plan && e.source !== "app_store") body.append(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
     } else if (bonus !== null) {
       body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
     } else if (sub.kind === "until") {
@@ -1096,7 +1097,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     } else if (sub.kind === "lifetime") {
       body.append(statRow(you.subscription, you.subscriptionLifetime));
     }
-    if (bonus === null) body.append(el("p", "t13 m mnote", you.web.subscriptionWithApple));
+    if (bonus === null) body.append(el("p", "t13 m mnote", e.source === "web" ? you.subscriptionOnWeb : you.web.subscriptionWithApple));
   }
 
   /**

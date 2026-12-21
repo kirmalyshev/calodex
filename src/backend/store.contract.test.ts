@@ -4519,6 +4519,21 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(ids.every((id) => all.has(id))).toBe(true);
       });
 
+      it("keeps the store a subscription was bought in, through a transfer and a merge (calodex_app#4899, F8)", async () => {
+        const s = await open();
+        const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+        const [a, b, c] = [await mk(), await mk(), await mk()];
+        const sub = { expiresAt: new Date(Date.now() + 86_400_000).toISOString(), productId: "yearly", eventAt: "2026-11-15T10:00:00.000Z" };
+        await s.putEntitlement(a, { ...sub, store: "RC_BILLING" });
+        // An unlock says nothing about where the subscription is cancelled.
+        await s.putEntitlement(a, { lifetimeProductId: "lifetime", productId: "lifetime", eventAt: "2026-11-15T11:00:00.000Z", store: "APP_STORE" });
+        expect((await s.getEntitlement(a))!.store).toBe("RC_BILLING");
+        await s.moveEntitlement(a, b, "2026-11-16T10:00:00.000Z");
+        expect((await s.getEntitlement(b))!.store).toBe("RC_BILLING");
+        await s.mergeUsers(b, c);
+        expect((await s.getEntitlement(c))!.store).toBe("RC_BILLING");
+      });
+
       it("stores a sandbox grant as `sandbox: true` and a production one as no key, per grant", async () => {
         const s = await open();
         const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;

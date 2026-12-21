@@ -265,6 +265,8 @@ export interface StoredEntitlement {
   /** The most recently applied grant came from RevenueCat's SANDBOX (TestFlight, Test Store), ieat-app#2899.
    *  Present only when true — both implementations leave it off otherwise. Decides nothing but the admin's tester read. */
   sandbox?: boolean;
+  /** RevenueCat's `store` for the current SUBSCRIPTION, verbatim (`APP_STORE`, `RC_BILLING`). Absent when unknown. */
+  store?: string | null;
 }
 
 /**
@@ -387,6 +389,8 @@ export interface EntitlementPatch {
   /** The event came from RevenueCat's SANDBOX environment. Written on every applied patch, so it
    *  describes the most recently applied grant. Absent reads as false. */
   sandbox?: boolean;
+  /** Which store sold the subscription this event describes. Written with the expiry only. */
+  store?: string | null;
 }
 
 /**
@@ -2947,7 +2951,7 @@ export function planTransfer(
       ...base,
       ...(takeSub ? {
         expiresAt: from.expiresAt, expiresEventAt: stamp(into?.expiresEventAt), trial: from.trial === true,
-        productId: from.productId,
+        productId: from.productId, store: from.store ?? null,
       } : {}),
       ...(takeLife ? { lifetimeProductId: from.lifetimeProductId, lifetimeEventAt: stamp(into?.lifetimeEventAt) } : {}),
       eventAt: stamp(into?.eventAt),
@@ -2985,7 +2989,7 @@ export function mergeEntitlements(
   const sub = takeSub ? from : into;
   return {
     expiresAt: sub.expiresAt, expiresEventAt: later(from.expiresEventAt, into.expiresEventAt),
-    trial: sub.trial === true, productId: sub.productId,
+    trial: sub.trial === true, productId: sub.productId, store: sub.store ?? null,
     lifetimeProductId: (takeLife ? from : into).lifetimeProductId,
     lifetimeEventAt: later(from.lifetimeEventAt, into.lifetimeEventAt),
     eventAt: later(from.eventAt, into.eventAt)!,

@@ -154,6 +154,8 @@ export function parseRevenueCatEvent(body: unknown): RevenueCatEvent | null {
     // TRIAL is the free trial; NORMAL is a paid period, and INTRO/PROMOTIONAL are discounted paid
     // ones. Only the first is what step 15 sold and what the two reminders are addressed at.
     trial: e.period_type === "TRIAL",
+    // Which store sold it: a person who paid on the web cannot cancel in the App Store (calodex_app#4899).
+    store: text(e.store),
     eventTimestampMs,
     sandbox: e.environment === "SANDBOX",
     // #899, and the only two more: which store transaction this is, and whether a cancellation is
