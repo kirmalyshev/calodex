@@ -55,6 +55,8 @@ export interface PromoConfig {
   trialDays: number;
   /** The App Store offer code; "" = none. */
   iosCode: string;
+  /** The App Store Connect reference name of the offer `iosCode` redeems; set exactly when the code is. */
+  iosOffer: string;
   /** The web checkout template, `{userId}` in it; "" = no web checkout for it. */
   webCheckoutUrl: string;
   /**
@@ -1553,7 +1555,7 @@ export function webPaywallFromEnv(): WebPaywallConfig {
  * The New Year promotion's env block, read and validated at boot (ieat-app#3604).
  *
  * ALL EMPTY = no promotion (null). HALF A PROMOTION IS REFUSED, the web paywall's rule: any of the
- * six set needs the whole window — `FROM`, `UNTIL` after it, and a whole `PERCENT` in 1–90 —
+ * seven set needs the whole window — `FROM`, `UNTIL` after it, and a whole `PERCENT` in 1–90 —
  * because a window with no end is a discount that never stops, and a code with no window is a
  * setting that silently does nothing. An instant must name its zone (`Z` or `+01:00`): a bare
  * date or local time is read in whatever zone the host runs in.
@@ -1565,6 +1567,7 @@ export function promoNewYearFromEnv(yearlyPrice = webPaywallFromEnv().yearlyPric
     percent: process.env.EAIT__BACKEND__PROMO_NEWYEAR_PERCENT ?? "",
     trialDays: process.env.EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS ?? "",
     iosCode: (process.env.EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE ?? "").trim(),
+    iosOffer: (process.env.EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER ?? "").trim(),
     webCheckoutUrl: checkoutTemplate("EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL", process.env.EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL),
     webPrice: process.env.EAIT__BACKEND__WEB_PRICE_NEWYEAR ?? "",
   };
@@ -1585,6 +1588,9 @@ export function promoNewYearFromEnv(yearlyPrice = webPaywallFromEnv().yearlyPric
   if (raw.percent === "" || !Number.isInteger(percent) || percent < 1 || percent > 90) {
     throw new Error(`[eait] EAIT__BACKEND__PROMO_NEWYEAR_PERCENT must be a whole number from 1 to 90 when the promotion is configured, not "${raw.percent}"`);
   }
+  if ((raw.iosCode === "") !== (raw.iosOffer === "")) {
+    throw new Error("[eait] EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE and EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER are set together or not at all — the app prices the code by the offer it names");
+  }
   // The exit offer's rule (ieat-app#3606): a web checkout the paywall cannot price is a card with a
   // hole in it, and a promotion that does not undercut the yearly plan it strikes through saves nothing.
   const webPrice = price("EAIT__BACKEND__WEB_PRICE_NEWYEAR", raw.webPrice);
@@ -1603,6 +1609,7 @@ export function promoNewYearFromEnv(yearlyPrice = webPaywallFromEnv().yearlyPric
     from, until, percent,
     trialDays: int("EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", 0),
     iosCode: raw.iosCode,
+    iosOffer: raw.iosOffer,
     webCheckoutUrl: raw.webCheckoutUrl,
     webPrice,
     // A behaviour flag, not a setting: the env files ship it, so it is outside the "any set" check above.
