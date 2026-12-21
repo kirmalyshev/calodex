@@ -6257,6 +6257,52 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.bankedDays(referrer)).toBe(11);
     });
 
+    /** Fourteen banked days whose subscription ended three days ago. */
+    const lapsedWithBank = async (s: Store, id: string, anon = false) => {
+      const who = anon ? (await s.upsertDeviceUser(device(), "en")).userId : await s.createUser("en");
+      await s.putEntitlement(who, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+      const friend = await s.createUser("en");
+      await s.redeemReferral(friend, await codeOf(s, who), 7);
+      await s.grantReferralWeek(friend, at(0), 14, `t-${id}-${RUN}`, "");
+      await s.putEntitlement(who, { expiresAt: at(-3), productId: "monthly", eventAt: at(-2), trial: false });
+      return who;
+    };
+
+    it("spends the days a lapse used whichever way the paid period arrives (calodex_app#4899, D10)", async () => {
+      const s = await open();
+      const paying = async () => {
+        const id = (await s.upsertDeviceUser(device(), "en")).userId;
+        await s.putEntitlement(id, { expiresAt: at(30), productId: "monthly", eventAt: at(-1), trial: false });
+        return id;
+      };
+      const transferred = await lapsedWithBank(s, "move");
+      expect(await s.moveEntitlement(await paying(), transferred, at(0))).toBe(true);
+      expect(await s.bankedDays(transferred)).toBe(11);
+
+      const survivor = await lapsedWithBank(s, "into");
+      await s.mergeUsers(await paying(), survivor);
+      expect(await s.bankedDays(survivor)).toBe(11);
+
+      const payer = await paying();
+      await s.mergeUsers(await lapsedWithBank(s, "from", true), payer);
+      expect(await s.bankedDays(payer)).toBe(11);
+    });
+
+    it("keeps a free code's days for after the period already paid for (calodex_app#4899, E6)", async () => {
+      const s = await open();
+      const code = `FREE${RUN.toUpperCase()}`;
+      await s.putPromoCode({ code, kind: "free", days: 14, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null });
+      const u = await s.createUser("en");
+      await s.putEntitlement(u, { expiresAt: at(30), productId: "monthly", eventAt: at(-1), trial: false });
+      expect(await s.redeemPromoCampaign(u, code, clock)).toBe("ok");
+      expect([await s.bankedDays(u), await s.bonusUntil(u)]).toEqual([14, null]);
+
+      // Not paying, with a bank running: three of its days are gone, and the code's come before the rest.
+      const lapsed = await lapsedWithBank(s, "code");
+      expect(await s.redeemPromoCampaign(lapsed, code, clock)).toBe("ok");
+      expect([await s.bankedDays(lapsed), await s.bonusUntil(lapsed)]).toEqual([11, at(14)]);
+    });
+
     // Review 4: a reward earned while the referrer is LAPSED with banked days running starts after
     // what is left of the bank, and folds the bank into the date in the same write.
     it("adds a reward earned in a lapse after the banked days still running, and folds them", async () => {

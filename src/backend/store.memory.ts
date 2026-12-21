@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -311,6 +311,20 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `greatest(now, …dates) + days`, ignoring absent dates the way Postgres's `greatest` ignores nulls. */
   const extend = (days: number, ...from: (string | null | undefined)[]): string =>
     new Date(Math.max(now(), ...from.filter((d): d is string => !!d).map(Date.parse)) + days * 86_400_000).toISOString();
+  /** `spendBank` and `creditDays` in store.pg.ts: the same two rules. */
+  const spendBank = (id: string, at: number): void => {
+    const banked = bankedDays.get(id) ?? 0;
+    const lapsedAt = bankedLapseAt(entitlements.get(id)?.expiresAt, bonusUntil.get(id));
+    if (banked > 0 && Number.isFinite(lapsedAt) && lapsedAt < at) bankedDays.set(id, Math.max(0, banked - Math.floor((at - lapsedAt) / DAY_MS)));
+  };
+  const creditDays = (id: string, days: number, at: number): void => {
+    if (entitlementActive(entitlements.get(id)?.expiresAt, at)) {
+      bankedDays.set(id, (bankedDays.get(id) ?? 0) + days);
+      return;
+    }
+    spendBank(id, at);
+    bonusUntil.set(id, new Date(Math.max(at, Date.parse(bonusUntil.get(id) ?? "") || 0) + days * DAY_MS).toISOString());
+  };
   /**
    * Per-user push state kept beside the profile (`users.timezone`, `push_slot`, `send_log`). Maps for the same reason
    * `roles` and `consents` are: the column lives on `users`, not on `Profile`, and this store's
@@ -1160,6 +1174,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
       // The paid tier moves too: `mergeEntitlements`, the rule both stores apply.
       const paid = mergeEntitlements(entitlements.get(fromUserId) ?? null, entitlements.get(intoUserId) ?? null, now());
+      if (paid && entitlementActive(paid.expiresAt, now())) for (const id of [fromUserId, intoUserId]) spendBank(id, now());
       if (paid) entitlements.set(intoUserId, paid);
       entitlements.delete(fromUserId);
       // The admin's grant moves the same way: into a gap, never over the survivor's own.
@@ -1386,7 +1401,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!r) return "unknown";
       if (r.redeemedAt !== null || !users.has(userId)) return "already";
       r.redeemedAt = new Date(nowMs).toISOString();
-      bonusUntil.set(userId, extend(r.days, bonusUntil.get(userId)));
+      creditDays(userId, r.days, nowMs);
       return "ok";
     },
 
@@ -1397,7 +1412,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (promoRedemptions.has(userId)) return "already";
       if (c.maxRedemptions !== null && [...promoRedemptions.values()].filter((r) => r === code).length >= c.maxRedemptions) return "exhausted";
       promoRedemptions.set(userId, code);
-      if (c.kind === "free") bonusUntil.set(userId, extend(c.days ?? 0, bonusUntil.get(userId)));
+      if (c.kind === "free") creditDays(userId, c.days ?? 0, nowMs);
       return "ok";
     },
 
@@ -1548,6 +1563,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!from || fromUserId === intoUserId || !users.has(intoUserId)) return false;
       const plan = planTransfer(from, entitlements.get(intoUserId) ?? null, eventAt, now());
       if (plan === null) return false;
+      if (entitlementActive(plan.into.expiresAt, now())) spendBank(intoUserId, now());
       entitlements.set(intoUserId, plan.into);
       entitlements.set(fromUserId, plan.from);
       return true;
@@ -1696,14 +1712,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         if (current && current.expiresEventAt !== null && Date.parse(current.expiresEventAt) >= at) return false;
         // BANKED REFERRAL DAYS ran from the lapse: a new period after one shows how many were used,
         // and only what is left waits behind it. Postgres does the same in the same statement.
-        const banked = bankedDays.get(userId) ?? 0;
         // The bank started running at the later of the subscription's end and the dated week's —
         // a missing end ignored the way Postgres's `greatest` ignores the null (`bankedLapseAt`),
         // so there is a lapse to spend from whenever at least one end exists.
-        const lapsedAt = bankedLapseAt(current?.expiresAt, bonusUntil.get(userId));
-        if (banked > 0 && Number.isFinite(lapsedAt) && lapsedAt < now() && Date.parse(patch.expiresAt) > now()) {
-          bankedDays.set(userId, Math.max(0, banked - Math.floor((now() - lapsedAt) / DAY_MS)));
-        }
+        if (Date.parse(patch.expiresAt) > now()) spendBank(userId, now());
         entitlements.set(userId, {
           ...blank(current),
           expiresAt: patch.expiresAt,

@@ -20,7 +20,7 @@ import type {
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, entitlementActive, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -2509,6 +2509,31 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
   }]));
 }
 
+/**
+ * The banked days an account used since its paid period ended, taken off the bank (#899): the bank
+ * runs from the later of the subscription's end and the dated week's. Called right BEFORE a write
+ * that moves that end past now — a transfer, a merge, a free code — and never otherwise, or the same
+ * days are spent twice. `putEntitlement` does the same inside its own clock-guarded statement.
+ */
+async function spendBank(tx: TransactionSQL, id: string, at: Date): Promise<void> {
+  await tx`
+    update users set referral_banked_days = greatest(0, referral_banked_days
+      - floor(extract(epoch from (${at}::timestamptz - greatest(entitlement_expires_at, bonus_until))) / 86400)::int)
+    where id = ${id} and referral_banked_days > 0 and greatest(entitlement_expires_at, bonus_until) < ${at}::timestamptz`;
+}
+
+/** Free days from a code. Behind a subscription that is paid for they WAIT in the bank; otherwise they are a dated week from now. */
+async function creditDays(tx: TransactionSQL, id: string, days: number, at: Date): Promise<void> {
+  const banked = await tx`
+    update users set referral_banked_days = referral_banked_days + ${days}::int
+    where id = ${id} and entitlement_expires_at > ${at}::timestamptz returning id`;
+  if (banked.length > 0) return;
+  await spendBank(tx, id, at);
+  await tx`
+    update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${days}::int)
+    where id = ${id}`;
+}
+
 async function writeEntitlement(tx: TransactionSQL, id: string, e: ClockedEntitlement): Promise<void> {
   const at = (v: string | null) => (v === null ? null : new Date(v));
   await tx`
@@ -3503,6 +3528,10 @@ export async function postgresStore(
         // `mergeEntitlements` is the rule, for both stores.
         const { [fromUserId]: fromPaid, [intoUserId]: intoPaid } = await lockEntitlements(tx, [fromUserId, intoUserId]);
         const paid = mergeEntitlements(fromPaid ?? null, intoPaid ?? null, now());
+        // A live period stops both banks: each first pays for the days it already covered.
+        if (paid !== null && entitlementActive(paid.expiresAt, now())) {
+          for (const id of [fromUserId, intoUserId]) await spendBank(tx, id, new Date(now()));
+        }
         if (paid !== null) await writeEntitlement(tx, intoUserId, paid);
         // The admin's grants, which belong to no entitlement and always move.
         await tx`
@@ -3767,8 +3796,7 @@ export async function postgresStore(
       if (got.length === 0) {
         return (await sql`select 1 from sponsor_codes where code = ${code}`).length > 0 ? "already" : "unknown";
       }
-      await sql`update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num((got[0] as { days: unknown }).days)}::int)
-        where id = ${userId}`;
+      await inTx((tx) => creditDays(tx, userId, num((got[0] as { days: unknown }).days), at));
       return "ok";
     },
 
@@ -3790,11 +3818,7 @@ export async function postgresStore(
         insert into promo_redemptions (user_id, code, redeemed_at) values (${userId}, ${code}, ${at}::timestamptz)
         on conflict do nothing returning user_id`;
       if (ins.length === 0) return "already";
-      if (c.kind === "free") {
-        await sql`
-          update users set bonus_until = greatest(${at}::timestamptz, bonus_until) + make_interval(days => ${num(c.days)}::int)
-          where id = ${userId}`;
-      }
+      if (c.kind === "free") await inTx((tx) => creditDays(tx, userId, num(c.days), at));
       return "ok";
     },
 
@@ -4048,6 +4072,7 @@ export async function postgresStore(
         if (!from || into === undefined) return false;
         const plan = planTransfer(from, into, eventAtIso, now());
         if (plan === null) return false;
+        if (entitlementActive(plan.into.expiresAt, now())) await spendBank(tx, intoUserId, new Date(now()));
         await writeEntitlement(tx, intoUserId, plan.into);
         await writeEntitlement(tx, fromUserId, plan.from);
         return true;
