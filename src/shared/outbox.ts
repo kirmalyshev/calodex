@@ -44,6 +44,8 @@ export interface Queued<Photo> {
    * It steps aside: the drain skips it and the entries behind it go on (#2686).
    */
   held?: RefusedTurn;
+  /** The hold is for an attempt nothing answered: a resend keeps the id, so a turn that did land is not run twice. */
+  open?: true;
 }
 
 /** A queued turn's attempt: try later (nothing answered it), or hold it (something did). */
@@ -291,7 +293,8 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
           // Onto the entry as storage holds it NOW, not the copy sent: a merge may have moved it meanwhile.
           await change((prev) => {
             const now = prev.find((x) => x.id === next.id);
-            const held = { ...(now ?? next), held: failure };
+            const open = e === SEND_DEADLINE || failure.kind === "internal";
+            const held = { ...(now ?? next), held: failure, ...(open ? { open: true as const } : {}) };
             return { next: prev.map((x) => (x.id === next.id ? held : x)), out: undefined, ...(now ? { event: { kind: "held", entry: held } as const } : {}) };
           });
           sendingNow(null);
@@ -329,15 +332,18 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    add: (entry) => change((prev) => ({ next: [...prev, entry], out: undefined })),
+    // A turn a client keeps already held says the same thing the drain would have.
+    add: (entry) => change((prev) => ({
+      next: [...prev, entry.held?.kind === "internal" ? { ...entry, open: true as const } : entry], out: undefined,
+    })),
     drain,
     async resend(id, userId) {
       const uid = ports.uid();
       await change((prev) => ({
         next: prev.map((e) => {
           if (e.id !== id) return e;
-          const { held: _refused, ...rest } = e;
-          return { ...rest, id: uid };
+          const { held: _refused, open, ...rest } = e;
+          return open ? rest : { ...rest, id: uid };
         }),
         out: undefined,
       }));

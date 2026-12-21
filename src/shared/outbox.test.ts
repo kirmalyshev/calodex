@@ -156,6 +156,19 @@ describe("the outbox", () => {
     expect(h.box.entries.map((e) => e.id)).toEqual(["b"]);
   });
 
+  it("asks again under the SAME id after a hold nothing answered (calodex_app#4899)", async () => {
+    const h = harness([photo("a")]);
+    await h.box.ready;
+    h.answer(async () => { throw new Failed({ kind: "internal" }); });
+    await h.box.drain("u1");
+    expect(h.box.entries[0]).toMatchObject({ id: "a", held: { kind: "internal" }, open: true });
+    h.answer(async () => ({ kind: "logged" }));
+    await h.box.resend("a", "u1");
+    await h.box.drain("u1");
+    expect(h.sent).toEqual(["a", "a"]);
+    expect(h.box.entries).toEqual([]);
+  });
+
   it("discards a turn and its photos", async () => {
     const h = harness([photo("a"), photo("b")]);
     await h.box.ready;
