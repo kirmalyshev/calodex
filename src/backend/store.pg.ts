@@ -2078,7 +2078,7 @@ const toPhoto = (r: Record<string, unknown>): StoredPhoto =>
 const PROFILE_COLUMNS = [
   "lang", "goal", "sex", "birth_year", "height_cm", "weight_kg", "target_weight_kg",
   "activity", "pace", "units", "struggles", "counted_before", "barriers", "situations", "streak_goal_days", "fiber_goal_g", "sugar_goal_g", "sodium_goal_mg", "milestone_celebrations", "streak_on_home", "addback_burned", "addback_rollover", "meal_focus_offer", "country", "restrictions", "medical_limitations",
-  "food_allergies", "product_limitations", "onboarded_at",
+  "food_allergies", "product_limitations", "onboarded_at", "weight_measured_at",
 ] as const;
 
 /** The columns whose write moves `meals.version` (#2695): the numbers and what describes them. A write touching any of these invalidates a read taken before it. Must match `NUMBER_KEYS` in `store.memory.ts`. */

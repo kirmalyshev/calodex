@@ -102,25 +102,33 @@ export function weightChanges(log: WeightEntry[], today: string): WeightChanges 
 export async function changeWeighIn(deps: EngineDeps, userId: string, date: string, kg: number | null): Promise<boolean> {
   const own = (await deps.store.weightsSince(userId, date)).some((w) => w.date === date);
   if (!own) return false;
-  const newest = (await mergedWeights(deps, userId, rangeStart("all", ""))).at(-1)?.date;
+  const newest = (await newestWeighIn(deps, userId))?.date;
   if (kg === null) await deps.store.deleteWeight(userId, date);
   else await deps.store.putWeight(userId, date, kg);
-  // Logging a weight sets `profile.weight_kg` to it (PATCH /v1/profile), so the profile follows the
-  // NEWEST weigh-in: correcting or removing that one re-derives it from the log, the same way, and
-  // the plan and targets keep agreeing with the list. An older one never moves it. With nothing
-  // left the profile keeps its last weight — the targets need one.
-  if (date === newest) {
-    const latest = (await mergedWeights(deps, userId, rangeStart("all", ""))).at(-1);
-    if (latest) {
-      const today = localDate(deps.config.timezone);
-      await deps.store.patchProfile(userId, {
-        weight_kg: latest.kg,
-        weight_measured_at: latest.date === today ? new Date().toISOString() : `${latest.date}T12:00:00.000Z`,
-      });
-      await evaluateMilestones(deps, userId);
-    }
-  }
+  // An older one never moves the profile.
+  if (date === newest) await followNewestWeighIn(deps, userId);
   return true;
+}
+
+/** The newest weigh-in of the whole log, typed or imported. */
+export const newestWeighIn = async (deps: EngineDeps, userId: string): Promise<WeightEntry | null> =>
+  (await mergedWeights(deps, userId, rangeStart("all", ""))).at(-1) ?? null;
+
+/**
+ * Logging a weight sets `profile.weight_kg` to it (PATCH /v1/profile), so the profile follows the
+ * NEWEST weigh-in: when that one changes, it is re-derived from the log the same way, and the plan
+ * and targets keep agreeing with the list. With nothing left the profile keeps its last weight —
+ * the targets need one.
+ */
+export async function followNewestWeighIn(deps: EngineDeps, userId: string): Promise<void> {
+  const latest = await newestWeighIn(deps, userId);
+  if (!latest) return;
+  const today = localDate(deps.config.timezone);
+  await deps.store.patchProfile(userId, {
+    weight_kg: latest.kg,
+    weight_measured_at: latest.date === today ? new Date().toISOString() : `${latest.date}T12:00:00.000Z`,
+  });
+  await evaluateMilestones(deps, userId);
 }
 
 /**

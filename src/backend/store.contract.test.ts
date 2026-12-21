@@ -3198,6 +3198,14 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.mealRemindersOf(real)).toEqual(times("07:10"));
     });
 
+    it("stores when a weight was measured, which the import guard reads (calodex_app#4899)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const at = "2026-08-01T07:00:00.000Z";
+      expect((await s.patchProfile(u, { weight_kg: 70, weight_measured_at: at })).weight_measured_at).toBe(at);
+      expect((await s.patchProfile(u, { weight_measured_at: null })).weight_measured_at).toBeNull();
+    });
+
     it("lands a proposal whole: the meal in, this offer and every other one out, or nothing (calodex_app#4899)", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
