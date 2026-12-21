@@ -255,13 +255,15 @@ const restoreKept = (): Promise<void> => restoring ??= (async () => {
  */
 let flushing = false;
 export async function flushQueue(): Promise<void> {
-  if (flushing || !signedIn() || !jobs.some((j) => j.state === "waiting")) return;
+  if (flushing || !signedIn() || !jobs.some((j) => j.state === "waiting" || j.paywalled)) return;
   flushing = true;
   try {
     const me = await api<ProfileResponse>("/profile").catch(() => null);
     if (me === null) return;
     for (const j of [...jobs]) {
       if (j.userId !== "" && j.userId !== me.profile.user_id) { drop(j); continue; }
+      // THE PURCHASE CARRIES OUT WHAT THE ASK INTERRUPTED (ieat-app#662), as the outbox does.
+      if (j.paywalled && me.entitlement.active) { retry(j); continue; }
       if (j.state !== "waiting") continue;
       move(j, "reading");
       changed();
@@ -360,7 +362,10 @@ async function run(job: Job): Promise<void> {
       });
     } else await api(`/meals/photo/queue`, { method: "POST", body: form });
   } catch (e) {
-    if (e instanceof ApiError && answeredTurn(e.status, e.body?.error)) return settle(job, null, refusalWords(e));
+    if (e instanceof ApiError && answeredTurn(e.status, e.body?.error)) {
+      job.paywalled = e.body?.error === "subscription-required";
+      return settle(job, null, refusalWords(e));
+    }
     move(job, "waiting");
     job.absent = false;
     changed();
@@ -444,6 +449,7 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
     return;
   }
   analytics.capture("meal_photo_failed", { result: result === null ? "refused" : result.kind === "not-food" ? "refused" : result.kind });
+  if ((result as { kind: string } | null)?.kind === "subscription-required") job.paywalled = true;
   move(job, result?.kind === "not-food" ? "refused" : "failed");
   job.down = result?.kind === "provider-down";
   job.words = result === null || result.kind === "not-food" || result.kind === "analysis-failed" || result.kind === "outcome-unknown"
@@ -459,7 +465,7 @@ function remove(job: Job): void {
 
 export function retry(job: Job): void {
   move(job, "reading");
-  Object.assign(job, { id: job.unanswered ? job.id : crypto.randomUUID(), step: 1, line: null, items: [], words: null, down: false, unanswered: false });
+  Object.assign(job, { id: job.unanswered ? job.id : crypto.randomUUID(), step: 1, line: null, items: [], words: null, down: false, unanswered: false, paywalled: false });
   keep(job);
   changed();
   void run(job);

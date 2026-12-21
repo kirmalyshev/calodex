@@ -123,3 +123,27 @@ it("F16: a photo waiting for one account never goes out under another", async ()
   expect(posts).toHaveLength(1);
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
+
+it("F4: a photo the paywall refused goes once the account has paid, from the send and from the queue", async () => {
+  for (const refuse of [
+    (method: string) => method === "POST" ? json({ error: "subscription-required" }, 402) : json({}),
+    (method: string) => method === "POST" ? json({}, 202) : settled({ kind: "subscription-required" }),
+  ]) {
+    posts = [];
+    answer = refuse;
+    await queue.enqueue([photo()]);
+    await Bun.sleep(20);
+    expect(queue.jobsNow().map((j: { state: string }) => j.state)).toEqual(["failed"]);
+    let active = false;
+    answer = (method, url) => url.endsWith("/profile") ? json({ ...PROFILE, entitlement: { active } })
+      : method === "POST" ? json({}, 202) : settled({ kind: "outcome-unknown", mealId: "m1" });
+    await queue.flushQueue();
+    await Bun.sleep(20);
+    expect(posts).toHaveLength(1);
+    active = true;
+    await queue.flushQueue();
+    await Bun.sleep(20);
+    expect(posts).toHaveLength(2);
+    expect(queue.jobsNow()).toEqual([]);
+  }
+});
