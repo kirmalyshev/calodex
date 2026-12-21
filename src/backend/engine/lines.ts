@@ -2,6 +2,7 @@
 // IS its meal, a text line is words already applied, an assistant line is not the user's to touch.
 
 import type { DeleteLineResponse, EditLineLast, OUTCOME_UNKNOWN, PhotoEvent, TargetGone } from "@eait/shared";
+import type { UndoTicket } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { rewriteMeal } from "./meals.ts";
 
@@ -58,6 +59,8 @@ export async function deleteLine(
  */
 export async function deleteMealById(
   deps: EngineDeps, userId: string, mealId: string,
+  /** Set for a connected assistant's delete only (`engine/undo.ts`): the app's keeps no copy. */
+  undo?: UndoTicket,
 ): Promise<DeleteLineResponse | TargetGone> {
   const meal = await deps.store.getMeal(userId, mealId);
   if (!meal) return GONE;
@@ -65,7 +68,8 @@ export async function deleteMealById(
   // The same order `deleteLine` takes: the meal first — a meal that outlives its line is a diary
   // row nobody sent — then its cards, then the line that carried it. A meal nothing carried (a
   // seeded fixture, say) still goes.
-  await deps.store.deleteMeal(userId, meal.id);
+  if (undo === undefined) await deps.store.deleteMeal(userId, meal.id);
+  else if (!(await deps.store.deleteMealForUndo(userId, meal.id, undo))) return GONE;
   await deps.store.deleteMealLines(userId, meal.id);
   if (line !== null) await deps.store.deleteLine(userId, line.id);
   return { kind: "deleted", mealId: meal.id, date: meal.date };

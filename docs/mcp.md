@@ -1,6 +1,6 @@
 # Calodex MCP server: design
 
-Status: approved design for #1180. Connecting, the read tools and the write tools are built; undo and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
+Status: approved design for #1180. Connecting and the tools are built; the settings screen is not. A person adds one URL to Claude, ChatGPT or another
 assistant, signs in, says what it may do, and works with their own diary. It is a third transport over
 the engine, like Telegram: no product logic of its own, and no credential shared with the operator tool.
 
@@ -51,7 +51,7 @@ protocol and the 2025 one that clients still speak, and either backend replica c
 | `confirm_meal` / `cancel_meal` (proposal id) | write | `confirmPendingMeal` / `cancelPendingMeal` |
 | `correct_meal` (meal id, numbers) | write | `editMeal`, no model call |
 | `delete_meal` (meal id) | write | `deleteMealById` |
-| `undo_change` (change id) | write | new, see below |
+| `undo_change` (change id) | write | `undoChange`, see below |
 
 No tool touches the profile, account, payment, photos, chat or admin. `get_day` returns eaten, target and
 left from the one shared day calculation (calodex_app#4899) and computes none of them.
@@ -67,9 +67,9 @@ Two engine changes the write tools need:
   says so. It also never amends a proposal standing in the app; an account has one live
   proposal, so a new one replaces it, as in the app.
 - **Undo, for changes made over MCP only.** Such a correction or deletion first saves the meal as it was,
-  photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. A
-  scheduled job purges the copies, and deleting everything in the app wipes them at once. Deleting a meal
-  in the app stays immediate and keeps no copy. A logged meal is undone by deleting it.
+  photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. An
+  hourly job purges the copies. Deleting the account, disconnecting the assistant or deleting that meal in
+  the app wipes them at once. Deleting a meal in the app stays immediate and keeps no copy. A logged meal is undone by deleting it.
 
 **Confirmation, stated honestly.** The server can require two calls and offer an undo. It cannot prove that
 a person, not the model, made the second call. The assistant's own approval prompt does that, and the tools

@@ -342,6 +342,16 @@ const reaskAttributionTokens = async () => {
   }
 };
 
+// The copies kept to undo an assistant's change last a day (#1180), and "a day" is what the person was
+// told: an hourly pass, because the daily one could keep a deleted meal for two.
+const sweepMealUndo = async () => {
+  const gone = await store.pruneMealUndo().catch((e: unknown) => {
+    console.error(`[eait] undo sweep failed: ${(e as Error)?.message ?? e}`);
+    return 0;
+  });
+  if (gone > 0) console.log(`[eait] pruned ${gone} undo copies`);
+};
+
 // ── Catalog refresh ──────────────────────────────────────────────────────────────────────────
 //
 // `food_ref` follows fooddb's single current snapshot (ieat-app#1778, eait#649), keyed on its
@@ -420,6 +430,7 @@ const elect = async (): Promise<void> => {
     if (telegramConfigured) telegram.on();
     void sweepHealthRetention();
     void reaskAttributionTokens();
+    void sweepMealUndo();
     void refreshFoodCatalog();
     return;
   }
@@ -431,6 +442,7 @@ setInterval(() => { void elect(); }, ELECTION_MS).unref?.();
 setInterval(() => { if (leader) void sweepHealthRetention(); }, DAY_MS).unref?.();
 setInterval(() => { if (leader) void reaskAttributionTokens(); }, 60_000).unref?.();
 setInterval(() => { if (leader) void refreshFoodCatalog(); }, HOUR_MS).unref?.();
+setInterval(() => { if (leader) void sweepMealUndo(); }, HOUR_MS).unref?.();
 // The matcher index is per-PROCESS, but the snapshot load is leader-only: every replica rebuilds
 // its own hourly, so a non-leader's index is never older than an hour plus a boot.
 setInterval(() => {

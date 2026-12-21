@@ -23,7 +23,7 @@ import {
   kcalNumbers, verdictLabels, verdictNoun, wholeNumbers, windowStart,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import type { ChatAppend, VersionedMeal } from "../store.ts";
+import type { ChatAppend, UndoTicket, VersionedMeal } from "../store.ts";
 
 import { MAX_OPTION, MAX_QUESTION, normalizePromptText } from "../llm/prompt.ts";
 import { isCookingFat, prepareAnalysis } from "./analysis.ts";
@@ -555,7 +555,9 @@ export async function editMeal(
   // in this same turn, so their `ref`/`food` are ours rather than a client's claim, and reconciling
   // them against the stored meal would strip the provenance of every new or renamed item. Set by
   // `applyCorrection` only; the PATCH route and the meal-update job never do.
-  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string } = {},
+  //
+  // `undo` is a connected assistant's edit (`engine/undo.ts`): the meal is copied before the write.
+  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string; undo?: UndoTicket } = {},
 ): Promise<MealUpdated | TargetGone | MealChanged> {
   const existing = await deps.store.getMealVersioned(userId, mealId);
   // Scoped read: another user's meal id resolves to null here, indistinguishable from a deleted one.
@@ -645,6 +647,10 @@ export async function editMeal(
     sugar_g: scaled(patch.sugar_g, existing.sugar_g, micros.sugar_g),
     sodium_mg: scaled(patch.sodium_mg, existing.sodium_mg, micros.sodium_mg),
   };
+
+  // Copied at the version the write is held to. When the write loses its race, the next attempt copies
+  // again under the same id, so the ticket always holds what this edit replaced.
+  if (opts.undo !== undefined) await deps.store.keepForUndo(userId, mealId, opts.readVersion ?? existing.version, opts.undo);
 
   // A caller that computed its edit from an earlier read holds the write to THAT version; a refetch
   // here would let the stale edit through.

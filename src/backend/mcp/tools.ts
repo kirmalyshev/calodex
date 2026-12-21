@@ -16,7 +16,8 @@ import {
 } from "@eait/shared";
 import { hashToken } from "../auth/tokens.ts";
 import {
-  cancelPendingMeal, confirmPendingMeal, day, days, deleteMealById, editMeal, foodSearch, handleText, weights,
+  cancelPendingMeal, confirmPendingMeal, day, days, deleteMealById, editMeal, foodSearch, handleText,
+  undoChange, undoTicket, weights,
   type EngineDeps,
 } from "../engine/index.ts";
 import { normalizePromptText } from "../llm/prompt.ts";
@@ -134,7 +135,9 @@ async function cancelMeal(deps: EngineDeps, userId: string, id: string): Promise
 type Correction = { kcal?: number | undefined; protein_g?: number | undefined; carbs_g?: number | undefined; fat_g?: number | undefined;
   item?: { index: number; name: string; grams: number } | undefined };
 
-async function correctMeal(deps: EngineDeps, userId: string, id: string, asked: Correction): Promise<Answer> {
+const undoable = (t: { id: string; expiresAt: number }) => ({ change_id: t.id, undo_until: new Date(t.expiresAt).toISOString() });
+
+async function correctMeal(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string, asked: Correction): Promise<Answer> {
   const edit = Object.fromEntries(Object.entries(asked).filter(([, v]) => v !== undefined)) as EditMealRequest;
   if (asked.item !== undefined) {
     // The assistant was shown a cleaned name; the engine matches the stored one.
@@ -145,13 +148,20 @@ async function correctMeal(deps: EngineDeps, userId: string, id: string, asked: 
   }
   if (Object.keys(edit).length === 0 || !isEditMealRequest(edit)) return { refused: "send the totals to change, or one item, not both" };
   // `measure` off: the portion prior learns from numbers a person typed, and a model typed these.
-  const r = await editMeal(deps, userId, id, edit, { measure: false });
-  return r.kind === "updated" ? { ok: { corrected: true, meal_id: r.mealId, meal: plateView(r.analysis) } } : refusedBy(r);
+  const undo = undoTicket(connectionId);
+  const r = await editMeal(deps, userId, id, edit, { measure: false, undo });
+  return r.kind === "updated" ? { ok: { corrected: true, meal_id: r.mealId, meal: plateView(r.analysis), ...undoable(undo) } } : refusedBy(r);
 }
 
-async function deleteMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
-  const r = await deleteMealById(deps, userId, id);
-  return r.kind === "deleted" ? { ok: { deleted: true, meal_id: id, date: r.date } } : refusedBy(r);
+async function deleteMeal(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string): Promise<Answer> {
+  const undo = undoTicket(connectionId);
+  const r = await deleteMealById(deps, userId, id, undo);
+  return r.kind === "deleted" ? { ok: { deleted: true, meal_id: id, date: r.date, ...undoable(undo) } } : refusedBy(r);
+}
+
+async function undo(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string): Promise<Answer> {
+  const r = await undoChange(deps, userId, connectionId, id);
+  return r.kind === "undone" ? { ok: { undone: true, meal_id: r.meal.id, date: r.meal.date, meal: plateView(r.meal) } } : refusedBy(r);
 }
 
 /** Whether this account may ask for one more billed read: the app's per-address allowance, counted per account. */
@@ -256,14 +266,22 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
         item: z.object({ index: z.number().int().min(0), name: z.string(), grams: z.number().min(0) }).optional(),
       }),
       annotations: changes,
-    }, ({ meal_id, ...edit }) => run("correct_meal", () => correctMeal(deps, userId, meal_id, edit)));
+    }, ({ meal_id, ...edit }) => run("correct_meal", () => correctMeal(deps, access, meal_id, edit)));
 
     server.registerTool("delete_meal", {
       title: "Delete a logged meal",
-      description: "Delete a logged meal and its photos.",
+      description: "Delete a logged meal and its photos. undo_change can bring it back for a day.",
       inputSchema: z.object({ meal_id: id }),
       annotations: changes,
-    }, ({ meal_id }) => run("delete_meal", () => deleteMeal(deps, userId, meal_id)));
+    }, ({ meal_id }) => run("delete_meal", () => deleteMeal(deps, access, meal_id)));
+
+    server.registerTool("undo_change", {
+      title: "Undo a change",
+      description: "Put a meal back as it was before correct_meal or delete_meal, within 24 hours, by the change_id that call returned. "
+        + "Refused if the meal has changed since. A meal logged by mistake is undone with delete_meal.",
+      inputSchema: z.object({ change_id: id }),
+      annotations: changes,
+    }, ({ change_id }) => run("undo_change", () => undo(deps, access, change_id)));
   }
   return server;
 }

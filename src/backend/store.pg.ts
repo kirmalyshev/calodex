@@ -105,6 +105,8 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   mcp_codes: "user_id",
   mcp_connections: "user_id",
   mcp_tokens: "user_id",
+  mcp_undo: "user_id",
+  mcp_undo_photos: "user_id",
   portion_corrections: "user_id",
   saved_meals: "user_id",
   analyses: "user_id",
@@ -161,6 +163,7 @@ export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">>
   // An assistant is let into the account that consented, and only a signed-in one can. Moved, it would
   // open the real account to a consent its owner never gave.
   mcp_codes: "dropped", mcp_connections: "dropped", mcp_tokens: "dropped",
+  mcp_undo: "dropped", mcp_undo_photos: "dropped",
 };
 
 /**
@@ -1140,6 +1143,28 @@ create table if not exists mcp_tokens (
 );
 create index if not exists mcp_tokens_connection_idx on mcp_tokens(connection_id);
 create index if not exists mcp_tokens_user_idx on mcp_tokens(user_id);
+-- A meal as it was before an assistant changed it, for a day. before is the whole meals row;
+-- after_version is null when the change was a deletion, and only then are there photos.
+create table if not exists mcp_undo (
+  id            uuid primary key,
+  connection_id uuid not null references mcp_connections(id) on delete cascade,
+  user_id       uuid not null references users(id) on delete cascade,
+  meal_id       uuid not null,
+  before        jsonb not null,
+  after_version integer,
+  expires_at    timestamptz not null
+);
+create index if not exists mcp_undo_connection_idx on mcp_undo(connection_id);
+create index if not exists mcp_undo_user_meal_idx on mcp_undo(user_id, meal_id);
+create table if not exists mcp_undo_photos (
+  undo_id  uuid not null references mcp_undo(id) on delete cascade,
+  user_id  uuid not null references users(id) on delete cascade,
+  position integer not null,
+  mime     text not null,
+  bytes    bytea not null,
+  primary key (undo_id, position)
+);
+create index if not exists mcp_undo_photos_user_idx on mcp_undo_photos(user_id);
 
 -- Email sign-in codes, as SHA-256 hashes (#569).
 --
@@ -2473,6 +2498,11 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   getMeals: 0,
   updateMeal: 0,
   deleteMeal: 0,
+  keepForUndo: 0,
+  deleteMealForUndo: 0,
+  mealUndo: 0,
+  restoreDeletedMeal: 0,
+  pruneMealUndo: "unscoped",
   mealsForDate: 0,
   mealsSince: 0,
   putPhotos: 0,
@@ -5428,6 +5458,8 @@ export async function postgresStore(
       if (!UUID.test(mealId)) return false;
       // `meal_photos.meal_id` cascades from `meals`, so the photos go with the row.
       const rows = await sql`delete from meals where id = ${mealId} and user_id = ${userId} returning id`;
+      // What a person deletes in the app is gone, the copy an assistant's change left included.
+      await sql`delete from mcp_undo where meal_id = ${mealId} and user_id = ${userId}`;
       return rows.length > 0;
     },
 
@@ -5848,6 +5880,79 @@ export async function postgresStore(
         delete from mcp_connections c
         where not exists (select 1 from mcp_tokens t where t.connection_id = c.id) returning c.id`;
       return rows.length;
+    },
+
+    async keepForUndo(userId, mealId, version, undo) {
+      if (!UUID.test(mealId)) return false;
+      const rows = await sql`
+        insert into mcp_undo (id, connection_id, user_id, meal_id, before, after_version, expires_at)
+        select ${undo.id}, ${undo.connectionId}, m.user_id, m.id, to_jsonb(m), m.version + 1, ${new Date(undo.expiresAt)}
+        from meals m where m.id = ${mealId} and m.user_id = ${userId} and m.version = ${version}
+        on conflict (id) do update set before = excluded.before, after_version = excluded.after_version
+          where mcp_undo.user_id = excluded.user_id and mcp_undo.meal_id = excluded.meal_id
+        returning id`;
+      return rows.length > 0;
+    },
+
+    async deleteMealForUndo(userId, mealId, undo) {
+      if (!UUID.test(mealId)) return false;
+      return await inTx(async (tx) => {
+        const held = await tx`select 1 from meals where id = ${mealId} and user_id = ${userId} for update`;
+        if (held.length === 0) return false;
+        // A correction's copy cannot be used once the meal is gone; this deletion's copy is what stands.
+        await tx`delete from mcp_undo where meal_id = ${mealId} and user_id = ${userId}`;
+        await tx`
+          insert into mcp_undo (id, connection_id, user_id, meal_id, before, after_version, expires_at)
+          select ${undo.id}, ${undo.connectionId}, m.user_id, m.id, to_jsonb(m), null, ${new Date(undo.expiresAt)}
+          from meals m where m.id = ${mealId} and m.user_id = ${userId}`;
+        await tx`
+          insert into mcp_undo_photos (undo_id, user_id, position, mime, bytes)
+          select ${undo.id}, user_id, position, mime, bytes from meal_photos where meal_id = ${mealId} and user_id = ${userId}`;
+        await tx`delete from meals where id = ${mealId} and user_id = ${userId}`;
+        return true;
+      });
+    },
+
+    async mealUndo(userId, connectionId, undoId) {
+      if (!UUID.test(undoId)) return null;
+      const [r] = await sql`
+        select before, after_version from mcp_undo
+        where id = ${undoId} and user_id = ${userId} and connection_id = ${connectionId} and expires_at > ${new Date(now())}`;
+      if (!r) return null;
+      return {
+        before: toMeal(json<MealRow>(r.before, {} as MealRow), await restrictionsOf(userId)),
+        afterVersion: r.after_version === null ? null : num(r.after_version),
+      };
+    },
+
+    async restoreDeletedMeal(userId, connectionId, undoId, verdicts) {
+      if (!UUID.test(undoId)) return null;
+      const restored = await inTx(async (tx) => {
+        const [u] = await tx`
+          select id, meal_id from mcp_undo
+          where id = ${undoId} and user_id = ${userId} and connection_id = ${connectionId}
+            and after_version is null and expires_at > ${new Date(now())} for update`;
+        if (!u) return null;
+        // ponytail: a deploy that adds a NOT NULL column to meals inside the day makes this insert
+        // fail for the copies taken before it; the undo then answers "failed" and the copy expires.
+        const back = await tx`
+          insert into meals
+          select (jsonb_populate_record(null::meals, before || jsonb_build_object(
+            'version', (before->>'version')::int + 1, 'verdicts', ${verdicts}::jsonb))).*
+          from mcp_undo where id = ${undoId} on conflict (id) do nothing returning id`;
+        if (back.length === 0) return null;
+        await tx`
+          insert into meal_photos (id, meal_id, user_id, position, mime, bytes)
+          select gen_random_uuid(), ${u.meal_id}, user_id, position, mime, bytes from mcp_undo_photos where undo_id = ${undoId}`;
+        await tx`delete from mcp_undo where id = ${undoId}`;
+        const [row] = await tx`select * from meals where id = ${u.meal_id} and user_id = ${userId}`;
+        return row as MealRow;
+      });
+      return restored === null ? null : toMeal(restored, await restrictionsOf(userId));
+    },
+
+    async pruneMealUndo() {
+      return (await sql`delete from mcp_undo where expires_at <= ${new Date(now())} returning id`).length;
     },
 
     async putEmailCode(email, codeHash, expiresAt, limits) {

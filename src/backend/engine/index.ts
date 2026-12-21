@@ -20,6 +20,7 @@ export {
   MCP_PATH, allowMcpAuthorization, connections, denyMcpAuthorization, disconnect, mcpAccess, mcpClientListed, mcpEnabled,
   mcpToken, readMcpAuthorization, revokeMcpToken,
 } from "./mcp.ts";
+export { undoChange, undoTicket, type UndoResult } from "./undo.ts";
 export { handleText, type HandleTextInput } from "./text.ts";
 export { mealCard, preloadMealCardAtBoot } from "./meal-card-lazy.ts";
 export type { MealCardImage, MealCardInput } from "./meal-card.ts";
