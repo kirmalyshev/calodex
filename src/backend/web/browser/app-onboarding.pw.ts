@@ -38,6 +38,21 @@ test("the whole anonymous walk, then optional sign-in in Account — and back", 
   // The hint is drawn preselected, in place — one checked radio, and `other` last.
   await expect(page.locator('.cty .opt input[checked]')).toHaveCount(1);
   expect(await page.locator('.cty .opt input').last().getAttribute("value")).toBe("other");
+  const query = page.locator(".cty .srch input");
+  const checked = page.locator(".cty input:checked");
+  await query.fill("Sudan");
+  await expect(page.locator(".cty .opt:not(.hide) input").first()).toHaveValue("sd");
+  await query.press("Enter");
+  await expect(checked).toHaveValue("sd");
+  await query.fill("Germny");
+  await query.press("Enter");
+  await expect(checked).toHaveCount(0);
+  await page.locator('.cty .opt:has(input[value="de"])').click();
+  await expect(checked).toHaveValue("de");
+  await query.fill("zzzzz");
+  await expect(checked).toHaveCount(0);
+  await query.fill("");
+  await expect(page.locator(".cty .opt:not(.hide)")).toHaveCount(250);
   // Search narrows live — "mex" leaves Mexico and the sentinel, "zzz" leaves only the sentinel.
   await page.locator(".cty .srch input").fill("mex");
   await expect(page.locator(".cty .opt:not(.hide)")).toHaveCount(2);

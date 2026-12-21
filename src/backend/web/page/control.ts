@@ -20,7 +20,7 @@
 // what it does. Every `data-` attribute is read as untrusted text the server wrote: all of them
 // parse to a number or they are ignored.
 
-import { countrySearchFold } from "@eait/shared";
+import { countrySearchFold, rankCountries } from "@eait/shared";
 
 export const CONTROL_SCRIPT = `(function () {
   var main = document.querySelector("main.ob");
@@ -343,46 +343,48 @@ export const CONTROL_SCRIPT = `(function () {
   // ── the country's live filter (16-country) — the GET ?q= does the same with no script ──────
   var ctySrch = main.querySelector(".cty .srch input");
   if (ctySrch) {
-    var ctyRows = Array.prototype.slice.call(main.querySelectorAll(".cty .opt"));
-    // The shared fold itself, embedded source and all: server filtering, this script and the
-    // clients run one implementation rather than three copies that drift.
-    var fold = ${countrySearchFold.toString()};
-    var ctyHits = function () {
-      return ctyRows.filter(function (row) { return !row.classList.contains("hide"); })
-        .map(function (row) { return row.querySelector("input[name='answer']"); })
-        .filter(function (inp) { return inp.value !== "other"; });
-    };
-    ctySrch.addEventListener("input", function () {
-      var q = fold(ctySrch.value).trim();
-      ctyRows.forEach(function (row) {
-        var code = row.querySelector("input[name='answer']").value;
-        // "Somewhere else" stays: a filter that hid it would dead-end a real place. A hidden
-        // checked row still posts its answer — hiding is not unchecking.
-        var match = q === "" || code === "other" ||
-          fold(row.querySelector("input[name='answer']").getAttribute("data-search-local")).indexOf(q) !== -1 ||
-          fold(row.querySelector("input[name='answer']").getAttribute("data-search-en")).indexOf(q) !== -1;
-        row.classList.toggle("hide", !match);
-      });
-      // Typing picks: one real match (the sentinel never counts) is checked as it appears.
-      var hits = ctyHits();
-      if (q !== "" && hits.length === 1) hits[0].checked = true;
+    var grid = main.querySelector(".cty .opts");
+    var rest = main.querySelector(".cty template");
+    if (rest) grid.appendChild(rest.content);
+    var rowsByCode = new Map();
+    var ordered = Array.from(grid.querySelectorAll(".opt")).sort(function (a, b) {
+      return a.dataset.order - b.dataset.order;
+    }).map(function (row) {
+      var input = row.querySelector("input");
+      input.name = "answer";
+      rowsByCode.set(input.value, row);
+      return input.value;
     });
-    // Enter picks an exact full-name hit before the first substring hit, instead of re-GETting
-    // the form; the no-script path still takes the magnifier's GET.
+    var fold = ${countrySearchFold.toString()};
+    var rank = ${rankCountries.toString()};
+    function searchCountries() {
+      return rank(ordered, ctySrch.value, function (code) {
+        var data = rowsByCode.get(code).querySelector("input").dataset;
+        return [data.searchLocal, data.searchEn];
+      }, fold);
+    }
+    function showCountries() {
+      var result = searchCountries();
+      var visible = new Set(result.options);
+      rowsByCode.forEach(function (row, code) {
+        row.classList.toggle("hide", !visible.has(code));
+        if (!visible.has(code) || result.suggestions || (code === "other" && fold(ctySrch.value))) {
+          row.querySelector("input").checked = false;
+        }
+      });
+      result.options.forEach(function (code) { grid.appendChild(rowsByCode.get(code)); });
+      if (!result.suggestions && result.options.length === 2 && fold(ctySrch.value)) {
+        rowsByCode.get(result.options[0]).querySelector("input").checked = true;
+      }
+    }
+    showCountries();
+    ctySrch.addEventListener("input", showCountries);
     ctySrch.addEventListener("keydown", function (e) {
-      if (e.key !== "Enter") return;
+      if (e.key !== "Enter" || e.isComposing) return;
       e.preventDefault();
-      var q = fold(ctySrch.value);
-      var hits = ctyHits();
-      // A whole name means its country even when a longer name sorted first: "Netherlands" is not
-      // Caribbean Netherlands, and "Sudan" is not South Sudan. Only without one does the first
-      // hit win.
-      var exact = hits.filter(function (inp) {
-        return fold(inp.getAttribute("data-search-local")) === q ||
-          fold(inp.getAttribute("data-search-en")) === q;
-      })[0];
-      var pick = exact || hits[0];
-      if (pick) pick.checked = true;
+      var result = searchCountries();
+      var first = result.options[0];
+      if (!result.suggestions && first !== "other") rowsByCode.get(first).querySelector("input").checked = true;
     });
   }
 

@@ -1,4 +1,4 @@
-import { countryFlag, countryLabel, countryMatches, countrySearchNames, type CountryCode, type Lang } from "@eait/shared";
+import { countryFlag, countryLabel, countrySearchFold, rankCountries, suggestionFirst, countrySearchNames, type CountryCode, type Lang } from "@eait/shared";
 import { brandSvg } from "@eait/shared/ui/icons";
 import { pageCopyFor } from "../copy.ts";
 import { ctaSubmit, wtop } from "./board.ts";
@@ -39,31 +39,23 @@ export interface CountryView {
 
 export function country(v: CountryView): string {
   const PAGE_COPY = pageCopyFor(v.lang);
-  // The GET filter narrows the rendered list to the query plus `other`, which is the choice
-  // that still answers when nothing matches — a filter that hid it would dead-end a real place.
-  const filtered = v.query.trim() === "" ? v.options : v.options.filter((c) =>
-    c === "other" || countryMatches(c, v.lang, v.query),
-  );
-  // The resolved pick pins to the top, checked — iOS leads the grid with the locale's country,
-  // dark-ringed and ticked, ahead of the alphabetical rest. Never the sentinel: "Somewhere
-  // else" stays last whether it is hinted or not.
-  const options = v.selected !== null && v.selected !== "other" && filtered.includes(v.selected)
-    ? [v.selected, ...filtered.filter((c) => c !== v.selected)]
-    : filtered;
-  // The pick may be filtered OUT of the grid; it then rides as a hidden input AFTER the radios,
-  // so a row the user can see and check always wins, and the pick is never silently dropped.
-  const held = v.selected !== null && !options.includes(v.selected)
-    ? `<input type="hidden" name="answer" value="${escape(v.selected)}">` : "";
-  const rows = options.map((c) => {
+  const ordered = suggestionFirst(v.options, v.selected);
+  const { options, suggestions } = rankCountries(ordered, v.query, c => countrySearchNames(c, v.lang), countrySearchFold);
+  const selected = suggestions || (countrySearchFold(v.query) && v.selected === "other") ? null : v.selected;
+  // A filtered GET needs the rest of the rows for live clearing. Inert template rows
+  // have no form name until the script installs them. No hidden answer can be posted.
+  const row = (c: CountryCode, active: boolean) => {
     const label = c === "other" ? v.otherLabel : countryLabel(c, v.lang);
     // The sentinel draws an ellipsis where a flag would sit — it is a region of no kind.
     const flag = c === "other" ? "…" : (countryFlag(c) ?? "");
-    return `    <label class="opt"><input type="radio" name="answer" value="${escape(c)}"` +
-      `${c === v.selected ? " checked" : ""}` +
+    return `    <label class="opt" data-order="${ordered.indexOf(c)}"><input type="radio"${active ? ' name="answer"' : ""} value="${escape(c)}"` +
+      `${active && c === selected ? " checked" : ""}` +
       `${c === "other" ? "" : ` data-search-local="${escape(countrySearchNames(c, v.lang)[0]!)}" data-search-en="${escape(countryLabel(c, "en"))}"`}>` +
       `<span class="flag${c === "other" ? " any" : ""}">${escape(flag)}</span>` +
       `<span>${escape(label)}</span><span class="ck"></span></label>`;
-  }).join("\n");
+  };
+  const rows = options.map(c => row(c, true)).join("\n");
+  const rest = ordered.filter(c => !options.includes(c)).map(c => row(c, false)).join("");
 
   return shell(PAGE_COPY.titleStart, `${wtop()}
 <div class="wmain one pastbar"><div class="wcol">
@@ -75,7 +67,7 @@ ${v.error ? `<p class="notice" role="alert">${escape(v.error)}</p>` : ""}
   <div class="opts">
 ${rows}
   </div>
-  ${held}
+  ${rest ? `<template>${rest}</template>` : ""}
   ${ctaSubmit(PAGE_COPY.continueLabel)}
 </form>
 </div>
