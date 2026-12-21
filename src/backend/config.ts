@@ -819,11 +819,12 @@ export function configDefaults(): Config {
     llmModel: "qwen/qwen3-vl-235b-a22b-instruct",
     llmChatModel: "x-ai/grok-4.6",
     llmReasoningEffort: "off",
-    // DeepInfra is the named provider for the shipped analyzer — the pin the privacy page's
-    // "OpenRouter plus the serving provider" promise is written around. Empty would roam.
-    // provider.order takes the endpoint's SLUG (`deepinfra`, the part before the `/fp8` tag),
-    // not the display name — "DeepInfra" matches no provider and would fail every call.
-    llmProviderOrder: "deepinfra",
+    // Parasail first, DeepInfra second, nobody else: on 90 days of prod photo calls (llm_calls) Parasail
+    // answered p50 7.5 s / p90 13 s, Venice p90 25 s and DeepInfra p90 30 s. DeepInfra is the second
+    // choice so a Parasail outage does not fail photos, and the privacy promise still names only
+    // these two. provider.order takes the endpoint SLUGS (`parasail`, `deepinfra`, the part before the
+    // `/fp8` tag), not the display names — "Parasail" matches no provider and would fail every call.
+    llmProviderOrder: "parasail,deepinfra",
     // Fastest answer wins (eait#621): OpenRouter's default routing weights price, and the
     // measured spread between providers was tens of seconds a photo.
     llmProviderSort: "throughput",
