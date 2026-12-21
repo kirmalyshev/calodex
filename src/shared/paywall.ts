@@ -209,10 +209,11 @@ export interface PaywallPromo {
   /** When it stops being live — an ISO-8601 instant, exclusive. */
   endsAt: string;
   /**
-   * Always null. An iOS build that reads this prices the code off its compiled-in list with nothing
-   * to check it against, so it would show a price Apple no longer charges (calodex_app#4906).
+   * For iOS builds up to 1.1.60 only, which show their compiled-in price for whatever code this is:
+   * a code of the App Store offer that list came from, never `iosOffer`'s (calodex_app#4906). Null
+   * when none is configured, and for an account in an excluded or unknown country.
    */
-  iosCode: null;
+  iosCode: string | null;
   /**
    * The App Store offer code to redeem on the phone, and the App Store Connect reference name of
    * the offer it belongs to; null when none is configured. StoreKit cannot price a code before it is

@@ -44,7 +44,8 @@ const VARS = [
   "EAIT__BACKEND__WEB_EXIT_OFFER_URL", "EAIT__BACKEND__WEB_EXIT_OFFER_PRICE",
   "EAIT__BACKEND__WEB_EXIT_OFFER_REGULAR_PRICE", "EAIT__BACKEND__WEB_CURRENCY",
   "EAIT__BACKEND__PROMO_NEWYEAR_FROM", "EAIT__BACKEND__PROMO_NEWYEAR_UNTIL", "EAIT__BACKEND__PROMO_NEWYEAR_PERCENT",
-  "EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER", "EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL",
+  "EAIT__BACKEND__PROMO_NEWYEAR_TRIAL_DAYS", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER", "EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_CODE",
+  "EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES", "EAIT__BACKEND__WEB_CHECKOUT_NEWYEAR_URL",
   "EAIT__BACKEND__WEB_PRICE_NEWYEAR", "EAIT__BACKEND__PROMO_NEWYEAR_SKIP_TRIAL_STEP",
   "EAIT__BACKEND__APPLE_SERVICE_ID", "EAIT__BACKEND__APPLE_TEAM_ID", "EAIT__BACKEND__APPLE_KEY_ID",
   "EAIT__BACKEND__APPLE_PRIVATE_KEY",
@@ -594,6 +595,8 @@ describe("the New Year promotion", () => {
       trialDays: 7,
       iosCode: "NEWYEAR",
       iosOffer: "newyear-v2",
+      iosLegacyCode: "",
+      iosLegacyExcludedCountries: ["my"],
       webCheckoutUrl: "https://pay.rev.cat/ny/{userId}",
       webPrice: 23.99,
       skipTrialStep: true,
@@ -683,6 +686,32 @@ describe("the New Year promotion", () => {
     clear();
     withRequired({ ...WINDOW, EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER: "newyear-v2" });
     expect(() => loadConfig()).toThrow(/PROMO_NEWYEAR_IOS_CODE/);
+  });
+
+  it("excludes Malaysia from the older builds' code unless the list says otherwise; `none` excludes nobody", () => {
+    const read = (v?: string) => {
+      clear();
+      withRequired({ ...WINDOW, EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_CODE: "OLDCODE", ...(v === undefined ? {} : { EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES: v }) });
+      return loadConfig().promoNewYear;
+    };
+    expect(read()).toMatchObject({ iosLegacyCode: "OLDCODE", iosLegacyExcludedCountries: ["my"] });
+    expect(read("")?.iosLegacyExcludedCountries).toEqual(["my"]);
+    expect(read("MY, br")?.iosLegacyExcludedCountries).toEqual(["my", "br"]);
+    expect(read("none")?.iosLegacyExcludedCountries).toEqual([]);
+    for (const bad of ["MYS", "none,my", "Malaysia", "other"]) expect(() => read(bad)).toThrow(/EXCLUDED_COUNTRIES/);
+  });
+
+  it("refuses one code for both offers: a code belongs to one offer, and the older builds' price is the other's", () => {
+    withRequired({ ...WINDOW, EAIT__BACKEND__PROMO_NEWYEAR_IOS_CODE: "NEWYEAR", EAIT__BACKEND__PROMO_NEWYEAR_IOS_OFFER: "newyear-v2", EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_CODE: "newyear" });
+    expect(() => loadConfig()).toThrow(/IOS_LEGACY_CODE/);
+  });
+
+  it("does not count the excluded countries as a promotion setting, and refuses the older builds' code without a window", () => {
+    withRequired({ EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_EXCLUDED_COUNTRIES: "MY" });
+    expect(loadConfig().promoNewYear).toBeNull();
+    clear();
+    withRequired({ EAIT__BACKEND__PROMO_NEWYEAR_IOS_LEGACY_CODE: "OLDCODE" });
+    expect(() => loadConfig()).toThrow(/PROMO_NEWYEAR_FROM/);
   });
 
   it("refuses half a window", () => {
