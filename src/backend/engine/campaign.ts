@@ -119,8 +119,8 @@ export async function updateCampaign(
     const problems = await activationProblems(deps, v.input);
     if (problems.length > 0) return { ok: false, errors: problems };
   }
-  const row = await deps.store.updateCampaign(id, v.input);
-  return row ? { ok: true, row } : { ok: false, errors: ["no such campaign"] };
+  const row = await deps.store.updateCampaign(id, v.input, current.status);
+  return row ? { ok: true, row } : { ok: false, errors: [`the campaign is no longer ${current.status}, reload it`] };
 }
 
 /** Move a campaign along the status machine. Scheduling needs a complete template. */
@@ -134,8 +134,9 @@ export async function setCampaignStatus(
     const problems = await activationProblems(deps, current);
     if (problems.length > 0) return { ok: false, errors: problems };
   }
-  const row = await deps.store.updateCampaign(id, { status: to });
-  return row ? { ok: true, row } : { ok: false, errors: ["no such campaign"] };
+  // From the state that was just checked: a pause landing after a kill must not revive the campaign.
+  const row = await deps.store.updateCampaign(id, { status: to }, current.status);
+  return row ? { ok: true, row } : { ok: false, errors: [`the campaign is no longer ${current.status}, reload it`] };
 }
 
 export async function setCampaignsKilled(deps: EngineDeps, killed: boolean): Promise<void> {

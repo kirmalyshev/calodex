@@ -1846,6 +1846,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .slice(0, limit);
     },
 
+    async expireStuckSends(before) {
+      const stuck = [...sendLog].filter(([, r]) => r.state === "queued" && Date.parse(r.createdAt) < before);
+      for (const [id, r] of stuck) sendLog.set(id, { ...r, state: "expired", receiptError: "interrupted", receiptAt: new Date().toISOString() });
+      return stuck.length;
+    },
+
     async sendLogFor(userId, limit) {
       return [...sendLog.values()].filter((r) => r.userId === userId).reverse().slice(0, limit);
     },
@@ -1910,9 +1916,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       campaigns.set(row.id, clone(row));
     },
 
-    async updateCampaign(id, patch) {
+    async updateCampaign(id, patch, from) {
       const c = campaigns.get(id);
-      if (!c) return null;
+      if (!c || (from !== undefined && c.status !== from)) return null;
       const next: CampaignRow = { ...c, ...clone(patch), updatedAt: new Date(now()).toISOString() };
       campaigns.set(id, next);
       return clone(next);

@@ -1833,6 +1833,9 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.markCampaignRunning(id)).toBe(true);
         expect((await s.getCampaign(id))?.status).toBe("running");
         await s.updateCampaign(id, { status: "killed" });
+        // A write from a status it has since left changes nothing (calodex_app#4899, E9).
+        expect(await s.updateCampaign(id, { status: "paused" }, "running")).toBeNull();
+        expect((await s.getCampaign(id))!.status).toBe("killed");
         expect(await s.markCampaignRunning(id)).toBe(false);
         expect((await s.getCampaign(id))?.status).toBe("killed");
       });
@@ -1986,6 +1989,21 @@ function contract(name: string, make: () => Promise<Store>) {
       it("refuses a claim for an account that does not exist", async () => {
         const s = await open();
         await expect(s.claimPushSlot(crypto.randomUUID(), "2026-10-08", "streak", null)).rejects.toThrow();
+      });
+
+      it("ends a send its process never settled, and leaves a settled one alone (calodex_app#4899, E7)", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const [stuck, done] = [crypto.randomUUID(), crypto.randomUUID()];
+        for (const id of [stuck, done]) {
+          await s.createSend(u, { id, kind: "streak", ref: "evening", templateKey: "evening", lang: "en", variant: null, token: `tok-${id}`, state: "queued" });
+        }
+        await s.settleSend(u, done, { state: "accepted", ticketId: `t-${done}` });
+        await s.expireStuckSends(Date.now() - 60_000);
+        const states = async () => Object.fromEntries((await s.sendLogFor(u, 5)).map((r) => [r.id, [r.state, r.receiptError]]));
+        expect(await states()).toEqual({ [stuck]: ["queued", null], [done]: ["accepted", null] });
+        expect(await s.expireStuckSends(Date.now() + 60_000)).toBeGreaterThan(0);
+        expect(await states()).toEqual({ [stuck]: ["expired", "interrupted"], [done]: ["accepted", null] });
       });
 
       it("records a send, settles it from the ticket, then from the receipt", async () => {
@@ -7721,7 +7739,9 @@ if (PG_URL) {
         // #4627: the leader's AdServices retry loop claims across accounts; the claim id then
         // scopes every guarded attempt write back to the row's own account.
         "claimPendingAttributions",
-        "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs", "foodById",
+        "countOnboardedSince", "createCampaign", "createPromoCode", "createUser", "disablePromoCode", "expireJobs",
+        // calodex_app#4899: the sends a dead process left queued, swept across accounts like the receipts.
+        "expireStuckSends", "foodById",
         "forgetJobs", "forgetTurnOutcomes", "getCampaign", "getNotificationCopy", "getOnboardingContent", "getOnboardingExamples",
         "getPrompts",
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —

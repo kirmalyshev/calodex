@@ -2217,6 +2217,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   countOnboardedSince: "unscoped",
   pushAudience: "unscoped",
   sendsAwaitingReceipt: "unscoped",
+  expireStuckSends: "unscoped",
   pushOpenStats: "unscoped",
   listCampaigns: "unscoped",
   getCampaign: "unscoped",
@@ -5882,6 +5883,12 @@ export async function postgresStore(
       return (rows as Record<string, unknown>[]).map(sendRow);
     },
 
+    async expireStuckSends(before) {
+      const rows = await sql`update send_log set state = 'expired', receipt_error = 'interrupted', receipt_at = now()
+        where state = 'queued' and created_at < ${new Date(before)} returning id`;
+      return (rows as unknown[]).length;
+    },
+
     async recordPushOpen(userId, sendId, action) {
       const rows = await sql`
         insert into push_open (user_id, send_id, action)
@@ -5947,7 +5954,7 @@ export async function postgresStore(
                 ${r.localSendTime}, ${r.rolloutPct}, ${r.promotional}, ${r.variants}, ${r.holdoutPct}, ${r.createdBy})`;
     },
 
-    async updateCampaign(id, p) {
+    async updateCampaign(id, p, from) {
       // `case when` keeps one statement for any subset of fields, as `settleSend` does.
       const rows = await sql`update campaigns set
           name = case when ${p.name !== undefined} then ${p.name ?? null} else name end,
@@ -5960,7 +5967,7 @@ export async function postgresStore(
           variants = case when ${p.variants !== undefined} then ${p.variants ?? null} else variants end,
           holdout_pct = case when ${p.holdoutPct !== undefined} then ${p.holdoutPct ?? null} else holdout_pct end,
           updated_at = now()
-        where id = ${id} returning *`;
+        where id = ${id} and (${from ?? null}::text is null or status = ${from ?? null}) returning *`;
       return rows[0] ? campaignRow(rows[0] as Record<string, unknown>) : null;
     },
 

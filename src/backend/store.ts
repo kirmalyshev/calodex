@@ -2027,6 +2027,12 @@ export interface Store {
   settleSend(userId: string, id: string, patch: SendPatch): Promise<void>;
   /** Accepted rows whose receipt has not been read yet, oldest first, across users. */
   sendsAwaitingReceipt(limit: number): Promise<SendLogRow[]>;
+  /**
+   * Rows still `queued` from before `before`, across users: the process sending them died (a deploy)
+   * between the row and its ticket. Whether they went out is unknown, so they end `expired`, reason
+   * `interrupted`, and are never sent again. Returns how many.
+   */
+  expireStuckSends(before: number): Promise<number>;
   /** Scoped. This account's newest rows first. */
   sendLogFor(userId: string, limit: number): Promise<SendLogRow[]>;
   /** Admin, every account: the newest rows first (#844). Every row but dry and held-out ones (they carry no text and would fill the list), admin test sends included (`variant: "admin-test"`). The caller clamps `limit`. */
@@ -2054,8 +2060,8 @@ export interface Store {
   listCampaigns(): Promise<CampaignRow[]>;
   getCampaign(id: string): Promise<CampaignRow | null>;
   createCampaign(row: CampaignRow): Promise<void>;
-  /** The updated row, or null when there is no such campaign. */
-  updateCampaign(id: string, patch: CampaignPatch): Promise<CampaignRow | null>;
+  /** The updated row, or null when there is no such campaign, or, given `from`, when it has left that status since the caller read it. */
+  updateCampaign(id: string, patch: CampaignPatch, from?: CampaignStatus): Promise<CampaignRow | null>;
   /**
    * `scheduled` -> `running`, guarded in the statement: true only when this call moved it. A
    * campaign killed or paused between the runner's read and this write stays so.
