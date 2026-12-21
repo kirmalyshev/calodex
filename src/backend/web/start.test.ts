@@ -4959,7 +4959,7 @@ describe("refer a friend", () => {
   });
 
   it("applies the friend's link on the way to the checkout, so a purchase with no trial keeps both weeks (calodex_app#4899)", async () => {
-    router({ ...CONFIG, webPaywall: { ...CONFIG.webPaywall, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
+    router({ ...CONFIG, webPaywall: { ...PAYWALL, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
     const referrer = await store.createUser("en");
     const code = await codeOf(referrer);
     const userId = await store.createUser("en");
