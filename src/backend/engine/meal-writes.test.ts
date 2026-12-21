@@ -8,7 +8,7 @@ import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { localDate } from "@eait/shared";
-import { editMeal, logNumbersMeal, logPhotoMeal, logSavedMeal, patchProfile, reanalyzeMeal, saveMealFromLog, type EngineDeps } from "./index.ts";
+import { drainJobs, editMeal, logNumbersMeal, logPhotoMeal, logSavedMeal, patchProfile, photoJob, queuePhoto, reanalyzeMeal, removePhotoJob, saveMealFromLog, startJobs, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
   ...configDefaults(), port: 0, databaseUrl: "memory://test", llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
@@ -59,5 +59,22 @@ describe("a label meal read again (D2)", () => {
     expect(after.label).toEqual({ servings: 3 });
     expect(after.kcal).toBe(before.kcal);
     expect(after.items[0]!.grams).toBe(before.items[0]!.grams);
+  });
+});
+
+describe("a photo removed from the queue (D3)", () => {
+  it("is neither charged nor read when nobody has started it", async () => {
+    let calls = 0;
+    const llm = demoPorts();
+    deps = { ...deps, llm: { ...llm, analyzePhoto: (...a) => { calls++; return llm.analyzePhoto(...a); } } };
+    await queuePhoto(deps, user, { images: [async () => jpeg()], clientId: "gone" });
+    await removePhotoJob(deps, user, "gone");
+    startJobs(deps);
+    for (let i = 0; i < 200 && (await store.getJob(user, "gone"))!.state !== "settled"; i++) await Bun.sleep(10);
+    await drainJobs(deps, 1000);
+    expect((await store.getJob(user, "gone"))!.state).toBe("settled");
+    expect((await photoJob(deps, user, "gone"))!.kind).toBe("removed");
+    expect(calls).toBe(0);
+    expect(await store.countUserAnalyses(user)).toBe(0);
   });
 });

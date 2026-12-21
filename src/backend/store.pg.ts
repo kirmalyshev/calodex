@@ -6414,9 +6414,9 @@ export async function postgresStore(
           const j = await tx`
             select data->>'analysisId' as analysis_id from pgboss.job
             where data->>'userId' = ${userId} and data->>'clientId' = ${opts.job.clientId}
-              and state = 'active' and data->>'owner' = ${opts.job.owner}
+              and state = 'active' and data->>'owner' = ${opts.job.owner} and not data ? 'removedAt'
             for update`;
-          // Lost BEFORE anything is written: a dead attempt orphans no charge.
+          // Lost BEFORE anything is written: a dead attempt orphans no charge, and a removed job owes none.
           if (j.length === 0) return "lost" as const;
           stamped = j[0].analysis_id as string | null;
           if (stamped !== null) {

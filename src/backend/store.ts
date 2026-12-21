@@ -54,7 +54,7 @@ export interface NewJob {
  * write enforces the larger of the two, so a grant edited mid-charge is still read under the lock.
  */
 export type SpendLimit = { over: "day"; max: number } | { over: "lifetime"; floor: number };
-/** `chargeAnalysis`'s answer: the charge's id and whether this call took it, `"cap"` on the limit, `"lost"` on a gone lease. */
+/** `chargeAnalysis`'s answer: the charge's id and whether this call took it, `"cap"` on the limit, `"lost"` on a gone lease or a removed job. */
 export type ChargeOutcome = { analysisId: string; fresh: boolean } | "cap" | "lost";
 
 export interface JobRecord {

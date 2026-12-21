@@ -3156,7 +3156,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async chargeAnalysis(userId, date, scope, opts = {}) {
       const j = opts.job && jobs.get(`${userId}\n${opts.job.clientId}`);
-      if (opts.job && (!j || j.leaseOwner !== opts.job.owner || j.state !== "running")) return "lost";
+      if (opts.job && (!j || j.leaseOwner !== opts.job.owner || j.state !== "running" || j.removedAt !== null)) return "lost";
       if (j?.analysisId !== null && j?.analysisId !== undefined
         && analyses.some((a) => a.id === j.analysisId && a.userId === userId)) {
         return { analysisId: j.analysisId, fresh: false };

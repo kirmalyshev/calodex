@@ -195,6 +195,11 @@ async function runJob(deps: EngineDeps, job: JobRecord): Promise<void> {
     failed("job not settled")(e);
     return false;
   });
+  // Removed while it waited: nobody wants the meal, so nothing is read or charged.
+  if (job.kind === "photo" && job.removedAt !== null) {
+    await settle(REMOVED);
+    return;
+  }
   if (job.attempts > 1 && !h.retryable(job)) {
     // The dead attempt's charge stays on the ledger.
     await settle(unknown("worker-lost"));
