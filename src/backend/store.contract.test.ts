@@ -3179,6 +3179,23 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.dropPending(u, dead.id)).toBe(false);
     });
 
+    it("lands a proposal whole: the meal in, this offer and every other one out, or nothing (calodex_app#4899)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const offer = () => ({ id: crypto.randomUUID(), userId: u, analysis: meal(u), date: "2026-08-17", expiresAt: Date.now() + 600_000 });
+      const [a, b] = [offer(), offer()];
+      await s.putPending(a);
+      await s.putPending(b);
+      // A write that fails keeps the offer: the claim and the meal are one transaction. The memory store refuses no row.
+      if (name !== "memory") await expect(s.landPending(u, { ...meal(u), id: a.id, date: null as never, ts: "not-a-time" })).rejects.toThrow();
+      expect(await s.getPending(u, a.id)).not.toBeNull();
+      expect(await s.landPending(u, { ...meal(u), id: a.id })).toBe(true);
+      expect(await s.getMeal(u, a.id)).not.toBeNull();
+      expect(await s.pendingsFor(u)).toEqual([]);
+      expect(await s.landPending(u, { ...meal(u), id: b.id })).toBe(false);
+      expect(await s.getMeal(u, b.id)).toBeNull();
+    });
+
     it("counts photo analyses per user and every analysis in the day's metrics", async () => {
       const s = await open();
       const a = (await s.upsertDeviceUser(device(), "en")).userId;

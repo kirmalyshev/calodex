@@ -2377,6 +2377,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   getPending: 0,
   pendingsFor: 0,
   dropPending: 0,
+  landPending: 0,
   updatePending: 0,
   setPendingDate: 0,
   getMealVersioned: 0,
@@ -5569,6 +5570,12 @@ export async function postgresStore(
       if (!UUID.test(pendingId)) return false;
       const rows = await sql`delete from pendings where id = ${pendingId} and user_id = ${userId} and expires_at > ${new Date(now())} returning id`;
       return rows.length > 0;
+    },
+
+    async landPending(userId, meal) {
+      if (!(await methods.dropPending(userId, meal.id))) return false;
+      await sql`delete from pendings where user_id = ${userId}`;
+      return await methods.insertMeal(meal);
     },
 
     async putPairingCode(userId, codeHash, expiresAt) {

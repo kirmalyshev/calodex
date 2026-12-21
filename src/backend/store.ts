@@ -2568,6 +2568,12 @@ export interface Store {
   /** True when this call removed a LIVE row. The drop is the CLAIM on a proposal: confirm and cancel both take it first, and whoever gets false lost the race — or found it expired, which nobody may claim. */
   dropPending(userId: string, pendingId: string): Promise<boolean>;
   /**
+   * The confirm, in one transaction: the live proposal under `meal.id` goes, every other offer of the
+   * account goes with it (#69), and the meal is written. False, and nothing written, when no live
+   * proposal stood there — a cancel, an expiry or another confirm came first. A throw leaves the proposal.
+   */
+  landPending(userId: string, meal: MealRecord): Promise<boolean>;
+  /**
    * Rewrite a live proposal — a correction on an offer still standing amends it rather than
    * logging over it (#1117). Scoped like every write here, and live-only like `dropPending`:
    * a row that expired or was claimed between the read and this call is absent, and false is

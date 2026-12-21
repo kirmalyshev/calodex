@@ -1107,75 +1107,44 @@ export async function confirmPendingMeal(
   const pending = await deps.store.getPending(userId, pendingId);
   const alreadyLogged = () => loggedAs(deps, userId, pendingId);
   if (!pending) return (await alreadyLogged()) ?? { kind: "expired" };
-  // The drop is the claim. A confirm and a cancel racing on one proposal must reach ONE outcome,
-  // so whichever removes the row decides it; the other finds it gone and answers with what stands.
-  if (!(await deps.store.dropPending(userId, pendingId))) return (await alreadyLogged()) ?? { kind: "expired" };
 
   // A proposal written before the empty-estimate gate (#248, calodex_app#4663), or by a deploy that
   // did not have it: whatever the row claims, a degenerate food estimate is never recorded. The
-  // claim has already dropped it, so a retry meets "expired" rather than being offered the same
-  // broken estimate again.
+  // proposal goes, so a retry meets "expired" rather than being offered the same broken estimate.
   if (!pending.analysis.isFood || emptyEstimate(pending.analysis)) {
+    if (!(await deps.store.dropPending(userId, pendingId))) return (await alreadyLogged()) ?? { kind: "expired" };
     if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${emptyEstimateSummary(pending.analysis)})`);
     return { kind: "analysis-failed" };
   }
 
-  // Hands the proposal back, so the retry the screen offers can log it instead of meeting "expired"
-  // for a sentence already billed. `putPending` refuses a row whose meal exists, which closes the
-  // window between a check that found no meal and this restore; an insert still in flight on the
-  // server can commit after it, and only the id guard below catches that. Logged if even this
-  // fails: the symptom is a later "expired".
-  const restore = () => deps.store.putPending(pending).catch((err) => {
-    console.error(`[eait] pending restore failed: ${(err as Error)?.message ?? err}`);
-  });
-
-  let record: MealRecord;
+  const verdicts = await gatedVerdicts(deps, userId, pending.analysis);
+  const restrictions = (await deps.store.getProfile(userId))?.restrictions ?? [];
+  const record: MealRecord = {
+    ...pending.analysis,
+    id: pendingId,
+    user_id: userId,
+    ts: new Date().toISOString(),
+    date: pending.date,
+    verdicts,
+    // A pending row written before #118 carries no score — it is computed here, never trusted
+    // off the stored proposal.
+    healthScore: healthScore({ ...pending.analysis, verdicts }, restrictions),
+    corrected: false,
+    model: deps.config.llmModel,
+  };
+  // The claim and the meal are ONE write: a confirm and a cancel racing reach one outcome, and a
+  // failure leaves the proposal for the retry the screen offers.
+  let landed: boolean;
   try {
-    const verdicts = await gatedVerdicts(deps, userId, pending.analysis);
-    const restrictions = (await deps.store.getProfile(userId))?.restrictions ?? [];
-    record = {
-      ...pending.analysis,
-      id: pendingId,
-      user_id: userId,
-      ts: new Date().toISOString(),
-      date: pending.date,
-      verdicts,
-      // A pending row written before #118 carries no score — it is computed here, never trusted
-      // off the stored proposal.
-      healthScore: healthScore({ ...pending.analysis, verdicts }, restrictions),
-      corrected: false,
-      model: deps.config.llmModel,
-    };
+    landed = await deps.store.landPending(userId, record);
   } catch (e) {
-    // Nothing was written: the claim was taken and the meal never built.
-    await restore();
-    throw e;
+    // It can commit and still throw (a statement timeout, a deadline abort, #2695): then the meal is there.
+    const exists = await deps.store.getMeal(userId, pendingId).then((m) => m !== null, () => false);
+    console.error(`[eait] landPending threw (meal ${exists ? "exists" : "absent or unknown"}, pending ${pendingId}, user ${userId}): ${(e as Error)?.message ?? e}`);
+    if (!exists) throw e;
+    landed = true;
   }
-  let inserted: boolean;
-  try {
-    inserted = await deps.store.insertMeal(record);
-  } catch (e) {
-    // The insert can commit and still throw (a statement timeout, a deadline abort, #2695). A meal
-    // under this id means the proposal must NOT come back, or a later "no" answers "cancelled" over
-    // a meal that stays logged; the confirm is then finished like any other, below.
-    const exists = await deps.store.getMeal(userId, pendingId).then((m) => m !== null, () => null);
-    console.error(`[eait] insertMeal threw (meal ${exists === null ? "unknown" : exists ? "exists" : "absent"}, pending ${pendingId}, user ${userId}): ${(e as Error)?.message ?? e}`);
-    if (exists !== true) {
-      // Absent: restore. Unknown (the check failed too, most likely the same outage): restoring could
-      // leave a proposal beside a meal that did commit, so the proposal is not put back.
-      if (exists === false) await restore();
-      throw e;
-    }
-    inserted = true;
-  }
-  // Cannot lose to another confirm now (the claim above is exclusive); kept as the last guard on
-  // the one id two rows may never share. Answered OUTSIDE the restore's reach: the meal is there,
-  // and a proposal put back for a logged meal would let a later "no" drop what stays logged.
-  if (!inserted) return (await alreadyLogged()) ?? { kind: "expired" };
-
-  // The "yes" settles every other offer too (#69): rows written before the sweep existed, or two
-  // turns that raced their `putPending`s, must not leave a dead card's buttons able to log.
-  await dropOtherPendings(deps, userId, pendingId);
+  if (!landed) return (await alreadyLogged()) ?? { kind: "expired" };
 
   await evaluateMilestones(deps, userId);
   const totals = sumTotals(await deps.store.mealsForDate(userId, pending.date));

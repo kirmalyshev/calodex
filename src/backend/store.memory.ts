@@ -2764,6 +2764,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return true;
     },
 
+    async landPending(userId, meal) {
+      if (!(await this.dropPending(userId, meal.id))) return false;
+      for (const [id, p] of pendings) if (p.userId === userId) pendings.delete(id);
+      return await this.insertMeal(meal);
+    },
+
     async putPairingCode(userId, codeHash, expiresAt) {
       // The account's previous code and every expired one, then the insert — the same order and
       // the same lazy sweep as the Postgres statement.
