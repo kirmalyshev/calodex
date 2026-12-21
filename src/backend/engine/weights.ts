@@ -56,6 +56,23 @@ export async function mergedWeights(
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** A scale reading this share away from the weight before it is a suspect until the next one confirms it. */
+const MAX_WEIGHT_JUMP = 0.1;
+
+/**
+ * The log without unconfirmed scale jumps (ieat-app#1233): what the plan and the badges may read,
+ * so one bad sample moves neither (calodex_app#4899). A typed weight is always the person's word.
+ */
+export function trustedWeights(log: readonly WeightEntry[]): WeightEntry[] {
+  const near = (a: WeightEntry | undefined, b: WeightEntry | undefined) =>
+    a !== undefined && b !== undefined && Math.abs(a.kg - b.kg) <= b.kg * MAX_WEIGHT_JUMP;
+  const out: WeightEntry[] = [];
+  log.forEach((w, i) => {
+    if (w.source === "manual" || out.length === 0 || near(w, out.at(-1)) || near(w, log[i - 1]) || near(w, log[i + 1])) out.push(w);
+  });
+  return out;
+}
+
 /** `GET /v1/weights`. Null when the account has no profile — the surface turns that into a 403. */
 export async function weights(
   deps: EngineDeps,
@@ -110,9 +127,9 @@ export async function changeWeighIn(deps: EngineDeps, userId: string, date: stri
   return true;
 }
 
-/** The newest weigh-in of the whole log, typed or imported. */
+/** The newest weigh-in the plan may follow, typed or imported. */
 export const newestWeighIn = async (deps: EngineDeps, userId: string): Promise<WeightEntry | null> =>
-  (await mergedWeights(deps, userId, rangeStart("all", ""))).at(-1) ?? null;
+  trustedWeights(await mergedWeights(deps, userId, rangeStart("all", ""))).at(-1) ?? null;
 
 /**
  * Logging a weight sets `profile.weight_kg` to it (PATCH /v1/profile), so the profile follows the

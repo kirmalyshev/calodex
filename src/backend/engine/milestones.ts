@@ -10,7 +10,7 @@ import {
   type MilestoneMeal, type MilestonesResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import { mergedWeights } from "./weights.ts";
+import { mergedWeights, trustedWeights } from "./weights.ts";
 
 /** Everything `evaluate` needs, read once. Null when the account has no profile to take a target from. */
 async function gather(deps: EngineDeps, userId: string) {
@@ -21,7 +21,7 @@ async function gather(deps: EngineDeps, userId: string) {
   const outcome = explainTargets(profile);
   const [rows, weights, health] = await Promise.all([
     deps.store.milestoneMeals(userId),
-    mergedWeights(deps, userId, "0001-01-01"),
+    mergedWeights(deps, userId, "0001-01-01").then(trustedWeights),
     deps.store.healthDaysSince(userId, "0001-01-01"),
   ]);
   const food = rows.filter((r) => r.meal.isFood);
