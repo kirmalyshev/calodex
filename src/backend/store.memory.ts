@@ -1313,6 +1313,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return next;
     },
 
+    async swapRestrictions(userId, from, to) {
+      const current = users.get(userId);
+      if (!current || current.restrictions.length !== from.length || current.restrictions.some((t, i) => t !== from[i])) return false;
+      users.set(userId, { ...current, restrictions: [...to] });
+      return true;
+    },
+
     async patchProfile(userId, patch: ProfilePatch) {
       const current = users.get(userId);
       if (!current) throw new Error("no such user");

@@ -2293,6 +2293,15 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(updated.healthScore!.score).toBe(4);
     });
 
+    it("swaps restrictions only from the list the caller read (calodex_app#4899)", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      expect(await s.swapRestrictions(u, [], ["ldl", "kidneys"])).toBe(true);
+      expect(await s.swapRestrictions(u, [], ["vegan"])).toBe(false);
+      expect(await s.swapRestrictions(u, ["ldl", "kidneys"], [])).toBe(true);
+      expect((await s.getProfile(u))!.restrictions).toEqual([]);
+    });
+
     it("personalises a part off the account's declared restrictions (#118)", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;

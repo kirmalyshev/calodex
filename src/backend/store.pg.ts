@@ -2356,6 +2356,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   consentOf: 0,
   getProfile: 0,
   patchProfile: 0,
+  swapRestrictions: 0,
   getEntitlement: 0,
   // The one user id in this codebase that comes out of a request body. Declaring it is TIGHTER than
   // not: the webhook then cannot write a row belonging to anybody but the account it names.
@@ -3674,6 +3675,13 @@ export async function postgresStore(
 
     async patchProfile(userId, patch: ProfilePatch) {
       return await applyProfilePatch(userId, patch);
+    },
+
+    async swapRestrictions(userId, from, to) {
+      const rows = await sql`
+        update users set restrictions = ${toPgTextArray(to)}
+        where id = ${userId} and restrictions = ${toPgTextArray(from)}::text[] returning id`;
+      return rows.length > 0;
     },
 
     async bonusUntil(userId) {
@@ -6560,12 +6568,16 @@ export async function postgresStore(
     // job whose heartbeat lapsed, up to the queue's `retryLimit` of 1 — two attempts, as before.
     // The owner and the per-job heartbeat window are ours, stamped right after the claim.
     async claimJob(owner, registry, leaseMs) {
+     return await inTx(async (tx) => {
+      // The claim and its heartbeat commit together: a process that died between them left a job no
+      // heartbeat could fail, live for pg-boss's own fifteen minutes (calodex_app#4899).
+      const db = fromBunSql(tx as unknown as Parameters<typeof fromBunSql>[0]);
       for (const { kind, version, grouped } of registry) {
         for (let v = 1; v <= version; v++) {
           // `groupConcurrency: 1` is pg-boss's own answer to one-job-per-group (#1347): a created
           // job whose group a running job already holds is filtered out of the fetch, so the next
           // eligible job claims instead and the waiting one runs when the first settles.
-          const [job] = await boss.fetch(await jobQueue(kind, v), { batchSize: 1, ...(grouped ? { groupConcurrency: 1 } : {}) });
+          const [job] = await boss.fetch(await jobQueue(kind, v), { batchSize: 1, db, ...(grouped ? { groupConcurrency: 1 } : {}) });
           if (!job) continue;
           await sql`
             update pgboss.job set heartbeat_on = now(), heartbeat_seconds = ${heartbeatSeconds(leaseMs)},
@@ -6576,6 +6588,7 @@ export async function postgresStore(
         }
       }
       return null;
+     });
     },
 
     async heartbeatJobs(owner, leaseMs) {

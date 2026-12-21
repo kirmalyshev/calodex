@@ -1708,6 +1708,12 @@ export interface Store {
   // ── Profile ────────────────────────────────────────────────────────────────────────────────
   getProfile(userId: string): Promise<Profile | null>;
   patchProfile(userId: string, patch: ProfilePatch): Promise<Profile>;
+  /**
+   * Scoped. `restrictions` moves from exactly `from` to `to`; false when it is no longer `from`.
+   * One column holds the diet and the medical answers, so a list composed from an older read must
+   * not land over the other half (calodex_app#4899).
+   */
+  swapRestrictions(userId: string, from: readonly string[], to: readonly string[]): Promise<boolean>;
 
   // ── The paid tier ──────────────────────────────────────────────────────────────────────────
   //
