@@ -51,14 +51,16 @@ const mealView = (m: MealRecord, zone: string) => ({
 });
 
 async function getDay(deps: EngineDeps, userId: string, on: string | undefined): Promise<Answer> {
+  const zone = deps.config.timezone;
+  if (on !== undefined && on > localDate(zone)) return { refused: "that day has not come yet" };
   const d = await day(deps, userId, on);
   if (d === null) return { refused: "not-onboarded" };
-  const zone = deps.config.timezone;
   const budget = dayBudget(d, localDate(zone), null);
-  // `d.goal` stays behind: it names the energy Apple Health measured, which no scope covers.
+  // `d.goal` stays behind: it names the energy Apple Health measured, which no scope covers. So does the
+  // target of a past day with nothing logged, which is the bare plan to subtract from another day's.
   return { ok: {
     date: d.date,
-    kcal: { target: budget.target, eaten: budget.eaten, state: budget.state, amount: budget.kcal, estimated: budget.guessed },
+    kcal: { target: budget.state === "unlogged" ? null : budget.target, eaten: budget.eaten, state: budget.state, amount: budget.kcal, estimated: budget.guessed },
     protein_g: { target: Math.round(d.targets.protein_g), eaten: Math.round(d.totals.protein_g), left: macroLeft(d.targets.protein_g, d.totals.protein_g) },
     carbs_g: { target: Math.round(d.targets.carbs_g), eaten: Math.round(d.totals.carbs_g), left: macroLeft(d.targets.carbs_g, d.totals.carbs_g) },
     fat_g: { target: Math.round(d.targets.fat_g), eaten: Math.round(d.totals.fat_g), left: macroLeft(d.targets.fat_g, d.totals.fat_g) },
@@ -71,11 +73,11 @@ async function getDays(deps: EngineDeps, userId: string, from: string, to: strin
   const r = await days(deps, userId, from, to);
   if (r === null) return { refused: "not-onboarded" };
   return { ok: {
-    // `r.targetKcal` stays behind: it is the plan, and a day's target less the plan is the energy Apple
-    // Health measured.
+    // `r.targetKcal` stays behind: it is the plan, and today's target less the plan is what Apple Health
+    // measured. Two logged days compared can still hint at it (docs/mcp.md says so).
     streak_days: r.streak,
-    days: r.days.filter((d) => d.when !== "future").map(({ date: on, logged, calories: c }) => ({
-      date: on, logged, target_kcal: c?.target ?? null,
+    days: r.days.filter((d) => d.when !== "future").map(({ date: on, logged, when, calories: c }) => ({
+      date: on, logged, target_kcal: logged || when === "today" ? c?.target ?? null : null,
       kcal: logged ? c?.eaten ?? null : null, left_kcal: logged ? c?.left ?? null : null, over_kcal: logged ? c?.over ?? null : null,
       estimated: c?.guessed ?? false,
     })),
@@ -122,12 +124,19 @@ async function proposeMeal(deps: EngineDeps, access: McpAccess, limitBilled: Lim
   const r = await handleText(deps, access.userId, { text, clientId, newMealOnly: true });
   if (r.kind === "not-food") return { refused: "not read as a new meal, and nothing was written" };
   if (r.kind !== "proposed") return refusedBy(r);
+  // A replayed answer is the first one as it was; the proposal in it may have been used since.
+  if (replay && await deps.store.getPending(access.userId, r.pendingId) === null) {
+    return { refused: "already logged or dropped: a new meal needs a new request_id" };
+  }
   return { ok: { proposal_id: r.pendingId, date: r.date, expires_at: r.expiresAt, logged: false, estimated: true, meal: plateView(r.analysis) } };
 }
 
 async function confirmMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
   const r = await confirmPendingMeal(deps, userId, id);
-  return r.kind === "logged" ? { ok: { logged: true, meal_id: r.mealId, date: r.date, estimated: mealIsGuessed({ ...r.analysis, corrected: false }), meal: plateView(r.analysis) } } : refusedBy(r);
+  if (r.kind !== "logged") return refusedBy(r);
+  // A repeated yes answers from the diary, where the meal may have been corrected since.
+  const corrected = (await deps.store.getMeal(userId, r.mealId))?.corrected ?? false;
+  return { ok: { logged: true, meal_id: r.mealId, date: r.date, estimated: mealIsGuessed({ ...r.analysis, corrected }), meal: plateView(r.analysis) } };
 }
 
 async function cancelMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
