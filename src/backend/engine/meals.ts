@@ -543,8 +543,15 @@ export async function editMeal(
   // Every item at 0g is no meal, whichever path sent it (ieat-app#1224): those items are ignored
   // rather than stored as a 0kcal meal that still counts. One item zeroed is a real edit.
   // This very edit has landed already and its answer was lost. Asked AFTER the read: a meal read as the
-  // edit left it has the copy to show for it, and one read before is refused by its version below.
-  if (opts.undo !== undefined && await deps.store.mealUndo(userId, opts.undo.connectionId, opts.undo.id) !== null) {
+  // edit left it has the copy to show for it, and one read before it is read again.
+  const landed = opts.undo === undefined ? null : await deps.store.mealUndo(userId, opts.undo.connectionId, opts.undo.id);
+  if (landed !== null) {
+    const after = landed.afterVersion ?? 0;
+    if (existing.version < after && (opts.attempt ?? 0) < 2) {
+      return editMeal(deps, userId, mealId, request, { ...opts, attempt: (opts.attempt ?? 0) + 1 });
+    }
+    // Undone or edited since: the numbers it asked for are not the meal's any more.
+    if (existing.version !== after) return { kind: "meal-changed" };
     const profile = await deps.store.getProfile(userId);
     return {
       kind: "updated", mealId, analysis: toAnalysis(existing), totals: sumTotals(await deps.store.mealsForDate(userId, existing.date)),

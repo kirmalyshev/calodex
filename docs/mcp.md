@@ -74,8 +74,10 @@ Two engine changes the write tools need:
   photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. The
   copy is made in the same write as the change, and the same call sent again finds it, so an assistant that
   lost the answer gets the first one back and changes nothing twice. An hourly job purges the copies.
-  Deleting the account, disconnecting the assistant or deleting that meal in the app wipes them at once.
-  Deleting a meal in the app stays immediate and keeps no copy. A logged meal is undone by deleting it.
+  Deleting the account, disconnecting the assistant or deleting that meal in the app wipes them at once. One
+  gap: a chat screen that has not refreshed names a message the assistant's deletion already removed, so
+  deleting there finds nothing and that copy lasts its day. Deleting a meal in the app stays immediate and
+  keeps no copy. A logged meal is undone by deleting it.
 
 **Confirmation, stated honestly.** The server can require two calls and offer an undo. It cannot prove that
 a person, not the model, made the second call. The assistant's own approval prompt does that, and the tools

@@ -943,6 +943,9 @@ describe("the write tools", () => {
     expect(new Set(together.map((r) => r.data.change_id)).size).toBe(1);
     expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version + 1);
     expect((await call(client, "undo_change", { change_id: together[0]!.data.change_id })).data.meal.kcal).toBe(900);
+    // Undone, or changed in the app since: the first answer no longer holds, so it is not repeated.
+    expect((await call(client, "correct_meal", { ...ask, kcal: 950, request_id: "all-at-once" })).data).toEqual({ error: "meal-changed" });
+    expect((await store.getMeal(userId, m.id))!.kcal).toBe(900);
     // The same id with other numbers is another correction.
     expect((await call(client, "correct_meal", { ...ask, kcal: 500 })).data.meal.kcal).toBe(500);
   });
