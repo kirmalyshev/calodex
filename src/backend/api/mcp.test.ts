@@ -206,6 +206,16 @@ describe("consent", () => {
     expect(to.searchParams.get("state")).toBe("s-1");
   });
 
+  // docs/mcp.md, Connecting step 2: the request does not outlive the questions and the plan.
+  it("takes a person who has just signed up through onboarding, not back to the assistant", async () => {
+    const kick = await post("/start/auth/google", new URLSearchParams({ terms: "yes" }));
+    const oauth = /eait_oauth=([^;]*)/.exec(kick.headers.get("set-cookie") ?? "")![0];
+    const state = new URL(kick.headers.get("location")!).searchParams.get("state")!;
+    const back = await get(`/start/auth/google/callback?code=brand-new&state=${state}`,
+      { cookie: `eait_connect=${encodeURIComponent((await query()).toString())}; ${oauth}` });
+    expect(back.headers.get("location")).toBe("/start/q");
+  });
+
   it("treats an anonymous session as nobody signed in", async () => {
     const { userId } = await store.upsertDeviceUser("d".repeat(40), "en");
     const res = await get(`/start/connect?${await query()}`, { cookie: `eait_web=${await store.issueToken(userId)}` });
@@ -296,6 +306,23 @@ describe("who may ask", () => {
     expect(await res.text()).toContain("a program on this computer");
   });
 
+  // A browser cannot be told to allow a form that ends there: CSP has no spelling for an IPv6 host.
+  it("refuses the IPv6 loopback, which the page could not go back to", async () => {
+    serve = () => Response.json({ ...DOCUMENT, redirect_uris: ["http://[::1]/callback"] });
+    expect((await page({ redirect_uri: "http://[::1]:3118/callback" })).status).toBe(400);
+  });
+
+  it("stops one account from making this server fetch without end", async () => {
+    build({ linesRateLimitPerHour: 2 });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    serve = () => new Response("no", { status: 404 });
+    const [a, b] = [await person(), await person()];
+    const ask = async (who: { cookie: string }) =>
+      (await get(`/start/connect?${await query({ client_id: `https://claude.ai/${crypto.randomUUID()}` })}`, { cookie: who.cookie })).status;
+    expect([await ask(a), await ask(a), await ask(a), await ask(b)]).toEqual([400, 400, 429, 400]);
+    expect(fetched).toHaveLength(3);
+  });
+
   it("refuses a document that is not what it says", async () => {
     const bad: (() => Response)[] = [
       () => Response.json({ ...DOCUMENT, client_id: "https://claude.ai/other" }),
@@ -384,6 +411,36 @@ describe("codes and tokens", () => {
     expect((await ping(tokens.access_token, { origin: "https://evil.example" })).status).toBe(403);
     expect((await ping(tokens.access_token, { origin: "https://claude.ai" })).status).toBe(200);
     expect((await get("/api/.well-known/oauth-authorization-server")).status).toBe(404);
+  });
+
+  it("refuses a batch, which would be many calls counted as one", async () => {
+    const { tokens } = await connected();
+    const one = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
+    const res = await handle(new Request(`${ORIGIN}/mcp`, {
+      method: "POST", body: ` ${JSON.stringify([one, { ...one, id: 2 }])}`,
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tokens.access_token}` },
+    }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "batch not supported" });
+  });
+
+  it("hands the store hashes, never a code or a token", async () => {
+    const seen: unknown[][] = [];
+    for (const m of ["putMcpCode", "spendMcpCode", "openMcpConnection", "refreshMcpConnection", "mcpAccess", "revokeMcpToken"] as const) {
+      const was = (store[m] as (...a: unknown[]) => unknown).bind(store);
+      (store as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { seen.push([m, ...a]); return was(...a); };
+    }
+    const who = await person();
+    const code = codeOf(await consent(who.cookie, await query()));
+    const first = await (await trade(code)).json() as Tokens;
+    const second = await (await refresh(first.refresh_token)).json() as Tokens;
+    await ping(second.access_token);
+    await post("/oauth/revoke", new URLSearchParams({ token: second.refresh_token, client_id: CLIENT }));
+    expect(new Set(seen.map(([m]) => m)).size).toBe(6);
+    const stored = JSON.stringify(seen);
+    for (const secret of [code, first.access_token, first.refresh_token, second.access_token, second.refresh_token]) {
+      expect(stored).not.toContain(secret);
+    }
   });
 
   it("counts calls per account, so one person cannot spend another's", async () => {

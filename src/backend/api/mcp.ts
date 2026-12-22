@@ -110,5 +110,8 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   }
   const wait = ctx.limitCalls(access.userId);
   if (wait !== null) return json({ error: "rate-limited" }, 429, { "retry-after": String(wait) });
+  // The SDK runs every message of a batch, and the allowance above counted one. A body past the bound is its to refuse.
+  if (req.method === "POST" && Number(req.headers.get("content-length") ?? 0) <= MAX_CALL_BYTES
+    && (await req.clone().text()).trimStart().startsWith("[")) return json({ error: "batch not supported" }, 400);
   return server.fetch(req);
 }

@@ -22,6 +22,8 @@ export interface ConnectContext {
   origin: string;
   userId: string | null;
   path: string;
+  /** Spent before a document is fetched, per ACCOUNT: the address in it is one a stranger can vary. */
+  limit: (userId: string) => number | null;
 }
 
 export type ConnectAnswer =
@@ -58,6 +60,7 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   if (!mcpClientListed(deps, params)) return page(connectRefused("unlisted"), 400);
   if (ctx.userId === null || await isAnonymous(deps, ctx.userId)) return { kind: "sign-in", request: params.toString() };
 
+  if (ctx.limit(ctx.userId) !== null) return page(connectRefused("too-many"), 429);
   const read = await readMcpAuthorization(deps, ctx.clients, issuer, params);
   if (read.kind === "refused") return page(connectRefused(read.reason), 400);
   if (read.kind === "redirect") return { kind: "go", location: read.location };
