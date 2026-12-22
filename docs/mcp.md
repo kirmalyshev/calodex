@@ -1,6 +1,6 @@
 # Calodex MCP server: design
 
-Status: approved design for #1180. Connecting, the read tools and the write tools are built; undo and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
+Status: approved design for #1180. Connecting and the tools are built; the settings screen is not. A person adds one URL to Claude, ChatGPT or another
 assistant, signs in, allows it, and works with their own diary. It is a third transport over
 the engine, like Telegram: no product logic of its own, and no credential shared with the operator tool.
 
@@ -64,9 +64,9 @@ switch per assistant. A `scope` in a request is not read.
 | `search_foods` (query) | `foodSearch`, with the attributions its licences require |
 | `propose_meal` (text, request id) | `handleText`, limited to a new meal |
 | `confirm_meal` / `cancel_meal` (proposal id) | `confirmPendingMeal` / `cancelPendingMeal` |
-| `correct_meal` (meal id, numbers) | `editMeal`, no model call |
+| `correct_meal` (meal id, numbers, request id) | `editMeal`, no model call |
 | `delete_meal` (meal id) | `deleteMealById` |
-| `undo_change` (change id) | new, see below |
+| `undo_change` (change id) | `undoChange`, see below |
 
 No tool touches the profile, account, payment, photos, chat or admin. `get_day` returns eaten, target and
 left from the one shared day calculation (calodex_app#4899) and computes none of them.
@@ -85,9 +85,13 @@ Two engine changes the write tools need:
   proposal, so a new one replaces it, as in the app. The model is told nothing of the person's conditions,
   allergies, avoided foods, health caps or chat: the assistant writes the words it reads, and reads its answer.
 - **Undo, for changes made over MCP only.** Such a correction or deletion first saves the meal as it was,
-  photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. A
-  scheduled job purges the copies, and deleting everything in the app wipes them at once. Deleting a meal
-  in the app stays immediate and keeps no copy. A logged meal is undone by deleting it.
+  photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. The
+  copy is made in the same write as the change, and the same call sent again finds it, so an assistant that
+  lost the answer gets the first one back and changes nothing twice. An hourly job purges the copies.
+  Deleting the account, disconnecting the assistant or deleting that meal in the app wipes them at once. One
+  gap: a chat screen that has not refreshed names a message the assistant's deletion already removed, so
+  deleting there finds nothing and that copy lasts its day. Deleting a meal in the app stays immediate and
+  keeps no copy. A logged meal is undone by deleting it.
 
 **Confirmation, stated honestly.** The server can require two calls and offer an undo. It cannot prove that
 a person, not the model, made the second call. The assistant's own approval prompt does that, and the tools

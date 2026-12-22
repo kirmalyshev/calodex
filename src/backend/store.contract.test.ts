@@ -5787,6 +5787,109 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       expect(got.filter((g) => g !== null)).toHaveLength(1);
     });
 
+    // The copies kept so that an assistant's change can be undone.
+    const DAY = 24 * HOUR;
+    const PHOTO = { position: 0, mime: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 1, 2, 3]) };
+    const undoable = async () => {
+      const s = await open();
+      const userId = await user();
+      const connectionId = await s.openMcpConnection(userId, grant, await pair());
+      const m = meal(userId, { notes: "as it was", logged_zone: "Europe/Berlin" });
+      await s.insertMeal(m);
+      await s.putPhotos(userId, m.id, [PHOTO]);
+      return { s, userId, connectionId, m, ticket: () => ({ id: crypto.randomUUID(), connectionId, expiresAt: clock + DAY }) };
+    };
+
+    it("puts a deleted meal back whole, photos included, as a newer version, once", async () => {
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0);
+      const was = await s.getMeal(userId, m.id);
+      const t = ticket();
+      expect(await s.deleteMealForUndo(userId, m.id, t)).toBe(true);
+      expect(await s.getMeal(userId, m.id)).toBeNull();
+      expect((await s.mealUndo(userId, connectionId, t.id))!).toMatchObject({ afterVersion: null, before: { id: m.id, kcal: 300 } });
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toEqual(was);
+      expect((await s.getMealVersioned(userId, m.id))!.version).toBe(2);
+      const [p] = await s.getPhotos(userId, m.id);
+      expect([...p!.bytes]).toEqual([...PHOTO.bytes]);
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();
+    });
+
+    it("copies a meal in the write that corrects it, so a copy means the correction landed", async () => {
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const lost = ticket();
+      expect(await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 7, lost)).toBe("conflict");
+      expect(await s.mealUndo(userId, connectionId, lost.id)).toBeNull();
+      const t = ticket();
+      expect(await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0, t)).toMatchObject({ kcal: 300 });
+      expect(await s.mealUndo(userId, connectionId, t.id))
+        .toMatchObject({ afterVersion: 1, expiresAt: t.expiresAt, before: { kcal: 260, notes: "as it was" } });
+      // The same ticket never copies twice: the first copy is the one worth having, and the write goes with it.
+      await s.updateMealIfVersion(userId, m.id, { kcal: 999 }, 1, t).catch(() => null);
+      expect(await s.getMeal(userId, m.id)).toMatchObject({ kcal: 300 });
+      expect(await s.mealUndo(userId, connectionId, t.id)).toMatchObject({ before: { kcal: 260 } });
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();
+    });
+
+    it("leaves no copy when a correction and the app's delete meet, or when the meal is gone already", async () => {
+      for (let i = 0; i < 5; i++) {
+        const { s, userId, connectionId, m, ticket } = await undoable();
+        const t = ticket();
+        await Promise.all([s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0, t), s.deleteMeal(userId, m.id)]);
+        expect(await s.mealUndo(userId, connectionId, t.id)).toBeNull();
+      }
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const t = ticket();
+      await s.deleteMealForUndo(userId, m.id, t);
+      expect(await s.deleteMeal(userId, m.id)).toBe(false);
+      expect(await s.mealUndo(userId, connectionId, t.id)).toBeNull();
+    });
+
+    it("keeps no copy past a delete in the app, a disconnect, a deleted account or its day", async () => {
+      clock += DAY;
+      await (await open()).pruneMealUndo();
+      const app = await undoable();
+      const a = app.ticket();
+      await app.s.updateMealIfVersion(app.userId, app.m.id, { kcal: 300 }, 0, a);
+      await app.s.deleteMeal(app.userId, app.m.id);
+      expect(await app.s.mealUndo(app.userId, app.connectionId, a.id)).toBeNull();
+
+      const left = await undoable();
+      const b = left.ticket();
+      await left.s.deleteMealForUndo(left.userId, left.m.id, b);
+      await left.s.revokeMcpConnection(left.userId, left.connectionId);
+      expect(await left.s.mealUndo(left.userId, left.connectionId, b.id)).toBeNull();
+
+      const erased = await undoable();
+      const c = erased.ticket();
+      await erased.s.deleteMealForUndo(erased.userId, erased.m.id, c);
+      await erased.s.deleteUser(erased.userId);
+
+      const old = await undoable();
+      const d = old.ticket();
+      await old.s.deleteMealForUndo(old.userId, old.m.id, d);
+      clock += DAY;
+      expect(await old.s.mealUndo(old.userId, old.connectionId, d.id)).toBeNull();
+      expect(await old.s.restoreDeletedMeal(old.userId, old.connectionId, d.id, {})).toBeNull();
+      // Exactly one: the other three are already gone, not merely unreadable.
+      expect(await old.s.pruneMealUndo()).toBe(1);
+      expect(await old.s.pruneMealUndo()).toBe(0);
+    });
+
+    it("gives a copy to nobody but the connection that made the change", async () => {
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const other = await undoable();
+      const second = await s.openMcpConnection(userId, grant, await pair());
+      const t = ticket();
+      await s.deleteMealForUndo(userId, m.id, t);
+      for (const [u, c] of [[other.userId, other.connectionId], [other.userId, connectionId], [userId, second]] as const) {
+        expect(await s.mealUndo(u, c, t.id)).toBeNull();
+        expect(await s.restoreDeletedMeal(u, c, t.id, {})).toBeNull();
+      }
+      expect(await s.deleteMealForUndo(other.userId, m.id, other.ticket())).toBe(false);
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).not.toBeNull();
+    });
+
     it("ends at a merge: a consent never follows an anonymous session into the real account", async () => {
       const s = await open();
       const [anon, real] = [await user(), await s.createUser("en")];
@@ -8023,7 +8126,7 @@ if (PG_URL) {
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",
         "promptRevisions", "pruneAbandonedAccounts", "pruneExpiredPendings", "pruneExpiredTokens",
-        "pruneHealthDaysBefore", "pruneMcp", "pushAudience", "pushOpenStats",
+        "pruneHealthDaysBefore", "pruneMcp", "pruneMealUndo", "pushAudience", "pushOpenStats",
         // email_codes belongs to no account — the address is the subject of a future identity,
         // and scoping to a user that may not exist yet is not a concept the table has (#569).
         "putEmailCode",

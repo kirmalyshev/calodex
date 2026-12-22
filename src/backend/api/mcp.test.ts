@@ -8,6 +8,7 @@ import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type Connectio
 import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { days, handleText, type EngineDeps } from "../engine/index.ts";
+import { gatedVerdicts } from "../engine/day-ledger.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { logMail } from "../mail/log.ts";
 import { mcpClients } from "../mcp/clients.ts";
@@ -592,7 +593,8 @@ async function assistant(token: string): Promise<Client> {
   return client;
 }
 const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
-  const r = await client.callTool({ name, arguments: args });
+  // Each correction is a new one unless a test says it is a retry.
+  const r = await client.callTool({ name, arguments: name === "correct_meal" ? { request_id: crypto.randomUUID(), ...args } : args });
   const text = (r.content as { text: string }[])[0]!.text;
   return { isError: r.isError === true, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
 };
@@ -789,11 +791,11 @@ describe("the write tools", () => {
     call(client, "propose_meal", { text, request_id });
   const spent = (userId: string) => store.countUserAnalyses(userId);
 
-  it("are five, none marked read-only, and the two that change a logged meal marked destructive", async () => {
+  it("are six, none marked read-only, and the three that change a logged meal marked destructive", async () => {
     const { client } = await writer();
     const tools = (await client.listTools()).tools.filter((t) => t.annotations?.readOnlyHint !== true);
-    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_meal", "confirm_meal", "correct_meal", "delete_meal", "propose_meal"]);
-    expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort()).toEqual(["correct_meal", "delete_meal"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_meal", "confirm_meal", "correct_meal", "delete_meal", "propose_meal", "undo_change"]);
+    expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort()).toEqual(["correct_meal", "delete_meal", "undo_change"]);
   });
 
   it("propose logs nothing; confirm logs it once, however often it is asked", async () => {
@@ -955,22 +957,150 @@ describe("the write tools", () => {
     expect(await store.getMeal(userId, m.id)).toBeNull();
   });
 
+  it("undoes a deletion, photos included", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    await store.putPhotos(userId, m.id, [{ mime: "image/jpeg", bytes: new Uint8Array([1, 2]) }]);
+    const was = await store.getMeal(userId, m.id);
+    const { data } = await call(client, "delete_meal", { meal_id: m.id });
+    expect((await call(client, "undo_change", { change_id: data.change_id })).data).toMatchObject({ undone: true, meal_id: m.id });
+    expect({ ...(await store.getMeal(userId, m.id))!, verdicts: null }).toEqual({ ...was!, verdicts: null });
+    expect(await store.getPhotos(userId, m.id)).toHaveLength(1);
+    expect((await call(client, "undo_change", { change_id: data.change_id })).data).toEqual({ error: "expired" });
+  });
+
+  it("undoes a correction once, and never over a change made since", async () => {
+    const { userId, token, client } = await writer();
+    const m = meal(userId, { notes: "mine" });
+    await store.insertMeal(m);
+    const first = (await call(client, "correct_meal", { meal_id: m.id, kcal: 900 })).data.change_id;
+    expect((await call(client, "undo_change", { change_id: first })).data.meal.kcal).toBe(260);
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal, corrected: false, notes: "mine" });
+    expect((await call(client, "undo_change", { change_id: first })).data).toEqual({ error: "meal-changed" });
+
+    const second = (await call(client, "correct_meal", { meal_id: m.id, kcal: 900 })).data.change_id;
+    const inApp = await handle(new Request(`${ORIGIN}${ROUTES.meal(m.id)}`, {
+      method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ kcal: 410 }),
+    }));
+    expect(inApp.status).toBe(200);
+    expect((await call(client, "undo_change", { change_id: second })).data).toEqual({ error: "meal-changed" });
+    expect((await store.getMeal(userId, m.id))!.kcal).toBe(410);
+  });
+
+  // The answer was lost, so the assistant asks again: the change it knows of must be the one undone.
+  it("answers a repeated correction with the first one, and still undoes it", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const ask = { meal_id: m.id, kcal: 900, request_id: "retry-this-one" };
+    const first = await call(client, "correct_meal", ask);
+    const version = (await store.getMealVersioned(userId, m.id))!.version;
+    expect((await call(client, "correct_meal", ask)).data).toEqual(first.data);
+    expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version);
+    const together = await Promise.all([1, 2, 3].map(() => call(client, "correct_meal", { ...ask, kcal: 950, request_id: "all-at-once" })));
+    expect(new Set(together.map((r) => r.data.change_id)).size).toBe(1);
+    expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version + 1);
+    expect((await call(client, "undo_change", { change_id: together[0]!.data.change_id })).data.meal.kcal).toBe(900);
+    // Undone, or changed in the app since: the first answer no longer holds, so it is not repeated.
+    expect((await call(client, "correct_meal", { ...ask, kcal: 950, request_id: "all-at-once" })).data).toEqual({ error: "meal-changed" });
+    expect((await store.getMeal(userId, m.id))!.kcal).toBe(900);
+    // The same id with other numbers is another correction.
+    expect((await call(client, "correct_meal", { ...ask, kcal: 500 })).data.meal.kcal).toBe(500);
+  });
+
+  it("answers a repeated deletion with the first one, and still undoes it", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const first = await call(client, "delete_meal", { meal_id: m.id });
+    expect(first.data.deleted).toBe(true);
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data).toEqual(first.data);
+    expect((await call(client, "undo_change", { change_id: first.data.change_id })).data.undone).toBe(true);
+    // Brought back, it can be deleted again.
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data.deleted).toBe(true);
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
+  it("judges an undone meal by the day it is on now", async () => {
+    const { userId, client } = await writer();
+    const [today, yesterday] = [localDate(config.timezone), dateMinus(localDate(config.timezone), 1)];
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", weight_kg: 80, height_cm: 180, target_weight_kg: 75, goal: "lose",
+      restrictions: ["weight"], addback_burned: true,
+    });
+    await store.putHealthDays(userId, [{ ...emptyHealthDay(today), active_kcal: 1500 }]);
+    // A size the two days judge differently, or the test would pass on either.
+    let kcal = 200;
+    const on = (date: string) => gatedVerdicts(depsNow, userId, meal(userId, { kcal }), date);
+    while (kcal < 3000 && Bun.deepEquals(await on(today), await on(yesterday))) kcal += 10;
+    expect(kcal).toBeLessThan(3000);
+    const m = meal(userId, { kcal });
+    await store.insertMeal(m);
+    const { change_id } = (await call(client, "correct_meal", { meal_id: m.id, kcal: 5000 })).data;
+    await store.updateMeal(userId, m.id, { date: yesterday });
+    expect((await call(client, "undo_change", { change_id })).data).toMatchObject({ undone: true, date: yesterday });
+    expect((await store.getMeal(userId, m.id))!.verdicts).toEqual(await on(yesterday));
+  });
+
+  it("forgets the copy when the person deletes, from a screen not yet refreshed, a meal the assistant deleted", async () => {
+    const { userId, token, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const { change_id } = (await call(client, "delete_meal", { meal_id: m.id })).data;
+    await handle(new Request(`${ORIGIN}${ROUTES.meal(m.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect((await call(client, "undo_change", { change_id })).data).toEqual({ error: "expired" });
+  });
+
+  it("puts back what the correction replaced, even when another write got in between", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    // The phone's edit lands after the correction read the meal and before it wrote.
+    const write = store.updateMealIfVersion.bind(store);
+    let raced = false;
+    store.updateMealIfVersion = async (u, id, patch, version, undo) => {
+      if (!raced) { raced = true; await write(u, id, { carbs_g: 77 }, version); }
+      return write(u, id, patch, version, undo);
+    };
+    const { data } = await call(client, "correct_meal", { meal_id: m.id, kcal: 900 });
+    expect((await call(client, "undo_change", { change_id: data.change_id })).isError).toBe(false);
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal, carbs_g: 77 });
+  });
+
+  it("offers no undo a day later, nor for a meal deleted in the app", async () => {
+    const { userId, token, client, tokens } = await writer();
+    const [m, n] = [meal(userId), meal(userId)];
+    await store.insertMeal(m);
+    await store.insertMeal(n);
+    const corrected = (await call(client, "correct_meal", { meal_id: n.id, kcal: 900 })).data.change_id;
+    await handle(new Request(`${ORIGIN}${ROUTES.meal(n.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect((await call(client, "undo_change", { change_id: corrected })).data).toEqual({ error: "expired" });
+
+    const deleted = (await call(client, "delete_meal", { meal_id: m.id })).data.change_id;
+    setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    const next = await (await refresh(tokens.refresh_token)).json() as Tokens;
+    expect((await call(await assistant(next.access_token), "undo_change", { change_id: deleted })).data).toEqual({ error: "expired" });
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
   it("answers another account's ids exactly as ids that do not exist", async () => {
     const [mine, theirs] = [await writer(), await writer()];
     const m = meal(theirs.userId);
     await store.insertMeal(m);
     const proposal = (await propose(theirs.client)).data.proposal_id;
+    const change = (await call(theirs.client, "correct_meal", { meal_id: m.id, kcal: 300 })).data.change_id;
     const nobody = crypto.randomUUID();
     for (const [name, key, id, rest] of [
       ["confirm_meal", "proposal_id", proposal, {}], ["cancel_meal", "proposal_id", proposal, {}],
       ["correct_meal", "meal_id", m.id, { kcal: 1 }], ["correct_meal", "meal_id", m.id, { item: { index: 0, name: "Rice", grams: 1 } }],
-      ["delete_meal", "meal_id", m.id, {}],
+      ["delete_meal", "meal_id", m.id, {}], ["undo_change", "change_id", change, {}],
     ] as const) {
       const real = await call(mine.client, name, { [key]: id, ...rest });
       expect(real.isError).toBe(true);
       expect(real).toEqual(await call(mine.client, name, { [key]: nobody, ...rest }));
     }
-    expect(await store.getMeal(theirs.userId, m.id)).toMatchObject({ kcal: m.kcal });
+    expect(await store.getMeal(theirs.userId, m.id)).toMatchObject({ kcal: 300 });
     expect(await store.getPending(theirs.userId, proposal)).not.toBeNull();
   });
 });
