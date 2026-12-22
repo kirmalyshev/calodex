@@ -672,6 +672,9 @@ export function openRouterPorts(opts: Options): LlmPorts {
     const onRaw = input.onRaw === undefined ? undefined
       : (a: { text: string; modelServed: string | null }) =>
           input.onRaw!({ ...a, promptKey: key, promptVersion: versions?.[key] ?? null });
+    // One deadline for the turn's every call (#153): the retry below shares what the first
+    // draw left, it does not buy a second full budget.
+    const deadline = Date.now() + opts.timeoutMs;
     const ask = async (note: string): Promise<AnalyzedMeal> => {
       const content: Content = [
         { type: "text", text: buildUserText(input.profile, input.targets, {
@@ -685,11 +688,11 @@ export function openRouterPorts(opts: Options): LlmPorts {
       ];
       // The admin's `prompt.photo-lean` switch (#607): L1 asks for less, `widen` returns the rest.
       if (input.lean) {
-        const l = await complete(analysis_lean, content, LeanSchema, "meal_analysis", false, onDelta, undefined, input.onCost, input.signal,
+        const l = await complete(analysis_lean, content, LeanSchema, "meal_analysis", false, onDelta, deadline, input.onCost, input.signal,
           { name: "meal_analysis", onCall: input.onCall, onRaw });
         return widen(l);
       }
-      return await complete(analysis, content, MealAnalysisSchema, "meal_analysis", false, onDelta, undefined, input.onCost, input.signal,
+      return await complete(analysis, content, MealAnalysisSchema, "meal_analysis", false, onDelta, deadline, input.onCost, input.signal,
         { name: "meal_analysis", onCall: input.onCall, onRaw });
     };
     let out = await ask("");

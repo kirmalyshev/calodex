@@ -2047,6 +2047,31 @@ describe("chat", () => {
     expect(res.analysis.kcal).toBe(702);
   });
 
+  it("corrects a typed meal's numbers — a from_index-keyed change scales the person's own claim (calodex#1212)", async () => {
+    const userId = await onboard();
+    // 1200 kcal typed on the 100 g storage unit: halving it lands 600 kcal on 50 g — denser than
+    // food can be, but these are the person's own numbers scaled, not a weighed estimate.
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    const corrected: CorrectedMeal = {
+      isFood: true,
+      items: [
+        { name: "Lunch", name_en: "lunch", grams: 50, kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30, kcal_per_100g: 1200, from_index: 0 },
+      ],
+      kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30,
+      satfat_g: 10, fiber_g: 0, sugar_g: 2, sodium_mg: 100,
+      confidence: "high", notes: "",
+    };
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ({ intent: "correction", analysis: corrected }),
+    };
+    const res = await handleText(makeDeps({}, llm), userId, { text: "I only ate half of it", focusMealId: typed.mealId });
+    expect(res.kind).toBe("updated");
+    if (res.kind !== "updated") throw new Error("expected updated");
+    expect(res.analysis.kcal).toBe(600);
+  });
+
   it("refuses a text meal whose food items came back at 0 g and 0 kcal while total > 0 (calodex_app#4663)", async () => {
     const userId = await onboard();
     const broken: AnalyzedMeal = {

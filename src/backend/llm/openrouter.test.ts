@@ -366,6 +366,16 @@ describe("routeText", () => {
     const out2 = await llm2.routeText(input);
     expect(out2.intent).toBe("correction");
     expect(bodies2.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+    // And a row keyed by `from_index` to the typed item is exempt even changed — "I only ate half
+    // of it" scales the person's own numbers; 600 kcal on 50 g is their arithmetic, not a portion.
+    const halved = { ...echoed, kcal: 602, items: [
+      { ...echoed.items[0]!, grams: 50, kcal: 600, protein_g: 20, carbs_g: 30, fat_g: 15, kcal_per_100g: 1200, from_index: 0 },
+      echoed.items[1]!,
+    ] };
+    const { llm: llm3, bodies: bodies3 } = ports([{ intent: "correction" }, halved]);
+    const out3 = await llm3.routeText(input);
+    expect(out3.intent).toBe("correction");
+    expect(bodies3.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
   });
 
   test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {
@@ -499,6 +509,20 @@ describe("one deadline per turn, not one per call", () => {
     ], 5000);
     expect((await llm.routeText(ROUTE_INPUT as never)).intent).toBe("meal");
     expect(bodies.length).toBe(2);
+  });
+
+  test("a degenerate photo retry finds the first draw's budget spent, not a fresh one", async () => {
+    // calodex#1213's second draw shares the turn's deadline like every other call pair — a photo
+    // that already outlived the budget does not buy a second whole one for the retry.
+    const degenerate = { ...ANALYSIS, items: [{ ...ANALYSIS.items[0]!, grams: 20, kcal: 500, kcal_per_100g: 2500 }] };
+    const { llm, bodies } = slowPorts(
+      [{ delayMs: 120, body: degenerate }, { delayMs: 0, body: ANALYSIS }],
+      60,
+    );
+    await expect(llm.analyzePhoto({
+      images: [new Uint8Array([0xff, 0xd8, 1, 1])], profile: ROUTE_INPUT.profile, targets: ROUTE_INPUT.targets,
+    } as never)).rejects.toThrow(/ran past/);
+    expect(bodies.length).toBe(1);
   });
 });
 
@@ -1245,20 +1269,17 @@ describe("the openai dialect", () => {
     expect(bodies.map((b) => b.max_tokens)).toEqual([400, 4321]);
   });
 
-  // calodex#1212: the route's failure is not the message's. The speculation read the same words
-  // and found NO FOOD — that IS a verdict the meal path can report honestly as `not-food`, while
-  // the coach is the wrong landing: a correction the turn cannot make ("no oil") would come back
-  // as words over an unchanged meal.
-  test("a routing call that fails while the speculation read no food lands not-food, not the coach", async () => {
+  // calodex#1212: the route's failure is not the message's. A speculation that found NO FOOD is
+  // not a kept answer either — the turn reports the route's own error, because a question that
+  // ends "No food in that one" misreports why it failed.
+  test("a routing call that fails while the speculation read no food throws the route's error", async () => {
     const { impl } = routeCut({ ...ANALYSIS, isFood: false, items: [], kcal: 0 });
     const llm = openRouterPorts({
       apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
       baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
       routeMaxTokens: 400, fetchImpl: impl,
     });
-    const out = await llm.routeText(ROUTE_INPUT);
-    expect(out).toMatchObject({ intent: "meal" });
-    expect((out as { analysis: typeof ANALYSIS }).analysis.isFood).toBe(false);
+    await expect(llm.routeText(ROUTE_INPUT)).rejects.toThrow(/llm truncated route/);
   });
 
   test("a routing call that fails and a speculation that fails too still throws the route's error", async () => {

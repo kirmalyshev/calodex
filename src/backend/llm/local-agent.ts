@@ -394,10 +394,13 @@ export function localAgentPorts(opts: Options): LlmPorts {
     const onRaw = input.onRaw === undefined ? undefined
       : (a: { text: string; modelServed: string | null }) =>
           input.onRaw!({ ...a, promptKey: "analysis", promptVersion: versions?.analysis ?? null });
+    // One deadline for the turn's every call, same rule as `openrouter.ts` (#153): the retry
+    // below shares what the first draw left.
+    const deadline = Date.now() + opts.timeoutMs;
     const ask = (user: string) => complete(
       { system: analysis, user, images: input.images, model: opts.model },
       MealAnalysisSchema, "meal_analysis",
-      Date.now() + opts.timeoutMs, input.onCost, input.signal,
+      deadline, input.onCost, input.signal,
       { name: "meal_analysis", onCall: input.onCall, onRaw },
     );
     let out = await ask(base);
