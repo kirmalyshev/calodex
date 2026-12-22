@@ -3123,6 +3123,17 @@ describe("the soft offer after the plan", () => {
     expect((await get("/start/checkout?plan=newyear", session)).status).toBe(404);
   });
 
+  it("keeps plan=exit while the promotion is live but has no web checkout (calodex_app#4906)", async () => {
+    router({ ...CONFIG, webPaywall: { ...PAYWALL,
+      exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}",
+      exitOfferPrice: 23.99 }, promoNewYear: { ...NEWYEAR, webCheckoutUrl: "", webPrice: 0 } });
+    const session = await signIn();
+    await store.setSwitch("paywall.exit-offer.web", true, crypto.randomUUID());
+    await store.setSwitch("paywall.promo.newyear", true, crypto.randomUUID());
+    expect((await get("/start/checkout?plan=exit", session)).headers.get("location"))
+      .toBe(`https://pay.rev.cat/u/${await webUser(session)}`);
+  });
+
   it("closes plan=exit while the promotion is live, the exit switch untouched", async () => {
     router({ ...CONFIG, webPaywall: { ...PAYWALL,
       exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}",
