@@ -1067,14 +1067,18 @@ describe("reconciling what the model answered", () => {
   });
 
   it("applies a correction at the sum of its items", async () => {
-    const userId = await onboard();
-    const first = await logPhotoMeal(deps, userId, photo());
-    if (first.kind !== "logged") throw new Error("expected logged");
+    // The plate is DISAGREEING's own, so the corrected answer covers every stored item — an item
+    // it dropped would be kept instead (calodex#1224), and the sum would be over a larger plate.
     const llm: LlmPorts = {
       ...demoPorts(),
+      analyzePhoto: async () => DISAGREEING,
       routeText: async () => ({ intent: "correction", analysis: DISAGREEING }),
     };
-    const res = await handleText(makeDeps({}, llm), userId, { text: "half that", focusMealId: first.mealId });
+    const d = makeDeps({}, llm);
+    const userId = await onboard();
+    const first = await logPhotoMeal(d, userId, photo());
+    if (first.kind !== "logged") throw new Error("expected logged");
+    const res = await handleText(d, userId, { text: "half that", focusMealId: first.mealId });
     if (res.kind !== "updated") throw new Error("expected updated");
     expect(res.analysis.kcal).toBe(557);
     expect((await store.getMeal(userId, first.mealId))!.kcal).toBe(557);
@@ -1110,6 +1114,106 @@ describe("reconciling what the model answered", () => {
     expect(last).toMatchObject({ role: "assistant", kind: "text" });
     // And it says what happened and asks one thing — never a silent turn.
     expect("text" in last && last.text).toBe(scriptedLine("correction-no-change", "en"));
+  });
+});
+
+// An amount for one food is not a removal of the others (calodex#1224). The correction call
+// answers the whole corrected plate — and a model that returns only the item the words named had
+// that answer written over the meal whole: "the rice was 200 g" turned 693 kcal into 240, the
+// other three foods gone from the diary. The answer is not trusted to remove; the words are.
+describe("a correction that re-emits less than the plate (calodex#1224)", () => {
+  const SALMON = { name: "Salmon", name_en: "salmon", grams: 150, kcal: 285, protein_g: 33, carbs_g: 0, fat_g: 16, kcal_per_100g: 190 };
+  const RICE = { name: "White rice", name_en: "white rice", grams: 220, kcal: 264, protein_g: 5, carbs_g: 58, fat_g: 0.7, kcal_per_100g: 120 };
+  const BROCCOLI = { name: "Broccoli", name_en: "broccoli", grams: 180, kcal: 54, protein_g: 5, carbs_g: 11, fat_g: 0.6, kcal_per_100g: 30 };
+  const OIL = { name: "Olive oil", name_en: "olive oil", grams: 10, kcal: 90, protein_g: 0, carbs_g: 0, fat_g: 10, kcal_per_100g: 900 };
+  const PLATE: AnalyzedMeal = {
+    isFood: true,
+    items: [SALMON, RICE, BROCCOLI, OIL],
+    kcal: 693, protein_g: 43, carbs_g: 69, fat_g: 27.3,
+    satfat_g: 4, fiber_g: 6, sugar_g: 2, sodium_mg: 120,
+    confidence: "high", notes: "",
+  };
+  /** The answer the production call returned: the item the words named, alone. */
+  const RICE_ONLY: AnalyzedMeal = {
+    ...PLATE,
+    items: [{ ...RICE, grams: 200, kcal: 240, protein_g: 5, carbs_g: 56, fat_g: 0.6 }],
+    kcal: 240, protein_g: 5, carbs_g: 56, fat_g: 0.6,
+  };
+  const correcting = (analysis: AnalyzedMeal): LlmPorts => ({
+    ...demoPorts(),
+    analyzePhoto: async () => PLATE,
+    routeText: async () => ({ intent: "correction", analysis }),
+  });
+  /** The plate logged, and the correction the issue describes applied over it. */
+  async function logged(d: EngineDeps, userId: string) {
+    const res = await logPhotoMeal(d, userId, photo());
+    if (!isMeal(res) || res.kind !== "logged") throw new Error(`expected logged, got ${res.kind}`);
+    return res;
+  }
+
+  it("keeps the items a one-item correction does not name — 'the rice was 200 g'", async () => {
+    const d = makeDeps({}, correcting(RICE_ONLY));
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    expect(first.analysis.kcal).toBe(693);
+
+    const res = await handleText(d, userId, { text: "the rice was 200 g", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    const meal = (await store.getMeal(userId, first.mealId))!;
+    expect(meal.items.map((i) => i.name)).toEqual(["Salmon", "White rice", "Broccoli", "Olive oil"]);
+    expect(meal.items[1]!.grams).toBe(200);
+    // 285 + 240 + 54 + 90 — the rice moved, nothing left the plate.
+    expect(meal.kcal).toBe(669);
+  });
+
+  it("keeps them over an offer still standing too", async () => {
+    // The pending path is a second way in: "Wrong? Just say so" amends the proposal itself, and a
+    // rice-only answer there emptied the offer the same way.
+    let turn = 0;
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ++turn === 1
+        ? { intent: "meal", analysis: PLATE, dayOffset: 0 }
+        : { intent: "correction", analysis: RICE_ONLY },
+    };
+    const d = makeDeps({}, llm);
+    const userId = await onboard();
+    const proposed = await handleText(d, userId, { text: "salmon, rice, broccoli and olive oil" });
+    if (proposed.kind !== "proposed") throw new Error(`expected proposed, got ${proposed.kind}`);
+
+    const res = await handleText(d, userId, { text: "the rice was 200 g" });
+    if (res.kind !== "proposed") throw new Error(`expected proposed, got ${res.kind}`);
+    expect(res.analysis.items.map((i) => i.name)).toEqual(["Salmon", "White rice", "Broccoli", "Olive oil"]);
+    expect(res.analysis.kcal).toBe(669);
+  });
+
+  it("drops an item the person's own words named", async () => {
+    // Removal is real when the person says it: "no broccoli" names broccoli, and the answer that
+    // leaves it off is the correction applied — not a loss.
+    const d = makeDeps({}, correcting({ ...PLATE, items: [SALMON, RICE, OIL], kcal: 639 }));
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    const res = await handleText(d, userId, { text: "no broccoli", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    expect(res.analysis.items.map((i) => i.name)).toEqual(["Salmon", "White rice", "Olive oil"]);
+    expect(res.analysis.kcal).toBe(639);
+  });
+
+  it("still lets an identity correction replace the plate", async () => {
+    // "This is laksa" is the prompt's own rule: nothing in the answer is anything the plate
+    // carried, so there is no dropped item to keep — the dish it misread goes.
+    const LAKSA: AnalyzedMeal = {
+      ...PLATE,
+      items: [{ name: "Laksa", name_en: "laksa", grams: 400, kcal: 440, protein_g: 20, carbs_g: 40, fat_g: 22, kcal_per_100g: 110 }],
+      kcal: 440, protein_g: 20, carbs_g: 40, fat_g: 22,
+    };
+    const d = makeDeps({}, correcting(LAKSA));
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    const res = await handleText(d, userId, { text: "this is laksa", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    expect(res.analysis.items.map((i) => i.name)).toEqual(["Laksa"]);
+    expect(res.analysis.kcal).toBe(440);
   });
 });
 

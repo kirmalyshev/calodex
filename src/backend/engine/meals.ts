@@ -878,6 +878,60 @@ export function changeLine(
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
+/**
+ * The items a correction may actually write (calodex#1224).
+ *
+ * The correction call answers the whole corrected plate — the prompt says to keep every item the
+ * words did not change — and the answer is then written over the meal whole. A model does not
+ * always listen: "the rice was 200 g" over a four-item plate once came back as the rice alone,
+ * and written as given it deleted the other three. So the answer is not trusted to remove: a
+ * stored item it dropped stays unless the person's own words named it — every token of its name,
+ * "no broccoli", "not fish cake" — because an amount for one food can never take another off the
+ * plate, and a removal nobody asked for is undone rather than saved silently.
+ *
+ * An item is matched to its corrected self on its name's tokens — `name_en` and the display
+ * `name`, either may say it — one set containing the other, so "rice" still covers the "White
+ * rice" the model re-labelled. An exact name is taken before a containing one, so a plate with
+ * both "rice" and "rice noodles" gives the correction to the item the words meant. A corrected
+ * item matching nothing is an addition; a stored item matching nothing and never named is kept
+ * at its place. An answer sharing NO item with the plate at all is an identity correction —
+ * "this is laksa" — and replaces it whole, the prompt's own rule.
+ */
+export function mergeCorrectionItems(before: readonly MealItem[], after: MealItem[], text: string): MealItem[] {
+  const setsOf = (it: MealItem): Set<string>[] =>
+    [it.name_en, it.name]
+      .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
+      .filter((s) => s.size > 0);
+  const contains = (a: Set<string>, b: Set<string>): boolean => {
+    const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  };
+  const same = (a: MealItem, b: MealItem): boolean =>
+    a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en) ||
+    setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
+
+  // Every item the answer dropped must be one the person named — every token of a name it
+  // carries present in their message — or it stays. An empty token set can name nothing.
+  const said = new Set(words(text));
+  const named = (it: MealItem): boolean => setsOf(it).some((s) => [...s].every((w) => said.has(w)));
+
+  if (!after.some((c) => before.some((b) => same(b, c)))) return after;
+  const pool = [...after];
+  const take = (stored: MealItem, pred: (c: MealItem) => boolean): MealItem | undefined => {
+    const i = pool.findIndex(pred);
+    return i === -1 ? undefined : pool.splice(i, 1)[0];
+  };
+  const merged = before.flatMap((stored) => {
+    const hit = take(stored, (c) => c.name === stored.name || (stored.name_en !== undefined && c.name_en === stored.name_en))
+      ?? take(stored, (c) => same(stored, c));
+    return hit !== undefined ? [hit] : named(stored) ? [] : [stored];
+  });
+  // Corrected items nothing stored claimed are the additions; they go last, the kept ones hold
+  // their places.
+  return [...merged, ...pool];
+}
+
 /** Apply an LLM-produced correction. Same write path as a manual edit; only `via` differs. */
 export async function applyCorrection(
   deps: EngineDeps,

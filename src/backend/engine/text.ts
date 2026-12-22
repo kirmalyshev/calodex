@@ -21,7 +21,7 @@ import { clampDayOffset, emptyEstimate, emptyEstimateSummary, type AnalyzedMeal 
 import { prepareAnalysis } from "./analysis.ts";
 import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { applyCorrection, changeLine, dropOtherPendings, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
+import { applyCorrection, changeLine, dropOtherPendings, mergeCorrectionItems, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
 import { dayLedger, gatedVerdicts, judged } from "./day-ledger.ts";
 import { afterCorrection, remember } from "./chat.ts";
 import { ROUTER_RECENT_LINES, coachTurn, recentLines } from "./coach.ts";
@@ -360,6 +360,11 @@ export async function textTurn(
           if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${emptyEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }
+        // The answer is trusted to CHANGE items, never to remove them silently (calodex#1224):
+        // merged back against the plate it was computed over, with the turn's own words as the
+        // only warrant for a drop — then re-reconciled, because the kept items move the totals.
+        const corrected = (stored: MealRecord["items"]): AnalyzedMeal =>
+          prepareAnalysis({ ...reconciled, items: mergeCorrectionItems(stored, reconciled.items, input.text) }).analysis;
         if (focus === null && contextTarget !== null) {
           // The router picked this meal from the list read at turn start, so the correction was
           // computed from THAT snapshot (#2695). Read it again with its version: if the numbers moved
@@ -368,13 +373,13 @@ export async function textTurn(
           const fresh = await deps.store.getMealVersioned(userId, contextTarget.id);
           if (!fresh) return { kind: "target-gone", on: "correction" };
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
-          return applyCorrection(deps, userId, fresh.id, reconciled, fresh.version);
+          return applyCorrection(deps, userId, fresh.id, corrected(fresh.items), fresh.version);
         }
         return focus !== null
           // The version the focus was READ at: the model call between that read and the write is
           // the window a PATCH can land in (#2695), so the write must be held to it.
-          ? applyCorrection(deps, userId, focus.id, reconciled, focus.version)
-          : amendPending(deps, userId, focusPending!, reconciled, profile);
+          ? applyCorrection(deps, userId, focus.id, corrected(focus.items), focus.version)
+          : amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis.items), profile);
       }
 
       case "redate": {
