@@ -1620,7 +1620,8 @@ export interface Store {
   /**
    * Replace a refresh token. The presented one is marked spent, not deleted, so its reuse can be
    * recognised: within `graceMs` of being spent it is a client that lost the answer and is served;
-   * after that it is a stolen copy, and the whole connection goes. Null is a refusal.
+   * after that it is a stolen copy, and the whole connection goes. Of the successors such a repeat
+   * leaves, only one goes on: its first use spends the others. Null is a refusal.
    */
   refreshMcpConnection(
     refreshHash: string, clientId: string, tokens: McpTokenPair, graceMs: number,
