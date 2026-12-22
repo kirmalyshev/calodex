@@ -17,7 +17,7 @@ import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";
 import type { TargetBasis } from "./targets.ts";
 import type { ChatSpeaker, ConfirmMealResult, HandleTextResult, LogPhotoResult, MealChanged, MealProposed, MealRedated, MealUpdated, Refusal, TargetGone } from "./results.ts";
-import type { HealthDay } from "./health.ts";
+import type { HealthDay, HealthWorkoutDay } from "./health.ts";
 import type { BmiRange } from "./scores.ts";
 import { WEIGHT_RANGES, type ChartDay, type WeightRange } from "./ui/charts.ts";
 import type { Entitlement } from "./entitlement.ts";
@@ -690,10 +690,12 @@ export const ROUTES = {
 
   // Note the distinction from `health` above, which is the LIVENESS probe the deploy watches.
   // These two are the user's health metrics, and they are authenticated and versioned.
-  /** GET `?days=N` — the health trend this account has stored. Daily aggregates, never samples. */
+  /** GET `?days=N` — the health trend this account has stored. Daily aggregates plus each day's workout count. */
   healthTrend: "/v1/health",
-  /** POST — a batch of daily health aggregates read off the phone's health store. Upserted. */
+  /** POST — daily health aggregates and, when the phone can read them, their workout lists. Upserted. */
   healthDays: "/v1/health/days",
+  /** GET `?days=N` — the account's stored workout lists, newest first. Answers {@link HealthWorkoutsResponse}. */
+  healthWorkouts: "/v1/health/workouts",
 
   /**
    * GET `?q=` — the generic-food catalog (`food_ref`), matched by name in any language the source
@@ -1956,17 +1958,27 @@ export interface PushTokenResponse {
 /**
  * A batch of daily health aggregates, read off the phone's health store.
  *
- * DAYS, not samples. The phone aggregates first (`aggregateDays` in `health.ts`) and sends the
- * result, so what crosses the wire and what is stored is the handful of numbers this product uses
- * rather than a per-second heart rate series it has no use for. Special-category data that is not
- * needed is data whose only property is risk.
+ * DAYS, plus their workout lists. The phone aggregates the metrics first (`aggregateDays` in
+ * `health.ts`) and sends the result, so what crosses the wire and what is stored is the handful of
+ * numbers this product uses rather than a per-second heart rate series it has no use for. The
+ * workout list is the one sample-shaped exception. Special-category data that is not needed is
+ * data whose only property is risk.
  *
  * Idempotent: a day already stored is overwritten, not duplicated. The app re-reads a rolling
  * window on every sync — health data arrives late, so a sync that only looks forward misses the
  * scale that synced hours after the weigh-in and the sleep written the next morning.
  */
 export interface HealthDaysRequest {
-  days: HealthDay[];
+  /** May be empty or absent when the request carries only the authoritative workout lists. */
+  days?: HealthDay[];
+  /**
+   * The authoritative workout list per day, when this phone read workouts successfully.
+   *
+   * Absent, or a day missing here, means NOTHING about that day changes — the client may be an old
+   * build, or Health may have refused the read. A day present with `items: []` is authoritative:
+   * its stored workouts are deleted and its count becomes 0.
+   */
+  workouts?: HealthWorkoutDay[];
   /**
    * When the newest weight reading was TAKEN, as the phone read it off the sample.
    *
@@ -1993,6 +2005,11 @@ export interface HealthDaysResponse {
 export interface HealthResponse {
   /** Most recent first. */
   days: HealthDay[];
+}
+
+export interface HealthWorkoutsResponse {
+  /** Most recent day first; each day's items newest first. */
+  workouts: HealthWorkoutDay[];
 }
 
 /**
@@ -2069,6 +2086,11 @@ export interface DayResponse {
    * #118), computed here so Home's page 2 and the diary agree. `null` when no meal is scored.
    */
   healthScore: number | null;
+  /**
+   * The day's workout minutes in total, and the kind of its longest workout. Null when the day
+   * has none. The calories of the workouts are never added: they are already inside active energy.
+   */
+  workouts: { minutes: number; kind: number } | null;
 }
 
 /** DEPRECATED with {@link ROUTES.week} (#103) — superseded by {@link DaysResponse}. */

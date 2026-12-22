@@ -66,8 +66,34 @@ export interface HealthFieldSpec {
   typical: readonly [number, number];
 }
 
+/** One workout exactly as Apple Health records it. `kind` is HealthKit's activity number. */
+export interface HealthWorkout {
+  /** Apple Health's own UUID. The server keys it with the account, so two accounts may hold it. */
+  id: string;
+  kind: number;
+  /** ISO instants. The workout belongs to the day its START falls on in the server's zone. */
+  start: string;
+  end: string;
+  /** Active energy the workout itself carries; null when Health has none. Never added again. */
+  kcal: number | null;
+  activeEnergy: boolean;
+}
+
+/** The authoritative list for one day. `items: []` means the day is empty, not "unknown". */
+export interface HealthWorkoutDay {
+  date: string;
+  items: HealthWorkout[];
+}
+
+/** A stored workout, with the server-side day attribution attached. */
+export interface StoredHealthWorkout extends HealthWorkout {
+  date: string;
+}
+
 /**
- * One day's health, as this product keeps it: aggregates only, never raw samples.
+ * One day's health metrics, as this product keeps them: daily aggregates. The day's workout
+ * list lives beside them under the same date — the one sample-shaped exception, never a
+ * per-second series.
  *
  * WIDE ROW ON PURPOSE, rather than a `(metric, value)` table. Adding a metric here is a column AND a
  * contract field, so it breaks the server and the app in one `bun run typecheck`. An EAV table

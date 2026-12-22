@@ -21,7 +21,7 @@ import {
   type UnlinkResponse,
   type MessageRequest, type OnboardingContentResponse, type OnboardingEventsRequest,
   type AttachPhotosResponse, type DeleteLineResponse, type OnboardingEventsResponse, type PatchProfileRequest, isRefusal,
-  type HealthDaysRequest, type HealthDaysResponse, type HealthResponse, type LivenessResponse,
+  type HealthDaysRequest, type HealthDaysResponse, type HealthResponse, type HealthWorkoutsResponse, type LivenessResponse,
   HEALTH_RETENTION_DAYS, MAX_HEALTH_DAYS_PER_BATCH, isPushConsentRequest, isAttributionRequest, ATTRIBUTION_STATUS, type AttributionResponse, isPushDeliveredRequest, isPushOpenRequest, isPushTokenRequest, pushTokenFrom, isTimezone, type PushTokenResponse,
   type PairCodeResponse, type PendingMealsResponse,
   AVERAGE_WEEKS_BACK, type AverageResponse, DIARY_RANGE_MAX_DAYS, isAcceptableWeightKg, isWeightRange, WEIGHT_RANGES, type DaysResponse, type WeightEditRequest, type WeightsResponse, type MilestonesResponse, type MilestonesSeenRequest,
@@ -38,7 +38,7 @@ import {
   forAccount,
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabledFor, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
-  healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
+  healthTrend, healthWorkouts, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
   EMAIL_ADDRESS, normalizeEmail,
   changeWeighIn, recordHealthDays, recordOnboardingEvents, signInWithProvider, week, weights, milestones, markSeen, type EngineDeps,
@@ -1567,10 +1567,10 @@ export function createRouter(
 
       // ── Health ────────────────────────────────────────────────────────────────────────────
       //
-      // DAILY AGGREGATES, never raw samples. The phone reduces its health store to a handful of
-      // numbers per day before sending anything, so what arrives here is what this product uses
-      // rather than a per-second series it has no use for. The engine validates every value again:
-      // the client aggregating is a convenience, not a reason to trust the result.
+      // DAILY AGGREGATES, plus the day's workout list — the one sample-shaped exception, never a
+      // per-second series. The phone reduces its health store before sending anything, so what
+      // arrives here is what this product uses. The engine validates every value again: the client
+      // aggregating is a convenience, not a reason to trust the result.
       if (req.method === "POST" && pathname === ROUTES.healthDays) {
         // The heaviest write here: up to `MAX_HEALTH_DAYS_PER_BATCH` upserts in one transaction.
         // No model is called, so none of the billed caps cover it — and an account-scoped bound
@@ -1587,10 +1587,11 @@ export function createRouter(
 
         const body = await req.json() as HealthDaysRequest;
         const days = Array.isArray(body?.days) ? body.days : [];
-        if (days.length > MAX_HEALTH_DAYS_PER_BATCH) {
+        const workouts = Array.isArray(body?.workouts) ? body.workouts : undefined;
+        if (days.length > MAX_HEALTH_DAYS_PER_BATCH || (workouts?.length ?? 0) > MAX_HEALTH_DAYS_PER_BATCH) {
           return json({ error: `at most ${MAX_HEALTH_DAYS_PER_BATCH} days per request` }, 400);
         }
-        const out = await recordHealthDays(own, userId, days, body?.weightMeasuredAt);
+        const out = await recordHealthDays(own, userId, days, body?.weightMeasuredAt, workouts);
         return out ? json(out satisfies HealthDaysResponse) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1601,6 +1602,15 @@ export function createRouter(
         }
         const out = await healthTrend(own, userId, days);
         return out ? json(out satisfies HealthResponse) : json({ error: "not-onboarded" }, 403);
+      }
+
+      if (req.method === "GET" && pathname === ROUTES.healthWorkouts) {
+        const days = Number(url.searchParams.get("days") ?? 30);
+        if (!Number.isInteger(days) || days < 1 || days > HEALTH_RETENTION_DAYS) {
+          return json({ error: `days must be an integer in [1, ${HEALTH_RETENTION_DAYS}]` }, 400);
+        }
+        const out = await healthWorkouts(own, userId, days);
+        return out ? json(out satisfies HealthWorkoutsResponse) : json({ error: "not-onboarded" }, 403);
       }
 
       // ── Erasure ───────────────────────────────────────────────────────────────────────────

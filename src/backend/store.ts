@@ -15,7 +15,8 @@ import { createHash } from "node:crypto";
 import type { AppId, DistributionChannel, PushPlatform, CampaignStatus, CampaignTemplateKey, PushKind, Segment, PushOpenAction, SendKind, SendLogState } from "@eait/shared";
 import type { PromptSource } from "./llm/prompt.ts";
 import type {
-  DayTotals, ExampleTable, HealthDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
+  DayTotals, ExampleTable, HealthDay, HealthWorkoutDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
+  StoredHealthWorkout,
   OnboardingContent, OnboardingContentSet,
   OnboardingEvent, OnboardingEventContext, OnboardingPlace, FirstVerdictArm, Profile, Provider, ChatEvent, ChatSpeaker, PushTemplateRow } from "@eait/shared";
 import type { FoodRef, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
@@ -2926,9 +2927,9 @@ export interface Store {
 
   // ── Health ─────────────────────────────────────────────────────────────────────────────────
   //
-  // Daily aggregates read off the user's phone. Scoped like everything else, and stored as one row
-  // per `(user_id, date)` — never as raw samples, which this product has no use for and which would
-  // be a large pile of special-category data whose only property is risk.
+  // Daily aggregates read off the user's phone, plus each day's workout list — the one
+  // sample-shaped exception, never a per-second series. Scoped like everything else: aggregates
+  // are one row per `(user_id, date)`, workouts one per `(user_id, id)`.
 
   /**
    * Upsert a batch of days. Returns how many rows were written.
@@ -2941,10 +2942,20 @@ export interface Store {
    * A LATER read wins over an earlier one for the same day, wholesale. The phone aggregates from
    * the full window each time, so the newest batch is the most complete view of that day rather
    * than a delta to merge.
+   *
+   * `workouts` is the day's authoritative list when the phone read it. The field absent means the
+   * lists are not part of this request at all; a date absent from it is likewise untouched. A date
+   * present with an empty list deletes that day's workouts. Once a day has an authoritative list,
+   * its aggregate `workouts` count is derived from that list — an aggregate-only later write must
+   * not put the phone's raw count back over it.
    */
-  putHealthDays(userId: string, days: HealthDay[]): Promise<number>;
+  putHealthDays(userId: string, days: HealthDay[], workouts?: readonly HealthWorkoutDay[]): Promise<number>;
   /** Scoped. `since` inclusive, most recent first — the same shape as `totalsSince`. */
   healthDaysSince(userId: string, since: string): Promise<HealthDay[]>;
+  /** Scoped. One day's stored workout list, newest first. */
+  healthWorkoutsForDate(userId: string, date: string): Promise<StoredHealthWorkout[]>;
+  /** Scoped. `since` inclusive, newest first — every row carries the day its start was attributed to. */
+  healthWorkoutsSince(userId: string, since: string): Promise<StoredHealthWorkout[]>;
   /**
    * Delete every health row dated before `before`, for EVERY account. Returns how many went.
    *

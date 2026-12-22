@@ -597,7 +597,9 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.recordAnalysis(userId, RUN_DATE, "text");
       await s.issueToken(userId);
 
-      const page = await s.adminListUsers({ limit: 50, today: RUN_DATE });
+      // Clock-travelling suites below leave future-dated accounts in a persistent Postgres
+      // database; bounded at now, the real-time account this test just made is the newest one again.
+      const page = await s.adminListUsers({ limit: 50, today: RUN_DATE, to: new Date() });
       const row = page.rows.find((r) => r.userId === userId)!;
       expect(row).toBeDefined();
       expect(row.createdAt).toBeTruthy();
@@ -615,7 +617,7 @@ function contract(name: string, make: () => Promise<Store>) {
     it("says nothing an account does not have, rather than guessing", async () => {
       const s = await open();
       const { userId } = await s.upsertDeviceUser(device(), "en");
-      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE })).rows
+      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE, to: new Date() })).rows
         .find((r) => r.userId === userId)!;
       expect(row.email).toBeNull();
       // Null is "no grant" (ieat-app#2364), which is a different fact from a number.
@@ -633,7 +635,7 @@ function contract(name: string, make: () => Promise<Store>) {
       const { userId } = await s.upsertDeviceUser(device(), "en");
       const expires = new Date(Date.now() + 86_400_000).toISOString();
       await s.putEntitlement(userId, { expiresAt: expires, productId: "monthly", eventAt: new Date().toISOString() });
-      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE })).rows
+      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE, to: new Date() })).rows
         .find((r) => r.userId === userId)!;
       // The store hands back the record; whether it is LIVE is `entitlementLive`'s answer and the
       // engine's to ask. Two places deciding what "paid" means is how the panel and the refusal
@@ -655,15 +657,16 @@ function contract(name: string, make: () => Promise<Store>) {
 
       // An OFFSET pages wrong the moment a row is inserted mid-walk — which on this table is
       // somebody signing up. The cursor is the last row's own position.
-      const first = await s.adminListUsers({ limit: 1, today: RUN_DATE });
+      const beforePaging = new Date();
+      const first = await s.adminListUsers({ limit: 1, today: RUN_DATE, to: beforePaging });
       expect(first.rows).toHaveLength(1);
       expect(first.nextCursor).not.toBeNull();
-      const second = await s.adminListUsers({ limit: 1, cursor: first.nextCursor!, today: RUN_DATE });
+      const second = await s.adminListUsers({ limit: 1, cursor: first.nextCursor!, today: RUN_DATE, to: beforePaging });
       expect(second.rows).toHaveLength(1);
       expect(second.rows[0]!.userId).not.toBe(first.rows[0]!.userId);
 
       // Newest first, so the three just made come back in the reverse of the order they were made.
-      const all = await s.adminListUsers({ limit: 100, today: RUN_DATE });
+      const all = await s.adminListUsers({ limit: 100, today: RUN_DATE, to: beforePaging });
       const seen = all.rows.map((r) => r.userId).filter((id) => mine.includes(id));
       expect(seen).toEqual([...mine].reverse());
     });
@@ -5114,6 +5117,139 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.pruneHealthDaysBefore("2001-01-02")).toBeGreaterThanOrEqual(2);
       expect((await s.healthDaysSince(a, "0000-01-01")).map((d) => d.date)).toEqual(["2001-01-02"]);
       expect(await s.healthDaysSince(b, "0000-01-01")).toEqual([]);
+    });
+
+
+    describe("health workouts", () => {
+      const hk = (date: string, over: Record<string, unknown> = {}) => ({
+        id: crypto.randomUUID(), kind: 37,
+        start: `${date}T17:00:00.000Z`, end: `${date}T17:32:00.000Z`,
+        kcal: 231, activeEnergy: true, ...over,
+      });
+      const day = (date: string, count = 0) => ({ ...emptyHealthDay(date), workouts: count });
+      const put = (s: Store, userId: string, date: string, items: ReturnType<typeof hk>[]) =>
+        s.putHealthDays(userId, [day(date, items.length)], [{ date, items }]);
+
+      it("another account's workouts are never read, replaced or deleted", async () => {
+        const s = await open();
+        const a = (await s.upsertDeviceUser(device(), "en")).userId;
+        const b = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-03";
+        const mine = hk(date);
+        await put(s, a, date, [mine]);
+        expect(await s.healthWorkoutsForDate(b, date)).toEqual([]);
+
+        // Even the same Apple Health id is a different row under another account: the key is
+        // (user_id, id), so replacing the other account's row cannot touch this one.
+        await put(s, b, date, [{ ...mine }]);
+        await s.putHealthDays(b, [day(date, 0)], [{ date, items: [] }]);
+        expect(await s.healthWorkoutsForDate(b, date)).toEqual([]);
+        expect((await s.healthWorkoutsForDate(a, date)).map((w) => w.id)).toEqual([mine.id]);
+      });
+
+      it("deleting the account deletes its workouts", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-04";
+        await put(s, u, date, [hk(date)]);
+        expect(await s.healthWorkoutsForDate(u, date)).toHaveLength(1);
+        await s.deleteUser(u);
+        expect(await s.healthWorkoutsForDate(u, date)).toEqual([]);
+      });
+
+      it("the merge moves workouts, never over a day the real account has", async () => {
+        const s = await open();
+        const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+        const real = (await s.upsertDeviceUser(device(), "en")).userId;
+        const free = "2001-02-05";
+        const taken = "2001-02-06";
+        const moved = hk(free);
+        const blocked = hk(taken);
+        const own = hk(taken);
+        await put(s, anon, free, [moved]);
+        await put(s, anon, taken, [blocked]);
+        await put(s, real, taken, [own]);
+
+        await s.mergeUsers(anon, real);
+
+        expect((await s.healthWorkoutsForDate(real, free)).map((w) => w.id)).toEqual([moved.id]);
+        expect((await s.healthWorkoutsForDate(real, taken)).map((w) => w.id)).toEqual([own.id]);
+      });
+
+      it("a merge keeps the count at the list length when one recording exists on both sides", async () => {
+        const s = await open();
+        const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+        const real = (await s.upsertDeviceUser(device(), "en")).userId;
+        const before = "2001-02-10";
+        const corrected = "2001-02-11";
+        const one = hk(before);
+        await put(s, anon, before, [one]);
+        await put(s, real, corrected, [{ ...one, start: `${corrected}T17:00:00.000Z`, end: `${corrected}T17:32:00.000Z` }]);
+
+        await s.mergeUsers(anon, real);
+
+        // The real account's corrected recording wins the shared id. The anonymous day still moves —
+        // the real account had no row for it — but its authoritative list is now empty, so its count
+        // must follow the list rather than arrive frozen at the anonymous account's old one.
+        expect(await s.healthWorkoutsForDate(real, before)).toEqual([]);
+        expect((await s.healthWorkoutsForDate(real, corrected)).map((w) => w.id)).toEqual([one.id]);
+        expect((await s.healthDaysSince(real, before)).find((d) => d.date === before)?.workouts).toBe(0);
+      });
+
+      it("replacement deletes what left the list, and an id sent on another day moves there", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const before = "2001-02-12";
+        const after = "2001-02-13";
+        const leaving = hk(before);
+        const moving = hk(before);
+        await put(s, u, before, [leaving, moving]);
+        await put(s, u, before, [moving]);
+        expect((await s.healthWorkoutsForDate(u, before)).map((w) => w.id)).toEqual([moving.id]);
+        expect((await s.healthDaysSince(u, before)).find((d) => d.date === before)?.workouts).toBe(1);
+
+        await put(s, u, after, [{
+          ...moving, start: `${after}T17:00:00.000Z`, end: `${after}T17:32:00.000Z`,
+        }]);
+        expect(await s.healthWorkoutsForDate(u, before)).toEqual([]);
+        expect((await s.healthWorkoutsForDate(u, after)).map((w) => w.id)).toEqual([moving.id]);
+        expect((await s.healthDaysSince(u, before)).find((d) => d.date === before)?.workouts).toBe(0);
+        expect((await s.healthDaysSince(u, after)).find((d) => d.date === after)?.workouts).toBe(1);
+      });
+
+      it("the sweep deletes workouts older than the window", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        await put(s, u, "2001-02-07", [hk("2001-02-07")]);
+        await put(s, u, "2001-02-08", [hk("2001-02-08")]);
+        await s.pruneHealthDaysBefore("2001-02-08");
+        expect(await s.healthWorkoutsSince(u, "2001-01-01")).toHaveLength(1);
+        expect((await s.healthWorkoutsSince(u, "2001-01-01"))[0]!.date).toBe("2001-02-08");
+      });
+
+      it("a later request without workouts does not change the count of a day that has a list", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-09";
+        await put(s, u, date, [hk(date)]);
+        await s.putHealthDays(u, [day(date, 7)]);
+        expect((await s.healthDaysSince(u, date))[0]!.workouts).toBe(1);
+      });
+
+      it("an empty list over no row leaves nothing that pins a later aggregate count", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-14";
+        await s.putHealthDays(u, [], [{ date, items: [] }]);
+        expect(await s.healthDaysSince(u, date)).toEqual([]);
+
+        // The empty list created no row, so there is no synced count for a later aggregate-only
+        // write to preserve. That write is the first health data the server holds for the day, and
+        // a second one corrects it exactly as if the empty list had never arrived.
+        await s.putHealthDays(u, [day(date, 1)]);
+        await s.putHealthDays(u, [day(date, 7)]);
+        expect((await s.healthDaysSince(u, date))[0]!.workouts).toBe(7);
+      });
     });
 
     // ── What GET /v1/onboarding served (ieat-app#3194) ───────────────────────────────────────

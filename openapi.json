@@ -4750,7 +4750,7 @@
     "/v1/health": {
       "get": {
         "operationId": "get_healthTrend",
-        "summary": "The health trend this account has stored. Daily aggregates, never samples.",
+        "summary": "The health trend this account has stored. Daily aggregates plus each day's workout count.",
         "parameters": [
           {
             "name": "days",
@@ -4811,10 +4811,74 @@
         ]
       }
     },
+    "/v1/health/workouts": {
+      "get": {
+        "operationId": "get_healthWorkouts",
+        "summary": "The account's stored Apple Health workout lists, newest first.",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "description": "Window length in days.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthWorkoutsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not onboarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/health/days": {
       "post": {
         "operationId": "post_healthDays",
-        "summary": "A batch of daily health aggregates. Upserted.",
+        "summary": "A batch of daily health aggregates and authoritative workout lists. Upserted; a sent day's list replaces.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6563,6 +6627,30 @@
               "null"
             ],
             "description": "The day's health score — the kcal-weighted mean of the day's scored meals (`dayHealthScore`, #118), computed here so Home's page 2 and the diary agree. `null` when no meal is scored."
+          },
+          "workouts": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minutes": {
+                    "type": "number"
+                  },
+                  "kind": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "minutes",
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day's workout minutes in total, and the kind of its longest workout. Null when the day has none. The calories of the workouts are never added: they are already inside active energy."
           }
         },
         "required": [
@@ -6573,7 +6661,8 @@
           "calories",
           "goals",
           "goal",
-          "healthScore"
+          "healthScore",
+          "workouts"
         ],
         "additionalProperties": false
       },
@@ -7875,7 +7964,7 @@
           "vo2max"
         ],
         "additionalProperties": false,
-        "description": "One day's health, as this product keeps it: aggregates only, never raw samples.\n\nWIDE ROW ON PURPOSE, rather than a `(metric, value)` table. Adding a metric here is a column AND a contract field, so it breaks the server and the app in one `bun run typecheck`. An EAV table happily accepts a metric that nothing renders and reports success.\n\nEvery field is `number | null` and null means UNKNOWN, never zero. \"No step data\" and \"did not move\" are different claims, and a trend that renders the first as the second draws a confident line through every day the phone was left at home."
+        "description": "One day's health metrics, as this product keeps them: daily aggregates. The day's workout list lives beside them under the same date — the one sample-shaped exception, never a per-second series.\n\nWIDE ROW ON PURPOSE, rather than a `(metric, value)` table. Adding a metric here is a column AND a contract field, so it breaks the server and the app in one `bun run typecheck`. An EAV table happily accepts a metric that nothing renders and reports success.\n\nEvery field is `number | null` and null means UNKNOWN, never zero. \"No step data\" and \"did not move\" are different claims, and a trend that renders the first as the second draws a confident line through every day the phone was left at home."
       },
       "HealthDaysRequest": {
         "type": "object",
@@ -7884,18 +7973,23 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HealthDay"
-            }
+            },
+            "description": "May be empty or absent when the request carries only the authoritative workout lists."
+          },
+          "workouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthWorkoutDay"
+            },
+            "description": "The authoritative workout list per day, when this phone read workouts successfully.\n\nAbsent, or a day missing here, means NOTHING about that day changes — the client may be an old build, or Health may have refused the read. A day present with `items: []` is authoritative: its stored workouts are deleted and its count becomes 0."
           },
           "weightMeasuredAt": {
             "type": "string",
             "description": "When the newest weight reading was TAKEN, as the phone read it off the sample.\n\nOptional, and the server derives a conservative value from the day's own date when it is absent — never from its own clock, which would let a stale batch replayed later beat a correction the user typed in the meantime. See `engine/health.ts`."
           }
         },
-        "required": [
-          "days"
-        ],
         "additionalProperties": false,
-        "description": "A batch of daily health aggregates, read off the phone's health store.\n\nDAYS, not samples. The phone aggregates first (`aggregateDays` in `health.ts`) and sends the result, so what crosses the wire and what is stored is the handful of numbers this product uses rather than a per-second heart rate series it has no use for. Special-category data that is not needed is data whose only property is risk.\n\nIdempotent: a day already stored is overwritten, not duplicated. The app re-reads a rolling window on every sync — health data arrives late, so a sync that only looks forward misses the scale that synced hours after the weigh-in and the sleep written the next morning."
+        "description": "A batch of daily health aggregates, read off the phone's health store.\n\nDAYS, plus their workout lists. The phone aggregates the metrics first (`aggregateDays` in `health.ts`) and sends the result, so what crosses the wire and what is stored is the handful of numbers this product uses rather than a per-second heart rate series it has no use for. The workout list is the one sample-shaped exception. Special-category data that is not needed is data whose only property is risk.\n\nIdempotent: a day already stored is overwritten, not duplicated. The app re-reads a rolling window on every sync — health data arrives late, so a sync that only looks forward misses the scale that synced hours after the weigh-in and the sleep written the next morning."
       },
       "HealthDaysResponse": {
         "type": "object",
@@ -7952,6 +8046,81 @@
           "score",
           "base",
           "parts"
+        ],
+        "additionalProperties": false
+      },
+      "HealthWorkout": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Apple Health's own UUID. The server keys it with the account, so two accounts may hold it."
+          },
+          "kind": {
+            "type": "number"
+          },
+          "start": {
+            "type": "string",
+            "description": "ISO instants. The workout belongs to the day its START falls on in the server's zone."
+          },
+          "end": {
+            "type": "string"
+          },
+          "kcal": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Active energy the workout itself carries; null when Health has none. Never added again."
+          },
+          "activeEnergy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "start",
+          "end",
+          "kcal",
+          "activeEnergy"
+        ],
+        "additionalProperties": false,
+        "description": "One workout exactly as Apple Health records it. `kind` is HealthKit's activity number."
+      },
+      "HealthWorkoutDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthWorkout"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "The authoritative list for one day. `items: []` means the day is empty, not \"unknown\"."
+      },
+      "HealthWorkoutsResponse": {
+        "type": "object",
+        "properties": {
+          "workouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthWorkoutDay"
+            },
+            "description": "Most recent day first; each day's items newest first."
+          }
+        },
+        "required": [
+          "workouts"
         ],
         "additionalProperties": false
       },

@@ -182,6 +182,227 @@ describe("recordHealthDays", () => {
   });
 });
 
+describe("workouts", () => {
+  const at = (date: string, minutes: number) =>
+    new Date(zonedMidnight(ZONE, date).getTime() + minutes * 60_000).toISOString();
+  const hk = (date: string, startMin = 17 * 60, lengthMin = 32, over: Record<string, unknown> = {}) => ({
+    id: crypto.randomUUID(), kind: 37,
+    start: at(date, startMin), end: at(date, startMin + lengthMin),
+    kcal: 231, activeEnergy: true, ...over,
+  });
+  const send = (userId: string, days: HealthDay[] = [], workouts: { date: string; items: unknown[] }[] = []) =>
+    recordHealthDays(deps, userId, days, undefined, workouts as never);
+  const list = async (userId: string, date: string) => store.healthWorkoutsForDate(userId, date);
+  const count = async (userId: string, date: string) =>
+    (await store.healthDaysSince(userId, date)).find((d) => d.date === date)?.workouts ?? null;
+
+  it("an old app's request, with no workouts field, changes no list and keeps its count", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const one = hk(date);
+    await send(userId, [day(date, { steps: 1000 })], [{ date, items: [one] }]);
+    await recordHealthDays(deps, userId, [day(date, { steps: 2000, workouts: 7 })]);
+    expect((await list(userId, date)).map((w) => w.id)).toEqual([one.id]);
+    expect(await count(userId, date)).toBe(1);
+    expect((await store.healthDaysSince(userId, date))[0]!.steps).toBe(2000);
+  });
+
+  it("a day left out of workouts is untouched", async () => {
+    const userId = await onboard();
+    const [a, b] = [ago(2), ago(1)];
+    const one = hk(a), two = hk(b);
+    await send(userId, [], [{ date: a, items: [one] }, { date: b, items: [two] }]);
+    await send(userId, [], [{ date: a, items: [] }]);
+    expect(await list(userId, a)).toEqual([]);
+    expect((await list(userId, b)).map((w) => w.id)).toEqual([two.id]);
+  });
+
+  it("an empty list empties that day and sets its count to 0", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    await send(userId, [], [{ date, items: [hk(date)] }]);
+    await send(userId, [], [{ date, items: [] }]);
+    expect(await list(userId, date)).toEqual([]);
+    expect(await count(userId, date)).toBe(0);
+  });
+
+  it("sending a day again replaces its list", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    await send(userId, [], [{ date, items: [hk(date), hk(date, 19 * 60)] }]);
+    const next = hk(date, 20 * 60);
+    await send(userId, [], [{ date, items: [next] }]);
+    expect((await list(userId, date)).map((w) => w.id)).toEqual([next.id]);
+    expect(await count(userId, date)).toBe(1);
+  });
+
+  it("a workout whose start moved to another day moves there, and both counts follow", async () => {
+    const userId = await onboard();
+    const [oldDate, newDate] = [ago(2), ago(1)];
+    const moved = hk(oldDate);
+    await send(userId, [], [{ date: oldDate, items: [moved] }]);
+    await send(userId, [], [{ date: newDate, items: [{ ...moved, start: at(newDate, 18 * 60), end: at(newDate, 18 * 60 + 32) }] }]);
+    expect(await list(userId, oldDate)).toEqual([]);
+    expect((await list(userId, newDate)).map((w) => w.id)).toEqual([moved.id]);
+    expect(await count(userId, oldDate)).toBe(0);
+    expect(await count(userId, newDate)).toBe(1);
+  });
+
+  it("the same id twice in one request is stored once, the last one", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const first = hk(date, 17 * 60, 32, { kind: 37 });
+    const last = { ...first, start: at(date, 19 * 60), end: at(date, 19 * 60 + 32), kind: 46 };
+    await send(userId, [], [{ date, items: [first, last] }]);
+    const rows = await list(userId, date);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.kind).toBe(46);
+  });
+
+  it("an empty list for a day with no row creates no row", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    await send(userId, [day(ago(2), { steps: 1 })], [{ date, items: [] }]);
+    expect((await store.healthDaysSince(userId, ago(7))).map((d) => d.date)).toEqual([ago(2)]);
+  });
+
+  it("workouts for a day with no row create a row with only the count", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    await send(userId, [day(ago(2), { steps: 1 })], [{ date, items: [hk(date)] }]);
+    const row = (await store.healthDaysSince(userId, date)).find((d) => d.date === date)!;
+    expect(row.workouts).toBe(1);
+    for (const key of Object.keys(row).filter((k) => k !== "date" && k !== "workouts")) {
+      expect(row[key as keyof HealthDay]).toBeNull();
+    }
+  });
+
+  it("a request with workouts and no days is stored", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const out = await send(userId, [], [{ date, items: [hk(date)] }]);
+    expect(out).not.toBeNull();
+    expect(await list(userId, date)).toHaveLength(1);
+    expect(await count(userId, date)).toBe(1);
+  });
+
+  it("two recordings of one workout are one, the longer, in the list and the count", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const long = hk(date, 17 * 60, 60);
+    const short = hk(date, 17 * 60 + 10, 30);
+    await send(userId, [], [{ date, items: [short, long] }]);
+    const rows = await list(userId, date);
+    expect(rows.map((w) => w.id)).toEqual([long.id]);
+    expect(await count(userId, date)).toBe(1);
+  });
+
+  it("overlap under half of the shorter recording is two workouts, and exactly half is one", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const long = hk(date, 10 * 60, 60);
+    const touching = hk(date, 10 * 60 + 51, 20); // 9 minutes of overlap: less than half of 20
+    const half = hk(date, 12 * 60 + 50, 20);
+    const halfLong = hk(date, 12 * 60, 60); // 12:50-13:00 is exactly half of the 20-minute recording
+    await send(userId, [], [{ date, items: [touching, half, halfLong, long] }]);
+    const rows = await list(userId, date);
+    expect(rows.map((w) => w.id)).toEqual([halfLong.id, touching.id, long.id]);
+    expect(rows.map((w) => w.id)).not.toContain(half.id);
+    expect(await count(userId, date)).toBe(3);
+  });
+
+  it("a workout across midnight belongs to the day it starts", async () => {
+    const userId = await onboard();
+    const date = ago(2);
+    const overnight = hk(date, 23 * 60 + 30, 60);
+    await send(userId, [], [{ date, items: [overnight] }]);
+    expect(await list(userId, date)).toHaveLength(1);
+    expect(await list(userId, ago(1))).toEqual([]);
+  });
+
+  it("a bad id, a bad time or more than 24 hours drops the workout", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const good = hk(date, 8 * 60, 30);
+    const badId = hk(date, 10 * 60, 30, { id: "not-a-uuid" });
+    const backwards = hk(date, 12 * 60, 30, { start: at(date, 13 * 60), end: at(date, 12 * 60) });
+    const malformed = hk(date, 13 * 60, 30, { start: "not-a-time" });
+    const tooLong = hk(date, 14 * 60, 24 * 60 + 1);
+    const wrongDay = { ...hk(date, 18 * 60, 30), start: at(ago(2), 18 * 60), end: at(ago(2), 18 * 60 + 30) };
+    const futureStart = new Date(Date.now() - 30 * 60_000);
+    const future = hk(date, 20 * 60, 30, {
+      start: futureStart.toISOString(),
+      end: new Date(Date.now() + 30 * 60_000).toISOString(),
+    });
+    const futureDate = localDate(ZONE, futureStart);
+    const workoutDays = [{ date, items: [good, badId, backwards, malformed, tooLong, wrongDay] }];
+    if (futureDate === date) workoutDays[0]!.items.push(future);
+    else workoutDays.push({ date: futureDate, items: [future] });
+    await send(userId, [], workoutDays);
+    expect((await list(userId, date)).map((w) => w.id)).toEqual([good.id]);
+    expect((await list(userId, futureDate)).map((w) => w.id)).not.toContain(future.id);
+  });
+
+  it("calories outside the limit are stored as none", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const high = hk(date, 17 * 60, 32, { kcal: 20_001 });
+    const negative = hk(date, 19 * 60, 32, { kcal: -1 });
+    await send(userId, [], [{ date, items: [high, negative] }]);
+    expect((await list(userId, date)).map((w) => w.kcal)).toEqual([null, null]);
+  });
+
+  it("an unknown kind is stored as sent", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    await send(userId, [], [{ date, items: [hk(date, 17 * 60, 32, { kind: 9876 })] }]);
+    expect((await list(userId, date))[0]!.kind).toBe(9876);
+  });
+
+  it("the 51st workout of a day is dropped, the shortest first, after second recordings", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const shortest = hk(date, 0, 5);
+    const survivor = hk(date, 10, 9);
+    const items = [shortest, survivor];
+    for (let i = 1; i <= 49; i++) items.push(hk(date, i * 20, 10));
+    // Twelve minutes overlapping the first ten-minute one is a second recording. If the cap were
+    // measured before dropping it, it would take the fiftieth place and the nine-minute workout
+    // below would be gone; after second recordings are dropped there are exactly fifty longer ones.
+    items.push({ ...hk(date, 21, 12) });
+    await send(userId, [], [{ date, items }]);
+    const rows = await list(userId, date);
+    expect(rows).toHaveLength(50);
+    expect(rows.map((w) => w.id)).toContain(survivor.id);
+    expect(rows.map((w) => w.id)).not.toContain(shortest.id);
+    expect(await count(userId, date)).toBe(50);
+  });
+
+  it("a day with many raw recordings is bounded before overlap comparison", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const items = [];
+    // Forty-nine long workouts never reach the stop at fifty survivors while every short duplicate
+    // is compared with them. This is the worst shape for a reduction that parses the same ISO
+    // strings inside every comparison; distinct one-second rows, the round-1 shape, stop at fifty.
+    for (let i = 0; i < 49; i++) items.push(hk(date, i * 20, 10));
+    for (let i = 0; i < 40_000; i++) {
+      items.push({
+        ...hk(date, 16 * 60, 10),
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        start: at(date, 16 * 60 + 1),
+        end: at(date, 16 * 60 + 3),
+      });
+    }
+    // Not a latency budget: reparsing four instants for every comparison takes seconds here, while
+    // parsing each workout once is dominated by reading the input. A wide margin keeps a loaded shard green.
+    const started = performance.now();
+    await send(userId, [], [{ date, items }]);
+    expect(performance.now() - started).toBeLessThan(750);
+    expect(await list(userId, date)).toHaveLength(49);
+  });
+});
+
 // `syncHealth` reads wide until a sync lands in full. A first sync the server shortens for any
 // reason but the race is therefore never done, and every sync after it reads five years again.
 describe("counting a first sync as landed", () => {
