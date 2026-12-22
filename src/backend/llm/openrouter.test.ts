@@ -325,7 +325,7 @@ describe("routeText", () => {
     expect(textMealBody.response_format.json_schema.schema.required ?? []).not.toContain("statedTotalKcal");
   });
 
-  test("un-derivable 0 kcal items (no density) under a positive meal total trigger EMPTY_ESTIMATE_RETRY (calodex_app#4663)", async () => {
+  test("un-derivable 0 kcal items (no density) under a positive meal total trigger DEGENERATE_ESTIMATE_RETRY (calodex_app#4663)", async () => {
     const zeroNoDensity = {
       ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
       items: [
@@ -1178,8 +1178,21 @@ describe("the openai dialect", () => {
     expect(bodies.map((b) => b.max_tokens)).toEqual([400, 4321]);
   });
 
-  test("a routing call that fails with no food to salvage still throws its own error", async () => {
+  // calodex#1212: the route's failure is not the message's. The speculation read the same words
+  // and found NO FOOD — that IS the routing signal for a question, so the turn goes on to the
+  // coach rather than dying where the classifier did.
+  test("a routing call that fails while the speculation read no food hands the turn to the coach", async () => {
     const { impl } = routeCut({ ...ANALYSIS, isFood: false, items: [], kcal: 0 });
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    await expect(llm.routeText(ROUTE_INPUT)).resolves.toEqual({ intent: "answer", text: "" });
+  });
+
+  test("a routing call that fails and a speculation that fails too still throws the route's error", async () => {
+    const { impl } = routeCut({ nope: true });
     const llm = openRouterPorts({
       apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
       baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,

@@ -1762,6 +1762,49 @@ describe("chat", () => {
     expect((await confirmPendingMeal(deps, b, res.pendingId)).kind).toBe("expired");
   });
 
+  it("refuses a text meal whose items cannot physically be what they claim (calodex#1213)", async () => {
+    const userId = await onboard();
+    const mk = (analysis: AnalyzedMeal): LlmPorts => ({
+      ...demoPorts(),
+      routeText: async () => ({ intent: "meal", dayOffset: 0, analysis }),
+    });
+    // 100 g of fat inside a 20 g smear of butter — the macros outweigh the portion itself.
+    const butter: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Масло", name_en: "butter", grams: 20, kcal: 900, protein_g: 0, carbs_g: 0, fat_g: 100, kcal_per_100g: 4500 }],
+      kcal: 900, protein_g: 0, carbs_g: 0, fat_g: 100, satfat_g: 60, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(butter)), userId, { text: "масло на хлебе" })).kind).toBe("analysis-failed");
+
+    // 300 kcal in a 20 g item — 15 kcal/g, denser than pure fat; the macros can even agree with it.
+    const dense: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Sauce", name_en: "sauce", grams: 20, kcal: 300, protein_g: 10, carbs_g: 10, fat_g: 25, kcal_per_100g: 1500 }],
+      kcal: 300, protein_g: 10, carbs_g: 10, fat_g: 25, satfat_g: 5, fiber_g: 0, sugar_g: 0, sodium_mg: 100,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(dense)), userId, { text: "a spoon of sauce" })).kind).toBe("analysis-failed");
+
+    // A kcal density claim on an unreported kcal: `kcal_per_100g` alone can be the impossible number.
+    const densityOnly: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Sauce", name_en: "sauce", grams: 20, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, kcal_per_100g: 1200 }],
+      kcal: 240, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(densityOnly)), userId, { text: "a spoon of sauce" })).kind).toBe("analysis-failed");
+
+    // Pure oil at ~8.8 kcal/g is the REAL ceiling and stays loggable.
+    const oil: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Oil", name_en: "oil", grams: 10, kcal: 88, protein_g: 0, carbs_g: 0, fat_g: 10, kcal_per_100g: 884 }],
+      kcal: 88, protein_g: 0, carbs_g: 0, fat_g: 10, satfat_g: 1, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "high", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(oil)), userId, { text: "a spoon of oil" })).kind).toBe("proposed");
+  });
+
   it("refuses a text meal whose food items came back at 0 g and 0 kcal while total > 0 (calodex_app#4663)", async () => {
     const userId = await onboard();
     const broken: AnalyzedMeal = {

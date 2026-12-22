@@ -3,9 +3,9 @@
 
 import type { z } from "zod";
 import type { AnalyzedMeal, RouteResult, RouteText } from "./port.ts";
-import { clampDayOffset, emptyEstimate } from "./port.ts";
+import { clampDayOffset, degenerateEstimate } from "./port.ts";
 import {
-  CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
+  CorrectionAnalysisSchema, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
   buildRouteText, buildTextCorrectionText, buildTextMealText, type Prompts,
 } from "./prompt.ts";
 
@@ -31,6 +31,8 @@ export async function routeTurn(
    * `specOnRouteFailure`: keep the speculative analysis when the routing call fails and it
    * already found food — the `openai` dialect's trade (calodex#1207), where a small local model
    * can overrun the route call's bound while the meal prompt it fired in parallel succeeds.
+   * A speculation that found NO food is the same salvage in the other direction (calodex#1212):
+   * the turn reads as a question and goes to the coach instead of dying with the router.
    * OpenRouter leaves it off: its router is reliable, and a silent salvage could hide its failure.
    */
   opts: { specOnRouteFailure?: boolean } = {},
@@ -100,10 +102,16 @@ export async function routeTurn(
     if (spec !== null && opts.specOnRouteFailure === true) {
       try {
         const analysis = await spec;
-        if (analysis.isFood && !emptyEstimate(analysis)) {
+        if (analysis.isFood && !degenerateEstimate(analysis)) {
           specConfirmed = true;
           if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
           out = { intent: "meal", analysis };
+        } else if (!analysis.isFood) {
+          // The speculation is itself the classifier's evidence: the meal prompt read the same
+          // words and found no food, so this was never a meal turn — a question or small talk.
+          // An empty `answer` hands it to the coach, which answers it or fails honestly (calodex#1212):
+          // `handleText` refuses only when the coach fails AND there is no text to fall back on.
+          out = { intent: "answer", text: "" };
         }
       } catch { /* the route's own error is the one that names the failure */ }
     }
@@ -145,7 +153,7 @@ export async function routeTurn(
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
-  if (out.intent === "correction" && (!out.analysis || emptyEstimate(out.analysis)) && correctionFocus) {
+  if (out.intent === "correction" && (!out.analysis || degenerateEstimate(out.analysis)) && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
     // sends the plain string it always did.
@@ -162,11 +170,11 @@ export async function routeTurn(
     } as const;
     let analysis = await ask({ ...step, user: correction });
     // One more draw on the degenerate answer — see the meal branch below.
-    if (emptyEstimate(analysis)) {
-      analysis = await ask({ ...step, user: correction + EMPTY_ESTIMATE_RETRY });
+    if (degenerateEstimate(analysis)) {
+      analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
-  } else if (out.intent === "meal" && (!out.analysis || emptyEstimate(out.analysis))) {
+  } else if (out.intent === "meal" && (!out.analysis || degenerateEstimate(out.analysis))) {
     const again = { ...meal, onDelta: input.onDelta, signal: input.signal };
     // `spec` IS this call, already in flight since the turn began — null only when a focus meal
     // was present, whose speculation is the correction prompt and not this one.
@@ -175,8 +183,8 @@ export async function routeTurn(
     // (#248): schema-valid, and refusing it hands the user a failure over a real meal. One more
     // draw — with the emptiness named in the prompt this time — lands the items; a second empty
     // is still refused by the caller, never retried forever.
-    if (emptyEstimate(analysis)) {
-      analysis = await ask({ ...again, user: mealText + EMPTY_ESTIMATE_RETRY });
+    if (degenerateEstimate(analysis)) {
+      analysis = await ask({ ...again, user: mealText + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
   }

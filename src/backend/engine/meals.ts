@@ -35,7 +35,7 @@ import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, 
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
-import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
+import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
 import { isAnonymous } from "./identity.ts";
@@ -274,9 +274,9 @@ export async function analyzePhotos(
   if (!analysis.isFood) {
     return { kind: "not-food" };
   }
-  if (emptyEstimate(analysis)) {
+  if (degenerateEstimate(analysis)) {
     // The model claimed food and returned empty or zero-gram/zero-kcal items (#248, calodex_app#4663).
-    console.error(`[eait] refusing degenerate photo estimate (${emptyEstimateSummary(analysis)})`);
+    console.error(`[eait] refusing degenerate photo estimate (${degenerateEstimateSummary(analysis)})`);
     return { kind: "analysis-failed" };
   }
   return { kind: "read", analysis, question: prepared.question, images, ...(copy.applied ? { modelCopy: copy.applied } : {}), analysisId, fromLabel: label === true || (label !== false && labelMark === "read") };
@@ -1128,9 +1128,9 @@ export async function confirmPendingMeal(
   // A proposal written before the empty-estimate gate (#248, calodex_app#4663), or by a deploy that
   // did not have it: whatever the row claims, a degenerate food estimate is never recorded. The
   // proposal goes, so a retry meets "expired" rather than being offered the same broken estimate.
-  if (!pending.analysis.isFood || emptyEstimate(pending.analysis)) {
+  if (!pending.analysis.isFood || degenerateEstimate(pending.analysis)) {
     if (!(await deps.store.dropPending(userId, pendingId))) return (await alreadyLogged()) ?? { kind: "expired" };
-    if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${emptyEstimateSummary(pending.analysis)})`);
+    if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${degenerateEstimateSummary(pending.analysis)})`);
     return { kind: "analysis-failed" };
   }
 
