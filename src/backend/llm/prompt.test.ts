@@ -1,6 +1,6 @@
 import { cal } from "../../shared/day-calories.fixture.ts";
-// The text prompts answer the same `MealAnalysisSchema` the photo path does — `RouteSchema` embeds
-// it, and `routeText`'s focused second call asks for it by name. So the stricter item shape is
+// The text prompts answer the same `MealAnalysisSchema` the photo path does: `routeText`'s focused
+// call asks for it by name. So the stricter item shape is
 // demanded of two prompts that were told nothing about it: an item without `kcal_per_100g` costs a
 // retry and then kills the turn as `analysis-failed`, on input the user has already been charged
 // for. One sentence in each, worded identically, is what stops that being discovered in production.
@@ -151,13 +151,10 @@ test("a prompt-side field that fails to parse drops to null instead of failing t
   expect(MealAnalysisSchema.parse({ ...PLATE, question: "which?" }).question).toBeNull();
 });
 
-test("a route reply's analysis is shed whole when it cannot parse — the focused calls already replace it (calodex#1212)", () => {
-  // A question turn whose model filled `analysis` with junk still answers; a meal turn drops the
-  // junk and `routeText`'s speculative call supplies the analysis the schema refused.
-  expect(RouteSchema.parse({ intent: "answer", text: "hi", analysis: { nope: 1 } })).toEqual({ intent: "answer", text: "hi" });
-  expect(RouteSchema.parse({ intent: "meal", analysis: { ...PLATE, items: [{ grams: -1 }] } }).analysis).toBeUndefined();
-  const good = RouteSchema.parse({ intent: "meal", analysis: { ...PLATE, scale: { reference: "p", plate_diameter_cm: 0 } } });
-  expect(good.analysis?.kcal).toBe(400);
+test("a route reply keeps the decision and drops whatever else the model wrote (calodex#1212, calodex#1244)", () => {
+  expect(RouteSchema.parse({ intent: "answer", text: "hi", analysis: { nope: 1 } })).toEqual({ intent: "answer" });
+  // The wire says integer; the reader still takes what a server that ignores the schema sends.
+  expect(RouteSchema.parse({ intent: "meal", dayOffset: "1", mealIndex: null })).toEqual({ intent: "meal", dayOffset: "1", mealIndex: null });
 });
 
 const QUESTION = { text: "Cooked in oil, or dry?", options: ["In oil", "Dry"] };
@@ -173,8 +170,7 @@ test("the router is told what Calodex asked, so a two-word answer reads as a cor
   expect(buildRouteText(input)).not.toContain("Calodex asked");
 });
 
-// The router may decide "correction" and leave the analysis out — grok-4.5 leaves it out of every
-// food message — and then a SECOND prompt does the work. The two prompts have to say the same thing
+// The router decides "correction", and a SECOND prompt does the work. The two prompts have to say the same thing
 // about the same question, or a chip means one thing to the router and another to the correction.
 test("the correction prompt words the question exactly as the router does", () => {
   const input = {
@@ -550,4 +546,13 @@ test("only a note written on the meal steers the router toward correction", () =
   expect(bound).toContain('prefer "correction" unless the words clearly describe an additional or separate eating occasion');
   expect(bound).toContain("replacing an ingredient, topping, spread or preparation");
   expect(bound).toContain("bread with condensed milk");
+});
+
+// `strictSchema` puts every declared key in `required`, so "leave it out" asks for what the wire
+// forbids, and the model then fills the key: that is how the router came to write whole meals
+// (calodex#1244), and an "unreadable" written this way would refuse a photo of a plate.
+test("no photo instruction tells the model to leave a declared key out", () => {
+  const text = buildUserText(PROFILE, TARGETS, {});
+  expect(text).toContain("Otherwise set labelRead to null.");
+  expect(text).not.toMatch(/leave \w+ out/);
 });

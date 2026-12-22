@@ -339,7 +339,8 @@ export type AnalyzePhoto = (input: PhotoInput, onDelta?: (text: string) => void)
  * whole response over its date field loses a fully correct analysis to a retry loop.
  */
 export type RouteResult =
-  | { intent: "answer"; text: string }
+  /** No words: the reply is the coach's, and a sentence of the router's is never shown (calodex#1220). */
+  | { intent: "answer" }
   | { intent: "meal"; analysis: AnalyzedMeal; dayOffset: number }
   /** `mealIndex` names which of `todayMeals` the message corrects when no meal is in focus; with one, it is absent. */
   | { intent: "correction"; analysis: CorrectedMeal; mealIndex?: number }
@@ -411,6 +412,14 @@ export interface TextInput {
    * coach gets the longer window.
    */
   recent?: CoachHistoryLine[];
+  /**
+   * False only when these words cannot be about a meal already there: none is logged today, none
+   * stands in the thread, or the caller takes nothing but a new meal. It is what lets a failed
+   * routing call still offer the meal the parallel analysis read (calodex#1225). Absent means
+   * maybe, and then the turn fails: "the rice was 200 g" offered as a new meal counts the rice
+   * twice (calodex#1244).
+   */
+  mayCorrect?: boolean;
   /**
    * Each piece of VISIBLE content the analysis calls write — the focused `text-meal` and
    * `text-correction` calls, never the routing call, whose reply is a decision rather than a

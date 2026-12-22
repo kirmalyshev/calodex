@@ -3,6 +3,7 @@ import { grantEveryAccount } from "../dev/grant.ts";
 import { OUTCOME_UNKNOWN } from "../../shared/contract.ts";
 import { DEFAULT_ONBOARDING_CONTENT, MAX_APPEND_LINES_PER_BATCH, MAX_PROFILE_TEXT, MAX_USER_LINE, RESTRICTION_TAGS, isMeal, onboardingContentFor, proposalLive, scriptedLine, threadCopyFor, type ActivityLevel, type FoodRef, type MealAnalysis, type MealLogged, type MealUpdated, type PhotoEvent } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
+import { openRouterPorts } from "../llm/openrouter.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { LeanSchema, widen } from "../llm/lean.ts";
 import type { AnalyzedMeal, CorrectedMeal, LlmCallMetric, LlmPorts, TextInput } from "../llm/port.ts";
@@ -585,7 +586,7 @@ describe("the question after the card", () => {
   function watched(seen: TextInput[]): LlmPorts {
     return {
       ...asks(),
-      routeText: async (i) => { seen.push(i); return { intent: "answer", text: "Noted." }; },
+      routeText: async (i) => { seen.push(i); return { intent: "answer" }; },
     };
   }
 
@@ -1114,6 +1115,62 @@ describe("reconciling what the model answered", () => {
     expect(last).toMatchObject({ role: "assistant", kind: "text" });
     // And it says what happened and asks one thing — never a silent turn.
     expect("text" in last && last.text).toBe(scriptedLine("correction-no-change", "en"));
+  });
+});
+
+// When the routing call fails, nobody has said whether the words are a new meal or a correction
+// (calodex#1244). The analysis fired beside it reads "the rice was 200 g" as a plate of rice, and
+// offering that after the rice was logged counts it twice. The REAL port runs here, over a fetch
+// that cuts the routing reply at its cap, because the fault was in what the two decide together.
+describe("a routing call that fails (calodex#1244)", () => {
+  const RICE: AnalyzedMeal = {
+    isFood: true,
+    items: [{ name: "Rice", name_en: "white rice, cooked", grams: 200, kcal: 224, protein_g: 4.6, carbs_g: 49, fat_g: 0.4, kcal_per_100g: 112 }],
+    kcal: 224, protein_g: 4.6, carbs_g: 49, fat_g: 0.4, satfat_g: 0.1, fiber_g: 0.6, sugar_g: 0.1, sodium_mg: 2,
+    confidence: "high", notes: "",
+  };
+  const cut = () => makeDeps({}, openRouterPorts({
+    apiKey: "test-key-not-a-secret", model: "m", chatModel: "c", baseUrl: "https://example.invalid/v1/chat/completions",
+    timeoutMs: 5000, maxTokens: 16_000, routeMaxTokens: 400,
+    fetchImpl: (async (_url: string, init: RequestInit) => {
+      const route = JSON.parse(String(init.body)).response_format.json_schema.name === "route";
+      return new Response(JSON.stringify({ choices: [{
+        finish_reason: route ? "length" : "stop",
+        message: { content: route ? '{"intent":"correction","analysis":{"isFood":tr' : JSON.stringify(RICE) },
+      }] }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch,
+  }));
+
+  it("never offers a possible correction as a new meal: the turn fails, writes nothing, and can be sent again", async () => {
+    const userId = await onboard();
+    await logPhotoMeal(deps, userId, photo());
+    const before = await store.mealsForDate(userId, localDate(CONFIG.timezone));
+    expect(await handleText(cut(), userId, { text: "the rice was 200 g", clientId: crypto.randomUUID() })).toEqual({ kind: "analysis-failed" });
+    expect(await store.pendingsFor(userId)).toEqual([]);
+    expect(await store.mealsForDate(userId, localDate(CONFIG.timezone))).toEqual(before);
+    // The resend, under the new id a client gives it, is a turn of its own.
+    expect((await handleText(deps, userId, { text: "two eggs and toast", clientId: crypto.randomUUID() })).kind).toBe("proposed");
+  });
+
+  it("nor when the meal the thread shows is not today's — a correction typed after midnight", async () => {
+    const userId = await onboard();
+    const logged = await logPhotoMeal(deps, userId, photo());
+    if (logged.kind !== "logged") throw new Error(logged.kind);
+    await store.updateMeal(userId, logged.mealId, { date: dateMinus(localDate(CONFIG.timezone), 1) });
+    expect(await store.mealsForDate(userId, localDate(CONFIG.timezone))).toEqual([]);
+    expect((await handleText(cut(), userId, { text: "the rice was 200 g" })).kind).toBe("analysis-failed");
+    expect(await store.pendingsFor(userId)).toEqual([]);
+  });
+
+  it("still offers the typed meal when there is nothing it could correct (calodex#1225)", async () => {
+    const userId = await onboard();
+    expect((await handleText(cut(), userId, { text: "a bowl of rice, 200 g" })).kind).toBe("proposed");
+  });
+
+  it("still offers it on a turn that may only propose a new meal, whatever is logged", async () => {
+    const userId = await onboard();
+    await logPhotoMeal(deps, userId, photo());
+    expect((await handleText(cut(), userId, { text: "a bowl of rice, 200 g", newMealOnly: true })).kind).toBe("proposed");
   });
 });
 
@@ -3245,7 +3302,7 @@ describe("what each analysis cost", () => {
     const userId = await onboard();
     const llm: LlmPorts = {
       ...demoPorts(),
-      routeText: async (i) => { i.onCost?.(0.25); return { intent: "answer", text: "From the router." }; },
+      routeText: async (i) => { i.onCost?.(0.25); return { intent: "answer" }; },
       coach: async (i) => { i.onCost?.(0.5); return { reply: "From the coach.", suggestions: [] }; },
     };
     expect((await handleText(makeDeps({}, llm), userId, { text: "how is my week?" })).kind).toBe("answered");
@@ -3511,7 +3568,7 @@ describe("what each analysis cost", () => {
     const userId = await onboard();
     const llm: LlmPorts = {
       ...demoPorts(),
-      routeText: async (i) => { i.onCall?.(metric("route")); return { intent: "answer", text: "From the router." }; },
+      routeText: async (i) => { i.onCall?.(metric("route")); return { intent: "answer" }; },
       coach: async (i) => { i.onCall?.(metric("coach")); return { reply: "From the coach.", suggestions: [] }; },
     };
     expect((await handleText(makeDeps({}, llm), userId, { text: "how is my week?" })).kind).toBe("answered");
@@ -3575,7 +3632,7 @@ describe("the analysis behind a turn", () => {
     const userId = await onboard();
     const llm: LlmPorts = {
       ...demoPorts(),
-      routeText: async (i) => { i.onCost?.(0.25); return { intent: "answer", text: "From the router." }; },
+      routeText: async (i) => { i.onCost?.(0.25); return { intent: "answer" }; },
       coach: async (i) => { i.onCost?.(0.5); return { reply: "From the coach.", suggestions: [] }; },
     };
     expect((await handleText(makeDeps({}, llm), userId, { text: "how is my week?" })).kind).toBe("answered");

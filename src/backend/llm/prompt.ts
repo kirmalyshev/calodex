@@ -197,33 +197,23 @@ export const CorrectionAnalysisSchema = z.object({
   ...MEAL_ANALYSIS_TAIL,
 });
 
+// The routing reply: a decision and two numbers, and NOTHING WHOSE LENGTH THE MODEL CHOOSES.
+//
+// `strictSchema` puts every declared key in `required`, so declaring one is asking for it, whatever
+// the prompt says. An optional `analysis` stood here for the model that did the work itself; once
+// the wire required it, every short message came back with a whole meal in it and ran into the
+// call's 400-token cap (calodex#1244). The numbers come from the focused calls behind the decision
+// (`routeTurn`), and a question's words from the coach, so neither has a place to be written here.
+//
+// Both numbers are read as `unknown` and bounded by their readers (`clampDayOffset`, `mealIndex`
+// against `todayMeals`): a server that ignores the schema sends "1" or null, and refusing the whole
+// decision over it costs the message. `meta` is what the wire says.
 export const RouteSchema = z.object({
   intent: z.enum(["answer", "meal", "correction", "redate"]),
-  text: z.string().optional(),
-  // `.catch(undefined)`: a route reply whose embedded analysis cannot parse sheds it whole rather
-  // than failing the turn (calodex#1212). The design already lives without it — `routeText`'s
-  // focused second call supplies the analysis on a `meal`/`correction` intent, and an `answer`
-  // never needed one — so the refusal buys nothing and costs the message.
-  analysis: MealAnalysisSchema.optional().catch(undefined),
-  // Unknown, not a bounded number: models commonly emit `null` for "today", and a strict type
-  // rejects the whole response over its date field. Bounded in `clampDayOffset` instead.
-  dayOffset: z.unknown().optional(),
-  // Which of today's meals a correction means (#1347); validated against `todayMeals` by the caller.
-  mealIndex: z.unknown().optional(),
+  dayOffset: z.unknown().meta({ type: "integer" }).optional(),
+  // Which of today's meals a correction means (#1347).
+  mealIndex: z.unknown().meta({ type: "integer" }).optional(),
 });
-// `analysis` stays OPTIONAL here, and that is a decision rather than an oversight.
-//
-// Three of the four intents do not carry one, so the requirement is a cross-field rule. Expressing
-// it as a `.refine()` was the first attempt and it was the wrong layer: the request goes out as a
-// non-strict `json_schema`, so an optional property is one a model may simply omit — and grok-4.5
-// omits it on EVERY message describing food, including when `complete()` feeds the validation
-// error straight back on the retry. Refusing the response just turned a silent empty reply into a
-// loud failure; it never produced a meal.
-//
-// So the invariant moved from "reject a router that leaves the analysis out" to "get the analysis
-// anyway": `routeText` follows up with a focused second call — `SYSTEM_TEXT_MEAL` for a meal,
-// `SYSTEM_TEXT_CORRECTION` for a correction, which is a different prompt and not a variation on
-// one. See the notes there.
 
 // ── Photo analysis ───────────────────────────────────────────────────────────────────────────
 
@@ -326,7 +316,7 @@ const LABEL_READ_RULES = "a nutrition-facts label read: return exactly ONE item 
 const LABEL_FORCED = "This photo is a nutrition-facts label the user scanned on purpose. Do " + LABEL_READ_RULES +
   " If no label is legible in the frame, return isFood false, items [] and labelRead \"unreadable\".";
 const LABEL_AUTO = "If, and only if, the photo is a printed nutrition-facts label rather than food, do " + LABEL_READ_RULES +
-  " Otherwise leave labelRead out.";
+  " Otherwise set labelRead to null.";
 
 export function buildUserText(profile: Profile, targets: FoodTargets, opts: {
   caption?: string;
@@ -430,27 +420,19 @@ export const SYSTEM_ROUTE = `You are the text side of a nutrition tracker. Decid
 intent = "meal"      the user is describing food they ate. Set dayOffset to whole days back from today (0 = today, 1 = yesterday); use 0 unless they clearly said otherwise.
 intent = "correction" the user is fixing a meal already logged today — the one in focus, or the one of today's meals their words mean ("half that", "no oil", "it was 200g not 400"). When no meal is in focus, set mealIndex to the number of the today-meal they mean; a correction of no meal and nothing to put it on is an "answer".
 intent = "redate"     the user is only moving the focus meal to a different day, with no change to the food. Set dayOffset.
-intent = "answer"     anything else — a question about their intake, their targets, or nutrition in general. Put the reply in text, in the user's language.
+intent = "answer"     anything else — a question about their intake, their targets, or nutrition in general. You do not write the reply: another call does.
 
 Rules:
-- Reply with the intent and only the fields it names. No \`analysis\` field, ever.
+- Reply with the intent and only the fields it names; any other field is null.
 - Prefer "answer" when the message is a question, even if it names food. "is pizza ok for me" is a question, not a meal.
-- Prefer "meal" when it is a statement of what was eaten, unless the turn is explicitly framed as a correction note on the meal in focus. "two eggs and toast" is a meal.
-- For "answer": use the intake data given below. Be specific and short — a few sentences. Never invent numbers you were not given.
-- Never comment on the user's body or whether they should be eating something, unless they asked.
-- No medical advice. If asked something clinical, say plainly that this is an estimate tool and they should ask a doctor.`;
+- Prefer "meal" when it is a statement of what was eaten, unless the turn is explicitly framed as a correction note on the meal in focus. "two eggs and toast" is a meal.`;
 
 /**
  * Analysing food the user DESCRIBED, as its own turn.
  *
- * `SYSTEM_ROUTE` tells the model to produce "a full analysis, same rules as a photo" — and those
- * rules are in `SYSTEM`, which that call never sees. grok-4.5 duly picked `intent: "meal"` and
- * omitted the analysis on every food message, including when the validation error was fed straight
- * back to it on the retry.
- *
- * So the decision and the work are separate calls. This one asks for `MealAnalysisSchema` and
- * nothing else, which is exactly the shape the photo path already gets right every time, and it
- * only happens when the router actually left the analysis out.
+ * The decision and the work are separate calls: `SYSTEM_ROUTE` classifies and writes no numbers.
+ * This one asks for `MealAnalysisSchema` and nothing else, which is exactly the shape the photo
+ * path already gets right every time.
  */
 export const SYSTEM_TEXT_MEAL = `You estimate the nutritional content of a meal from the user's own description of it.
 
@@ -557,8 +539,7 @@ Rules:
  *
  * ONE wording, used by the router and by the correction prompt behind it. Two copies would let a
  * chip mean one thing to the call that decides what it is and another to the call that does the
- * work — and the second call only happens because the first left the analysis out, which is the
- * common path rather than the rare one.
+ * work.
  */
 function questionLine(question: { text: string; options: string[] }): string {
   return `Calodex asked about this meal: "${normalizePromptText(question.text, MAX_QUESTION)}" ` +

@@ -95,8 +95,8 @@ function noteFor(m: ChatMessage, meals: Map<string, MealRecord>): string | null 
 }
 
 /**
- * One question, answered. Throws when the coach could not answer — the caller falls back to the
- * router's own sentence, so a coach outage is today's chat rather than a refusal.
+ * One question, answered. Throws when the coach could not answer, and the caller fails the turn
+ * (calodex#1220).
  */
 export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTurnInput): Promise<Answered> {
   const zone = deps.config.timezone;

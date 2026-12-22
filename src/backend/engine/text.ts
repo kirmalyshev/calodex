@@ -232,6 +232,9 @@ export async function textTurn(
       // beside it the router reads it as a new meal or as small talk.
       ...(answering ? { question: answering } : {}),
       ...(input.newMealOnly === true ? {} : { recent: history.slice(-ROUTER_RECENT_LINES) }),
+      // The thread's meal counts beside today's: past midnight the day is empty, and "the rice was
+      // 200 g" is still about the dinner above it (calodex#1244).
+      mayCorrect: input.newMealOnly !== true && (todayRows.length > 0 || threadDiscussed !== null),
       onCost, onCall,
     });
   } catch (e) {
@@ -244,7 +247,7 @@ export async function textTurn(
     return refusedOutcome(e, refunded);
   }
 
-  // The model that wrote the answer, when there is one — the coach's, or the router's own sentence.
+  // The model that wrote the answer, when there is one — the coach's.
   let answeredBy: string | null = null;
   // A failure's timing is data too — the coach's throw lands inside `route()` as the fallback or
   // as `analysis-failed`, so settled is settled whatever the branch; and a `route()` that threw
@@ -297,8 +300,8 @@ export async function textTurn(
           answeredBy = deps.config.llmChatModel;
           return answered;
         } catch (e) {
-          // The router's own `text` is NOT the answer: it computes nothing about the person's day
-          // and once showed a pending meal's 13 g of protein as all the day had left — 95 g was
+          // The router writes no sentence to fall back on: it computes nothing about the person's
+          // day, and once showed a pending meal's 13 g of protein as all the day had left — 95 g was
           // really left (calodex#1220). A failed
           // coach is a failed turn — `analysis-failed`, the honest refusal — rather than a guess
           // shown as fact.

@@ -43,7 +43,7 @@ export async function routeTurn(
   // THE MEAL ANALYSIS DOES NOT WAIT ON THE ROUTER (#70). The focused `text-meal` call needs
   // nothing the routing call produces — its inputs are the words, the profile and the day — so
   // on a turn with no focus meal it is fired NOW, in parallel, and awaited when the intent is
-  // `meal` and the router did not do the work. Measured on the shipped provider: routing 3–9 s,
+  // `meal`. Measured on the shipped provider: routing 3–9 s,
   // the analysis ~25 s, strictly sequential until this — a meal logged over chat waited on both
   // ends of a call that could have started at once. A question or a re-date is the price: one
   // analysis the intent never uses, aborted the moment the router says so (a few cents of a cent).
@@ -81,7 +81,7 @@ export async function routeTurn(
   // Settled either way: an intent that does not use it must not leave a rejection unlistened.
   spec?.catch(() => {});
 
-  let out: (Omit<Awaited<typeof routing>, "analysis"> & { analysis?: AnalyzedMeal | undefined }) | undefined;
+  let out: (Awaited<typeof routing> & { analysis?: AnalyzedMeal | undefined }) | undefined;
   try {
     out = await routing;
   } catch (e) {
@@ -92,7 +92,12 @@ export async function routeTurn(
     // there is one to keep: a question the meal prompt could not make food of still throws the
     // route's error. The deltas replay only on success — a turn that fails must not first stream
     // the items of a meal that does not exist.
-    if (spec !== null) {
+    //
+    // ONLY WHEN THE WORDS CANNOT BE A CORRECTION. Telling the two apart was the failed call's whole
+    // job, and the meal prompt reads "the rice was 200 g" as a plate of rice: offered as new after
+    // the rice was logged, it counts twice (calodex#1244). Otherwise the turn fails, visibly, and
+    // the user sends it again.
+    if (spec !== null && input.mayCorrect === false) {
       try {
         const analysis = await spec;
         if (analysis.isFood && !degenerateEstimate(analysis)) {
@@ -114,26 +119,15 @@ export async function routeTurn(
     return await spec!;
   };
 
-  // The decision and the work, separated — but only when the model made us.
-  //
-  // The router prompt asks for "a full analysis, same rules as a photo", and those rules live in
-  // the ANALYSIS prompt, which this call never sees. grok-4.5 answers `intent: "meal"` with no analysis on
-  // every food message, and keeps doing it when `complete()` feeds the validation error back. A
-  // second call that asks ONLY for `MealAnalysisSchema` — the shape the photo path gets right
-  // every time — is what actually produces the numbers.
-  //
-  // Deliberately not the default path: a router that supplies the analysis costs one call, and
-  // this only spends a second one when the first came back without it — or with the degenerate
-  // version of one (`isFood` true, not one item), which the same focused call replaces (#248).
+  // The decision and the work are separate calls. The router only classifies: its schema has no
+  // place for an analysis (calodex#1244), and the focused call asks for `MealAnalysisSchema` alone —
+  // the shape the photo path gets right every time — which is what produces the numbers. A salvaged
+  // speculation above is already that call's answer.
   //
   // A CORRECTION GETS ITS OWN PROMPT, and the difference is not cosmetic. The meal prompt carries
   // the user's message and nothing else, so a chip's "In oil" analysed as a meal is a plate
   // consisting of one serving of oil — which `applyCorrection` then writes over the food they
   // actually ate. The correction prompt is handed the plate and the standing question instead.
-  // And it ALWAYS gets it, even a router that supplied an analysis of its own: `RouteSchema` has
-  // no `from_index` and no `removed_item_indexes`, so that answer cannot key its rows to the
-  // plate or name a removal — "no oil" would keep the oil and "it was chicken" would log the
-  // chicken beside the salmon (calodex#1224).
   // With no focus meal there is nothing to correct, the switch below degrades to `answer`
   // whatever comes back, and buying an analysis first is buying one to throw away.
   // A correction's target: the meal in focus, or the one of today's meals the router's
@@ -169,7 +163,7 @@ export async function routeTurn(
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
-  } else if (out.intent === "meal" && (!out.analysis || degenerateEstimate(out.analysis))) {
+  } else if (out.intent === "meal" && !out.analysis) {
     const again = { ...meal, onDelta: input.onDelta, signal: input.signal };
     // `spec` IS this call, already in flight since the turn began — null only when a focus meal
     // was present, whose speculation is the correction prompt and not this one.
@@ -184,18 +178,14 @@ export async function routeTurn(
     out = { ...out, analysis };
   }
   // The speculation the intent did not take is done here: a question, a re-date, a correction
-  // the CORRECTION prompt answers for itself, and a router that supplied the analysis all stop
-  // its fetch — what it generated so far was already billed either way.
+  // the CORRECTION prompt answers for itself all stop its fetch — what it generated so far was
+  // already billed either way.
   if (!specConfirmed) specAbort.abort(speculationUnused);
 
   // The one place a `RouteResult` is constructed. Every dayOffset-bearing branch clamps, and a
   // branch that claims something this call cannot do — a correction or a re-date with no focus
-  // meal — degrades to `answer` rather than throwing, because the model usually explains itself
-  // in `text` and an exception is a worse reply than that explanation.
-  //
-  // An EMPTY `text` on an `answer` is passed through, not refused here. The reply is the coach's —
-  // the router's sentence is never shown (calodex#1220) — and a small router model answers
-  // `answer` with no text often enough that refusing here would take the coach down with it.
+  // meal — degrades to `answer` rather than throwing: the coach reads the message and can ask
+  // which meal was meant, which is a better reply than an exception.
   switch (out.intent) {
     case "meal":
       if (!out.analysis) break;
@@ -210,5 +200,5 @@ export async function routeTurn(
       break;
   }
 
-  return { intent: "answer", text: (out.text ?? "").trim() } satisfies RouteResult;
+  return { intent: "answer" } satisfies RouteResult;
 }
