@@ -284,6 +284,11 @@ const sweepHealthRetention = async () => {
     return 0;
   });
   if (pruned > 0) console.log(`[eait] pruned ${pruned} idle session token(s)`);
+  const unused = await store.pruneMcp().catch((e: unknown) => {
+    console.error(`[eait] mcp sweep failed: ${(e as Error)?.message ?? e}`);
+    return 0;
+  });
+  if (unused > 0) console.log(`[eait] pruned ${unused} unused assistant connection(s)`);
   const stale = await store.pruneExpiredPendings().catch((e: unknown) => {
     console.error(`[eait] proposal sweep failed: ${(e as Error)?.message ?? e}`);
     return 0;

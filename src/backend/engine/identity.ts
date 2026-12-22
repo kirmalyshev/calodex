@@ -405,6 +405,7 @@ export async function revokeAppleIdentity(
   }
 
   await deps.store.revokeTokensFor(identity.userId);
+  await deps.store.revokeMcpConnections(identity.userId);
 
   // `not-found` is a concurrent delivery having removed the row first. Nothing left to do, and
   // nothing to report differently: the identity is gone either way.

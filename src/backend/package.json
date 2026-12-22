@@ -12,6 +12,7 @@
   "dependencies": {
     "@eait/shared": "workspace:*",
     "@grammyjs/runner": "^2.0.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@resvg/resvg-js": "2.6.2",
     "grammy": "^1.46.0",
     "harfbuzzjs": "1.6.4",
@@ -38,6 +39,7 @@
     "@fontsource-variable/noto-sans-tc": "5.3.1",
     "@fontsource-variable/noto-sans-telugu": "^5.3.1",
     "@fontsource-variable/noto-sans-thai": "5.3.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/web-push": "^3.6.4",
     "subset-font": "2.9.0"
   }

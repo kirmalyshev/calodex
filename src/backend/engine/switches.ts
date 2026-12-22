@@ -29,6 +29,8 @@ export const SWITCH_DEFAULT: Record<SwitchKey, boolean> = {
   // is inside the operator's configured window. While live it suppresses the exit offer on both
   // platforms, in the response only — the exit switches themselves are never written.
   "paywall.promo.newyear": false,
+  // Ships OFF (#1180): the MCP server does not exist until the admin turns it on.
+  "mcp.server": false,
 };
 
 export async function switchOn(deps: EngineDeps, key: SwitchKey): Promise<boolean> {
