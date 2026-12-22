@@ -37,6 +37,11 @@ const MAY_NOT_WRITE =
   " This connection cannot change the diary. If the person wants that, they disconnect this assistant, connect it again "
   + "and tick the second box.";
 
+/** Every answer while the subscription is not running. A plain sentence, because the assistant repeats it. */
+const NEEDS_SUBSCRIPTION =
+  "The person's Calodex subscription is not active, so every tool answers \"subscription needed\". Tell them to subscribe "
+  + "in Calodex, and that this connection then works again by itself.";
+
 const date = z.string().refine(isCalendarDate, "a calendar date, YYYY-MM-DD");
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const round = (n: number): number => Math.round(n * 10) / 10;
@@ -167,10 +172,15 @@ async function undo(deps: EngineDeps, { userId, connectionId }: McpAccess, id: s
 /** Whether this account may ask for one more billed read: the app's per-address allowance, counted per account. */
 export type LimitBilled = (userId: string) => boolean;
 
-/** The server for one request: `deps` already dated in the account's own zone (`forAccount`). */
-export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: LimitBilled): McpServer {
+/**
+ * The server for one request: `deps` already dated in the account's own zone (`forAccount`), `allowed` the
+ * answer of `assistantsAllowed`. The tools stay listed without it, so an assistant can say why they do not work.
+ */
+export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: LimitBilled, allowed: boolean): McpServer {
   const mayWrite = access.scopes.includes("diary:write");
-  const server = new McpServer({ name: "calodex", version: "1.0.0" }, { instructions: INSTRUCTIONS + (mayWrite ? MAY_WRITE : MAY_NOT_WRITE) });
+  const server = new McpServer({ name: "calodex", version: "1.0.0" }, {
+    instructions: allowed ? INSTRUCTIONS + (mayWrite ? MAY_WRITE : MAY_NOT_WRITE) : NEEDS_SUBSCRIPTION,
+  });
   const { userId } = access;
 
   /** One line per call, and never what was asked or answered: both are somebody's diary. */
@@ -178,7 +188,7 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
     const started = Date.now();
     let outcome = "failed";
     try {
-      const a = await work();
+      const a = allowed ? await work() : { refused: "subscription needed" };
       outcome = "ok" in a ? "ok" : "refused";
       const data = "ok" in a ? a.ok : { error: a.refused };
       return { content: [{ type: "text" as const, text: JSON.stringify(data) }], ...("ok" in a ? {} : { isError: true }) };

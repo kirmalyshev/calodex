@@ -820,6 +820,7 @@ async function routeStart(
   if (pathname === CONNECT_PATH) {
     const answer = await connectRoute(req, url, {
       deps: ctx.deps, clients: ctx.mcp.clients, issuer: ctx.mcp.issuer, origin: ctx.origin, userId, path: CONNECT_PATH,
+      pay: ctx.hasWebApp ? "/#/pay" : null,
     });
     if (answer.kind === "not-found") return notFound();
     if (answer.kind === "sign-in") {

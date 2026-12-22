@@ -6335,8 +6335,11 @@
         "type": "object",
         "properties": {
           "url": {
-            "type": "string",
-            "description": "The address a person adds in their assistant."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address a person adds in their assistant, or null when that needs a subscription they do not have."
           },
           "connections": {
             "type": "array",

@@ -5,11 +5,11 @@
 
 import type { McpScope } from "@eait/shared";
 import {
-  allowMcpAuthorization, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, readMcpAuthorization,
+  allowMcpAuthorization, assistantsAllowed, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, readMcpAuthorization,
   type EngineDeps,
 } from "../engine/index.ts";
 import type { McpClients } from "../mcp/clients.ts";
-import { connect, connectRefused, html } from "./page.ts";
+import { connect, connectRefused, connectSubscribe, html } from "./page.ts";
 
 /** Longer than any real request, and short enough for the cookie that carries it across a sign-in. */
 const MAX_REQUEST = 2_000;
@@ -22,6 +22,8 @@ export interface ConnectContext {
   origin: string;
   userId: string | null;
   path: string;
+  /** The web app's paywall, or null on a host that serves no web app. */
+  pay: string | null;
 }
 
 export type ConnectAnswer =
@@ -62,6 +64,8 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   if (read.kind === "refused") return page(connectRefused(read.reason), 400);
   if (read.kind === "redirect") return { kind: "go", location: read.location };
   const { request } = read;
+  // Before the form is read too: a posted yes is refused like the page is.
+  if (!(await assistantsAllowed(deps, ctx.userId))) return page(connectSubscribe(request.client.name, ctx.pay));
 
   if (form !== null) {
     const ticked = form.getAll("scope").filter((s): s is McpScope => typeof s === "string");

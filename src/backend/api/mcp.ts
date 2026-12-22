@@ -5,7 +5,7 @@
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_SCOPES } from "@eait/shared";
-import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
+import { MCP_PATH, assistantsAllowed, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
 import { toolServer, type LimitBilled } from "../mcp/tools.ts";
 import { START_PREFIX } from "../web/start.ts";
 
@@ -109,7 +109,8 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   if (wait !== null) return json({ error: "rate-limited" }, 429, { "retry-after": String(wait) });
   // Dated by the zone the person's phone last reported: an assistant's servers have no zone of theirs.
   const deps = await forAccount(ctx.deps, access.userId);
-  return createMcpHandler(() => toolServer(deps, access, ctx.limitBilled), {
+  const allowed = await assistantsAllowed(deps, access.userId);
+  return createMcpHandler(() => toolServer(deps, access, ctx.limitBilled, allowed), {
     maxRequestBodySize: MAX_CALL_BYTES,
     onerror: (e) => console.error(`[eait] mcp: ${e.name}`),
   }).fetch(req);

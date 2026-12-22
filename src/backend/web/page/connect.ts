@@ -49,6 +49,20 @@ ${v.scopes.map((s) =>
 `, "en", "ob");
 }
 
+/** Asked by somebody without a subscription. No Allow, and nothing goes back to the assistant. `pay` is null where no web app is served. */
+export function connectSubscribe(client: string, pay: string | null): string {
+  const heading = COPY.subscribeHeading;
+  return shell(heading, `${wtop()}
+<div class="wmain one"><div class="wcol">
+<div class="sup">
+<h1>${escape(heading)}</h1>
+<p class="sub">${escape(fill(COPY.subscribe, { brand: currentBrand().name, client }))}</p>
+${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(COPY.seePlans)}</a>`}
+</div>
+</div></div>
+`, "en", "ob");
+}
+
 /** A request this server will not act on. No link back: the address it came with is not one we trust. */
 export function connectRefused(reason: "unlisted" | "invalid"): string {
   const brand = currentBrand().name;
