@@ -17,13 +17,16 @@ generates the database passwords, and starts the stack in `docker-compose.prod.y
 backend, web app, Caddy. When it ends the app answers on <http://localhost:8080>, reachable from that
 machine only. Run the same line again to upgrade: it pulls, rebuilds and keeps your `.env.prod`.
 
-**Sign in for the first time:** open <http://localhost:8080>, answer the questions or choose "I
-already have an account", and continue with email. No mail is sent: the six-digit code is printed to
-the backend's log on your machine, and the installer ends with the command that shows it:
+**Sign in for the first time:** open <http://localhost:8080>, choose "I already have an account" and
+continue with email; a new address gets a new account. No mail is sent: the six-digit code is printed
+to the backend's log on your machine, and the installer ends with the command that shows it:
 
 ```sh
 docker compose -f ~/eait/docker-compose.prod.yml --env-file ~/eait/.env.prod logs backend | grep 'sign-in code'
 ```
+
+"Get started" asks the questions first and opens Home on a guest account that only that browser can
+reach. To keep it, open <http://localhost:8080/start/signup> there and continue with email.
 
 For a public server, add `EAIT_DOMAIN=eait.example.com EAIT_ACME_EMAIL=you@example.com` in front of
 `sh` — the domain's DNS must already point at the machine; ports 80 and 443 are used and Caddy gets
