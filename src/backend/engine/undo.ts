@@ -8,7 +8,8 @@ import type { MealRecord } from "@eait/shared";
 import type { UndoTicket } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { afterCorrection, remember } from "./chat.ts";
-import { changeLine, gatedVerdicts, sumTotals } from "./meals.ts";
+import { gatedVerdicts } from "./day-ledger.ts";
+import { changeLine, sumTotals } from "./meals.ts";
 import { evaluateMilestones } from "./milestones.ts";
 
 export const UNDO_TTL_MS = 24 * 60 * 60 * 1000;
@@ -27,7 +28,7 @@ export async function undoChange(deps: EngineDeps, userId: string, connectionId:
   const undo = await deps.store.mealUndo(userId, connectionId, undoId);
   if (undo === null) return { kind: "expired" };
   const { before, afterVersion } = undo;
-  const verdicts = await gatedVerdicts(deps, userId, before);
+  const verdicts = await gatedVerdicts(deps, userId, before, before.date);
 
   if (afterVersion === null) {
     const meal = await deps.store.restoreDeletedMeal(userId, connectionId, undoId, verdicts);
