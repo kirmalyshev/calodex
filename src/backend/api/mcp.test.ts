@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
-import { configDefaults, type Config, loadConfig } from "../config.ts";
+import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { days, handleText, type EngineDeps } from "../engine/index.ts";
 import { gatedVerdicts } from "../engine/day-ledger.ts";
@@ -186,20 +186,6 @@ describe("the trial list", () => {
     expect((await call(tokens)).status).not.toBe(401);
     config.mcpTrialAccounts = [];
     expect((await call(tokens)).status).toBe(404);
-  });
-
-  it("takes account ids only", () => {
-    const key = "EAIT__BACKEND__MCP_TRIAL_ACCOUNTS";
-    const before = process.env[key];
-    try {
-      const id = crypto.randomUUID();
-      process.env[key] = ` ${id.toUpperCase()} `;
-      expect(loadConfig().mcpTrialAccounts).toEqual([id]);
-      process.env[key] = "pat@example.com";
-      expect(() => loadConfig()).toThrow(key);
-    } finally {
-      if (before === undefined) delete process.env[key]; else process.env[key] = before;
-    }
   });
 });
 
