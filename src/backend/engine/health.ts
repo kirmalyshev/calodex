@@ -157,7 +157,7 @@ function cleanWorkoutDays(
     // Longest first is what makes "the longer survives" rather than "whichever came first survives".
     // An overlap of at least half the shorter recording is one effort recorded twice; anything less
     // is two workouts that merely touched.
-    const kept: { workout: HealthWorkout; ms: number; index: number }[] = [];
+    const kept: { workout: HealthWorkout; ms: number; startMs: number; endMs: number; index: number }[] = [];
     for (const candidate of [...byId.values()].sort((a, b) => b.ms - a.ms || a.index - b.index)) {
       // The reduction walks longest-first and a kept workout is never removed: a later candidate
       // is shorter, or no longer and later in the request. Once fifty are kept it therefore cannot
