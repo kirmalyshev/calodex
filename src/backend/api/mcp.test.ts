@@ -7,7 +7,7 @@ import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from 
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
-import { days, type EngineDeps } from "../engine/index.ts";
+import { days, handleText, type EngineDeps } from "../engine/index.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { logMail } from "../mail/log.ts";
 import { mcpClients } from "../mcp/clients.ts";
@@ -582,36 +582,33 @@ describe("leaving", () => {
   });
 });
 
-describe("the read tools", () => {
-  /** The official client on an access token, with the router in place of the network. */
-  async function assistant(token: string): Promise<Client> {
-    const client = new Client({ name: "test", version: "1" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
-      fetch: (url, init) => handle(new Request(String(url), init)),
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
-    }));
-    return client;
-  }
-  const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
-    const r = await client.callTool({ name, arguments: args });
-    const text = (r.content as { text: string }[])[0]!.text;
-    return { isError: r.isError === true, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
-  };
-  const meal = (userId: string, over: Partial<MealRecord> = {}): MealRecord => ({
-    id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date: localDate(config.timezone),
-    isFood: true, items: [{ name: "Rice", grams: 200, name_en: "rice" }], kcal: 260.4, protein_g: 5,
-    carbs_g: 56, fat_g: 1, satfat_g: 0.2, fiber_g: 1, sugar_g: 0.1, sodium_mg: 5,
-    verdicts: { weight: "good" }, confidence: "high", notes: "", corrected: false, model: "test", healthScore: null, ...over,
-  });
+/** The official client on an access token, with the router in place of the network. */
+async function assistant(token: string): Promise<Client> {
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
+    fetch: (url, init) => handle(new Request(String(url), init)),
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+  }));
+  return client;
+}
+const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+  const r = await client.callTool({ name, arguments: args });
+  const text = (r.content as { text: string }[])[0]!.text;
+  return { isError: r.isError === true, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+};
+const meal = (userId: string, over: Partial<MealRecord> = {}): MealRecord => ({
+  id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date: localDate(config.timezone),
+  isFood: true, items: [{ name: "Rice", grams: 200, name_en: "rice" }], kcal: 260.4, protein_g: 5,
+  carbs_g: 56, fat_g: 1, satfat_g: 0.2, fiber_g: 1, sugar_g: 0.1, sodium_mg: 5,
+  verdicts: { weight: "good" }, confidence: "high", notes: "", corrected: false, model: "test", healthScore: null, ...over,
+});
 
-  it("offers exactly the four, each marked read-only and none taking an account", async () => {
+describe("the read tools", () => {
+  it("offers four that only read, and none of any kind that takes an account", async () => {
     const { tokens } = await connected();
     const { tools } = await (await assistant(tokens.access_token)).listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["get_day", "get_days", "get_weight_trend", "search_foods"]);
-    for (const t of tools) {
-      expect(t.annotations?.readOnlyHint).toBe(true);
-      expect(JSON.stringify(t.inputSchema)).not.toMatch(/user|account/i);
-    }
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(["get_day", "get_days", "get_weight_trend", "search_foods"]);
+    for (const t of tools) expect(Object.keys(t.inputSchema.properties ?? {}).join()).not.toMatch(/user|account/i);
   });
 
   it("says what the app says about today, to the calorie", async () => {
@@ -777,6 +774,204 @@ describe("the read tools", () => {
     store.mealsForDate = async () => { throw new Error("select * from meals where secret"); };
     const r = await call(client, "get_day");
     expect(r).toMatchObject({ isError: true, data: { error: "failed" } });
+  });
+});
+
+describe("the write tools", () => {
+  const today = () => localDate(config.timezone);
+  /** Connected, and allowed `analyses` model reads: there is no free tier. */
+  async function writer(analyses = 20) {
+    const who = await connected();
+    await store.setFreeAnalyses(who.userId, analyses);
+    return { ...who, client: await assistant(who.tokens.access_token) };
+  }
+  const propose = (client: Client, text = "a bowl of porridge", request_id: string = crypto.randomUUID()) =>
+    call(client, "propose_meal", { text, request_id });
+  const spent = (userId: string) => store.countUserAnalyses(userId);
+
+  it("are five, none marked read-only, and the two that change a logged meal marked destructive", async () => {
+    const { client } = await writer();
+    const tools = (await client.listTools()).tools.filter((t) => t.annotations?.readOnlyHint !== true);
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_meal", "confirm_meal", "correct_meal", "delete_meal", "propose_meal"]);
+    expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort()).toEqual(["correct_meal", "delete_meal"]);
+  });
+
+  it("propose logs nothing; confirm logs it once, however often it is asked", async () => {
+    const { userId, client } = await writer();
+    const { data } = await propose(client);
+    expect(data).toMatchObject({ logged: false, date: today() });
+    expect(await store.mealsForDate(userId, today())).toEqual([]);
+    const first = await call(client, "confirm_meal", { proposal_id: data.proposal_id });
+    const again = await call(client, "confirm_meal", { proposal_id: data.proposal_id });
+    expect(first.data).toMatchObject({ logged: true, meal_id: data.proposal_id });
+    expect(again.data).toEqual(first.data);
+    expect(await store.mealsForDate(userId, today())).toHaveLength(1);
+    expect((await call(client, "cancel_meal", { proposal_id: data.proposal_id })).data).toEqual({ error: "already logged" });
+  });
+
+  it("cancel drops the estimate, and it cannot be confirmed after", async () => {
+    const { userId, client } = await writer();
+    const { data } = await propose(client);
+    expect((await call(client, "cancel_meal", { proposal_id: data.proposal_id })).data).toEqual({ cancelled: true });
+    expect((await call(client, "confirm_meal", { proposal_id: data.proposal_id })).data).toEqual({ error: "expired" });
+    expect(await store.mealsForDate(userId, today())).toEqual([]);
+  });
+
+  it("gives the model reading an assistant's words no health detail and no chat", async () => {
+    const { userId, client } = await writer();
+    // `sodium_mg` is the cap, which is there only for somebody who declared kidneys.
+    const secrets = ["type 2 diabetes", "peanuts", "liver", "kidneys", "my doctor called", "sodium_mg"];
+    await store.patchProfile(userId, {
+      medical_limitations: secrets[0]!, food_allergies: secrets[1]!, product_limitations: secrets[2]!, restrictions: [secrets[3]!],
+    });
+    await store.appendChat(userId, [{ role: "user", kind: "text", text: secrets[4]! }]);
+    const read: string[] = [];
+    const real = depsNow.llm.routeText;
+    depsNow.llm = { ...depsNow.llm, routeText: (input) => { read.push(JSON.stringify(input)); return real(input); } };
+    // The person's own message still carries all of it, so the check below is not looking at nothing.
+    await handleText(depsNow, userId, { text: "a bowl of porridge" });
+    expect(secrets.filter((s) => !read[0]!.includes(s))).toEqual([]);
+    expect((await propose(client)).data.proposal_id).toBeDefined();
+    expect(read).toHaveLength(2);
+    expect(secrets.filter((s) => read[1]!.includes(s))).toEqual([]);
+  });
+
+  it("charges the same request once", async () => {
+    const { userId, client } = await writer();
+    const id = crypto.randomUUID();
+    const [a, b] = [await propose(client, "porridge", id), await propose(client, "porridge", id)];
+    expect(b.data).toEqual(a.data);
+    expect(await spent(userId)).toBe(1);
+  });
+
+  it("reads a request id sent with other words as another meal, never the first one again", async () => {
+    const { client } = await writer();
+    const first = (await propose(client, "a bowl of porridge", "lunch-001")).data.proposal_id;
+    expect((await propose(client, "a bowl of porridge", "lunch-001")).data.proposal_id).toBe(first);
+    expect((await call(client, "confirm_meal", { proposal_id: first })).data.logged).toBe(true);
+    const second = (await propose(client, "tomato soup", "lunch-001")).data.proposal_id;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+  });
+
+  it("says an estimate asked for again was logged or dropped, instead of offering it twice", async () => {
+    const { client } = await writer();
+    const logged = (await propose(client, "porridge", "breakfast-1")).data.proposal_id;
+    await call(client, "confirm_meal", { proposal_id: logged });
+    expect((await propose(client, "porridge", "breakfast-1")).data).toEqual({ error: "already logged or dropped: a new meal needs a new request_id" });
+    const dropped = (await propose(client, "porridge", "breakfast-2")).data.proposal_id;
+    await call(client, "cancel_meal", { proposal_id: dropped });
+    expect((await propose(client, "porridge", "breakfast-2")).isError).toBe(true);
+  });
+
+  it("keeps one assistant's request id apart from another's on the same account", async () => {
+    const { userId, cookie, client } = await writer();
+    const tokens = await (await trade(await codeOf(await consent(cookie, await query({ state: "s-2" }))))).json() as Tokens;
+    const id = crypto.randomUUID();
+    const mine = (await propose(client, "porridge", id)).data.proposal_id;
+    const theirs = (await propose(await assistant(tokens.access_token), "porridge", id)).data.proposal_id;
+    expect(await store.mcpConnections(userId)).toHaveLength(2);
+    expect(theirs).toBeDefined();
+    expect(theirs).not.toBe(mine);
+  });
+
+  it("marks a logged estimate as one, as get_day does", async () => {
+    const { client } = await writer();
+    const { data } = await call(client, "confirm_meal", { proposal_id: (await propose(client)).data.proposal_id });
+    const shown = (await call(client, "get_day")).data.meals[0];
+    expect(data.estimated).toBe(shown.estimated);
+    expect(typeof data.estimated).toBe("boolean");
+    expect((await call(client, "correct_meal", { meal_id: data.meal_id, kcal: 300 })).data.estimated).toBe(false);
+    // The same yes sent again answers with the meal as it is now.
+    expect((await call(client, "confirm_meal", { proposal_id: data.meal_id })).data).toMatchObject({ estimated: false, meal: { kcal: 300 } });
+  });
+
+  it("keeps an assistant's request id apart from the phone's turns", async () => {
+    const { userId, client } = await writer();
+    const id = crypto.randomUUID();
+    await propose(client, "porridge", id);
+    expect(await store.getTurn(userId, id)).toBeNull();
+  });
+
+  it("refuses without a subscription, before anything is charged", async () => {
+    const { userId, client } = await writer(0);
+    expect((await propose(client)).data).toEqual({ error: "subscription-required" });
+    expect(await spent(userId)).toBe(0);
+  });
+
+  it("bounds billed reads per account, like the app does per address", async () => {
+    build({ analysisRateLimitPerDay: 1 });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const [a, b] = [await writer(), await writer()];
+    const id = crypto.randomUUID();
+    expect((await propose(a.client, "porridge", id)).isError).toBe(false);
+    expect((await propose(a.client)).isError).toBe(true);
+    // A repeat of the first is an answer already paid for.
+    expect((await propose(a.client, "porridge", id)).isError).toBe(false);
+    expect((await propose(b.client)).isError).toBe(false);
+  });
+
+  it("words that would change a logged meal in the app change nothing here", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    // The app's own chat reads these as a correction of the last meal, and applies it at once.
+    const r = await propose(client, "it was half of that");
+    expect(r.isError).toBe(true);
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal, corrected: false });
+    expect(await store.pendingsFor(userId)).toEqual([]);
+  });
+
+  // The engine holds one live estimate per account, whoever asked: a new one retires the old.
+  it("never amends the estimate standing in the app: it makes its own", async () => {
+    const { userId, client } = await writer();
+    const first = (await propose(client)).data.proposal_id;
+    const second = (await propose(client, "actually only half")).data.proposal_id;
+    expect(second).not.toBe(first);
+    expect((await store.pendingsFor(userId)).map((p) => p.id)).toEqual([second]);
+  });
+
+  it("corrects totals, or one item by the name it was shown", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId, { items: [{ name: 'Rice "wild"', grams: 200, kcal: 260, protein_g: 5, carbs_g: 56, fat_g: 1 }], kcal: 260 });
+    await store.insertMeal(m);
+    expect((await call(client, "correct_meal", { meal_id: m.id, kcal: 300 })).data).toMatchObject({ corrected: true, meal: { kcal: 300 } });
+    const shown = (await call(client, "get_day")).data.meals[0].items[0];
+    expect(shown).toMatchObject({ index: 0, name: "Rice 'wild'" });
+    const one = await call(client, "correct_meal", { meal_id: m.id, item: { index: 0, name: shown.name, grams: 100 } });
+    expect(one.data.meal.items[0].grams).toBe(100);
+    expect((await store.getMeal(userId, m.id))!.items[0]!.name).toBe('Rice "wild"');
+    for (const bad of [{}, { kcal: 1, item: { index: 0, name: shown.name, grams: 1 } }, { item: { index: 0, name: "Pasta", grams: 1 } }, { item: { index: 9, name: shown.name, grams: 1 } }]) {
+      expect((await call(client, "correct_meal", { meal_id: m.id, ...bad })).isError).toBe(true);
+    }
+    expect((await store.getMeal(userId, m.id))!.items[0]!.grams).toBe(100);
+  });
+
+  it("deletes a meal", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data).toMatchObject({ deleted: true });
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
+  it("answers another account's ids exactly as ids that do not exist", async () => {
+    const [mine, theirs] = [await writer(), await writer()];
+    const m = meal(theirs.userId);
+    await store.insertMeal(m);
+    const proposal = (await propose(theirs.client)).data.proposal_id;
+    const nobody = crypto.randomUUID();
+    for (const [name, key, id, rest] of [
+      ["confirm_meal", "proposal_id", proposal, {}], ["cancel_meal", "proposal_id", proposal, {}],
+      ["correct_meal", "meal_id", m.id, { kcal: 1 }], ["correct_meal", "meal_id", m.id, { item: { index: 0, name: "Rice", grams: 1 } }],
+      ["delete_meal", "meal_id", m.id, {}],
+    ] as const) {
+      const real = await call(mine.client, name, { [key]: id, ...rest });
+      expect(real.isError).toBe(true);
+      expect(real).toEqual(await call(mine.client, name, { [key]: nobody, ...rest }));
+    }
+    expect(await store.getMeal(theirs.userId, m.id)).toMatchObject({ kcal: m.kcal });
+    expect(await store.getPending(theirs.userId, proposal)).not.toBeNull();
   });
 });
 

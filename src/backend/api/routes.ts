@@ -511,6 +511,8 @@ export function createRouter(
         return await mcpRoutes(req, pathname, {
           deps, issuer: mcpIssuer(req), hasSignIn: canSignIn,
           limitCalls: (id) => perAccount("mcp", id),
+          limitBilled: (id) => deps.config.analysisRateLimitPerDay <= 0
+            || limiter.check(`mcp-analysis:${id}`, { limit: deps.config.analysisRateLimitPerDay, windowMs: DAY }) === null,
         });
       }
 

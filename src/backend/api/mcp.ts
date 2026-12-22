@@ -5,7 +5,7 @@
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
-import { toolServer } from "../mcp/tools.ts";
+import { toolServer, type LimitBilled } from "../mcp/tools.ts";
 import { boundedText, registered } from "../mcp/clients.ts";
 import { START_PREFIX } from "../web/start.ts";
 
@@ -34,6 +34,8 @@ export interface McpContext {
   hasSignIn: boolean;
   /** Per ACCOUNT: every Claude user arrives from Claude's own addresses. Null means go ahead. */
   limitCalls: (userId: string) => number | null;
+  /** The same for a call that spends a model read: the app's `analysis` allowance. */
+  limitBilled: LimitBilled;
 }
 
 /** The posted form, or null when it is not one, or is too big to be one. Checked before it is read. */
@@ -117,7 +119,7 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   if (wait !== null) return json({ error: "rate-limited" }, 429, { "retry-after": String(wait) });
   // Dated by the zone the person's phone last reported: an assistant's servers have no zone of theirs.
   const deps = await forAccount(ctx.deps, access.userId);
-  const server = createMcpHandler(() => toolServer(deps, access), {
+  const server = createMcpHandler(() => toolServer(deps, access, ctx.limitBilled), {
     maxRequestBodySize: MAX_CALL_BYTES,
     onerror: (e) => console.error(`[eait] mcp: ${e.name}`),
   });
