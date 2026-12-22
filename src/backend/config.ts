@@ -913,7 +913,7 @@ export function configDefaults(): Config {
     publicWebUrl: "",
     publicWebAliases: [],
     // Claude and Claude Code; ChatGPT and Codex; Cursor; VS Code; Google's Antigravity.
-    mcpClientHosts: ["claude.ai", "chatgpt.com", "cursor.com", "vscode.dev", "antigravity.google"],
+    mcpClientHosts: ["claude.ai", "chatgpt.com", "cursor.com", "www.cursor.com", "vscode.dev", "antigravity.google"],
     telegramBotToken: "",
     fooddbReadKey: "",
     fooddbUrl: "https://food-api.eait.fit",

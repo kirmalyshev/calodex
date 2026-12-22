@@ -10,6 +10,9 @@ export const CONNECT_COPY = {
   returns: "You will go back to {target}.",
   /** A local app's name cannot be checked, so the page says what the person can. */
   returnsLocal: "You will go back to the app on this computer that opened this page. Allow this only if you just started it yourself.",
+  /** After the answer, for the moment before the browser moves on. */
+  leavingHeading: "Going back to {client}",
+  leavingLink: "Continue",
   allow: "Allow",
   deny: "Don't allow",
   subscribeHeading: "AI assistants need a subscription",

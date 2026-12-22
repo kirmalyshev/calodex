@@ -112,7 +112,13 @@ async function consent(cookie: string, request: URLSearchParams, decision = "all
   const body = new URLSearchParams({ request: request.toString(), decision });
   return post("/start/connect", body, { cookie, ...headers });
 }
-const codeOf = (res: Response) => new URL(res.headers.get("location")!).searchParams.get("code")!;
+/** Where the page after Allow or Don't allow sends the browser. */
+const onward = async (res: Response) => {
+  expect(res.status).toBe(200);
+  expect(res.headers.get("location")).toBeNull();
+  return new URL(/<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(await res.text())![1]!.replaceAll("&amp;", "&"));
+};
+const codeOf = async (res: Response) => (await onward(res)).searchParams.get("code")!;
 const trade = (code: string, over: Record<string, string> = {}) => post("/oauth/token", new URLSearchParams({
   grant_type: "authorization_code", code, client_id: CLIENT, redirect_uri: CALLBACK, code_verifier: VERIFIER, resource: `${ORIGIN}/mcp`, ...over,
 }));
@@ -122,7 +128,7 @@ const refresh = (token: string, over: Record<string, string> = {}) =>
 type Tokens = { access_token: string; refresh_token: string; expires_in: number; token_type: string };
 async function connected() {
   const who = await person();
-  const tokens = await (await trade(codeOf(await consent(who.cookie, await query())))).json() as Tokens;
+  const tokens = await (await trade(await codeOf(await consent(who.cookie, await query())))).json() as Tokens;
   return { ...who, tokens };
 }
 const ping = (token: string | null, headers: Record<string, string> = {}) => handle(new Request(`${ORIGIN}/mcp`, {
@@ -193,7 +199,7 @@ describe("consent", () => {
     const res = await get(`/start/connect?${await query()}`, { cookie });
     expect(res.status).toBe(200);
     expect(res.headers.get("x-frame-options")).toBe("DENY");
-    expect(res.headers.get("content-security-policy")).toContain("https://claude.ai");
+    expect(res.headers.get("content-security-policy")).toContain("form-action 'self'");
     const body = await res.text();
     for (const s of ["Connect Claude to", "claude.ai", "pat@example.com"]) expect(body).toContain(s);
     expect(body).toContain("add, change or delete meals");
@@ -233,20 +239,19 @@ describe("consent", () => {
     expect(res.headers.get("location")).toBe("/start/signup");
   });
 
-  it("returns the state and this server's name with the code, and grants only what was ticked", async () => {
+  it("returns the state and this server's name with the code, on a page and not a redirect", async () => {
     const { cookie } = await person();
-    const res = await consent(cookie, await query());
-    const to = new URL(res.headers.get("location")!);
+    const to = await onward(await consent(cookie, await query()));
     expect(to.origin + to.pathname).toBe(CALLBACK);
     expect(to.searchParams.get("state")).toBe("s-1");
     expect(to.searchParams.get("iss")).toBe(ORIGIN);
-    expect((await trade(codeOf(res))).status).toBe(200);
+    expect((await trade(to.searchParams.get("code")!)).status).toBe(200);
   });
 
   it("gives every assistant the same access, whatever scope it asked for", async () => {
     const { cookie } = await person();
     for (const scope of [null, "diary:read", "admin offline_access"]) {
-      const tokens = await (await trade(codeOf(await consent(cookie, await query({ scope }))))).json();
+      const tokens = await (await trade(await codeOf(await consent(cookie, await query({ scope }))))).json();
       expect(Object.keys(tokens as object).sort()).toEqual(["access_token", "expires_in", "refresh_token", "token_type"]);
     }
   });
@@ -254,7 +259,7 @@ describe("consent", () => {
   it("answers a no, and anything but a yes, with access_denied", async () => {
     const { cookie } = await person();
     for (const res of [await consent(cookie, await query(), "deny"), await consent(cookie, await query(), "")]) {
-      const to = new URL(res.headers.get("location")!);
+      const to = await onward(res);
       expect(to.searchParams.get("error")).toBe("access_denied");
       expect(to.searchParams.has("code")).toBe(false);
     }
@@ -319,32 +324,39 @@ describe("who may ask", () => {
     expect(await res.text()).toContain("the app on this computer");
   });
 
-  // Cursor has no metadata document: it registers, and is given the one client we keep for it.
-  it("registers Cursor on Cursor's own addresses, keeps nothing, and registers nobody else", async () => {
-    const register = (body: unknown) => handle(new Request(`${ORIGIN}/oauth/register`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  // Cursor publishes a document, but versions of it register instead: those are told to use the document.
+  it("registers Cursor as its own published document, keeps nothing, and registers nobody else", async () => {
+    const register = (body: string) => handle(new Request(`${ORIGIN}/oauth/register`, {
+      method: "POST", headers: { "content-type": "application/json" }, body,
     }));
-    const local = "http://localhost:8787/callback";
-    const res = await register({ client_name: "Cursor", redirect_uris: ["cursor://anysphere.cursor-mcp/oauth/callback", local] });
+    const local = "http://localhost:8787/callback", web = "https://www.cursor.com/agents/mcp/oauth/callback";
+    const id = "https://cursor.com/oauth/mcp-client.json";
+    serve = () => Response.json({ client_id: id, client_name: "Cursor", redirect_uris: [web, "https://grok.com/connectors-oauth-exchange-code/", local] });
+    const res = await register(JSON.stringify({ client_name: "Cursor", redirect_uris: ["cursor://anysphere.cursor-mcp/oauth/callback", local, web] }));
     expect(res.status).toBe(201);
-    expect(await res.json()).toMatchObject({ client_id: "cursor", redirect_uris: [local], token_endpoint_auth_method: "none" });
-    for (const body of [{ client_name: "Cursor", redirect_uris: ["https://evil.example/cb"] }, { client_name: "Cursor", redirect_uris: ["http://localhost:8787/other"] }, { redirect_uris: "x" }, null, []]) {
+    expect(await res.json()).toMatchObject({ client_id: id, redirect_uris: [local, web], token_endpoint_auth_method: "none" });
+    const evil = JSON.stringify({ client_name: "Cursor", redirect_uris: ["https://evil.example/cb"] });
+    for (const body of [evil, JSON.stringify({ redirect_uris: "x" }), "null", "[]", "not json", JSON.stringify({ redirect_uris: [local], pad: "x".repeat(20_000) })]) {
       expect((await register(body)).status).toBe(400);
     }
+    expect((await get("/oauth/register")).status).toBe(405);
 
     const { cookie, token } = await person();
-    const ask = { client_id: "cursor", redirect_uri: local };
-    expect(await (await get(`/start/connect?${await query(ask)}`, { cookie })).text()).toContain("Connect Cursor to");
-    const tokens = await (await trade(codeOf(await consent(cookie, await query(ask))), ask)).json() as Tokens;
-    expect((await ping(tokens.access_token)).status).toBe(200);
+    for (const redirect_uri of [local, web]) {
+      const ask = { client_id: id, redirect_uri };
+      expect(await (await get(`/start/connect?${await query(ask)}`, { cookie })).text()).toContain("Connect Cursor to");
+      const tokens = await (await trade(await codeOf(await consent(cookie, await query(ask))), ask)).json() as Tokens;
+      expect((await ping(tokens.access_token)).status).toBe(200);
+    }
     const { connections } = await (await get(ROUTES.connections, { authorization: `Bearer ${token}` })).json() as ConnectionsResponse;
-    expect(connections).toMatchObject([{ name: "Cursor", host: "cursor.com" }]);
-    expect((await get(`/start/connect?${await query({ ...ask, redirect_uri: "https://evil.example/cb" })}`, { cookie })).status).toBe(400);
-    expect(fetched).toEqual([]);
+    expect(connections[0]).toMatchObject({ name: "Cursor", host: "cursor.com" });
+    // On its document, but not on our list.
+    expect((await page({ client_id: id, redirect_uri: "https://grok.com/connectors-oauth-exchange-code/" })).status).toBe(400);
 
-    build({ mcpClientHosts: ["claude.ai"] });
-    await store.setSwitch("mcp.server", true, crypto.randomUUID());
-    expect((await register({ redirect_uris: [local] })).status).toBe(400);
+    config.mcpClientHosts = ["claude.ai"];
+    expect((await register(JSON.stringify({ redirect_uris: [local] }))).status).toBe(400);
+    await store.setSwitch("mcp.server", false, crypto.randomUUID());
+    expect((await register(JSON.stringify({ redirect_uris: [local] }))).status).toBe(404);
   });
 
   // Anybody can send a person here with a local address, so the name is not proof of who asked.
@@ -352,10 +364,14 @@ describe("who may ask", () => {
     const body = await (await page({ redirect_uri: "http://localhost:3118/callback" })).text();
     expect(body).toContain("Allow this only if you just started it yourself");
     expect(await (await page({})).text()).not.toContain("only if you just started it");
+    // VS Code's page passes the answer on to whatever address on this computer the request named.
+    const id = "https://vscode.dev/oauth/client-metadata.json", redirect_uri = "https://vscode.dev/redirect";
+    serve = () => Response.json({ client_id: id, client_name: "Visual Studio Code", redirect_uris: [redirect_uri] });
+    expect(await (await page({ client_id: id, redirect_uri })).text()).toContain("Allow this only if you just started it yourself");
   });
 
-  // A browser cannot be told to allow a form that ends there: CSP has no spelling for an IPv6 host.
-  it("refuses the IPv6 loopback, which the page could not go back to", async () => {
+  // No client on the list returns there.
+  it("refuses the IPv6 loopback", async () => {
     serve = () => Response.json({ ...DOCUMENT, redirect_uris: ["http://[::1]/callback"] });
     expect((await page({ redirect_uri: "http://[::1]:3118/callback" })).status).toBe(400);
   });
@@ -422,7 +438,7 @@ describe("codes and tokens", () => {
 
   it("lets a code lapse after a minute and an access token after an hour", async () => {
     const { cookie } = await person();
-    const code = codeOf(await consent(cookie, await query()));
+    const code = await codeOf(await consent(cookie, await query()));
     setSystemTime(Date.now() + 61_000);
     expect((await trade(code)).status).toBe(400);
     const { tokens } = await connected();
@@ -494,7 +510,7 @@ describe("codes and tokens", () => {
       (store as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { seen.push([m, ...a]); return was(...a); };
     }
     const who = await person();
-    const code = codeOf(await consent(who.cookie, await query()));
+    const code = await codeOf(await consent(who.cookie, await query()));
     const first = await (await trade(code)).json() as Tokens;
     const second = await (await refresh(first.refresh_token)).json() as Tokens;
     await ping(second.access_token);
@@ -826,7 +842,7 @@ describe("the write tools", () => {
 
   it("keeps one assistant's request id apart from another's on the same account", async () => {
     const { userId, cookie, client } = await writer();
-    const tokens = await (await trade(codeOf(await consent(cookie, await query({ state: "s-2" }))))).json() as Tokens;
+    const tokens = await (await trade(await codeOf(await consent(cookie, await query({ state: "s-2" }))))).json() as Tokens;
     const id = crypto.randomUUID();
     const mine = (await propose(client, "porridge", id)).data.proposal_id;
     const theirs = (await propose(await assistant(tokens.access_token), "porridge", id)).data.proposal_id;
@@ -1128,7 +1144,7 @@ describe("subscribers only", () => {
 
   it("ended between Allow and the code's trade: connected, and still answered with nothing", async () => {
     const who = await person();
-    const code = codeOf(await consent(who.cookie, await query()));
+    const code = await codeOf(await consent(who.cookie, await query()));
     await subscribe(who.userId, -1);
     const tokens = await (await trade(code)).json() as Tokens;
     expect((await call(await assistant(tokens.access_token), "get_day")).data).toEqual(NEEDED);
@@ -1139,7 +1155,7 @@ describe("subscribers only", () => {
     await store.setSwitch("mcp.server", true, crypto.randomUUID());
     const who = await person(crypto.randomUUID(), false);
     expect((await listed(who.token)).url).toBe(`${ORIGIN}/mcp`);
-    const tokens = await (await trade(codeOf(await consent(who.cookie, await query())))).json() as Tokens;
+    const tokens = await (await trade(await codeOf(await consent(who.cookie, await query())))).json() as Tokens;
     expect((await call(await assistant(tokens.access_token), "get_day")).isError).toBe(false);
   });
 });
@@ -1179,7 +1195,7 @@ describe("the official client, over a socket", () => {
       method: "POST", redirect: "manual", headers: { cookie: who.cookie, origin: base },
       body: new URLSearchParams([["request", asked.searchParams.toString()], ["decision", "allow"]]),
     });
-    await first.finishAuth(new URL(allowed.headers.get("location")!).searchParams);
+    await first.finishAuth((await onward(allowed)).searchParams);
 
     const client = new Client({ name: "test", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { authProvider: provider }));

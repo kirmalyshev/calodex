@@ -7,7 +7,7 @@
 import type { ConnectionsResponse } from "@eait/shared";
 import { hashToken, newSessionToken } from "../auth/tokens.ts";
 import { timingSafeEqual } from "../auth/timingsafe.ts";
-import { clientHost, clientListed, redirectAllowed, type McpClient, type McpClients } from "../mcp/clients.ts";
+import { clientListed, redirectAllowed, type McpClient, type McpClients } from "../mcp/clients.ts";
 import type { McpAccess, McpTokenPair } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { assistantsAllowed } from "./entitlement.ts";
@@ -167,7 +167,7 @@ export async function connections(deps: EngineDeps, userId: string, issuer: stri
   return {
     url: (await assistantsAllowed(deps, userId)) ? `${issuer}${MCP_PATH}` : null,
     connections: (await deps.store.mcpConnections(userId)).map((c) => ({
-      id: c.id, name: c.clientName, host: clientHost(c.clientId),
+      id: c.id, name: c.clientName, host: new URL(c.clientId).hostname,
       connectedAt: new Date(c.createdAt).toISOString(), lastUsedAt: new Date(c.lastUsedAt).toISOString(),
     })),
   };

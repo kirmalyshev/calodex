@@ -57,6 +57,24 @@ ${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(COPY.seeP
 `, "en", "ob");
 }
 
+/**
+ * After Allow or Don't allow: sends the browser on to the client. A PAGE AND NOT A REDIRECT, because a
+ * browser holds every later hop of a form's redirect to `form-action`, and some clients' own addresses
+ * redirect again. It also keeps the code out of an access log's `Location`.
+ */
+export function connectLeaving(client: string, location: string): string {
+  const heading = fill(COPY.leavingHeading, { client });
+  return shell(heading, `${wtop()}
+<meta http-equiv="refresh" content="0;url=${escape(location)}">
+<div class="wmain one"><div class="wcol">
+<div class="sup">
+<h1>${escape(heading)}</h1>
+<a class="cta p" href="${escape(location)}">${escape(COPY.leavingLink)}</a>
+</div>
+</div></div>
+`, "en", "ob");
+}
+
 const REFUSED = {
   unlisted: [COPY.unlistedHeading, COPY.unlisted],
   invalid: [COPY.invalidHeading, COPY.invalid],

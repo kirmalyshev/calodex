@@ -8,7 +8,7 @@ import {
   type EngineDeps,
 } from "../engine/index.ts";
 import type { McpClients } from "../mcp/clients.ts";
-import { connect, connectRefused, connectSubscribe, html } from "./page.ts";
+import { connect, connectLeaving, connectRefused, connectSubscribe, html } from "./page.ts";
 
 /** Longer than any real request, and short enough for the cookie that carries it across a sign-in. */
 const MAX_REQUEST = 2_000;
@@ -34,8 +34,10 @@ export type ConnectAnswer =
   /** Nobody is signed in: keep `request`, sign them in, and bring them back. */
   | { kind: "sign-in"; request: string };
 
-const page = (body: string, status = 200, formAction: readonly string[] = []): ConnectAnswer =>
-  ({ kind: "response", response: html(body, status, { formAction }) });
+const page = (body: string, status = 200): ConnectAnswer => ({ kind: "response", response: html(body, status) });
+
+/** VS Code's page, which passes the answer on to a local address the request names. So it is a local app too. */
+const LOCAL_RELAY = "https://vscode.dev/redirect";
 
 /**
  * A POST this page's own form made. STRICTER THAN `/start`'s other forms, which let a request with
@@ -70,16 +72,15 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   if (!(await assistantsAllowed(deps, ctx.userId))) return page(connectSubscribe(request.client.name, ctx.pay));
 
   if (form !== null) {
-    return { kind: "go", location: form.get("decision") === "allow"
+    return page(connectLeaving(request.client.name, form.get("decision") === "allow"
       ? await allowMcpAuthorization(deps, ctx.userId, issuer, request)
-      : denyMcpAuthorization(issuer, request) };
+      : denyMcpAuthorization(issuer, request)));
   }
   const target = new URL(request.redirectUri);
   return page(connect({
     client: request.client.name,
-    target: target.protocol === "https:" ? target.hostname : null,
+    target: target.protocol === "https:" && request.redirectUri !== LOCAL_RELAY ? target.hostname : null,
     account: await deps.store.emailForUser(ctx.userId),
     request: params.toString(), action: ctx.path,
-    // The answer is a redirect to the client, and `form-action` is checked against that hop too.
-  }), 200, [target.origin]);
+  }));
 }
