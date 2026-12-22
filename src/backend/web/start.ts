@@ -344,7 +344,7 @@ export interface StartContext {
   /** The billed allowance, spent on a chat turn exactly as the API's message route spends it. */
   limitAnalysis?: (() => number | null) | undefined;
   /** Connecting an AI assistant (#1180): the OAuth issuer, and how a client's document is read. */
-  mcp: { issuer: string; clients: McpClients };
+  mcp: { issuer: string; clients: McpClients; limit: (userId: string) => number | null };
 }
 
 const notFound = (): Response =>
@@ -819,7 +819,7 @@ async function routeStart(
   // ── Connecting an AI assistant (#1180) ────────────────────────────────────────────────────
   if (pathname === CONNECT_PATH) {
     const answer = await connectRoute(req, url, {
-      deps: ctx.deps, clients: ctx.mcp.clients, issuer: ctx.mcp.issuer, origin: ctx.origin, userId, path: CONNECT_PATH,
+      deps: ctx.deps, clients: ctx.mcp.clients, issuer: ctx.mcp.issuer, origin: ctx.origin, userId, path: CONNECT_PATH, limit: ctx.mcp.limit,
     });
     if (answer.kind === "not-found") return notFound();
     if (answer.kind === "sign-in") {
@@ -829,7 +829,11 @@ async function routeStart(
     if (CONNECT_COOKIE in cookies) res.headers.append("set-cookie", clearCookie(CONNECT_COOKIE, secure));
     return res;
   }
-  /** Where a finished sign-in goes: back to the assistant's request when one was waiting, else on as ever. */
+  /**
+   * Where a finished sign-in goes: back to the assistant's request when one was waiting, else on as
+   * ever. A new person has the questions and the plan ahead, longer than the request lives, so they go
+   * there and connect from the assistant again afterwards.
+   */
   const afterSignIn = async (id: string, landed: Profile | null): Promise<string> => {
     const waiting = cookies[CONNECT_COOKIE];
     if (waiting && landed?.onboarded_at != null) return `${CONNECT_PATH}?${new URLSearchParams(waiting)}`;

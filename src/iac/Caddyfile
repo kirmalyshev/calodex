@@ -131,6 +131,8 @@
 				request>headers>User-Agent delete
 				request>headers>Referer delete
 				request>headers>Cookie delete
+				# An authorization answer is a redirect with a live `code` in it.
+				resp_headers>Location delete
 			}
 		}
 	}

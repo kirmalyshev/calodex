@@ -71,9 +71,14 @@ async function getDays(deps: EngineDeps, userId: string, from: string, to: strin
   const r = await days(deps, userId, from, to);
   if (r === null) return { refused: "not-onboarded" };
   return { ok: {
-    target_kcal: Math.round(r.targetKcal),
+    // `r.targetKcal` stays behind: it is the plan, and a day's target less the plan is the energy Apple
+    // Health measured.
     streak_days: r.streak,
-    days: r.days.filter((d) => d.when !== "future").map((d) => ({ date: d.date, logged: d.logged, kcal: d.logged ? Math.round(d.kcal ?? 0) : null })),
+    days: r.days.filter((d) => d.when !== "future").map(({ date: on, logged, calories: c }) => ({
+      date: on, logged, target_kcal: c?.target ?? null,
+      kcal: logged ? c?.eaten ?? null : null, left_kcal: logged ? c?.left ?? null : null, over_kcal: logged ? c?.over ?? null : null,
+      estimated: c?.guessed ?? false,
+    })),
   } };
 }
 
@@ -109,7 +114,8 @@ const refusedBy = (r: { kind: string; scope?: string }): Answer => ({ refused: r
 async function proposeMeal(deps: EngineDeps, access: McpAccess, limitBilled: LimitBilled, text: string, requestId: string): Promise<Answer> {
   if (text.trim() === "") return { refused: "text required" };
   // The person's phone claims turns in the same table, so an assistant's id is kept to its own connection.
-  const clientId = `mcp:${(await hashToken(`${access.connectionId}:${requestId}`)).slice(0, 40)}`;
+  // The words are in it because a model makes the id up: a reused one must not answer with an old meal.
+  const clientId = `mcp:${(await hashToken(JSON.stringify([access.connectionId, requestId, text]))).slice(0, 40)}`;
   // A repeat is answered from the first attempt and costs nothing, so the limit does not count it.
   const replay = (await deps.store.getTurn(access.userId, clientId)) !== null;
   if (!replay && !limitBilled(access.userId)) return { refused: "cap-exceeded: address" };
@@ -121,7 +127,7 @@ async function proposeMeal(deps: EngineDeps, access: McpAccess, limitBilled: Lim
 
 async function confirmMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
   const r = await confirmPendingMeal(deps, userId, id);
-  return r.kind === "logged" ? { ok: { logged: true, meal_id: r.mealId, date: r.date, meal: plateView(r.analysis) } } : refusedBy(r);
+  return r.kind === "logged" ? { ok: { logged: true, meal_id: r.mealId, date: r.date, estimated: mealIsGuessed({ ...r.analysis, corrected: false }), meal: plateView(r.analysis) } } : refusedBy(r);
 }
 
 async function cancelMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
@@ -146,7 +152,7 @@ async function correctMeal(deps: EngineDeps, userId: string, id: string, asked: 
   if (Object.keys(edit).length === 0 || !isEditMealRequest(edit)) return { refused: "send the totals to change, or one item, not both" };
   // `measure` off: the portion prior learns from numbers a person typed, and a model typed these.
   const r = await editMeal(deps, userId, id, edit, { measure: false });
-  return r.kind === "updated" ? { ok: { corrected: true, meal_id: r.mealId, meal: plateView(r.analysis) } } : refusedBy(r);
+  return r.kind === "updated" ? { ok: { corrected: true, meal_id: r.mealId, estimated: mealIsGuessed({ ...r.analysis, corrected: true }), meal: plateView(r.analysis) } } : refusedBy(r);
 }
 
 async function deleteMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
@@ -192,8 +198,8 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
 
     server.registerTool("get_days", {
       title: "Read a range of days",
-      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, with the current daily target and the `
-        + "streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
+      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, each with its own target and what `
+        + "was left or over, and the streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
       inputSchema: z.object({ from: date.describe("First day, YYYY-MM-DD"), to: date.describe("Last day, YYYY-MM-DD") }),
       annotations: READ,
     }, ({ from, to }) => run("get_days", () => getDays(deps, userId, from, to)));

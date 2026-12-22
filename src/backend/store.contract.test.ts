@@ -5779,6 +5779,14 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       expect(await s.spendMcpCode(hash)).toBeNull();
     });
 
+    it("gives a code to one of two callers at the same moment", async () => {
+      const s = await open();
+      const hash = await secret();
+      await s.putMcpCode(await user(), hash, code());
+      const got = await Promise.all([1, 2, 3, 4].map(() => s.spendMcpCode(hash)));
+      expect(got.filter((g) => g !== null)).toHaveLength(1);
+    });
+
     it("ends at a merge: a consent never follows an anonymous session into the real account", async () => {
       const s = await open();
       const [anon, real] = [await user(), await s.createUser("en")];
@@ -5825,6 +5833,21 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       // The newest tokens die with it: nobody can say which holder is the thief.
       for (const t of [second, repeat]) expect(await s.mcpAccess(t.accessHash)).toBeNull();
       expect(await s.refreshMcpConnection(second.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+
+    // A copy stolen and used inside the grace: both holders get a pair, and only one may go on.
+    it("lets one of two successors live: once it is replaced, the other one's use ends the connection", async () => {
+      const s = await open();
+      const userId = await user();
+      const [first, mine, theirs, next] = [await pair(), await pair(), await pair(), await pair()];
+      await s.openMcpConnection(userId, grant, first);
+      await Promise.all([mine, theirs].map((t) => s.refreshMcpConnection(first.refreshHash, CLIENT, t, GRACE)));
+      clock += HOUR;
+      expect(await s.refreshMcpConnection(mine.refreshHash, CLIENT, next, GRACE)).not.toBeNull();
+      clock += HOUR / 2;
+      expect(await s.refreshMcpConnection(theirs.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpAccess(next.accessHash)).toBeNull();
       expect(await s.mcpConnections(userId)).toEqual([]);
     });
 

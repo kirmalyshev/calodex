@@ -42,7 +42,8 @@ export function clientListed(config: Pick<Config, "mcpClientHosts">, clientId: s
     && u.pathname !== "/" && u.href === clientId && config.mcpClientHosts.includes(u.hostname);
 }
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** No `[::1]`: CSP cannot name an IPv6 host, so the browser would block the form's way back to it. */
+const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 
 /**
  * Whether `asked` is one of the client's registered addresses. EXACT, with the one exception the
