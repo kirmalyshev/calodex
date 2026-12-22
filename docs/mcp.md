@@ -93,7 +93,7 @@ are marked read-only or destructive so it appears.
 | Threat | What stops it | Test |
 |---|---|---|
 | Stolen access token | Expires in 1 hour, opens only `/mcp`, only its scopes | It gets 401 on every `/v1` route; an app token gets 401 at `/mcp` |
-| Stolen refresh token | Replaced on use; reuse of an old one ends the connection | Reusing a spent token kills the newest one too. A repeat within 30 s is a lost answer and is served; of the two successors only one goes on |
+| Stolen refresh token | Replaced on use; reuse of an old one ends the connection | Reusing a spent token kills the newest one too. A repeat within 30 s is a lost answer and is served; of the two successors only one goes on, so an assistant that keeps both has to be connected again |
 | Stolen code | PKCE, one use, exact redirect | Wrong verifier, second use, other client, other redirect: each refused |
 | Leaked database | Only hashes stored | The store is handed hashes only, for every code and token |
 | Fake or tricked consent | Client host list, exact redirects (any port on loopback only), POST with `Origin`, no framing | Unlisted host, cross-site POST and altered redirect are refused; no redirect is sent to an unverified address |

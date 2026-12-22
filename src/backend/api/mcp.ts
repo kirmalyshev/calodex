@@ -6,6 +6,7 @@
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_SCOPES } from "@eait/shared";
 import { MCP_PATH, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
+import { boundedText } from "../mcp/clients.ts";
 import { START_PREFIX } from "../web/start.ts";
 
 const RESOURCE_METADATA = "/.well-known/oauth-protected-resource";
@@ -110,8 +111,12 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   }
   const wait = ctx.limitCalls(access.userId);
   if (wait !== null) return json({ error: "rate-limited" }, 429, { "retry-after": String(wait) });
-  // The SDK runs every message of a batch, and the allowance above counted one. A body past the bound is its to refuse.
-  if (req.method === "POST" && Number(req.headers.get("content-length") ?? 0) <= MAX_CALL_BYTES
-    && (await req.clone().text()).trimStart().startsWith("[")) return json({ error: "batch not supported" }, 400);
-  return server.fetch(req);
+  if (req.method !== "POST") return server.fetch(req);
+  const body = await boundedText(req, MAX_CALL_BYTES);
+  if (body === null) return json({ error: "too large" }, 413);
+  // The SDK runs every message of a batch, and the allowance above counted one.
+  if (body.trimStart().startsWith("[")) return json({ error: "batch not supported" }, 400);
+  const headers = new Headers(req.headers);
+  headers.delete("content-length");
+  return server.fetch(new Request(req.url, { method: "POST", headers, body }));
 }

@@ -424,6 +424,22 @@ describe("codes and tokens", () => {
     expect(await res.json()).toEqual({ error: "batch not supported" });
   });
 
+  it("stops reading a call at its bound, whatever length it claims, and never lets a batch past it", async () => {
+    const { tokens } = await connected();
+    const send = (body: string | ReadableStream, length?: string) => handle(new Request(`${ORIGIN}/mcp`, {
+      method: "POST", body, headers: {
+        "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tokens.access_token}`,
+        ...(length === undefined ? {} : { "content-length": length }),
+      },
+    }));
+    const batch = JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }]);
+    for (const length of [undefined, "1", "abc"]) expect((await send(batch, length)).status).toBe(400);
+    let pulled = 0;
+    const endless = new ReadableStream({ pull(c) { pulled += 1; if (pulled > 500) c.close(); else c.enqueue(new Uint8Array(16 * 1024).fill(32)); } });
+    expect((await send(endless)).status).toBe(413);
+    expect(pulled).toBeLessThan(20);
+  });
+
   it("hands the store hashes, never a code or a token", async () => {
     const seen: unknown[][] = [];
     for (const m of ["putMcpCode", "spendMcpCode", "openMcpConnection", "refreshMcpConnection", "mcpAccess", "revokeMcpToken"] as const) {
