@@ -41,7 +41,8 @@ secret in argv. Local mode sets `EAIT__DEPLOY__BIND_ADDR=127.0.0.1`, `EAIT__DEPL
 from the backend's log. With a domain it never writes `log` — a live code in a public host's log is
 an account for whoever reads it — and says that a mail key or an OAuth client is needed. It checks
 `/start` as well as `/health`: a stack nobody can sign in to is not up. `EAIT__DEPLOY__BIND_ADDR`, `EAIT__DEPLOY__HTTP_PORT` and
-`EAIT__DEPLOY__HTTPS_PORT` only move the PUBLISHED side of Caddy's ports.
+`EAIT__DEPLOY__HTTPS_PORT` only move the PUBLISHED side of Caddy's ports. An `http://` site gets
+`HTTPS_PORT=0`, any free port, on every run: it never uses 443, and something else may hold it.
 
 ## The one rule everything here serves
 

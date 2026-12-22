@@ -38,6 +38,7 @@ function install(start: string, env: Record<string, string> = {}, keep?: (exampl
     code: run.exitCode,
     out: run.stdout.toString() + run.stderr.toString(),
     mail: /^EAIT__BACKEND__MAIL_PROVIDER=(.*)$/m.exec(file)?.[1],
+    https: /^EAIT__DEPLOY__HTTPS_PORT=(.*)$/m.exec(file)?.[1],
   };
 }
 
@@ -77,6 +78,27 @@ describe("the installer leaves a person able to sign in, or says what is missing
     expect(r.code).toBe(1);
     expect(r.mail).toBe("resend");
     expect(r.out).toContain("EAIT__BACKEND__MAIL_PROVIDER=log");
+  });
+});
+
+// calodex#1197: a localhost site is plain HTTP, so holding 443 only makes the install fail where
+// something else has it. Host port 0 is any free one.
+describe("the port a localhost install never uses", () => {
+  const local = (port: string) => (example: string) => example
+    .replace(/^EAIT__DEPLOY__DOMAIN=.*$/m, "EAIT__DEPLOY__DOMAIN=http://localhost")
+    .replace(/^EAIT__DEPLOY__HTTPS_PORT=.*$/m, `EAIT__DEPLOY__HTTPS_PORT=${port}`);
+
+  it("is not 443 on a fresh localhost install", () => {
+    expect(install("200").https).toBe("0");
+  });
+
+  it("is moved off 443 by a second run, so the install that failed on it recovers", () => {
+    expect(install("200", {}, local("443")).https).toBe("0");
+  });
+
+  it("keeps a port the operator chose, and 443 on a public host", () => {
+    expect(install("200", {}, local("8443")).https).toBe("8443");
+    expect(install("200", PUBLIC).https).toBe("443");
   });
 });
 

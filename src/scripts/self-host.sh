@@ -117,6 +117,12 @@ main() {
     [ -z "$key" ] || set_var "$ENVF" EAIT__BACKEND__TELEGRAM_BOT_TOKEN "$key"
   fi
 
+  # An `http://` site never uses 443, and publishing it fails the install where something else holds
+  # it. 0 is any free port. On every run, so an install that already failed this way recovers.
+  case "$(get "$ENVF" EAIT__DEPLOY__DOMAIN):$(get "$ENVF" EAIT__DEPLOY__HTTPS_PORT)" in
+    http://*:443) set_var "$ENVF" EAIT__DEPLOY__HTTPS_PORT 0 ;;
+  esac
+
   if [ -z "$(get "$ENVF" EAIT__BACKEND__LLM_API_KEY)" ]; then
     key=${EAIT__BACKEND__LLM_API_KEY:-}
     [ -n "$key" ] || key=$(ask "OpenRouter API key (https://openrouter.ai/keys): ")
