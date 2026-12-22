@@ -114,7 +114,9 @@ are marked read-only or destructive so it appears.
   real address. The public paths (metadata, `/mcp` without a token, the step before sign-in) then answer
   everybody; the consent page, the tools and the settings answer 404 or 401 to any other account. Taking an account
   off the list, which needs a restart, stops its next call. The switch, once on, is on for everybody.
-- One log line per call: account, connection, tool, outcome, duration. Never arguments, results or names.
+- One log line per call, and one when an assistant is connected or disconnected in the settings: the connection's
+  id, the tool, the outcome, the duration. Never the account, arguments, results or names. The id is random and its row goes with the
+  connection or the account, so a line left in the log then leads to nobody.
 
 ## Threats, and the test that stops each
 

@@ -143,7 +143,7 @@ export async function mcpToken(deps: EngineDeps, issuer: string, form: URLSearch
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
       if (!timingSafeEqual(Buffer.from(digest).toString("base64url"), grant.challenge)) return { error: "invalid_grant" };
       const id = await deps.store.openMcpConnection(grant.userId, grant, tokens.pair);
-      console.log(`[eait] mcp connected: account ${grant.userId}, connection ${id}`);
+      console.log(`[eait] mcp connected: connection ${id}`);
       return issued;
     }
     case "refresh_token": {
@@ -182,6 +182,6 @@ export async function connections(deps: EngineDeps, userId: string, issuer: stri
 /** Null when the id is not one of this account's connections. */
 export async function disconnect(deps: EngineDeps, userId: string, id: string, issuer: string): Promise<ConnectionsResponse | null> {
   if (!(await deps.store.revokeMcpConnection(userId, id))) return null;
-  console.log(`[eait] mcp disconnected: account ${userId}, connection ${id}`);
+  console.log(`[eait] mcp disconnected: connection ${id}`);
   return connections(deps, userId, issuer);
 }
