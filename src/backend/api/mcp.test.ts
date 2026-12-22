@@ -835,7 +835,7 @@ describe("the write tools", () => {
 
   it("keeps one assistant's request id apart from another's on the same account", async () => {
     const { userId, cookie, client } = await writer();
-    const tokens = await (await trade(codeOf(await consent(cookie, await query({ state: "s-2" }))))).json() as Tokens;
+    const tokens = await (await trade(await codeOf(await consent(cookie, await query({ state: "s-2" }))))).json() as Tokens;
     const id = crypto.randomUUID();
     const mine = (await propose(client, "porridge", id)).data.proposal_id;
     const theirs = (await propose(await assistant(tokens.access_token), "porridge", id)).data.proposal_id;
