@@ -20,7 +20,7 @@ import { PKCS8_BEGIN, PKCS8_END, applePrivateKeyFromEnv, configDefaults, demoCon
  * make a test read the ambient environment again.
  */
 const VARS = [
-  "EAIT__BACKEND__LLM_REASONING_EFFORT", "EAIT__BACKEND__LLM_PROVIDER_SORT",
+  "EAIT__BACKEND__LLM_REASONING_EFFORT", "EAIT__BACKEND__LLM_PROVIDER_SORT", "EAIT__BACKEND__LLM_PROVIDER_ORDER",
   "EAIT__BACKEND__DATABASE_URL", "EAIT__BACKEND__LLM_API_KEY", "EAIT__BACKEND__LLM_BASE_URL", "EAIT__BACKEND__LLM_TIMEOUT_MS", "EAIT__BACKEND__LLM_MODEL", "EAIT__BACKEND__LLM_PROVIDER",
   "EAIT__BACKEND__LLM_MAX_TOKENS", "EAIT__BACKEND__LLM_CHAT_MODEL", "EAIT__BACKEND__LLM_ROUTE_STALL_MS", "EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS",
   "EAIT__BACKEND__LLM_INPUT_PRICE_PER_MTOK", "EAIT__BACKEND__LLM_OUTPUT_PRICE_PER_MTOK",
@@ -104,6 +104,24 @@ describe("loadConfig", () => {
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_ORDER: "alibaba,novita" });
     expect(loadConfig().llmProviderOrder).toBe("alibaba,novita");
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_ORDER: "" });
+    expect(loadConfig().llmProviderOrder).toBe("");
+  });
+
+  it("derives the pin from the model when the variable is unset: an openai/* model pins openai, anything else deepinfra (#4813)", () => {
+    withRequired({ EAIT__BACKEND__LLM_MODEL: "openai/gpt-6.2-sol" });
+    expect(loadConfig().llmProviderOrder).toBe("openai");
+    withRequired({ EAIT__BACKEND__LLM_MODEL: "qwen/qwen3-vl-235b-a22b-instruct" });
+    expect(loadConfig().llmProviderOrder).toBe("deepinfra");
+  });
+
+  it("refuses an explicit pin that does not serve an openai/* model, naming both variables (#4813)", () => {
+    withRequired({ EAIT__BACKEND__LLM_MODEL: "openai/gpt-6.2-sol", EAIT__BACKEND__LLM_PROVIDER_ORDER: "deepinfra" });
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__LLM_PROVIDER_ORDER/);
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__LLM_MODEL/);
+  });
+
+  it("an explicitly empty pin is the escape and is allowed for an openai/* model (#4813)", () => {
+    withRequired({ EAIT__BACKEND__LLM_MODEL: "openai/gpt-6.2-sol", EAIT__BACKEND__LLM_PROVIDER_ORDER: "" });
     expect(loadConfig().llmProviderOrder).toBe("");
   });
 

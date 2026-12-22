@@ -754,6 +754,23 @@ function required(name: string): string {
  * read there is how a present-but-empty variable became `Number("")` — zero — and a typo became
  * `NaN`, which `JSON.stringify` writes as `null` and a provider reads as "not sent".
  */
+/**
+ * The provider pin a model is routed through (calodex_app#4813). An explicit variable wins. Unset,
+ * an `openai/*` model pins `openai` itself, because the shipped DeepInfra pin does not serve it and
+ * switching to it must be one env change; any other model keeps the shipped pin. An explicit pin
+ * that leaves an `openai/*` model with no provider it serves is refused at boot, naming both
+ * variables, rather than every photo answering 404 on the first call.
+ */
+export function providerPinFor(model: string, explicit: string | undefined, shipped: string): string {
+  const openai = model.startsWith("openai/");
+  if (explicit === undefined) return openai ? "openai" : shipped;
+  const pins = explicit.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+  if (openai && pins.length > 0 && !pins.includes("openai")) {
+    throw new Error(`[eait] EAIT__BACKEND__LLM_PROVIDER_ORDER="${explicit}" does not serve EAIT__BACKEND__LLM_MODEL="${model}": include "openai", or set it empty to route freely`);
+  }
+  return explicit;
+}
+
 export function int(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return fallback;
@@ -1126,7 +1143,9 @@ export function loadConfig(): Config {
       ? required("EAIT__BACKEND__LLM_CHAT_MODEL")
       : (process.env.EAIT__BACKEND__LLM_CHAT_MODEL ?? d.llmChatModel),
     llmReasoningEffort,
-    llmProviderOrder: process.env.EAIT__BACKEND__LLM_PROVIDER_ORDER ?? d.llmProviderOrder,
+    llmProviderOrder: llmProvider === "openrouter"
+      ? providerPinFor(process.env.EAIT__BACKEND__LLM_MODEL ?? d.llmModel, process.env.EAIT__BACKEND__LLM_PROVIDER_ORDER, d.llmProviderOrder)
+      : (process.env.EAIT__BACKEND__LLM_PROVIDER_ORDER ?? d.llmProviderOrder),
     llmProviderSort,
     llmFallbackModels: process.env.EAIT__BACKEND__LLM_FALLBACK_MODELS ?? d.llmFallbackModels,
     // The key is OpenRouter's: a `*-cli` provider authenticates on the host instead, and an
