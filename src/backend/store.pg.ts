@@ -16,7 +16,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { PgBoss, fromBunSql } from "pg-boss";
 import type { FunnelDimension, FunnelDimensions, FunnelFilters, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
 import type {
-  DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion,
+  DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion, StoredHealthWorkout,
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
@@ -69,7 +69,9 @@ const HEALTH_UPSERT = `
   insert into health_days (user_id, date, ${HEALTH_COLUMNS.join(", ")}, updated_at)
   values ($1, $2, ${HEALTH_COLUMNS.map((_, i) => `$${i + 3}`).join(", ")}, now())
   on conflict (user_id, date) do update set
-    ${HEALTH_COLUMNS.map((c) => `${c} = excluded.${c}`).join(", ")},
+    ${HEALTH_COLUMNS.map((c) => c === "workouts"
+      ? `workouts = case when health_days.workouts_synced then health_days.workouts else excluded.workouts end`
+      : `${c} = excluded.${c}`).join(", ")},
     updated_at = now()`;
 
 /** Shape check for ids that get spliced into an array literal; every id here is one we issued. */
@@ -123,6 +125,7 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   push_open: "user_id",
   campaign_send: "user_id",
   health_days: "user_id",
+  health_workouts: "user_id",
   weights: "user_id",
   milestones: "user_id",
   turns: "user_id",
@@ -153,7 +156,7 @@ export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">>
   // An address, not a credential: the same phone is now signed into the real account.
   push_tokens: "moves",
   push_slot: "own", push_claim: "own", send_log: "moves", push_open: "moves", campaign_send: "own",
-  health_days: "own", weights: "own", milestones: "own",
+  health_days: "own", health_workouts: "own", weights: "own", milestones: "own",
   revenuecat_events: "moves", adservices_tokens: "moves",
   referral_grants: "own", referral_events: "own", referral_refunds: "own", promo_redemptions: "own", merged_users: "own",
   // Deleted, never moved: what let somebody into the emptied account must not open the real one.
@@ -1733,9 +1736,9 @@ alter table admin_values drop constraint if exists admin_values_key_check;
 alter table admin_values add constraint admin_values_key_check
   check (key in ('photo.compression', 'photo.max_edge_px'));
 
--- Daily health aggregates read off the user's phone. NEVER raw samples: this product uses a handful
--- of numbers per day, and a per-second heart rate series would be a large pile of special-category
--- data whose only property is risk.
+-- Daily health aggregates read off the user's phone. The workout list beside them is
+-- health_workouts below — the one sample-shaped exception. Never a per-second series: a
+-- heart-rate stream would be a large pile of special-category data whose only property is risk.
 --
 -- Primary key is (user_id, date), which is what makes a re-sent day a correction rather than a
 -- duplicate. The app re-reads a rolling window every sync because health data arrives late -- a
@@ -1755,6 +1758,30 @@ create table if not exists health_days (
 );
 ${HEALTH_COLUMN_DDL}
 create index if not exists health_days_user_date_idx on health_days(user_id, date);
+
+
+-- Whether this day's workout count came from its authoritative list. False for rows written by
+-- an older build or before workouts were read at all; true stays true over an empty list, which is
+-- the only representation of "the phone read this day and there were none".
+alter table health_days add column if not exists workouts_synced boolean not null default false;
+
+-- Apple Health workouts (#910): the one sample-shaped list this product keeps. Keyed on the
+-- account plus Health's own UUID because two accounts on one phone can see the same row. The date
+-- column is the server-zone day the workout STARTS in, repeated rather than a foreign key so a
+-- workout-only sync can create the sparse count row beside it in one transaction. Its calories are
+-- never added: active_kcal already contains them.
+create table if not exists health_workouts (
+  user_id       uuid not null references users(id) on delete cascade,
+  id            uuid not null,
+  date          text not null,
+  kind          integer not null,
+  start_at      timestamptz not null,
+  end_at        timestamptz not null,
+  kcal          double precision,
+  active_energy boolean not null,
+  primary key (user_id, id)
+);
+create index if not exists health_workouts_user_date_idx on health_workouts(user_id, date);
 
 -- The weigh-in log (S7): one typed weight per account per day.
 --
@@ -2038,6 +2065,17 @@ function toHealthDay(r: Record<string, unknown>): HealthDay {
     day[f.key] = v === null || v === undefined ? null : Number(v);
   }
   return day;
+}
+
+
+function toHealthWorkout(r: Record<string, unknown>): StoredHealthWorkout {
+  return {
+    id: String(r.id), date: String(r.date), kind: Number(r.kind),
+    start: new Date(String(r.start_at)).toISOString(),
+    end: new Date(String(r.end_at)).toISOString(),
+    kcal: r.kcal === null || r.kcal === undefined ? null : Number(r.kcal),
+    activeEnergy: r.active_energy === true,
+  };
 }
 
 function toProfile(r: UserRow): Profile {
@@ -2554,6 +2592,8 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   adminRecognition: "unscoped",
   putHealthDays: 0,
   healthDaysSince: 0,
+  healthWorkoutsForDate: 0,
+  healthWorkoutsSince: 0,
   putWeight: 0,
   deleteWeight: 0,
   milestoneMeals: 0,
@@ -3678,6 +3718,15 @@ export async function postgresStore(
               select 1 from onboarding_assignments t
               where t.user_id = ${intoUserId} and t.experiment_id = a.experiment_id)`;
         await tx`update onboarding_assignments set user_id = ${intoUserId} where user_id = ${fromUserId}`;
+        // Workouts follow their day, before the day rows themselves move: the surviving account's
+        // existing day is the conflict signal. A same-id row on the survivor also wins, because the
+        // primary key is (user, id) and Health's id is not proof two accounts mean one recording.
+        await tx`
+          delete from health_workouts w
+          where w.user_id = ${fromUserId}
+            and (exists (select 1 from health_days t where t.user_id = ${intoUserId} and t.date = w.date)
+              or exists (select 1 from health_workouts t where t.user_id = ${intoUserId} and t.id = w.id))`;
+        await tx`update health_workouts set user_id = ${intoUserId} where user_id = ${fromUserId}`;
         // Health days move, but NEVER over a day the real account already has. The direction is
         // anonymous -> real, and the real account's history is the one with deliberate corrections
         // in it. Filling a gap is a gift; overwriting is data loss with no undo. Matches
@@ -3689,6 +3738,12 @@ export async function postgresStore(
               select 1 from health_days t where t.user_id = ${intoUserId} and t.date = h.date
             )`;
         await tx`update health_days set user_id = ${intoUserId} where user_id = ${fromUserId}`;
+        // A recording both accounts held survives only on the real one. Any authoritative day that
+        // moved into a gap therefore has its count recomputed from the list it actually arrives with.
+        await tx`
+          update health_days h
+          set workouts = (select count(*) from health_workouts w where w.user_id = ${intoUserId} and w.date = h.date)
+          where h.user_id = ${intoUserId} and h.workouts_synced`;
         // Weigh-ins the anonymous session typed move by the same rule — a gap is a gift, a day
         // the real account already logged stays the real account's.
         await tx`
@@ -6932,10 +6987,11 @@ export async function postgresStore(
       return rows.length;
     },
 
-    async putHealthDays(userId, days) {
-      if (days.length === 0) return 0;
+    async putHealthDays(userId, days, workoutDays) {
+      if (days.length === 0 && workoutDays === undefined) return 0;
       // One transaction: a partially applied batch would leave a day updated and the next one not,
-      // and the phone would report a successful sync over a window it did not actually store.
+      // and the phone would report a successful sync over a window it did not actually store. The
+      // workout list is inside the same transaction because the count is derived from it.
       return await inTx(async (tx) => {
         for (const day of days) {
           await tx.unsafe(HEALTH_UPSERT, [
@@ -6943,6 +6999,61 @@ export async function postgresStore(
             day.date,
             ...HEALTH_FIELDS.map((f) => day[f.key] ?? null),
           ]);
+        }
+
+        if (workoutDays !== undefined) {
+          const affected = new Set<string>();
+          for (const list of workoutDays) {
+            const items = [...list.items];
+            const ids = items.map((w) => w.id);
+            // Replacement, never union: a workout missing from an authoritative day was deleted in
+            // Health. The same id elsewhere moves rather than duplicating, so its old day is an
+            // affected day too and its count is recomputed below.
+            await tx`
+              delete from health_workouts
+              where user_id = ${userId} and date = ${list.date}
+                and not (id = any(${uuidArray(ids)}::uuid[]))`;
+            const previous = ids.length === 0 ? [] : await tx`
+              select id, date from health_workouts
+              where user_id = ${userId} and id = any(${uuidArray(ids)}::uuid[])`;
+            for (const row of previous) {
+              const date = String(row.date);
+              if (date !== list.date) affected.add(date);
+            }
+            if (items.length > 0) {
+              const params: unknown[] = [userId, list.date];
+              const values = items.map((w, i) => {
+                const at = 3 + i * 6;
+                params.push(w.id, w.kind, w.start, w.end, w.kcal, w.activeEnergy);
+                return `($1,$2,$${at},$${at + 1},$${at + 2},$${at + 3},$${at + 4},$${at + 5})`;
+              }).join(",");
+              await tx.unsafe(`
+                insert into health_workouts (user_id, date, id, kind, start_at, end_at, kcal, active_energy)
+                values ${values}
+                on conflict (user_id, id) do update set
+                  date = excluded.date, kind = excluded.kind,
+                  start_at = excluded.start_at, end_at = excluded.end_at,
+                  kcal = excluded.kcal, active_energy = excluded.active_energy`, params);
+            }
+            affected.add(list.date);
+          }
+
+          for (const date of affected) {
+            const rows = await tx`
+              select
+                (select count(*) from health_workouts where user_id = ${userId} and date = ${date})::int as n,
+                exists(select 1 from health_days where user_id = ${userId} and date = ${date}) as has_day`;
+            const count = Number(rows[0]?.n ?? 0);
+            const hasDay = rows[0]?.has_day === true;
+            // An authoritative empty list over no row creates nothing: the row's mere existence is
+            // what clients read as "Health data arrived". Every other case carries exactly the list length.
+            if (!hasDay && count === 0) continue;
+            await tx.unsafe(`
+              insert into health_days (user_id, date, workouts, workouts_synced, updated_at)
+              values ($1, $2, $3, true, now())
+              on conflict (user_id, date) do update set
+                workouts = $3, workouts_synced = true, updated_at = now()`, [userId, date, count]);
+          }
         }
         return days.length;
       });
@@ -6955,12 +7066,27 @@ export async function postgresStore(
       return rows.map((r: Record<string, unknown>) => toHealthDay(r));
     },
 
+    async healthWorkoutsForDate(userId, date) {
+      const rows = await sql`
+        select * from health_workouts where user_id = ${userId} and date = ${date}
+        order by start_at desc`;
+      return rows.map((r: Record<string, unknown>) => toHealthWorkout(r));
+    },
+
+    async healthWorkoutsSince(userId, since) {
+      const rows = await sql`
+        select * from health_workouts where user_id = ${userId} and date >= ${since}
+        order by start_at desc`;
+      return rows.map((r: Record<string, unknown>) => toHealthWorkout(r));
+    },
+
     async pruneHealthDaysBefore(before) {
       // Across every account, deliberately — see the port. `returning date` rather than a count
       // query first: one statement, and nothing between a read and the delete it decided.
       // ponytail: seq scan, the primary key is (user_id, date) and there is no index on date
       // alone. It runs once a day over a table bounded by five years per account, and adding an
       // index to speed up a daily delete would cost every upsert on the sync path.
+      await sql`delete from health_workouts where date < ${before}`;
       const rows = await sql`delete from health_days where date < ${before} returning date`;
       return rows.length;
     },

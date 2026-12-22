@@ -5,9 +5,9 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
-  DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
+  DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
   Profile, Provider, PushKind, PushTemplateRow, SavedMeal,
 } from "@eait/shared";
@@ -499,6 +499,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   // `${userId}\n${date}` -> the day. One row per user per date, exactly as in Postgres, so the
   // upsert semantics the tests assert are the semantics production has.
   const healthDays = new Map<string, HealthDay & { userId: string }>();
+  // `${userId}\n${id}` -> the workout. Apple Health's id is unique inside one account, never across
+  // accounts, exactly as the Postgres primary key says. `healthWorkoutSynced` marks a date whose
+  // list is authoritative even when that list is empty — the state a count column cannot represent.
+  const healthWorkouts = new Map<string, StoredHealthWorkout & { userId: string }>();
+  const healthWorkoutSynced = new Set<string>();
   // `${userId}\n${date}` -> the typed weigh-in. One row per day — `putWeight` upserts, the last
   // write of a day winning, which is `on conflict` on Postgres and a `set` here.
   const weights = new Map<string, { userId: string; date: string; kg: number }>();
@@ -674,6 +679,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     // Health days are the most sensitive rows here — bodyweight, sleep, heart rate. Erasure that
     // left them would make the settings screen's promise false in the one place it matters most.
     for (const [k, d] of healthDays) if (d.userId === userId) healthDays.delete(k);
+    for (const [k, w] of healthWorkouts) if (w.userId === userId) healthWorkouts.delete(k);
+    for (const key of [...healthWorkoutSynced]) if (key.startsWith(`${userId}\n`)) healthWorkoutSynced.delete(key);
     // The typed weigh-ins are the same data by another door: they go with it.
     for (const [k, w] of weights) if (w.userId === userId) weights.delete(k);
     for (const [k, r] of milestones) if (r.userId === userId) milestones.delete(k);
@@ -1143,6 +1150,21 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       }
       for (const p of pendings.values()) if (p.userId === fromUserId) p.userId = intoUserId;
       for (const list of photos.values()) for (const p of list) if (p.userId === fromUserId) p.userId = intoUserId;
+      // Workouts follow their day, so this has to run BEFORE the health rows move: a day the real
+      // account already had keeps its own list, while a gap receives the anonymous one whole.
+      for (const [k, w] of healthWorkouts) {
+        if (w.userId !== fromUserId) continue;
+        healthWorkouts.delete(k);
+        const dayTaken = healthDays.has(`${intoUserId}\n${w.date}`);
+        const idTaken = healthWorkouts.get(`${intoUserId}\n${w.id}`) !== undefined;
+        if (!dayTaken && !idTaken) healthWorkouts.set(`${intoUserId}\n${w.id}`, { ...w, userId: intoUserId });
+      }
+      for (const key of [...healthWorkoutSynced]) {
+        if (!key.startsWith(`${fromUserId}\n`)) continue;
+        healthWorkoutSynced.delete(key);
+        const date = key.slice(fromUserId.length + 1);
+        if (!healthDays.has(`${intoUserId}\n${date}`)) healthWorkoutSynced.add(`${intoUserId}\n${date}`);
+      }
       // Health days move, but NEVER over a day the real account already has. The merge direction is
       // anonymous -> real, and the real account's own history is the one with a person's deliberate
       // corrections in it. Filling gaps is a gift; overwriting is data loss with no undo.
@@ -1151,6 +1173,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         healthDays.delete(k);
         const target = `${intoUserId}\n${d.date}`;
         if (!healthDays.has(target)) healthDays.set(target, { ...d, userId: intoUserId });
+      }
+      // A workout both sides held stays the survivor's one recording. If that was the whole list on
+      // a day moving into a gap, the day still moves — but its authoritative count follows the list
+      // it arrives with, not the anonymous account's count before the conflict was decided.
+      for (const [key, d] of healthDays) {
+        if (d.userId !== intoUserId || !healthWorkoutSynced.has(key)) continue;
+        d.workouts = [...healthWorkouts.values()].filter((w) => w.userId === intoUserId && w.date === d.date).length;
       }
       // Typed weigh-ins follow the same rule as health days: into a gap, never over a day the
       // surviving account already has. `store.pg.ts` runs the identical statements.
@@ -3439,11 +3468,40 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return n;
     },
 
-    async putHealthDays(userId, days) {
+    async putHealthDays(userId, days, workoutDays) {
       let written = 0;
       for (const day of days) {
-        healthDays.set(`${userId}\n${day.date}`, { ...clone(day), userId });
+        const key = `${userId}\n${day.date}`;
+        const previous = healthDays.get(key);
+        const next = { ...clone(day), userId };
+        if (previous && healthWorkoutSynced.has(key)) next.workouts = previous.workouts;
+        healthDays.set(key, next);
         written++;
+      }
+
+      if (workoutDays !== undefined) {
+        const affected = new Set<string>();
+        for (const list of workoutDays) {
+          const incoming = new Set(list.items.map((w) => w.id));
+          for (const [key, row] of [...healthWorkouts]) {
+            if (row.userId === userId && row.date === list.date && !incoming.has(row.id)) healthWorkouts.delete(key);
+          }
+          for (const item of list.items) {
+            const key = `${userId}\n${item.id}`;
+            const previous = healthWorkouts.get(key);
+            if (previous && previous.date !== list.date) affected.add(previous.date);
+            healthWorkouts.set(key, { ...clone(item), date: list.date, userId });
+          }
+          healthWorkoutSynced.add(`${userId}\n${list.date}`);
+          affected.add(list.date);
+        }
+        for (const date of affected) {
+          const count = [...healthWorkouts.values()].filter((w) => w.userId === userId && w.date === date).length;
+          const key = `${userId}\n${date}`;
+          const existing = healthDays.get(key);
+          if (!existing && count === 0) continue;
+          healthDays.set(key, { ...(existing ?? emptyHealthDay(date)), userId, workouts: count });
+        }
       }
       return written;
     },
@@ -3455,11 +3513,31 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .map(({ userId: _u, ...day }) => clone(day as HealthDay));
     },
 
+    async healthWorkoutsForDate(userId, date) {
+      return [...healthWorkouts.values()]
+        .filter((w) => w.userId === userId && w.date === date)
+        .sort((a, b) => b.start.localeCompare(a.start))
+        .map(({ userId: _u, ...w }) => clone(w));
+    },
+
+    async healthWorkoutsSince(userId, since) {
+      return [...healthWorkouts.values()]
+        .filter((w) => w.userId === userId && w.date >= since)
+        .sort((a, b) => b.start.localeCompare(a.start))
+        .map(({ userId: _u, ...w }) => clone(w));
+    },
+
     async pruneHealthDaysBefore(before) {
       // Across every account, like the statement it stands in for — see the port.
       let gone = 0;
       for (const [key, day] of healthDays) {
         if (day.date < before) { healthDays.delete(key); gone++; }
+      }
+      for (const [key, workout] of healthWorkouts) {
+        if (workout.date < before) healthWorkouts.delete(key);
+      }
+      for (const key of [...healthWorkoutSynced]) {
+        if (key.slice(key.indexOf("\n") + 1) < before) healthWorkoutSynced.delete(key);
       }
       return gone;
     },

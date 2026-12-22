@@ -5173,6 +5173,47 @@ function contract(name: string, make: () => Promise<Store>) {
         expect((await s.healthWorkoutsForDate(real, taken)).map((w) => w.id)).toEqual([own.id]);
       });
 
+      it("a merge keeps the count at the list length when one recording exists on both sides", async () => {
+        const s = await open();
+        const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+        const real = (await s.upsertDeviceUser(device(), "en")).userId;
+        const before = "2001-02-10";
+        const corrected = "2001-02-11";
+        const one = hk(before);
+        await put(s, anon, before, [one]);
+        await put(s, real, corrected, [{ ...one, start: `${corrected}T17:00:00.000Z`, end: `${corrected}T17:32:00.000Z` }]);
+
+        await s.mergeUsers(anon, real);
+
+        // The real account's corrected recording wins the shared id. The anonymous day still moves —
+        // the real account had no row for it — but its authoritative list is now empty, so its count
+        // must follow the list rather than arrive frozen at the anonymous account's old one.
+        expect(await s.healthWorkoutsForDate(real, before)).toEqual([]);
+        expect((await s.healthWorkoutsForDate(real, corrected)).map((w) => w.id)).toEqual([one.id]);
+        expect((await s.healthDaysSince(real, before)).find((d) => d.date === before)?.workouts).toBe(0);
+      });
+
+      it("replacement deletes what left the list, and an id sent on another day moves there", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const before = "2001-02-12";
+        const after = "2001-02-13";
+        const leaving = hk(before);
+        const moving = hk(before);
+        await put(s, u, before, [leaving, moving]);
+        await put(s, u, before, [moving]);
+        expect((await s.healthWorkoutsForDate(u, before)).map((w) => w.id)).toEqual([moving.id]);
+        expect((await s.healthDaysSince(u, before)).find((d) => d.date === before)?.workouts).toBe(1);
+
+        await put(s, u, after, [{
+          ...moving, start: `${after}T17:00:00.000Z`, end: `${after}T17:32:00.000Z`,
+        }]);
+        expect(await s.healthWorkoutsForDate(u, before)).toEqual([]);
+        expect((await s.healthWorkoutsForDate(u, after)).map((w) => w.id)).toEqual([moving.id]);
+        expect((await s.healthDaysSince(u, before)).find((d) => d.date === before)?.workouts).toBe(0);
+        expect((await s.healthDaysSince(u, after)).find((d) => d.date === after)?.workouts).toBe(1);
+      });
+
       it("the sweep deletes workouts older than the window", async () => {
         const s = await open();
         const u = (await s.upsertDeviceUser(device(), "en")).userId;
