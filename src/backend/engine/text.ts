@@ -298,7 +298,8 @@ export async function textTurn(
           return answered;
         } catch (e) {
           // The router's own `text` is NOT the answer: it computes nothing about the person's day
-          // and once read a pending meal's 13 g as 95 g of protein left (calodex#1220). A failed
+          // and once showed a pending meal's 13 g of protein as all the day had left — 95 g was
+          // really left (calodex#1220). A failed
           // coach is a failed turn — `analysis-failed`, the honest refusal — rather than a guess
           // shown as fact.
           console.error(`[eait] coach failed: ${(e as Error)?.message ?? e}`);
