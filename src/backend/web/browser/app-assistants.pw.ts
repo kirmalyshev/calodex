@@ -28,10 +28,31 @@ test("Copy link copies the server's address and says where it goes", async ({ in
   await expect(card).toContainText("Ask about your meals, or log them, from Claude or another AI assistant.");
   const rows = page.locator(".you .urows").first();
   expect((await card.boundingBox())!.y).toBeLessThan((await rows.boundingBox())!.y);
+  // In the page before it speaks, or a screen reader may not read it out.
+  await expect(card.locator("[role=status]:not([hidden])")).toBeEmpty();
   await card.getByRole("button", { name: "Copy link" }).click();
   await expect(card.getByRole("button", { name: "Copied" })).toBeVisible();
   await expect(card).toContainText("Paste it where your assistant adds connectors.");
   expect(await page.evaluate("navigator.clipboard.readText()")).toBe(URL_);
+});
+
+test("a copy that fails says so", async ({ inWebApp: page }) => {
+  const card = await open(page, { url: URL_, connections: [] });
+  // Refused by the browser, then no clipboard at all.
+  for (const clipboard of [`({ writeText: () => Promise.reject(new Error("denied")) })`, "undefined"]) {
+    await page.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: ${clipboard} })`);
+    await card.getByRole("button", { name: "Copy link" }).click();
+    await expect(card.getByRole("status")).toHaveText("Something went wrong. Try again.");
+    await page.reload();
+  }
+});
+
+test("Settings draws when the connections never answer", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/connections", () => {});
+  await page.goto("/#/you/settings");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "AI assistants" })).toHaveCount(0);
 });
 
 test("an assistant's panel disconnects it at once", async ({ inWebApp: page }) => {
@@ -55,8 +76,13 @@ test("an assistant's panel disconnects it at once", async ({ inWebApp: page }) =
   await panel.getByRole("button", { name: "Disconnect" }).click();
   await expect(panel).toHaveCount(0);
   await expect(card.getByRole("button", { name: /^Claude/ })).toHaveCount(0);
-  await expect(card.getByRole("button", { name: /^ChatGPT/ })).toBeVisible();
+  // The row that had the focus is gone: the next one takes it, and after the last the button.
+  await expect(card.getByRole("button", { name: /^ChatGPT/ })).toBeFocused();
   expect(deleted).toBe(1);
+  await page.route("**/api/v1/connections/c2", (r) => r.fulfill({ status: 404, json: { error: "not-found" } }));
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "ChatGPT" }).getByRole("button", { name: "Disconnect" }).click();
+  await expect(card.getByRole("button", { name: "Copy link" })).toBeFocused();
 });
 
 test("a disconnect that fails says so and keeps the assistant", async ({ inWebApp: page }) => {

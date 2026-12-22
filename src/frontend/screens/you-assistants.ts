@@ -39,11 +39,14 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
   } else {
     main.append(icon("copy"), document.createTextNode(c.copy));
     main.addEventListener("click", () => {
-      void navigator.clipboard?.writeText(url).then(() => {
+      // Inside `then`, so a browser with no clipboard fails the same way a refused one does.
+      void Promise.resolve().then(() => navigator.clipboard.writeText(url)).then(() => {
         main.replaceChildren(icon("check"), document.createTextNode(c.copied));
         next.textContent = c.paste;
-        next.hidden = false;
-      }, () => {});
+      }, (err: unknown) => {
+        console.error(err);
+        next.textContent = COPY.somethingWrong;
+      });
     });
   }
 
@@ -56,7 +59,14 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
     off.addEventListener("click", () => {
       off.disabled = true;
       failed.textContent = "";
-      const gone = (): void => { close(); paint(connections.filter((x) => x.id !== a.id)); };
+      const gone = (): void => {
+        const at = connections.findIndex((x) => x.id === a.id);
+        close();
+        paint(connections.filter((x) => x.id !== a.id));
+        // Its row had the focus: the one now in its place takes it, else the card's button.
+        const row = rows.children[Math.min(at, connections.length - 1)];
+        (row instanceof HTMLElement ? row : main).focus();
+      };
       void apiSend(`/connections/${encodeURIComponent(a.id)}`, { method: "DELETE" }).then(gone, (err: unknown) => {
         // Already disconnected, in another tab or on the phone.
         if (err instanceof ApiError && err.status === 404) return gone();
@@ -75,7 +85,6 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
       next.className = now.length > 0 ? "t13" : "t13 m";
       next.textContent = now.length > 0 ? c.waiting : c.subscription;
     }
-    next.hidden = next.textContent === "";
     rows.hidden = now.length === 0;
     rows.replaceChildren(...now.map((a) => {
       const used = assistantUsedLine(lang, zone, a.lastUsedAt, url === null, new Date());

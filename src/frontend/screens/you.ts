@@ -62,6 +62,9 @@ import {
 } from "../shell.ts";
 import { goalPrefsCard } from "./goal.ts";
 
+/** How long Settings waits for the assistants card before it draws its rows without it. */
+const ASSISTANTS_WAIT_MS = 1000;
+
 export async function youScreen(frame: Frame, mode: "profile" | "settings" = "profile"): Promise<HTMLElement> {
   const wrap = el("section", "you");
   // One h1 per page, clipped for the landmark — the boards draw no centred title on web.
@@ -1227,7 +1230,9 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const anonymous = ids !== null
       && !(ids.identities ?? []).some((i) => signsIn(i.provider) && i.provider !== "device");
     if (mode === "settings") {
-      const assistants = await assistantsRead;
+      // The one read that is waited on for a bounded time: the rows must not hang on a card.
+      const late = new Promise<null>((done) => setTimeout(done, ASSISTANTS_WAIT_MS, null));
+      const assistants = await Promise.race([assistantsRead, late]);
       if (mine !== drawing) return;
       clear(leftCol).append(...(assistants ? [assistants] : []), rowsCard(ids, rn), ...(anonymous ? [] : [signOutCard()]), rn.notice);
       return;

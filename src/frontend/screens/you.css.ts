@@ -62,6 +62,8 @@ export const youCss = `
 .you .refcard .cta { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .you .refcard .refst { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); display: flex; flex-direction: column; gap: 4px; }
 /* AI assistants (#1180) — phone/you-mcp*.html: Refer a friend's card, then a row per connected assistant. */
+/* The status line is in the page before it has words, and takes no room until then. */
+.you .refcard [role="status"]:empty { margin: 0; }
 .you .refcard .asrows { margin: 14px 0 -12px; }
 .you .refcard .asrows .opt { width: 100%; padding: 12px 0; font: inherit; font-size: 15px; align-items: center; color: inherit;
   text-align: left; background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; cursor: pointer; }
