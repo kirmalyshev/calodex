@@ -28,7 +28,7 @@ body { margin: 0; background: var(--bg); color: var(--ink);
 #app { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .wtop { display: flex; align-items: center; gap: 28px; padding: 0 40px; height: 64px;
   background: var(--surface); border-bottom: 1px solid var(--hair); }
-/* The wordmark: eait in the register's weight after the app icon's bowl, 24px. */
+/* The wordmark: eait in the register's weight after the app icon, 24px. */
 .wtop .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px;
   letter-spacing: -.02em; margin-right: 12px; }
 .wtop .wm { width: 24px; height: 24px; display: flex; }

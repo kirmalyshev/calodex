@@ -691,6 +691,14 @@ describe("editing the system prompts", () => {
 // validation runs on the WRITE. A lock screen is the one surface where "we will fix it in the next
 // fetch" is not available — the message has already been delivered.
 describe("the admin page", () => {
+  it("holds every id once, so a hidden copy of the mark cannot take another's gradients", () => {
+    // #gate holds the first mark and is display:none after sign-in; the menu's mark must not
+    // reference anything inside it (calodex_app#4908).
+    const ids = [...ADMIN_PAGE.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    expect(ADMIN_PAGE.match(/class="appicon"/g)).toHaveLength(3);
+  });
+
   it("offers a medical-list add control", () => {
     expect(ADMIN_PAGE).toContain("+ medical choice");
   });

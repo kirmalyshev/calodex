@@ -372,14 +372,30 @@ export const BRAND_ICONS = {
     '<path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/>',
     "0 0 16 16",
   ),
-  /** eait's own mark: the app icon's bowl on its emerald tile, as the landing favicon draws it (#1139, ieat-app#2873). */
+  /**
+   * eait's own mark: the app icon, Apple · 1 (calodex_app#4908), as
+   * `product/design/icon/apple-1/apple-1-light.svg` draws it (the gradient tile, the white
+   * viewfinder brackets, the apple and its soft shadow) on the rx=224 tile the phone's mask
+   * approximates. Its greens (#2A8552 to #1E6B3C) and the fruit's colours are the icon's own,
+   * allowed for the icon only (DIRECTION.md §4). Ids are prefixed so two copies on a page agree.
+   */
   eait: spec(
-    '<rect width="1024" height="1024" rx="224" fill="#16A06A"/>' +
-      '<g transform="matrix(1.4 0 0 1.4 -241.2 -196.4)">' +
-      '<circle cx="410" cy="506" r="92" fill="#A8E6C8"/><circle cx="614" cy="500" r="96" fill="#D9483F"/><circle cx="512" cy="456" r="104" fill="#D48A1C"/>' +
-      '<path d="M292 536H732A220 204 0 0 1 292 536Z" fill="#FFFFFF"/><rect x="432" y="728" width="160" height="34" rx="17" fill="#FFFFFF"/>' +
-      '<path d="M560 420L740 262M600 438L772 300" stroke="#16A06A" stroke-width="50" stroke-linecap="round"/>' +
-      '<path d="M560 420L740 262M600 438L772 300" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/></g>',
+    '<defs><linearGradient id="eait-a1-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A8552"/><stop offset="1" stop-color="#1E6B3C"/></linearGradient></defs>' +
+      '<rect width="1024" height="1024" rx="224" fill="url(#eait-a1-bg)"/>' +
+      '<path d="M96 274V182A86 86 0 0 1 182 96H274" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"/>' +
+      '<path d="M928 274V182A86 86 0 0 0 842 96H750" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"/>' +
+      '<path d="M96 750V842A86 86 0 0 0 182 928H274" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"/>' +
+      '<path d="M928 750V842A86 86 0 0 1 842 928H750" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"/>' +
+      '<ellipse cx="512" cy="880" rx="240" ry="21.6" fill="#000" fill-opacity="0.18"/>' +
+      '<g transform="translate(512 540) scale(.82) translate(-512 -560)"><defs><radialGradient id="eait-a1-ap" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="#ff8a74"/><stop offset="0.45" stop-color="#e8262f"/><stop offset="1" stop-color="#8d0b18"/></radialGradient><linearGradient id="eait-a1-lf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe06f"/><stop offset="1" stop-color="#1a9a3a"/></linearGradient><radialGradient id="eait-a1-hla" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="eait-a1-sha" cx="0.6" cy="0.6" r="0.5"><stop offset="0" stop-color="#3a0006" stop-opacity="0.45"/><stop offset="0.6" stop-color="#3a0006" stop-opacity="0.18"/><stop offset="1" stop-color="#3a0006" stop-opacity="0"/></radialGradient><clipPath id="eait-a1-cl">' +
+      '<path d="M512 318C452 268 300 262 236 380C168 506 214 704 318 800C380 857 446 858 512 832C578 858 644 857 706 800C810 704 856 506 788 380C724 262 572 268 512 318Z"/></clipPath></defs>' +
+      '<path d="M512 318C452 268 300 262 236 380C168 506 214 704 318 800C380 857 446 858 512 832C578 858 644 857 706 800C810 704 856 506 788 380C724 262 572 268 512 318Z" fill="url(#eait-a1-ap)"/>' +
+      '<g clip-path="url(#eait-a1-cl)">' +
+      '<ellipse cx="760" cy="760" rx="380" ry="340" fill="url(#eait-a1-sha)"/></g>' +
+      '<ellipse cx="350" cy="450" rx="70" ry="120" fill="url(#eait-a1-hla)" transform="rotate(28 350 450)"/>' +
+      '<path d="M512 330C512 292 520 254 545 212" fill="none" stroke="#5a2f15" stroke-width="30" stroke-linecap="round"/>' +
+      '<path d="M538 262C590 186 680 176 734 208C690 270 610 292 538 262Z" fill="url(#eait-a1-lf)"/>' +
+      '<path d="M500 270C458 214 392 204 352 226C386 276 448 292 500 270Z" fill="#1f9e3a"/></g>',
     "0 0 1024 1024",
   ),
 } satisfies Record<string, IconSpec>;
@@ -408,11 +424,34 @@ export interface IconOpts {
    * the default, the rule every mark here keeps: never the only carrier of a piece of information.
    */
   label?: string;
+  /**
+   * A name for this copy's ids. `url(#id)` resolves to the FIRST element in the document with that
+   * id, and a gradient inside a `display: none` copy does not paint, so two copies of an id-bearing
+   * mark on one page must not share ids (the admin's hidden sign-in gate took the tile and the apple
+   * from its menu's mark). A page with more than one copy gives each its own scope: fixed names where
+   * a server renders the page, so it stays the same from one request to the next; a fresh one per
+   * element in the browser. Letters, digits, `-` and `_` only. Ignored by a mark without ids.
+   */
+  scope?: string;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
+const SCOPE = /^[A-Za-z0-9_-]+$/;
+
+/** The body with every id it defines, and every `url(#…)` / `href="#…"` to one, suffixed by `scope`. */
+function scoped(body: string, scope: string): string {
+  if (!SCOPE.test(scope)) throw new Error(`icon scope must be letters, digits, - or _: ${JSON.stringify(scope)}`);
+  const ids = new Set([...body.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!));
+  if (!ids.size) return body;
+  return body
+    .replace(/ id="([^"]+)"/g, (_, id: string) => ` id="${id}-${scope}"`)
+    .replace(/url\(#([^)]+)\)/g, (whole, id: string) => (ids.has(id) ? `url(#${id}-${scope})` : whole))
+    .replace(/href="#([^"]+)"/g, (whole, id: string) => (ids.has(id) ? `href="#${id}-${scope}"` : whole));
+}
+
 function svg(spec: IconSpec, opts: IconOpts): string {
+  const body = opts.scope === undefined ? spec.body : scoped(spec.body, opts.scope);
   const attrs =
     (spec.style === "line"
       ? ` fill="none" stroke="currentColor" stroke-width="${Number(opts.strokeWidth ?? 1.75)}" stroke-linecap="round" stroke-linejoin="round"`
@@ -422,7 +461,7 @@ function svg(spec: IconSpec, opts: IconOpts): string {
     (opts.label
       ? ` role="img" aria-label="${esc(opts.label)}"`
       : ` aria-hidden="true" focusable="false"`);
-  const out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${spec.viewBox}"${attrs}>${spec.body}</svg>`;
+  const out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${spec.viewBox}"${attrs}>${body}</svg>`;
   return opts.color ? out.replaceAll("currentColor", esc(opts.color)) : out;
 }
 

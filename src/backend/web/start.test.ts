@@ -3581,6 +3581,11 @@ describe("the session account, before and after sign-up (S8)", () => {
     expect(countryPage).toContain(`<span class="ck"></span>`);
     expect(countryPage).not.toContain(`<span class="ck"><i`);
     expect(countryPage).toContain(`.ob .cty .opt:has(input:checked) .ck::after`);
+    // Two marks on this page, the top bar's and the question's: each holds its own ids, so neither
+    // borrows the other's gradients (calodex_app#4908).
+    expect(countryPage.match(/class="appicon"/g)).toHaveLength(2);
+    const pageIds = [...countryPage.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+    expect(pageIds.filter((id, i) => pageIds.indexOf(id) !== i)).toEqual([]);
     // The tick the person just made is stamped where they actually landed.
     expect((await store.consentOf(real))?.termsAcceptedAt).not.toBeNull();
     // And the session account is gone — its token resolves to nothing, answers and all.

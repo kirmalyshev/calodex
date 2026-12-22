@@ -27,7 +27,6 @@ import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { chatScreenCopyFor } from "../shared/app/chat-copy.ts";
 import { sourcesCopyFor } from "../shared/app/sources-copy.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
-import { brandSvg } from "../shared/ui/icons.ts";
 import { ico } from "../shared/ui/kit.ts";
 import { joinsQueue } from "../shared/outbox.ts";
 import { keptState, outcomeUnknown } from "../shared/results.ts";
@@ -43,7 +42,7 @@ import type {
   DayResponse, DaysResponse, ProfileResponse, ROUTES,
 } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
-import { blobSrc, ctaEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
+import { blobSrc, ctaEl, eaitMarkEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
 import { rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
@@ -203,7 +202,7 @@ const activeTab = (route: string): string => {
 };
 
 /**
- * The boards' top bar (Register P): the `eait` wordmark — the app icon's bowl — then the ONE
+ * The boards' top bar (Register P): the `eait` wordmark — the app icon — then the ONE
  * row the app navigates by, text links underlined on the active one. A null `active` is the
  * signed-out screen's bar: the mark alone, because the row's destinations are all behind a session.
  */
@@ -211,7 +210,7 @@ function chrome(route: string | null, right?: HTMLElement): HTMLElement {
   const bar = el("header", "wtop");
   const brand = el("span", "brand");
   const wm = el("span", "wm");
-  wm.append(new DOMParser().parseFromString(brandSvg("eait"), "image/svg+xml").documentElement);
+  wm.append(eaitMarkEl());
   brand.append(wm, currentBrand().name);
   bar.append(brand);
   if (route === null) return bar;

@@ -541,7 +541,7 @@ details.how p { margin-top: 8px; }
 
 <div class="center" id="gate">
   <div class="card gatecard">
-    <div class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}${currentBrand().name} admin</div>
+    <div class="brand">${brandSvg("eait", { size: 20, class: "appicon", scope: "gate" })}${currentBrand().name} admin</div>
     <p>Sign in with a staff account.</p>
     <p id="gate-error" class="hidden gate-error"></p>
     <div class="actions"><a class="btn primary big" id="signin" href="/start">Sign in</a></div>
@@ -550,7 +550,7 @@ details.how p { margin-top: 8px; }
 
 <div class="center hidden" id="denied">
   <div class="card gatecard">
-    <div class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}${currentBrand().name} admin</div>
+    <div class="brand">${brandSvg("eait", { size: 20, class: "appicon", scope: "denied" })}${currentBrand().name} admin</div>
     <h2>That account cannot administer this instance.</h2>
     <p>It is signed in, but it is not staff. Ask a staff member to make this account staff, or sign in with another.</p>
     <div class="actions"><button id="other-account">Sign in with another account</button></div>
@@ -559,7 +559,7 @@ details.how p { margin-top: 8px; }
 
 <div class="adm hidden" id="app">
   <nav class="anav" aria-label="Admin">
-    <span class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}${currentBrand().name} <small>admin</small></span>
+    <span class="brand">${brandSvg("eait", { size: 20, class: "appicon", scope: "nav" })}${currentBrand().name} <small>admin</small></span>
     <h6>Operate</h6>
     <a href="#numbers" data-nav="numbers">Numbers</a>
     <a href="#pushes" data-nav="pushes">Pushes</a>
