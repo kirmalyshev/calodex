@@ -626,10 +626,17 @@ export function openRouterPorts(opts: Options): LlmPorts {
       // bound's worth of billed tokens to end in "not valid JSON", which sends the next reader to
       // the model instead of to the setting. Naming the bound once beats paying to guess twice.
       const truncated = choice?.finish_reason === "length";
+      // The bound the wire actually carried, and the variable that moves it: the route call's own
+      // cap is LLM_ROUTE_MAX_TOKENS when set — naming LLM_MAX_TOKENS here sent the operator to a
+      // setting that changes nothing for this call (calodex#1207).
+      const bound = guard?.maxTokens ?? opts.maxTokens;
+      const boundVar = guard !== undefined && opts.routeMaxTokens !== undefined
+        ? "EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS"
+        : "EAIT__BACKEND__LLM_MAX_TOKENS";
       const bail: () => never = () => {
         emitCall(payload.draft, "truncated");
         throw new Error(
-          `llm truncated ${schemaName} at max_tokens=${opts.maxTokens}; raise EAIT__BACKEND__LLM_MAX_TOKENS`,
+          `llm truncated ${schemaName} at max_tokens=${bound}; raise ${boundVar}`,
         );
       };
       const raw = choice?.message?.content ?? "";
@@ -707,7 +714,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         { name: step.name, onCall: input.onCall, abortedStatus: step.abortedStatus },
         route ? { maxTokens: opts.routeMaxTokens ?? opts.maxTokens, stallMs: opts.routeStallMs } : undefined,
       );
-    }, opts.timeoutMs);
+    }, opts.timeoutMs, { specOnRouteFailure: !openRouter });
   };
 
   /**

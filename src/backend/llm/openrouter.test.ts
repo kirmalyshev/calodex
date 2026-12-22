@@ -866,6 +866,26 @@ function stallThen() {
   return { impl, bodies };
 }
 
+/**
+ * A fetch for the truncation path: the FIRST call — the route, non-streamed without a stall
+ * guard — is cut at its token bound (`finish_reason: "length"`, partial JSON); the speculation
+ * fired in parallel still answers `specContent` whole.
+ */
+function routeCut(specContent: unknown) {
+  const bodies: Record<string, unknown>[] = [];
+  const impl = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    const route = bodies.length === 1;
+    return new Response(JSON.stringify({
+      choices: [{
+        finish_reason: route ? "length" : "stop",
+        message: { content: route ? '{"intent":"me' : JSON.stringify(specContent) },
+      }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  return { impl, bodies };
+}
+
 /** A fetch that answers a streamed completion, one SSE `data:` line per chunk of `content`. */
 function sseFetch(chunks: string[], finish = "stop") {
   const bodies: Record<string, unknown>[] = [];
@@ -1143,6 +1163,31 @@ describe("the openai dialect", () => {
     expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "test-model"]);
   });
 
+  // calodex#1207, the second cause: a small local model overruns the route call's bound, but the
+  // meal prompt it fired in parallel already answered — the analysis is kept, not dropped.
+  test("a routing call that fails keeps the speculation's meal", async () => {
+    const { impl, bodies } = routeCut(ANALYSIS);
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out).toMatchObject({ intent: "meal", dayOffset: 0 });
+    expect((out as { analysis: typeof ANALYSIS }).analysis.items[0]!.name).toBe("Boiled eggs");
+    expect(bodies.map((b) => b.max_tokens)).toEqual([400, 4321]);
+  });
+
+  test("a routing call that fails with no food to salvage still throws its own error", async () => {
+    const { impl } = routeCut({ ...ANALYSIS, isFood: false, items: [], kcal: 0 });
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    await expect(llm.routeText(ROUTE_INPUT)).rejects.toThrow(/llm truncated route/);
+  });
+
   describe("cost", () => {
     /** One reply carrying `usage` token counts and no `usage.cost`, as a self-hosted server sends. */
     const tokens = (usage: object) => (async () => new Response(JSON.stringify({
@@ -1317,6 +1362,21 @@ describe("call metrics", () => {
     expect(out.intent).toBe("answer");
     // Call 1 is the stalled route, 2 the speculative text-meal, 3 the retry on the fallback.
     expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "fallback-model"]);
+  });
+
+  // calodex#1207: on OpenRouter a failed route still fails the turn — the salvage is the `openai`
+  // dialect's — and the truncation names the bound that applied and the variable that moves it.
+  test("a truncated routing call names LLM_ROUTE_MAX_TOKENS, and drops the speculation", async () => {
+    const { impl, bodies } = routeCut(ANALYSIS);
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 16000,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    await expect(llm.routeText(ROUTE_INPUT)).rejects.toThrow(
+      "llm truncated route at max_tokens=400; raise EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS",
+    );
+    expect(bodies[0]!.max_tokens).toBe(400);
   });
 
   test("a streamed call reports the first content delta as first_item", async () => {

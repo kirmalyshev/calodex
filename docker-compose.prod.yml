@@ -137,10 +137,10 @@ services:
       EAIT__BACKEND__LLM_OUTPUT_PRICE_PER_MTOK: ${EAIT__BACKEND__LLM_OUTPUT_PRICE_PER_MTOK-}
       EAIT__BACKEND__LLM_TIMEOUT_MS: ${EAIT__BACKEND__LLM_TIMEOUT_MS:-90000}
       EAIT__BACKEND__LLM_MAX_TOKENS: ${EAIT__BACKEND__LLM_MAX_TOKENS:-16000}
-      EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS: ${EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS:-400}
-      # Passed through empty on purpose: the default is per-provider (off on openai-compatible —
-      # its model is the only one a stall retry could name — 15 s on OpenRouter), so a `:-15000`
-      # here would arm the guard where the operator set nothing.
+      # Both ROUTE_* defaults are per-provider — on openai-compatible the cap is LLM_MAX_TOKENS
+      # and the stall guard is off, where a `:-` default here would arm OpenRouter's values where
+      # the operator set nothing.
+      EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS: ${EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS-}
       EAIT__BACKEND__LLM_ROUTE_STALL_MS: ${EAIT__BACKEND__LLM_ROUTE_STALL_MS-}
       EAIT__BACKEND__LLM_AGENT_CONCURRENCY: ${EAIT__BACKEND__LLM_AGENT_CONCURRENCY:-2}
 

@@ -174,7 +174,11 @@ flag in that file, or this provider breaks on the next request.
   `LLM_FALLBACK_MODELS` are ignored — the stall retry after a silent routing call goes back to
   `LLM_MODEL`, never to a fallback id (calodex#1207). `LLM_ROUTE_STALL_MS` still works but
   defaults to 0 (off, `LLM_TIMEOUT_MS` the bound): a CPU-hosted model can stream nothing longer
-  than any fixed bound before its first chunk, and there is no fallback to retry on. In the prod
+  than any fixed bound before its first chunk, and there is no fallback to retry on.
+  `LLM_ROUTE_MAX_TOKENS` likewise defaults to `LLM_MAX_TOKENS`, not 400 — the small cap exists
+  for OpenRouter's balance reservation, and a small model reasons past it before its JSON. And a
+  routing call that fails anyway yields to a successful speculative meal analysis rather than
+  drop it (the `specOnRouteFailure` flag in `route-turn.ts` — off on OpenRouter). In the prod
   container `docker-compose.prod.yml` fills those with OpenRouter's values when they are missing,
   so there the env file, not the boot check, is what sets them.
 - **What the server must do**: `LLM_MODEL` reads images, and `response_format` `json_schema` is
