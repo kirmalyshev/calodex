@@ -170,9 +170,9 @@ export interface Config {
    * env line falls back to it rather than to no bound at all.
    */
   llmMaxTokens: number;
-  /** The completion bound for the routing call alone: it answers in ~27 tokens, so a runaway ends here, not at `llmMaxTokens`. From `EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS`. */
+  /** The completion bound for the routing call alone: it answers in ~27 tokens, so a runaway ends here, not at `llmMaxTokens`. `openai-compatible` defaults to `llmMaxTokens` — a small local model reasons its way past the small cap before its JSON, and no balance is reserved against the bound there. From `EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS`. */
   llmRouteMaxTokens: number;
-  /** A routing call that streams no chunk for this long is abandoned and retried once on the fallback model. From `EAIT__BACKEND__LLM_ROUTE_STALL_MS`. */
+  /** A routing call that streams no chunk for this long is abandoned and retried once on the fallback model; 0 disables the guard. `openai-compatible` defaults to 0 — its model is the only one a retry could name, and a slow CPU server can sit silent past any fixed bound. From `EAIT__BACKEND__LLM_ROUTE_STALL_MS`. */
   llmRouteStallMs: number;
   /**
    * At most this many coding-agent CLI processes at once, and only read when `llmProvider` is a
@@ -1143,8 +1143,14 @@ export function loadConfig(): Config {
       : (process.env.EAIT__BACKEND__LLM_BASE_URL ?? d.llmBaseUrl),
     llmTimeoutMs: llmTimeoutMsFromEnv(d.llmTimeoutMs),
     llmMaxTokens,
-    llmRouteMaxTokens: int("EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS", d.llmRouteMaxTokens),
-    llmRouteStallMs: int("EAIT__BACKEND__LLM_ROUTE_STALL_MS", d.llmRouteStallMs),
+    // The small cap is OpenRouter's guard — the router answers in ~27 tokens and the bound is
+    // reserved against the balance. A self-hosted model reasons its way past it before the JSON,
+    // and nothing is reserved: its default is the general bound (calodex#1207).
+    llmRouteMaxTokens: int("EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS", llmProvider === "openai-compatible" ? llmMaxTokens : d.llmRouteMaxTokens),
+    // The stall guard's default is OpenRouter's: a self-hosted model on CPU can stream nothing
+    // for longer than any fixed bound before its first chunk, and there is no fallback model to
+    // retry on — `llmTimeoutMs` is the only limit there. Set the variable to arm it anyway.
+    llmRouteStallMs: int("EAIT__BACKEND__LLM_ROUTE_STALL_MS", llmProvider === "openai-compatible" ? 0 : d.llmRouteStallMs),
     llmAgentConcurrency,
     paywall: paywallRaw !== "off",
     freeAnalyses,
