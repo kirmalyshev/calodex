@@ -13,8 +13,8 @@ import { createOutbox, createOutboxOrder, type Outbox, type Queued } from "../sh
 import {
   PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs, uploadAllowanceMs,
 } from "../shared/contract.ts";
-import type { RefusedTurn } from "../shared/results.ts";
-import type { IDEMPOTENCY_KEY, MessageRequest, MessageResponse, OUTCOME_UNKNOWN, PhotoLast, ROUTES } from "@eait/shared/contract";
+import { isRefusal, type RefusedTurn } from "../shared/results.ts";
+import type { IDEMPOTENCY_KEY, MessageLast, MessageRequest, MessageResponse, OUTCOME_UNKNOWN, PhotoLast, ROUTES } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, apiStream } from "./api.ts";
 
 type Under<P extends string> = P extends `/v1${infer R}` ? R : never;
@@ -71,9 +71,14 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
   };
   // Streamed like the photo send: a routed turn can be silent for tens of seconds (#70), the
   // server's keepalives hold it open, and its progress lines reach `onLine` as they arrive.
-  return await apiStream<MessageResponse>(MESSAGES, {
+  const r = await apiStream<MessageLast>(MESSAGES, {
     method: "POST", headers: { "content-type": "application/json", [IDEMPOTENCY]: entry.id }, body: JSON.stringify(body), signal: signal ?? null,
   }, onLine);
+  // The photo send's rule above, which this branch lacked (calodex#1212): a refusal or the
+  // stream's own unknown is thrown as the `ApiError` the JSON path would carry — one catch for
+  // every caller, and the turn kept held with its reason rather than vanishing as a resolved send.
+  if (isRefusal(r) || r.kind === UNKNOWN) throw new ApiError(200, { error: r.kind, ...("scope" in r ? { scope: r.scope } : {}) }, `message: ${r.kind}`);
+  return r;
 }
 
 /**
