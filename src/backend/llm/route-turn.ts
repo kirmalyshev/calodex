@@ -27,6 +27,13 @@ export type AskRoute = <T>(step: RouteStep<T>) => Promise<T>;
 
 export async function routeTurn(
   input: Parameters<RouteText>[0], P: Prompts, ask: AskRoute, timeoutMs: number,
+  /**
+   * `specOnRouteFailure`: keep the speculative analysis when the routing call fails and it
+   * already found food — the `openai` dialect's trade (calodex#1207), where a small local model
+   * can overrun the route call's bound while the meal prompt it fired in parallel succeeds.
+   * OpenRouter leaves it off: its router is reliable, and a silent salvage could hide its failure.
+   */
+  opts: { specOnRouteFailure?: boolean } = {},
 ): Promise<RouteResult> {
   const text = buildRouteText({
     text: input.text, profile: input.profile, targets: input.targets,
@@ -81,12 +88,29 @@ export async function routeTurn(
   // Settled either way: an intent that does not use it must not leave a rejection unlistened.
   spec?.catch(() => {});
 
-  let out: Omit<Awaited<typeof routing>, "analysis"> & { analysis?: AnalyzedMeal | undefined };
+  let out: (Omit<Awaited<typeof routing>, "analysis"> & { analysis?: AnalyzedMeal | undefined }) | undefined;
   try {
     out = await routing;
   } catch (e) {
-    specAbort.abort(speculationUnused);
-    throw e;
+    // The classifier failed, but the speculation it fired in parallel may already hold a whole
+    // analysis — the opted-in port keeps that meal rather than drop it for the route's failure
+    // (calodex#1207). `isFood` says whether there is one to keep: a question the meal prompt
+    // could not make food of still throws the route's error. The deltas replay only on success —
+    // a turn that fails must not first stream the items of a meal that does not exist.
+    if (spec !== null && opts.specOnRouteFailure === true) {
+      try {
+        const analysis = await spec;
+        if (analysis.isFood && !emptyEstimate(analysis)) {
+          specConfirmed = true;
+          if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
+          out = { intent: "meal", analysis };
+        }
+      } catch { /* the route's own error is the one that names the failure */ }
+    }
+    if (out === undefined) {
+      specAbort.abort(speculationUnused);
+      throw e;
+    }
   }
   /** The spec is this branch's analysis: confirm it (replaying what streamed early) and await it. */
   const takeSpec = async () => {
