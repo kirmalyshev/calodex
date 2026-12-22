@@ -181,7 +181,7 @@ describe("seedDevData", () => {
     const range = await daysRead(deps, anna!.userId, back(3), today);
     expect(range).not.toBeNull();
     expect(range!.streak).toBe(3);
-    expect(range!.days.map((d) => d.kcal)).toEqual([1386, 1429, 1308, 1066]);
+    expect(range!.days.map((d) => d.kcal)).toEqual([1386, 1429, 1308, 1070]); // today holds a guessed meal, so it sits on the guess step, as Home prints it
     expect(range!.targetKcal).toBe(1434);
 
     const log = await weightsRead(deps, anna!.userId, "90D");

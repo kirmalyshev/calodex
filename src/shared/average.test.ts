@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { weekAverage } from "./average.ts";
 import type { DayTotals } from "./types.ts";
 
-const day = (date: string, kcal: number, protein_g = 80, carbs_g = 150, fat_g = 50): DayTotals => ({ date, kcal, protein_g, carbs_g, fat_g, satfat_g: 10 });
+const day = (date: string, kcal: number, protein_g = 80, carbs_g = 150, fat_g = 50): DayTotals => ({ guessed: false, date, kcal, protein_g, carbs_g, fat_g, satfat_g: 10 });
 // Mon 2026-10-12 … Sun 2026-10-18; today is Thursday.
 const base = { from: "2026-10-12", today: "2026-10-15", week: 0, planKcal: 1434, bmr: 1500 };
 

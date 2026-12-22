@@ -11,6 +11,7 @@
 // the reminders, #97), the provenance off `/v1/weights`. The panels PATCH and redraw off the
 // recomputed view. Nothing here derives a target or counts a day.
 
+import { clearQueue } from "../queue.ts";
 import { dateMinus, localDate, weekStart } from "../../shared/dates.ts";
 import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
@@ -19,6 +20,8 @@ import {
   countryLabel, countryMatches, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
 import { dietsOf, medicalOptionsOf, toggleDiet } from "../../shared/restrictions.ts";
+import { checkDirection } from "../../shared/onboarding-chat.ts";
+import { chatCopyFor } from "../../shared/onboarding-chat-copy.ts";
 import { onboardingContentFor } from "../../shared/onboarding-content.ts";
 import {
   weightDisplayValue, weightToKg, type UnitSystem,
@@ -421,6 +424,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       on the server, and what is left is the local teardown. */
   const leave = async (): Promise<void> => {
     await outbox.clear().catch(() => {});
+    await clearQueue();
     await signOut();
     analytics.reset();
     closeAllPanels();
@@ -826,13 +830,18 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         if (res.targets.kcal !== prevKcal) {
           parts.push(fill(you.phone.planRevised, { from: `${kcalNumbers(lang)(prevKcal)}`, to: `${kcalNumbers(lang)(res.targets.kcal)}` }));
         }
+        if (patchBody.goal !== undefined && p.target_weight_kg !== null && res.profile.target_weight_kg === null
+          && patchBody.target_weight_kg === undefined) parts.push(chatCopyFor(lang).goalEdit.cleared);
         if (parts.length > 0) toast(parts.join(" · "));
       } catch (err) {
         if (err instanceof Unauthenticated) { close(); await render(); return; }
         const r = err instanceof ApiError && err.status === 422 ? err.body as ProfileRejected | null : null;
         const words = r?.reason === "target-weight-below-healthy-bmi" && r.minHealthyKg !== undefined
           ? fill(you.web.belowHealthy, { kg: n(r.minHealthyKg) })
-          : keptWords(err, you.web.saveFailedBody);
+          : (r?.reason === "target-against-goal" && draft.goal !== null && p.weight_kg !== null
+            ? checkDirection(draft.goal, p.weight_kg, weightToKg(units(), Number(draft.target)), lang,
+              (content ?? onboardingContentFor(lang)).refusals, units())?.line : undefined)
+          ?? keptWords(err, you.web.saveFailedBody);
         notice.replaceChildren(el("b", "", you.web.saveFailedTitle), el("span", "t13 m", words));
         notice.hidden = false;
       } finally {
@@ -1079,7 +1088,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       body.append(card, statRow(you.phone.beforeEnds, you.phone.weRemind));
       const yearly = /year/i.test(e.productId ?? "");
       const plan = yearly ? me!.paywall?.yearly : me!.paywall?.monthly;
-      if (plan) body.append(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
+      // The web price is the web's: an App Store subscription renews at Apple's own.
+      if (plan && e.source !== "app_store") body.append(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
     } else if (bonus !== null) {
       body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
     } else if (sub.kind === "until") {
@@ -1087,7 +1097,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     } else if (sub.kind === "lifetime") {
       body.append(statRow(you.subscription, you.subscriptionLifetime));
     }
-    if (bonus === null) body.append(el("p", "t13 m mnote", you.web.subscriptionWithApple));
+    if (bonus === null) body.append(el("p", "t13 m mnote", e.source === "web" ? you.subscriptionOnWeb : you.web.subscriptionWithApple));
   }
 
   /**

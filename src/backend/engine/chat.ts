@@ -8,10 +8,11 @@
 
 import {
   type AppendLine, type AppendLinesResponse, type ChatEntry, type ChatHistoryResponse, type Lang, type MealRecord, type Profile,
-  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines, explainTargets, firstVerdictLines,
+  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines, firstVerdictLines,
   isScriptedLineId, localDate, promptById, scriptedLine, scriptedParams, verdictInlineText, verdictLabels,
 } from "@eait/shared";
 import type { ChatAppend, ChatIntent, ChatMessage } from "../store.ts";
+import { dayLedger, judged } from "./day-ledger.ts";
 import type { EngineDeps } from "./deps.ts";
 import { onboardingContentFor, type OnboardingSignals } from "./onboarding.ts";
 
@@ -87,7 +88,7 @@ async function dayStanding(
   // The LANGUAGE comes out with the numbers, because the sentence built from them is composed here
   // rather than on the phone: this read is the only place either caller has a profile in hand.
   return {
-    targets: explainTargets(profile).targets,
+    targets: (await dayLedger(deps, userId, profile, meal.date))(meal.date, totals).targets,
     eatenToday: { kcal: totals.kcal, protein_g: totals.protein_g, satfat_g: totals.satfat_g, sodium_mg: totals.sodium_mg },
     lang: profile.lang,
   };
@@ -150,7 +151,7 @@ export async function firstVerdict(
   if (meal.date !== localDate(deps.config.timezone)) return { lines: [] };
   // Built BEFORE the claim: `remember` can only hand a claim back once it holds `undo`, so a throw
   // between claiming and returning would spend the greeting on words nobody ever read.
-  const { targets } = explainTargets(profile);
+  const { targets } = (await dayLedger(deps, userId, profile, meal.date))(meal.date, totals);
   const lines: ChatAppend[] = firstVerdictLines({
     goal: profile.goal ?? "maintain", targets, via, verdicts: meal.verdicts, caption,
     meal: { kcal: meal.kcal, satfat_g: meal.satfat_g, sodium_mg: meal.sodium_mg, confidence: meal.confidence },
@@ -317,7 +318,7 @@ async function chatPage(deps: EngineDeps, userId: string, opts: { before?: numbe
   const more = rows.length > limit;
   const page = rows.slice(0, limit).reverse();
   const ids = [...new Set(page.flatMap((m) => (m.kind === "meal" && m.mealId ? [m.mealId] : [])))];
-  const meals = new Map((await deps.store.getMeals(userId, ids)).map((m) => [m.id, m]));
+  const meals = new Map((await judged(deps, userId, await deps.store.getMeals(userId, ids))).map((m) => [m.id, m]));
   // The meal arm's verdict words are composed here — the account's language — because the bundle
   // rendering the card holds no i18n catalog (deploy/Dockerfile.web builds with none).
   const lang = (await deps.store.getProfile(userId))?.lang ?? "en";

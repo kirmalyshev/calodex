@@ -33,6 +33,7 @@ import type { EngineDeps } from "./deps.ts";
 import { adminRangeOf, adminWindowEcho } from "./admin.ts";
 import { readReferralBonus } from "./entitlement.ts";
 import { CATCH_UP_MS, claimSend, instantOf, isStaffAccount, sendLogged, sendRoom, zoneOf } from "./notify.ts";
+import { inZone } from "./zone.ts";
 import { campaignWords } from "./push-templates.ts";
 import { pushDevices, pushOffersAllowed } from "./push-consent.ts";
 
@@ -119,8 +120,8 @@ export async function updateCampaign(
     const problems = await activationProblems(deps, v.input);
     if (problems.length > 0) return { ok: false, errors: problems };
   }
-  const row = await deps.store.updateCampaign(id, v.input);
-  return row ? { ok: true, row } : { ok: false, errors: ["no such campaign"] };
+  const row = await deps.store.updateCampaign(id, v.input, current.status);
+  return row ? { ok: true, row } : { ok: false, errors: [`the campaign is no longer ${current.status}, reload it`] };
 }
 
 /** Move a campaign along the status machine. Scheduling needs a complete template. */
@@ -134,8 +135,9 @@ export async function setCampaignStatus(
     const problems = await activationProblems(deps, current);
     if (problems.length > 0) return { ok: false, errors: problems };
   }
-  const row = await deps.store.updateCampaign(id, { status: to });
-  return row ? { ok: true, row } : { ok: false, errors: ["no such campaign"] };
+  // From the state that was just checked: a pause landing after a kill must not revive the campaign.
+  const row = await deps.store.updateCampaign(id, { status: to }, current.status);
+  return row ? { ok: true, row } : { ok: false, errors: [`the campaign is no longer ${current.status}, reload it`] };
 }
 
 export async function setCampaignsKilled(deps: EngineDeps, killed: boolean): Promise<void> {
@@ -262,7 +264,7 @@ export async function runCampaigns(deps: EngineDeps, opts: { now?: number } = {}
         const c = await deps.store.getCampaign(listed.id);
         if (!c || (c.status !== "scheduled" && c.status !== "running")) break;
         if (!inRollout(userId, c.id, c.rolloutPct)) continue;
-        const facts = await factsFor(deps, userId, date, now);
+        const facts = await factsFor(inZone(deps, zone), userId, date, now);
         if (!facts || !reaches(c, userId, facts)) continue;
         const variant = CAMPAIGN_VARIANTS[variantOf(userId, c.id, c.variants)]!;
         const words = await campaignWords(deps, c.templateKey, facts.lang, variant, c.variants, langs);

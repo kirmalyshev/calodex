@@ -15,7 +15,7 @@
 //    encoder cannot drift.
 
 import {
-  IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, NDJSON, OUTCOME_UNKNOWN, isMealCardBasis, isMealCardNameFlag, cleanMealCardText, MEAL_CARD_TEXT_MAX, isMealCardFormat, PHOTO_COMPRESSION_MAX, PHOTO_COMPRESSION_MIN, PHOTO_MAX_EDGE_MAX, PHOTO_MAX_EDGE_MIN, RATE_LIMITED, REFUSAL_STATUS, ROUTES, type JobsFilter, isEditMealRequest, isFocusMealRequest, isMealUpdateRequest, isRedateMealRequest, isSaveMealRequest, parseNumbersLogRequest,
+  IDEMPOTENCY_KEY, type SavedMealLogRequest, MAX_CLIENT_ID, MAX_USER_LINE, NDJSON, OUTCOME_UNKNOWN, isMealCardBasis, isMealCardNameFlag, cleanMealCardText, MEAL_CARD_TEXT_MAX, isMealCardFormat, PHOTO_COMPRESSION_MAX, PHOTO_COMPRESSION_MIN, PHOTO_MAX_EDGE_MAX, PHOTO_MAX_EDGE_MIN, RATE_LIMITED, REFUSAL_STATUS, ROUTES, type JobsFilter, isEditMealRequest, isFocusMealRequest, isMealUpdateRequest, isRedateMealRequest, isSaveMealRequest, parseNumbersLogRequest,
   type AuthDeviceRequest, type AuthDeviceResponse, type AuthEmailCodeRequest, type AuthEmailVerifyRequest, type AuthProviderRequest,
   type AppendLinesRequest, type AppendLinesResponse, type AuthProviderResponse, type IdentitiesResponse, type Lang, type RedateMealResponse, type SaveMealResponse, type SavedMealsResponse,
   type UnlinkResponse,
@@ -28,13 +28,13 @@ import {
   MAX_FOOD_QUERY, FOOD_LOG_MAX_GRAMS, normalizeBarcode, type FoodSearchResponse, type ProductResponse,
   type PromoRedeemRequest, type ReferralRedeemRequest, type ReferralSharedRequest,
 } from "@eait/shared";
-import { APP_HEADER, CHANNEL_HEADER, acceptLang, acceptLanguageTags, regionOfTag, narrowLang, knownApp, parseChannel } from "@eait/shared";
+import { APP_HEADER, CHANNEL_HEADER, TIMEZONE_HEADER, acceptLang, acceptLanguageTags, regionOfTag, narrowLang, knownApp, parseChannel } from "@eait/shared";
 import { appLinkLanding, html } from "../web/page.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import { ONBOARDING_ORDER_VERSION, isCalendarDate } from "@eait/shared";
 import type { Store } from "../store.ts";
-import {
+import { forAccount,
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
   healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
@@ -755,6 +755,10 @@ export function createRouter(
 
       const userId = await resolveUserId(req);
       if (userId === null) return json({ error: "unauthenticated" }, 401);
+      // From here on the account's day is its own: `own`, never `deps` (a test reads this file for it).
+      const own = await forAccount(deps, userId, {
+        zone: req.headers.get(TIMEZONE_HEADER), by: req.headers.get(APP_HEADER) === null ? "web" : "app",
+      });
 
       // ── The billed routes, bounded by ADDRESS as well as by account ───────────────────────
       //
@@ -777,7 +781,7 @@ export function createRouter(
         // so a claimed key there buys nothing.
         const key = req.method === "POST" && (pathname === ROUTES.photo || pathname === ROUTES.photoQueue || pathname === ROUTES.messages) ? turnKey(req) : undefined;
         const replay = key !== undefined && (await store.getTurn(userId, key)) !== null;
-        const wait = replay ? null : limit(req, peer, "analysis", deps.config.analysisRateLimitPerDay, DAY);
+        const wait = replay ? null : limit(req, peer, "analysis", own.config.analysisRateLimitPerDay, DAY);
         if (wait !== null) {
           return tooManyRequests(wait, { error: "cap-exceeded", scope: "address" });
         }
@@ -806,7 +810,7 @@ export function createRouter(
       }
 
       if (req.method === "GET" && pathname === ROUTES.identities) {
-        return json({ identities: await identitiesFor(deps, userId) } satisfies IdentitiesResponse);
+        return json({ identities: await identitiesFor(own, userId) } satisfies IdentitiesResponse);
       }
 
       // Unlink one provider from THIS account (#246).
@@ -820,7 +824,7 @@ export function createRouter(
       // exists should learn it from this response rather than from its next 401.
       if (req.method === "DELETE" && pathname.startsWith(`${ROUTES.identities}/`)) {
         const provider = decodeURIComponent(pathname.slice(ROUTES.identities.length + 1));
-        const result = await unlinkIdentity(deps, userId, provider);
+        const result = await unlinkIdentity(own, userId, provider);
         if (!result.ok) {
           // 404 for both: "there is no such provider" and "you have not linked it" are the same
           // thing to a caller, and telling them apart is an oracle for nothing useful.
@@ -842,9 +846,9 @@ export function createRouter(
       // — and this is the only one of the four that is reached with a credential already in hand,
       // which is why the check is here rather than in the block above.
       if (req.method === "POST" && pathname === ROUTES.authPair) {
-        const wait = limit(req, peer, "auth", deps.config.authRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "auth", own.config.authRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
-        return json(await mintPairingCode(deps, userId) satisfies PairCodeResponse);
+        return json(await mintPairingCode(own, userId) satisfies PairCodeResponse);
       }
 
       // ── Profile ───────────────────────────────────────────────────────────────────────────
@@ -859,11 +863,11 @@ export function createRouter(
             await store.setChannel(userId, channel).catch((e: unknown) => console.error(
               `[eait] profile: channel write failed: ${(e as Error | null)?.name ?? "error"} ${(e as { code?: string } | null)?.code ?? ""}`));
           } else if (sent !== null) console.log("[eait] profile: ignored an unknown channel");
-          const view = await profileView(deps, userId);
+          const view = await profileView(own, userId);
           if (!view) return json({ error: "not-onboarded" }, 403);
           // The welcome's signals, so the paywall draws the welcome's plate. The web app sends none:
           // it walks an order and no first verdict, as `/start` declares.
-          const hero = await welcomeHeroFor(deps, userId, view.profile.lang, {
+          const hero = await welcomeHeroFor(own, userId, view.profile.lang, {
             region: url.searchParams.get("region") ?? regionOfTag(acceptLanguageTags(req.headers.get("accept-language"))[0] ?? "") ?? null,
             orderVersion: url.searchParams.has("order") ? orderVersionOf(url) : ONBOARDING_ORDER_VERSION,
             verdictVersion: versionOf(url, "verdict"),
@@ -872,7 +876,7 @@ export function createRouter(
         }
         if (req.method === "PATCH") {
           const body = await req.json() as PatchProfileRequest;
-          const out = await patchProfile(deps, userId, body);
+          const out = await patchProfile(own, userId, body);
           if (out === null) return json({ error: "not-onboarded" }, 403);
           // 422, and the app re-asks the question. A rejected target weight is the anorexia guard;
           // it must not be expressible as a warning the user can dismiss.
@@ -892,12 +896,12 @@ export function createRouter(
         const asked = url.searchParams.get("lang");
         const lang = asked !== null
           ? toLang(asked)
-          : (await deps.store.getProfile(userId))?.lang ?? "en";
+          : (await own.store.getProfile(userId))?.lang ?? "en";
         // `?tz=` (IANA) and `?region=` (the device's locale region) are the experiment signals
         // (ieat-app#2669): a request without them is still answered — missing means "not
         // eligible", never an error. `?order=` is the order capability (ieat-app#2788),
         // `orderVersionOf`. `?verdict=` is the first-verdict capability (ieat-app#3165).
-        const served = await serveOnboarding(deps, userId, {
+        const served = await serveOnboarding(own, userId, {
           lang, surface: "app",
           region: url.searchParams.get("region"),
           tz: url.searchParams.get("tz"),
@@ -906,7 +910,7 @@ export function createRouter(
           verdictVersion: versionOf(url, "verdict"),
         });
         // The example meal's row (#4021): `?country=`, else the device region, else the default.
-        const example = await servedExample(deps, [url.searchParams.get("country"), url.searchParams.get("region")], lang);
+        const example = await servedExample(own, [url.searchParams.get("country"), url.searchParams.get("region")], lang);
         return json({
           content: served.content,
           lang,
@@ -924,7 +928,7 @@ export function createRouter(
       // forever and a funnel that is missing exactly the users on bad connections.
       if (req.method === "POST" && pathname === ROUTES.onboardingEvents) {
         const body = await req.json() as OnboardingEventsRequest;
-        const accepted = await recordOnboardingEvents(deps, userId, body?.events, analyticsRequestOf(req.headers, "app"));
+        const accepted = await recordOnboardingEvents(own, userId, body?.events, analyticsRequestOf(req.headers, "app"));
         return json({ accepted } satisfies OnboardingEventsResponse);
       }
 
@@ -954,8 +958,8 @@ export function createRouter(
         // — and the result LAST, refusals included, because the 200 has gone out with the first
         // byte. Everything refused above this point is still an HTTP status: nothing has been
         // written yet. Without the header this is the JSON route it always was.
-        if (wantsStream(req)) return stream(req, pathname, (line) => logPhotoMeal(deps, userId, input, line));
-        const result = await logPhotoMeal(deps, userId, input);
+        if (wantsStream(req)) return stream(req, pathname, (line) => logPhotoMeal(own, userId, input, line));
+        const result = await logPhotoMeal(own, userId, input);
         return isRefusal(result) ? refusal(result) : json(result);
       }
 
@@ -969,7 +973,7 @@ export function createRouter(
         if (typeof caption === "string" && caption.length > MAX_USER_LINE) return json({ error: "caption too long" }, 400);
         const fields = turnFields(turnKey(req) ?? form.get("clientId"), form.get("capturedAt"));
         if (fields.clientId === undefined) return json({ error: "clientId required" }, 400);
-        return json(await queuePhoto(deps, userId, {
+        return json(await queuePhoto(own, userId, {
           images: files.map((f) => async () => new Uint8Array(await f.arrayBuffer())),
           receivedAt,
           ...(typeof caption === "string" && caption ? { caption } : {}),
@@ -988,12 +992,12 @@ export function createRouter(
         // An ingredient edit is unbilled like its PATCH; the model-bound kinds take the analysis allowance, a replay excepted.
         const replay = (await store.getTurn(userId, fields.clientId)) !== null;
         const wait = replay ? null
-          : body.kind === "ingredients" ? limit(req, peer, "meal-edit", deps.config.linesRateLimitPerHour, HOUR)
-          : limit(req, peer, "analysis", deps.config.analysisRateLimitPerDay, DAY);
+          : body.kind === "ingredients" ? limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR)
+          : limit(req, peer, "analysis", own.config.analysisRateLimitPerDay, DAY);
         if (wait !== null) {
           return body.kind === "ingredients" ? tooManyRequests(wait, { error: RATE_LIMITED }) : tooManyRequests(wait, { error: "cap-exceeded", scope: "address" });
         }
-        return json(await queueMealUpdate(deps, userId, { ...body, ...fields, clientId: fields.clientId }), 202);
+        return json(await queueMealUpdate(own, userId, { ...body, ...fields, clientId: fields.clientId }), 202);
       }
       if (req.method === "GET" && pathname === ROUTES.jobs) {
         const state = url.searchParams.get("state") ?? "active";
@@ -1003,16 +1007,16 @@ export function createRouter(
         if (!["active", "settled", "all"].includes(state) || Number.isNaN(since) || (cursor !== null && !JOBS_CURSOR.test(cursor))) {
           return json({ error: "bad-request" }, 400);
         }
-        return json(await listJobs(deps, userId, { state: state as JobsFilter, since, cursor }));
+        return json(await listJobs(own, userId, { state: state as JobsFilter, since, cursor }));
       }
       const jobMatch = PHOTO_JOB_PATH.exec(pathname);
       if (jobMatch && (req.method === "GET" || req.method === "DELETE")) {
         const jobId = decodeURIComponent(jobMatch[1]!);
         // A remove may precede its job (the upload is still streaming): it is remembered, never a 404 (#2684).
-        if (req.method === "DELETE") return json(await removePhotoJob(deps, userId, jobId));
-        const job = await photoJob(deps, userId, jobId);
+        if (req.method === "DELETE") return json(await removePhotoJob(own, userId, jobId));
+        const job = await photoJob(own, userId, jobId);
         if (!job) return json({ error: "not found" }, 404);
-        if (wantsStream(req)) return stream(req, pathname, (line) => followPhotoJob(deps, userId, jobId, line, req.signal));
+        if (wantsStream(req)) return stream(req, pathname, (line) => followPhotoJob(own, userId, jobId, line, req.signal));
         return json(job);
       }
 
@@ -1031,7 +1035,7 @@ export function createRouter(
         // anybody with a 32-character string. And `isPushToken` checks a SHAPE, so a caller can
         // invent as many valid-looking tokens as it likes, each one a row that lives until the
         // account is deleted.
-        const wait = limit(req, peer, "push-token", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "push-token", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null);
         if (req.method === "POST") {
@@ -1040,7 +1044,7 @@ export function createRouter(
           const app = knownApp(header);
           if (header !== null && app === null) return json({ error: "unknown app" }, 400);
           await store.putPushToken(userId, pushTokenFrom(body.platform, body.token)!, body.platform, app ?? undefined);
-          if (isTimezone(body.timezone)) await store.setTimezone(userId, body.timezone);
+          if (isTimezone(body.timezone)) await store.setTimezone(userId, body.timezone, body.platform === "web" ? "web" : "app");
           // Counted, never quoted: the value is the caller's and the log is nobody's business.
           else if (body.timezone !== undefined) console.log("[eait] push token: ignored a timezone this runtime cannot date with");
           return json({ registered: true } satisfies PushTokenResponse);
@@ -1059,47 +1063,47 @@ export function createRouter(
       if (pathname === ROUTES.pushOpen && req.method === "POST") {
         // Unbilled, so the per-address bound the other unbilled writes take. A real phone sends one
         // per tap; the `/lines` allowance is far above that.
-        const wait = limit(req, peer, "push-open", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "push-open", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null);
         if (!isPushOpenRequest(body)) return json({ error: "send id required" }, 400);
-        return json(await recordPushOpen(deps, userId, body));
+        return json(await recordPushOpen(own, userId, body));
       }
 
       // This install's AdServices token (ieat-app#3196). One engine call; it reaches Apple, so it
       // takes the unbilled per-address bound. The answer names a status, never the attribution.
       if (pathname === ROUTES.attribution && req.method === "POST") {
-        const wait = limit(req, peer, "attribution", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "attribution", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null);
         if (!isAttributionRequest(body)) return json({ error: "token required" }, 400);
-        const status = await attributeInstall(deps, userId, body.token);
+        const status = await attributeInstall(own, userId, body.token);
         return json({ status } satisfies AttributionResponse, ATTRIBUTION_STATUS[status]);
       }
 
       // The notification extension's beacon (ieat-app#1763): same bound, same indistinguishable answer.
       if (pathname === ROUTES.pushDelivered && req.method === "POST") {
-        const wait = limit(req, peer, "push-delivered", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "push-delivered", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null);
         if (!isPushDeliveredRequest(body)) return json({ error: "send id required" }, 400);
-        return json(await recordPushDelivered(deps, userId, body));
+        return json(await recordPushDelivered(own, userId, body));
       }
 
       if (pathname === ROUTES.pushConsent && (req.method === "GET" || req.method === "POST")) {
-        if (req.method === "GET") return json(await pushConsent(deps, userId));
-        const wait = limit(req, peer, "push-consent", deps.config.linesRateLimitPerHour, HOUR);
+        if (req.method === "GET") return json(await pushConsent(own, userId));
+        const wait = limit(req, peer, "push-consent", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null);
         if (!isPushConsentRequest(body)) return json({ error: "offers, notifications (boolean) or mealReminders required" }, 400);
-        return json(await setPushConsent(deps, userId, body));
+        return json(await setPushConsent(own, userId, body));
       }
 
       // ── Chat ──────────────────────────────────────────────────────────────────────────────
       if (req.method === "GET" && pathname === ROUTES.messages) {
         const before = Number(url.searchParams.get("before"));
         const pageLimit = Number(url.searchParams.get("limit"));
-        return json(await chatHistory(deps, userId, {
+        return json(await chatHistory(own, userId, {
           before: Number.isInteger(before) && before > 0 ? before : null,
           ...(Number.isInteger(pageLimit) && pageLimit > 0 ? { limit: pageLimit } : {}),
         }));
@@ -1108,13 +1112,13 @@ export function createRouter(
       // a rejected batch is a 400 rather than a partial thread.
       if (req.method === "POST" && pathname === ROUTES.messagesLines) {
         // Unbilled, so no cap reaches it; per address, like the health sync, and BEFORE the body.
-        const wait = limit(req, peer, "lines", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "lines", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json() as AppendLinesRequest;
         if (!Array.isArray(body?.lines)) return json({ error: "lines required" }, 400);
         // `?order=` — the SAME value the client sent `GET /v1/onboarding`: the thread quotes the ask
         // line a client with it was shown, so a different one quotes a line the screen did not show.
-        const out = await appendLines(deps, userId, body.lines, { orderVersion: orderVersionOf(url), verdictVersion: versionOf(url, "verdict") });
+        const out = await appendLines(own, userId, body.lines, { orderVersion: orderVersionOf(url), verdictVersion: versionOf(url, "verdict") });
         if (body.lines.length > 0 && out.appended === 0) return json({ error: out.reason ?? "bad-line" }, 400);
         return json(out satisfies AppendLinesResponse);
       }
@@ -1135,8 +1139,8 @@ export function createRouter(
         // there, the phone reports a failure for a turn the server went on running. `target-gone`
         // and the refusals arrive as the last line, like everything else once the 200 has gone out.
         // Without the header this is the JSON route it always was, for every app already shipped.
-        if (wantsStream(req)) return stream(req, pathname, (line) => handleText(deps, userId, input, line));
-        const result = await handleText(deps, userId, input);
+        if (wantsStream(req)) return stream(req, pathname, (line) => handleText(own, userId, input, line));
+        const result = await handleText(own, userId, input);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         return isRefusal(result) ? refusal(result) : json(result);
       }
@@ -1144,7 +1148,7 @@ export function createRouter(
       // ── Manual edit ───────────────────────────────────────────────────────────────────────
       const photoMatch = /^\/v1\/meals\/([^/]+)\/photos\/(\d{1,2})$/.exec(pathname);
       if (req.method === "GET" && photoMatch) {
-        const p = await deps.store.getPhoto(userId, decodeURIComponent(photoMatch[1]!), Number(photoMatch[2]));
+        const p = await own.store.getPhoto(userId, decodeURIComponent(photoMatch[1]!), Number(photoMatch[2]));
         if (!p) return json({ error: "not found" }, 404);
         return new Response(p.bytes, {
           headers: {
@@ -1165,17 +1169,17 @@ export function createRouter(
         const length = req.headers.get("content-length");
         const declared = length === null ? NaN : Number(length);
         if (!Number.isFinite(declared)) return json({ error: "length required" }, 411);
-        if (declared > deps.config.maxUploadBytes) return json({ error: "too large" }, 413);
+        if (declared > own.config.maxUploadBytes) return json({ error: "too large" }, 413);
 
         const form = await req.formData();
         const files = form.getAll("photo").flatMap((f) => (typeof f === "string" ? [] : [f]));
         if (files.length === 0) return json({ error: "no photo" }, 400);
-        if (files.reduce((n, f) => n + f.size, 0) > deps.config.maxUploadBytes) return json({ error: "too large" }, 413);
+        if (files.reduce((n, f) => n + f.size, 0) > own.config.maxUploadBytes) return json({ error: "too large" }, 413);
 
         const images = await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())));
         const { compression } = compressionField(form.get("compression"), form.get("maxEdge"));
         const { maxEdge } = maxEdgeField(form.get("maxEdge"));
-        const result = await attachPhotos(deps, userId, decodeURIComponent(attachMatch[1]!), images, compression, maxEdge);
+        const result = await attachPhotos(own, userId, decodeURIComponent(attachMatch[1]!), images, compression, maxEdge);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         // Not a refusal kind: nothing was refused about the ACCOUNT, and the app knows the limit
         // (`limits.maxPhotosPerMeal`) and the meal's own count, so it should never reach this.
@@ -1188,7 +1192,7 @@ export function createRouter(
       if (req.method === "GET" && cardMatch) {
         // Rasterising is the most expensive thing a GET can do here, so the route holds its own
         // counter like the editor's, per address, before any rendering happens.
-        const wait = limit(req, peer, "meal-card", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-card", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const format = url.searchParams.get("format");
         if (!isMealCardFormat(format)) return json({ error: "bad-format" }, 400);
@@ -1203,7 +1207,7 @@ export function createRouter(
         const rawText = url.searchParams.get("text");
         const text = rawText === null ? "" : cleanMealCardText(rawText);
         if (rawText !== null && [...text].length > MEAL_CARD_TEXT_MAX) return json({ error: "bad-text" }, 400);
-        const card = await mealCard(deps, userId, decodeURIComponent(cardMatch[1]!), format, basis, name === "1", {
+        const card = await mealCard(own, userId, decodeURIComponent(cardMatch[1]!), format, basis, name === "1", {
           ...(frame === "0" ? { frame: false } : {}), ...(kcal === "0" ? { kcal: false } : {}), ...(text ? { text } : {}),
         });
         if (!card) return json({ error: "not found" }, 404);
@@ -1220,7 +1224,7 @@ export function createRouter(
 
       const reanalyzeMatch = REANALYZE_PATH.exec(pathname);
       if (req.method === "POST" && reanalyzeMatch) {
-        const result = await reanalyzeMeal(deps, userId, decodeURIComponent(reanalyzeMatch[1]!));
+        const result = await reanalyzeMeal(own, userId, decodeURIComponent(reanalyzeMatch[1]!));
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         return isRefusal(result) ? refusal(result) : json(result);
       }
@@ -1229,11 +1233,11 @@ export function createRouter(
       if (req.method === "POST" && redateMatch) {
         // Unbilled — the menu's "Move to yesterday" — but it writes the thread's card, so per
         // address it holds its own counter like the editor and the delete beside it.
-        const wait = limit(req, peer, "meal-redate", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-redate", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body: unknown = await req.json();
         if (!isRedateMealRequest(body)) return json({ error: "bad-edit" }, 400);
-        const result = await redateMeal(deps, userId, decodeURIComponent(redateMatch[1]!), body.dayOffset, { thread: true });
+        const result = await redateMeal(own, userId, decodeURIComponent(redateMatch[1]!), body.dayOffset, { thread: true });
         return result.kind === "target-gone"
           ? json({ error: "target-gone", on: result.on }, 409)
           : json(result satisfies RedateMealResponse);
@@ -1241,40 +1245,41 @@ export function createRouter(
 
       const focusMatch = FOCUS_PATH.exec(pathname);
       if (req.method === "POST" && focusMatch) {
-        const wait = limit(req, peer, "meal-focus", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-focus", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body: unknown = await req.json();
         if (!isFocusMealRequest(body)) return json({ error: "bad-focus" }, 400);
-        const meal = await focusMeal(deps, userId, decodeURIComponent(focusMatch[1]!), { minutes: body.minutes, completed: body.completed });
+        const meal = await focusMeal(own, userId, decodeURIComponent(focusMatch[1]!), { minutes: body.minutes, completed: body.completed });
         return meal ? json(meal) : json({ error: "not found" }, 404);
       }
       if (pathname === "/v1/saved-meals" && req.method === "GET") {
-        return json({ meals: await deps.store.listSavedMeals(userId) } satisfies SavedMealsResponse);
+        return json({ meals: await own.store.listSavedMeals(userId) } satisfies SavedMealsResponse);
       }
       if (pathname === "/v1/saved-meals" && req.method === "POST") {
         // Unbilled, reads one of the caller's own meals: its own counter, like the editor's.
-        const wait = limit(req, peer, "saved-meal", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "saved-meal", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body: unknown = await req.json();
         if (!isSaveMealRequest(body)) return json({ error: "bad-request" }, 400);
-        const result = await saveMealFromLog(deps, userId, body.mealId);
+        const result = await saveMealFromLog(own, userId, body.mealId);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         if (result.kind === "full") return json({ error: "saved-meals-full", limit: result.limit }, 409);
         return json({ meal: result.meal } satisfies SaveMealResponse);
       }
       const savedLogMatch = SAVED_LOG_PATH.exec(pathname);
       if (req.method === "POST" && savedLogMatch) {
-        const wait = limit(req, peer, "saved-meal-log", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "saved-meal-log", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body: unknown = await req.json();
         if (!isRedateMealRequest(body)) return json({ error: "bad-request" }, 400);
-        const result = await logSavedMeal(deps, userId, decodeURIComponent(savedLogMatch[1]!), body.dayOffset);
+        const { clientId } = turnFields(turnKey(req) ?? (body as SavedMealLogRequest).clientId, undefined);
+        const result = await logSavedMeal(own, userId, decodeURIComponent(savedLogMatch[1]!), body.dayOffset, clientId);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         return isRefusal(result) ? refusal(result) : json(result);
       }
       const savedMatch = SAVED_PATH.exec(pathname);
       if (req.method === "DELETE" && savedMatch) {
-        const gone = await deps.store.deleteSavedMeal(userId, decodeURIComponent(savedMatch[1]!));
+        const gone = await own.store.deleteSavedMeal(userId, decodeURIComponent(savedMatch[1]!));
         return gone ? json({ ok: true }) : json({ error: "target-gone", on: "saved-meal" }, 409);
       }
 
@@ -1282,21 +1287,21 @@ export function createRouter(
       if (req.method === "DELETE" && mealMatch) {
         // The meal screen's delete (#61): the line's semantics under the meal's id. Unbilled,
         // writes the thread — per address, its own counter, like the message delete beside it.
-        const wait = limit(req, peer, "meal-delete", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-delete", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
-        const result = await deleteMealById(deps, userId, decodeURIComponent(mealMatch[1]!));
+        const result = await deleteMealById(own, userId, decodeURIComponent(mealMatch[1]!));
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         return json(result satisfies DeleteLineResponse);
       }
       if (req.method === "PATCH" && mealMatch) {
         // Unbilled and behind no cap, but it writes the thread: per address, the same allowance as
         // `/lines` but its own counter, so an onboarding's burst of lines cannot spend the editor's.
-        const wait = limit(req, peer, "meal-edit", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body: unknown = await req.json();
         if (!isEditMealRequest(body)) return json({ error: "bad-edit" }, 400);
-        if (body.swap !== undefined && (await deps.store.foodById(body.swap.ref)) === null) return json({ error: "unknown-food" }, 404);
-        const result = await editMeal(deps, userId, decodeURIComponent(mealMatch[1]!), body);
+        if (body.swap !== undefined && (await own.store.foodById(body.swap.ref)) === null) return json({ error: "unknown-food" }, 404);
+        const result = await editMeal(own, userId, decodeURIComponent(mealMatch[1]!), body);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         return isRefusal(result) ? refusal(result) : json(result);
       }
@@ -1304,9 +1309,9 @@ export function createRouter(
       const messageMatch = MESSAGE_PATH.exec(pathname);
       if (req.method === "DELETE" && messageMatch) {
         // Unbilled, writes the thread: per address, its own counter, like the meal editor's.
-        const wait = limit(req, peer, "message-delete", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "message-delete", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
-        const result = await deleteLine(deps, userId, decodeURIComponent(messageMatch[1]!));
+        const result = await deleteLine(own, userId, decodeURIComponent(messageMatch[1]!));
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         if (result.kind === "bad-request") return json({ error: "bad-request" }, 400);
         return json(result satisfies DeleteLineResponse);
@@ -1318,16 +1323,16 @@ export function createRouter(
         const length = req.headers.get("content-length");
         const declared = length === null ? NaN : Number(length);
         if (!Number.isFinite(declared)) return json({ error: "length required" }, 411);
-        if (declared > deps.config.maxUploadBytes) return json({ error: "too large" }, 413);
+        if (declared > own.config.maxUploadBytes) return json({ error: "too large" }, 413);
         const form = await req.formData();
         const files = form.getAll("photo").flatMap((f) => (typeof f === "string" ? [] : [f]));
-        if (files.reduce((n, f) => n + f.size, 0) > deps.config.maxUploadBytes) return json({ error: "too large" }, 413);
+        if (files.reduce((n, f) => n + f.size, 0) > own.config.maxUploadBytes) return json({ error: "too large" }, 413);
         const text = form.get("text");
         if (typeof text === "string" && text.length > MAX_USER_LINE) return json({ error: "text too long" }, 400);
         const input = { text: typeof text === "string" ? text : "", images: files.map((f) => async () => new Uint8Array(await f.arrayBuffer())), ...compressionField(form.get("compression"), form.get("maxEdge")), ...maxEdgeField(form.get("maxEdge")) };
         const id = decodeURIComponent(messageMatch[1]!);
-        if (wantsStream(req)) return stream(req, pathname, (line) => editLine(deps, userId, id, input, line));
-        const result = await editLine(deps, userId, id, input);
+        if (wantsStream(req)) return stream(req, pathname, (line) => editLine(own, userId, id, input, line));
+        const result = await editLine(own, userId, id, input);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         if (result.kind === "bad-request") return json({ error: "bad-request" }, 400);
         if (result.kind === "too-many") return json({ error: "too-many-photos", limit: result.limit }, 400);
@@ -1337,16 +1342,16 @@ export function createRouter(
       // ── Pending text meals ────────────────────────────────────────────────────────────────
       // The caller's live proposals (#530), for a page that lost its card. A read: nothing charged.
       if (req.method === "GET" && pathname === ROUTES.pending) {
-        return json({ proposals: await pendingMeals(deps, userId) } satisfies PendingMealsResponse);
+        return json({ proposals: await pendingMeals(own, userId) } satisfies PendingMealsResponse);
       }
       const pending = /^\/v1\/meals\/pending\/([^/]+)\/(confirm|cancel)$/.exec(pathname);
       if (req.method === "POST" && pending) {
         const id = decodeURIComponent(pending[1]!);
         if (pending[2] === "cancel") {
-          const res = await cancelPendingMeal(deps, userId, id);
+          const res = await cancelPendingMeal(own, userId, id);
           return res.kind === "expired" ? json({ error: "expired" }, 410) : json(res);
         }
-        const res = await confirmPendingMeal(deps, userId, id);
+        const res = await confirmPendingMeal(own, userId, id);
         if (res.kind === "expired") return json({ error: "expired" }, 410);
         return isRefusal(res) ? refusal(res) : json(res);
       }
@@ -1358,7 +1363,7 @@ export function createRouter(
       // the fooddb read-through, nothing scoped. Unbilled, so per-address bounded like the
       // other unbilled surfaces.
       if (req.method === "GET" && pathname === ROUTES.foods) {
-        const wait = limit(req, peer, "food-search", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "food-search", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         // An absent or empty `q` is a client bug, not an empty answer: it would be a scan with no
         // predicate, and nothing should silently answer it.
@@ -1366,11 +1371,11 @@ export function createRouter(
         if (q === null || q.trim() === "") return json({ error: "q required" }, 400);
         if (q.length > MAX_FOOD_QUERY) return json({ error: "q too long" }, 400);
         const askLimit = Number(url.searchParams.get("limit"));
-        return json(await foodSearch(deps, q, Number.isInteger(askLimit) && askLimit > 0 ? askLimit : undefined) satisfies FoodSearchResponse);
+        return json(await foodSearch(own, q, Number.isInteger(askLimit) && askLimit > 0 ? askLimit : undefined) satisfies FoodSearchResponse);
       }
       if (req.method === "POST" && pathname === ROUTES.foodLog) {
         // A write, so it is per-ADDRESS bounded like the unbilled meal edit; it calls no model.
-        const wait = limit(req, peer, "meal-edit", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
         const ref = body?.ref;
@@ -1380,29 +1385,29 @@ export function createRouter(
           return json({ error: "bad-food" }, 400);
         }
         const fields = turnFields(turnKey(req) ?? body?.clientId, body?.capturedAt);
-        const res = await logFoodMeal(deps, userId, { ref, grams, ...fields });
+        const res = await logFoodMeal(own, userId, { ref, grams, ...fields });
         if (res.kind === "unknown-food") return json({ error: "unknown-food" }, 404);
         return res.kind === "logged" ? json(res) : refusal(res);
       }
       if (req.method === "POST" && pathname === ROUTES.numbersLog) {
         // Unbilled and model-free, like the catalog log: the editor's per-address counter.
-        const wait = limit(req, peer, "meal-edit", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
         const parsed = parseNumbersLogRequest(body === null ? null : { ...body, clientId: turnKey(req) ?? body.clientId });
         if (parsed === null) return json({ error: "bad-numbers" }, 400);
-        const res = await logNumbersMeal(deps, userId, parsed);
+        const res = await logNumbersMeal(own, userId, parsed);
         return res.kind === "logged" ? json(res) : refusal(res);
       }
       const productMatch = /^\/v1\/products\/([^/]+)$/.exec(pathname);
       if (req.method === "GET" && productMatch) {
-        const wait = limit(req, peer, "food-product", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "food-product", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const barcode = normalizeBarcode(decodeURIComponent(productMatch[1]!));
         if (barcode === null) return json({ error: "bad-barcode" }, 400);
         // userId goes in for the profile's `country` — the preference hint fooddb ranks records
         // by — not to scope anything: the catalog stays global.
-        return json(await productByBarcode(deps, userId, barcode) satisfies ProductResponse);
+        return json(await productByBarcode(own, userId, barcode) satisfies ProductResponse);
       }
 
       // ── Diary ─────────────────────────────────────────────────────────────────────────────
@@ -1413,7 +1418,7 @@ export function createRouter(
         if (date !== null && !isCalendarDate(date)) {
           return json({ error: "date must be YYYY-MM-DD" }, 400);
         }
-        const view = await day(deps, userId, date ?? undefined);
+        const view = await day(own, userId, date ?? undefined);
         return view ? json(view) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1422,7 +1427,7 @@ export function createRouter(
         if (!Number.isInteger(days) || days < 1 || days > MAX_WINDOW_DAYS) {
           return json({ error: `days must be an integer in [1, ${MAX_WINDOW_DAYS}]` }, 400);
         }
-        const totals = await week(deps, userId, days);
+        const totals = await week(own, userId, days);
         return totals ? json({ days: totals }) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1439,7 +1444,7 @@ export function createRouter(
         if (spanDays < 1 || spanDays > DIARY_RANGE_MAX_DAYS) {
           return json({ error: `the range is at most ${DIARY_RANGE_MAX_DAYS} days` }, 400);
         }
-        const out = await days(deps, userId, from, to);
+        const out = await days(own, userId, from, to);
         return out ? json(out satisfies DaysResponse) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1448,7 +1453,7 @@ export function createRouter(
         if (!Number.isInteger(week) || week < 0 || week > AVERAGE_WEEKS_BACK) {
           return json({ error: `week must be an integer in [0, ${AVERAGE_WEEKS_BACK}]` }, 400);
         }
-        const out = await average(deps, userId, week);
+        const out = await average(own, userId, week);
         return out ? json(out satisfies AverageResponse) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1457,7 +1462,7 @@ export function createRouter(
         if (!isWeightRange(range)) {
           return json({ error: `range must be one of ${WEIGHT_RANGES.join(", ")}` }, 400);
         }
-        const out = await weights(deps, userId, range);
+        const out = await weights(own, userId, range);
         return out ? json(out satisfies WeightsResponse) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1471,16 +1476,16 @@ export function createRouter(
           if (typeof body?.kg !== "number" || !isAcceptableWeightKg(body.kg)) return json({ error: "kg must be a plausible body weight" }, 400);
           kg = body.kg;
         }
-        if (!(await changeWeighIn(deps, userId, weighInMatch[1]!, kg))) return json({ error: "not-found" }, 404);
-        const out = await weights(deps, userId, "all");
+        if (!(await changeWeighIn(own, userId, weighInMatch[1]!, kg))) return json({ error: "not-found" }, 404);
+        const out = await weights(own, userId, "all");
         return out ? json(out satisfies WeightsResponse) : json({ error: "not-onboarded" }, 403);
       }
 
       if (pathname === ROUTES.milestones || pathname === ROUTES.milestonesSeen) {
         // The flag is the whole feature: off, the route does not exist.
-        if (!deps.config.milestonesEnabled) return json({ error: "not-found" }, 404);
+        if (!own.config.milestonesEnabled) return json({ error: "not-found" }, 404);
         if (req.method === "GET" && pathname === ROUTES.milestones) {
-          const out = await milestones(deps, userId);
+          const out = await milestones(own, userId);
           return out ? json(out satisfies MilestonesResponse) : json({ error: "not-onboarded" }, 403);
         }
         if (req.method === "POST" && pathname === ROUTES.milestonesSeen) {
@@ -1488,7 +1493,7 @@ export function createRouter(
           if (!Array.isArray(body?.ids) || body.ids.some((id) => typeof id !== "string")) {
             return json({ error: "ids must be an array of strings" }, 400);
           }
-          const out = await markSeen(deps, userId, body.ids);
+          const out = await markSeen(own, userId, body.ids);
           return out ? json(out satisfies MilestonesResponse) : json({ error: "not-onboarded" }, 403);
         }
       }
@@ -1499,25 +1504,25 @@ export function createRouter(
       // Redeeming is guessing a code against the whole table, so it takes the referral allowance per
       // address — the same shape of request as sign-in, counted apart so one cannot exhaust the other.
       if (req.method === "POST" && pathname === ROUTES.referralRedeem) {
-        const wait = limit(req, peer, "referral", deps.config.authRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "referral", own.config.authRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null) as Partial<ReferralRedeemRequest> | null;
-        const out = await redeemReferral(deps, userId, body?.code);
+        const out = await redeemReferral(own, userId, body?.code);
         return "kind" in out ? refusal(out) : json(out);
       }
       // A campaign code (S4, #3695) is guessed against the whole table like a referral code, so it shares that allowance.
       if (req.method === "POST" && pathname === ROUTES.promoRedeem) {
-        const wait = limit(req, peer, "referral", deps.config.authRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "referral", own.config.authRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null) as Partial<PromoRedeemRequest> | null;
-        const out = await redeemPromo(deps, userId, body?.code);
+        const out = await redeemPromo(own, userId, body?.code);
         return out.kind.startsWith("promo-") ? refusal(out) : json(out);
       }
       if (req.method === "POST" && pathname === ROUTES.referralShared) {
-        const wait = limit(req, peer, "referral-shared", deps.config.linesRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "referral-shared", own.config.linesRateLimitPerHour, HOUR);
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null) as Partial<ReferralSharedRequest> | null;
-        if (!await shareReferral(deps, userId, body?.via)) return json({ error: "via must be a short label" }, 400);
+        if (!await shareReferral(own, userId, body?.via)) return json({ error: "via must be a short label" }, 400);
         return new Response(null, { status: 204 });
       }
 
@@ -1532,7 +1537,7 @@ export function createRouter(
         // No model is called, so none of the billed caps cover it — and an account-scoped bound
         // would be worth nothing anyway, because `POST /v1/auth/device` mints a fresh account for
         // anybody with a 32-character string. Per address, like the other three.
-        const wait = limit(req, peer, "health", deps.config.healthSyncRateLimitPerHour, HOUR);
+        const wait = limit(req, peer, "health", own.config.healthSyncRateLimitPerHour, HOUR);
         if (wait !== null) {
           // `rate-limited`, the same code the other per-address limiter uses, and NOT a sentence.
           // The client switches on this string (`ApiError.isRefusal`) to tell a refusal the server
@@ -1546,7 +1551,7 @@ export function createRouter(
         if (days.length > MAX_HEALTH_DAYS_PER_BATCH) {
           return json({ error: `at most ${MAX_HEALTH_DAYS_PER_BATCH} days per request` }, 400);
         }
-        const out = await recordHealthDays(deps, userId, days, body?.weightMeasuredAt);
+        const out = await recordHealthDays(own, userId, days, body?.weightMeasuredAt);
         return out ? json(out satisfies HealthDaysResponse) : json({ error: "not-onboarded" }, 403);
       }
 
@@ -1555,7 +1560,7 @@ export function createRouter(
         if (!Number.isInteger(days) || days < 1 || days > HEALTH_RETENTION_DAYS) {
           return json({ error: `days must be an integer in [1, ${HEALTH_RETENTION_DAYS}]` }, 400);
         }
-        const out = await healthTrend(deps, userId, days);
+        const out = await healthTrend(own, userId, days);
         return out ? json(out satisfies HealthResponse) : json({ error: "not-onboarded" }, 403);
       }
 

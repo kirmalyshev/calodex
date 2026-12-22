@@ -54,6 +54,18 @@ const daysLeft = async (userId: string) => {
   return until === null ? null : Math.round((Date.parse(until) - Date.now()) / DAY) + 0;
 };
 
+it("tells the client where the live subscription was bought (calodex_app#4899, F8)", async () => {
+  const source = async (over: Partial<RevenueCatEvent>) => {
+    const u = await account();
+    await applyRevenueCatEvent(deps, paid(u, over));
+    return (await entitlementFor(deps, u)).source;
+  };
+  expect(await source({ store: "RC_BILLING" })).toBe("web");
+  expect(await source({ store: "APP_STORE" })).toBe("app_store");
+  expect(await source({ store: "TEST_STORE" })).toBeNull();
+  expect(await source({ store: "RC_BILLING", expirationAtMs: Date.now() - DAY })).toBeNull();
+});
+
 describe("redeeming a friend's link", () => {
   it("accepts the link or the code as typed, and starts the friend's week at once", async () => {
     const referrer = await account();

@@ -32,6 +32,13 @@ export async function subscribeWeb(webPushKey: string): Promise<"on" | "denied">
   return "on";
 }
 
+/** Whether THIS browser holds a subscription. A permission still granted says nothing about it: the browser drops one on its own. */
+export async function subscribedHere(): Promise<boolean> {
+  if (Notification.permission !== "granted") return false;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return !!(await reg?.pushManager.getSubscription());
+}
+
 export async function unsubscribeWeb(): Promise<void> {
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
   if (!sub) return;

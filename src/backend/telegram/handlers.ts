@@ -18,7 +18,7 @@ import {
 import { telegramCopyFor, type TelegramCopy } from "./copy.ts";
 import type { Config } from "../config.ts";
 import { rateLimiter } from "../api/ratelimit.ts";
-import {
+import { forAccount,
   cancelPendingMeal, confirmPendingMeal, day, handleText, identitiesFor, linkTelegram, logPhotoMeal,
   type EngineDeps,
 } from "../engine/index.ts";
@@ -183,16 +183,17 @@ export function telegramHandlers(deps: EngineDeps) {
       const lang = await langOf(userId, locale);
       const copy = telegramCopyFor(lang);
       if (userId === null) return stranger(chat, copy);
-      const today = await day(deps, userId);
+      const own = await forAccount(deps, userId);
+      const today = await day(own, userId);
       if (today === null) return chat.send(refusalText(config, { kind: "not-onboarded" }, lang));
-      const { totals, targets } = today;
+      const { totals, targets, calories } = today;
       const n = wholeNumbers(lang);
       const head = copy.todayHead({
-        eaten: kcalNumbers(lang)(totals.kcal), plan: kcalNumbers(lang)(targets.kcal),
+        eaten: kcalNumbers(lang)(calories.eaten), plan: kcalNumbers(lang)(calories.target),
         protein: n(totals.protein_g), proteinTarget: n(targets.protein_g),
       });
       const meals = today.meals.map((m) =>
-        `${localTime(config.timezone, new Date(m.ts))} ${m.items.map((i) => i.name).join(", ") || copy.meal} — ${kcalNumbers(lang)(m.kcal)}${UNIT_KCAL[lang]}`);
+        `${localTime(m.logged_zone ?? own.config.timezone, new Date(m.ts))} ${m.items.map((i) => i.name).join(", ") || copy.meal} — ${kcalNumbers(lang)(m.kcal)}${UNIT_KCAL[lang]}`);
       await chat.send([head, ...(meals.length > 0 ? meals : [copy.todayEmpty])].join("\n"));
     },
 
@@ -206,7 +207,8 @@ export function telegramHandlers(deps: EngineDeps) {
       if (text.startsWith("/")) return chat.send(`${copy.onTheWeb}\n${webStart(config)}`);
       if (text.length > MAX_USER_LINE) return chat.send(copy.tooLong);
 
-      const r = await handleText(deps, userId, { text });
+      const own = await forAccount(deps, userId);
+      const r = await handleText(own, userId, { text });
       switch (r.kind) {
         case "answered":
           // The coach's answers go out signed — the name comes from the localized coach key, never
@@ -216,7 +218,7 @@ export function telegramHandlers(deps: EngineDeps) {
           // A SECOND TEMPLATE, not a substring surgery on the first. The old line spliced " for
           // <date>" in front of an em dash, which is a claim about where a date goes in an English
           // sentence — and there is no dash to find in half of these languages.
-          const lead = r.date === localDate(config.timezone)
+          const lead = r.date === localDate(own.config.timezone)
             ? copy.proposalLead
             : copy.proposalLeadDated({
               date: new Intl.DateTimeFormat(LANG_TAG[lang], { timeZone: "UTC", day: "numeric", month: "long" })
@@ -254,7 +256,7 @@ export function telegramHandlers(deps: EngineDeps) {
       let r: Awaited<ReturnType<typeof logPhotoMeal>>;
       try {
         // Capped, not refused: an album is up to ten photos, and the first ones are the meal.
-        r = await logPhotoMeal(deps, userId, {
+        r = await logPhotoMeal(await forAccount(deps, userId), userId, {
           images: images.slice(0, config.maxPhotosPerMeal),
           ...(caption !== undefined ? { caption } : {}),
         });
@@ -277,7 +279,7 @@ export function telegramHandlers(deps: EngineDeps) {
       if (userId === null) return stranger(tap, copy);
 
       if (verb === "ok") {
-        const r = await confirmPendingMeal(deps, userId, pendingId);
+        const r = await confirmPendingMeal(await forAccount(deps, userId), userId, pendingId);
         return tap.edit(r.kind === "logged" ? `${copy.logged}\n${card(r.analysis, lang)}`
           : r.kind === "expired" ? copy.expired : refusalText(config, r, lang));
       }

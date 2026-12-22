@@ -30,7 +30,8 @@ import { lintCopy } from "./claims.ts";
 import { localDate, localTime } from "./dates.ts";
 import { trialReminder, type Entitlement } from "./entitlement.ts";
 import { genderedRussian, kcalNumbers, wholeNumbers, t, type Localized } from "./lang.ts";
-import type { FoodTargets, Goal, Lang } from "./types.ts";
+import type { DayCalories } from "./budget.ts";
+import type { Goal, Lang } from "./types.ts";
 
 /** Every message that may be sent. Adding one is a product decision, not a copy edit. */
 export const NOTIFICATION_IDS = [
@@ -1933,14 +1934,6 @@ export function validateNotificationCopy(input: unknown): NotificationCopyValida
   return { ok: true, content: raw as unknown as NotificationCopy };
 }
 
-export interface EveningInput {
-  targets: FoodTargets;
-  totals: { kcal: number; protein_g: number };
-  goal: Goal;
-  /** Meals logged on the day. Zero is its own sentence, not a total of nothing. */
-  meals: number;
-}
-
 /** A protein gap smaller than this is noise against an estimate, not a thing to act on. */
 const PROTEIN_GAP_G = 15;
 /** Under the plan by less than this is a normal day, not something to name. */
@@ -2317,8 +2310,9 @@ export const EVENING_PRESCRIPTIONS: Localized<Record<
 };
 
 export interface EveningInput {
-  targets: FoodTargets;
-  totals: { kcal: number; protein_g: number };
+  /** The day's calories (`dayCalories`). */
+  calories: DayCalories;
+  protein: { eaten: number; target: number };
   goal: Goal;
   /** Meals logged on the day. Zero is its own sentence, not a total of nothing. */
   meals: number;
@@ -2342,17 +2336,15 @@ export function eveningPrescription(i: EveningInput, lang: Lang): string {
   const kn = kcalNumbers(lang);
   if (i.meals === 0) return say.noMeals;
 
-  const overBy = i.totals.kcal - i.targets.kcal;
-  if (i.goal !== "gain" && overBy > 0) {
-    return fill(say.over, { over: kn(overBy), plan: kn(i.targets.kcal) });
-  }
+  const { left, over, plan } = i.calories;
+  // Tomorrow starts from the plan: today's burn and rollover are today's.
+  if (i.goal !== "gain" && over > 0) return fill(say.over, { over: kn(over), plan: kn(plan) });
 
-  const proteinGap = i.targets.protein_g - i.totals.protein_g;
+  const proteinGap = i.protein.target - i.protein.eaten;
   if (proteinGap >= PROTEIN_GAP_G) return fill(say.protein, { gap: n(proteinGap) });
 
-  const underBy = -overBy;
-  if (i.goal === "gain" && underBy >= UNDER_KCAL_GAIN) return fill(say.gainUnder, { under: kn(underBy) });
-  if (i.goal !== "gain" && underBy >= UNDER_KCAL) return fill(say.under, { under: kn(underBy) });
+  if (i.goal === "gain" && left >= UNDER_KCAL_GAIN) return fill(say.gainUnder, { under: kn(left) });
+  if (i.goal !== "gain" && left >= UNDER_KCAL) return fill(say.under, { under: kn(left) });
 
   return say.onPlan;
 }
