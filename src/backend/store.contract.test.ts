@@ -597,7 +597,9 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.recordAnalysis(userId, RUN_DATE, "text");
       await s.issueToken(userId);
 
-      const page = await s.adminListUsers({ limit: 50, today: RUN_DATE });
+      // Clock-travelling suites below leave future-dated accounts in a persistent Postgres
+      // database; bounded at now, the real-time account this test just made is the newest one again.
+      const page = await s.adminListUsers({ limit: 50, today: RUN_DATE, to: new Date() });
       const row = page.rows.find((r) => r.userId === userId)!;
       expect(row).toBeDefined();
       expect(row.createdAt).toBeTruthy();
@@ -615,7 +617,7 @@ function contract(name: string, make: () => Promise<Store>) {
     it("says nothing an account does not have, rather than guessing", async () => {
       const s = await open();
       const { userId } = await s.upsertDeviceUser(device(), "en");
-      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE })).rows
+      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE, to: new Date() })).rows
         .find((r) => r.userId === userId)!;
       expect(row.email).toBeNull();
       // Null is "no grant" (ieat-app#2364), which is a different fact from a number.
@@ -633,7 +635,7 @@ function contract(name: string, make: () => Promise<Store>) {
       const { userId } = await s.upsertDeviceUser(device(), "en");
       const expires = new Date(Date.now() + 86_400_000).toISOString();
       await s.putEntitlement(userId, { expiresAt: expires, productId: "monthly", eventAt: new Date().toISOString() });
-      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE })).rows
+      const row = (await s.adminListUsers({ limit: 50, today: RUN_DATE, to: new Date() })).rows
         .find((r) => r.userId === userId)!;
       // The store hands back the record; whether it is LIVE is `entitlementLive`'s answer and the
       // engine's to ask. Two places deciding what "paid" means is how the panel and the refusal
@@ -655,15 +657,16 @@ function contract(name: string, make: () => Promise<Store>) {
 
       // An OFFSET pages wrong the moment a row is inserted mid-walk — which on this table is
       // somebody signing up. The cursor is the last row's own position.
-      const first = await s.adminListUsers({ limit: 1, today: RUN_DATE });
+      const beforePaging = new Date();
+      const first = await s.adminListUsers({ limit: 1, today: RUN_DATE, to: beforePaging });
       expect(first.rows).toHaveLength(1);
       expect(first.nextCursor).not.toBeNull();
-      const second = await s.adminListUsers({ limit: 1, cursor: first.nextCursor!, today: RUN_DATE });
+      const second = await s.adminListUsers({ limit: 1, cursor: first.nextCursor!, today: RUN_DATE, to: beforePaging });
       expect(second.rows).toHaveLength(1);
       expect(second.rows[0]!.userId).not.toBe(first.rows[0]!.userId);
 
       // Newest first, so the three just made come back in the reverse of the order they were made.
-      const all = await s.adminListUsers({ limit: 100, today: RUN_DATE });
+      const all = await s.adminListUsers({ limit: 100, today: RUN_DATE, to: beforePaging });
       const seen = all.rows.map((r) => r.userId).filter((id) => mine.includes(id));
       expect(seen).toEqual([...mine].reverse());
     });
