@@ -7,7 +7,6 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_SCOPES } from "@eait/shared";
 import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
 import { toolServer } from "../mcp/tools.ts";
-import { MCP_PATH, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
 import { boundedText } from "../mcp/clients.ts";
 import { START_PREFIX } from "../web/start.ts";
 
