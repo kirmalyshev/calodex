@@ -40,6 +40,7 @@ import {
 } from "@eait/shared";
 import type { PushMessage, PushTicket } from "../push/port.ts";
 import type { PushAudienceRow } from "../store.ts";
+import { dayLedger } from "./day-ledger.ts";
 import { sumTotals } from "./meals.ts";
 import { pushDevices } from "./push-consent.ts";
 import { inZone, zoneOf } from "./zone.ts";
@@ -94,8 +95,6 @@ export async function dailyNotification(
   userId: string,
   date: string,
   now: number = Date.now(),
-  /** The zone `date` was read in: the account's own (calodex_app#4899). */
-  zone: string = deps.config.timezone,
 ): Promise<DailyNotification | null> {
   const { stored, end } = await readReferralBonus(deps, userId, now);
   // Entitled by ANY grant — a lifetime unlock and bonus days carry no subscription period.
@@ -115,7 +114,7 @@ export async function dailyNotification(
 
   const meals = await deps.store.mealsForDate(userId, date);
   const totals = sumTotals(meals);
-  const { targets } = explainTargets(profile);
+  const { calories, targets } = (await dayLedger(deps, userId, profile, date))(date, totals);
 
   // THE ACCOUNT'S LANGUAGE, not the server's. This is the one message composed here rather than on
   // the phone, so it is also the one place where composing in the wrong language would put an
@@ -126,10 +125,10 @@ export async function dailyNotification(
   const copy = await sendableCopy(deps, "evening", lang);
   if (!copy) return null;
   const filled = fillNotification(copy, "evening", {
-    eaten: n(totals.kcal),
-    plan: n(targets.kcal),
+    eaten: n(calories.eaten),
+    plan: n(calories.target),
     tomorrow: eveningPrescription({
-      targets, totals, goal: profile.goal ?? "maintain", meals: meals.length,
+      calories, protein: { eaten: totals.protein_g, target: targets.protein_g }, goal: profile.goal ?? "maintain", meals: meals.length,
     }, lang),
   }, { empty: meals.length === 0 });
 
@@ -361,7 +360,7 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       // The evening line has its own switch beside the meal slots (#902); the triggers above are not it.
       if (savedReminders?.evening === false) { skipped["evening-off"]++; continue; }
 
-      const message = await dailyNotification(own, userId, date, now, zone);
+      const message = await dailyNotification(own, userId, date, now);
       if (message === null) { skipped["nothing-to-say"]++; continue; }
       // The subscriber's line reads the day against the plan (`streak`); everyone else's plain
       // nudge is the lower `evening` kind.

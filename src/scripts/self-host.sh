@@ -19,6 +19,9 @@
 # A fresh self-host is FREE: the first run writes EAIT__BACKEND__PAYWALL=off, so no account is asked
 # for a subscription (ieat-app#2364). Selling it is the hoster's own step: set it to on in .env.prod.
 #
+# SIGNING IN needs a mailer or an OAuth client. A localhost install prints the email code to the
+# backend's log; a public one never does, and is told what to fill in instead.
+#
 # Secrets are read from the environment or the terminal with echo off, written to `.env.prod`
 # (mode 600) and never printed or put in a command line. Re-running keeps every value already in
 # `.env.prod` — generated database passwords above all, because changing one locks the backend out
@@ -105,11 +108,23 @@ main() {
       set_var "$ENVF" EAIT__DEPLOY__HTTP_PORT "8080"
       set_var "$ENVF" EAIT__BACKEND__PUBLIC_API_URL "http://localhost:8080"
       set_var "$ENVF" EAIT__BACKEND__PUBLIC_WEB_URL "http://localhost:8080"
+      # The sign-in code goes to the backend's log, which only this machine reads. NEVER in the
+      # branch above: on a public host that log would hold live codes.
+      set_var "$ENVF" EAIT__BACKEND__MAIL_PROVIDER log
     fi
     key=${EAIT__BACKEND__TELEGRAM_BOT_TOKEN:-}
     [ -n "$key" ] || key=$(ask "Telegram bot token from @BotFather (enter to skip): ")
     [ -z "$key" ] || set_var "$ENVF" EAIT__BACKEND__TELEGRAM_BOT_TOKEN "$key"
   fi
+
+  # An `http://` site never uses 443, and publishing it fails the install where something else holds
+  # it. 0 is any free port. On every run, so an install that already failed this way recovers,
+  # and one moved to a public domain gets 443 back.
+  case "$(get "$ENVF" EAIT__DEPLOY__DOMAIN):$(get "$ENVF" EAIT__DEPLOY__HTTPS_PORT)" in
+    http://*:443) set_var "$ENVF" EAIT__DEPLOY__HTTPS_PORT 0 ;;
+    http://*) ;;
+    *:0) set_var "$ENVF" EAIT__DEPLOY__HTTPS_PORT 443 ;;
+  esac
 
   if [ -z "$(get "$ENVF" EAIT__BACKEND__LLM_API_KEY)" ]; then
     key=${EAIT__BACKEND__LLM_API_KEY:-}
@@ -146,10 +161,34 @@ main() {
     sleep 3
   done
 
+  # `/health` says the server runs; `/start` says a person can get in. It is 404 when the instance
+  # has no way to sign in, and curl prints 000 when nothing answered at all.
+  start=$(curl -sS -o /dev/null -w '%{http_code}' --resolve "$host:$port:127.0.0.1" -m 20 \
+    "$scheme://$host:$port/start" </dev/null 2>/dev/null) || true
+  # `--env-file` on every hint: the compose file refuses to run without the values it requires.
+  compose="docker compose -f $EAIT_DIR/docker-compose.prod.yml --env-file $EAIT_DIR/$ENVF"
+  case "$domain:$start" in
+    *:2??|*:3??) ;;
+    http://*:404) die "the stack runs, but /start answers 404: nobody can sign in. If only you can reach this machine, set EAIT__BACKEND__MAIL_PROVIDER=log in $EAIT_DIR/$ENVF and run this again" ;;
+    http://*)     die "the stack runs, but /start answers $start — $compose logs backend" ;;
+  esac
+
   say "up: $shown"
-  echo "    logs:    docker compose -f $EAIT_DIR/docker-compose.prod.yml logs -f"
+  case "$start" in
+    2??|3??)
+      if [ "$(get "$ENVF" EAIT__BACKEND__MAIL_PROVIDER)" = log ]; then
+        echo "    sign in: choose email, then read the six-digit code from the log:"
+        echo "             $compose logs backend | grep 'sign-in code'"
+      fi ;;
+    *)
+      echo "self-host: $shown/start answers $start: nobody can sign in yet. Sign-in on a public host needs one of these in $EAIT_DIR/$ENVF, then this command again:" >&2
+      echo "    email:   EAIT__BACKEND__RESEND_API_KEY and EAIT__BACKEND__MAIL_FROM (https://resend.com)" >&2
+      echo "    Google:  EAIT__BACKEND__GOOGLE_WEB_CLIENT_ID and _SECRET, and the id in EAIT__BACKEND__GOOGLE_AUDIENCES" >&2
+      echo "    Apple:   the EAIT__BACKEND__APPLE_* block" >&2 ;;
+  esac
+  echo "    logs:    $compose logs -f"
   echo "    upgrade: run the same command again"
-  echo "    stop:    docker compose -f $EAIT_DIR/docker-compose.prod.yml down"
+  echo "    stop:    $compose down"
 }
 
 main "$@"

@@ -125,7 +125,7 @@ export const weightChartEl = (
 ): Element => kitEl(weightChartSvg(points, labels, target));
 
 export const weekBarsEl = (
-  days: readonly (number | null)[],
+  days: Parameters<typeof weekBarsSvg>[0],
   planKcal: number,
   o: Parameters<typeof weekBarsSvg>[2],
 ): Element => kitEl(weekBarsSvg(days, planKcal, o));

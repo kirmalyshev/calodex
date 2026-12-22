@@ -88,7 +88,8 @@ export interface MilestoneMeal {
 export interface MilestoneInputs {
   today: string;
   floorKcal: number;
-  targetKcal: number;
+  /** Each logged day's own target (`DayCalories.target`). */
+  targetByDate: ReadonlyMap<string, number>;
   /** The longest forgiving streak (#574) — computed by the caller, never re-derived here. */
   streakLongest: number;
   meals: readonly MilestoneMeal[];
@@ -155,12 +156,13 @@ function milestoneDays(i: MilestoneInputs): {
   // Closed days only: a badge cannot be taken back, and today can still go over the target or stop matching yesterday.
   const closed = new Set([...days].filter((d) => d < i.today));
   // Excellent adherence, not anything under the plan (Kirill, 18 Dec 13:41, calodex_app#4591):
-  // a closed day is on goal inside ±10% of the plan — and never below the floor, which `days`
+  // a closed day is on goal inside ±10% of that day's target — and never below the floor, which `days`
   // already guarantees of every closed day. Badges already earned stay earned; this only narrows
   // what a new day can complete.
   const onGoal = new Set([...closed].filter((d) => {
     const kcal = kcalByDate.get(d) ?? 0;
-    return kcal >= i.targetKcal * 0.9 && kcal <= i.targetKcal * 1.1;
+    const target = i.targetByDate.get(d);
+    return target !== undefined && kcal >= target * 0.9 && kcal <= target * 1.1;
   }));
   return { meals, kcalByDate, mealsByDate, days, counted, closed, onGoal };
 }
