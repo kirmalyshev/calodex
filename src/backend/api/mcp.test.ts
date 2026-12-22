@@ -99,7 +99,8 @@ const post = (path: string, body: URLSearchParams, headers: Record<string, strin
 };
 
 async function consent(cookie: string, request: URLSearchParams, decision = "allow", headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
-  const body = new URLSearchParams({ request: request.toString(), decision });
+  const account = await store.userIdForToken(cookie.replace("eait_web=", "")) ?? "";
+  const body = new URLSearchParams({ request: request.toString(), account, decision });
   return post("/start/connect", body, { cookie, ...headers });
 }
 /** Where the page after Allow or Don't allow sends the browser. */
@@ -221,6 +222,19 @@ describe("consent", () => {
     const back = await get(`/start/auth/google/callback?code=brand-new&state=${state}`,
       { cookie: `eait_connect=${encodeURIComponent((await query()).toString())}; ${oauth}` });
     expect(back.headers.get("location")).toBe("/start/q");
+  });
+
+  it("shows the page again, and connects nothing, when the browser has signed in as somebody else since", async () => {
+    const [a, b] = [await person(), await person()];
+    const request = (await query()).toString();
+    const shown = await (await get(`/start/connect?${request}`, { cookie: a.cookie })).text();
+    const account = /name="account" value="([^"]*)"/.exec(shown)![1]!;
+    const answer = await post("/start/connect", new URLSearchParams({ request, account, decision: "allow" }),
+      { cookie: b.cookie, "sec-fetch-site": "same-origin" });
+    const again = await answer.text();
+    expect(again).toContain(`name="account" value="${b.userId}"`);
+    expect(again).not.toContain("http-equiv");
+    for (const who of [a, b]) expect(await store.mcpConnections(who.userId)).toEqual([]);
   });
 
   it("treats an anonymous session as nobody signed in", async () => {
@@ -799,7 +813,7 @@ describe("the official client, over a socket", () => {
     expect((await fetch(asked, { headers: { cookie: who.cookie } })).status).toBe(200);
     const allowed = await fetch(`${base}/start/connect`, {
       method: "POST", redirect: "manual", headers: { cookie: who.cookie, origin: base },
-      body: new URLSearchParams([["request", asked.searchParams.toString()], ["decision", "allow"]]),
+      body: new URLSearchParams([["request", asked.searchParams.toString()], ["account", who.userId], ["decision", "allow"]]),
     });
     await first.finishAuth((await onward(allowed)).searchParams);
 
