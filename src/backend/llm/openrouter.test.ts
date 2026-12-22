@@ -114,7 +114,7 @@ const messagesOf = (body: Record<string, unknown>) =>
 
 describe("routeText", () => {
   test("a food message is routed to a meal", async () => {
-    const { llm } = ports([{ intent: "meal", analysis: ANALYSIS, dayOffset: 0 }]);
+    const { llm } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
     const out = await llm.routeText(ROUTE_INPUT);
     expect(out.intent).toBe("meal");
   });
@@ -122,7 +122,7 @@ describe("routeText", () => {
   test("a question is answered", async () => {
     const { llm } = ports([{ intent: "answer", text: "You have had 0g of protein." }]);
     const out = await llm.routeText(ROUTE_INPUT);
-    expect(out).toEqual({ intent: "answer", text: "You have had 0g of protein." });
+    expect(out).toEqual({ intent: "answer" });
   });
 
   test("a note bound to the focus meal reaches the router as a correction note", async () => {
@@ -133,16 +133,30 @@ describe("routeText", () => {
     expect(user).toContain("bread with condensed milk");
   });
 
-  test("a router that supplies the analysis uses it — the parallel speculation is discarded", async () => {
-    // #70: the `text-meal` analysis is fired beside the routing call, not after it. When the
-    // router did the work itself the speculation is aborted on the spot — it bought one fetch
-    // before the intent named it useless, never a focused call after the decision.
-    const { llm, bodies } = ports([{ intent: "meal", analysis: ANALYSIS, dayOffset: 0 }]);
+  // calodex#1244. The wire makes every declared key REQUIRED (`strictSchema`), so a key the prompt
+  // forbids is still one the model must fill: an optional `analysis` came back as a whole second
+  // meal, and "the rice was 200 g" ran into the 400-token cap. So the reply may hold a decision and
+  // two numbers, and nothing whose length the model chooses: no object, no list, no sentence.
+  test("the routing reply has no slot of free length, so it cannot run into its cap (calodex#1244)", async () => {
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
+    await llm.routeText(ROUTE_INPUT);
+    const schema = (bodies.find((b) => schemaOf(b) === "route") as unknown as {
+      response_format: { json_schema: { schema: { properties: Record<string, object>; required: string[]; additionalProperties: boolean } } };
+    }).response_format.json_schema.schema;
+    expect(schema.properties).toEqual({
+      intent: { type: "string", enum: ["answer", "meal", "correction", "redate"] },
+      dayOffset: { anyOf: [{ type: "integer" }, { type: "null" }] },
+      mealIndex: { anyOf: [{ type: "integer" }, { type: "null" }] },
+    });
+    expect(schema.required).toEqual(["intent", "dayOffset", "mealIndex"]);
+    expect(schema.additionalProperties).toBe(false);
+  });
+
+  test("an analysis the router volunteers is dropped — the focused call is the only source of numbers", async () => {
+    const { llm, bodies } = ports([{ intent: "meal", analysis: { ...ANALYSIS, kcal: 999 }, dayOffset: 0 }, ANALYSIS]);
     const out = await llm.routeText(ROUTE_INPUT);
-    expect(out.intent).toBe("meal");
     expect(out).toHaveProperty("analysis.kcal", 155);
-    expect(schemaOf(bodies[0]!)).toBe("route");
-    for (const b of bodies.slice(1)) expect(schemaOf(b)).toBe("text-meal");
+    expect(bodies.map(schemaOf)).toEqual(["route", "text-meal"]);
   });
 
   test("the speculation the router does not take is metered as unused, not aborted (#4532)", async () => {
@@ -430,7 +444,7 @@ describe("routeText", () => {
     // thrown away — the CORRECTION call is never bought.
     const { llm, bodies } = ports([{ intent: "correction", text: "Which meal did you mean?" }]);
     const out = await llm.routeText(ROUTE_INPUT);
-    expect(out).toEqual({ intent: "answer", text: "Which meal did you mean?" });
+    expect(out).toEqual({ intent: "answer" });
     for (const b of bodies) expect(schemaOf(b)).not.toBe("text-correction");
   });
 
@@ -446,14 +460,14 @@ describe("routeText", () => {
     // to say.
     const { llm } = ports([{ intent: "redate", dayOffset: 1, text: "Which meal did you mean?" }]);
     const out = await llm.routeText(ROUTE_INPUT);
-    expect(out).toEqual({ intent: "answer", text: "Which meal did you mean?" });
+    expect(out).toEqual({ intent: "answer" });
   });
 
   test("an empty answer passes through: the coach is the reply now, and the engine refuses only when it fails", async () => {
     // The blank-bubble invariant moved to `handleText` (see engine/coach.test.ts): a router that
     // decided "question" with nothing to say must not stop the coach from answering it.
     const { llm } = ports([{ intent: "redate", dayOffset: 1 }]);
-    expect(await llm.routeText(ROUTE_INPUT)).toEqual({ intent: "answer", text: "" });
+    expect(await llm.routeText(ROUTE_INPUT)).toEqual({ intent: "answer" });
   });
 });
 
@@ -593,7 +607,7 @@ describe("truncation at the bound", () => {
   test("an answer that is whole is returned, whatever the bound flag says", async () => {
     const { llm, bodies } = ports([cutAfterTheBrace({ intent: "answer", text: "You have had 0g of protein." })]);
     const out = await llm.routeText(ROUTE_INPUT);
-    expect(out).toEqual({ intent: "answer", text: "You have had 0g of protein." });
+    expect(out).toEqual({ intent: "answer" });
     // No second ROUTING call — the trailing whitespace was not retried (#70's `text-meal`
     // speculation beside it is a different call).
     expect(bodies.filter((b) => schemaOf(b) === "route").length).toBe(1);
@@ -1131,7 +1145,7 @@ describe("the provider pin", () => {
   });
 
   test("rides on every nutrition call — analyzer, router and correction — never the coach", async () => {
-    const { impl, bodies } = fakeFetch([MEAL, { intent: "meal", analysis: ANALYSIS, dayOffset: 0 }]);
+    const { impl, bodies } = fakeFetch([MEAL, { intent: "meal", dayOffset: 0 }, ANALYSIS]);
     const llm = streamPorts(impl, { providerOrder: ["deepinfra"], providerSort: "throughput" });
     await llm.analyzePhoto(PHOTO_INPUT);
     await llm.routeText(ROUTE_INPUT);
@@ -1290,7 +1304,7 @@ describe("the openai dialect", () => {
       baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
       routeMaxTokens: 400, fetchImpl: impl,
     });
-    const out = await llm.routeText(ROUTE_INPUT);
+    const out = await llm.routeText({ ...ROUTE_INPUT, mayCorrect: false });
     expect(out).toMatchObject({ intent: "meal", dayOffset: 0 });
     expect((out as { analysis: typeof ANALYSIS }).analysis.items[0]!.name).toBe("Boiled eggs");
     expect(bodies.map((b) => b.max_tokens)).toEqual([400, 4321]);
@@ -1492,11 +1506,28 @@ describe("call metrics", () => {
       baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 16000,
       routeMaxTokens: 400, fetchImpl: impl,
     });
-    const out = await llm.routeText(ROUTE_INPUT);
+    const out = await llm.routeText({ ...ROUTE_INPUT, mayCorrect: false });
     expect(out).toMatchObject({ intent: "meal", dayOffset: 0 });
     expect((out as { analysis: typeof ANALYSIS }).analysis.items[0]!.name).toBe("Boiled eggs");
     expect(bodies[0]!.max_tokens).toBe(400);
   });
+
+  // calodex#1244: the same salvage, on "the rice was 200 g" after a logged meal, offered the
+  // corrected rice as a NEW meal and logging it counted the rice twice. Which of the two a text is
+  // was the failed call's answer, so nothing else may supply it.
+  for (const [name, mayCorrect] of [["may be a correction", true], ["is not said to be a new meal", undefined]] as const) {
+    test(`a truncated routing call fails the turn when the text ${name} (calodex#1244)`, async () => {
+      const { impl } = routeCut(ANALYSIS);
+      const llm = openRouterPorts({
+        apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+        baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 16000,
+        routeMaxTokens: 400, fetchImpl: impl,
+      });
+      await expect(llm.routeText({
+        ...ROUTE_INPUT, text: "the rice was 200 g", ...(mayCorrect === undefined ? {} : { mayCorrect }),
+      })).rejects.toThrow(/llm truncated route/);
+    });
+  }
 
   test("a streamed call reports the first content delta as first_item", async () => {
     const { impl } = sseFetch([JSON.stringify(MEAL).slice(0, 20), JSON.stringify(MEAL).slice(20)]);

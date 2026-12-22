@@ -176,10 +176,12 @@ flag in that file, or this provider breaks on the next request.
   defaults to 0 (off, `LLM_TIMEOUT_MS` the bound): a CPU-hosted model can stream nothing longer
   than any fixed bound before its first chunk, and there is no fallback to retry on.
   `LLM_ROUTE_MAX_TOKENS` likewise defaults to `LLM_MAX_TOKENS`, not 400 — the small cap exists
-  for OpenRouter's balance reservation, and a small model reasons past it before its JSON. And a
-  routing call that fails anyway yields to a successful speculative meal analysis rather than
-  drop it (`route-turn.ts` — every provider's salvage, calodex#1225: OpenRouter's router overran
-  its own bound and lost a read meal the same way). In the prod
+  for OpenRouter's balance reservation, and a small model reasons past it before its JSON. A
+  routing call that fails anyway yields to a successful speculative meal analysis ONLY when the words
+  cannot be a correction (`mayCorrect`, `route-turn.ts`, every provider): nothing logged today, no
+  meal in the thread, or a caller that takes only new meals (calodex#1225). Otherwise the turn is
+  `analysis-failed`, because a correction offered as a new meal is counted twice (calodex#1244).
+  In the prod
   container `docker-compose.prod.yml` fills those with OpenRouter's values when they are missing,
   so there the env file, not the boot check, is what sets them.
 - **What the server must do**: `LLM_MODEL` reads images, and `response_format` `json_schema` is
@@ -392,9 +394,10 @@ naming it too.
   `normalizePromptText`: the thread holds words the model wrote and words the user typed, and both
   are read back into a prompt. A tool's failure reaches the model as `{ error }` and its message
   reaches the log only — a query can carry the medical free text. The reply carries up to three
-  `suggestions`, chips for the LIVE turn only; the thread stores the sentence. The router's own
-  sentence is NEVER the answer — it computes nothing about the person's day, and a guess shown as
-  fact is worse than the honest `analysis-failed` a failed coach returns (calodex#1220). The coach
+  `suggestions`, chips for the LIVE turn only; the thread stores the sentence. The router
+  writes no sentence and no numbers — `RouteSchema` is a decision and two integers, because every key
+  declared there is required on the wire and the model fills it (calodex#1244) — and a failed coach is
+  the honest `analysis-failed`, never a guess (calodex#1220). The coach
   has its own model,
   `EAIT__BACKEND__LLM_CHAT_MODEL` (text only; the analyzer keeps the vision one), and the
   persona and its rules are one prompt, `SYSTEM_COACH`, with a test naming each rule.

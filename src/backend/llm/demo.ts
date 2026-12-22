@@ -325,15 +325,7 @@ export function demoPorts(): LlmPorts {
       return { intent: "redate", dayOffset: clampDayOffset(/yesterday|вчера|gestern/.test(text) ? 1 : 0) };
     }
 
-    if (asks) {
-      const { eaten, left, target } = input.calories;
-      return {
-        intent: "answer",
-        text: input.todayMeals.length === 0
-          ? `Nothing logged today yet. Your target is ${target}kcal and ${input.targets.protein_g}g protein. (Demo answer.)`
-          : `You are at ${eaten}kcal today across ${input.todayMeals.length} meal(s) — ${left}kcal left of your ${target} target. (Demo answer.)`,
-      };
-    }
+    if (asks) return { intent: "answer" };
 
     const meal = plateFor(hash(input.text));
     input.onDelta?.(JSON.stringify({ items: meal.items }));

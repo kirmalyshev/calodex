@@ -164,7 +164,7 @@ describe("routeText", () => {
       { match: "estimate the nutritional content", reply: JSON.stringify(ANALYSIS) },
     ]);
     const out = await ports("claude-cli", fake).routeText(ROUTE_INPUT);
-    expect(out).toEqual({ intent: "answer", text: "You have had 0g of protein." });
+    expect(out).toEqual({ intent: "answer" });
   });
 
   test("a note bound to the focus meal reaches the router as a correction note", async () => {
