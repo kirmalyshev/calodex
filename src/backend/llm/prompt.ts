@@ -163,18 +163,38 @@ export const MealAnalysisSchema = z.object({
   ...MEAL_ANALYSIS_BODY,
 });
 
+const { items: _sharedMealItems, ...MEAL_ANALYSIS_TAIL } = MEAL_ANALYSIS_BODY;
+
+const CorrectionItemSchema = MealItemSchema.extend({
+  // calodex#1224: the key that makes the answer a DIFF rather than a plate — the 0-based position,
+  // in the logged meal the prompt handed over, of the item this row is the corrected version of.
+  // Required-nullable on the wire like `statedTotalKcal`: a key in `required` is the one
+  // instruction a structured-output provider cannot drop, and `null` is the honest answer for food
+  // the user ADDED that was never logged.
+  from_index: z.number().int().min(0).nullable().default(null)
+    .describe("The 0-based position, in the logged meal's items array above, of the item this row is the corrected version of — null when it is food the user added that was never logged."),
+});
+
 /**
  * The correction call's schema (calodex_app#4629, calodex_app#4663): `MealAnalysisSchema` plus
  * `statedTotalKcal` BEFORE `items`. Kept OFF `MealAnalysisSchema` because `SYSTEM_TEXT_MEAL` never
  * mentions `statedTotalKcal`, and putting it as a required field on fresh meals caused qwen3-vl to
  * fill a tiny number that `scaleToStatedTotal` then scaled every item to 0 g / 0 kcal with.
  * `min(10)` stops constrained decoding from emitting 0.01 / 1 as a stand-in for `null`.
+ *
+ * `removed_item_indexes` rides beside the keyed items (calodex#1224): it is the ONLY way the
+ * answer takes food off the logged meal, and `mergeCorrectionItems` keeps every logged item the
+ * answer neither keys nor lists — the bug was an answer written over the plate wholesale, where a
+ * model re-emitting one item deleted the other three.
  */
 export const CorrectionAnalysisSchema = z.object({
   ...MEAL_ANALYSIS_HEAD,
   statedTotalKcal: z.number().min(10).nullable().default(null).catch(null)
     .describe("The total kcal the user stated about this meal in their own words, as a bare number (>= 10) — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
-  ...MEAL_ANALYSIS_BODY,
+  items: z.array(CorrectionItemSchema),
+  removed_item_indexes: z.array(z.number().int().min(0)).nullable().default(null)
+    .describe("The 0-based positions, in the logged meal's items array, of every item the user's words take off — and of every item an identity correction drops. A logged item that is neither re-emitted with its from_index nor listed here STAYS in the meal exactly as logged: this list is the only way your answer removes food."),
+  ...MEAL_ANALYSIS_TAIL,
 });
 
 export const RouteSchema = z.object({
@@ -522,7 +542,9 @@ Rules:
 - isFood is true: this meal was logged as food and the correction is to the food, never to whether there was any.
 - Estimate. Do not refuse and do not ask questions — you will never get an answer, and a refusal reads to the user as a broken app.
 - Do not invent food they did not mention, and do not drop food they did not take off — except when the identity-correction rule below applies.
-- If the words name a different dish or food than the one logged ("this is laksa", "not fish cake, chicken nuggets"), treat it as an identity correction: replace the items of the mistaken dish with the named dish or food, use the photograph when one is attached to read what is actually on the plate and estimate its amount, keep only what the new identity can contain or the photograph clearly shows separately, and drop the ones the new identity does not contain. Never keep a wrongly named item merely because it was already logged.
+- Key every item you return to the meal you were given: from_index is its 0-based position in that items array — even on a row that replaces it with a different food — and null for food the user added that was never logged. An item you re-emit unchanged still carries its position.
+- Put the position of every logged item the user's words take off in removed_item_indexes — a removal ("no broccoli", "didn't have the bread", "only the rice"), and every item an identity correction drops. A logged item that is neither re-emitted with its from_index nor listed in removed_item_indexes stays in the meal exactly as logged: leaving a row out of your answer never removes it.
+- If the words name a different dish or food than the one logged ("this is laksa", "not fish cake, chicken nuggets"), treat it as an identity correction: replace the items of the mistaken dish with the named dish or food, use the photograph when one is attached to read what is actually on the plate and estimate its amount, keep only what the new identity can contain or the photograph clearly shows separately, and drop the ones the new identity does not contain by listing their positions in removed_item_indexes. Never keep a wrongly named item merely because it was already logged.
 - A total the user states overrides your estimate: write it in statedTotalKcal (the number only, whether they worded it exact or as a maximum like "300 kcal at most"), scale the corrected items down toward it as well as you can, and use it as the kcal total. The rows are then rescaled to the number exactly, so the items and the total never disagree — write the number even when your own estimate would be higher.
 - Weights are grams of the food as served (always > 0; drop an item the user removed instead of setting it to 0 g). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.

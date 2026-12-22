@@ -56,6 +56,29 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
 // field with nothing to say.
 
 /**
+ * The correction call's item (calodex#1224): `MealItem` plus the logged row it is the corrected
+ * version of. `from_index` is that row's 0-based position in the meal the prompt handed over;
+ * `null` — or a key a weak model never filled — means unkeyed, and the merge then matches the row
+ * by name before deciding it is food the user added. Prompt-side like the fields above: it keys
+ * the merge in `mergeCorrectionItems` and no stored item ever carries it.
+ */
+export interface CorrectionItem extends MealItem {
+  from_index?: number | null | undefined;
+}
+
+/**
+ * What the correction call answered: the plate, keyed back to the logged one.
+ * `removed_item_indexes` is the list of logged positions the answer says the user's words took
+ * off — the ONLY drops a correction may make, because an answer that re-emits fewer items than
+ * the meal holds is not the person asking for a deletion (#1224: "the rice was 200 g" answered
+ * with the rice alone had the whole rest of the meal written out from under it).
+ */
+export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
+  items: CorrectionItem[];
+  removed_item_indexes?: number[] | null | undefined;
+}
+
+/**
  * The analyzer's degenerate answer: `isFood` true with items that CANNOT be what they claim.
  *
  * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
@@ -78,15 +101,18 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
  * (calodex#1212): a meal typed in as numbers is stored on a 100 g storage unit (`typed: true`),
  * and its `grams` was never a measured weight — 130 g of macros on it is the person's own
  * arithmetic. `kept` carries the stored items the model was answering over (the correction's
- * focus meal); an item verbatim-echoing a kept `typed` one — same grams and same numbers —
- * is exempt from checks 3 and 4, as is any item already marked `typed` itself.
+ * focus meal); an item exempt from checks 3 and 4 is one marked `typed` itself, one
+ * verbatim-echoing a kept `typed` row — same grams and same numbers — and one whose
+ * `from_index` keys it to a kept `typed` row: "I only ate half of it" changes the numbers the
+ * person asserted, and their scaling stays their arithmetic, not the model's estimate of a
+ * weighed portion.
  *
  * Every path routes through this single check: the LLM transports retry once on it
  * (`DEGENERATE_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
  * storing a broken meal silently.
  */
 export function degenerateEstimate(
-  analysis: Pick<AnalyzedMeal, "isFood" | "items" | "kcal">,
+  analysis: Pick<AnalyzedMeal, "isFood" | "kcal"> & { items: readonly CorrectionItem[] },
   kept: readonly MealItem[] = [],
 ): boolean {
   if (!analysis.isFood) return false;
@@ -94,10 +120,13 @@ export function degenerateEstimate(
   const typedKept = kept.filter((k) => k.typed === true);
   // An echo is the storage unit back unchanged: same `grams` (a gram edit drops `typed` in
   // `reconcileRefs`, so a changed weight is the model's own claim again) and the same numbers.
-  const isEcho = (it: MealItem) =>
-    it.typed === true
-    || typedKept.some((k) => k.grams === it.grams && k.kcal === it.kcal
+  const isEcho = (it: CorrectionItem) => {
+    if (it.typed === true) return true;
+    const i = it.from_index;
+    if (typeof i === "number" && Number.isInteger(i) && kept[i]?.typed === true) return true;
+    return typedKept.some((k) => k.grams === it.grams && k.kcal === it.kcal
       && k.protein_g === it.protein_g && k.carbs_g === it.carbs_g && k.fat_g === it.fat_g);
+  };
   for (const it of analysis.items) {
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
     if (isEcho(it)) continue;
@@ -296,7 +325,7 @@ export type RouteResult =
   | { intent: "answer"; text: string }
   | { intent: "meal"; analysis: AnalyzedMeal; dayOffset: number }
   /** `mealIndex` names which of `todayMeals` the message corrects when no meal is in focus; with one, it is absent. */
-  | { intent: "correction"; analysis: AnalyzedMeal; mealIndex?: number }
+  | { intent: "correction"; analysis: CorrectedMeal; mealIndex?: number }
   | { intent: "redate"; dayOffset: number };
 
 /**

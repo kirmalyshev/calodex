@@ -35,7 +35,7 @@ import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, 
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
-import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
+import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, imageMime, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
 import { isAnonymous } from "./identity.ts";
@@ -894,6 +894,74 @@ export function changeLine(
     else if (stillHigh.length >= 3) parts.push(copy.changeStillHighAll);
   }
   return parts.length > 0 ? parts.join(" ") : null;
+}
+
+/**
+ * The items a correction may actually write (calodex#1224).
+ *
+ * The correction answer is a DIFF, not a plate: `from_index` on a returned row names the logged
+ * row it is the corrected version of, and `removed` lists the logged positions the answer says
+ * the user's words took off. Positions — not names — are what let "it was chicken, not salmon"
+ * swap one row in place, or "the fried rice was 50 g" land on the fried rice while the plain
+ * rice stays. The position is also the ONLY warrant for a drop: an answer that re-emits fewer
+ * rows than the meal holds is not the person asking for a deletion, and "the rice was 200 g"
+ * answered with the rice alone once wrote the other three foods out of the diary. A logged item
+ * the answer neither claims nor lists is kept, exactly as logged.
+ *
+ * A row carrying no `from_index` — an answer written before the schema keyed items, or a model
+ * that never filled it — still falls back to matching by name (`name_en` and the display `name`,
+ * either may say it, one token set containing the other, an exact name taken before a containing
+ * one), because for an unkeyed row the worst case of a name match is a swap and the worst case
+ * of calling every unkeyed row new is the whole plate duplicated. A row matching nothing is an
+ * addition, appended after the kept rows. A claimed position wins over the removal list — a
+ * row the answer re-emits cannot be gone.
+ */
+export function mergeCorrectionItems(before: readonly MealItem[], after: readonly CorrectionItem[], removed: readonly number[] | null | undefined): MealItem[] {
+  const setsOf = (it: MealItem): Set<string>[] =>
+    [it.name_en, it.name]
+      .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
+      .filter((s) => s.size > 0);
+  const contains = (a: Set<string>, b: Set<string>): boolean => {
+    const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  };
+  const same = (a: MealItem, b: MealItem): boolean =>
+    a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en) ||
+    setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
+  // `from_index` is prompt-side wiring — it keys this merge, and no stored row ever carries it.
+  const strip = (it: CorrectionItem): MealItem => {
+    const { from_index: _fromIndex, ...rest } = it;
+    return rest;
+  };
+
+  const slots: (MealItem | null)[] = before.map(() => null);
+  const taken = new Set<number>();
+  const unkeyed: CorrectionItem[] = [];
+  for (const it of after) {
+    const i = it.from_index;
+    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)) {
+      taken.add(i);
+      slots[i] = strip(it);
+    } else unkeyed.push(it);
+  }
+  const added: MealItem[] = [];
+  for (const it of unkeyed) {
+    // An exact name over the WHOLE plate before a containing one: an unkeyed "Fried rice" lands on
+    // the "Fried rice" row — the first containment match would claim the plain "Rice" before it.
+    const exact = before.findIndex((b, i) =>
+      !taken.has(i) && (b.name === it.name || (b.name_en !== undefined && b.name_en === it.name_en)));
+    const hit = exact !== -1 ? exact : before.findIndex((b, i) => !taken.has(i) && same(b, it));
+    if (hit === -1) added.push(strip(it));
+    else {
+      taken.add(hit);
+      slots[hit] = strip(it);
+    }
+  }
+  const dropped = new Set(
+    (removed ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)),
+  );
+  return [...before.flatMap((it, i) => (dropped.has(i) ? [] : [slots[i] ?? it])), ...added];
 }
 
 /** Apply an LLM-produced correction. Same write path as a manual edit; only `via` differs. */

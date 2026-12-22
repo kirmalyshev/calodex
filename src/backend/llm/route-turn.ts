@@ -94,15 +94,10 @@ export async function routeTurn(
     if (spec !== null) {
       try {
         const analysis = await spec;
-        if (!degenerateEstimate(analysis)) {
-          // The speculation is also the classifier's evidence either way: `isFood` keeps a read
-          // meal, and `!isFood` lands `not-food` — never the coach, which cannot change a meal
-          // ("no oil" handed to it comes back as words over an unchanged plate, calodex#1212).
+        if (analysis.isFood && !degenerateEstimate(analysis)) {
+          specConfirmed = true;
+          if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
           out = { intent: "meal", analysis };
-          if (analysis.isFood) {
-            specConfirmed = true;
-            if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
-          }
         }
       } catch { /* the route's own error is the one that names the failure */ }
     }
@@ -134,6 +129,10 @@ export async function routeTurn(
   // the user's message and nothing else, so a chip's "In oil" analysed as a meal is a plate
   // consisting of one serving of oil — which `applyCorrection` then writes over the food they
   // actually ate. The correction prompt is handed the plate and the standing question instead.
+  // And it ALWAYS gets it, even a router that supplied an analysis of its own: `RouteSchema` has
+  // no `from_index` and no `removed_item_indexes`, so that answer cannot key its rows to the
+  // plate or name a removal — "no oil" would keep the oil and "it was chicken" would log the
+  // chicken beside the salmon (calodex#1224).
   // With no focus meal there is nothing to correct, the switch below degrades to `answer`
   // whatever comes back, and buying an analysis first is buying one to throw away.
   // A correction's target: the meal in focus, or the one of today's meals the router's
@@ -145,9 +144,10 @@ export async function routeTurn(
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
   // The gate is handed the stored items it answers over: a `typed` item's storage-unit grams are
-  // not a weight the model claimed, and its verbatim echo is not its estimate (calodex#1212).
+  // not a weight the model claimed, and an answer keyed to it by `from_index` scales the person's
+  // own numbers rather than estimating a portion (calodex#1212).
   const kept = correctionFocus?.items ?? [];
-  if (out.intent === "correction" && (!out.analysis || degenerateEstimate(out.analysis, kept)) && correctionFocus) {
+  if (out.intent === "correction" && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
     // sends the plain string it always did.
