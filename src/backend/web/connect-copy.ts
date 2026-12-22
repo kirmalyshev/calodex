@@ -1,16 +1,11 @@
 // The words of the consent page (#1180). ENGLISH ONLY WHILE THE `mcp.server` SWITCH IS OFF: the other
 // languages arrive with the settings screen, in one wording for both, before it is turned on.
 
-import type { McpScope } from "@eait/shared";
-
 export const CONNECT_COPY = {
   heading: "Connect {client} to {brand}?",
   lead: "{client} ({host}) wants to work with your diary. You are signed in as {account}.",
   leadNoAddress: "{client} ({host}) wants to work with your diary.",
-  scopes: {
-    "diary:read": "See your meals, targets and the weights you typed",
-    "diary:write": "Log, correct and delete meals",
-  } satisfies Record<McpScope, string>,
+  can: "It will be able to see your meals, targets and weight, and to add, change or delete meals.",
   privacy: "What you allow is sent to {client}, and their privacy terms apply to it. You can disconnect at any time.",
   returns: "You will go back to {target}.",
   thisComputer: "a program on this computer",

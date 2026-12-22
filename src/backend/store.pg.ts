@@ -14,13 +14,13 @@
 import { SQL, type TransactionSQL } from "bun";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { PgBoss, fromBunSql } from "pg-boss";
-import type { FunnelDimension, FunnelDimensions, FunnelFilters, McpScope, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
+import type { FunnelDimension, FunnelDimensions, FunnelFilters, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
 import type {
   DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion,
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, entitlementActive, healthScore, isMcpScope, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, entitlementActive, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -1109,7 +1109,7 @@ create table if not exists pairing_codes (
 
 -- Connected assistants (#1180, docs/mcp.md). Hashes only, like tokens, and in tables of their own:
 -- an assistant's token opens nothing under /v1 and an app session opens nothing at /mcp.
--- scopes is a space-separated list, the form OAuth itself uses. client_id is the URL of the
+-- client_id is the URL of the
 -- assistant's metadata document. spent_at marks a refresh token already exchanged; the row stays
 -- until it expires so that its reuse can be told from a token that never existed.
 create table if not exists mcp_codes (
@@ -1117,7 +1117,6 @@ create table if not exists mcp_codes (
   user_id      uuid not null references users(id) on delete cascade,
   client_id    text not null,
   client_name  text not null,
-  scopes       text not null,
   redirect_uri text not null,
   challenge    text not null,
   expires_at   timestamptz not null
@@ -1128,7 +1127,6 @@ create table if not exists mcp_connections (
   user_id      uuid not null references users(id) on delete cascade,
   client_id    text not null,
   client_name  text not null,
-  scopes       text not null,
   created_at   timestamptz not null,
   last_used_at timestamptz not null
 );
@@ -2237,7 +2235,6 @@ const toJob = (r: JobRow): JobRecord => ({
 });
 
 /** A stored scope list. A word this build does not know grants nothing. */
-const mcpScopes = (stored: unknown): McpScope[] => String(stored).split(" ").filter(isMcpScope);
 
 /**
  * The sign-in providers as a SQL array literal, derived from `signsIn` rather than typed out again:
@@ -5797,8 +5794,8 @@ export async function postgresStore(
     async putMcpCode(userId, codeHash, c) {
       // The sweep is every account's, so it leaves this user's scope — see `putPairingCode`.
       await unscoped(async () => await sql`delete from mcp_codes where expires_at <= ${new Date(now())}`);
-      await sql`insert into mcp_codes (code_hash, user_id, client_id, client_name, scopes, redirect_uri, challenge, expires_at)
-                values (${codeHash}, ${userId}, ${c.clientId}, ${c.clientName}, ${c.scopes.join(" ")}, ${c.redirectUri}, ${c.challenge}, ${new Date(c.expiresAt)})`;
+      await sql`insert into mcp_codes (code_hash, user_id, client_id, client_name, redirect_uri, challenge, expires_at)
+                values (${codeHash}, ${userId}, ${c.clientId}, ${c.clientName}, ${c.redirectUri}, ${c.challenge}, ${new Date(c.expiresAt)})`;
     },
 
     async spendMcpCode(codeHash) {
@@ -5808,7 +5805,7 @@ export async function postgresStore(
       if (expiresAt <= now()) return null;
       return {
         userId: String(r.user_id), clientId: String(r.client_id), clientName: String(r.client_name),
-        scopes: mcpScopes(r.scopes), redirectUri: String(r.redirect_uri), challenge: String(r.challenge), expiresAt,
+        redirectUri: String(r.redirect_uri), challenge: String(r.challenge), expiresAt,
       };
     },
 
@@ -5816,8 +5813,8 @@ export async function postgresStore(
       const id = crypto.randomUUID();
       const at = new Date(now());
       return await inTx(async (tx) => {
-        await tx`insert into mcp_connections (id, user_id, client_id, client_name, scopes, created_at, last_used_at)
-                 values (${id}, ${userId}, ${grant.clientId}, ${grant.clientName}, ${grant.scopes.join(" ")}, ${at}, ${at})`;
+        await tx`insert into mcp_connections (id, user_id, client_id, client_name, created_at, last_used_at)
+                 values (${id}, ${userId}, ${grant.clientId}, ${grant.clientName}, ${at}, ${at})`;
         await insertMcpTokens(tx, userId, id, tokens);
         return id;
       });
@@ -5827,7 +5824,7 @@ export async function postgresStore(
       return await inTx(async (tx) => {
         // The CONNECTION is locked, so two uses of one refresh token are judged one after the other.
         const [c] = await tx`
-          select c.id, c.user_id, c.scopes from mcp_connections c
+          select c.id, c.user_id from mcp_connections c
           where c.client_id = ${clientId}
             and c.id = (select connection_id from mcp_tokens where token_hash = ${refreshHash} and kind = 'refresh')
           for update`;
@@ -5846,20 +5843,20 @@ export async function postgresStore(
         }
         await tx`update mcp_connections set last_used_at = ${at} where id = ${c.id}`;
         await insertMcpTokens(tx, String(c.user_id), String(c.id), tokens);
-        return { userId: String(c.user_id), connectionId: String(c.id), clientId, scopes: mcpScopes(c.scopes) };
+        return { userId: String(c.user_id), connectionId: String(c.id), clientId };
       });
     },
 
     async mcpAccess(accessHash) {
       const [r] = await sql`
-        select c.id, c.user_id, c.client_id, c.scopes, c.last_used_at
+        select c.id, c.user_id, c.client_id, c.last_used_at
         from mcp_tokens t join mcp_connections c on c.id = t.connection_id
         where t.token_hash = ${accessHash} and t.kind = 'access' and t.expires_at > ${new Date(now())}`;
       if (r === undefined) return null;
       if (now() - new Date(r.last_used_at as string).getTime() >= MCP_USED_REFRESH_MS) {
         await sql`update mcp_connections set last_used_at = ${new Date(now())} where id = ${r.id}`;
       }
-      return { userId: String(r.user_id), connectionId: String(r.id), clientId: String(r.client_id), scopes: mcpScopes(r.scopes) };
+      return { userId: String(r.user_id), connectionId: String(r.id), clientId: String(r.client_id) };
     },
 
     async mcpConnections(userId) {
@@ -5869,7 +5866,7 @@ export async function postgresStore(
           and exists (select 1 from mcp_tokens t where t.connection_id = c.id and t.spent_at is null and t.expires_at > ${new Date(now())})
         order by c.created_at desc, c.id`;
       return rows.map((r: Record<string, unknown>) => ({
-        id: String(r.id), clientId: String(r.client_id), clientName: String(r.client_name), scopes: mcpScopes(r.scopes),
+        id: String(r.id), clientId: String(r.client_id), clientName: String(r.client_name),
         createdAt: new Date(r.created_at as string).getTime(), lastUsedAt: new Date(r.last_used_at as string).getTime(),
       }));
     },
