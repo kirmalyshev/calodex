@@ -17,9 +17,21 @@ generates the database passwords, and starts the stack in `docker-compose.prod.y
 backend, web app, Caddy. When it ends the app answers on <http://localhost:8080>, reachable from that
 machine only. Run the same line again to upgrade: it pulls, rebuilds and keeps your `.env.prod`.
 
+**Sign in for the first time:** open <http://localhost:8080>, answer the questions or choose "I
+already have an account", and continue with email. No mail is sent: the six-digit code is printed to
+the backend's log on your machine, and the installer ends with the command that shows it:
+
+```sh
+docker compose -f ~/eait/docker-compose.prod.yml --env-file ~/eait/.env.prod logs backend | grep 'sign-in code'
+```
+
 For a public server, add `EAIT_DOMAIN=eait.example.com EAIT_ACME_EMAIL=you@example.com` in front of
 `sh` — the domain's DNS must already point at the machine; ports 80 and 443 are used and Caddy gets
-the certificate. [Host it yourself](#host-it-yourself) below says what that does not do for you.
+the certificate. **A public server needs a way to sign people in, and you supply it:** a
+[Resend](https://resend.com) key and sender (`EAIT__BACKEND__RESEND_API_KEY`,
+`EAIT__BACKEND__MAIL_FROM`) or a Google or Apple OAuth client, in `~/eait/.env.prod`; then run the
+line again. Until then `/start` answers 404 and nobody can sign in — codes are never printed to a
+public server's log unless you set `EAIT__BACKEND__MAIL_PROVIDER=log` yourself. [Host it yourself](#host-it-yourself) below says what that does not do for you.
 
 https://github.com/user-attachments/assets/3969bf68-972d-4076-98ff-e36211031c9a
 
@@ -104,6 +116,7 @@ Prove it answers, on the one origin:
 ```sh
 curl -s https://<your domain>/health      # {"ok":true,"demo":false}   the backend
 curl -s https://<your domain>/ | head -3  # the shell                  the web application
+curl -s -o /dev/null -w '%{http_code}\n' https://<your domain>/start   # 200; 404: no mail key, no OAuth client, nobody can sign in
 ```
 
 **What this does NOT do for you.** It does not touch your server: no provisioning, no hardening, no
