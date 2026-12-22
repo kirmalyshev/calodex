@@ -427,6 +427,22 @@ describe("codes and tokens", () => {
     expect(await res.json()).toEqual({ error: "batch not supported" });
   });
 
+  it("stops reading a call at its bound, whatever length it claims, and never lets a batch past it", async () => {
+    const { tokens } = await connected();
+    const send = (body: string | ReadableStream, length?: string) => handle(new Request(`${ORIGIN}/mcp`, {
+      method: "POST", body, headers: {
+        "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tokens.access_token}`,
+        ...(length === undefined ? {} : { "content-length": length }),
+      },
+    }));
+    const batch = JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }]);
+    for (const length of [undefined, "1", "abc"]) expect((await send(batch, length)).status).toBe(400);
+    let pulled = 0;
+    const endless = new ReadableStream({ pull(c) { pulled += 1; if (pulled > 500) c.close(); else c.enqueue(new Uint8Array(16 * 1024).fill(32)); } });
+    expect((await send(endless)).status).toBe(413);
+    expect(pulled).toBeLessThan(20);
+  });
+
   it("hands the store hashes, never a code or a token", async () => {
     const seen: unknown[][] = [];
     for (const m of ["putMcpCode", "spendMcpCode", "openMcpConnection", "refreshMcpConnection", "mcpAccess", "revokeMcpToken"] as const) {
@@ -625,6 +641,16 @@ describe("the read tools", () => {
     expect(Object.keys(range).sort()).toEqual(["days", "streak_days"]);
   });
 
+  // On such a day the target is the bare plan, and today's target less that is what Apple Health measured.
+  it("gives no target for a day still to come, or a past one with nothing logged", async () => {
+    const { tokens } = await connected();
+    const today = localDate(config.timezone);
+    const client = await assistant(tokens.access_token);
+    expect((await call(client, "get_day", { date: dateMinus(today, -1) })).data).toEqual({ error: "that day has not come yet" });
+    expect((await call(client, "get_day", { date: "2020-01-01" })).data.kcal).toMatchObject({ target: null, state: "unlogged" });
+    expect((await call(client, "get_day")).data.kcal.target).toBeGreaterThan(0);
+  });
+
   // The rate is worked out from a weight whenever the safety cap holds it down.
   it("works the goal out from the weight the person typed, whatever Apple Health last said", async () => {
     const { userId, tokens } = await connected();
@@ -651,7 +677,7 @@ describe("the read tools", () => {
     const client = await assistant(tokens.access_token);
     const { data } = await call(client, "get_days", { from: dateMinus(today, 1), to: dateMinus(today, -1) });
     expect(data.days).toEqual([
-      { date: dateMinus(today, 1), logged: false, kcal: null, target_kcal: expect.any(Number), left_kcal: null, over_kcal: null, estimated: false },
+      { date: dateMinus(today, 1), logged: false, kcal: null, target_kcal: null, left_kcal: null, over_kcal: null, estimated: false },
       { date: today, logged: true, kcal: 260, target_kcal: expect.any(Number), left_kcal: expect.any(Number), over_kcal: 0, estimated: false },
     ]);
     expect((await call(client, "get_days", { from: dateMinus(today, 30), to: today })).isError).toBe(false);
@@ -771,6 +797,16 @@ describe("the write tools", () => {
     expect(second).not.toBe(first);
   });
 
+  it("says an estimate asked for again was logged or dropped, instead of offering it twice", async () => {
+    const { client } = await writer();
+    const logged = (await propose(client, "porridge", "breakfast-1")).data.proposal_id;
+    await call(client, "confirm_meal", { proposal_id: logged });
+    expect((await propose(client, "porridge", "breakfast-1")).data).toEqual({ error: "already logged or dropped: a new meal needs a new request_id" });
+    const dropped = (await propose(client, "porridge", "breakfast-2")).data.proposal_id;
+    await call(client, "cancel_meal", { proposal_id: dropped });
+    expect((await propose(client, "porridge", "breakfast-2")).isError).toBe(true);
+  });
+
   it("keeps one assistant's request id apart from another's on the same account", async () => {
     const { userId, cookie, client } = await writer();
     const tokens = await (await trade(codeOf(await consent(cookie, await query({ state: "s-2" }), both)))).json() as Tokens;
@@ -789,6 +825,8 @@ describe("the write tools", () => {
     expect(data.estimated).toBe(shown.estimated);
     expect(typeof data.estimated).toBe("boolean");
     expect((await call(client, "correct_meal", { meal_id: data.meal_id, kcal: 300 })).data.estimated).toBe(false);
+    // The same yes sent again answers with the meal as it is now.
+    expect((await call(client, "confirm_meal", { proposal_id: data.meal_id })).data).toMatchObject({ estimated: false, meal: { kcal: 300 } });
   });
 
   it("keeps an assistant's request id apart from the phone's turns", async () => {
