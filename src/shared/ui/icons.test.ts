@@ -122,16 +122,25 @@ describe("the icon set", () => {
     expect(BRAND_ICONS["apple-health"].viewBox).toBe("0 0 24 24");
   });
 
-  // ieat-app#2873: the Bowl · Poke tile is the emerald #16A06A (picked against the top calorie
-  // trackers), the fruit #A8E6C8 so it stays visible on it — and NOT the UI accent #1E6B3C,
-  // which stayed.
-  test("eait is the emerald tile with the mint fruit", () => {
+  // calodex_app#4908: the icon is Apple · 1, the apple on its own #2A8552 to #1E6B3C gradient
+  // with white brackets. Those greens are the icon's own (DIRECTION.md §4): the tile's bottom is
+  // the UI accent #1E6B3C, its top is not a UI token. The bowl's emerald is gone everywhere.
+  test("eait is the apple on its green gradient, with the white brackets", () => {
     const e = brandSvg("eait");
-    expect(e).toContain('fill="#16A06A"');
-    expect(e).toContain('fill="#A8E6C8"');
-    expect(e).toContain('stroke="#16A06A"');
-    expect(e).not.toContain("#1E6B3C");
-    expect(e).not.toContain("#5BB37E");
+    expect(e).toContain('stop-color="#2A8552"');
+    expect(e).toContain('stop-color="#1E6B3C"');
+    expect(e).toContain('rx="224"');
+    expect(e.match(/stroke="#FFFFFF" stroke-width="46"/g)).toHaveLength(4);
+    expect(e).not.toContain("#16A06A");
+    expect(e).not.toContain("#A8E6C8");
+  });
+
+  test("eait's gradient ids are prefixed and every reference resolves inside the mark", () => {
+    const e = brandSvg("eait");
+    const ids = [...e.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(id.startsWith("eait-")).toBe(true);
+    for (const [, ref] of e.matchAll(/url\(#([^)]+)\)/g)) expect(ids).toContain(ref!);
   });
 
   test("opts.size sets width and height", () => {
