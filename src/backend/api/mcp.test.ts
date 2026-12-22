@@ -808,22 +808,33 @@ describe("the read tools", () => {
     expect(data.attributions).toHaveLength(1);
   });
 
-  it("logs who called what and how it went, and nothing of the diary", async () => {
-    const { userId, tokens } = await connected();
-    await store.insertMeal(meal(userId, { items: [{ name: "Private pie", grams: 1 }] }));
-    const client = await assistant(tokens.access_token);
+  it("logs which connection called what, never whose account it is, and nothing of the diary", async () => {
     const lines: string[] = [];
     const was = console.log;
     console.log = (...a: unknown[]) => { lines.push(a.join(" ")); };
+    let who: Awaited<ReturnType<typeof connected>>;
+    let id: string;
     try {
+      who = await connected();
+      await store.insertMeal(meal(who.userId, { items: [{ name: "Private pie", grams: 1 }] }));
+      const client = await assistant(who.tokens.access_token);
       await call(client, "get_day");
       await call(client, "search_foods", { query: "hidden query" });
+      id = (await store.mcpConnections(who.userId))[0]!.id;
+      const gone = await handle(new Request(`${ORIGIN}${ROUTES.connection(id)}`, { method: "DELETE", headers: { authorization: `Bearer ${who.token}` } }));
+      expect(gone.status).toBe(200);
     } finally { console.log = was; }
-    const calls = lines.filter((l) => l.includes("mcp call"));
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toMatch(new RegExp(`account ${userId}, connection [0-9a-f-]{36}, get_day, ok, \\d+ ms`));
-    expect(lines.join()).not.toMatch(/Private pie|hidden query/);
-    expect(lines.join()).not.toContain(tokens.access_token);
+    const mcp = lines.filter((l) => l.includes("[eait] mcp"));
+    expect(mcp).toEqual([
+      `[eait] mcp connected: connection ${id}`,
+      expect.stringMatching(new RegExp(`^\\[eait\\] mcp call: connection ${id}, get_day, ok, \\d+ ms$`)),
+      expect.stringMatching(new RegExp(`^\\[eait\\] mcp call: connection ${id}, search_foods, ok, \\d+ ms$`)),
+      `[eait] mcp disconnected: connection ${id}`,
+    ]);
+    // The connection's id is random and its row goes with the connection, so afterwards a line names nobody.
+    expect(lines.join()).not.toContain(who.userId);
+    expect(lines.join()).not.toMatch(/Private pie|hidden query|pat@example/);
+    expect(lines.join()).not.toContain(who.tokens.access_token);
   });
 
   it("returns no error text when the store fails", async () => {

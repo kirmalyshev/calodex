@@ -198,7 +198,10 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
   });
   const { userId } = access;
 
-  /** One line per call, and never what was asked or answered: both are somebody's diary. */
+  /**
+   * One line per call, and never what was asked or answered: both are somebody's diary. Nor whose: a log
+   * line stays when the account is deleted, and the connection's random id then leads to nobody.
+   */
   const run = async (tool: string, work: () => Promise<Answer>) => {
     const started = Date.now();
     let outcome = "failed";
@@ -212,7 +215,7 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
       console.error(`[eait] mcp ${tool} failed: ${(e as Error | null)?.name ?? "error"}`);
       return { content: [{ type: "text" as const, text: JSON.stringify({ error: "failed" }) }], isError: true };
     } finally {
-      console.log(`[eait] mcp call: account ${userId}, connection ${access.connectionId}, ${tool}, ${outcome}, ${Date.now() - started} ms`);
+      console.log(`[eait] mcp call: connection ${access.connectionId}, ${tool}, ${outcome}, ${Date.now() - started} ms`);
     }
   };
 
