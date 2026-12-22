@@ -3,12 +3,13 @@
 
 export const CONNECT_COPY = {
   heading: "Connect {client} to {brand}?",
-  lead: "{client} ({host}) wants to work with your diary. You are signed in as {account}.",
-  leadNoAddress: "{client} ({host}) wants to work with your diary.",
+  lead: "{client} wants to work with your diary. You are signed in as {account}.",
+  leadNoAddress: "{client} wants to work with your diary.",
   can: "It will be able to see your meals, targets and weight, and to add, change or delete meals.",
   privacy: "What you allow is sent to {client}, and their privacy terms apply to it. You can disconnect at any time.",
   returns: "You will go back to {target}.",
-  thisComputer: "a program on this computer",
+  /** A local app's name cannot be checked, so the page says what the person can. */
+  returnsLocal: "You will go back to the app on this computer that opened this page. Allow this only if you just started it yourself.",
   allow: "Allow",
   deny: "Don't allow",
   subscribeHeading: "AI assistants need a subscription",
