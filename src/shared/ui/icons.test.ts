@@ -34,7 +34,7 @@ const BOARD_ICONS: IconName[] = [
   "camera", "paperclip", "upload", "chevron-left", "chevron-right", "x", "dots", "send", "back", "plus", "search",
   "chevron-down", "chevron-up", "check", "retry", "clock", "info", "alert-circle", "pencil", "trash",
   "backspace", "sparkle", "spinner", "camera-off", "camera-switch", "images", "image-off",
-  "calendar-back", "target", "no-food", "help",
+  "calendar-back", "target", "no-food", "help", "copy",
   // Health and You.
   "download", "export", "scale", "heart", "heart-off", "rest", "pulse", "person", "bars",
   // Landing and pay.

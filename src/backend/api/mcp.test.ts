@@ -7,13 +7,15 @@ import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from 
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
-import { days, type EngineDeps } from "../engine/index.ts";
+import { days, handleText, type EngineDeps } from "../engine/index.ts";
+import { gatedVerdicts } from "../engine/day-ledger.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { logMail } from "../mail/log.ts";
 import { mcpClients } from "../mcp/clients.ts";
 import { fakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
+import { CONNECT_COPY } from "../web/connect-copy.ts";
 import { createRouter } from "./routes.ts";
 
 const verifier: Verifier = {
@@ -71,13 +73,22 @@ beforeEach(async () => {
 });
 afterEach(() => { setSystemTime(); });
 
-/** A signed-in, onboarded person: their account, app token and web session cookie. */
-async function person(subject: string = crypto.randomUUID()) {
+/** A subscription running for `days` from now; a negative number is one that ended. Each call is a later event. */
+let events = 0;
+async function subscribe(userId: string, days = 30): Promise<void> {
+  await store.putEntitlement(userId, {
+    expiresAt: new Date(Date.now() + days * 86_400_000).toISOString(), productId: "monthly", eventAt: new Date(Date.now() + ++events).toISOString(),
+  });
+}
+
+/** A signed-in, onboarded subscriber: their account, app token and web session cookie. */
+async function person(subject: string = crypto.randomUUID(), paid = true) {
   const userId = await store.createUser("en");
   await store.addIdentity(userId, "google", subject);
   await store.setIdentityEmail(userId, "google", subject, "pat@example.com");
   await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
   const token = await store.issueToken(userId);
+  if (paid) await subscribe(userId);
   return { userId, token, cookie: `eait_web=${token}` };
 }
 
@@ -153,6 +164,31 @@ describe("discovery", () => {
   });
 });
 
+describe("the trial list", () => {
+  it("opens the server for the listed accounts while the switch is off, and for nobody else", async () => {
+    const [tester, other] = [await person(), await person()];
+    const others = await (await trade(await codeOf(await consent(other.cookie, await query())))).json() as Tokens;
+    await store.setSwitch("mcp.server", false, crypto.randomUUID());
+    expect((await get("/.well-known/oauth-authorization-server")).status).toBe(404);
+
+    config.mcpTrialAccounts = [tester.userId];
+    expect((await get("/.well-known/oauth-authorization-server")).status).toBe(200);
+    const list = (token: string) => get("/v1/connections", { authorization: `Bearer ${token}` });
+    expect((await list(tester.token)).status).toBe(200);
+    expect((await list(other.token)).status).toBe(404);
+
+    expect((await get(`/start/connect?${await query()}`, { cookie: other.cookie })).status).toBe(404);
+    expect((await consent(other.cookie, await query())).status).toBe(404);
+    const call = (t: Tokens) => post("/mcp", new URLSearchParams(), { authorization: `Bearer ${t.access_token}` });
+    expect((await call(others)).status).toBe(401);
+
+    const tokens = await (await trade(await codeOf(await consent(tester.cookie, await query())))).json() as Tokens;
+    expect((await call(tokens)).status).not.toBe(401);
+    config.mcpTrialAccounts = [];
+    expect((await call(tokens)).status).toBe(404);
+  });
+});
+
 describe("the switch", () => {
   it("off, every path is 404 and a token already issued stops working", async () => {
     const { tokens, token, cookie } = await connected();
@@ -195,6 +231,27 @@ describe("consent", () => {
     for (const s of ["Connect Claude to", "claude.ai", "pat@example.com"]) expect(body).toContain(s);
     expect(body).toContain("add, change or delete meals");
     expect(body).not.toContain('type="checkbox"');
+  });
+
+  it("speaks the person's language, and a stranger's the browser asks for", async () => {
+    const { userId, cookie } = await person();
+    await store.patchProfile(userId, { lang: "de" });
+    const page = await (await get(`/start/connect?${await query()}`, { cookie, "accept-language": "fr" })).text();
+    expect(page).toContain('<html lang="de">');
+    for (const s of ["Claude mit", "verbinden?", "Mahlzeiten hinzufügen, ändern oder löschen", ">Erlauben<", ">Nicht erlauben<"]) expect(page).toContain(s);
+    const left = await (await consent(cookie, await query())).text();
+    expect(left).toContain("Zurück zu Claude");
+    const unlisted = await get(`/start/connect?${await query({ client_id: "https://evil.example/c" })}`, { "accept-language": "fr" });
+    expect(await unlisted.text()).toContain("Cet assistant ne peut pas être connecté");
+  });
+
+  it("keeps every placeholder in every language", () => {
+    const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+    for (const [lang, copy] of Object.entries(CONNECT_COPY)) {
+      for (const [k, v] of Object.entries(copy)) {
+        expect({ lang, k, holes: holes(v) }).toEqual({ lang, k, holes: holes(CONNECT_COPY.en[k as keyof typeof CONNECT_COPY.en]) });
+      }
+    }
   });
 
   it("asks a stranger to sign in first, fetching nothing for them, and brings them back", async () => {
@@ -582,36 +639,34 @@ describe("leaving", () => {
   });
 });
 
-describe("the read tools", () => {
-  /** The official client on an access token, with the router in place of the network. */
-  async function assistant(token: string): Promise<Client> {
-    const client = new Client({ name: "test", version: "1" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
-      fetch: (url, init) => handle(new Request(String(url), init)),
-      requestInit: { headers: { authorization: `Bearer ${token}` } },
-    }));
-    return client;
-  }
-  const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
-    const r = await client.callTool({ name, arguments: args });
-    const text = (r.content as { text: string }[])[0]!.text;
-    return { isError: r.isError === true, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
-  };
-  const meal = (userId: string, over: Partial<MealRecord> = {}): MealRecord => ({
-    id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date: localDate(config.timezone),
-    isFood: true, items: [{ name: "Rice", grams: 200, name_en: "rice" }], kcal: 260.4, protein_g: 5,
-    carbs_g: 56, fat_g: 1, satfat_g: 0.2, fiber_g: 1, sugar_g: 0.1, sodium_mg: 5,
-    verdicts: { weight: "good" }, confidence: "high", notes: "", corrected: false, model: "test", healthScore: null, ...over,
-  });
+/** The official client on an access token, with the router in place of the network. */
+async function assistant(token: string): Promise<Client> {
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
+    fetch: (url, init) => handle(new Request(String(url), init)),
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+  }));
+  return client;
+}
+const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+  // Each correction is a new one unless a test says it is a retry.
+  const r = await client.callTool({ name, arguments: name === "correct_meal" ? { request_id: crypto.randomUUID(), ...args } : args });
+  const text = (r.content as { text: string }[])[0]!.text;
+  return { isError: r.isError === true, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
+};
+const meal = (userId: string, over: Partial<MealRecord> = {}): MealRecord => ({
+  id: crypto.randomUUID(), user_id: userId, ts: new Date().toISOString(), date: localDate(config.timezone),
+  isFood: true, items: [{ name: "Rice", grams: 200, name_en: "rice" }], kcal: 260.4, protein_g: 5,
+  carbs_g: 56, fat_g: 1, satfat_g: 0.2, fiber_g: 1, sugar_g: 0.1, sodium_mg: 5,
+  verdicts: { weight: "good" }, confidence: "high", notes: "", corrected: false, model: "test", healthScore: null, ...over,
+});
 
-  it("offers exactly the four, each marked read-only and none taking an account", async () => {
+describe("the read tools", () => {
+  it("offers four that only read, and none of any kind that takes an account", async () => {
     const { tokens } = await connected();
     const { tools } = await (await assistant(tokens.access_token)).listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["get_day", "get_days", "get_weight_trend", "search_foods"]);
-    for (const t of tools) {
-      expect(t.annotations?.readOnlyHint).toBe(true);
-      expect(JSON.stringify(t.inputSchema)).not.toMatch(/user|account/i);
-    }
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(["get_day", "get_days", "get_weight_trend", "search_foods"]);
+    for (const t of tools) expect(Object.keys(t.inputSchema.properties ?? {}).join()).not.toMatch(/user|account/i);
   });
 
   it("says what the app says about today, to the calorie", async () => {
@@ -753,22 +808,33 @@ describe("the read tools", () => {
     expect(data.attributions).toHaveLength(1);
   });
 
-  it("logs who called what and how it went, and nothing of the diary", async () => {
-    const { userId, tokens } = await connected();
-    await store.insertMeal(meal(userId, { items: [{ name: "Private pie", grams: 1 }] }));
-    const client = await assistant(tokens.access_token);
+  it("logs which connection called what, never whose account it is, and nothing of the diary", async () => {
     const lines: string[] = [];
     const was = console.log;
     console.log = (...a: unknown[]) => { lines.push(a.join(" ")); };
+    let who: Awaited<ReturnType<typeof connected>>;
+    let id: string;
     try {
+      who = await connected();
+      await store.insertMeal(meal(who.userId, { items: [{ name: "Private pie", grams: 1 }] }));
+      const client = await assistant(who.tokens.access_token);
       await call(client, "get_day");
       await call(client, "search_foods", { query: "hidden query" });
+      id = (await store.mcpConnections(who.userId))[0]!.id;
+      const gone = await handle(new Request(`${ORIGIN}${ROUTES.connection(id)}`, { method: "DELETE", headers: { authorization: `Bearer ${who.token}` } }));
+      expect(gone.status).toBe(200);
     } finally { console.log = was; }
-    const calls = lines.filter((l) => l.includes("mcp call"));
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toMatch(new RegExp(`account ${userId}, connection [0-9a-f-]{36}, get_day, ok, \\d+ ms`));
-    expect(lines.join()).not.toMatch(/Private pie|hidden query/);
-    expect(lines.join()).not.toContain(tokens.access_token);
+    const mcp = lines.filter((l) => l.includes("[eait] mcp"));
+    expect(mcp).toEqual([
+      `[eait] mcp connected: connection ${id}`,
+      expect.stringMatching(new RegExp(`^\\[eait\\] mcp call: connection ${id}, get_day, ok, \\d+ ms$`)),
+      expect.stringMatching(new RegExp(`^\\[eait\\] mcp call: connection ${id}, search_foods, ok, \\d+ ms$`)),
+      `[eait] mcp disconnected: connection ${id}`,
+    ]);
+    // The connection's id is random and its row goes with the connection, so afterwards a line names nobody.
+    expect(lines.join()).not.toContain(who.userId);
+    expect(lines.join()).not.toMatch(/Private pie|hidden query|pat@example/);
+    expect(lines.join()).not.toContain(who.tokens.access_token);
   });
 
   it("returns no error text when the store fails", async () => {
@@ -777,6 +843,411 @@ describe("the read tools", () => {
     store.mealsForDate = async () => { throw new Error("select * from meals where secret"); };
     const r = await call(client, "get_day");
     expect(r).toMatchObject({ isError: true, data: { error: "failed" } });
+  });
+});
+
+describe("the write tools", () => {
+  const today = () => localDate(config.timezone);
+  async function writer() {
+    const who = await connected();
+    return { ...who, client: await assistant(who.tokens.access_token) };
+  }
+  const propose = (client: Client, text = "a bowl of porridge", request_id: string = crypto.randomUUID()) =>
+    call(client, "propose_meal", { text, request_id });
+  const spent = (userId: string) => store.countUserAnalyses(userId);
+
+  it("are six, none marked read-only, and the three that change a logged meal marked destructive", async () => {
+    const { client } = await writer();
+    const tools = (await client.listTools()).tools.filter((t) => t.annotations?.readOnlyHint !== true);
+    expect(tools.map((t) => t.name).sort()).toEqual(["cancel_meal", "confirm_meal", "correct_meal", "delete_meal", "propose_meal", "undo_change"]);
+    expect(tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort()).toEqual(["correct_meal", "delete_meal", "undo_change"]);
+  });
+
+  it("propose logs nothing; confirm logs it once, however often it is asked", async () => {
+    const { userId, client } = await writer();
+    const { data } = await propose(client);
+    expect(data).toMatchObject({ logged: false, date: today() });
+    expect(await store.mealsForDate(userId, today())).toEqual([]);
+    const first = await call(client, "confirm_meal", { proposal_id: data.proposal_id });
+    const again = await call(client, "confirm_meal", { proposal_id: data.proposal_id });
+    expect(first.data).toMatchObject({ logged: true, meal_id: data.proposal_id });
+    expect(again.data).toEqual(first.data);
+    expect(await store.mealsForDate(userId, today())).toHaveLength(1);
+    expect((await call(client, "cancel_meal", { proposal_id: data.proposal_id })).data).toEqual({ error: "already logged" });
+  });
+
+  it("cancel drops the estimate, and it cannot be confirmed after", async () => {
+    const { userId, client } = await writer();
+    const { data } = await propose(client);
+    expect((await call(client, "cancel_meal", { proposal_id: data.proposal_id })).data).toEqual({ cancelled: true });
+    expect((await call(client, "confirm_meal", { proposal_id: data.proposal_id })).data).toEqual({ error: "expired" });
+    expect(await store.mealsForDate(userId, today())).toEqual([]);
+  });
+
+  it("gives the model reading an assistant's words no health detail and no chat", async () => {
+    const { userId, client } = await writer();
+    // `sodium_mg` is the cap, which is there only for somebody who declared kidneys.
+    const secrets = ["type 2 diabetes", "peanuts", "liver", "kidneys", "my doctor called", "sodium_mg"];
+    await store.patchProfile(userId, {
+      medical_limitations: secrets[0]!, food_allergies: secrets[1]!, product_limitations: secrets[2]!, restrictions: [secrets[3]!],
+    });
+    await store.appendChat(userId, [{ role: "user", kind: "text", text: secrets[4]! }]);
+    const read: string[] = [];
+    const real = depsNow.llm.routeText;
+    depsNow.llm = { ...depsNow.llm, routeText: (input) => { read.push(JSON.stringify(input)); return real(input); } };
+    // The person's own message still carries all of it, so the check below is not looking at nothing.
+    await handleText(depsNow, userId, { text: "a bowl of porridge" });
+    expect(secrets.filter((s) => !read[0]!.includes(s))).toEqual([]);
+    expect((await propose(client)).data.proposal_id).toBeDefined();
+    expect(read).toHaveLength(2);
+    expect(secrets.filter((s) => read[1]!.includes(s))).toEqual([]);
+  });
+
+  it("charges the same request once", async () => {
+    const { userId, client } = await writer();
+    const id = crypto.randomUUID();
+    const [a, b] = [await propose(client, "porridge", id), await propose(client, "porridge", id)];
+    expect(b.data).toEqual(a.data);
+    expect(await spent(userId)).toBe(1);
+  });
+
+  it("reads a request id sent with other words as another meal, never the first one again", async () => {
+    const { client } = await writer();
+    const first = (await propose(client, "a bowl of porridge", "lunch-001")).data.proposal_id;
+    expect((await propose(client, "a bowl of porridge", "lunch-001")).data.proposal_id).toBe(first);
+    expect((await call(client, "confirm_meal", { proposal_id: first })).data.logged).toBe(true);
+    const second = (await propose(client, "tomato soup", "lunch-001")).data.proposal_id;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+  });
+
+  it("says an estimate asked for again was logged or dropped, instead of offering it twice", async () => {
+    const { client } = await writer();
+    const logged = (await propose(client, "porridge", "breakfast-1")).data.proposal_id;
+    await call(client, "confirm_meal", { proposal_id: logged });
+    expect((await propose(client, "porridge", "breakfast-1")).data).toEqual({ error: "already logged or dropped: a new meal needs a new request_id" });
+    const dropped = (await propose(client, "porridge", "breakfast-2")).data.proposal_id;
+    await call(client, "cancel_meal", { proposal_id: dropped });
+    expect((await propose(client, "porridge", "breakfast-2")).isError).toBe(true);
+  });
+
+  it("keeps one assistant's request id apart from another's on the same account", async () => {
+    const { userId, cookie, client } = await writer();
+    const tokens = await (await trade(await codeOf(await consent(cookie, await query({ state: "s-2" }))))).json() as Tokens;
+    const id = crypto.randomUUID();
+    const mine = (await propose(client, "porridge", id)).data.proposal_id;
+    const theirs = (await propose(await assistant(tokens.access_token), "porridge", id)).data.proposal_id;
+    expect(await store.mcpConnections(userId)).toHaveLength(2);
+    expect(theirs).toBeDefined();
+    expect(theirs).not.toBe(mine);
+  });
+
+  it("marks a logged estimate as one, as get_day does", async () => {
+    const { client } = await writer();
+    const { data } = await call(client, "confirm_meal", { proposal_id: (await propose(client)).data.proposal_id });
+    const shown = (await call(client, "get_day")).data.meals[0];
+    expect(data.estimated).toBe(shown.estimated);
+    expect(typeof data.estimated).toBe("boolean");
+    expect((await call(client, "correct_meal", { meal_id: data.meal_id, kcal: 300 })).data.estimated).toBe(false);
+    // The same yes sent again answers with the meal as it is now.
+    expect((await call(client, "confirm_meal", { proposal_id: data.meal_id })).data).toMatchObject({ estimated: false, meal: { kcal: 300 } });
+  });
+
+  it("keeps an assistant's request id apart from the phone's turns", async () => {
+    const { userId, client } = await writer();
+    const id = crypto.randomUUID();
+    await propose(client, "porridge", id);
+    expect(await store.getTurn(userId, id)).toBeNull();
+  });
+
+  it("bounds billed reads per account, like the app does per address", async () => {
+    build({ analysisRateLimitPerDay: 1 });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const [a, b] = [await writer(), await writer()];
+    const id = crypto.randomUUID();
+    expect((await propose(a.client, "porridge", id)).isError).toBe(false);
+    expect((await propose(a.client)).isError).toBe(true);
+    // A repeat of the first is an answer already paid for.
+    expect((await propose(a.client, "porridge", id)).isError).toBe(false);
+    expect((await propose(b.client)).isError).toBe(false);
+  });
+
+  it("words that would change a logged meal in the app change nothing here", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    // The app's own chat reads these as a correction of the last meal, and applies it at once.
+    const r = await propose(client, "it was half of that");
+    expect(r.isError).toBe(true);
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal, corrected: false });
+    expect(await store.pendingsFor(userId)).toEqual([]);
+  });
+
+  // The engine holds one live estimate per account, whoever asked: a new one retires the old.
+  it("never amends the estimate standing in the app: it makes its own", async () => {
+    const { userId, client } = await writer();
+    const first = (await propose(client)).data.proposal_id;
+    const second = (await propose(client, "actually only half")).data.proposal_id;
+    expect(second).not.toBe(first);
+    expect((await store.pendingsFor(userId)).map((p) => p.id)).toEqual([second]);
+  });
+
+  it("corrects totals, or one item by the name it was shown", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId, { items: [{ name: 'Rice "wild"', grams: 200, kcal: 260, protein_g: 5, carbs_g: 56, fat_g: 1 }], kcal: 260 });
+    await store.insertMeal(m);
+    expect((await call(client, "correct_meal", { meal_id: m.id, kcal: 300 })).data).toMatchObject({ corrected: true, meal: { kcal: 300 } });
+    const shown = (await call(client, "get_day")).data.meals[0].items[0];
+    expect(shown).toMatchObject({ index: 0, name: "Rice 'wild'" });
+    const one = await call(client, "correct_meal", { meal_id: m.id, item: { index: 0, name: shown.name, grams: 100 } });
+    expect(one.data.meal.items[0].grams).toBe(100);
+    expect((await store.getMeal(userId, m.id))!.items[0]!.name).toBe('Rice "wild"');
+    for (const bad of [{}, { kcal: 1, item: { index: 0, name: shown.name, grams: 1 } }, { item: { index: 0, name: "Pasta", grams: 1 } }, { item: { index: 9, name: shown.name, grams: 1 } }]) {
+      expect((await call(client, "correct_meal", { meal_id: m.id, ...bad })).isError).toBe(true);
+    }
+    expect((await store.getMeal(userId, m.id))!.items[0]!.grams).toBe(100);
+  });
+
+  it("deletes a meal", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data).toMatchObject({ deleted: true });
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
+  it("undoes a deletion, photos included", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    await store.putPhotos(userId, m.id, [{ mime: "image/jpeg", bytes: new Uint8Array([1, 2]) }]);
+    const was = await store.getMeal(userId, m.id);
+    const { data } = await call(client, "delete_meal", { meal_id: m.id });
+    expect((await call(client, "undo_change", { change_id: data.change_id })).data).toMatchObject({ undone: true, meal_id: m.id });
+    expect({ ...(await store.getMeal(userId, m.id))!, verdicts: null }).toEqual({ ...was!, verdicts: null });
+    expect(await store.getPhotos(userId, m.id)).toHaveLength(1);
+    expect((await call(client, "undo_change", { change_id: data.change_id })).data).toEqual({ error: "expired" });
+  });
+
+  it("undoes a correction once, and never over a change made since", async () => {
+    const { userId, token, client } = await writer();
+    const m = meal(userId, { notes: "mine" });
+    await store.insertMeal(m);
+    const first = (await call(client, "correct_meal", { meal_id: m.id, kcal: 900 })).data.change_id;
+    expect((await call(client, "undo_change", { change_id: first })).data.meal.kcal).toBe(260);
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal, corrected: false, notes: "mine" });
+    expect((await call(client, "undo_change", { change_id: first })).data).toEqual({ error: "meal-changed" });
+
+    const second = (await call(client, "correct_meal", { meal_id: m.id, kcal: 900 })).data.change_id;
+    const inApp = await handle(new Request(`${ORIGIN}${ROUTES.meal(m.id)}`, {
+      method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ kcal: 410 }),
+    }));
+    expect(inApp.status).toBe(200);
+    expect((await call(client, "undo_change", { change_id: second })).data).toEqual({ error: "meal-changed" });
+    expect((await store.getMeal(userId, m.id))!.kcal).toBe(410);
+  });
+
+  // The answer was lost, so the assistant asks again: the change it knows of must be the one undone.
+  it("answers a repeated correction with the first one, and still undoes it", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const ask = { meal_id: m.id, kcal: 900, request_id: "retry-this-one" };
+    const first = await call(client, "correct_meal", ask);
+    const version = (await store.getMealVersioned(userId, m.id))!.version;
+    expect((await call(client, "correct_meal", ask)).data).toEqual(first.data);
+    expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version);
+    const together = await Promise.all([1, 2, 3].map(() => call(client, "correct_meal", { ...ask, kcal: 950, request_id: "all-at-once" })));
+    expect(new Set(together.map((r) => r.data.change_id)).size).toBe(1);
+    expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version + 1);
+    expect((await call(client, "undo_change", { change_id: together[0]!.data.change_id })).data.meal.kcal).toBe(900);
+    // Undone, or changed in the app since: the first answer no longer holds, so it is not repeated.
+    expect((await call(client, "correct_meal", { ...ask, kcal: 950, request_id: "all-at-once" })).data).toEqual({ error: "meal-changed" });
+    expect((await store.getMeal(userId, m.id))!.kcal).toBe(900);
+    // The same id with other numbers is another correction.
+    expect((await call(client, "correct_meal", { ...ask, kcal: 500 })).data.meal.kcal).toBe(500);
+  });
+
+  it("answers a repeated deletion with the first one, and still undoes it", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const first = await call(client, "delete_meal", { meal_id: m.id });
+    expect(first.data.deleted).toBe(true);
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data).toEqual(first.data);
+    expect((await call(client, "undo_change", { change_id: first.data.change_id })).data.undone).toBe(true);
+    // Brought back, it can be deleted again.
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data.deleted).toBe(true);
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
+  it("judges an undone meal by the day it is on now", async () => {
+    const { userId, client } = await writer();
+    const [today, yesterday] = [localDate(config.timezone), dateMinus(localDate(config.timezone), 1)];
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", weight_kg: 80, height_cm: 180, target_weight_kg: 75, goal: "lose",
+      restrictions: ["weight"], addback_burned: true,
+    });
+    await store.putHealthDays(userId, [{ ...emptyHealthDay(today), active_kcal: 1500 }]);
+    // A size the two days judge differently, or the test would pass on either.
+    let kcal = 200;
+    const on = (date: string) => gatedVerdicts(depsNow, userId, meal(userId, { kcal }), date);
+    while (kcal < 3000 && Bun.deepEquals(await on(today), await on(yesterday))) kcal += 10;
+    expect(kcal).toBeLessThan(3000);
+    const m = meal(userId, { kcal });
+    await store.insertMeal(m);
+    const { change_id } = (await call(client, "correct_meal", { meal_id: m.id, kcal: 5000 })).data;
+    await store.updateMeal(userId, m.id, { date: yesterday });
+    expect((await call(client, "undo_change", { change_id })).data).toMatchObject({ undone: true, date: yesterday });
+    expect((await store.getMeal(userId, m.id))!.verdicts).toEqual(await on(yesterday));
+  });
+
+  it("forgets the copy when the person deletes, from a screen not yet refreshed, a meal the assistant deleted", async () => {
+    const { userId, token, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const { change_id } = (await call(client, "delete_meal", { meal_id: m.id })).data;
+    await handle(new Request(`${ORIGIN}${ROUTES.meal(m.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect((await call(client, "undo_change", { change_id })).data).toEqual({ error: "expired" });
+  });
+
+  it("puts back what the correction replaced, even when another write got in between", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    // The phone's edit lands after the correction read the meal and before it wrote.
+    const write = store.updateMealIfVersion.bind(store);
+    let raced = false;
+    store.updateMealIfVersion = async (u, id, patch, version, undo) => {
+      if (!raced) { raced = true; await write(u, id, { carbs_g: 77 }, version); }
+      return write(u, id, patch, version, undo);
+    };
+    const { data } = await call(client, "correct_meal", { meal_id: m.id, kcal: 900 });
+    expect((await call(client, "undo_change", { change_id: data.change_id })).isError).toBe(false);
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal, carbs_g: 77 });
+  });
+
+  it("offers no undo a day later, nor for a meal deleted in the app", async () => {
+    const { userId, token, client, tokens } = await writer();
+    const [m, n] = [meal(userId), meal(userId)];
+    await store.insertMeal(m);
+    await store.insertMeal(n);
+    const corrected = (await call(client, "correct_meal", { meal_id: n.id, kcal: 900 })).data.change_id;
+    await handle(new Request(`${ORIGIN}${ROUTES.meal(n.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect((await call(client, "undo_change", { change_id: corrected })).data).toEqual({ error: "expired" });
+
+    const deleted = (await call(client, "delete_meal", { meal_id: m.id })).data.change_id;
+    setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    const next = await (await refresh(tokens.refresh_token)).json() as Tokens;
+    expect((await call(await assistant(next.access_token), "undo_change", { change_id: deleted })).data).toEqual({ error: "expired" });
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
+  it("answers another account's ids exactly as ids that do not exist", async () => {
+    const [mine, theirs] = [await writer(), await writer()];
+    const m = meal(theirs.userId);
+    await store.insertMeal(m);
+    const proposal = (await propose(theirs.client)).data.proposal_id;
+    const change = (await call(theirs.client, "correct_meal", { meal_id: m.id, kcal: 300 })).data.change_id;
+    const nobody = crypto.randomUUID();
+    for (const [name, key, id, rest] of [
+      ["confirm_meal", "proposal_id", proposal, {}], ["cancel_meal", "proposal_id", proposal, {}],
+      ["correct_meal", "meal_id", m.id, { kcal: 1 }], ["correct_meal", "meal_id", m.id, { item: { index: 0, name: "Rice", grams: 1 } }],
+      ["delete_meal", "meal_id", m.id, {}], ["undo_change", "change_id", change, {}],
+    ] as const) {
+      const real = await call(mine.client, name, { [key]: id, ...rest });
+      expect(real.isError).toBe(true);
+      expect(real).toEqual(await call(mine.client, name, { [key]: nobody, ...rest }));
+    }
+    expect(await store.getMeal(theirs.userId, m.id)).toMatchObject({ kcal: 300 });
+    expect(await store.getPending(theirs.userId, proposal)).not.toBeNull();
+  });
+});
+
+describe("subscribers only", () => {
+  const listed = async (token: string) =>
+    await (await get(ROUTES.connections, { authorization: `Bearer ${token}` })).json() as ConnectionsResponse;
+  const NEEDED = { error: "subscription needed" };
+
+  it("without one: no address, no Allow, and a forged yes gives no code", async () => {
+    build({ publicWebUrl: ORIGIN });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const who = await person(crypto.randomUUID(), false);
+    expect(await listed(who.token)).toEqual({ url: null, connections: [] });
+
+    const page = await get(`/start/connect?${await query()}`, { cookie: who.cookie });
+    const text = await page.text();
+    expect(page.status).toBe(200);
+    expect(text).toContain("subscription");
+    expect(text).toContain('href="/#/pay"');
+    expect(text).not.toContain('value="allow"');
+
+    const forced = await consent(who.cookie, await query());
+    expect(forced.headers.get("location")).toBeNull();
+    expect((await listed(who.token)).connections).toEqual([]);
+  });
+
+  it("analyses an admin granted are not a subscription", async () => {
+    const who = await person(crypto.randomUUID(), false);
+    await store.setFreeAnalyses(who.userId, 20);
+    expect((await listed(who.token)).url).toBeNull();
+  });
+
+  it("with one: the address, and the tools answer", async () => {
+    const { token, tokens } = await connected();
+    expect((await listed(token)).url).toBe(`${ORIGIN}/mcp`);
+    expect((await call(await assistant(tokens.access_token), "get_day")).isError).toBe(false);
+  });
+
+  it("expired: every tool says so and touches nothing, and the connection stays to be disconnected", async () => {
+    const { userId, token, tokens } = await connected();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    await subscribe(userId, -1);
+    const client = await assistant(tokens.access_token);
+    expect(client.getInstructions()).toContain("subscription");
+    const args: Record<string, Record<string, unknown>> = {
+      get_day: {}, get_days: { from: m.date, to: m.date }, get_weight_trend: { range: "90D" }, search_foods: { query: "rice" },
+      propose_meal: { text: "soup", request_id: "12345678" }, confirm_meal: { proposal_id: m.id }, cancel_meal: { proposal_id: m.id },
+      correct_meal: { meal_id: m.id, kcal: 1 }, delete_meal: { meal_id: m.id }, undo_change: { change_id: m.id },
+    };
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names.sort()).toEqual(Object.keys(args).sort());
+    for (const name of names) expect({ name, ...(await call(client, name, args[name])) }).toMatchObject({ name, isError: true, data: NEEDED });
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal });
+    expect(await store.countUserAnalyses(userId)).toBe(0);
+
+    const left = await listed(token);
+    expect(left.url).toBeNull();
+    expect(left.connections).toHaveLength(1);
+    const gone = await handle(new Request(`${ORIGIN}${ROUTES.connection(left.connections[0]!.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect(await gone.json()).toEqual({ url: null, connections: [] });
+  });
+
+  it("renewed: the same connection answers again, nothing to reconnect", async () => {
+    const { userId, tokens } = await connected();
+    await subscribe(userId, -1);
+    expect((await call(await assistant(tokens.access_token), "get_day")).data).toEqual(NEEDED);
+    const next = await (await refresh(tokens.refresh_token)).json() as Tokens;
+    await subscribe(userId);
+    expect((await call(await assistant(next.access_token), "get_day")).isError).toBe(false);
+  });
+
+  it("ended between Allow and the code's trade: connected, and still answered with nothing", async () => {
+    const who = await person();
+    const code = await codeOf(await consent(who.cookie, await query()));
+    await subscribe(who.userId, -1);
+    const tokens = await (await trade(code)).json() as Tokens;
+    expect((await call(await assistant(tokens.access_token), "get_day")).data).toEqual(NEEDED);
+  });
+
+  it("a server that sells nothing asks nobody for one", async () => {
+    build({ paywall: false });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const who = await person(crypto.randomUUID(), false);
+    expect((await listed(who.token)).url).toBe(`${ORIGIN}/mcp`);
+    const tokens = await (await trade(await codeOf(await consent(who.cookie, await query())))).json() as Tokens;
+    expect((await call(await assistant(tokens.access_token), "get_day")).isError).toBe(false);
   });
 });
 

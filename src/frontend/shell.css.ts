@@ -229,6 +229,10 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
   padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 12px; }
 .panel .pbody { display: flex; flex-direction: column; gap: 12px; }
 .panel .phead .d17 { font-weight: 700; }
+/* The × (or the back chevron) is .ib's 36px circle, not the pill the ".card button:not(.opt)" rule
+   draws; the ::after is the 44px a finger needs. */
+.panel .phead button.ib { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; position: relative; }
+.panel .phead button.ib::after { content: ""; position: absolute; inset: -4px; }
 
 /* A panel row — label left, the held value or a chevron right, a hairline over each (the boards'
    "padding:11px 0; border-top: hairline" rows). The button in the selector is load-bearing:

@@ -23,7 +23,7 @@ import {
   kcalNumbers, verdictLabels, verdictNoun, wholeNumbers, windowStart,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import type { ChatAppend, VersionedMeal } from "../store.ts";
+import type { ChatAppend, UndoTicket, VersionedMeal } from "../store.ts";
 
 import { MAX_OPTION, MAX_QUESTION, normalizePromptText } from "../llm/prompt.ts";
 import { isCookingFat, prepareAnalysis } from "./analysis.ts";
@@ -35,7 +35,7 @@ import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, 
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
-import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
+import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
 import { isAnonymous } from "./identity.ts";
@@ -533,13 +533,31 @@ export async function editMeal(
   // in this same turn, so their `ref`/`food` are ours rather than a client's claim, and reconciling
   // them against the stored meal would strip the provenance of every new or renamed item. Set by
   // `applyCorrection` only; the PATCH route and the meal-update job never do.
-  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string } = {},
+  //
+  // `undo` is a connected assistant's edit (`engine/undo.ts`): the write copies the meal as it was.
+  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string; undo?: UndoTicket } = {},
 ): Promise<MealUpdated | TargetGone | MealChanged> {
   const existing = await deps.store.getMealVersioned(userId, mealId);
   // Scoped read: another user's meal id resolves to null here, indistinguishable from a deleted one.
   if (!existing) return { kind: "target-gone", on: "correction" };
   // Every item at 0g is no meal, whichever path sent it (ieat-app#1224): those items are ignored
   // rather than stored as a 0kcal meal that still counts. One item zeroed is a real edit.
+  // This very edit has landed already and its answer was lost. Asked AFTER the read: a meal read as the
+  // edit left it has the copy to show for it, and one read before it is read again.
+  const landed = opts.undo === undefined ? null : await deps.store.mealUndo(userId, opts.undo.connectionId, opts.undo.id);
+  if (landed !== null) {
+    const after = landed.afterVersion ?? 0;
+    if (existing.version < after && (opts.attempt ?? 0) < 2) {
+      return editMeal(deps, userId, mealId, request, { ...opts, attempt: (opts.attempt ?? 0) + 1 });
+    }
+    // Undone or edited since: the numbers it asked for are not the meal's any more.
+    if (existing.version !== after) return { kind: "meal-changed" };
+    const profile = await deps.store.getProfile(userId);
+    return {
+      kind: "updated", mealId, analysis: toAnalysis(existing), totals: sumTotals(await deps.store.mealsForDate(userId, existing.date)),
+      date: existing.date, via: "manual", line: null, ...verdictWordsFor(existing.verdicts, profile?.lang ?? "en"),
+    };
+  }
   const atN = request.servings === undefined ? null : atServings(existing, request.servings);
   // A serving count on a meal that was not read from a label has nothing to scale from.
   if (request.servings !== undefined && !atN) return { kind: "target-gone", on: "correction" };
@@ -638,7 +656,7 @@ export async function editMeal(
     // chips again over an answer already given.
     question: null,
     ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
-  }, opts.readVersion ?? existing.version);
+  }, opts.readVersion ?? existing.version, opts.undo);
   // Another write landed between our read and ours (#2695). A pinned edit (`opts.readVersion`) cannot
   // be re-merged without becoming last-write-wins, so it returns `meal-changed` on the first
   // conflict. An unpinned edit re-reads and re-merges, giving up after three attempts (and logging).
@@ -876,6 +894,74 @@ export function changeLine(
     else if (stillHigh.length >= 3) parts.push(copy.changeStillHighAll);
   }
   return parts.length > 0 ? parts.join(" ") : null;
+}
+
+/**
+ * The items a correction may actually write (calodex#1224).
+ *
+ * The correction answer is a DIFF, not a plate: `from_index` on a returned row names the logged
+ * row it is the corrected version of, and `removed` lists the logged positions the answer says
+ * the user's words took off. Positions — not names — are what let "it was chicken, not salmon"
+ * swap one row in place, or "the fried rice was 50 g" land on the fried rice while the plain
+ * rice stays. The position is also the ONLY warrant for a drop: an answer that re-emits fewer
+ * rows than the meal holds is not the person asking for a deletion, and "the rice was 200 g"
+ * answered with the rice alone once wrote the other three foods out of the diary. A logged item
+ * the answer neither claims nor lists is kept, exactly as logged.
+ *
+ * A row carrying no `from_index` — an answer written before the schema keyed items, or a model
+ * that never filled it — still falls back to matching by name (`name_en` and the display `name`,
+ * either may say it, one token set containing the other, an exact name taken before a containing
+ * one), because for an unkeyed row the worst case of a name match is a swap and the worst case
+ * of calling every unkeyed row new is the whole plate duplicated. A row matching nothing is an
+ * addition, appended after the kept rows. A claimed position wins over the removal list — a
+ * row the answer re-emits cannot be gone.
+ */
+export function mergeCorrectionItems(before: readonly MealItem[], after: readonly CorrectionItem[], removed: readonly number[] | null | undefined): MealItem[] {
+  const setsOf = (it: MealItem): Set<string>[] =>
+    [it.name_en, it.name]
+      .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
+      .filter((s) => s.size > 0);
+  const contains = (a: Set<string>, b: Set<string>): boolean => {
+    const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  };
+  const same = (a: MealItem, b: MealItem): boolean =>
+    a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en) ||
+    setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
+  // `from_index` is prompt-side wiring — it keys this merge, and no stored row ever carries it.
+  const strip = (it: CorrectionItem): MealItem => {
+    const { from_index: _fromIndex, ...rest } = it;
+    return rest;
+  };
+
+  const slots: (MealItem | null)[] = before.map(() => null);
+  const taken = new Set<number>();
+  const unkeyed: CorrectionItem[] = [];
+  for (const it of after) {
+    const i = it.from_index;
+    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)) {
+      taken.add(i);
+      slots[i] = strip(it);
+    } else unkeyed.push(it);
+  }
+  const added: MealItem[] = [];
+  for (const it of unkeyed) {
+    // An exact name over the WHOLE plate before a containing one: an unkeyed "Fried rice" lands on
+    // the "Fried rice" row — the first containment match would claim the plain "Rice" before it.
+    const exact = before.findIndex((b, i) =>
+      !taken.has(i) && (b.name === it.name || (b.name_en !== undefined && b.name_en === it.name_en)));
+    const hit = exact !== -1 ? exact : before.findIndex((b, i) => !taken.has(i) && same(b, it));
+    if (hit === -1) added.push(strip(it));
+    else {
+      taken.add(hit);
+      slots[hit] = strip(it);
+    }
+  }
+  const dropped = new Set(
+    (removed ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)),
+  );
+  return [...before.flatMap((it, i) => (dropped.has(i) ? [] : [slots[i] ?? it])), ...added];
 }
 
 /** Apply an LLM-produced correction. Same write path as a manual edit; only `via` differs. */
