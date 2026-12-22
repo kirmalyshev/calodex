@@ -163,8 +163,9 @@ export async function routeTurn(
       onDelta: input.onDelta, signal: input.signal,
     } as const;
     let analysis = await ask({ ...step, user: correction });
-    // One more draw on the degenerate answer — see the meal branch below.
-    if (degenerateEstimate(analysis, kept)) {
+    // One more draw on the degenerate answer — see the meal branch below. A total the person
+    // stated stays their claim: `statedTotalKcal` exempts rows it scales (calodex#1212).
+    if (degenerateEstimate(analysis, kept, { statedTotal: analysis.statedTotalKcal != null })) {
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };

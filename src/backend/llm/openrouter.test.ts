@@ -370,15 +370,22 @@ describe("routeText", () => {
     expect(out2.intent).toBe("correction");
     expect(bodies2.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
     // And a row keyed by `from_index` to the typed item is exempt even changed — "I only ate half
-    // of it" scales the person's own numbers; 600 kcal on 50 g is their arithmetic, not a portion.
-    const halved = { ...echoed, kcal: 602, items: [
-      { ...echoed.items[0]!, grams: 50, kcal: 600, protein_g: 20, carbs_g: 30, fat_g: 15, kcal_per_100g: 1200, from_index: 0 },
+    // of it" halves the person's own numbers at the same density; the stored claim is the baseline.
+    const halved = { ...echoed, kcal: 352, items: [
+      { ...echoed.items[0]!, grams: 50, kcal: 350, protein_g: 20, carbs_g: 30, fat_g: 15, kcal_per_100g: 700, from_index: 0 },
       echoed.items[1]!,
     ] };
     const { llm: llm3, bodies: bodies3 } = ports([{ intent: "correction" }, halved]);
     const out3 = await llm3.routeText(input);
     expect(out3.intent).toBe("correction");
     expect(bodies3.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
+    // A matched row at a clearly worse density than its stored one is refused still.
+    const denser = { ...echoed, items: [
+      { ...echoed.items[0]!, grams: 50, kcal: 700, kcal_per_100g: 1400, from_index: 0 },
+    ] };
+    const { llm: llm4, bodies: bodies4 } = ports([{ intent: "correction" }, denser]);
+    await llm4.routeText(input);
+    expect(bodies4.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
   });
 
   test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {

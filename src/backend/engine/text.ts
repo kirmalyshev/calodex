@@ -376,10 +376,11 @@ export async function textTurn(
         const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", modelPlate, profile.country))).analysis);
         // The same gate a fresh meal takes (#248): a correction that comes back not-food or with no
         // items is a failed estimate, and writing it would zero the meal it claims to fix. The
-        // target's stored items go in as `kept`: a `typed` item's grams is a storage unit, so its
-        // echo is the person's own numbers, not an impossible read of a plate (calodex#1212).
+        // target's stored items go in as `kept`: a row matched to one is refused only when it is
+        // impossible AND clearly worse per gram — a stored claim is the person's own arithmetic,
+        // and a stated total stays theirs too (calodex#1212).
         const kept = focus?.items ?? focusPending?.analysis.items ?? contextTarget?.items ?? [];
-        if (!reconciled.isFood || degenerateEstimate(reconciled, kept)) {
+        if (!reconciled.isFood || degenerateEstimate(reconciled, kept, { statedTotal: modelPlate.statedTotalKcal != null })) {
           if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${degenerateEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }

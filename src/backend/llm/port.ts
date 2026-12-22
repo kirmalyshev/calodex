@@ -6,6 +6,7 @@
 // verdict gating, the correction loop and the coach's tools be tested without a billed call.
 
 import type { ChatSpeaker, DayCalories, DayTotals, FoodTargets, IntakeDay, MealAnalysis, MealItem, Profile, TargetBasis } from "@eait/shared";
+import { words } from "../food-index.ts";
 import type { PortionPrior } from "../store.ts";
 
 /**
@@ -79,6 +80,26 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
 }
 
 /**
+ * One name says another: the match `mergeCorrectionItems` makes between an answered row and a
+ * stored one, exported so `degenerateEstimate` keys a row to the same stored item the merge will.
+ * Exact `name` or `name_en` first — then either one's token set containing the other's, so an
+ * unkeyed "Fried rice" finds the logged "Fried rice" and not plain "Rice".
+ */
+export function itemNameMatch(a: MealItem, b: MealItem): boolean {
+  const setsOf = (it: MealItem): Set<string>[] =>
+    [it.name_en, it.name]
+      .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
+      .filter((s) => s.size > 0);
+  const contains = (x: Set<string>, y: Set<string>): boolean => {
+    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  };
+  return a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en)
+    || setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
+}
+
+/**
  * The analyzer's degenerate answer: `isFood` true with items that CANNOT be what they claim.
  *
  * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
@@ -97,15 +118,16 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
  *    `kcal` is 0 is COMPUTABLE — `prepareAnalysis` derives `grams × kcal_per_100g / 100` — and a
  *    0 kcal drink with `meal.kcal === 0` stays valid.)
  *
- * The checks judge WHAT THE MODEL SAID, so an item it merely echoed is not its claim
- * (calodex#1212): a meal typed in as numbers is stored on a 100 g storage unit (`typed: true`),
- * and its `grams` was never a measured weight — 130 g of macros on it is the person's own
- * arithmetic. `kept` carries the stored items the model was answering over (the correction's
- * focus meal); an item exempt from checks 3 and 4 is one marked `typed` itself, one
- * verbatim-echoing a kept `typed` row — same grams and same numbers — and one whose
- * `from_index` keys it to a kept `typed` row: "I only ate half of it" changes the numbers the
- * person asserted, and their scaling stays their arithmetic, not the model's estimate of a
- * weighed portion.
+ * The checks judge WHAT THE MODEL SAID, so an item it merely re-emits from the stored meal is
+ * not its claim (calodex#1212). `kept` carries the stored items the model was answering over (the
+ * correction's focus meal); each answered row is matched to one by `from_index`, else by the name
+ * match `mergeCorrectionItems` applies (`itemNameMatch`). A MATCHED row is exempt from checks 3
+ * and 4 unless it is clearly worse per gram than the stored one — a few percent of slack for
+ * rounding — because the stored figure is the person's own arithmetic (typed in as numbers, or
+ * whatever a meal already claims) and a correction that keeps or softens it is theirs; a model
+ * that turns 20 g of butter into 900 kcal IS caught. A row that comes from no stored item is
+ * judged as the model's estimate, and a `statedTotal` — the person's own "it was 1500 kcal" —
+ * exempts a matched row outright, however dense it makes it.
  *
  * Every path routes through this single check: the LLM transports retry once on it
  * (`DEGENERATE_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
@@ -114,28 +136,51 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
 export function degenerateEstimate(
   analysis: Pick<AnalyzedMeal, "isFood" | "kcal"> & { items: readonly CorrectionItem[] },
   kept: readonly MealItem[] = [],
+  /** `statedTotal`: this answer's numbers scale a total the person stated — their claim, not an estimate. */
+  opts?: { statedTotal?: boolean },
 ): boolean {
   if (!analysis.isFood) return false;
   if (analysis.items.length === 0) return true;
-  const typedKept = kept.filter((k) => k.typed === true);
-  // An echo is the storage unit back unchanged: same `grams` (a gram edit drops `typed` in
-  // `reconcileRefs`, so a changed weight is the model's own claim again) and the same numbers.
-  const isEcho = (it: CorrectionItem) => {
-    if (it.typed === true) return true;
+  // Where a row came from: the stored item its `from_index` names, else the merge's name match.
+  const storedFor = (it: CorrectionItem): MealItem | undefined => {
     const i = it.from_index;
-    if (typeof i === "number" && Number.isInteger(i) && kept[i]?.typed === true) return true;
-    return typedKept.some((k) => k.grams === it.grams && k.kcal === it.kcal
-      && k.protein_g === it.protein_g && k.carbs_g === it.carbs_g && k.fat_g === it.fat_g);
+    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < kept.length) return kept[i];
+    return kept.find((k) => k.name === it.name || (k.name_en !== undefined && k.name_en === it.name_en))
+      ?? kept.find((k) => itemNameMatch(k, it));
   };
+  const macroPerG = (it: MealItem): number | undefined =>
+    typeof it.protein_g === "number" && typeof it.carbs_g === "number" && typeof it.fat_g === "number"
+      ? (it.protein_g + it.carbs_g + it.fat_g) / it.grams : undefined;
+  // The stored row's own densities, in whatever figure it claims them — kcal per gram first,
+  // per-100 g when that is what it carries, derived from the other when it lacks one.
+  const storedKcalPerG = (k: MealItem): number | undefined =>
+    typeof k.kcal === "number" && Number.isFinite(k.kcal) && k.grams > 0 ? k.kcal / k.grams
+      : typeof k.kcal_per_100g === "number" ? k.kcal_per_100g / 100 : undefined;
+  const storedPer100 = (k: MealItem): number | undefined =>
+    typeof k.kcal_per_100g === "number" ? k.kcal_per_100g
+      : typeof k.kcal === "number" && Number.isFinite(k.kcal) && k.grams > 0 ? k.kcal * 100 / k.grams : undefined;
+  // A stored row gives the impossible figure a baseline: only clearly worse than it (5% slack for
+  // rounding) is the model's own invention; no baseline at all is judged as invented too.
+  const worseThan = (a: number | undefined, b: number | undefined): boolean =>
+    a !== undefined && (b === undefined || a > b * 1.05);
   for (const it of analysis.items) {
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
-    if (isEcho(it)) continue;
+    if (it.typed === true) continue;
+    const stored = storedFor(it);
+    if (stored !== undefined && opts?.statedTotal === true) continue;
     const { protein_g: p, carbs_g: c, fat_g: f } = it;
     // A macro left unreported is missing data, not a contradiction — only a complete row can be weighed.
-    if (typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2) return true;
     if (
-      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5 + 5)
-      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000)
+      typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2
+      && (stored === undefined || worseThan((p + c + f) / it.grams, macroPerG(stored)))
+    ) return true;
+    // `kcal` and `kcal_per_100g` are two claims that can disagree — each impossible figure is
+    // compared against the stored row's own claim of THAT figure, per dimension.
+    if (
+      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5 + 5
+        && (stored === undefined || worseThan(it.kcal / it.grams, storedKcalPerG(stored))))
+      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000
+        && (stored === undefined || worseThan(it.kcal_per_100g, storedPer100(stored))))
     ) return true;
   }
   const hasDerivableKcal = (it: AnalyzedMeal["items"][number]): boolean =>

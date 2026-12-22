@@ -2072,6 +2072,106 @@ describe("chat", () => {
     expect(res.analysis.kcal).toBe(600);
   });
 
+  // calodex#1212's review table: a correction drops the `typed` mark (a changed grams is a new
+  // claim, `reconcileRefs` says so), so the gate cannot lean on it. A row that comes from a
+  // stored item — `from_index`, else the merge's name match — is refused only when it is
+  // impossible AND clearly worse per gram than that stored item; one from no stored item is
+  // judged as the model's, and a stated total is the person's claim outright.
+  const coffee = { name: "Coffee", name_en: "coffee", grams: 240, kcal: 2, protein_g: 0.3, carbs_g: 0, fat_g: 0, kcal_per_100g: 1 };
+  const correctingWith = (answer: (input: TextInput) => CorrectedMeal): LlmPorts => ({
+    ...demoPorts(), routeText: async (input) => ({ intent: "correction" as const, analysis: answer(input) }),
+  });
+  const lunchRow = (over: object, keyed = true): CorrectedMeal["items"][number] => ({
+    name: "Lunch", name_en: "lunch", grams: 100, kcal: 1200,
+    protein_g: 80, carbs_g: 80, fat_g: 60, kcal_per_100g: 1200, ...(keyed ? { from_index: 0 } : {}), ...over,
+  });
+
+  it("halving a typed meal then adding a coffee both land — the stored row is the baseline, not the mark", async () => {
+    const userId = await onboard();
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    const llm = correctingWith((input) => input.text.includes("half")
+      // The halved item comes back keyed to the stored row — and UNMARKED into the meal, its
+      // storage-unit grams a real-looking 50 g at 12 kcal/g.
+      ? { isFood: true, items: [lunchRow({ grams: 50, kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30 })],
+          kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, confidence: "high", notes: "" }
+      : { isFood: true, items: [lunchRow({ grams: 50, kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30 }), coffee],
+          kcal: 602, protein_g: 40.3, carbs_g: 40, fat_g: 30, satfat_g: 0, fiber_g: 0, sugar_g: 1, sodium_mg: 0, confidence: "high", notes: "" });
+    const first = await handleText(makeDeps({}, llm), userId, { text: "I only ate half of it", focusMealId: typed.mealId });
+    expect(first.kind).toBe("updated");
+    const second = await handleText(makeDeps({}, llm), userId, { text: "and a coffee", focusMealId: typed.mealId });
+    expect(second.kind).toBe("updated");
+  });
+
+  it("stating 900 kcal then adding a coffee both land", async () => {
+    const userId = await onboard();
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    const llm = correctingWith((input) => input.text.includes("900")
+      // The person states the total; the row the answer re-emits at a smaller grams loses the mark.
+      ? { isFood: true, items: [lunchRow({ grams: 75, kcal: 900 })], statedTotalKcal: 900,
+          kcal: 900, protein_g: 60, carbs_g: 60, fat_g: 45, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, confidence: "high", notes: "" }
+      : { isFood: true, items: [lunchRow({ grams: 75, kcal: 900 }), coffee],
+          kcal: 902, protein_g: 60.3, carbs_g: 60, fat_g: 45, satfat_g: 0, fiber_g: 0, sugar_g: 1, sodium_mg: 0, confidence: "high", notes: "" });
+    const first = await handleText(makeDeps({}, llm), userId, { text: "it was 900 kcal", focusMealId: typed.mealId });
+    expect(first.kind).toBe("updated");
+    const second = await handleText(makeDeps({}, llm), userId, { text: "and a coffee", focusMealId: typed.mealId });
+    expect(second.kind).toBe("updated");
+  });
+
+  it("a half answer carrying no from_index still lands — the name match keys it (calodex#1212)", async () => {
+    const userId = await onboard();
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    const llm = correctingWith(() => ({
+      isFood: true, items: [lunchRow({ grams: 50, kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30 }, false)],
+      kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, confidence: "high", notes: "",
+    }));
+    const res = await handleText(makeDeps({}, llm), userId, { text: "I only ate half of it", focusMealId: typed.mealId });
+    expect(res.kind).toBe("updated");
+  });
+
+  it("a stored item this dense WITHOUT the mark still takes 'and a coffee' (calodex#1212)", async () => {
+    const userId = await onboard();
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    // The dense item arrives unmarked by hand — the shape every pre-deploy correction leaves.
+    const edited = await editMeal(deps, userId, typed.mealId, {
+      items: [lunchRow({ grams: 50, kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30 }, false)],
+    });
+    expect(edited.kind).toBe("updated");
+    const llm = correctingWith(() => ({
+      isFood: true, items: [lunchRow({ grams: 50, kcal: 600, protein_g: 40, carbs_g: 40, fat_g: 30 }), coffee],
+      kcal: 602, protein_g: 40.3, carbs_g: 40, fat_g: 30, satfat_g: 0, fiber_g: 0, sugar_g: 1, sodium_mg: 0, confidence: "high", notes: "",
+    }));
+    const res = await handleText(makeDeps({}, llm), userId, { text: "and a coffee", focusMealId: typed.mealId });
+    expect(res.kind).toBe("updated");
+  });
+
+  it("a stated total wins even when it raises the density — 'it was 1500 kcal' (calodex#1212)", async () => {
+    const userId = await onboard();
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    const llm = correctingWith(() => ({
+      isFood: true, items: [lunchRow({ kcal: 1500 })], statedTotalKcal: 1500,
+      kcal: 1500, protein_g: 80, carbs_g: 80, fat_g: 60, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, confidence: "high", notes: "",
+    }));
+    const res = await handleText(makeDeps({}, llm), userId, { text: "it was 1500 kcal", focusMealId: typed.mealId });
+    expect(res.kind).toBe("updated");
+  });
+
+  it("a matched row still fails when it is impossible AND clearly worse than what was stored (calodex#1212)", async () => {
+    const userId = await onboard();
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 1200, protein_g: 80, fat_g: 60, carbs_g: 80 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    const llm = correctingWith(() => ({
+      isFood: true, items: [lunchRow({ kcal: 1600, kcal_per_100g: 1600 })],
+      kcal: 1600, protein_g: 80, carbs_g: 80, fat_g: 60, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, confidence: "high", notes: "",
+    }));
+    const res = await handleText(makeDeps({}, llm), userId, { text: "make it bigger", focusMealId: typed.mealId });
+    expect(res.kind).toBe("analysis-failed");
+  });
+
   it("refuses a text meal whose food items came back at 0 g and 0 kcal while total > 0 (calodex_app#4663)", async () => {
     const userId = await onboard();
     const broken: AnalyzedMeal = {
