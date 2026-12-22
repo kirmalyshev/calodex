@@ -35,7 +35,7 @@ import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, 
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
-import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type RawAnswer } from "../llm/port.ts";
+import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
 import { isAnonymous } from "./identity.ts";
@@ -881,23 +881,24 @@ export function changeLine(
 /**
  * The items a correction may actually write (calodex#1224).
  *
- * The correction call answers the whole corrected plate — the prompt says to keep every item the
- * words did not change — and the answer is then written over the meal whole. A model does not
- * always listen: "the rice was 200 g" over a four-item plate once came back as the rice alone,
- * and written as given it deleted the other three. So the answer is not trusted to remove: a
- * stored item it dropped stays unless the person's own words named it — every token of its name,
- * "no broccoli", "not fish cake" — because an amount for one food can never take another off the
- * plate, and a removal nobody asked for is undone rather than saved silently.
+ * The correction answer is a DIFF, not a plate: `from_index` on a returned row names the logged
+ * row it is the corrected version of, and `removed` lists the logged positions the answer says
+ * the user's words took off. Positions — not names — are what let "it was chicken, not salmon"
+ * swap one row in place, or "the fried rice was 50 g" land on the fried rice while the plain
+ * rice stays. The position is also the ONLY warrant for a drop: an answer that re-emits fewer
+ * rows than the meal holds is not the person asking for a deletion, and "the rice was 200 g"
+ * answered with the rice alone once wrote the other three foods out of the diary. A logged item
+ * the answer neither claims nor lists is kept, exactly as logged.
  *
- * An item is matched to its corrected self on its name's tokens — `name_en` and the display
- * `name`, either may say it — one set containing the other, so "rice" still covers the "White
- * rice" the model re-labelled. An exact name is taken before a containing one, so a plate with
- * both "rice" and "rice noodles" gives the correction to the item the words meant. A corrected
- * item matching nothing is an addition; a stored item matching nothing and never named is kept
- * at its place. An answer sharing NO item with the plate at all is an identity correction —
- * "this is laksa" — and replaces it whole, the prompt's own rule.
+ * A row carrying no `from_index` — an answer written before the schema keyed items, or a model
+ * that never filled it — still falls back to matching by name (`name_en` and the display `name`,
+ * either may say it, one token set containing the other, an exact name taken before a containing
+ * one), because for an unkeyed row the worst case of a name match is a swap and the worst case
+ * of calling every unkeyed row new is the whole plate duplicated. A row matching nothing is an
+ * addition, appended after the kept rows. A claimed position wins over the removal list — a
+ * row the answer re-emits cannot be gone.
  */
-export function mergeCorrectionItems(before: readonly MealItem[], after: MealItem[], text: string): MealItem[] {
+export function mergeCorrectionItems(before: readonly MealItem[], after: readonly CorrectionItem[], removed: readonly number[] | null | undefined): MealItem[] {
   const setsOf = (it: MealItem): Set<string>[] =>
     [it.name_en, it.name]
       .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
@@ -910,26 +911,35 @@ export function mergeCorrectionItems(before: readonly MealItem[], after: MealIte
   const same = (a: MealItem, b: MealItem): boolean =>
     a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en) ||
     setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
-
-  // Every item the answer dropped must be one the person named — every token of a name it
-  // carries present in their message — or it stays. An empty token set can name nothing.
-  const said = new Set(words(text));
-  const named = (it: MealItem): boolean => setsOf(it).some((s) => [...s].every((w) => said.has(w)));
-
-  if (!after.some((c) => before.some((b) => same(b, c)))) return after;
-  const pool = [...after];
-  const take = (stored: MealItem, pred: (c: MealItem) => boolean): MealItem | undefined => {
-    const i = pool.findIndex(pred);
-    return i === -1 ? undefined : pool.splice(i, 1)[0];
+  // `from_index` is prompt-side wiring — it keys this merge, and no stored row ever carries it.
+  const strip = (it: CorrectionItem): MealItem => {
+    const { from_index: _fromIndex, ...rest } = it;
+    return rest;
   };
-  const merged = before.flatMap((stored) => {
-    const hit = take(stored, (c) => c.name === stored.name || (stored.name_en !== undefined && c.name_en === stored.name_en))
-      ?? take(stored, (c) => same(stored, c));
-    return hit !== undefined ? [hit] : named(stored) ? [] : [stored];
-  });
-  // Corrected items nothing stored claimed are the additions; they go last, the kept ones hold
-  // their places.
-  return [...merged, ...pool];
+
+  const slots: (MealItem | null)[] = before.map(() => null);
+  const taken = new Set<number>();
+  const unkeyed: CorrectionItem[] = [];
+  for (const it of after) {
+    const i = it.from_index;
+    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)) {
+      taken.add(i);
+      slots[i] = strip(it);
+    } else unkeyed.push(it);
+  }
+  const added: MealItem[] = [];
+  for (const it of unkeyed) {
+    const at = before.findIndex((b, i) => !taken.has(i) && same(b, it));
+    if (at === -1) added.push(strip(it));
+    else {
+      taken.add(at);
+      slots[at] = strip(it);
+    }
+  }
+  const dropped = new Set(
+    (removed ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)),
+  );
+  return [...before.flatMap((it, i) => (dropped.has(i) ? [] : [slots[i] ?? it])), ...added];
 }
 
 /** Apply an LLM-produced correction. Same write path as a manual edit; only `via` differs. */

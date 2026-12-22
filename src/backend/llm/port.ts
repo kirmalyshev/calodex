@@ -56,6 +56,29 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
 // field with nothing to say.
 
 /**
+ * The correction call's item (calodex#1224): `MealItem` plus the logged row it is the corrected
+ * version of. `from_index` is that row's 0-based position in the meal the prompt handed over;
+ * `null` — or a key a weak model never filled — means unkeyed, and the merge then matches the row
+ * by name before deciding it is food the user added. Prompt-side like the fields above: it keys
+ * the merge in `mergeCorrectionItems` and no stored item ever carries it.
+ */
+export interface CorrectionItem extends MealItem {
+  from_index?: number | null | undefined;
+}
+
+/**
+ * What the correction call answered: the plate, keyed back to the logged one.
+ * `removed_item_indexes` is the list of logged positions the answer says the user's words took
+ * off — the ONLY drops a correction may make, because an answer that re-emits fewer items than
+ * the meal holds is not the person asking for a deletion (#1224: "the rice was 200 g" answered
+ * with the rice alone had the whole rest of the meal written out from under it).
+ */
+export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
+  items: CorrectionItem[];
+  removed_item_indexes?: number[] | null | undefined;
+}
+
+/**
  * The analyzer's degenerate answer: `isFood` true with unusable items that CANNOT be derived.
  *
  * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
@@ -260,7 +283,7 @@ export type RouteResult =
   | { intent: "answer"; text: string }
   | { intent: "meal"; analysis: AnalyzedMeal; dayOffset: number }
   /** `mealIndex` names which of `todayMeals` the message corrects when no meal is in focus; with one, it is absent. */
-  | { intent: "correction"; analysis: AnalyzedMeal; mealIndex?: number }
+  | { intent: "correction"; analysis: CorrectedMeal; mealIndex?: number }
   | { intent: "redate"; dayOffset: number };
 
 /**

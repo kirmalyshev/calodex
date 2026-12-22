@@ -352,19 +352,31 @@ export async function textTurn(
         if (!focus && !focusPending && !contextTarget) return { kind: "target-gone", on: "correction" };
         // No verdict repair needed on this branch: `applyCorrection` writes through `editMeal`, which
         // recomputes them from the stored row like every other write. The totals still need
-        // reconciling — a correction is an analysis like any other.
-        const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis);
+        // reconciling — a correction is an analysis like any other. `removed_item_indexes` is
+        // taken off first: it keys the merge below, and it is prompt-side — no stored row's
+        // business.
+        const { removed_item_indexes, ...modelPlate } = routed.analysis;
+        const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", modelPlate, profile.country))).analysis);
         // The same gate a fresh meal takes (#248): a correction that comes back not-food or with no
         // items is a failed estimate, and writing it would zero the meal it claims to fix.
         if (!reconciled.isFood || emptyEstimate(reconciled)) {
           if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${emptyEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }
-        // The answer is trusted to CHANGE items, never to remove them silently (calodex#1224):
-        // merged back against the plate it was computed over, with the turn's own words as the
-        // only warrant for a drop — then re-reconciled, because the kept items move the totals.
-        const corrected = (stored: MealRecord["items"]): AnalyzedMeal =>
-          prepareAnalysis({ ...reconciled, items: mergeCorrectionItems(stored, reconciled.items, input.text) }).analysis;
+        // The answer is trusted to CHANGE items, never to remove them (calodex#1224): merged back
+        // against the plate it was computed over, `from_index` keying each returned row to a logged
+        // one and `removed_item_indexes` the only list allowed to drop one — then re-reconciled,
+        // because the kept items move the totals.
+        const corrected = (stored: Pick<MealAnalysis, "items" | "kcal" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg">): AnalyzedMeal => {
+          const { analysis } = prepareAnalysis({ ...reconciled, items: mergeCorrectionItems(stored.items, reconciled.items, removed_item_indexes) });
+          // A kept item's micros are the STORED ones; the answer's own figures describe only the
+          // plate it returned. The stored figure scaled by the kcal move is the estimate
+          // `editMeal` makes of an items-only patch — the partial answer's never stands in.
+          if (!analysis.items.some((it) => stored.items.includes(it))) return analysis;
+          const f = stored.kcal > 0 ? analysis.kcal / stored.kcal : 1;
+          const scale = (n: number) => Math.round(n * f * 10) / 10;
+          return { ...analysis, satfat_g: scale(stored.satfat_g), fiber_g: scale(stored.fiber_g), sugar_g: scale(stored.sugar_g), sodium_mg: scale(stored.sodium_mg) };
+        };
         if (focus === null && contextTarget !== null) {
           // The router picked this meal from the list read at turn start, so the correction was
           // computed from THAT snapshot (#2695). Read it again with its version: if the numbers moved
@@ -373,13 +385,13 @@ export async function textTurn(
           const fresh = await deps.store.getMealVersioned(userId, contextTarget.id);
           if (!fresh) return { kind: "target-gone", on: "correction" };
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
-          return applyCorrection(deps, userId, fresh.id, corrected(fresh.items), fresh.version);
+          return applyCorrection(deps, userId, fresh.id, corrected(fresh), fresh.version);
         }
         return focus !== null
           // The version the focus was READ at: the model call between that read and the write is
           // the window a PATCH can land in (#2695), so the write must be held to it.
-          ? applyCorrection(deps, userId, focus.id, corrected(focus.items), focus.version)
-          : amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis.items), profile);
+          ? applyCorrection(deps, userId, focus.id, corrected(focus), focus.version)
+          : amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile);
       }
 
       case "redate": {

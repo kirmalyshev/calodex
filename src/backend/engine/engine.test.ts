@@ -5,7 +5,7 @@ import { DEFAULT_ONBOARDING_CONTENT, MAX_APPEND_LINES_PER_BATCH, MAX_PROFILE_TEX
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { LeanSchema, widen } from "../llm/lean.ts";
-import type { AnalyzedMeal, LlmCallMetric, LlmPorts, TextInput } from "../llm/port.ts";
+import type { AnalyzedMeal, CorrectedMeal, LlmCallMetric, LlmPorts, TextInput } from "../llm/port.ts";
 import { GatewayRefusal } from "../llm/port.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
@@ -1120,7 +1120,9 @@ describe("reconciling what the model answered", () => {
 // An amount for one food is not a removal of the others (calodex#1224). The correction call
 // answers the whole corrected plate — and a model that returns only the item the words named had
 // that answer written over the meal whole: "the rice was 200 g" turned 693 kcal into 240, the
-// other three foods gone from the diary. The answer is not trusted to remove; the words are.
+// other three foods gone from the diary. The fix is positional: each returned item names the
+// logged item it corrects (`from_index`), each logged item the words took off goes in
+// `removed_item_indexes`, and a stored item the answer neither claims nor lists is KEPT.
 describe("a correction that re-emits less than the plate (calodex#1224)", () => {
   const SALMON = { name: "Salmon", name_en: "salmon", grams: 150, kcal: 285, protein_g: 33, carbs_g: 0, fat_g: 16, kcal_per_100g: 190 };
   const RICE = { name: "White rice", name_en: "white rice", grams: 220, kcal: 264, protein_g: 5, carbs_g: 58, fat_g: 0.7, kcal_per_100g: 120 };
@@ -1133,13 +1135,15 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     satfat_g: 4, fiber_g: 6, sugar_g: 2, sodium_mg: 120,
     confidence: "high", notes: "",
   };
-  /** The answer the production call returned: the item the words named, alone. */
+  /** The answer the production call returned: the item the words named, alone — and a lone
+   *  item's micros, which must never stand in for the meal's. */
   const RICE_ONLY: AnalyzedMeal = {
     ...PLATE,
     items: [{ ...RICE, grams: 200, kcal: 240, protein_g: 5, carbs_g: 56, fat_g: 0.6 }],
     kcal: 240, protein_g: 5, carbs_g: 56, fat_g: 0.6,
+    satfat_g: 0.2, fiber_g: 0.6, sugar_g: 0.1, sodium_mg: 30,
   };
-  const correcting = (analysis: AnalyzedMeal): LlmPorts => ({
+  const correcting = (analysis: CorrectedMeal): LlmPorts => ({
     ...demoPorts(),
     analyzePhoto: async () => PLATE,
     routeText: async () => ({ intent: "correction", analysis }),
@@ -1164,6 +1168,10 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(meal.items[1]!.grams).toBe(200);
     // 285 + 240 + 54 + 90 — the rice moved, nothing left the plate.
     expect(meal.kcal).toBe(669);
+    // The answer's own micros described only the rice; the kept items' share is the stored figure
+    // scaled by the kcal move — the same estimate `editMeal` makes of an items-only patch.
+    expect(meal.sodium_mg).toBe(115.8); // 120 × 669/693
+    expect(meal.fiber_g).toBe(5.8); // 6 × 669/693
   });
 
   it("keeps them over an offer still standing too", async () => {
@@ -1187,10 +1195,11 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(res.analysis.kcal).toBe(669);
   });
 
-  it("drops an item the person's own words named", async () => {
-    // Removal is real when the person says it: "no broccoli" names broccoli, and the answer that
-    // leaves it off is the correction applied — not a loss.
-    const d = makeDeps({}, correcting({ ...PLATE, items: [SALMON, RICE, OIL], kcal: 639 }));
+  it("drops an item only when the answer says it was removed", async () => {
+    // The answer keys the removal by position: "no broccoli" lands broccoli in
+    // `removed_item_indexes`, and that list is the whole warrant for a drop — never the answer's
+    // own brevity.
+    const d = makeDeps({}, correcting({ ...PLATE, items: [SALMON, RICE, OIL], kcal: 639, removed_item_indexes: [2] }));
     const userId = await onboard();
     const first = await logged(d, userId);
     const res = await handleText(d, userId, { text: "no broccoli", focusMealId: first.mealId });
@@ -1199,12 +1208,74 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(res.analysis.kcal).toBe(639);
   });
 
-  it("still lets an identity correction replace the plate", async () => {
-    // "This is laksa" is the prompt's own rule: nothing in the answer is anything the plate
-    // carried, so there is no dropped item to keep — the dish it misread goes.
-    const LAKSA: AnalyzedMeal = {
+  it("keeps an item the answer forgot without claiming it removed", async () => {
+    // Same words, answer not keyed: the person said "no broccoli" but the model's reply never
+    // declared the removal — so the plate it returned replaces nothing and the item stays.
+    // An answer cannot take food off a meal it does not name by position.
+    const d = makeDeps({}, correcting({ ...PLATE, items: [SALMON, RICE, OIL], kcal: 639 }));
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    const res = await handleText(d, userId, { text: "no broccoli", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    expect(res.analysis.items.map((i) => i.name)).toEqual(["Salmon", "White rice", "Broccoli", "Olive oil"]);
+  });
+
+  it("replaces by position, so a renamed item swaps rather than duplicating", async () => {
+    // "It was chicken, not salmon": name matching could never land this — the foods share no
+    // name — so the old merge kept the salmon AND appended the chicken. `from_index: 0` keys the
+    // new row to the salmon's slot.
+    const CHICKEN: CorrectedMeal = {
       ...PLATE,
-      items: [{ name: "Laksa", name_en: "laksa", grams: 400, kcal: 440, protein_g: 20, carbs_g: 40, fat_g: 22, kcal_per_100g: 110 }],
+      items: [{ name: "Chicken breast", name_en: "chicken breast", grams: 150, kcal: 248,
+        protein_g: 35, carbs_g: 0, fat_g: 11, kcal_per_100g: 165, from_index: 0 }],
+      kcal: 248, protein_g: 35, carbs_g: 0, fat_g: 11,
+    };
+    const d = makeDeps({}, correcting(CHICKEN));
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    const res = await handleText(d, userId, { text: "it was chicken, not salmon", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    const meal = (await store.getMeal(userId, first.mealId))!;
+    expect(meal.items.map((i) => i.name)).toEqual(["Chicken breast", "White rice", "Broccoli", "Olive oil"]);
+    expect(meal.kcal).toBe(656); // 248 + 264 + 54 + 90 — salmon's slot went to the chicken.
+  });
+
+  it("keys a correction to the right item when two share a name", async () => {
+    // Rice AND fried rice on one plate, "the fried rice was 50 g": a first-match name merge handed
+    // the answer to the plain rice and deleted the fried one. `from_index: 1` says which.
+    const TWO_RICES: AnalyzedMeal = {
+      ...PLATE,
+      items: [
+        { name: "Rice", name_en: "white rice", grams: 200, kcal: 240, protein_g: 4, carbs_g: 56, fat_g: 0.6, kcal_per_100g: 120 },
+        { name: "Fried rice", name_en: "fried rice", grams: 300, kcal: 450, protein_g: 9, carbs_g: 60, fat_g: 18, kcal_per_100g: 150 },
+      ],
+      kcal: 690,
+    };
+    const FRIED_FIFTY: CorrectedMeal = {
+      ...TWO_RICES,
+      items: [{ ...TWO_RICES.items[1]!, grams: 50, kcal: 75, protein_g: 1.5, carbs_g: 10, fat_g: 3, from_index: 1 }],
+      kcal: 75,
+    };
+    const d = makeDeps({}, { ...demoPorts(), analyzePhoto: async () => TWO_RICES,
+      routeText: async () => ({ intent: "correction" as const, analysis: FRIED_FIFTY }) });
+    const userId = await onboard();
+    const res0 = await logPhotoMeal(d, userId, photo());
+    if (!isMeal(res0) || res0.kind !== "logged") throw new Error(`expected logged, got ${res0.kind}`);
+    const res = await handleText(d, userId, { text: "the fried rice was 50 g", focusMealId: res0.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    const meal = (await store.getMeal(userId, res0.mealId))!;
+    expect(meal.items.map((i) => i.name)).toEqual(["Rice", "Fried rice"]);
+    expect(meal.items[1]!.grams).toBe(50);
+    expect(meal.kcal).toBe(315); // 240 + 75 — the plain rice stayed.
+  });
+
+  it("still lets an identity correction replace the plate", async () => {
+    // "This is laksa" is the prompt's own rule: the answer names the dish and lists every logged
+    // item the new identity drops — positions, not brevity, carry the removal.
+    const LAKSA: CorrectedMeal = {
+      ...PLATE,
+      items: [{ name: "Laksa", name_en: "laksa", grams: 400, kcal: 440, protein_g: 20, carbs_g: 40, fat_g: 22, kcal_per_100g: 110, from_index: null }],
+      removed_item_indexes: [0, 1, 2, 3],
       kcal: 440, protein_g: 20, carbs_g: 40, fat_g: 22,
     };
     const d = makeDeps({}, correcting(LAKSA));
@@ -3288,7 +3359,17 @@ describe("text turns are grounded in the food catalog", () => {
     ...demoPorts(), routeText: async () => ({ intent: "meal", analysis: plate(name_en), dayOffset: 0 }),
   });
   const corrected = (name_en: string): LlmPorts => ({
-    ...demoPorts(), routeText: async () => ({ intent: "correction", analysis: plate(name_en) }),
+    ...demoPorts(),
+    // "It was X" keys the swap by position and lists the rest of the plate as taken off —
+    // the shape a real correction answer carries since calodex#1224.
+    routeText: async (input) => ({
+      intent: "correction" as const,
+      analysis: {
+        ...plate(name_en),
+        items: [{ ...item(name_en), from_index: 0 }],
+        removed_item_indexes: input.focusMeal?.items.map((_, i) => i).filter((i) => i > 0) ?? null,
+      },
+    }),
   });
 
   it("a typed meal whose item matches a catalog row takes the row's numbers", async () => {
