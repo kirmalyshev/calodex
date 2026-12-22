@@ -832,6 +832,60 @@ describe("coach", () => {
 
 // ── Streaming and the reasoning knob ─────────────────────────────────────────────────────────
 
+/**
+ * A fetch for the stall path: its FIRST call accepts the request, sends nothing and honours the
+ * abort — the silence the stall guard exists for. Every later call answers: a streamed (route)
+ * request gets the `answer` route decision as SSE, a plain one the ANALYSIS the speculative
+ * text-meal call discards.
+ */
+function stallThen() {
+  const bodies: Record<string, unknown>[] = [];
+  const impl = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown> & { stream?: boolean };
+    bodies.push(body);
+    if (bodies.length === 1) {
+      await new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+      });
+    }
+    if (!body.stream) {
+      return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(ANALYSIS) } }] }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    }
+    const lines = [
+      `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify({ intent: "answer", text: "ok" }) } }] })}\n\n`,
+      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`,
+      "data: [DONE]\n\n",
+    ];
+    const stream = new ReadableStream<Uint8Array>({
+      start(ctrl) { for (const l of lines) ctrl.enqueue(new TextEncoder().encode(l)); ctrl.close(); },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+  }) as unknown as typeof fetch;
+  return { impl, bodies };
+}
+
+/**
+ * A fetch for the truncation path: the FIRST call — the route, non-streamed without a stall
+ * guard — is cut at its token bound (`finish_reason: "length"`, partial JSON); the speculation
+ * fired in parallel still answers `specContent` whole.
+ */
+function routeCut(specContent: unknown) {
+  const bodies: Record<string, unknown>[] = [];
+  const impl = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    const route = bodies.length === 1;
+    return new Response(JSON.stringify({
+      choices: [{
+        finish_reason: route ? "length" : "stop",
+        message: { content: route ? '{"intent":"me' : JSON.stringify(specContent) },
+      }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }) as unknown as typeof fetch;
+  return { impl, bodies };
+}
+
 /** A fetch that answers a streamed completion, one SSE `data:` line per chunk of `content`. */
 function sseFetch(chunks: string[], finish = "stop") {
   const bodies: Record<string, unknown>[] = [];
@@ -1094,6 +1148,46 @@ describe("the openai dialect", () => {
     expect(seen[1]!.headers.authorization).toBe("Bearer sk-together");
   });
 
+  // kirmalyshev/calodex#1207: a stalled routing call used to retry on `fallbackModels[0]`
+  // whatever the dialect — an OpenRouter id a self-hosted server does not have.
+  test("a stalled routing call retries on the operator's model, never the fallback id", async () => {
+    const impl = stallThen();
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeStallMs: 20, fallbackModels: ["fallback-model"], fetchImpl: impl.impl,
+    });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out.intent).toBe("answer");
+    // Call 1 is the stalled route, 2 the speculative text-meal, 3 the retry — all the operator's.
+    expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "test-model"]);
+  });
+
+  // calodex#1207, the second cause: a small local model overruns the route call's bound, but the
+  // meal prompt it fired in parallel already answered — the analysis is kept, not dropped.
+  test("a routing call that fails keeps the speculation's meal", async () => {
+    const { impl, bodies } = routeCut(ANALYSIS);
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out).toMatchObject({ intent: "meal", dayOffset: 0 });
+    expect((out as { analysis: typeof ANALYSIS }).analysis.items[0]!.name).toBe("Boiled eggs");
+    expect(bodies.map((b) => b.max_tokens)).toEqual([400, 4321]);
+  });
+
+  test("a routing call that fails with no food to salvage still throws its own error", async () => {
+    const { impl } = routeCut({ ...ANALYSIS, isFood: false, items: [], kcal: 0 });
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    await expect(llm.routeText(ROUTE_INPUT)).rejects.toThrow(/llm truncated route/);
+  });
+
   describe("cost", () => {
     /** One reply carrying `usage` token counts and no `usage.cost`, as a self-hosted server sends. */
     const tokens = (usage: object) => (async () => new Response(JSON.stringify({
@@ -1255,6 +1349,34 @@ describe("call metrics", () => {
     // turn's deadline (#153), so it falls short of timeoutMs by whatever ran before send (#3225).
     expect(Number.isFinite(seen[0]!.msTotal)).toBe(true);
     expect(seen[0]!.msTotal).toBeGreaterThanOrEqual(0);
+  });
+
+  test("a stalled routing call retries once on the first fallback model", async () => {
+    const impl = stallThen();
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeStallMs: 20, fallbackModels: ["fallback-model"], fetchImpl: impl.impl,
+    });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out.intent).toBe("answer");
+    // Call 1 is the stalled route, 2 the speculative text-meal, 3 the retry on the fallback.
+    expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "fallback-model"]);
+  });
+
+  // calodex#1207: on OpenRouter a failed route still fails the turn — the salvage is the `openai`
+  // dialect's — and the truncation names the bound that applied and the variable that moves it.
+  test("a truncated routing call names LLM_ROUTE_MAX_TOKENS, and drops the speculation", async () => {
+    const { impl, bodies } = routeCut(ANALYSIS);
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 16000,
+      routeMaxTokens: 400, fetchImpl: impl,
+    });
+    await expect(llm.routeText(ROUTE_INPUT)).rejects.toThrow(
+      "llm truncated route at max_tokens=400; raise EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS",
+    );
+    expect(bodies[0]!.max_tokens).toBe(400);
   });
 
   test("a streamed call reports the first content delta as first_item", async () => {
