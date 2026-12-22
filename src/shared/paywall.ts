@@ -227,8 +227,18 @@ export interface PaywallPromo {
   trialDays: number;
   /** When it stops being live — an ISO-8601 instant, exclusive. */
   endsAt: string;
-  /** The App Store offer code to redeem on the phone; null when none is configured. */
+  /**
+   * For iOS builds up to 1.1.60 only, which show their compiled-in price for whatever code this is:
+   * a code of the App Store offer that list came from, never `iosOffer`'s (calodex_app#4906). Null
+   * when none is configured, and for an account in an excluded or unknown country.
+   */
   iosCode: string | null;
+  /**
+   * The App Store offer code to redeem on the phone, and the App Store Connect reference name of
+   * the offer it belongs to; null when none is configured. StoreKit cannot price a code before it is
+   * redeemed, so a client draws the promotion only when its own price list is `offer`'s.
+   */
+  iosOffer: { code: string; offer: string } | null;
   /**
    * Skip the try-for-free step while this promotion is live (ieat-app#3606): × on the
    * promotion's plans closes rather than offering the regular trial. The operator's

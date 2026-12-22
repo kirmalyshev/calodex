@@ -9,6 +9,7 @@
 // `hint` is a CODE, not copy, for exactly that reason: `"lowConfidence"` resolves to one string in
 // the bot and another in this app, and neither has to agree with the other about wording.
 
+import type { DayCalories } from "./budget.ts";
 import type { DailyTotals, MealAnalysis, MealQuestion, VerdictLabel } from "./types.ts";
 import { OUTCOME_UNKNOWN, REFUSAL_STATUS } from "./contract.ts";
 
@@ -22,6 +23,8 @@ export interface MealLogged {
   analysis: MealAnalysis;
   /** Totals for the meal's OWN date — a back-dated meal is not today's. */
   totals: DailyTotals;
+  /** That date's calories after this meal; absent without a profile and on an outcome stored before it existed. */
+  calories?: DayCalories;
   date: string;
   hint: MealHint;
   /**

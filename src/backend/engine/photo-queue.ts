@@ -3,7 +3,7 @@
 
 import { hostname } from "node:os";
 import {
-  MEAL_UPDATE_STEPS, OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, TEXT_MODEL_CALLS, UNIT_KCAL, explainTargets, kcalNumbers, queuedPushCopy,
+  MEAL_UPDATE_STEPS, OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, TEXT_MODEL_CALLS, UNIT_KCAL, kcalNumbers, queuedPushCopy,
   streamCopyFor, updateCopyFor, fill,
   type FailWhy, type JobEntry, type JobKind, type JobsFilter, type JobsResponse, type Lang, type MealItem, type MealLogged, type MealUpdateLast,
   type MealUpdateRequest, type MealUpdated, type OutcomeUnknown, type PhotoJob, type PhotoJobStep, type PhotoLast, type PhotoQueuedResponse,
@@ -13,6 +13,7 @@ import type { JobRecord } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { forAccount, inZone, zoneOf } from "./zone.ts";
 import { deleteMealById } from "./lines.ts";
+import { dayLedger } from "./day-ledger.ts";
 import { editMeal, logPhotoTurn, reanalyzeMeal, type LogPhotoInput } from "./meals.ts";
 import { textTurn } from "./text.ts";
 import { bounded, TurnOverran } from "./turns.ts";
@@ -454,12 +455,12 @@ async function pushCounted(deps: EngineDeps, userId: string, logged: MealLogged)
     if (devices.length === 0 || !profile) return;
     const whole = kcalNumbers(profile.lang);
     const names = logged.analysis.items.map((i) => i.name);
-    const rest = explainTargets(profile).targets.kcal - logged.totals.kcal;
+    const { left, over } = (await dayLedger(deps, userId, profile, logged.date))(logged.date, logged.totals).calories;
     const copy = queuedPushCopy(profile.lang, {
       names: names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : ""),
       kcal: whole(logged.analysis.kcal),
-      left: rest >= 0 ? whole(rest) : null,
-      over: rest < 0 ? whole(-rest) : null,
+      left: over === 0 ? whole(left) : null,
+      over: over > 0 ? whole(over) : null,
     });
     // A reply to the user's own action: logged, never claims the slot (R1 counts outbound only).
     await sendLogged(

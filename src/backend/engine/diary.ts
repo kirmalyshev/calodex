@@ -5,11 +5,12 @@ import { evaluateClosedDayBadgesOnce, unseenBadges } from "./milestones.ts";
 import {
   dateMinus, dayHealthScore, weekAverage, weekStart, forgivingStreak, DIARY_WINDOW_DAYS, explainTargets, localDate, localTime, microGoals, verdictInlineText,
   verdictLabels, windowStart,
-  type AverageResponse, type DayReading, type DayResponse, type DayTotals, type DiaryDay, type DaysResponse,
+  type AverageResponse, type DayResponse, type DiaryDay, type DaysResponse, type IntakeDay,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { sumTotals } from "./meals.ts";
 import { checkCaps } from "./caps.ts";
+import { dayLedger, judged } from "./day-ledger.ts";
 
 /**
  * Longest window the week view will return.
@@ -25,28 +26,6 @@ import { checkCaps } from "./caps.ts";
  */
 export const MAX_WINDOW_DAYS = DIARY_WINDOW_DAYS;
 
-/**
- * What a day's goal is read against (#911, #912): Apple Health's active energy that day, and what
- * was left of YESTERDAY's plan. Each is only fetched when the account has its switch on. `activeKcal`
- * is null with no row or no active energy; `yesterdayLeft` is null when yesterday has no logged meal
- * (a missed log is not a saved 1,400) and is signed, so a yesterday over plan reads negative and
- * `explainTargets` rolls nothing for it.
- */
-export async function dayReading(deps: EngineDeps, userId: string, date: string): Promise<DayReading> {
-  const profile = await deps.store.getProfile(userId);
-  if (!profile) return { activeKcal: null, yesterdayLeft: null };
-  const yesterday = dateMinus(date, 1);
-  const [health, totals] = await Promise.all([
-    profile.addback_burned ? deps.store.healthDaysSince(userId, date) : Promise.resolve([]),
-    profile.addback_rollover ? deps.store.totalsSince(userId, yesterday) : Promise.resolve([]),
-  ]);
-  const ate = totals.find((t) => t.date === yesterday);
-  return {
-    activeKcal: health.find((d) => d.date === date)?.active_kcal ?? null,
-    yesterdayLeft: ate === undefined ? null : explainTargets(profile).targets.kcal - ate.kcal,
-  };
-}
-
 /** One day. Null when the user has no profile — the surface turns that into a 403. */
 export async function day(
   deps: EngineDeps,
@@ -61,7 +40,7 @@ export async function day(
   // typed at 09:00, or a meal moved to another day, keeps the instant it was logged — so ordering
   // by instant would interleave those. A tie on the shown minute falls to the meal's ts, newest
   // first as well.
-  const meals = (await deps.store.mealsForDate(userId, on))
+  const meals = (await judged(deps, userId, await deps.store.mealsForDate(userId, on)))
     .map((m) => ({ m, at: localTime(m.logged_zone ?? deps.config.timezone, new Date(m.ts)) }))
     .sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : a.m.ts > b.m.ts ? -1 : a.m.ts < b.m.ts ? 1 : 0))
     .map(({ m }) => m)
@@ -69,19 +48,17 @@ export async function day(
     // verdict reaches the page already composed ("calories high · saturated fat high", "" when
     // every verdict is on plan) and the pills as {dimension, tone, label}.
     .map((m) => ({ ...m, verdictInline: verdictInlineText(m.verdicts, profile.lang), verdictLabels: verdictLabels(m.verdicts, profile.lang) }));
-  // The day's own goal (#911): the plan plus what that day's Apple Health burn adds, when the
-  // account has it on. `explainTargets` applies the cap and the floor; nothing here touches either.
-  const reading = await dayReading(deps, userId, on);
   // A question is a chip that, tapped, is a billed correction. `mayAsk` judged that once, when the
   // meal was logged; it is judged again when the row is served (#2695), so a lapsed account is not
   // offered a chip that answers 402.
   if (meals.some((m) => m.question) && (await checkCaps(deps, userId, localDate(deps.config.timezone), "text"))) {
     for (const m of meals) m.question = null;
   }
-  const { targets, basis } = explainTargets(profile, new Date(), reading);
+  const totals = sumTotals(meals);
+  const { calories, targets, basis, activeKcal } = (await dayLedger(deps, userId, profile, on))(on, totals);
   return {
-    date: on, meals, totals: sumTotals(meals), targets, goals: microGoals(profile, targets),
-    goal: { plan: basis.planKcal, burned: basis.burnedAddKcal, rollover: basis.rolloverAddKcal, active: reading.activeKcal, usual: basis.activityDeltaKcal, floor: basis.floorKcal },
+    date: on, meals, totals, targets, calories, goals: microGoals(profile, targets),
+    goal: { plan: calories.plan, burned: calories.burned, rollover: calories.rollover, active: activeKcal, usual: basis.activityDeltaKcal, floor: basis.floorKcal },
     // The day's score is the kcal-weighted mean of the meals' own — the store attached those on
     // the read, so a meal nobody scored leaves this null rather than a six nobody earned.
     healthScore: dayHealthScore(meals),
@@ -96,17 +73,19 @@ export async function week(
   deps: EngineDeps,
   userId: string,
   days: number,
-): Promise<DayTotals[] | null> {
+): Promise<IntakeDay[] | null> {
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
   const today = localDate(deps.config.timezone);
-  return deps.store.totalsSince(userId, windowStart(today, days));
+  const since = windowStart(today, days);
+  const on = await dayLedger(deps, userId, profile, since);
+  return (await deps.store.totalsSince(userId, since)).map((d) => ({ ...d, calories: on(d.date, d).calories }));
 }
 
 /**
  * The range read (#84): every calendar day of `[from, to]` — logged days carrying their kcal,
- * empty past days zeroed, future days null — the account's logged-day streak, and its calorie
- * target sent once.
+ * empty past days zeroed, future days null, each against its own target — the account's logged-day
+ * streak, and the plan's calories sent once.
  *
  * Two reads of the same rows. The page fills `[from, to]` one row per day because the strip draws
  * a day whether or not it has meals; the forgiving streak (`forgivingStreak`, floor from
@@ -128,11 +107,12 @@ export async function days(
   if (!profile) return null;
   const zone = deps.config.timezone;
   const today = localDate(zone);
-  const { targets, basis } = explainTargets(profile);
-  const targetKcal = targets.kcal;
-  const floor = basis.floorKcal;
+  const { planKcal: targetKcal, floorKcal: floor } = explainTargets(profile).basis;
 
-  const rows = await deps.store.totalsSince(userId, windowStart(today, DIARY_WINDOW_DAYS));
+  const [rows, on] = await Promise.all([
+    deps.store.totalsSince(userId, windowStart(today, DIARY_WINDOW_DAYS)),
+    dayLedger(deps, userId, profile, from),
+  ]);
   const totals = new Map(rows.filter((r) => r.date <= to && r.date >= from).map((r) => [r.date, r]));
 
   // Dates only: a meal's `date` is already the account's zone, so one logged past local midnight
@@ -146,11 +126,13 @@ export async function days(
   for (let d = from; d <= to; d = dateMinus(d, -1)) {
     const future = d > today;
     const row = totals.get(d);
+    const calories = future ? null : on(d, row).calories;
     out.push({
       date: d,
       when: d === today ? "today" : future ? "future" : "past",
       logged: !future && row !== undefined,
-      kcal: future ? null : row?.kcal ?? 0,
+      kcal: calories?.eaten ?? null,
+      calories,
       streak: future ? null : read.marks.get(d) ?? (d === today ? "pending" : first !== null && d > first ? "missed" : null),
       underFloor: !future && row !== undefined && row.kcal < floor,
     });
@@ -176,15 +158,16 @@ export async function average(deps: EngineDeps, userId: string, week: number): P
   const today = localDate(deps.config.timezone);
   const from = dateMinus(weekStart(today), 7 * week);
   const to = dateMinus(from, -6);
-  const { targets, basis } = explainTargets(profile);
-  const [totals, health] = await Promise.all([
+  const { basis } = explainTargets(profile);
+  const [on, totals, health] = await Promise.all([
+    dayLedger(deps, userId, profile, from),
     deps.store.totalsSince(userId, from),
     deps.store.healthDaysSince(userId, from),
   ]);
   const active = new Map<string, number>();
   for (const h of health) if (h.date <= to && h.active_kcal !== null) active.set(h.date, h.active_kcal);
   return weekAverage({
-    from, today, week, planKcal: targets.kcal, bmr: basis.bmr,
-    totals: totals.filter((t) => t.date >= from && t.date <= to), active,
+    from, today, week, planKcal: basis.planKcal, bmr: basis.bmr,
+    totals: totals.filter((t) => t.date >= from && t.date <= to).map((t) => ({ ...t, kcal: on(t.date, t).calories.eaten })), active,
   });
 }

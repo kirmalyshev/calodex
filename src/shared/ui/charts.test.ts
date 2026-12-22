@@ -5,6 +5,7 @@
 // the persona's five logged weigh-ins, the week's bars, and the estimate curve's fixed shape.
 
 import { describe, expect, test } from "bun:test";
+import { cal } from "../day-calories.fixture.ts";
 import { BMI_SEGMENTS, bmiTick } from "../scores.ts";
 import {
   bodyWeightChart,
@@ -59,29 +60,29 @@ describe("ringDash — the share of a ring's circumference to draw", () => {
 
 describe("dayTone — what a day in the week strip is allowed to say", () => {
   test("accent at or under the plan, bad past it, and never amber", () => {
-    expect(dayTone({ kcal: 1066, logged: true, when: "today" }, 1434)).toBe("accent");
-    expect(dayTone({ kcal: 1434, logged: true, when: "past" }, 1434)).toBe("accent");
-    expect(dayTone({ kcal: 1812, logged: true, when: "past" }, 1434)).toBe("bad");
+    expect(dayTone({ calories: cal(1066, 1434), logged: true, when: "today" })).toBe("accent");
+    expect(dayTone({ calories: cal(1434, 1434), logged: true, when: "past" })).toBe("accent");
+    expect(dayTone({ calories: cal(1812, 1434), logged: true, when: "past" })).toBe("bad");
   });
 
   test("today with nothing logged yet keeps the instrument: accent at zero share", () => {
     // today-empty.html draws today's ring as the accent arc fully offset — the solid track alone.
-    expect(dayTone({ kcal: null, logged: false, when: "today" }, 1434)).toBe("accent");
+    expect(dayTone({ calories: null, logged: false, when: "today" })).toBe("accent");
   });
 
   test("a past day with nothing logged is dotted", () => {
     // DIRECTION: dotted when nothing is logged.
-    expect(dayTone({ kcal: null, logged: false, when: "past" }, 1434)).toBe("dotted");
+    expect(dayTone({ calories: null, logged: false, when: "past" })).toBe("dotted");
   });
 
   test("a future day is faded — the dimmed cell over the dotted ring", () => {
-    expect(dayTone({ kcal: null, logged: false, when: "future" }, 1434)).toBe("faded");
+    expect(dayTone({ calories: null, logged: false, when: "future" })).toBe("faded");
   });
 });
 
 describe("dayRing — the week-strip ring, tone and dash together", () => {
   test("a logged day under plan", () => {
-    const r = dayRing({ kcal: 1066, logged: true, when: "today" }, 1434);
+    const r = dayRing({ calories: cal(1066, 1434), logged: true, when: "today" });
     expect(r.tone).toBe("accent");
     expect(r.dasharray).toBe("88.0");
     expect(r.dashoffset).toBe("22.6");
@@ -89,13 +90,13 @@ describe("dayRing — the week-strip ring, tone and dash together", () => {
 
   test("an over-plan day closes the ring in bad", () => {
     // today-past.html: the Sunday, 1,812 of 1,434, is the full ring in --bad.
-    const r = dayRing({ kcal: 1812, logged: true, when: "past" }, 1434);
+    const r = dayRing({ calories: cal(1812, 1434), logged: true, when: "past" });
     expect(r.tone).toBe("bad");
     expect(r.dashoffset).toBe("0.0");
   });
 
   test("today's empty ring is accent at zero, exactly as today-empty.html draws it", () => {
-    expect(dayRing({ kcal: null, logged: false, when: "today" }, 1434)).toEqual({
+    expect(dayRing({ calories: null, logged: false, when: "today" })).toEqual({
       tone: "accent",
       dasharray: "88.0",
       dashoffset: "88.0",
@@ -103,11 +104,11 @@ describe("dayRing — the week-strip ring, tone and dash together", () => {
   });
 
   test("a past day with nothing logged and a future day both draw the dotted placeholder", () => {
-    expect(dayRing({ kcal: null, logged: false, when: "past" }, 1434)).toEqual({
+    expect(dayRing({ calories: null, logged: false, when: "past" })).toEqual({
       tone: "dotted",
       dasharray: WEEK_RING.dottedDash,
     });
-    expect(dayRing({ kcal: null, logged: false, when: "future" }, 1434)).toEqual({
+    expect(dayRing({ calories: null, logged: false, when: "future" })).toEqual({
       tone: "faded",
       dasharray: WEEK_RING.dottedDash,
     });
@@ -263,7 +264,7 @@ describe("weightChart — logged weights over the day axis", () => {
 });
 
 describe("weekBars — the week's intake against the plan", () => {
-  const days = [1386, 1429, 1308, 1066, null, null, null];
+  const days = [cal(1386, 1434), cal(1429, 1434), cal(1308, 1434), cal(1066, 1434), null, null, null];
 
   test("the persona's week, as progress.html draws it", () => {
     const c = weekBars(days, 1434, 3);
@@ -286,7 +287,7 @@ describe("weekBars — the week's intake against the plan", () => {
   });
 
   test("an over-plan day is bad and the bar clears the plan line", () => {
-    const c = weekBars([1812, null, null, null, null, null, null], 1434, 3);
+    const c = weekBars([cal(1812, 1434), null, null, null, null, null, null], 1434, 3);
     const bar = c.bars[0];
     expect(bar).not.toBeNull();
     expect(bar?.tone).toBe("bad");
@@ -295,7 +296,7 @@ describe("weekBars — the week's intake against the plan", () => {
 
   test("a maintain-scale plan still fits the viewBox — the scale yields to the data", () => {
     // plan 2,800 with a 3,200-kcal day: the fixed 100/1900 scale would put the plan line at y −29.
-    const c = weekBars([2600, 3200, 2400, 2100, null, null, null], 2800, 3);
+    const c = weekBars([cal(2600, 2800), cal(3200, 2800), cal(2400, 2800), cal(2100, 2800), null, null, null], 2800, 3);
     expect(c.planLine.y).toBeGreaterThanOrEqual(0);
     expect(c.planLabel.y).toBeGreaterThanOrEqual(0);
     for (const bar of c.bars) {
@@ -308,7 +309,7 @@ describe("weekBars — the week's intake against the plan", () => {
   test("a bar reaching the label's zone lifts it clear — the label never sits on a bar (#174)", () => {
     // Sunday (the last slot, under the right-anchored label) over plan: at the fixed planY − 6
     // the baseline lands inside the bar. The label stays right-anchored, above the bar's top.
-    const c = weekBars([null, null, null, null, null, null, 2200], 1434, 6);
+    const c = weekBars([null, null, null, null, null, null, cal(2200, 1434)], 1434, 6);
     const last = c.bars[6]!;
     expect(last.y).toBeLessThan(31); // tops inside the label's fixed zone (planY − 6 = 53 − text)
     expect(c.planLabel.x).toBe(312);
@@ -367,7 +368,8 @@ describe("intakeChart — the Health intake card's bars against the plan", () =>
   // The seeded week's intake, Sep 18 → today the 24th, plan 1,434 — health.html's own numbers.
   const vals = [1386, 1522, 1308, 1908, 1572, 1580, 1066];
   const labels = ["18", "19", "20", "21", "22", "23", "Today"];
-  const c = intakeChart(vals, 1434, 6);
+  const overs = [false, true, false, true, true, true, false];
+  const c = intakeChart(vals, overs, 1434, 6);
 
   test("the board's frame: 350×150, a full-width baseline at 124, labels at 142", () => {
     expect(c.viewBox).toBe("0 0 350 150");
@@ -401,21 +403,26 @@ describe("intakeChart — the Health intake card's bars against the plan", () =>
 
   test("only today carries the flag — a gap draws no bar but keeps its label slot", () => {
     expect(c.bars.filter((b) => b?.today)).toHaveLength(1);
-    const g = intakeChart([null, 1066, null, null, null, null, null], 1434, 1);
+    const g = intakeChart([null, 1066, null, null, null, null, null], [], 1434, 1);
     expect(g.bars[0]).toBeNull();
     expect(g.labels[0]).toEqual({ x: 23, y: 142 });
     expect(g.bars[1]?.today).toBe(true);
   });
 
   test("more buckets narrow the bars — a 26-week axis still fits the frame", () => {
-    const w = intakeChart(Array(26).fill(1200), 1434);
+    const w = intakeChart(Array(26).fill(1200), [], 1434);
     expect(w.bars[25]!.x + w.bars[25]!.width).toBeLessThanOrEqual(350);
     expect(w.bars[0]!.x).toBeGreaterThanOrEqual(0);
     for (const b of w.bars) expect(b!.width).toBeGreaterThanOrEqual(2);
   });
 
+  test("a bar is over when its own day was over, whatever the plan line says", () => {
+    expect(c.bars.map((b) => b!.over)).toEqual(overs);
+    expect(intakeChart(vals, [], 1434, 6).bars.some((b) => b!.over)).toBe(false);
+  });
+
   test("no plan means no line and no label", () => {
-    const c0 = intakeChart(vals, 0);
+    const c0 = intakeChart(vals, overs, 0);
     expect(c0.planLine).toBeNull();
     expect(c0.planLabel).toBeNull();
   });

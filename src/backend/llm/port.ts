@@ -5,7 +5,7 @@
 // engine's tests bind fakes to the same four signatures — which is what lets cap enforcement,
 // verdict gating, the correction loop and the coach's tools be tested without a billed call.
 
-import type { ChatSpeaker, DayTotals, FoodTargets, MealAnalysis, MealItem, Profile, TargetBasis } from "@eait/shared";
+import type { ChatSpeaker, DayCalories, DayTotals, FoodTargets, IntakeDay, MealAnalysis, MealItem, Profile, TargetBasis } from "@eait/shared";
 import type { PortionPrior } from "../store.ts";
 
 /**
@@ -289,7 +289,9 @@ export interface RecentMeal {
 export interface TextInput {
   text: string;
   profile: Profile;
+  /** Today's targets, and today's calories against them. */
   targets: FoodTargets;
+  calories: DayCalories;
   /** Today's meals, so "what have I eaten" is answered from data rather than from a transcript. */
   todayMeals: RecentMeal[];
   /** The last week's per-day sums — the other half of the router's context. */
@@ -350,14 +352,17 @@ export type RouteText = (input: TextInput) => Promise<RouteResult>;
  */
 export interface CoachContext {
   profile: Profile;
+  /** Today's targets, and today's calories against them. */
   targets: FoodTargets;
+  calories: DayCalories;
   basis: TargetBasis;
   /** The server's calendar date and local time — "tonight" has to mean something. */
   today: string;
   localTime: string;
   /** `time` is the local "HH:MM" the meal was logged, so the coach can name it ("the chicken rice at 21:22"). */
   todayMeals: { time: string; items: string[]; kcal: number; protein_g: number }[];
-  week: DayTotals[];
+  /** Each day against its own target. */
+  week: IntakeDay[];
   focusMeal?: MealAnalysis;
   /** "around March 2027", or null when no honest projection exists. */
   projection: string | null;

@@ -169,6 +169,8 @@ export function createRouter(
 ) {
   const handleRevenueCat = createRevenueCatWebhook();
   const providers = options.webProviders ?? webProviders(deps.config);
+  /** Whether a browser can sign in on this host at all: a provider, or a code by email. */
+  const canSignIn = Object.keys(providers).length > 0 || emailSignInEnabled(deps.config);
   const clients = options.mcpClients ?? mcpClients(deps.config);
   // The Android Apple return's two hops (ieat-app#2434): the allowlisted schemes, and the App Link
   // marker while this host certifies one — package AND fingerprints, because assetlinks.json needs
@@ -495,7 +497,7 @@ export function createRouter(
 
       // A friend's invite link (#899): no account, no cookie, before any user is resolved.
       if (isInvitePath(pathname)) {
-        return await inviteRoute(req, url, deps, Object.keys(providers).length > 0,
+        return await inviteRoute(req, url, deps, canSignIn,
           // Unbilled, so the allowance the other unbilled writes take, in its own bucket.
           () => limit(req, peer, "invite", deps.config.linesRateLimitPerHour, HOUR) === null);
       }
@@ -504,7 +506,7 @@ export function createRouter(
       // is not a token there, and its token is not a session here (#1180).
       if (isMcpPath(pathname)) {
         return await mcpRoutes(req, pathname, {
-          deps, issuer: mcpIssuer(req), hasSignIn: Object.keys(providers).length > 0,
+          deps, issuer: mcpIssuer(req), hasSignIn: canSignIn,
           limitCalls: (id) => deps.config.linesRateLimitPerHour <= 0 ? null
             : limiter.check(`mcp:${id}`, { limit: deps.config.linesRateLimitPerHour, windowMs: HOUR }),
           limitBilled: (id) => deps.config.analysisRateLimitPerDay <= 0
@@ -834,7 +836,7 @@ export function createRouter(
       }
 
       if (pathname === ROUTES.connections || CONNECTION_PATH.test(pathname)) {
-        if (Object.keys(providers).length === 0 || !(await mcpEnabled(own))) return json({ error: "not found" }, 404);
+        if (!canSignIn || !(await mcpEnabled(own))) return json({ error: "not found" }, 404);
         const match = CONNECTION_PATH.exec(pathname);
         const id = match === null ? null : decodeURIComponent(match[1]!);
         if (req.method === "GET" && id === null) return json(await connections(own, userId, mcpIssuer(req)));

@@ -22,6 +22,7 @@ import type { ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import { evaluateMilestones } from "./milestones.ts";
+import { typedWeightDate } from "./weights.ts";
 import { switchOn } from "./switches.ts";
 import { promoOf } from "./promo.ts";
 import { adminValueOf } from "./values.ts";
@@ -77,14 +78,15 @@ async function limitsOf(deps: EngineDeps, userId: string, entitled: boolean): Pr
  * reaches a client its switch has not armed.
  *
  * A LIVE PROMOTION SUPPRESSES BOTH (ieat-app#3604): a decline never meets a second discount while
- * one is running. Only this answer changes; the stored switches are not written, so the offer is
+ * one is running. The web keeps its own while the promotion has no web checkout, because nothing
+ * else is discounted there (calodex_app#4906). Only this answer changes; the stored switches are not written, so the offer is
  * back on the first response after the promotion ends. `/start/checkout?plan=exit` reads this too.
  */
 export async function exitOfferEnabledOf(deps: EngineDeps, promo: PaywallPromo | null): Promise<ExitOfferSwitches> {
-  if (promo !== null) return { ios: false, web: false };
+  const webPromo = promo !== null && Boolean(deps.config.promoNewYear?.webCheckoutUrl);
   return {
-    ios: await switchOn(deps, "paywall.exit-offer.ios"),
-    web: await switchOn(deps, "paywall.exit-offer.web"),
+    ios: promo === null && await switchOn(deps, "paywall.exit-offer.ios"),
+    web: !webPromo && await switchOn(deps, "paywall.exit-offer.web"),
   };
 }
 
@@ -173,7 +175,7 @@ export async function profileView(deps: EngineDeps, userId: string): Promise<Pro
   if (!profile) return null;
   const { targets, basis } = explainTargets(profile);
   const entitlement = await entitlementFor(deps, userId);
-  const promo = await promoOf(deps, new Date());
+  const promo = await promoOf(deps, new Date(), profile.country);
   const exitOfferEnabled = await exitOfferEnabledOf(deps, promo);
   return {
     profile, targets, microGoals: microGoals(profile, targets), basis, onboarded: profile.onboarded_at !== null,
@@ -533,17 +535,16 @@ export async function patchProfile(
   const profile = await deps.store.patchProfile(userId, patch);
 
   // A typed weight is also a weigh-in (#84): the log the Progress chart draws has a manual half,
-  // and this is where it is written. The row is dated TODAY, in the account's zone — the same
-  // rule `weight_measured_at` holds for the profile field — and the last write of a day wins, so
-  // retyping a weight corrects the chart rather than adding a second point to it.
+  // and this is where it is written, dated by `typedWeightDate` — and the last write of a day wins,
+  // so retyping a weight corrects the chart rather than adding a second point to it.
   if (patch.weight_kg !== undefined && patch.weight_kg !== null) {
-    await deps.store.putWeight(userId, localDate(deps.config.timezone), patch.weight_kg);
+    await deps.store.putWeight(userId, await typedWeightDate(deps, userId), patch.weight_kg);
     await evaluateMilestones(deps, userId);
   }
 
   const { targets, basis } = explainTargets(profile);
   const entitlement = await entitlementFor(deps, userId);
-  const promo = await promoOf(deps, new Date());
+  const promo = await promoOf(deps, new Date(), profile.country);
   const exitOfferEnabled = await exitOfferEnabledOf(deps, promo);
   return {
     ok: true,
