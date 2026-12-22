@@ -1,5 +1,6 @@
-import { currentBrand, fill } from "@eait/shared";
-import { CONNECT_COPY as COPY } from "../connect-copy.ts";
+import { currentBrand, fill, payCopyFor, type Lang } from "@eait/shared";
+import { connectCopyFor } from "../connect-copy.ts";
+import { pageCopyFor } from "../copy.ts";
 import { wtop } from "./board.ts";
 import { escape, shell } from "./shell.ts";
 
@@ -17,24 +18,23 @@ export interface ConnectView {
   /** The authorization request, carried by the form and judged again when it comes back. */
   request: string;
   action: string;
+  lang: Lang;
 }
 
 export function connect(v: ConnectView): string {
+  const COPY = connectCopyFor(v.lang);
   const brand = currentBrand().name;
   const heading = fill(COPY.heading, { client: v.client, brand });
-  const lead = v.account === null
-    ? fill(COPY.leadNoAddress, { client: v.client })
-    : fill(COPY.lead, { client: v.client, account: v.account });
   return shell(heading, `${wtop()}
 <div class="wmain one"><div class="wcol">
-<div class="sup">
+<div class="sup conn">
 <h1>${escape(heading)}</h1>
-<p class="sub">${escape(lead)}</p>
+${v.account === null ? "" : `<p class="sub">${escape(fill(COPY.lead, { account: v.account }))}</p>`}
 <form method="post" action="${escape(v.action)}">
 <input type="hidden" name="request" value="${escape(v.request)}">
 <input type="hidden" name="account" value="${escape(v.userId)}">
-<div class="consent">
-<p>${escape(COPY.can)}</p>
+<div class="card">
+<p class="can">${escape(COPY.can)}</p>
 <p>${escape(fill(COPY.privacy, { client: v.client }))}</p>
 <p>${escape(v.target === null ? COPY.returnsLocal : fill(COPY.returns, { target: v.target }))}</p>
 </div>
@@ -43,21 +43,22 @@ export function connect(v: ConnectView): string {
 </form>
 </div>
 </div></div>
-`, "en", "ob");
+`, v.lang, "ob");
 }
 
 /** Asked by somebody without a subscription. No Allow, and nothing goes back to the assistant. `pay` is null where no web app is served. */
-export function connectSubscribe(client: string, pay: string | null): string {
+export function connectSubscribe(client: string, pay: string | null, lang: Lang): string {
+  const COPY = connectCopyFor(lang);
   const heading = COPY.subscribeHeading;
   return shell(heading, `${wtop()}
 <div class="wmain one"><div class="wcol">
-<div class="sup">
+<div class="sup conn">
 <h1>${escape(heading)}</h1>
 <p class="sub">${escape(fill(COPY.subscribe, { brand: currentBrand().name, client }))}</p>
-${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(COPY.seePlans)}</a>`}
+${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(payCopyFor(lang).seePlansPhone)}</a>`}
 </div>
 </div></div>
-`, "en", "ob");
+`, lang, "ob");
 }
 
 /**
@@ -65,35 +66,36 @@ ${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(COPY.seeP
  * browser holds every later hop of a form's redirect to `form-action`, and some clients' own addresses
  * redirect again. It also keeps the code out of an access log's `Location`.
  */
-export function connectLeaving(client: string, location: string): string {
-  const heading = fill(COPY.leavingHeading, { client });
+export function connectLeaving(client: string, location: string, lang: Lang): string {
+  const heading = fill(connectCopyFor(lang).leavingHeading, { client });
   return shell(heading, `${wtop()}
 <meta http-equiv="refresh" content="0;url=${escape(location)}">
 <div class="wmain one"><div class="wcol">
-<div class="sup">
+<div class="sup conn">
 <h1>${escape(heading)}</h1>
-<a class="cta p" href="${escape(location)}">${escape(COPY.leavingLink)}</a>
+<a class="cta p" href="${escape(location)}">${escape(pageCopyFor(lang).continueLabel)}</a>
 </div>
 </div></div>
-`, "en", "ob");
+`, lang, "ob");
 }
 
 const REFUSED = {
-  unlisted: [COPY.unlistedHeading, COPY.unlisted],
-  invalid: [COPY.invalidHeading, COPY.invalid],
-  "too-many": [COPY.tooManyHeading, COPY.tooMany],
+  unlisted: ["unlistedHeading", "unlisted"],
+  invalid: ["invalidHeading", "invalid"],
+  "too-many": ["tooManyHeading", "tooMany"],
 } as const;
 
 /** A request this server will not act on. No link back: the address it came with is not one we trust. */
-export function connectRefused(reason: keyof typeof REFUSED): string {
+export function connectRefused(reason: keyof typeof REFUSED, lang: Lang): string {
+  const COPY = connectCopyFor(lang);
   const brand = currentBrand().name;
-  const [heading, text] = REFUSED[reason];
+  const [heading, text] = [COPY[REFUSED[reason][0]], COPY[REFUSED[reason][1]]];
   return shell(heading, `${wtop()}
 <div class="wmain one"><div class="wcol">
-<div class="sup">
+<div class="sup conn">
 <h1>${escape(heading)}</h1>
 <p class="sub">${escape(fill(text, { brand }))}</p>
 </div>
 </div></div>
-`, "en", "ob");
+`, lang, "ob");
 }
