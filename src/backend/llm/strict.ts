@@ -10,7 +10,10 @@ export function strictSchema(node: unknown): unknown {
   if (!node || typeof node !== "object") return node;
   const src = node as Json;
   const out: Json = {};
-  for (const [k, v] of Object.entries(src)) out[k] = strictSchema(v);
+  // `default` stays out: zod emits it for `.catch`/`.default`, where it is a parse-side rescue
+  // for OUR reader — on the wire it is a claim the model may emit the key, and some served
+  // providers answer it differently (calodex#1212).
+  for (const [k, v] of Object.entries(src)) if (k !== "default") out[k] = strictSchema(v);
   if (src.type === "object" && src.properties && typeof src.properties === "object") {
     const original = new Set((src.required as string[] | undefined) ?? []);
     const props: Json = {};

@@ -339,6 +339,16 @@ describe("routeText", () => {
     expect(textMealBody.response_format.json_schema.schema.required ?? []).not.toContain("statedTotalKcal");
   });
 
+  test("the wire schema carries no `default` keys — `.catch` is a parse-side rescue, not a claim the model may emit (calodex#1212)", async () => {
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
+    await llm.routeText(ROUTE_INPUT);
+    await llm.analyzePhoto(PHOTO_INPUT);
+    for (const b of bodies) {
+      const schema = (b as { response_format?: { json_schema?: { schema?: unknown } } }).response_format?.json_schema?.schema;
+      expect(JSON.stringify(schema)).not.toContain('"default"');
+    }
+  });
+
   test("un-derivable 0 kcal items (no density) under a positive meal total trigger EMPTY_ESTIMATE_RETRY (calodex_app#4663)", async () => {
     const zeroNoDensity = {
       ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,

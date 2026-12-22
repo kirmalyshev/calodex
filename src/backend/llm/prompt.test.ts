@@ -11,7 +11,7 @@ import type { FoodTargets, Profile } from "@eait/shared";
 import { blankProfile } from "../store.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "./port.ts";
 import {
-  COACH_TOOL_DEFS, CoachReplySchema, CorrectionAnalysisSchema, MealAnalysisSchema, SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_COACH, SYSTEM_ROUTE,
+  COACH_TOOL_DEFS, CoachReplySchema, CorrectionAnalysisSchema, MealAnalysisSchema, RouteSchema, SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_COACH, SYSTEM_ROUTE,
   SYSTEM_TEXT_CORRECTION, SYSTEM_TEXT_MEAL, buildCoachContext, buildRouteText,
   buildTextCorrectionText, buildTextMealText, buildUserText, languageLine,
 } from "./prompt.ts";
@@ -97,12 +97,13 @@ test("the photo prompt is allowed one closed question, and never one about the e
   expect(SYSTEM).not.toContain("do not ask questions");
 });
 
-test("the schema takes a closed question and refuses an open one", () => {
+test("the schema takes a closed question, and drops an unaskable one rather than the meal", () => {
   const q = (options: string[]) => ({ ...PLATE, question: { text: "Cooked in oil, or dry?", options } });
   expect(MealAnalysisSchema.parse(q(["In oil", "Dry"])).question?.options).toEqual(["In oil", "Dry"]);
-  // One option is not a choice and five is a form. A row of chips is what answers this.
-  expect(MealAnalysisSchema.safeParse(q(["In oil"])).success).toBe(false);
-  expect(MealAnalysisSchema.safeParse(q(["a", "b", "c", "d", "e"])).success).toBe(false);
+  // One option is not a choice and five is a form: the question is dropped (see calodex#1212 —
+  // prompt-side fields never sink the turn), not asked and not failed.
+  expect(MealAnalysisSchema.parse(q(["In oil"])).question).toBeNull();
+  expect(MealAnalysisSchema.parse(q(["a", "b", "c", "d", "e"])).question).toBeNull();
   // Both ways of having nothing to ask.
   expect(MealAnalysisSchema.parse(PLATE).question).toBeUndefined();
   expect(MealAnalysisSchema.parse({ ...PLATE, question: null }).question).toBeNull();
@@ -126,11 +127,37 @@ test("MealItemSchema refuses 0 g items while accepting positive-gram zero-kcal d
 test("statedTotalKcal lives on CorrectionAnalysisSchema only (min 10), never MealAnalysisSchema (calodex_app#4663)", () => {
   expect("statedTotalKcal" in MealAnalysisSchema.shape).toBe(false);
   expect("statedTotalKcal" in CorrectionAnalysisSchema.shape).toBe(true);
-  // Rejects tiny positive leakage (< 10 kcal); accepts real totals and null.
-  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: 0.01 }).success).toBe(false);
-  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: 1 }).success).toBe(false);
-  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: 300 }).success).toBe(true);
-  expect(CorrectionAnalysisSchema.safeParse({ ...PLATE, statedTotalKcal: null }).success).toBe(true);
+  // Tiny positive leakage (< 10 kcal) is dropped to null — the same stand-in values `min(10)` was
+  // written to refuse, now ignored rather than failed (calodex#1212); real totals still parse.
+  expect(CorrectionAnalysisSchema.parse({ ...PLATE, statedTotalKcal: 0.01 }).statedTotalKcal).toBeNull();
+  expect(CorrectionAnalysisSchema.parse({ ...PLATE, statedTotalKcal: 1 }).statedTotalKcal).toBeNull();
+  expect(CorrectionAnalysisSchema.parse({ ...PLATE, statedTotalKcal: 300 }).statedTotalKcal).toBe(300);
+  expect(CorrectionAnalysisSchema.parse({ ...PLATE, statedTotalKcal: null }).statedTotalKcal).toBeNull();
+});
+
+test("a prompt-side field that fails to parse drops to null instead of failing the turn (calodex#1212)", () => {
+  // The router fills `scale` even on a question turn and small models put 0 in it — a field nothing
+  // reads (`prepareAnalysis` strips it) was failing the WHOLE route call's schema and killing the
+  // message. The strict per-field rules stay; a field that cannot parse falls back to null.
+  const badScale = { ...PLATE, scale: { reference: "a plate", plate_diameter_cm: 0 } };
+  const parsed = MealAnalysisSchema.parse(badScale);
+  expect(parsed.scale).toBeNull();
+  expect(parsed.kcal).toBe(400);
+  // The same on the correction schema's own prompt-side field: a stated-total stand-in is ignored,
+  // never a failed correction.
+  expect(CorrectionAnalysisSchema.parse({ ...PLATE, statedTotalKcal: 0.01 }).statedTotalKcal).toBeNull();
+  // And a malformed clarifying question is dropped, not thrown: the meal survives without it.
+  expect(MealAnalysisSchema.parse({ ...PLATE, question: { text: "Which?", options: ["one"] } }).question).toBeNull();
+  expect(MealAnalysisSchema.parse({ ...PLATE, question: "which?" }).question).toBeNull();
+});
+
+test("a route reply's analysis is shed whole when it cannot parse — the focused calls already replace it (calodex#1212)", () => {
+  // A question turn whose model filled `analysis` with junk still answers; a meal turn drops the
+  // junk and `routeText`'s speculative call supplies the analysis the schema refused.
+  expect(RouteSchema.parse({ intent: "answer", text: "hi", analysis: { nope: 1 } })).toEqual({ intent: "answer", text: "hi" });
+  expect(RouteSchema.parse({ intent: "meal", analysis: { ...PLATE, items: [{ grams: -1 }] } }).analysis).toBeUndefined();
+  const good = RouteSchema.parse({ intent: "meal", analysis: { ...PLATE, scale: { reference: "p", plate_diameter_cm: 0 } } });
+  expect(good.analysis?.kcal).toBe(400);
 });
 
 const QUESTION = { text: "Cooked in oil, or dry?", options: ["In oil", "Dry"] };
