@@ -124,7 +124,7 @@ describe("the icon set", () => {
 
   // calodex_app#4908: the icon is Apple · 1, the apple on its own #2A8552 to #1E6B3C gradient
   // with white brackets. Those greens are the icon's own (DIRECTION.md §4): the tile's bottom is
-  // the UI accent #1E6B3C, its top is not a UI token. The bowl's emerald is gone everywhere.
+  // the UI accent #1E6B3C, its top is not a UI token. The mark carries neither of the bowl's colours.
   test("eait is the apple on its green gradient, with the white brackets", () => {
     const e = brandSvg("eait");
     expect(e).toContain('stop-color="#2A8552"');
@@ -141,6 +141,30 @@ describe("the icon set", () => {
     expect(ids.length).toBeGreaterThan(0);
     for (const id of ids) expect(id.startsWith("eait-")).toBe(true);
     for (const [, ref] of e.matchAll(/url\(#([^)]+)\)/g)) expect(ids).toContain(ref!);
+  });
+
+  // Every copy on a page needs its own ids: `url(#id)` resolves to the FIRST element with that id
+  // in the document, and a gradient inside a `display: none` copy does not paint, so a hidden first
+  // copy (the admin's sign-in gate) took the tile, the apple and the brackets from every later one.
+  test("scope gives a copy its own ids, and every reference stays inside that copy", () => {
+    const ids = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+    const refs = (svg: string) => [...svg.matchAll(/url\(#([^)]+)\)|href="#([^"]+)"/g)].map((m) => (m[1] ?? m[2])!);
+    const gate = brandSvg("eait", { scope: "gate" });
+    const nav = brandSvg("eait", { scope: "nav" });
+    expect(ids(gate).filter((id) => ids(nav).includes(id))).toEqual([]);
+    for (const svg of [gate, nav]) {
+      expect(refs(svg).length).toBeGreaterThan(0);
+      for (const ref of refs(svg)) expect(ids(svg)).toContain(ref);
+    }
+    expect(gate).toContain('id="eait-a1-bg-gate"');
+    // Unscoped is unchanged, and a mark with no ids ignores the scope.
+    expect(brandSvg("eait")).toContain('id="eait-a1-bg"');
+    expect(brandSvg("apple", { scope: "x" })).toBe(brandSvg("apple"));
+  });
+
+  test("a scope is a plain token: nothing that could break out of an id", () => {
+    expect(() => brandSvg("eait", { scope: 'x" onload="y' })).toThrow();
+    expect(() => brandSvg("eait", { scope: "" })).toThrow();
   });
 
   test("opts.size sets width and height", () => {

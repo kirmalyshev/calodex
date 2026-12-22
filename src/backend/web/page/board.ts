@@ -13,7 +13,7 @@ import { escape } from "./shell.ts";
 /** The wordmark bar — the app icon, no character (DIRECTION §6). No navigation: onboarding is the
  * product here, nothing links out (§9). */
 export function wtop(trail = ""): string {
-  return `<div class="wtop"><span class="brand">${brandSvg("eait", { size: 20, class: "appicon" })}` +
+  return `<div class="wtop"><span class="brand">${brandSvg("eait", { size: 20, class: "appicon", scope: "top" })}` +
     `${escape(currentBrand().name)}</span><span class="sp"></span>${trail}</div>`;
 }
 
@@ -115,10 +115,10 @@ export const hidden = (name: string, value: string): string =>
   `<input type="hidden" name="${name}" value="${escape(value)}">`;
 
 /**
- * The photographs the boards draw, and the app icon the sign-up centres — `shared/assets/img/`,
- * licensed (LICENSES.md beside them). Served by the route in `start.ts`, whitelisted here by
- * name like the font files are. `push-test.png` is the app icon as a PNG: the staff test push
+ * The photographs the boards draw — `shared/assets/img/`, licensed (LICENSES.md beside them).
+ * Served by the route in `start.ts`, whitelisted here by name like the font files are.
+ * `push-test.png` is the app icon (Apple · 1) as a PNG: the staff test push
  * (`sendTestPush`) needs an image on the API host in a format iOS accepts as an attachment.
  */
 export const IMG_URL_DIR = "/start/assets/img";
-export const IMG_FILES = ["hero.webp", "frenchtoast.webp", "grainbowl-sq.webp", "salmon-sq.webp", "salmon.webp", "pratofeito-sq.webp", "krapao-sq.webp", "schnitzel-sq.webp", "plate-de.webp", "plate-br.webp", "plate-th.webp", "icon.webp", "push-test.png"] as const;
+export const IMG_FILES = ["hero.webp", "frenchtoast.webp", "grainbowl-sq.webp", "salmon-sq.webp", "salmon.webp", "pratofeito-sq.webp", "krapao-sq.webp", "schnitzel-sq.webp", "plate-de.webp", "plate-br.webp", "plate-th.webp", "push-test.png"] as const;

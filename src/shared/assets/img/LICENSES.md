@@ -15,8 +15,8 @@ from `product/design/pro/img/` on ieat-app main; the full inventory lives in
 | plate-br.webp | chicken leg, tomato rice, salad and a yogurt-olive dip on a white oval plate, rotated — the welcome and paywall plate for BR (calodex_app#4321) | https://unsplash.com/photos/Yo8RWHcPwps | Louis Hansel | Unsplash License |
 | plate-th.webp | minced pork with Thai basil, rice and a fried egg — the welcome and paywall plate for TH (calodex_app#4321) | https://unsplash.com/photos/NT5oqzp-050 | Vicky Ng | Unsplash License |
 
-`icon.webp` is the product's own app icon — `src/mobile/assets/icon.png` in ieat-app, resized to
-512 px and re-encoded. Not third-party.
+`push-test.png` is the product's own app icon — `product/design/icon/apple-1/apple-1-light.svg`
+in calodex_app, rendered at 512 px. Not third-party.
 
 The onboarding value beats' photos (#4021): the snap beat's grain bowl (board 10c, served by file
 name) and the example meals (board 11e, which `onboarding-example.ts` names by sha256). Copied from

@@ -424,11 +424,34 @@ export interface IconOpts {
    * the default, the rule every mark here keeps: never the only carrier of a piece of information.
    */
   label?: string;
+  /**
+   * A name for this copy's ids. `url(#id)` resolves to the FIRST element in the document with that
+   * id, and a gradient inside a `display: none` copy does not paint, so two copies of an id-bearing
+   * mark on one page must not share ids (the admin's hidden sign-in gate took the tile and the apple
+   * from its menu's mark). A page with more than one copy gives each its own scope: fixed names where
+   * a server renders the page, so it stays the same from one request to the next; a fresh one per
+   * element in the browser. Letters, digits, `-` and `_` only. Ignored by a mark without ids.
+   */
+  scope?: string;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
+const SCOPE = /^[A-Za-z0-9_-]+$/;
+
+/** The body with every id it defines, and every `url(#…)` / `href="#…"` to one, suffixed by `scope`. */
+function scoped(body: string, scope: string): string {
+  if (!SCOPE.test(scope)) throw new Error(`icon scope must be letters, digits, - or _: ${JSON.stringify(scope)}`);
+  const ids = new Set([...body.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!));
+  if (!ids.size) return body;
+  return body
+    .replace(/ id="([^"]+)"/g, (_, id: string) => ` id="${id}-${scope}"`)
+    .replace(/url\(#([^)]+)\)/g, (whole, id: string) => (ids.has(id) ? `url(#${id}-${scope})` : whole))
+    .replace(/href="#([^"]+)"/g, (whole, id: string) => (ids.has(id) ? `href="#${id}-${scope}"` : whole));
+}
+
 function svg(spec: IconSpec, opts: IconOpts): string {
+  const body = opts.scope === undefined ? spec.body : scoped(spec.body, opts.scope);
   const attrs =
     (spec.style === "line"
       ? ` fill="none" stroke="currentColor" stroke-width="${Number(opts.strokeWidth ?? 1.75)}" stroke-linecap="round" stroke-linejoin="round"`
@@ -438,7 +461,7 @@ function svg(spec: IconSpec, opts: IconOpts): string {
     (opts.label
       ? ` role="img" aria-label="${esc(opts.label)}"`
       : ` aria-hidden="true" focusable="false"`);
-  const out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${spec.viewBox}"${attrs}>${spec.body}</svg>`;
+  const out = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${spec.viewBox}"${attrs}>${body}</svg>`;
   return opts.color ? out.replaceAll("currentColor", esc(opts.color)) : out;
 }
 

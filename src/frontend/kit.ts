@@ -137,11 +137,19 @@ export const optionRowEl = (o: Parameters<typeof optionRowMarkup>[0]): Element =
 
 export const gabieAvatarEl = (): Element => kitEl(gabieAvatarMarkup());
 
-/** The coach's mark in the thread (#2813): the app icon at 28 — the same `brandSvg` the shell's
-    wordmark parses. `svg()`, not `kitEl`: the art is a string of ours with nothing to escape,
-    and the element keeps its SVG namespace. */
-export const eaitIconEl = (): Element =>
-  new DOMParser().parseFromString(brandSvg("eait", { size: 28, class: "eait" }), "image/svg+xml").documentElement;
+let marks = 0;
+
+/** The app icon as an element: the one way this app draws the mark (the top bar's wordmark, the
+    coach's slot). Each element gets a fresh id scope, because the mark's gradients and clip are
+    found by id and `url(#id)` takes the FIRST in the document: copies sharing ids would all paint
+    from one, and none at all once that one is hidden (calodex_app#4908). Parsed as SVG, not through
+    `kitEl`: the art is a string of ours with nothing to escape, and the element keeps its SVG
+    namespace. */
+export const eaitMarkEl = (opts: { size?: number; class?: string } = {}): Element =>
+  new DOMParser().parseFromString(brandSvg("eait", { ...opts, scope: `m${++marks}` }), "image/svg+xml").documentElement;
+
+/** The coach's mark in the thread (#2813): the app icon at 28. */
+export const eaitIconEl = (): Element => eaitMarkEl({ size: 28, class: "eait" });
 
 export const gabieNameEl = (name: string): Element => kitEl(gabieNameMarkup(name));
 
