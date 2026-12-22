@@ -819,7 +819,8 @@ describe("the write tools", () => {
 
   it("gives the model reading an assistant's words no health detail and no chat", async () => {
     const { userId, client } = await writer();
-    const secrets = ["type 2 diabetes", "peanuts", "liver", "low_sodium", "my doctor called"];
+    // `sodium_mg` is the cap, which is there only for somebody who declared kidneys.
+    const secrets = ["type 2 diabetes", "peanuts", "liver", "kidneys", "my doctor called", "sodium_mg"];
     await store.patchProfile(userId, {
       medical_limitations: secrets[0]!, food_allergies: secrets[1]!, product_limitations: secrets[2]!, restrictions: [secrets[3]!],
     });

@@ -9,7 +9,7 @@
 
 import { modelCopy } from "./model-copy.ts";
 import {
-  type HandleTextResult, type MealAnalysis, type MealProposed, type MealRecord, type MealRedated,
+  type FoodTargets, type HandleTextResult, type MealAnalysis, type MealProposed, type MealRecord, type MealRedated,
   type PhotoEvent, type Profile, streamCopyFor,
 } from "@eait/shared";
 import { TEXT_MODEL_CALLS, dateMinus, healthScore, keepsALine, localDate, scriptedLine, verdictInlineText, verdictLabels, windowStart } from "@eait/shared";
@@ -47,6 +47,18 @@ function isOneOf(text: string, options: readonly string[]): boolean {
   return said !== "" && options.some((o) => key(o) === said);
 }
 
+/**
+ * What the model may know when somebody other than the person wrote the prompt (#1180): its words go back
+ * to them, and it repeats what it is asked to. No health or food-avoidance answer, and neither cap,
+ * because each exists only for a declared condition. The meals and the week stay: an assistant reads those.
+ */
+function withoutHealth(profile: Profile, { satfat_g: _ldl, sodium_mg: _kidneys, ...targets }: FoodTargets): { profile: Profile; targets: FoodTargets } {
+  return {
+    profile: { ...profile, restrictions: [], medical_limitations: null, food_allergies: null, product_limitations: null },
+    targets,
+  };
+}
+
 export interface HandleTextInput {
   text: string;
   /**
@@ -67,7 +79,8 @@ export interface HandleTextInput {
   /**
    * Server-internal: this turn may only PROPOSE a new meal (#1180). A connected assistant's words are
    * not the person's, so a reading that would change a logged meal at once, amend the offer standing
-   * in the app or answer a question is `not-food`, and writes nothing. Charged like any read.
+   * in the app or answer a question is `not-food`, and writes nothing. Charged like any read. The model is told
+   * nothing of the person's health or chat, because the assistant reads its answer.
    */
   newMealOnly?: boolean;
   /** The phone's id for this turn, stored on the user line: a second request carrying it is answered from the first (#708). */
@@ -194,7 +207,8 @@ export async function textTurn(
   try {
     clock.calledAt = Date.now();
     routed = await deps.llm.routeText({
-      text: input.text, profile, targets, calories,
+      text: input.text, calories,
+      ...(input.newMealOnly === true ? withoutHealth(profile, targets) : { profile, targets }),
       todayMeals: todayRows.map((m) => ({
         mealId: m.id, items: m.items, kcal: m.kcal, protein_g: m.protein_g,
         carbs_g: m.carbs_g, fat_g: m.fat_g, satfat_g: m.satfat_g, fiber_g: m.fiber_g, sugar_g: m.sugar_g, sodium_mg: m.sodium_mg,
@@ -217,7 +231,7 @@ export async function textTurn(
       // A chip's words are two of them. "In oil" says nothing on its own, and without the question
       // beside it the router reads it as a new meal or as small talk.
       ...(answering ? { question: answering } : {}),
-      recent: history.slice(-ROUTER_RECENT_LINES),
+      ...(input.newMealOnly === true ? {} : { recent: history.slice(-ROUTER_RECENT_LINES) }),
       onCost, onCall,
     });
   } catch (e) {
