@@ -144,10 +144,14 @@ function cleanWorkoutDays(
 
     // The last occurrence of one id wins. Health edits the recording, and the primary key is the
     // id — keeping both would count one workout twice before overlap is even considered.
-    const byId = new Map<string, { workout: HealthWorkout; ms: number; index: number }>();
+    const byId = new Map<string, { workout: HealthWorkout; ms: number; startMs: number; endMs: number; index: number }>();
     list.items.forEach((raw, index) => {
       const workout = cleanWorkout(raw, date, zone, oldest, today, now);
-      if (workout) byId.set(workout.id, { workout, ms: Date.parse(workout.end) - Date.parse(workout.start), index });
+      if (workout) {
+        const startMs = Date.parse(workout.start);
+        const endMs = Date.parse(workout.end);
+        byId.set(workout.id, { workout, ms: endMs - startMs, startMs, endMs, index });
+      }
     });
 
     // Longest first is what makes "the longer survives" rather than "whichever came first survives".
@@ -161,12 +165,8 @@ function cleanWorkoutDays(
       // here bounds the pairwise comparison at 50²/2 per day instead of letting one request's raw
       // item count square the work on the event loop.
       if (kept.length >= MAX_WORKOUTS_PER_DAY) break;
-      const start = Date.parse(candidate.workout.start);
-      const end = Date.parse(candidate.workout.end);
       const duplicate = kept.some((other) => {
-        const otherStart = Date.parse(other.workout.start);
-        const otherEnd = Date.parse(other.workout.end);
-        const overlap = Math.max(0, Math.min(end, otherEnd) - Math.max(start, otherStart));
+        const overlap = Math.max(0, Math.min(candidate.endMs, other.endMs) - Math.max(candidate.startMs, other.startMs));
         return overlap * 2 >= Math.min(candidate.ms, other.ms);
       });
       if (!duplicate) kept.push(candidate);

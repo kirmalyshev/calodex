@@ -302,8 +302,8 @@ describe("workouts", () => {
     const date = ago(1);
     const long = hk(date, 10 * 60, 60);
     const touching = hk(date, 10 * 60 + 51, 20); // 9 minutes of overlap: less than half of 20
-    const half = hk(date, 12 * 60 + 30, 20);
-    const halfLong = hk(date, 12 * 60, 60); // 12:30-12:50 is exactly half of the 20-minute recording
+    const half = hk(date, 12 * 60 + 50, 20);
+    const halfLong = hk(date, 12 * 60, 60); // 12:50-13:00 is exactly half of the 20-minute recording
     await send(userId, [], [{ date, items: [touching, half, halfLong, long] }]);
     const rows = await list(userId, date);
     expect(rows.map((w) => w.id)).toEqual([halfLong.id, touching.id, long.id]);
@@ -381,24 +381,25 @@ describe("workouts", () => {
   it("a day with many raw recordings is bounded before overlap comparison", async () => {
     const userId = await onboard();
     const date = ago(1);
-    const midnight = zonedMidnight(ZONE, date).getTime();
     const items = [];
-    for (let i = 0; i < 5_000; i++) {
+    // Forty-nine long workouts never reach the stop at fifty survivors while every short duplicate
+    // is compared with them. This is the worst shape for a reduction that parses the same ISO
+    // strings inside every comparison; distinct one-second rows, the round-1 shape, stop at fifty.
+    for (let i = 0; i < 49; i++) items.push(hk(date, i * 20, 10));
+    for (let i = 0; i < 40_000; i++) {
       items.push({
+        ...hk(date, 16 * 60, 10),
         id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-        kind: 37,
-        start: new Date(midnight + i * 2_000).toISOString(),
-        end: new Date(midnight + i * 2_000 + 1_000).toISOString(),
-        kcal: 1,
-        activeEnergy: true,
+        start: at(date, 16 * 60 + 1),
+        end: at(date, 16 * 60 + 3),
       });
     }
-    // Not a latency budget: the quadratic reduction this rejects was seconds here, while the
-    // bounded one is dominated by reading the input. A wide margin keeps a loaded shard green.
+    // Not a latency budget: reparsing four instants for every comparison takes seconds here, while
+    // parsing each workout once is dominated by reading the input. A wide margin keeps a loaded shard green.
     const started = performance.now();
     await send(userId, [], [{ date, items }]);
     expect(performance.now() - started).toBeLessThan(750);
-    expect(await list(userId, date)).toHaveLength(50);
+    expect(await list(userId, date)).toHaveLength(49);
   });
 });
 
