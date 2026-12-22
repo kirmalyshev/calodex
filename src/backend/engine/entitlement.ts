@@ -276,6 +276,16 @@ export async function entitlementFor(deps: EngineDeps, userId: string): Promise<
 }
 
 /**
+ * Whether an AI assistant may work with this account (#1180): SUBSCRIBERS ONLY, reading included.
+ * "Subscriber" is the app's own word for it (`entitlementFor`), so a trial and an earned week count,
+ * and analyses an admin granted do not. A server that sells nothing (`config.paywall` off) asks nobody.
+ * Asked on every call, so access ends and comes back with the subscription and nothing is reconnected.
+ */
+export async function assistantsAllowed(deps: EngineDeps, userId: string): Promise<boolean> {
+  return !deps.config.paywall || (await entitlementFor(deps, userId)).active;
+}
+
+/**
  * The fields this server reads out of a RevenueCat webhook delivery.
  *
  * A SUBSET, deliberately. The payload carries price, currency, country, store, offer codes and the

@@ -9,7 +9,7 @@
 
 import { modelCopy } from "./model-copy.ts";
 import {
-  type HandleTextResult, type MealAnalysis, type MealProposed, type MealRecord, type MealRedated,
+  type FoodTargets, type HandleTextResult, type MealAnalysis, type MealProposed, type MealRecord, type MealRedated,
   type PhotoEvent, type Profile, streamCopyFor,
 } from "@eait/shared";
 import { TEXT_MODEL_CALLS, dateMinus, healthScore, keepsALine, localDate, scriptedLine, verdictInlineText, verdictLabels, windowStart } from "@eait/shared";
@@ -21,7 +21,7 @@ import { clampDayOffset, emptyEstimate, emptyEstimateSummary, type AnalyzedMeal 
 import { prepareAnalysis } from "./analysis.ts";
 import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { applyCorrection, changeLine, dropOtherPendings, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
+import { applyCorrection, changeLine, dropOtherPendings, mergeCorrectionItems, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
 import { dayLedger, gatedVerdicts, judged } from "./day-ledger.ts";
 import { afterCorrection, remember } from "./chat.ts";
 import { ROUTER_RECENT_LINES, coachTurn, recentLines } from "./coach.ts";
@@ -47,6 +47,18 @@ function isOneOf(text: string, options: readonly string[]): boolean {
   return said !== "" && options.some((o) => key(o) === said);
 }
 
+/**
+ * What the model may know when somebody other than the person wrote the prompt (#1180): its words go back
+ * to them, and it repeats what it is asked to. No health or food-avoidance answer, and neither cap,
+ * because each exists only for a declared condition. The meals and the week stay: an assistant reads those.
+ */
+function withoutHealth(profile: Profile, { satfat_g: _ldl, sodium_mg: _kidneys, ...targets }: FoodTargets): { profile: Profile; targets: FoodTargets } {
+  return {
+    profile: { ...profile, restrictions: [], medical_limitations: null, food_allergies: null, product_limitations: null },
+    targets,
+  };
+}
+
 export interface HandleTextInput {
   text: string;
   /**
@@ -64,6 +76,13 @@ export interface HandleTextInput {
    * also chat's automatic focus.
    */
   focusMealNote?: boolean;
+  /**
+   * Server-internal: this turn may only PROPOSE a new meal (#1180). A connected assistant's words are
+   * not the person's, so a reading that would change a logged meal at once, amend the offer standing
+   * in the app or answer a question is `not-food`, and writes nothing. Charged like any read. The model is told
+   * nothing of the person's health or chat, because the assistant reads its answer.
+   */
+  newMealOnly?: boolean;
   /** The phone's id for this turn, stored on the user line: a second request carrying it is answered from the first (#708). */
   clientId?: string;
   /** When the words were sent. A queued turn reads "yesterday" against the day it was typed. */
@@ -113,7 +132,7 @@ export async function textTurn(
   // the plate "only half the bread" talks about (#1117). Both lookups refuse an expired row, so a
   // stale id degrades the same as none.
   let focusPending: PendingMeal | null = null;
-  if (focus === null) {
+  if (focus === null && input.newMealOnly !== true) {
     focusPending = input.focusMealId !== undefined
       ? await deps.store.getPending(userId, input.focusMealId)
       : null;
@@ -188,7 +207,8 @@ export async function textTurn(
   try {
     clock.calledAt = Date.now();
     routed = await deps.llm.routeText({
-      text: input.text, profile, targets, calories,
+      text: input.text, calories,
+      ...(input.newMealOnly === true ? withoutHealth(profile, targets) : { profile, targets }),
       todayMeals: todayRows.map((m) => ({
         mealId: m.id, items: m.items, kcal: m.kcal, protein_g: m.protein_g,
         carbs_g: m.carbs_g, fat_g: m.fat_g, satfat_g: m.satfat_g, fiber_g: m.fiber_g, sugar_g: m.sugar_g, sodium_mg: m.sodium_mg,
@@ -211,7 +231,7 @@ export async function textTurn(
       // A chip's words are two of them. "In oil" says nothing on its own, and without the question
       // beside it the router reads it as a new meal or as small talk.
       ...(answering ? { question: answering } : {}),
-      recent: history.slice(-ROUTER_RECENT_LINES),
+      ...(input.newMealOnly === true ? {} : { recent: history.slice(-ROUTER_RECENT_LINES) }),
       onCost, onCall,
     });
   } catch (e) {
@@ -263,6 +283,7 @@ export async function textTurn(
   return result;
 
   async function route(): Promise<HandleTextResult> {
+    if (input.newMealOnly === true && routed.intent !== "meal") return { kind: "not-food" };
     switch (routed.intent) {
       case "answer": {
         // The router said it is a question; the coach answers it, with the thread and the tools.
@@ -347,14 +368,31 @@ export async function textTurn(
         if (!focus && !focusPending && !contextTarget) return { kind: "target-gone", on: "correction" };
         // No verdict repair needed on this branch: `applyCorrection` writes through `editMeal`, which
         // recomputes them from the stored row like every other write. The totals still need
-        // reconciling — a correction is an analysis like any other.
-        const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis);
+        // reconciling — a correction is an analysis like any other. `removed_item_indexes` is
+        // taken off first: it keys the merge below, and it is prompt-side — no stored row's
+        // business.
+        const { removed_item_indexes, ...modelPlate } = routed.analysis;
+        const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", modelPlate, profile.country))).analysis);
         // The same gate a fresh meal takes (#248): a correction that comes back not-food or with no
         // items is a failed estimate, and writing it would zero the meal it claims to fix.
         if (!reconciled.isFood || emptyEstimate(reconciled)) {
           if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${emptyEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }
+        // The answer is trusted to CHANGE items, never to remove them (calodex#1224): merged back
+        // against the plate it was computed over, `from_index` keying each returned row to a logged
+        // one and `removed_item_indexes` the only list allowed to drop one — then re-reconciled,
+        // because the kept items move the totals.
+        const corrected = (stored: Pick<MealAnalysis, "items" | "kcal" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg">): AnalyzedMeal => {
+          const { analysis } = prepareAnalysis({ ...reconciled, items: mergeCorrectionItems(stored.items, reconciled.items, removed_item_indexes) });
+          // A kept item's micros are the STORED ones; the answer's own figures describe only the
+          // plate it returned. The stored figure scaled by the kcal move is the estimate
+          // `editMeal` makes of an items-only patch — the partial answer's never stands in.
+          if (!analysis.items.some((it) => stored.items.includes(it))) return analysis;
+          const f = stored.kcal > 0 ? analysis.kcal / stored.kcal : 1;
+          const scale = (n: number) => Math.round(n * f * 10) / 10;
+          return { ...analysis, satfat_g: scale(stored.satfat_g), fiber_g: scale(stored.fiber_g), sugar_g: scale(stored.sugar_g), sodium_mg: scale(stored.sodium_mg) };
+        };
         if (focus === null && contextTarget !== null) {
           // The router picked this meal from the list read at turn start, so the correction was
           // computed from THAT snapshot (#2695). Read it again with its version: if the numbers moved
@@ -363,13 +401,13 @@ export async function textTurn(
           const fresh = await deps.store.getMealVersioned(userId, contextTarget.id);
           if (!fresh) return { kind: "target-gone", on: "correction" };
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
-          return applyCorrection(deps, userId, fresh.id, reconciled, fresh.version);
+          return applyCorrection(deps, userId, fresh.id, corrected(fresh), fresh.version);
         }
         return focus !== null
           // The version the focus was READ at: the model call between that read and the write is
           // the window a PATCH can land in (#2695), so the write must be held to it.
-          ? applyCorrection(deps, userId, focus.id, reconciled, focus.version)
-          : amendPending(deps, userId, focusPending!, reconciled, profile);
+          ? applyCorrection(deps, userId, focus.id, corrected(focus), focus.version)
+          : amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile);
       }
 
       case "redate": {

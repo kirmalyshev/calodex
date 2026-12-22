@@ -40,6 +40,7 @@ import type {
   DaysResponse, IdentitiesResponse, OnboardingContentResponse, PairCodeResponse,
   ProfileRejected, ProfileResponse, WeightsResponse,
 } from "@eait/shared/contract";
+import { assistantsCard } from "./you-assistants.ts";
 import { pushRows } from "./you-push.ts";
 import { mealReminderRows } from "./you-reminders.ts";
 import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
@@ -60,6 +61,9 @@ import {
   setLastThread, sourcesRow, type Frame,
 } from "../shell.ts";
 import { goalPrefsCard } from "./goal.ts";
+
+/** How long Settings waits for the assistants card before it draws its rows without it. */
+const ASSISTANTS_WAIT_MS = 1000;
 
 export async function youScreen(frame: Frame, mode: "profile" | "settings" = "profile"): Promise<HTMLElement> {
   const wrap = el("section", "you");
@@ -1210,6 +1214,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const mine = ++drawing;
     // EVERY READ DEGRADES ALONE: one refused fetch must not blank the surface — a card that can
     // still answer does, and the notice under the columns says what did not.
+    const assistantsRead = mode === "settings" ? assistantsCard(lang, zone) : null;
     const ids = await api<IdentitiesResponse>("/auth/identities").catch(() => null);
     // The option labels are read once — a language change reloads the page rather than refetching.
     if (content === null) {
@@ -1225,7 +1230,11 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const anonymous = ids !== null
       && !(ids.identities ?? []).some((i) => signsIn(i.provider) && i.provider !== "device");
     if (mode === "settings") {
-      clear(leftCol).append(rowsCard(ids, rn), ...(anonymous ? [] : [signOutCard()]), rn.notice);
+      // The one read that is waited on for a bounded time: the rows must not hang on a card.
+      const late = new Promise<null>((done) => setTimeout(done, ASSISTANTS_WAIT_MS, null));
+      const assistants = await Promise.race([assistantsRead, late]);
+      if (mine !== drawing) return;
+      clear(leftCol).append(...(assistants ? [assistants] : []), rowsCard(ids, rn), ...(anonymous ? [] : [signOutCard()]), rn.notice);
       return;
     }
     clear(leftCol).append(identityCard(), planCard(), goalPrefsCard(me!, (res) => { me = res; }));

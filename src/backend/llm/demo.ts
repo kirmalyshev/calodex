@@ -266,10 +266,13 @@ export function demoPorts(): LlmPorts {
       const cut = (n?: number) => (n === undefined ? undefined : Math.round(n * scale * 10) / 10);
       const corrected = {
         ...f,
-        items: f.items.map((i) => ({
+        items: f.items.map((i, ix) => ({
           ...i, grams: Math.round(i.grams * scale),
           // The density is a property of the food, not of how much of it is on the plate.
           kcal: cut(i.kcal), protein_g: cut(i.protein_g), carbs_g: cut(i.carbs_g), fat_g: cut(i.fat_g),
+          // The keyed contract a real correction answer follows (calodex#1224): each row is the
+          // corrected version of the logged row at its own position — a fake must not be poorer.
+          from_index: ix,
         })),
         kcal: Math.round(f.kcal * scale),
         protein_g: Math.round(f.protein_g * scale * 10) / 10,
@@ -295,9 +298,10 @@ export function demoPorts(): LlmPorts {
       const n = input.todayMeals.length - 1;
       const base = input.todayMeals[n]!;
       const cut = (v?: number) => (v === undefined ? undefined : Math.round(v / 2 * 10) / 10);
-      const items = base.items.map((i) => ({
+      const items = base.items.map((i, ix) => ({
         ...i, grams: Math.round(i.grams / 2),
         kcal: cut(i.kcal), protein_g: cut(i.protein_g), carbs_g: cut(i.carbs_g), fat_g: cut(i.fat_g),
+        from_index: ix,
       }));
       const corrected = {
         isFood: true,

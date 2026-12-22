@@ -4,6 +4,7 @@
 // colour, radius or shadow is retyped here. Scoped under `main.ob`, like BOARD_CSS.
 
 import { PLAN_TIMELINE } from "@eait/shared";
+import { RADIUS } from "@eait/shared/design";
 
 export const W3_CSS = `
 /* The walk's .wcol form { flex: 1; min-height: 0 } is for its one-form screens — it would
@@ -176,6 +177,15 @@ export const W3_CSS = `
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M5 13l4 4 10-10'/></svg>");
   background-size: 13px; background-position: center; background-repeat: no-repeat; }
 .ob .sup .consent a, .ob .sup .consent u { color: inherit; }
+/* Connecting an assistant (board web/you-mcp-allow): the rights in one card, and the app's own button
+   radius, not this sheet's pill. */
+.ob .sup.conn { --r-cta: ${RADIUS.cta}px; }
+.ob .sup.conn form { gap: 10px; }
+.ob .sup.conn .cta { margin: 0; }
+.ob .sup.conn .cta.s { box-shadow: 0 0 0 1px var(--line); }
+.ob .sup.conn .card { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.ob .sup.conn .card p { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ob .sup.conn .card p.can { font-size: 15px; color: var(--ink); margin-bottom: 4px; }
 
 /* ── email sign-in (#569): the address and code pages. The boards draw the address field, the
    six digit boxes and the resend row; what is drawn here is ONE field per page, because a page
