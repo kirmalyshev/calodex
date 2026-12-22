@@ -3263,11 +3263,10 @@ describe("how a turn was produced", () => {
     expect([answered!.intent, answered!.model]).toEqual([null, "chat-model"]);
   });
 
-  it("names the router's model when the coach failed and the router's sentence answered", async () => {
+  it("a failed coach fails the turn — never answers from the router's uncomputed sentence (calodex#1220)", async () => {
     const userId = await onboard();
     const llm: LlmPorts = { ...demoPorts(), coach: async () => { throw new Error("the coach is down"); } };
-    expect((await handleText(makeDeps(MODELS, llm), userId, { text: "how much protein have I had?" })).kind).toBe("answered");
-    expect((await lines(userId))[1]!.model).toBe("vision-model");
+    expect((await handleText(makeDeps(MODELS, llm), userId, { text: "how much protein have I had?" })).kind).toBe("analysis-failed");
   });
 
   it("keeps a described meal's intent on its words, and none on words no router read", async () => {

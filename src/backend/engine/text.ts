@@ -287,8 +287,6 @@ export async function textTurn(
     switch (routed.intent) {
       case "answer": {
         // The router said it is a question; the coach answers it, with the thread and the tools.
-        // The router's own sentence is the FALLBACK, so a coach that fails degrades to the chat as
-        // it was rather than to `analysis-failed` on a turn already charged.
         try {
           // "This meal" is the pin when the client named one — a logged meal or the offer it
           // points at — else the card or live offer the thread last showed (#3309).
@@ -299,15 +297,13 @@ export async function textTurn(
           answeredBy = deps.config.llmChatModel;
           return answered;
         } catch (e) {
-          // With nothing from either, this is a failed analysis and the app says so: an empty
-          // `answered` would render as no turn at all, which is the blank bubble by another name.
-          if (routed.text.trim() === "") {
-            console.error(`[eait] coach failed and the router had no answer either: ${(e as Error)?.message ?? e}`);
-            return { kind: "analysis-failed" };
-          }
-          console.error(`[eait] coach failed, answering from the router: ${(e as Error)?.message ?? e}`);
-          answeredBy = deps.config.llmModel;
-          return { kind: "answered", text: routed.text, speaker: "gabie" };
+          // The router's own `text` is NOT the answer: it computes nothing about the person's day
+          // and once showed a pending meal's 13 g of protein as all the day had left — 95 g was
+          // really left (calodex#1220). A failed
+          // coach is a failed turn — `analysis-failed`, the honest refusal — rather than a guess
+          // shown as fact.
+          console.error(`[eait] coach failed: ${(e as Error)?.message ?? e}`);
+          return { kind: "analysis-failed" };
         }
       }
 

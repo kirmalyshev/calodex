@@ -23,7 +23,9 @@ const cutAfterTheBrace = (payload: unknown) =>
 /** A fetch that replays the given assistant payloads, one per call, and records the requests. */
 function fakeFetch(payloads: unknown[]) {
   const bodies: Record<string, unknown>[] = [];
+  const inits: RequestInit[] = [];
   const impl = (async (_url: string, init: RequestInit) => {
+    inits.push(init);
     bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
     const payload = payloads[Math.min(bodies.length - 1, payloads.length - 1)];
     const status = (payload as { __status?: number })?.__status;
@@ -56,11 +58,11 @@ function fakeFetch(payloads: unknown[]) {
       { status: 200, headers: { "content-type": "application/json" } },
     );
   }) as unknown as typeof fetch;
-  return { impl, bodies };
+  return { impl, bodies, inits };
 }
 
 function ports(payloads: unknown[]) {
-  const { impl, bodies } = fakeFetch(payloads);
+  const { impl, bodies, inits } = fakeFetch(payloads);
   return {
     llm: openRouterPorts({
       apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
@@ -68,6 +70,7 @@ function ports(payloads: unknown[]) {
       fetchImpl: impl,
     }),
     bodies,
+    inits,
   };
 }
 
@@ -384,10 +387,9 @@ describe("routeText", () => {
     expect(out).toEqual({ intent: "answer", text: "Which meal did you mean?" });
   });
 
-  test("an empty answer passes through: the coach is the reply now, and the engine refuses only when it fails too", async () => {
-    // The blank-bubble invariant moved to `handleText` (see engine/coach.test.ts): the router's
-    // sentence is a fallback, and a router that decided "question" with nothing to say must not
-    // stop the coach from answering it.
+  test("an empty answer passes through: the coach is the reply now, and the engine refuses only when it fails", async () => {
+    // The blank-bubble invariant moved to `handleText` (see engine/coach.test.ts): a router that
+    // decided "question" with nothing to say must not stop the coach from answering it.
     const { llm } = ports([{ intent: "redate", dayOffset: 1 }]);
     expect(await llm.routeText(ROUTE_INPUT)).toEqual({ intent: "answer", text: "" });
   });
@@ -457,6 +459,21 @@ describe("one deadline per turn, not one per call", () => {
     ], 5000);
     expect((await llm.routeText(ROUTE_INPUT as never)).intent).toBe("meal");
     expect(bodies.length).toBe(2);
+  });
+
+  test("the transport's own idle cap follows the call's budget, not a fixed default (calodex#1220)", async () => {
+    // Bun's fetch fails a socket idle for five minutes unless told otherwise — a second clock
+    // under `LLM_TIMEOUT_MS` that ended a 15-minute coach call at ~5 ("The operation timed out.").
+    // `send` hands the call's own budget down, so the configured bound is the only clock.
+    const { llm, inits } = ports([{ intent: "answer", text: "ok" }]);
+    await llm.routeText(ROUTE_INPUT);
+    expect(inits.length).toBeGreaterThan(0);
+    for (const init of inits) {
+      const timeout = (init as { timeout?: unknown }).timeout;
+      expect(typeof timeout).toBe("number");
+      expect(timeout as number).toBeGreaterThan(0);
+      expect(timeout as number).toBeLessThanOrEqual(5000);
+    }
   });
 });
 
