@@ -297,6 +297,20 @@ describe("workouts", () => {
     expect(await count(userId, date)).toBe(1);
   });
 
+  it("overlap under half of the shorter recording is two workouts, and exactly half is one", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const long = hk(date, 10 * 60, 60);
+    const touching = hk(date, 10 * 60 + 51, 20); // 9 minutes of overlap: less than half of 20
+    const half = hk(date, 12 * 60 + 30, 20);
+    const halfLong = hk(date, 12 * 60, 60); // 12:30-12:50 is exactly half of the 20-minute recording
+    await send(userId, [], [{ date, items: [touching, half, halfLong, long] }]);
+    const rows = await list(userId, date);
+    expect(rows.map((w) => w.id)).toEqual([halfLong.id, touching.id, long.id]);
+    expect(rows.map((w) => w.id)).not.toContain(half.id);
+    expect(await count(userId, date)).toBe(3);
+  });
+
   it("a workout across midnight belongs to the day it starts", async () => {
     const userId = await onboard();
     const date = ago(2);
@@ -315,12 +329,18 @@ describe("workouts", () => {
     const malformed = hk(date, 13 * 60, 30, { start: "not-a-time" });
     const tooLong = hk(date, 14 * 60, 24 * 60 + 1);
     const wrongDay = { ...hk(date, 18 * 60, 30), start: at(ago(2), 18 * 60), end: at(ago(2), 18 * 60 + 30) };
+    const futureStart = new Date(Date.now() - 30 * 60_000);
     const future = hk(date, 20 * 60, 30, {
-      start: new Date(Date.now() + 60 * 60_000).toISOString(),
-      end: new Date(Date.now() + 90 * 60_000).toISOString(),
+      start: futureStart.toISOString(),
+      end: new Date(Date.now() + 30 * 60_000).toISOString(),
     });
-    await send(userId, [], [{ date, items: [good, badId, backwards, malformed, tooLong, wrongDay, future] }]);
+    const futureDate = localDate(ZONE, futureStart);
+    const workoutDays = [{ date, items: [good, badId, backwards, malformed, tooLong, wrongDay] }];
+    if (futureDate === date) workoutDays[0]!.items.push(future);
+    else workoutDays.push({ date: futureDate, items: [future] });
+    await send(userId, [], workoutDays);
     expect((await list(userId, date)).map((w) => w.id)).toEqual([good.id]);
+    expect((await list(userId, futureDate)).map((w) => w.id)).not.toContain(future.id);
   });
 
   it("calories outside the limit are stored as none", async () => {
@@ -343,15 +363,42 @@ describe("workouts", () => {
     const userId = await onboard();
     const date = ago(1);
     const shortest = hk(date, 0, 5);
-    const items = [shortest];
-    for (let i = 1; i <= 50; i++) items.push(hk(date, i * 20, 10));
-    // A duplicate overlapping the first ten-minute workout is dropped BEFORE the cap is measured.
-    items.push({ ...hk(date, 22, 8) });
+    const survivor = hk(date, 10, 9);
+    const items = [shortest, survivor];
+    for (let i = 1; i <= 49; i++) items.push(hk(date, i * 20, 10));
+    // Twelve minutes overlapping the first ten-minute one is a second recording. If the cap were
+    // measured before dropping it, it would take the fiftieth place and the nine-minute workout
+    // below would be gone; after second recordings are dropped there are exactly fifty longer ones.
+    items.push({ ...hk(date, 21, 12) });
     await send(userId, [], [{ date, items }]);
     const rows = await list(userId, date);
     expect(rows).toHaveLength(50);
+    expect(rows.map((w) => w.id)).toContain(survivor.id);
     expect(rows.map((w) => w.id)).not.toContain(shortest.id);
     expect(await count(userId, date)).toBe(50);
+  });
+
+  it("a day with many raw recordings is bounded before overlap comparison", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const midnight = zonedMidnight(ZONE, date).getTime();
+    const items = [];
+    for (let i = 0; i < 5_000; i++) {
+      items.push({
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        kind: 37,
+        start: new Date(midnight + i * 2_000).toISOString(),
+        end: new Date(midnight + i * 2_000 + 1_000).toISOString(),
+        kcal: 1,
+        activeEnergy: true,
+      });
+    }
+    // Not a latency budget: the quadratic reduction this rejects was seconds here, while the
+    // bounded one is dominated by reading the input. A wide margin keeps a loaded shard green.
+    const started = performance.now();
+    await send(userId, [], [{ date, items }]);
+    expect(performance.now() - started).toBeLessThan(750);
+    expect(await list(userId, date)).toHaveLength(50);
   });
 });
 

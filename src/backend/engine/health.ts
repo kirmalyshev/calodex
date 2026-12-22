@@ -155,6 +155,12 @@ function cleanWorkoutDays(
     // is two workouts that merely touched.
     const kept: { workout: HealthWorkout; ms: number; index: number }[] = [];
     for (const candidate of [...byId.values()].sort((a, b) => b.ms - a.ms || a.index - b.index)) {
+      // The reduction walks longest-first and a kept workout is never removed: a later candidate
+      // is shorter, or no longer and later in the request. Once fifty are kept it therefore cannot
+      // take a place in the fifty the cap below keeps, whether or not it is a duplicate. Stopping
+      // here bounds the pairwise comparison at 50²/2 per day instead of letting one request's raw
+      // item count square the work on the event loop.
+      if (kept.length >= MAX_WORKOUTS_PER_DAY) break;
       const start = Date.parse(candidate.workout.start);
       const end = Date.parse(candidate.workout.end);
       const duplicate = kept.some((other) => {
