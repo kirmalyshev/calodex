@@ -1,7 +1,7 @@
 // The MCP server's machine-facing HTTP (#1180, docs/mcp.md): discovery, tokens, and the endpoint.
 // The page a person sees, `/start/connect`, is `web/connect.ts`, because the session cookie is there.
 //
-// OFF IS 404 ON EVERY PATH, like `/admin`: the switch, and a host with no web sign-in to consent with.
+// OFF IS 404 ON EVERY PATH, like `/admin`: the switch, and a host where nobody can sign in to consent.
 
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_SCOPES } from "@eait/shared";

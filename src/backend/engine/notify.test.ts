@@ -242,3 +242,14 @@ describe("copy stored before the code that reads it", () => {
   });
 });
 
+describe("who gets the subscriber's line (calodex_app#4899, E2)", () => {
+  const id = async (userId: string) => (await dailyNotification(deps, userId, DAY, NOW))?.id;
+
+  it("is every entitled account: a lifetime unlock and bonus days, not only a subscription", async () => {
+    const [free, lifetime, bonus] = [await onboard(), await onboard(), await onboard()];
+    await store.putEntitlement(lifetime, { lifetimeProductId: "com.eait.fit.ios.lifetime", productId: "com.eait.fit.ios.lifetime", eventAt: new Date().toISOString() });
+    await store.putPromoCode({ code: "WEEK", kind: "free", days: 14, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null });
+    expect(await store.redeemPromoCampaign(bonus, "WEEK", NOW)).toBe("ok");
+    expect([await id(free), await id(lifetime), await id(bonus)]).toEqual(["nudge", "evening", "evening"]);
+  });
+});

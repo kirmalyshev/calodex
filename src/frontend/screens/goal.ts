@@ -51,7 +51,7 @@ export function openGoalSheet(day: DayResponse, profile: Profile): void {
     card.append(row(c.rollover, c.rolloverSub, g.rollover > 0 ? `+${kn(g.rollover)}` : "—", g.rollover <= 0));
   }
   const total = el("div", "gl-total");
-  total.append(el("span", "d d17", c.total), el("b", "d d28 num", kn(day.targets.kcal)));
+  total.append(el("span", "d d17", c.total), el("b", "d d28 num", kn(day.calories.target)));
   card.append(total, el("p", "gl-floor", fill(c.floor, { floor: kn(g.floor) })));
   const change = el("a", "gl-change", c.change) as HTMLAnchorElement;
   change.href = "#/you";

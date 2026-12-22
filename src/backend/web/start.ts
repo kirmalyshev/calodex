@@ -21,7 +21,7 @@
 import {
   ageFrom, type OnboardingPlace,
   AMBIGUOUS_AGE, BARRIERS, COUNTED_BEFORE, DIETS, SITUATIONS, UNDER_AGE_CARD, UNDER_AGE_LINES, askLines,
-  countryOptions, fill, paywallPercent, redeemCopyFor,
+  countryOptions, fill, paywallChain, paywallPercent, redeemCopyFor,
   chatCopyFor as CHAT,
   askPlaceholder, checkDirection, checkNumber, defaultUnits, dietsOf, disabledScreens, ftInToCm,
   heightToCm, isAnswered, promptsFor,
@@ -44,7 +44,7 @@ import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
 import type { McpClients } from "../mcp/clients.ts";
 import { connectRoute } from "./connect.ts";
-import {
+import { forAccount,
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
   onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, welcomeHeroFor, exitOfferEnabledOf, promoOf, verifyEmailCode,
@@ -803,7 +803,8 @@ async function routeStart(
       .map((p) => [p, ctx.providers[p]!]),
   ) as Partial<Record<WebProvider, WebSignInProvider>>;
   const offered = (Object.keys(usable) as WebProvider[]);
-  if (offered.length === 0) return notFound();
+  // Email is a way to sign in too: a self-host with a mailer and no OAuth client has this surface.
+  if (offered.length === 0 && !emailSignInEnabled(config)) return notFound();
 
   const { pathname } = url;
   const secure = ctx.origin.startsWith("https://");
@@ -812,6 +813,8 @@ async function routeStart(
   // identity — the cookie's — and sign-up writes Apple or Google onto it.
   const session = cookies[SESSION_COOKIE] ?? "";
   const userId = session === "" ? null : await ctx.store.userIdForToken(session);
+  // These pages run no script, so they are dated in the zone a device of this account last reported.
+  if (userId !== null) ctx = { ...ctx, deps: await forAccount(ctx.deps, userId) };
 
   // ── Connecting an AI assistant (#1180) ────────────────────────────────────────────────────
   if (pathname === CONNECT_PATH) {
@@ -2042,17 +2045,30 @@ async function routeStart(
     // Asking is guessing, so the code is read only inside the sign-in allowance.
     const asked = url.searchParams.get("code");
     const wait = asked === null ? null : ctx.limitAuth();
+    // A friend's link is applied BEFORE the payment (calodex_app#4899): after it, the account "has
+    // paid" and the country answer refuses the code, so neither side gets its week.
+    const pay = async (to: string) => {
+      const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
+      if (ref === null || ctx.limitReferral() !== null) return seeOther(to);
+      try {
+        await redeemReferral(ctx.deps, userId, ref);
+      } catch (e) {
+        console.error(`[eait] checkout: the friend's link was not applied: ${(e as Error | null)?.name ?? "error"}`);
+        return seeOther(to);
+      }
+      return seeOther(to, [clearCookie(REF_COOKIE, secure)]);
+    };
     // Over the allowance the code is refused, never silently dropped: a page said "10% off" and a plain link would charge full price.
     if (wait !== null) return tooManyAttempts(wait, profile.lang);
     const held = asked === null ? null : await checkoutPromo(ctx.deps, asked, userId);
-    if (held?.kind === "trial") return seeOther(held.checkoutUrl.replaceAll("{userId}", encodeURIComponent(userId)));
+    if (held?.kind === "trial") return pay(held.checkoutUrl.replaceAll("{userId}", encodeURIComponent(userId)));
     if (target === "") return notFound();
     const link = target.replaceAll("{userId}", encodeURIComponent(userId));
     // A live discount code (S4, #3695) becomes RevenueCat's own `discount_code`; anything else is the plain link.
-    if (held === null) return seeOther(link);
+    if (held === null) return pay(link);
     const out = new URL(link);
     out.searchParams.set("discount_code", held.discountCode);
-    return seeOther(out.toString());
+    return pay(out.toString());
   }
 
   // ── Redeem code (S4, kirmalyshev-org/calodex_app#3695) ─────────────────────────────────────
@@ -2127,10 +2143,9 @@ async function routeStart(
     const code = discount === null ? null : asCode;
     const hasCode = code !== null;
     const trialSteps = trial !== null && wp.yearly !== null;
-    const chain: OfferStep[] = trialSteps
-      ? ["try" as const, ...(wp.exitOffer !== null ? ["offer" as const] : [])]
-      : ["plans", ...(wp.yearly !== null && wp.yearly.trialDays > 0 && !skipTry && !hasCode ? ["try" as const] : []),
-        ...(wp.exitOffer !== null ? ["offer" as const] : [])];
+    const chain: OfferStep[] = paywallChain(trialSteps ? "try" : "plans", {
+      try: wp.yearly !== null && wp.yearly.trialDays > 0 && !skipTry && !hasCode, offer: wp.exitOffer !== null,
+    });
     const asked = url.searchParams.get("step");
     const step = chain.find((s) => s === asked) ?? chain[0]!;
     const next = chain[chain.indexOf(step) + 1];
@@ -2171,7 +2186,8 @@ async function routeStart(
       privacyHref: legalUrls(config).privacy || null,
       termsHref: legalUrls(config).terms || null,
       closeHref: next === undefined ? closeTo : withCode(`${START_PREFIX}/offer?step=${next}`),
-      timezone: config.timezone,
+      // The account's own zone, as the phone and the web app date the first charge (calodex_app#4899).
+      timezone: ctx.deps.config.timezone,
       now: new Date(),
       lang: profile.lang,
     }), 200, {

@@ -22,6 +22,7 @@ import type { EngineDeps } from "./deps.ts";
 import { switchOn } from "./switches.ts";
 import { adminWindowEcho } from "./admin.ts";
 import { isStoreReviewer } from "./email.ts";
+import { subscriptionSource } from "@eait/shared";
 import { referralRewardDays } from "./referral.ts";
 
 /**
@@ -266,6 +267,7 @@ export async function entitlementFor(deps: EngineDeps, userId: string): Promise<
     // names ITS renewal price off the store catalog, and a lifetime id here would be a lie about
     // what renews.
     productId: entitlementActive(stored?.expiresAt, now) ? stored?.productId ?? null : null,
+    source: entitlementActive(stored?.expiresAt, now) ? subscriptionSource(stored?.store) : null,
     // The referral week (#899), by the same rule as `expiresAt`: only while it is the grant keeping
     // them in. Beside a live subscription or a lifetime it would describe a grant not in force.
     // `lapsed` above stays "bought something": a friend whose free week ended never paid.
@@ -306,6 +308,8 @@ export interface RevenueCatEvent {
    * addressed at one of those and would be a lie about the other.
    */
   trial: boolean;
+  /** RevenueCat's `store`: where the purchase was made and so where it is cancelled. */
+  store?: string | null;
   /** When the STORE generated the event. The ordering key — see `Store.putEntitlement`. */
   eventTimestampMs: number;
   /** From `environment`: an App Store sandbox or Test Store purchase, not a real one. */
@@ -390,7 +394,7 @@ export async function applyRevenueCatEvent(
   // second query asking a question nothing acts on. Both are ordinary, and both answer 200.
   const eventAt = new Date(event.eventTimestampMs).toISOString();
   const write = (userId: string) =>
-    deps.store.putEntitlement(userId, { ...patch, productId: event.productId, eventAt, sandbox: event.sandbox });
+    deps.store.putEntitlement(userId, { ...patch, productId: event.productId, eventAt, sandbox: event.sandbox, store: event.store ?? null });
   // A SIGN-IN MAY HAVE MERGED THIS ACCOUNT AWAY (#2694). RevenueCat keeps the anonymous id it was
   // configured with, so every later delivery names a deleted row. Resolved only after the write
   // missed, so a merge that commits while this delivery waits on the row's lock lands here too.

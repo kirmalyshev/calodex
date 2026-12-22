@@ -9,6 +9,25 @@
 import { LANG_TAG, latn } from "./lang.ts";
 import type { Lang } from "./types.ts";
 
+/** The paywall's steps: A the plans, B the trial, C the special offer (ieat-app#3464). */
+export type PaywallStep = "plans" | "try" | "offer";
+const PAYWALL_ORDER: readonly PaywallStep[] = ["plans", "try", "offer"];
+
+/**
+ * Where a decline of `step` leads, or null when it closes. The ONE order the phone, the web app and
+ * `/start/offer` walk (calodex_app#4899); each says only what it sells and has not shown yet.
+ */
+export function afterDecline(step: PaywallStep, sells: { try: boolean; offer: boolean }): PaywallStep | null {
+  return PAYWALL_ORDER.slice(PAYWALL_ORDER.indexOf(step) + 1).find((s) => s !== "plans" && sells[s]) ?? null;
+}
+
+/** `first` and every step its declines reach, in order. */
+export function paywallChain(first: PaywallStep, sells: { try: boolean; offer: boolean }): PaywallStep[] {
+  const out: PaywallStep[] = [];
+  for (let s: PaywallStep | null = first; s !== null; s = afterDecline(s, sells)) out.push(s);
+  return out;
+}
+
 /**
  * One purchasable plan on the web paywall, ready to render: the checkout link with the account's
  * own id already filled into `{userId}` — navigate to it, never template it — and the prices
@@ -208,8 +227,18 @@ export interface PaywallPromo {
   trialDays: number;
   /** When it stops being live — an ISO-8601 instant, exclusive. */
   endsAt: string;
-  /** The App Store offer code to redeem on the phone; null when none is configured. */
+  /**
+   * For iOS builds up to 1.1.60 only, which show their compiled-in price for whatever code this is:
+   * a code of the App Store offer that list came from, never `iosOffer`'s (calodex_app#4906). Null
+   * when none is configured, and for an account in an excluded or unknown country.
+   */
   iosCode: string | null;
+  /**
+   * The App Store offer code to redeem on the phone, and the App Store Connect reference name of
+   * the offer it belongs to; null when none is configured. StoreKit cannot price a code before it is
+   * redeemed, so a client draws the promotion only when its own price list is `offer`'s.
+   */
+  iosOffer: { code: string; offer: string } | null;
   /**
    * Skip the try-for-free step while this promotion is live (ieat-app#3606): × on the
    * promotion's plans closes rather than offering the regular trial. The operator's

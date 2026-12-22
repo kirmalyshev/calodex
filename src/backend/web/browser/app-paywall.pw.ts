@@ -163,7 +163,7 @@ test("A · the New Year promotion: its band, the struck yearly price, its price 
 
 // PaywallPromo.skipTrialStep (ieat-app#3606): × on the promotion's A closes — no B, and the server
 // already sends no exit offer while it is live — unless the operator kept the step.
-const PROMO = { id: "newyear", percent: 40, trialDays: 0, endsAt: "2027-01-08T00:00:00.000Z", iosCode: null, skipTrialStep: true };
+const PROMO = { id: "newyear", percent: 40, trialDays: 0, endsAt: "2027-01-08T00:00:00.000Z", iosCode: null, iosOffer: null, skipTrialStep: true };
 
 test("A · the promotion with skipTrialStep: × closes, no try-for-free step (#3606)", async ({ page }) => {
   await selling(page, "paywall-newyear-skip", { ...NEWYEAR, exitOffer: null }, PROMO);

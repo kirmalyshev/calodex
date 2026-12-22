@@ -174,13 +174,13 @@ export interface TargetBasis {
 
 /**
  * What one day adds to the plan: Apple Health's active energy for the day being asked about
- * (#911), and what was left of YESTERDAY's plan (#912). Each is null when there is nothing to read:
- * no Health row, or no meal logged yesterday.
+ * (#911), and what was eaten YESTERDAY, whose unspent plan rolls over (#912). Each is null when there
+ * is nothing to read: no Health row, or no meal logged yesterday. Only `dayCalories` passes one.
  */
 export interface DayReading {
   activeKcal: number | null;
-  /** Yesterday's plan − what was eaten, signed; null when yesterday has no logged meal. */
-  yesterdayLeft?: number | null;
+  /** kcal eaten yesterday; null when yesterday has no logged meal. */
+  yesterdayEaten?: number | null;
 }
 
 export interface TargetOutcome {
@@ -310,7 +310,7 @@ export function explainTargetsAtAge(profile: Profile, age: number | null, day?: 
     // above every floor today, but a band edited to 1,100 tomorrow must not become a shipped target.
     const band = KCAL_BY_GOAL[profile.goal ?? "maintain"];
     const planKcal = Math.max(floorKcal, band);
-    const rolloverAddKcal = rolloverKcal(profile, day);
+    const rolloverAddKcal = rolloverKcal(profile, planKcal, day);
     const kcal = Math.max(floorKcal, band + rolloverAddKcal);
     return {
       targets: withCaps(macroTargets(kcal, proteinTarget(profile)), profile),
@@ -343,12 +343,11 @@ export function explainTargetsAtAge(profile: Profile, age: number | null, day?: 
     ? Math.min(MAX_BURNED_ADDBACK_KCAL, Math.max(0, Math.round(day.activeKcal - (tdee - bmrValue))))
     : 0;
 
-  // Yesterday's unspent plan (#912), capped, only when the person has it on and yesterday was logged.
-  const rolloverAddKcal = rolloverKcal(profile, day);
-
   // Guard 2 — the floor. Last, and unconditional: after the cap, after both add-backs.
   const planBeforeFloor = tdee + cappedDeltaKcal;
   const planKcal = Math.max(floorKcal, planBeforeFloor);
+  // Yesterday's unspent plan (#912), capped, only when the person has it on and yesterday was logged.
+  const rolloverAddKcal = rolloverKcal(profile, planKcal, day);
   const beforeFloor = planBeforeFloor + burnedAddKcal + rolloverAddKcal;
   const kcal = Math.max(floorKcal, beforeFloor);
 
@@ -370,9 +369,9 @@ export function explainTargetsAtAge(profile: Profile, age: number | null, day?: 
 }
 
 /** What rolls over from yesterday: its unspent plan, capped, never negative; 0 when off or unlogged. */
-function rolloverKcal(profile: Profile, day: DayReading | undefined): number {
-  const left = day?.yesterdayLeft;
-  return profile.addback_rollover && left != null ? Math.min(MAX_ROLLOVER_KCAL, Math.max(0, Math.round(left))) : 0;
+function rolloverKcal(profile: Profile, planKcal: number, day: DayReading | undefined): number {
+  const ate = day?.yesterdayEaten;
+  return profile.addback_rollover && ate != null ? Math.min(MAX_ROLLOVER_KCAL, Math.max(0, Math.round(planKcal - ate))) : 0;
 }
 
 /**

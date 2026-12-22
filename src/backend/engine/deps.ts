@@ -15,6 +15,8 @@ import type { AnalyticsPort } from "../analytics/posthog.ts";
 export interface EngineDeps {
   store: Store;
   config: Config;
+  /** Set once `config.timezone` is an account's own (`engine/zone.ts`): the instance's, which dated every older meal. */
+  instanceZone?: string;
   llm: LlmPorts;
   /**
    * How a notification reaches a phone.

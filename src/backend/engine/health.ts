@@ -18,10 +18,8 @@ import {
 import type { EngineDeps } from "./deps.ts";
 import { evaluateMilestones } from "./milestones.ts";
 import { profileView } from "./profile.ts";
-import { mergedWeights } from "./weights.ts";
+import { mergedWeights, trustedWeights } from "./weights.ts";
 
-/** The share a scale reading may move from the one before it before it needs confirming. */
-const MAX_WEIGHT_JUMP = 0.1;
 
 // How far back a day may be dated and still be accepted, and the widest trend a client may read,
 // are ONE bound: `windowStart(today, HEALTH_RETENTION_DAYS)`, so every day accepted is servable
@@ -93,8 +91,8 @@ export async function recordHealthDays(
     return { accepted: clean.length };
   }
   // A jump of over 10% from the reading before it is held: the next reading near it confirms it.
-  const previous = (await mergedWeights(deps, userId, "0001-01-01")).filter((w) => w.date < newest.date).at(-1);
-  if (previous && Math.abs(newest.weight_kg! - previous.kg) > previous.kg * MAX_WEIGHT_JUMP) {
+  const log = (await mergedWeights(deps, userId, "0001-01-01")).filter((w) => w.date <= newest.date);
+  if (trustedWeights(log).at(-1)?.date !== newest.date) {
     return { accepted: clean.length };
   }
 

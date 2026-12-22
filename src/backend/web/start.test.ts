@@ -12,7 +12,7 @@ import { IMG_URL_DIR, say } from "./page/board.ts";
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
-import { FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
+import { dayMonthAt, FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -321,11 +321,24 @@ beforeEach(() => {
 });
 
 describe("the surface is off unless it is configured", () => {
-  it("404s every path when no provider is configured", async () => {
-    router(CONFIG, {});
+  it("404s every path when there is no way to sign in: no provider and no mailer", async () => {
+    router({ ...CONFIG, mailProvider: "off" }, {});
     for (const path of ["/start", "/start/q", "/start/plan", "/start/signup", "/start/auth/google", "/start/auth/apple"]) {
       expect((await get(path)).status).toBe(404);
     }
+  });
+
+  // calodex#1182: a fresh self-host has no OAuth client, and email alone is a way to sign in.
+  it("serves the surface on email alone, and still no provider route", async () => {
+    router(CONFIG, {});
+    for (const path of ["/start", "/start/q", "/start/signup"]) {
+      expect((await get(path)).status, path).toBe(200);
+    }
+    const page = await (await get("/start/signup")).text();
+    expect(page).toContain('formaction="/start/email"');
+    expect(page).not.toContain("/start/auth/");
+    expect((await post("/start/email", { terms: "yes" })).headers.get("location")).toBe("/start/email/address");
+    expect((await get("/start/auth/google")).status).toBe(404);
   });
 
   it("404s the routes of a provider this host does not offer, and only those", async () => {
@@ -2575,7 +2588,7 @@ describe("the soft offer after the plan", () => {
     // screen with values swapped — the no-trial title, the promotion band, the regular yearly price
     // struck before the promotion's, its per-month, its footer — and yearly checks out at plan=newyear.
     const NY = { from: new Date(Date.now() - 3_600_000).toISOString(), until: new Date(Date.now() + 3_600_000).toISOString(),
-      percent: 40, trialDays: 0, iosCode: "", webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true };
+      percent: 40, trialDays: 0, iosCode: "", iosOffer: "", iosLegacyCode: "", iosLegacyExcludedCountries: [], webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true };
     const promoA = async (promoNewYear: typeof NY | null, armed = true): Promise<string> => {
       router({ ...CONFIG, webPaywall: FULL, promoNewYear }, undefined, undefined, true);
       if (armed) await store.setSwitch("paywall.promo.newyear", true, crypto.randomUUID());
@@ -3023,7 +3036,7 @@ describe("the soft offer after the plan", () => {
         exitOfferCheckoutUrl: "https://pay.exit.example/x/{userId}", exitOfferPrice: 23.99, exitOfferRegularPrice: 39.99,
       },
       promoNewYear: { from: "2026-12-26T00:00:00Z", until: "2027-01-02T00:00:00Z", percent: 40, trialDays: 0,
-        iosCode: "", webCheckoutUrl: "https://pay.promo.example/ny/{userId}", webPrice: 23.99, skipTrialStep: true },
+        iosCode: "", iosOffer: "", iosLegacyCode: "", iosLegacyExcludedCountries: [], webCheckoutUrl: "https://pay.promo.example/ny/{userId}", webPrice: 23.99, skipTrialStep: true },
     }, undefined, undefined, true);
     const session = await answerAll(undefined, ANSWERS);
 
@@ -3095,7 +3108,7 @@ describe("the soft offer after the plan", () => {
   const NEWYEAR = {
     from: new Date(Date.now() - 3_600_000).toISOString(),
     until: new Date(Date.now() + 3_600_000).toISOString(),
-    percent: 40, trialDays: 0, iosCode: "", webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true,
+    percent: 40, trialDays: 0, iosCode: "", iosOffer: "", iosLegacyCode: "", iosLegacyExcludedCountries: [], webCheckoutUrl: "https://pay.rev.cat/ny/{userId}", webPrice: 23.99, skipTrialStep: true,
   };
   it("routes plan=newyear to the promotion's checkout only while it is live", async () => {
     router({ ...CONFIG, webPaywall: PAYWALL, promoNewYear: NEWYEAR });
@@ -3121,6 +3134,17 @@ describe("the soft offer after the plan", () => {
     router({ ...CONFIG, webPaywall: PAYWALL });
     session = await signIn();
     expect((await get("/start/checkout?plan=newyear", session)).status).toBe(404);
+  });
+
+  it("keeps plan=exit while the promotion is live but has no web checkout (calodex_app#4906)", async () => {
+    router({ ...CONFIG, webPaywall: { ...PAYWALL,
+      exitOfferCheckoutUrl: "https://pay.rev.cat/u/{userId}",
+      exitOfferPrice: 23.99 }, promoNewYear: { ...NEWYEAR, webCheckoutUrl: "", webPrice: 0 } });
+    const session = await signIn();
+    await store.setSwitch("paywall.exit-offer.web", true, crypto.randomUUID());
+    await store.setSwitch("paywall.promo.newyear", true, crypto.randomUUID());
+    expect((await get("/start/checkout?plan=exit", session)).headers.get("location"))
+      .toBe(`https://pay.rev.cat/u/${await webUser(session)}`);
   });
 
   it("closes plan=exit while the promotion is live, the exit switch untouched", async () => {
@@ -3170,6 +3194,19 @@ describe("the soft offer after the plan", () => {
     expect(html).toMatch(/aria-label="[^"]*"[^>]*>×<\/a>/);
     expect(html).toContain('href="/start/country"');
     expect(html).not.toContain('/start/streak');
+  });
+
+  it("dates the first charge in the account's own zone, not the server's (calodex_app#4899)", async () => {
+    const session = await toPlan(true);
+    const { rows } = await store.adminListUsers({ limit: 1, today: localDate(CONFIG.timezone) });
+    const at = new Date(Date.now() + PAYWALL.yearlyTrialDays * 86_400_000);
+    // Of the two edges of the calendar, the one standing on another day than the server right now.
+    const day = (zone: string) => localDate(zone, at);
+    const zone = ["Pacific/Kiritimati", "Etc/GMT+12"].find((z) => day(z) !== day(CONFIG.timezone))!;
+    await store.setTimezone(rows[0]!.userId, zone);
+    const html = await (await get("/start/offer?step=try", session)).text();
+    expect(html).toContain(dayMonthAt("en", zone, at));
+    expect(html).not.toContain(dayMonthAt("en", CONFIG.timezone, at));
   });
 
   it("keeps the offer behind its own route — the plan leads straight to it (#3906)", async () => {
@@ -3304,8 +3341,8 @@ async function onboarded(subject = "web-subject"): Promise<{ session: string; us
 }
 
 describe("chat on the web", () => {
-  it("404s with no provider configured, and sends a stranger to the front door", async () => {
-    router(CONFIG, {});
+  it("404s with no way to sign in, and sends a stranger to the front door", async () => {
+    router({ ...CONFIG, mailProvider: "off" }, {});
     expect((await get("/start/chat")).status).toBe(404);
     expect((await get("/chat")).status).toBe(404);
     router(CONFIG);
@@ -4464,7 +4501,11 @@ describe("a sign-in button is only drawn where it can complete", () => {
 
   it("drops Google too on a LAN name, which Google refuses over http", async () => {
     router({ ...CONFIG, publicApiUrl: "" });
-    // Both gone means the surface is gone: 404, the shape it takes when nothing is configured.
+    // Both gone leaves email, and with no mailer either the surface is gone: 404.
+    const page = await (await atOrigin("http://home-ubuntu:8807", "/start/signup")).text();
+    expect(page).not.toContain("Continue with Google");
+    expect(page).toContain("Continue with email");
+    router({ ...CONFIG, publicApiUrl: "", mailProvider: "off" });
     expect((await atOrigin("http://home-ubuntu:8807", "/start")).status).toBe(404);
   });
 
@@ -4922,6 +4963,13 @@ describe("refer a friend", () => {
     expect(await opens()).toBe(0);
   });
 
+  it("draws the web link on an instance with email and no provider, and not with neither", async () => {
+    router(CONFIG, {});
+    expect(await (await get("/r/K7M2QD", undefined, SAFARI)).text()).toContain("/start?ref=K7M2QD");
+    router({ ...CONFIG, mailProvider: "off" }, {});
+    expect(await (await get("/r/K7M2QD", undefined, SAFARI)).text()).not.toContain("/start?ref=");
+  });
+
   // ieat-app#3154: a browser sends no brand header, so every page is the default brand's, and no
   // page may restate the old name in its words, its title or a placeholder.
   it("names no eait anywhere a person reads it, on any page of the walk", async () => {
@@ -4956,6 +5004,35 @@ describe("refer a friend", () => {
     const userId = await webUser(signed);
     expect((await store.referralOf(userId))!.applied).toBe(true);
     expect(await store.bonusUntil(userId)).not.toBeNull();
+  });
+
+  it("a code that cannot be applied right now never stands between a person and the checkout (calodex_app#4899)", async () => {
+    router({ ...CONFIG, webPaywall: { ...CONFIG.webPaywall, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
+    const code = await codeOf(await store.createUser("en"));
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    store.redeemReferral = async () => { throw new Error("db down"); };
+    const out = await get("/start/checkout?plan=yearly", `${session}; eait_ref=${code}`);
+    expect(out.headers.get("location")).toBe(`https://pay.example/y?u=${userId}`);
+    // Kept, so the next step can still apply it.
+    expect(out.headers.getSetCookie().some((c) => c.startsWith("eait_ref=;"))).toBe(false);
+  });
+
+  it("applies the friend's link on the way to the checkout, so a purchase with no trial keeps both weeks (calodex_app#4899)", async () => {
+    router({ ...CONFIG, webPaywall: { ...PAYWALL, yearlyCheckoutUrl: "https://pay.example/y?u={userId}" } });
+    const referrer = await store.createUser("en");
+    const code = await codeOf(referrer);
+    const userId = await store.createUser("en");
+    await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
+    const session = `eait_web=${await store.issueToken(userId)}`;
+    const out = await get("/start/checkout?plan=yearly", `${session}; eait_ref=${code}`);
+    expect(out.headers.get("location")).toBe(`https://pay.example/y?u=${userId}`);
+    expect(out.headers.getSetCookie().some((c) => c.startsWith("eait_ref=;"))).toBe(true);
+    expect((await store.referralOf(userId))!.applied).toBe(true);
+    // The payment lands after the code: the friend counts, and the referrer is rewarded.
+    expect(await store.grantReferralWeek(userId, new Date(Date.now() + 1000).toISOString(), 7, "tx-e1", "otx-e1")).toBe(true);
+    expect(await store.bonusUntil(referrer)).not.toBeNull();
   });
 
   it("a walk with no ?ref= goes from the country straight to the product (#3195)", async () => {

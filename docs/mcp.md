@@ -12,8 +12,8 @@ Everything lives on the web origin (`PUBLIC_WEB_URL`, else the API's), because t
    names this server as its own authorization server (`/.well-known/oauth-authorization-server`).
 2. The assistant opens `GET /start/connect` with PKCE (S256 only), `resource`, `state` and scopes. It is
    under `/start` because the session cookie is `Path=/start` and stays that way. Nobody signed in, or an
-   anonymous session: the existing sign-up screen first, then back here. An instance with no web sign-in
-   has no MCP server.
+   anonymous session: the existing sign-up screen first, then back here. An instance where nobody can
+   sign in on the web (no provider and no email) has no MCP server.
 3. The consent page names the assistant, the host that vouches for it, where the answer is sent, and one
    checkbox per scope. Allow is a POST: `SameSite=Lax`, a checked `Origin`, and no framing.
 4. `POST /oauth/token` trades the code (60 s, one use, bound to client, redirect, PKCE and resource) for

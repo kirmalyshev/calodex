@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
-import { exitOfferOn, offerMath, paywallPercent, paywallPrice, perMonth, swapCurrencySign, zeroLike } from "./paywall.ts";
+import { afterDecline, exitOfferOn, offerMath, paywallChain, paywallPercent, paywallPrice, perMonth, swapCurrencySign, zeroLike } from "./paywall.ts";
 
 // The one arithmetic the web paywall (#96) and the native one (#928) share: the exit offer's
 // percent off and its per-month equivalent, derived from the two prices that were actually
@@ -161,5 +161,15 @@ describe("zeroLike — a price string's own zero (#3442: B's \"Try for €0.00\"
   });
   test("no number is no answer", () => {
     expect(zeroLike("Free")).toBeNull();
+  });
+});
+
+describe("the paywall's step order", () => {
+  it("walks plans, trial, offer, and skips what is not sold", () => {
+    expect(paywallChain("plans", { try: true, offer: true })).toEqual(["plans", "try", "offer"]);
+    expect(paywallChain("plans", { try: false, offer: true })).toEqual(["plans", "offer"]);
+    expect(paywallChain("try", { try: true, offer: false })).toEqual(["try"]);
+    expect(afterDecline("offer", { try: true, offer: true })).toBeNull();
+    expect(afterDecline("plans", { try: false, offer: false })).toBeNull();
   });
 });
