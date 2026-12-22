@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -19,7 +19,7 @@ import { buildFoodIndex } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, isTester, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
   type MealPatch, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
@@ -311,12 +311,28 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `greatest(now, …dates) + days`, ignoring absent dates the way Postgres's `greatest` ignores nulls. */
   const extend = (days: number, ...from: (string | null | undefined)[]): string =>
     new Date(Math.max(now(), ...from.filter((d): d is string => !!d).map(Date.parse)) + days * 86_400_000).toISOString();
+  /** `spendBank` and `creditDays` in store.pg.ts: the same two rules. */
+  const spendBank = (id: string, at: number): void => {
+    const banked = bankedDays.get(id) ?? 0;
+    const lapsedAt = bankedLapseAt(entitlements.get(id)?.expiresAt, bonusUntil.get(id));
+    if (banked > 0 && Number.isFinite(lapsedAt) && lapsedAt < at) bankedDays.set(id, Math.max(0, banked - Math.floor((at - lapsedAt) / DAY_MS)));
+  };
+  const creditDays = (id: string, days: number, at: number): void => {
+    if (entitlementActive(entitlements.get(id)?.expiresAt, at)) {
+      bankedDays.set(id, (bankedDays.get(id) ?? 0) + days);
+      return;
+    }
+    spendBank(id, at);
+    bonusUntil.set(id, new Date(Math.max(at, Date.parse(bonusUntil.get(id) ?? "") || 0) + days * DAY_MS).toISOString());
+  };
   /**
    * Per-user push state kept beside the profile (`users.timezone`, `push_slot`, `send_log`). Maps for the same reason
    * `roles` and `consents` are: the column lives on `users`, not on `Profile`, and this store's
    * profiles hold only what the port declares.
    */
   const timezones = new Map<string, string>();
+  /** Accounts whose zone a phone reported (`users.timezone_by`). */
+  const phoneZones = new Set<string>();
   /** `push_claim`: `${userId}|${localDate}|${sender}` -> the kind that claimed. */
   const pushSlots = new Map<string, PushKind>();
   /** `users.push_daily_max`. */
@@ -340,9 +356,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** The later of two instants, tolerating the first not existing yet. */
   const newest = (a: string | undefined, b: string): string =>
     a !== undefined && Date.parse(a) > Date.parse(b) ? a : b;
-  /** Whether grant clock `a` beats `b`: an absent `a` never wins, an absent `b` always loses. */
-  const beats = (a: string | null, b: string | null): boolean =>
-    a !== null && (b === null || Date.parse(a) > Date.parse(b));
   const blank = (c: StoredWithClocks | undefined): StoredWithClocks => c ?? {
     expiresAt: null, expiresEventAt: null, lifetimeProductId: null, lifetimeEventAt: null,
     productId: "", eventAt: "", trial: false,
@@ -588,6 +601,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     pushOff.delete(userId);
     // The evening line's claim goes with the account, like the consent stamp beside it.
     timezones.delete(userId);
+    phoneZones.delete(userId);
     for (const k of [...pushSlots.keys()]) if (k.startsWith(`${userId}|`)) pushSlots.delete(k);
     pushDailyMax.delete(userId);
     for (const [k, r] of sendLog) if (r.userId === userId) { sendLog.delete(k); pushOpens.delete(`${userId}|${k}`); }
@@ -683,6 +697,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       expiresAt: e.expiresAt, lifetimeProductId: e.lifetimeProductId,
       productId: e.productId, eventAt: e.eventAt, trial: e.trial === true,
       ...(e.sandbox === true ? { sandbox: true } : {}),
+      ...(e.store ? { store: e.store } : {}),
     };
   };
 
@@ -1161,28 +1176,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       for (const m of chat) if (m.userId === fromUserId) m.userId = intoUserId;
       // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
-      // The paid tier moves too — see store.pg.ts for why this is the one entry here that is
-      // somebody's money. Per grant, NEWER CLOCK WINS, whole grant at a time.
-      const from = entitlements.get(fromUserId);
-      if (from) {
-        const into = entitlements.get(intoUserId);
-        const takeSub = beats(from.expiresEventAt, into?.expiresEventAt ?? null);
-        const takeLife = beats(from.lifetimeEventAt, into?.lifetimeEventAt ?? null);
-        entitlements.set(intoUserId, {
-          expiresAt: takeSub ? from.expiresAt : into?.expiresAt ?? null,
-          expiresEventAt: takeSub ? from.expiresEventAt : into?.expiresEventAt ?? null,
-          // The period's trial flag belongs to the period, so it travels with it or not at all.
-          trial: takeSub ? from.trial === true : into?.trial === true,
-          // Postgres copies the flag in both grant statements: whichever grant moved brings it.
-          sandbox: takeSub || takeLife ? from.sandbox === true : into?.sandbox === true,
-          lifetimeProductId: takeLife ? from.lifetimeProductId : into?.lifetimeProductId ?? null,
-          lifetimeEventAt: takeLife ? from.lifetimeEventAt : into?.lifetimeEventAt ?? null,
-          // The subscription's id travels with the subscription; a lifetime never names it.
-          productId: takeSub ? from.productId : into?.productId ?? "",
-          eventAt: newest(into?.eventAt, from.eventAt),
-        });
-        entitlements.delete(fromUserId);
-      }
+      // The paid tier moves too: `mergeEntitlements`, the rule both stores apply.
+      const paid = mergeEntitlements(entitlements.get(fromUserId) ?? null, entitlements.get(intoUserId) ?? null, now());
+      if (paid && entitlementActive(paid.expiresAt, now())) for (const id of [fromUserId, intoUserId]) spendBank(id, now());
+      if (paid) entitlements.set(intoUserId, paid);
+      entitlements.delete(fromUserId);
       // The admin's grant moves the same way: into a gap, never over the survivor's own.
       const ownCap = freeAnalyses.get(fromUserId);
       if (ownCap !== undefined && !freeAnalyses.has(intoUserId)) freeAnalyses.set(intoUserId, ownCap);
@@ -1190,6 +1188,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const ownPushMax = pushDailyMax.get(fromUserId);
       if (ownPushMax !== undefined && !pushDailyMax.has(intoUserId)) pushDailyMax.set(intoUserId, ownPushMax);
       pushDailyMax.delete(fromUserId);
+      // Notifications off, offers and reminder times: what the session chose fills a gap (store.pg.ts).
+      for (const chosen of [pushOff, pushOffers, mealReminders] as Map<string, unknown>[]) {
+        if (chosen.has(fromUserId) && !chosen.has(intoUserId)) chosen.set(intoUserId, chosen.get(fromUserId));
+        chosen.delete(fromUserId);
+      }
 
       // Funnel rows move with the account. Signing in halfway through onboarding is a normal thing
       // to do, and a run split across two user ids reads as two abandoned runs.
@@ -1299,8 +1302,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // The merged-away zone and slots were handled above (the zone only fills a gap); what is left
       // of it dies with the row, as Postgres drops it.
       const fromZone = timezones.get(fromUserId);
-      if (fromZone !== undefined && !timezones.has(intoUserId)) timezones.set(intoUserId, fromZone);
+      if (fromZone !== undefined && !timezones.has(intoUserId)) {
+        timezones.set(intoUserId, fromZone);
+        if (phoneZones.has(fromUserId)) phoneZones.add(intoUserId);
+      }
       timezones.delete(fromUserId);
+      phoneZones.delete(fromUserId);
       return moved;
     },
 
@@ -1312,6 +1319,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const next = clone(p);
       next.activity = migrateActivityLevel(next.activity);
       return next;
+    },
+
+    async swapRestrictions(userId, from, to) {
+      const current = users.get(userId);
+      if (!current || current.restrictions.length !== from.length || current.restrictions.some((t, i) => t !== from[i])) return false;
+      users.set(userId, { ...current, restrictions: [...to] });
+      return true;
     },
 
     async patchProfile(userId, patch: ProfilePatch) {
@@ -1402,7 +1416,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!r) return "unknown";
       if (r.redeemedAt !== null || !users.has(userId)) return "already";
       r.redeemedAt = new Date(nowMs).toISOString();
-      bonusUntil.set(userId, extend(r.days, bonusUntil.get(userId)));
+      creditDays(userId, r.days, nowMs);
       return "ok";
     },
 
@@ -1413,7 +1427,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (promoRedemptions.has(userId)) return "already";
       if (c.maxRedemptions !== null && [...promoRedemptions.values()].filter((r) => r === code).length >= c.maxRedemptions) return "exhausted";
       promoRedemptions.set(userId, code);
-      if (c.kind === "free") bonusUntil.set(userId, extend(c.days ?? 0, bonusUntil.get(userId)));
+      if (c.kind === "free") creditDays(userId, c.days ?? 0, nowMs);
       return "ok";
     },
 
@@ -1564,6 +1578,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!from || fromUserId === intoUserId || !users.has(intoUserId)) return false;
       const plan = planTransfer(from, entitlements.get(intoUserId) ?? null, eventAt, now());
       if (plan === null) return false;
+      if (entitlementActive(plan.into.expiresAt, now())) spendBank(intoUserId, now());
       entitlements.set(intoUserId, plan.into);
       entitlements.set(fromUserId, plan.from);
       return true;
@@ -1712,14 +1727,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         if (current && current.expiresEventAt !== null && Date.parse(current.expiresEventAt) >= at) return false;
         // BANKED REFERRAL DAYS ran from the lapse: a new period after one shows how many were used,
         // and only what is left waits behind it. Postgres does the same in the same statement.
-        const banked = bankedDays.get(userId) ?? 0;
         // The bank started running at the later of the subscription's end and the dated week's —
         // a missing end ignored the way Postgres's `greatest` ignores the null (`bankedLapseAt`),
         // so there is a lapse to spend from whenever at least one end exists.
-        const lapsedAt = bankedLapseAt(current?.expiresAt, bonusUntil.get(userId));
-        if (banked > 0 && Number.isFinite(lapsedAt) && lapsedAt < now() && Date.parse(patch.expiresAt) > now()) {
-          bankedDays.set(userId, Math.max(0, banked - Math.floor((now() - lapsedAt) / DAY_MS)));
-        }
+        if (Date.parse(patch.expiresAt) > now()) spendBank(userId, now());
         entitlements.set(userId, {
           ...blank(current),
           expiresAt: patch.expiresAt,
@@ -1732,6 +1743,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           // answered undefined where the other answers false is a divergence only the contract
           // test would notice.
           trial: patch.trial === true,
+          store: patch.store ?? null,
           sandbox: patch.sandbox === true,
         });
         return true;
@@ -1798,8 +1810,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (users.has(userId)) channels.set(userId, { latest: channel, first: channels.get(userId)?.first ?? channel });
     },
 
-    async setTimezone(userId, timezone) {
-      if (users.has(userId)) timezones.set(userId, timezone);
+    async setTimezone(userId, timezone, by = "app") {
+      if (!users.has(userId) || (by === "web" && phoneZones.has(userId))) return;
+      timezones.set(userId, timezone);
+      if (by === "app") phoneZones.add(userId);
     },
 
     async claimPushSlot(userId, localDate, kind, ref, defaultMax = null) {
@@ -1848,6 +1862,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return [...sendLog.values()]
         .filter((r) => r.state === "accepted" && r.ticketId !== null && r.receiptAt === null)
         .slice(0, limit);
+    },
+
+    async expireStuckSends(before) {
+      const stuck = [...sendLog].filter(([, r]) => r.state === "queued" && Date.parse(r.createdAt) < before);
+      for (const [id, r] of stuck) sendLog.set(id, { ...r, state: "expired", receiptError: "interrupted", receiptAt: new Date().toISOString() });
+      return stuck.length;
     },
 
     async sendLogFor(userId, limit) {
@@ -1914,9 +1934,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       campaigns.set(row.id, clone(row));
     },
 
-    async updateCampaign(id, patch) {
+    async updateCampaign(id, patch, from) {
       const c = campaigns.get(id);
-      if (!c) return null;
+      if (!c || (from !== undefined && c.status !== from)) return null;
       const next: CampaignRow = { ...c, ...clone(patch), updatedAt: new Date(now()).toISOString() };
       campaigns.set(id, next);
       return clone(next);
@@ -2581,7 +2601,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return [...meals.values()]
         .filter((m) => m.user_id === userId && m.date === date)
         .sort((a, b) => a.ts.localeCompare(b.ts))
-        .map((m) => scored(clone(m)));
+        .map((m) => ({ ...scored(clone(m)), version: versions.get(m.id) ?? 0 }));
     },
 
     async mealsSince(userId, from, to, limit) {
@@ -2639,12 +2659,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       for (const m of meals.values()) {
         if (m.user_id !== userId || m.date < since) continue;
         const row = byDate.get(m.date) ??
-          { date: m.date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0 };
+          { date: m.date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, guessed: false };
         row.kcal += m.kcal;
         row.protein_g += m.protein_g;
         row.carbs_g += m.carbs_g;
         row.fat_g += m.fat_g;
         row.satfat_g += m.satfat_g;
+        row.guessed ||= mealIsGuessed(m);
         byDate.set(m.date, row);
       }
       return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
@@ -2783,6 +2804,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // Analysis and expiry only — the day belongs to `setPendingDate` (#2695).
       pendings.set(pending.id, clone({ ...pending, date: p.date }));
       return true;
+    },
+
+    async landPending(userId, meal) {
+      if (!(await this.dropPending(userId, meal.id))) return false;
+      for (const [id, p] of pendings) if (p.userId === userId) pendings.delete(id);
+      return await this.insertMeal(meal);
     },
 
     async putPairingCode(userId, codeHash, expiresAt) {
@@ -3171,7 +3198,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async chargeAnalysis(userId, date, scope, opts = {}) {
       const j = opts.job && jobs.get(`${userId}\n${opts.job.clientId}`);
-      if (opts.job && (!j || j.leaseOwner !== opts.job.owner || j.state !== "running")) return "lost";
+      if (opts.job && (!j || j.leaseOwner !== opts.job.owner || j.state !== "running" || j.removedAt !== null)) return "lost";
       if (j?.analysisId !== null && j?.analysisId !== undefined
         && analyses.some((a) => a.id === j.analysisId && a.userId === userId)) {
         return { analysisId: j.analysisId, fresh: false };

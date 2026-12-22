@@ -1193,16 +1193,15 @@ describe("the windows a prompt sees are as long as their constants say", () => {
     const userId = await onboard();
     const seen = watchTotalsSince();
     await handleText(deps, userId, { text: "how much protein have I had today?" });
-    expect(seen.length).toBe(1);
-    expect(windowDays(seen[0]!, localDate(CONFIG.timezone))).toBe(7);
+    // The day's own calories read yesterday; the week the prompt sees is the longest window.
+    expect(Math.max(...seen.map((s) => windowDays(s, localDate(CONFIG.timezone))))).toBe(7);
   });
 
   it("builds the repertoire from thirty days, not thirty-one", async () => {
     const userId = await onboard();
     const seen = watchTotalsSince();
     await logPhotoMeal(deps, userId, photo());
-    expect(seen.length).toBe(1);
-    expect(windowDays(seen[0]!, localDate(CONFIG.timezone))).toBe(30);
+    expect(Math.max(...seen.filter((s) => s > "2000").map((s) => windowDays(s, localDate(CONFIG.timezone))))).toBe(30);
   });
 });
 
@@ -2010,7 +2009,7 @@ describe("the thread", () => {
     // A FRESH proposal whose insert reports "already there": the last guard on one id, two rows.
     const second = await handleText(deps, userId, { text: "a banana" });
     if (second.kind !== "proposed") throw new Error("expected proposed");
-    const beaten: Store = { ...store, insertMeal: async () => false };
+    const beaten: Store = { ...store, landPending: async (u, m) => { await store.dropPending(u, m.id); return false; } };
     const again = await confirmPendingMeal({ ...deps, store: beaten }, userId, second.pendingId);
     expect(again.kind).toBe("expired");
     expect((await thread(userId)).filter((e) => e.kind === "meal")).toHaveLength(1);
@@ -2024,21 +2023,21 @@ describe("the thread", () => {
     if (res.kind !== "proposed") throw new Error("expected proposed");
     const beaten: Store = {
       ...store,
-      insertMeal: async () => false,
+      landPending: async (u, m) => { await store.landPending(u, m); return false; },
       getMeal: async () => { throw new Error("connection reset"); },
     };
     await expect(confirmPendingMeal({ ...deps, store: beaten }, userId, res.pendingId)).rejects.toThrow("connection reset");
     expect(await store.getPending(userId, res.pendingId)).toBeNull();
   });
 
-  it("puts a claimed proposal back when its write fails, so the retry the screen offers can log it", async () => {
+  it("keeps the proposal when its write fails, so the retry the screen offers can log it", async () => {
     const userId = await onboard();
     const res = await handleText(deps, userId, { text: "two eggs and toast" });
     if (res.kind !== "proposed") throw new Error("expected proposed");
     let once = true;
     const flaky: Store = {
       ...store,
-      insertMeal: async (r) => { if (once) { once = false; throw new Error("connection reset"); } return store.insertMeal(r); },
+      landPending: async (u, m) => { if (once) { once = false; throw new Error("connection reset"); } return store.landPending(u, m); },
     };
     await expect(confirmPendingMeal({ ...deps, store: flaky }, userId, res.pendingId)).rejects.toThrow("connection reset");
     const retry = await confirmPendingMeal(deps, userId, res.pendingId);

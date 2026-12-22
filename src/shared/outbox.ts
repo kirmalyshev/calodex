@@ -44,6 +44,8 @@ export interface Queued<Photo> {
    * It steps aside: the drain skips it and the entries behind it go on (#2686).
    */
   held?: RefusedTurn;
+  /** The hold is for an attempt nothing answered: a resend keeps the id, so a turn that did land is not run twice. */
+  open?: true;
 }
 
 /** A queued turn's attempt: try later (nothing answered it), or hold it (something did). */
@@ -208,7 +210,7 @@ export interface Outbox<Photo> {
   /** False, and nothing done, for the turn on its way: its upload runs on, and it would be logged anyway. */
   discard(id: string): Promise<boolean>;
   /** Everything goes, photos included: the account on this device is ending. */
-  clear(): Promise<void>;
+  clear(keep?: string | null): Promise<void>;
   /** An anonymous account merged into a real one: its turns are the survivor's now. */
   retag(from: string, to: string): Promise<void>;
 }
@@ -291,7 +293,8 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
           // Onto the entry as storage holds it NOW, not the copy sent: a merge may have moved it meanwhile.
           await change((prev) => {
             const now = prev.find((x) => x.id === next.id);
-            const held = { ...(now ?? next), held: failure };
+            const open = e === SEND_DEADLINE || failure.kind === "internal";
+            const held = { ...(now ?? next), held: failure, ...(open ? { open: true as const } : {}) };
             return { next: prev.map((x) => (x.id === next.id ? held : x)), out: undefined, ...(now ? { event: { kind: "held", entry: held } as const } : {}) };
           });
           sendingNow(null);
@@ -329,15 +332,18 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    add: (entry) => change((prev) => ({ next: [...prev, entry], out: undefined })),
+    // A turn a client keeps already held says the same thing the drain would have.
+    add: (entry) => change((prev) => ({
+      next: [...prev, entry.held?.kind === "internal" ? { ...entry, open: true as const } : entry], out: undefined,
+    })),
     drain,
     async resend(id, userId) {
       const uid = ports.uid();
       await change((prev) => ({
         next: prev.map((e) => {
           if (e.id !== id) return e;
-          const { held: _refused, ...rest } = e;
-          return { ...rest, id: uid };
+          const { held: _refused, open, ...rest } = e;
+          return open ? rest : { ...rest, id: uid };
         }),
         out: undefined,
       }));
@@ -351,8 +357,8 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
       if (gone) await ports.release(gone);
       return gone !== undefined;
     },
-    async clear() {
-      const gone = await change((prev) => ({ next: [], out: prev }));
+    async clear(keep = null) {
+      const gone = await change((prev) => ({ next: prev.filter((e) => e.userId === keep), out: prev.filter((e) => e.userId !== keep) }));
       for (const e of gone) await ports.release(e);
     },
     retag: (from, to) => change((prev) => ({ next: prev.map((e) => (e.userId === from ? { ...e, userId: to } : e)), out: undefined })),

@@ -9,6 +9,25 @@
 import { LANG_TAG, latn } from "./lang.ts";
 import type { Lang } from "./types.ts";
 
+/** The paywall's steps: A the plans, B the trial, C the special offer (ieat-app#3464). */
+export type PaywallStep = "plans" | "try" | "offer";
+const PAYWALL_ORDER: readonly PaywallStep[] = ["plans", "try", "offer"];
+
+/**
+ * Where a decline of `step` leads, or null when it closes. The ONE order the phone, the web app and
+ * `/start/offer` walk (calodex_app#4899); each says only what it sells and has not shown yet.
+ */
+export function afterDecline(step: PaywallStep, sells: { try: boolean; offer: boolean }): PaywallStep | null {
+  return PAYWALL_ORDER.slice(PAYWALL_ORDER.indexOf(step) + 1).find((s) => s !== "plans" && sells[s]) ?? null;
+}
+
+/** `first` and every step its declines reach, in order. */
+export function paywallChain(first: PaywallStep, sells: { try: boolean; offer: boolean }): PaywallStep[] {
+  const out: PaywallStep[] = [];
+  for (let s: PaywallStep | null = first; s !== null; s = afterDecline(s, sells)) out.push(s);
+  return out;
+}
+
 /**
  * One purchasable plan on the web paywall, ready to render: the checkout link with the account's
  * own id already filled into `{userId}` — navigate to it, never template it — and the prices

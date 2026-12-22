@@ -4,13 +4,13 @@
 // on the screen and a rounding that differs between them is a disagreement anybody can see. The
 // words stay with each client; the state is named so that `${kcal}kcal ${state}` reads.
 //
-// THE WEB PAGE IMPORTS THIS BY RELATIVE PATH (`web/AGENTS.md`, #608), and so does the one value it
-// now takes: `toGuessStep` from `lang.ts`, which that bundle already loads for its formatters.
+// THE WEB PAGE IMPORTS THIS BY RELATIVE PATH (`web/AGENTS.md`, #608), with `lang.ts` and `targets.ts`.
 // Nothing here may reach `@eait/shared` by package name — that path needs a `node_modules` the web
 // image does not build — and nothing here may grow a dependency the browser half cannot carry.
 
 import { toGuessStep } from "./lang.ts";
-import type { Goal } from "./types.ts";
+import { explainTargets, type TargetBasis } from "./targets.ts";
+import type { FoodTargets, Goal, Profile } from "./types.ts";
 
 /**
  * A MEAL WHOSE NUMBERS ARE A GUESS (#47) — the one definition, read by every surface that prints
@@ -43,69 +43,84 @@ export function macroTone(kind: "protein" | "satfat", eaten: number, target: num
   return eaten > target ? "bad" : "good";
 }
 
-export interface DayBudget {
+/** What one day holds besides the plan: what was eaten, that day's Apple Health burn, and yesterday's kcal. */
+export interface DayFacts {
+  eaten: { kcal: number; guessed: boolean };
+  /** Active energy that day; null with no reading or with the add-back off. */
+  activeKcal?: number | null;
+  /** What was eaten the day before; null when nothing was logged (a missed log is not an unspent plan). */
+  yesterdayEaten?: number | null;
+}
+
+/** One day's calories. Whole numbers, sent to every surface; nobody else adds or subtracts them. */
+export interface DayCalories {
+  /** The plan before the day adds anything. */
+  plan: number;
+  burned: number;
+  rollover: number;
+  /** What the day is judged against: plan + burned + rollover, never under the floor. */
+  target: number;
+  eaten: number;
+  /** What is left of `target`; 0 when over. */
+  left: number;
+  /** How far past `target`; 0 when not over. */
+  over: number;
+  /** eaten / target, clamped to 0…1. */
+  fill: number;
+  /** The day has a guessed meal (#47): `eaten`, `left` and `over` are on the guess step, `target` is exact. */
+  guessed: boolean;
+}
+
+/**
+ * THE ONE CALCULATION OF A DAY (Kirill, 21 Dec): the target, eaten, left and over of every screen,
+ * push, coach answer, badge and verdict. `src/shared/day-calories.guard.test.ts` fails on a second
+ * one. The floor and the caps are `explainTargets`'s, untouched.
+ *
+ * Eaten is rounded BEFORE subtracting, so "1451 eaten" and "549 left" add up on screen. On a guessed
+ * day both derived figures sit on the guess step (#47) and do not add up to the exact target.
+ */
+export function dayCalories(profile: Profile, day: DayFacts, now = new Date()): { calories: DayCalories; targets: FoodTargets; basis: TargetBasis } {
+  const { targets, basis } = explainTargets(profile, now, {
+    activeKcal: day.activeKcal ?? null, yesterdayEaten: day.yesterdayEaten ?? null,
+  });
+  const guessed = day.eaten.guessed;
+  const step = (x: number): number => guessed ? toGuessStep(x) : Math.round(x);
+  const target = Math.round(targets.kcal);
+  const eaten = step(day.eaten.kcal);
+  return {
+    calories: {
+      plan: basis.planKcal, burned: basis.burnedAddKcal, rollover: basis.rolloverAddKcal, target, eaten,
+      left: step(Math.max(0, target - eaten)), over: step(Math.max(0, eaten - target)),
+      fill: target > 0 ? Math.min(1, Math.max(0, eaten / target)) : eaten > 0 ? 1 : 0, guessed,
+    },
+    targets, basis,
+  };
+}
+
+/** `DayCalories` with the word its headline takes: `${kcal}kcal ${state}`. No arithmetic of its own. */
+export interface DayBudget extends DayCalories {
   /**
-   * What the headline number is.
-   *
    * `left` is still spendable, so only today (or a later day) has it. A past day's unspent budget
-   * cannot be eaten any more, so it is `under` instead. `unlogged` is a past day with no meal on
-   * it: nothing logged is not nothing eaten, and "2000 under" would say it was.
+   * cannot be eaten any more, so it is `under`. `unlogged` is a past day with no meal on it: nothing
+   * logged is not nothing eaten.
    */
   state: "left" | "over" | "under" | "unlogged";
-  /** The headline: whole kcal, never negative, on the guess step when `guessed`. 0 when `unlogged`. */
+  /** `left` or `over`, whichever the state names; 0 when `unlogged`. */
   kcal: number;
-  /** What was eaten, rounded — the SAME rounding the headline was computed from. */
-  eaten: number;
-  target: number;
-  /** eaten / target, clamped to 0…1 — how full the bar is. */
-  fill: number;
-  /**
-   * The day has a guessed meal in it, so every figure derived from it is a guess (#47).
-   *
-   * What it changes is PRECISION, not wording: `eaten` and `kcal` have already lost the digit
-   * nobody believes, and the client prints them behind its hedge word. `target` keeps every digit
-   * — it is arithmetic over answers the user gave, and rounding it would hedge a promise.
-   */
-  guessed: boolean;
   /** Over target, on any plan but gain, where eating past it is the point. */
   warn: boolean;
-  protein: { eaten: number; target: number };
 }
 
 export function dayBudget(
-  day: {
-    date: string;
-    meals: readonly unknown[];
-    totals: { kcal: number; protein_g: number; guessed: boolean };
-    targets: { kcal: number; protein_g: number };
-  },
+  day: { date: string; meals: readonly unknown[]; calories: DayCalories },
   today: string,
   goal: Goal | null,
 ): DayBudget {
-  // Rounded BEFORE subtracting, so "1451 eaten" and "549 left" add up to the target on screen.
-  //
-  // ON THE GUESS STEP WHEN THE DAY HOLDS A GUESS (#47), and BOTH figures, not one: the headline
-  // and the line under it are the two numbers a reader sees, and one of them at ten and the other
-  // at one is a screen that says "about 1,890" over "about 556". They no longer add up to the
-  // plan, and that is the arithmetic rather than a bug — the plan is the one EXACT number in the
-  // line, and two estimates cannot both land on the step and still make an exact total. The
-  // rounding happens HERE, once, so no formatter has to do it a second time.
-  const guessed = day.totals.guessed;
-  const step = (x: number): number => guessed ? toGuessStep(x) : Math.round(x);
-  const eaten = step(day.totals.kcal);
-  const target = Math.round(day.targets.kcal);
-  const protein = { eaten: Math.round(day.totals.protein_g), target: Math.round(day.targets.protein_g) };
+  const c = day.calories;
   const past = day.date < today;
-  if (past && day.meals.length === 0) {
-    return { state: "unlogged", kcal: 0, eaten, target, fill: 0, warn: false, guessed, protein };
-  }
-  const diff = target - eaten;
-  const state = diff < 0 ? "over" : past ? "under" : "left";
-  const fill = target > 0 ? Math.min(1, Math.max(0, eaten / target)) : eaten > 0 ? 1 : 0;
-  return {
-    state, kcal: step(Math.abs(diff)), eaten, target, fill, guessed,
-    warn: state === "over" && goal !== "gain", protein,
-  };
+  if (past && day.meals.length === 0) return { ...c, state: "unlogged", kcal: 0, fill: 0, warn: false };
+  const state = c.over > 0 ? "over" : past ? "under" : "left";
+  return { ...c, state, kcal: state === "over" ? c.over : c.left, warn: state === "over" && goal !== "gain" };
 }
 
 /**

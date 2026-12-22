@@ -108,7 +108,7 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-async function idb<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest): Promise<T> {
+export async function idb<T>(mode: IDBTransactionMode, op: (store: IDBObjectStore) => IDBRequest): Promise<T> {
   const db = await database();
   try {
     // On the TRANSACTION's completion, not the request's success: a write is durable only then, and

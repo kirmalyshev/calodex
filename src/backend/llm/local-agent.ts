@@ -43,11 +43,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { cleanSuggestions } from "@eait/shared";
-import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteResult, RouteText } from "./port.ts";
-import { MAX_COACH_ROUNDS, clampDayOffset, emptyEstimate, imageMime } from "./port.ts";
+import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteText } from "./port.ts";
+import { MAX_COACH_ROUNDS, imageMime } from "./port.ts";
+import { routeTurn } from "./route-turn.ts";
 import {
-  COACH_TOOL_DEFS, CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS, RouteSchema,
-  buildCoachContext, buildRouteText, buildTextCorrectionText, buildTextMealText, buildUserText,
+  COACH_TOOL_DEFS, MealAnalysisSchema, PROMPT_DEFAULTS,
+  buildCoachContext, buildUserText,
   coachLine, type Prompts,
 } from "./prompt.ts";
 
@@ -402,110 +403,13 @@ export function localAgentPorts(opts: Options): LlmPorts {
   };
 
   const routeText: RouteText = async (input) => {
-    const deadline = Date.now() + opts.timeoutMs;
-    const text = buildRouteText({
-      text: input.text, profile: input.profile, targets: input.targets,
-      todayMeals: input.todayMeals, week: input.week,
-      ...(input.focusMeal !== undefined ? { focusMeal: input.focusMeal } : {}),
-      ...(input.focusMealNote === true ? { focusMealNote: true } : {}),
-      ...(input.question !== undefined ? { question: input.question } : {}),
-      ...(input.recent !== undefined ? { recent: input.recent } : {}),
-    });
     const P = await prompts();
-
-    // THE SAME SPECULATION AS `openrouter.ts` (#70): the focused `text-meal` call needs nothing
-    // the router produces, so on a turn with no focus meal it is fired in parallel and awaited
-    // when the intent is `meal`. The price of a question is one spawned agent nobody reads.
-    const specAbort = new AbortController();
-    const specCutoff = input.signal === undefined
-      ? specAbort.signal
-      : AbortSignal.any([specAbort.signal, input.signal]);
-    const routing = complete(
-      { system: P.route, user: text, images: [], model: opts.model },
-      RouteSchema, "route", deadline, input.onCost, input.signal,
-      { name: "route", onCall: input.onCall },
-    );
-    const spec = input.focusMeal === undefined
-      ? complete(
-        { system: P.text_meal, user: buildTextMealText({ text: input.text, profile: input.profile, targets: input.targets, todayMeals: input.todayMeals }), images: [], model: opts.model },
-        MealAnalysisSchema, "text-meal", deadline, input.onCost, specCutoff,
-          { name: "text-meal", onCall: input.onCall },
-      )
-      : null;
-    spec?.catch(() => {});
-
-    let out: Omit<Awaited<typeof routing>, "analysis"> & { analysis?: AnalyzedMeal | undefined };
-    try {
-      out = await routing;
-    } catch (e) {
-      specAbort.abort();
-      throw e;
-    }
-    let specUsed = false;
-
-    // A correction's target: the meal in focus, or the one of today's meals the router's
-    // `mealIndex` names (#1347 — a chat send that names no meal). Same resolution as openrouter.
-    const mealIndex = typeof out.mealIndex === "number" && Number.isInteger(out.mealIndex) && out.mealIndex >= 0 && out.mealIndex < input.todayMeals.length
-      ? out.mealIndex : undefined;
-    const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
-      ? await input.resolveMeal(mealIndex) : null;
-    const correctionFocus = input.focusMeal ?? resolved?.analysis;
-    if (out.intent === "correction" && (!out.analysis || emptyEstimate(out.analysis)) && correctionFocus) {
-      // The stored photographs ride along, and only here — the routing call above runs on every
-      // text turn from a meal screen and must not pay for images.
-      const images = input.loadFocusImages ? await input.loadFocusImages() : (await resolved?.loadImages() ?? []);
-      const correction = buildTextCorrectionText({
-        text: input.text, profile: input.profile, targets: input.targets,
-        focusMeal: correctionFocus,
-        ...(input.question !== undefined ? { question: input.question } : {}),
-        ...(images.length ? { photos: images.length } : {}),
-      });
-      let analysis = await complete(
-        { system: P.text_correction, user: correction, images, model: opts.model },
-        CorrectionAnalysisSchema, "text-correction", deadline, input.onCost, input.signal,
-          { name: "text-correction", onCall: input.onCall },
-      );
-      if (emptyEstimate(analysis)) {
-        analysis = await complete(
-          { system: P.text_correction, user: correction + EMPTY_ESTIMATE_RETRY, images, model: opts.model },
-          CorrectionAnalysisSchema, "text-correction", deadline, input.onCost, input.signal,
-            { name: "text-correction", onCall: input.onCall },
-        );
-      }
-      out = { ...out, analysis };
-    } else if (out.intent === "meal" && (!out.analysis || emptyEstimate(out.analysis))) {
-      const mealText = buildTextMealText({ text: input.text, profile: input.profile, targets: input.targets, todayMeals: input.todayMeals });
-      let analysis = spec !== null ? (specUsed = true, await spec) : await complete(
-        { system: P.text_meal, user: mealText, images: [], model: opts.model },
-        MealAnalysisSchema, "text-meal", deadline, input.onCost, input.signal,
-          { name: "text-meal", onCall: input.onCall },
-      );
-      if (emptyEstimate(analysis)) {
-        analysis = await complete(
-          { system: P.text_meal, user: mealText + EMPTY_ESTIMATE_RETRY, images: [], model: opts.model },
-          MealAnalysisSchema, "text-meal", deadline, input.onCost, input.signal,
-            { name: "text-meal", onCall: input.onCall },
-        );
-      }
-      out = { ...out, analysis };
-    }
-    if (!specUsed) specAbort.abort();
-
-    switch (out.intent) {
-      case "meal":
-        if (!out.analysis) break;
-        return { intent: "meal", analysis: out.analysis, dayOffset: clampDayOffset(out.dayOffset) };
-      case "correction":
-        if (!out.analysis || (input.focusMeal === undefined && (mealIndex === undefined || resolved === null))) break;
-        return { intent: "correction", analysis: out.analysis, ...(input.focusMeal === undefined ? { mealIndex: mealIndex! } : {}) };
-      case "redate":
-        if (!input.focusMeal) break;
-        return { intent: "redate", dayOffset: clampDayOffset(out.dayOffset) };
-      case "answer":
-        break;
-    }
-
-    return { intent: "answer", text: (out.text ?? "").trim() } satisfies RouteResult;
+    // This port streams nothing, so a step's `onDelta` is not read.
+    return routeTurn(input, P, (step) => complete(
+      { system: P[step.prompt], user: step.user, images: step.images, model: opts.model },
+      step.schema, step.name, step.deadline, input.onCost, step.signal,
+      { name: step.name, onCall: input.onCall },
+    ), opts.timeoutMs);
   };
 
   /**

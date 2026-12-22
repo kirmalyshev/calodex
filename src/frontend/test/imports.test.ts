@@ -32,7 +32,9 @@ const WEB_MODULES = new Set([
   "meal-reminders.ts",
   "budget.ts",
   "meal-edit.ts",      // the grams→kcal rescale and the PATCH body (#188) — pure, contract+types
+  "meal-portions-edit.ts", // the portions stepper's burst (#4537) — pure, contract only
   "meal-names.ts",     // what a meal is called on one line — pure
+  "attempt.ts",        // what an answer to one send proves — pure
   "photo-queue.ts",    // the queue's states and its one move table (#4625) — pure
   "voice.ts",          // the composer's dictation rules (calodex_app#4104) — pure, contract only
   "meal-share.ts",     // one-line dish + kcal + macros + link share text (#3875) — pure, reads lang + meal-copy
@@ -40,6 +42,7 @@ const WEB_MODULES = new Set([
   "stream.ts",         // the NDJSON path only — its Lingui-fed readers live in chat-copy.ts
   "outbox.ts",
   "results.ts",
+  "thread-rows.ts",    // the chat's rows, the rule the phone draws by (calodex_app#4899) — pure
   "contract.ts",
   "entitlement.ts",    // the Subscription row's state rule (#175) — pure, reads dates.ts
   "paywall.ts",        // the exit offer's percent/price formatters (#451) — pure, reads lang.ts
@@ -55,6 +58,7 @@ const WEB_MODULES = new Set([
                        // Localized table, reads health.ts + lang.ts only
   "onboarding.ts",     // the profile editor's option vocabulary and CLDR country names (#474)
   "onboarding-content.ts", // the compiled fallback when /onboarding's labels have not landed
+  "onboarding-chat-copy.ts", // already in the graph through onboarding-chat.ts below
   "onboarding-chat.ts",    // the streak ask's kg per goal, `streakDelta` (#3933) — pure, but not
                            // small: it pulls in projection/targets/lang, plan-copy, onboarding-order
                            // and every language's chat copy (onboarding-chat-copy.ts)

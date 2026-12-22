@@ -454,6 +454,33 @@ describe("the consent the sign-up collected", () => {
     expect((await store.listIdentities(real)).map((i) => i.provider)).toEqual(["apple"]);
   });
 
+  it("copies only what the session answered, never a value its row was born with (calodex_app#4899)", async () => {
+    const real = await store.createUser("en");
+    await store.addIdentity(real, "apple", "defaults");
+    await store.patchProfile(real, { restrictions: ["celiac"], streak_on_home: false });
+    const anon = (await store.upsertDeviceUser(device(), "en")).userId;
+    await store.patchProfile(anon, { goal: "gain" });
+
+    await signInWithProvider(depsFor(store), verifier, "apple", "defaults", undefined, anon, "en", CONSENT);
+    expect(await store.getProfile(real)).toMatchObject({ goal: "gain", restrictions: ["celiac"], streak_on_home: false });
+  });
+
+  it("moves the plan's weight with the newest weigh-in, and not with an older one (calodex_app#4899)", async () => {
+    const real = await store.createUser("en");
+    await store.addIdentity(real, "apple", "weights");
+    await store.patchProfile(real, { weight_kg: 80, onboarded_at: "2026-01-01T00:00:00.000Z" });
+    await store.putWeight(real, "2026-06-01", 80);
+    const session = async (date: string, kg: number) => {
+      const anon = (await store.upsertDeviceUser(device(), "en")).userId;
+      await store.patchProfile(anon, { weight_kg: kg });
+      await store.putWeight(anon, date, kg);
+      await signInWithProvider(depsFor(store), verifier, "apple", "weights", undefined, anon, "en", CONSENT);
+      return (await store.getProfile(real))!.weight_kg;
+    };
+    expect(await session("2026-05-01", 90)).toBe(80);
+    expect(await session("2026-07-01", 76)).toBe(76);
+  });
+
   it("lets an ONBOARDED existing account keep its own answers wholesale (§F 8)", async () => {
     const deps = depsFor(store);
     const real = await store.createUser("en");

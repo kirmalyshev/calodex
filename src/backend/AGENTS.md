@@ -84,6 +84,19 @@ route. A route that computes is a rule the tests cannot reach.
   writes nothing; another fails when a method is missing from `SCOPE` or lingers in it after being
   renamed.
 
+- **An account's day ends by the clock of its phone.** Every request names the device's zone
+  (`TIMEZONE_HEADER`); `forAccount` (`engine/zone.ts`) picks it once per request, job, chat message or
+  tick, and the engine dates by `deps.config.timezone` of the deps it returns. `config.timezone` of the
+  process is the fallback for an account that never reported one, and the admin reports' zone. A meal
+  keeps its `date` and its `logged_zone`; nothing is re-dated when the zone changes. A browser's zone
+  dates its own requests and never replaces the phone's, which the pushes follow.
+- **One function counts a day** (Kirill, 21 Dec). `dayCalories` (`src/shared/budget.ts`) answers the target
+  (plan + burned + rollover, floored by `explainTargets`), eaten, left and over; `engine/day-ledger.ts` is
+  the one reader of the rows it takes. Every screen, push, prompt, badge and verdict reads that answer,
+  and a client reads it off `DayResponse.calories`, `DiaryDay.calories`, `IntakeDay.calories` or
+  `MealLogged.calories`. `explainTargets(profile)` alone is the PLAN (Profile, onboarding, projection),
+  never a day. A meal's stored verdict is history: every read that shows a meal goes through `judged`.
+  `day-calories.guard.test.ts` fails on a second calculation, `one-day.test.ts` on a surface that disagrees.
 - **Both store implementations must agree.** `store.contract.test.ts` runs the same suite against
   each. A rule proven only against the memory store is a rule about a mock's mood. Its Postgres
   half runs under `./dev test`, against this worktree's own DERIVED test database — never a
