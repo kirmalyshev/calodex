@@ -17,9 +17,24 @@ generates the database passwords, and starts the stack in `docker-compose.prod.y
 backend, web app, Caddy. When it ends the app answers on <http://localhost:8080>, reachable from that
 machine only. Run the same line again to upgrade: it pulls, rebuilds and keeps your `.env.prod`.
 
+**Sign in for the first time:** open <http://localhost:8080>, choose "I already have an account" and
+continue with email; a new address gets a new account. No mail is sent: the six-digit code is printed
+to the backend's log on your machine, and the installer ends with the command that shows it:
+
+```sh
+docker compose -f ~/eait/docker-compose.prod.yml --env-file ~/eait/.env.prod logs backend | grep 'sign-in code'
+```
+
+"Get started" asks the questions first and opens Home on a guest account that only that browser can
+reach. To keep it, open <http://localhost:8080/start/signup> there and continue with email.
+
 For a public server, add `EAIT_DOMAIN=eait.example.com EAIT_ACME_EMAIL=you@example.com` in front of
 `sh` — the domain's DNS must already point at the machine; ports 80 and 443 are used and Caddy gets
-the certificate. [Host it yourself](#host-it-yourself) below says what that does not do for you.
+the certificate. **A public server needs a way to sign people in, and you supply it:** a
+[Resend](https://resend.com) key and sender (`EAIT__BACKEND__RESEND_API_KEY`,
+`EAIT__BACKEND__MAIL_FROM`) or a Google or Apple OAuth client, in `~/eait/.env.prod`; then run the
+line again. Until then `/start` answers 404 and nobody can sign in — codes are never printed to a
+public server's log unless you set `EAIT__BACKEND__MAIL_PROVIDER=log` yourself. [Host it yourself](#host-it-yourself) below says what that does not do for you.
 
 https://github.com/user-attachments/assets/3969bf68-972d-4076-98ff-e36211031c9a
 
@@ -90,8 +105,13 @@ OpenAI-compatible model server (`.env.prod.example`, `EAIT__BACKEND__LLM_PROVIDE
 
 ```sh
 cp .env.prod.example .env.prod && chmod 600 .env.prod   # then fill it in
+echo 'EAIT__BACKEND__PAYWALL=off' >> .env.prod           # unless you sell subscriptions
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
+
+The example leaves the paywall on, because that is what the hosted eait runs. With it on and nothing
+to sell, every photo and typed meal is refused as `subscription-required`; the one-liner turns it off
+for you.
 
 That is the whole of it. Caddy gets a Let's Encrypt certificate on the first request for the name;
 the Postgres image creates the database and `migrate()` creates the tables inside it.
@@ -104,7 +124,13 @@ Prove it answers, on the one origin:
 ```sh
 curl -s https://<your domain>/health      # {"ok":true,"demo":false}   the backend
 curl -s https://<your domain>/ | head -3  # the shell                  the web application
+curl -s -o /dev/null -w '%{http_code}\n' https://<your domain>/start   # 200; 404: no mail key, no OAuth client, nobody can sign in
 ```
+
+**Food search starts empty.** The food catalog and the barcode lookup come from fooddb, a separate
+service, and need a read key from [its portal](https://food-api.eait.fit/portal/login) in
+`EAIT__BACKEND__FOODDB_READ_KEY`; the catalog then loads at start and refreshes daily. Without a key,
+search and barcodes find nothing. Logging a meal from a photo still works, on the model's own numbers.
 
 **What this does NOT do for you.** It does not touch your server: no provisioning, no hardening, no
 firewall rules, no SSH policy, no unattended upgrades — securing and patching the box is yours, and

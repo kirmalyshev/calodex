@@ -795,7 +795,8 @@ async function routeStart(
       .map((p) => [p, ctx.providers[p]!]),
   ) as Partial<Record<WebProvider, WebSignInProvider>>;
   const offered = (Object.keys(usable) as WebProvider[]);
-  if (offered.length === 0) return notFound();
+  // Email is a way to sign in too: a self-host with a mailer and no OAuth client has this surface.
+  if (offered.length === 0 && !emailSignInEnabled(config)) return notFound();
 
   const { pathname } = url;
   const secure = ctx.origin.startsWith("https://");

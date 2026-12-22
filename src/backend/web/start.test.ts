@@ -321,11 +321,24 @@ beforeEach(() => {
 });
 
 describe("the surface is off unless it is configured", () => {
-  it("404s every path when no provider is configured", async () => {
-    router(CONFIG, {});
+  it("404s every path when there is no way to sign in: no provider and no mailer", async () => {
+    router({ ...CONFIG, mailProvider: "off" }, {});
     for (const path of ["/start", "/start/q", "/start/plan", "/start/signup", "/start/auth/google", "/start/auth/apple"]) {
       expect((await get(path)).status).toBe(404);
     }
+  });
+
+  // calodex#1182: a fresh self-host has no OAuth client, and email alone is a way to sign in.
+  it("serves the surface on email alone, and still no provider route", async () => {
+    router(CONFIG, {});
+    for (const path of ["/start", "/start/q", "/start/signup"]) {
+      expect((await get(path)).status, path).toBe(200);
+    }
+    const page = await (await get("/start/signup")).text();
+    expect(page).toContain('formaction="/start/email"');
+    expect(page).not.toContain("/start/auth/");
+    expect((await post("/start/email", { terms: "yes" })).headers.get("location")).toBe("/start/email/address");
+    expect((await get("/start/auth/google")).status).toBe(404);
   });
 
   it("404s the routes of a provider this host does not offer, and only those", async () => {
@@ -3328,8 +3341,8 @@ async function onboarded(subject = "web-subject"): Promise<{ session: string; us
 }
 
 describe("chat on the web", () => {
-  it("404s with no provider configured, and sends a stranger to the front door", async () => {
-    router(CONFIG, {});
+  it("404s with no way to sign in, and sends a stranger to the front door", async () => {
+    router({ ...CONFIG, mailProvider: "off" }, {});
     expect((await get("/start/chat")).status).toBe(404);
     expect((await get("/chat")).status).toBe(404);
     router(CONFIG);
@@ -4488,7 +4501,11 @@ describe("a sign-in button is only drawn where it can complete", () => {
 
   it("drops Google too on a LAN name, which Google refuses over http", async () => {
     router({ ...CONFIG, publicApiUrl: "" });
-    // Both gone means the surface is gone: 404, the shape it takes when nothing is configured.
+    // Both gone leaves email, and with no mailer either the surface is gone: 404.
+    const page = await (await atOrigin("http://home-ubuntu:8807", "/start/signup")).text();
+    expect(page).not.toContain("Continue with Google");
+    expect(page).toContain("Continue with email");
+    router({ ...CONFIG, publicApiUrl: "", mailProvider: "off" });
     expect((await atOrigin("http://home-ubuntu:8807", "/start")).status).toBe(404);
   });
 
@@ -4944,6 +4961,13 @@ describe("refer a friend", () => {
     expect(page).toContain(PAGE_COPY.inviteWeb);
     expect((await get("/r/not-a-code", undefined, SAFARI)).status).toBe(404);
     expect(await opens()).toBe(0);
+  });
+
+  it("draws the web link on an instance with email and no provider, and not with neither", async () => {
+    router(CONFIG, {});
+    expect(await (await get("/r/K7M2QD", undefined, SAFARI)).text()).toContain("/start?ref=K7M2QD");
+    router({ ...CONFIG, mailProvider: "off" }, {});
+    expect(await (await get("/r/K7M2QD", undefined, SAFARI)).text()).not.toContain("/start?ref=");
   });
 
   // ieat-app#3154: a browser sends no brand header, so every page is the default brand's, and no

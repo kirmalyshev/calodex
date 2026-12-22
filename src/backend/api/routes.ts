@@ -485,7 +485,7 @@ export function createRouter(
 
       // A friend's invite link (#899): no account, no cookie, before any user is resolved.
       if (isInvitePath(pathname)) {
-        return await inviteRoute(req, url, deps, Object.keys(providers).length > 0,
+        return await inviteRoute(req, url, deps, Object.keys(providers).length > 0 || emailSignInEnabled(deps.config),
           // Unbilled, so the allowance the other unbilled writes take, in its own bucket.
           () => limit(req, peer, "invite", deps.config.linesRateLimitPerHour, HOUR) === null);
       }

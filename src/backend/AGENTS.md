@@ -243,9 +243,9 @@ naming it too.
   account the browser session already has**, or the web-made plan — and anything bought from it —
   stays on an account `engine/identity.ts` will never merge. The plan page names the button they used.
   **`webProviders`
-  in `auth/web-oauth.ts` decides what exists**: no provider configured and every path answers 404,
-  the shape `/admin` and the purchase webhook use; one configured is a supported host and the
-  other's routes 404. Apple's client secret is not a stored string — it is a five-minute ES256 JWT
+  in `auth/web-oauth.ts` and `emailSignInEnabled` decide what exists**: no provider and no mailer and
+  every path answers 404, the shape `/admin` and the purchase webhook use; any one of them is a
+  supported host and the others' routes 404. Apple's client secret is not a stored string — it is a five-minute ES256 JWT
   minted per exchange from the `.p8`, and the Service ID (not the bundle id) is what its token
   carries as `aud`.
 
