@@ -17,7 +17,7 @@ import type { EngineDeps } from "./deps.ts";
 import type { ChatAppend, ChatIntent, PendingMeal } from "../store.ts";
 import { normalizePromptText } from "../llm/prompt.ts";
 import { itemScanner } from "../llm/partial.ts";
-import { clampDayOffset, emptyEstimate, emptyEstimateSummary, type AnalyzedMeal } from "../llm/port.ts";
+import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, type AnalyzedMeal } from "../llm/port.ts";
 import { prepareAnalysis } from "./analysis.ts";
 import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
@@ -329,8 +329,8 @@ export async function textTurn(
         // refusal; the second is a failed estimate. Refused before the pending is written, or a
         // confirm logs a 0kcal "Meal" whose every verdict reads on plan.
         if (!reconciled.isFood) return { kind: "not-food" };
-        if (emptyEstimate(reconciled)) {
-          console.error(`[eait] refusing degenerate text meal estimate (${emptyEstimateSummary(reconciled)})`);
+        if (degenerateEstimate(reconciled)) {
+          console.error(`[eait] refusing degenerate text meal estimate (${degenerateEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }
         const verdicts = await gatedVerdicts(deps, userId, reconciled, date);
@@ -375,9 +375,12 @@ export async function textTurn(
         const { removed_item_indexes, ...modelPlate } = routed.analysis;
         const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", modelPlate, profile.country))).analysis);
         // The same gate a fresh meal takes (#248): a correction that comes back not-food or with no
-        // items is a failed estimate, and writing it would zero the meal it claims to fix.
-        if (!reconciled.isFood || emptyEstimate(reconciled)) {
-          if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${emptyEstimateSummary(reconciled)})`);
+        // items is a failed estimate, and writing it would zero the meal it claims to fix. The
+        // target's stored items go in as `kept`: a row matched to one is exempt from the
+        // impossibility checks — a stored claim is the person's own arithmetic (calodex#1213).
+        const kept = focus?.items ?? focusPending?.analysis.items ?? contextTarget?.items ?? [];
+        if (!reconciled.isFood || degenerateEstimate(reconciled, kept)) {
+          if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${degenerateEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }
         // The answer is trusted to CHANGE items, never to remove them (calodex#1224): merged back

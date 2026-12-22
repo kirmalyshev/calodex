@@ -44,10 +44,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { cleanSuggestions } from "@eait/shared";
 import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteText } from "./port.ts";
-import { MAX_COACH_ROUNDS, imageMime } from "./port.ts";
+import { MAX_COACH_ROUNDS, degenerateEstimate, imageMime } from "./port.ts";
 import { routeTurn } from "./route-turn.ts";
 import {
-  COACH_TOOL_DEFS, MealAnalysisSchema, PROMPT_DEFAULTS,
+  COACH_TOOL_DEFS, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS,
   buildCoachContext, buildUserText,
   coachLine, type Prompts,
 } from "./prompt.ts";
@@ -383,7 +383,7 @@ export function localAgentPorts(opts: Options): LlmPorts {
 
   const analyzePhoto: AnalyzePhoto = async (input) => {
     const { analysis, versions } = await prompts();
-    const user = buildUserText(input.profile, input.targets, {
+    const base = buildUserText(input.profile, input.targets, {
       ...(input.caption !== undefined ? { caption: input.caption } : {}),
       ...(input.label !== undefined ? { label: input.label } : {}),
       ...(input.localTime !== undefined ? { localTime: input.localTime } : {}),
@@ -394,12 +394,20 @@ export function localAgentPorts(opts: Options): LlmPorts {
     const onRaw = input.onRaw === undefined ? undefined
       : (a: { text: string; modelServed: string | null }) =>
           input.onRaw!({ ...a, promptKey: "analysis", promptVersion: versions?.analysis ?? null });
-    return await complete(
+    // One deadline for the turn's every call, same rule as `openrouter.ts` (#153): the retry
+    // below shares what the first draw left.
+    const deadline = Date.now() + opts.timeoutMs;
+    const ask = (user: string) => complete(
       { system: analysis, user, images: input.images, model: opts.model },
       MealAnalysisSchema, "meal_analysis",
-      Date.now() + opts.timeoutMs, input.onCost, input.signal,
+      deadline, input.onCost, input.signal,
       { name: "meal_analysis", onCall: input.onCall, onRaw },
     );
+    let out = await ask(base);
+    // The text path's same one draw (calodex#1213) — with the failure named, or the identical
+    // prompt answers the same way.
+    if (degenerateEstimate(out)) out = await ask(base + DEGENERATE_ESTIMATE_RETRY);
+    return out;
   };
 
   const routeText: RouteText = async (input) => {

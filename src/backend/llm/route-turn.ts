@@ -3,9 +3,9 @@
 
 import type { z } from "zod";
 import type { AnalyzedMeal, RouteResult, RouteText } from "./port.ts";
-import { clampDayOffset, emptyEstimate } from "./port.ts";
+import { clampDayOffset, degenerateEstimate } from "./port.ts";
 import {
-  CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
+  CorrectionAnalysisSchema, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
   buildRouteText, buildTextCorrectionText, buildTextMealText, type Prompts,
 } from "./prompt.ts";
 
@@ -95,7 +95,7 @@ export async function routeTurn(
     if (spec !== null) {
       try {
         const analysis = await spec;
-        if (analysis.isFood && !emptyEstimate(analysis)) {
+        if (analysis.isFood && !degenerateEstimate(analysis)) {
           specConfirmed = true;
           if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
           out = { intent: "meal", analysis };
@@ -144,6 +144,10 @@ export async function routeTurn(
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
+  // The gate is handed the stored items it answers over: a row matched to one — by `from_index`
+  // or the merge's name match — is the person's own arithmetic and skips the impossibility
+  // checks; only a row answering over nothing stored is judged on its numbers (calodex#1213).
+  const kept = correctionFocus?.items ?? [];
   if (out.intent === "correction" && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
@@ -161,11 +165,11 @@ export async function routeTurn(
     } as const;
     let analysis = await ask({ ...step, user: correction });
     // One more draw on the degenerate answer — see the meal branch below.
-    if (emptyEstimate(analysis)) {
-      analysis = await ask({ ...step, user: correction + EMPTY_ESTIMATE_RETRY });
+    if (degenerateEstimate(analysis, kept)) {
+      analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
-  } else if (out.intent === "meal" && (!out.analysis || emptyEstimate(out.analysis))) {
+  } else if (out.intent === "meal" && (!out.analysis || degenerateEstimate(out.analysis))) {
     const again = { ...meal, onDelta: input.onDelta, signal: input.signal };
     // `spec` IS this call, already in flight since the turn began — null only when a focus meal
     // was present, whose speculation is the correction prompt and not this one.
@@ -174,8 +178,8 @@ export async function routeTurn(
     // (#248): schema-valid, and refusing it hands the user a failure over a real meal. One more
     // draw — with the emptiness named in the prompt this time — lands the items; a second empty
     // is still refused by the caller, never retried forever.
-    if (emptyEstimate(analysis)) {
-      analysis = await ask({ ...again, user: mealText + EMPTY_ESTIMATE_RETRY });
+    if (degenerateEstimate(analysis)) {
+      analysis = await ask({ ...again, user: mealText + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
   }

@@ -6,6 +6,7 @@
 // verdict gating, the correction loop and the coach's tools be tested without a billed call.
 
 import type { ChatSpeaker, DayCalories, DayTotals, FoodTargets, IntakeDay, MealAnalysis, MealItem, Profile, TargetBasis } from "@eait/shared";
+import { words } from "../food-index.ts";
 import type { PortionPrior } from "../store.ts";
 
 /**
@@ -79,7 +80,27 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
 }
 
 /**
- * The analyzer's degenerate answer: `isFood` true with unusable items that CANNOT be derived.
+ * One name says another: the match `mergeCorrectionItems` makes between an answered row and a
+ * stored one, exported so `degenerateEstimate` keys a row to the same stored item the merge will.
+ * Exact `name` or `name_en` first — then either one's token set containing the other's, so an
+ * unkeyed "Fried rice" finds the logged "Fried rice" and not plain "Rice".
+ */
+export function itemNameMatch(a: MealItem, b: MealItem): boolean {
+  const setsOf = (it: MealItem): Set<string>[] =>
+    [it.name_en, it.name]
+      .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
+      .filter((s) => s.size > 0);
+  const contains = (x: Set<string>, y: Set<string>): boolean => {
+    const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  };
+  return a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en)
+    || setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
+}
+
+/**
+ * The analyzer's degenerate answer: `isFood` true with items that CANNOT be what they claim.
  *
  * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
  * 2. Any item at `grams <= 0` — a food item on a plate always has positive weight; `0 g` is a
@@ -89,16 +110,50 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
  *    nothing can be derived from density. (An item with `grams > 0` and `kcal_per_100g > 0` whose
  *    `kcal` is 0 is COMPUTABLE — `prepareAnalysis` derives `grams × kcal_per_100g / 100` — and a
  *    0 kcal drink with `meal.kcal === 0` stays valid.)
+ * 4. An item whose macros outweigh the portion — protein, carbs and fat are all part of its
+ *    mass, so their sum past `grams` (100 g of fat inside 20 g of butter, calodex#1213) is not
+ *    an estimate but a contradiction. The 2 g slack covers per-macro rounding, never physics.
+ * 5. An item denser than pure fat — reported `kcal` past 9.5 kcal/g + 5, or `kcal_per_100g`
+ *    past 1000 claiming the same through a density `prepareAnalysis` would derive from
+ *    (calodex#1213). The real ceiling is ~9 (an oil is 8.8); the slack is for reported
+ *    rounding — a drizzle is 1 g of oil at a rounded 10 kcal — not for food.
+ *
+ * Checks 4 and 5 judge WHAT THE MODEL SAID, so they run only on a row that matches NO stored
+ * item (calodex#1213). `kept` carries the stored items the model was answering over (the
+ * correction's focus meal); each answered row is matched to one by `from_index`, else by the name
+ * match `mergeCorrectionItems` applies (`itemNameMatch`). A matched row is the person's own
+ * arithmetic — the stored figure, or a correction that raises it on purpose — and what this gives
+ * up is deliberate: a correction that turns 20 g of butter into 900 kcal is accepted. On confirm
+ * the proposal's own items are the `kept` ones, so only the old empty/zero checks run — the
+ * numbers were already checked when they were proposed or corrected.
  *
  * Every path routes through this single check: the LLM transports retry once on it
- * (`EMPTY_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
+ * (`DEGENERATE_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
  * storing a broken meal silently.
  */
-export function emptyEstimate(analysis: Pick<AnalyzedMeal, "isFood" | "items" | "kcal">): boolean {
+export function degenerateEstimate(
+  analysis: Pick<AnalyzedMeal, "isFood" | "kcal"> & { items: readonly CorrectionItem[] },
+  kept: readonly MealItem[] = [],
+): boolean {
   if (!analysis.isFood) return false;
   if (analysis.items.length === 0) return true;
+  // Where a row came from: the stored item its `from_index` names, else the merge's name match.
+  const fresh = (it: CorrectionItem): boolean => {
+    const i = it.from_index;
+    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < kept.length) return false;
+    return !kept.some((k) => itemNameMatch(k, it));
+  };
   for (const it of analysis.items) {
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
+    if (!fresh(it)) continue;
+    const { protein_g: p, carbs_g: c, fat_g: f } = it;
+    // A macro left unreported is missing data, not a contradiction — only a complete row can be weighed.
+    if (typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2) return true;
+    // `kcal` and `kcal_per_100g` are two claims that can disagree — each impossible figure is judged.
+    if (
+      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5 + 5)
+      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000)
+    ) return true;
   }
   const hasDerivableKcal = (it: AnalyzedMeal["items"][number]): boolean =>
     it.grams > 0
@@ -114,11 +169,15 @@ export function emptyEstimate(analysis: Pick<AnalyzedMeal, "isFood" | "items" | 
   return false;
 }
 
-/** Structural diagnostic for logs when `emptyEstimate` refuses an analysis (never names food or user text). */
-export function emptyEstimateSummary(analysis: Pick<AnalyzedMeal, "items" | "kcal">): string {
+/** Structural diagnostic for logs when `degenerateEstimate` refuses an analysis (never names food or user text). */
+export function degenerateEstimateSummary(analysis: Pick<AnalyzedMeal, "items" | "kcal">): string {
   const zeroGrams = analysis.items.filter((it) => !Number.isFinite(it.grams) || it.grams <= 0).length;
   const zeroKcal = analysis.items.filter((it) => typeof it.kcal === "number" && it.kcal <= 0).length;
-  return `kcal=${analysis.kcal}, items=${analysis.items.length}, zeroGrams=${zeroGrams}, zeroKcal=${zeroKcal}`;
+  const impossible = analysis.items.filter((it) =>
+    (typeof it.kcal === "number" && it.kcal > (it.grams ?? 0) * 9.5 + 5)
+    || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000)
+    || ((it.protein_g ?? 0) + (it.carbs_g ?? 0) + (it.fat_g ?? 0) > (it.grams ?? 0) + 2)).length;
+  return `kcal=${analysis.kcal}, items=${analysis.items.length}, zeroGrams=${zeroGrams}, zeroKcal=${zeroKcal}, impossible=${impossible}`;
 }
 
 /**

@@ -122,11 +122,13 @@ const MEAL_ANALYSIS_HEAD = {
   // BEFORE `items`, deliberately: a model fills a JSON schema roughly in the order it declares its
   // properties, so naming the reference it is measuring against comes before the weights measured
   // against it. Prompt-side only — `prepareAnalysis` strips it, because it explains an estimate
-  // rather than describing the meal, and nothing is stored that a meal card cannot show.
+  // rather than describing the meal, and nothing is stored that a meal card cannot show. `.catch`:
+  // a `scale` that cannot parse (a small model writes `plate_diameter_cm: 0`, calodex#1212) is
+  // NOTHING LOST — the field is stripped unread — while a schema failure is the whole turn.
   scale: z.object({
     reference: z.string(),
     plate_diameter_cm: z.number().positive().optional(),
-  }).nullable().optional(),
+  }).nullable().optional().catch(null),
 };
 
 const MEAL_ANALYSIS_BODY = {
@@ -144,14 +146,16 @@ const MEAL_ANALYSIS_BODY = {
   // LAST, for the mirror of `scale`'s reason: declared after everything it could improve, so the
   // model decides what it would ask having already committed to the estimate — never instead of
   // one. Prompt-side like `scale`, so `prepareAnalysis` takes it off; whether it is ever put to
-  // anybody is `logPhotoMeal`'s decision and nothing here promises it will be.
+  // anybody is `logPhotoMeal`'s decision and nothing here promises it will be. `.catch` as on
+  // `scale`: an unaskable question (one option, a bare string) is dropped, and the estimate is
+  // kept without it — failing the turn over a field the meal does not need is strictly worse.
   question: z.object({
     text: z.string().min(1).max(MAX_QUESTION),
     options: z.array(z.string().min(1).max(MAX_OPTION)).min(2).max(4),
-  }).nullable().optional(),
+  }).nullable().optional().catch(null),
   // Whether the frame is a nutrition-facts label (ieat-app#2087). Prompt-side like `scale` and
   // `question`: `analyzePhotos` reads it and `prepareAnalysis` takes it off.
-  labelRead: z.enum(["read", "unreadable"]).nullable().optional(),
+  labelRead: z.enum(["read", "unreadable"]).nullable().optional().catch(null),
 };
 
 export const MealAnalysisSchema = z.object({
@@ -185,7 +189,7 @@ const CorrectionItemSchema = MealItemSchema.extend({
  */
 export const CorrectionAnalysisSchema = z.object({
   ...MEAL_ANALYSIS_HEAD,
-  statedTotalKcal: z.number().min(10).nullable().default(null)
+  statedTotalKcal: z.number().min(10).nullable().default(null).catch(null)
     .describe("The total kcal the user stated about this meal in their own words, as a bare number (>= 10) — whether exact or a maximum like '300 kcal at most' (then the number is the maximum). Null when the user stated no total, which is nearly always: fill it ONLY on a correction whose words carry one."),
   items: z.array(CorrectionItemSchema),
   removed_item_indexes: z.array(z.number().int().min(0)).nullable().default(null)
@@ -196,7 +200,11 @@ export const CorrectionAnalysisSchema = z.object({
 export const RouteSchema = z.object({
   intent: z.enum(["answer", "meal", "correction", "redate"]),
   text: z.string().optional(),
-  analysis: MealAnalysisSchema.optional(),
+  // `.catch(undefined)`: a route reply whose embedded analysis cannot parse sheds it whole rather
+  // than failing the turn (calodex#1212). The design already lives without it — `routeText`'s
+  // focused second call supplies the analysis on a `meal`/`correction` intent, and an `answer`
+  // never needed one — so the refusal buys nothing and costs the message.
+  analysis: MealAnalysisSchema.optional().catch(undefined),
   // Unknown, not a bounded number: models commonly emit `null` for "today", and a strict type
   // rejects the whole response over its date field. Bounded in `clampDayOffset` instead.
   dayOffset: z.unknown().optional(),
@@ -464,12 +472,12 @@ Rules:
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
 /**
- * Appended to the user text of the ONE retry an empty estimate earns (#248). The model's reason
- * for `items: []` at `isFood: true` is "too vague to itemise", and the identical prompt draws the
- * same answer again — the retry works only because it says so out loud.
+ * Appended to the user text of the ONE retry a degenerate estimate earns (#248). The model's
+ * reason for `items: []` at `isFood: true` is "too vague to itemise", and the identical prompt
+ * draws the same answer again — the retry works only because it says so out loud.
  */
-export const EMPTY_ESTIMATE_RETRY =
-  "\n\nEstimate anyway. Where the description is vague or uses household measures ('a plate', 'a bowl', 'a slice', 'a big piece'), take one realistic serving in grams (> 0) and compute matching kcal and macros for every item. An empty items list or a 0 g / 0 kcal food item is never the right answer when the user named food.";
+export const DEGENERATE_ESTIMATE_RETRY =
+  "\n\nEstimate anyway. Where the description is vague or uses household measures ('a plate', 'a bowl', 'a slice', 'a big piece'), take one realistic serving in grams (> 0) and compute matching kcal and macros for every item. An empty items list, a 0 g / 0 kcal food item, or numbers no food can have (macros outweighing the portion, more than ~9 kcal per gram) is never the right answer when the user named food.";
 
 /**
  * Today's logged meals, rendered for the prompts that analyse typed text — one line each.
