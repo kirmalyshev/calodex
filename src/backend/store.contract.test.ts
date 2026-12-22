@@ -5840,10 +5840,11 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
     it("lets one of two successors live: once it is replaced, the other one's use ends the connection", async () => {
       const s = await open();
       const userId = await user();
-      const [first, mine, theirs, next] = [await pair(), await pair(), await pair(), await pair()];
+      const [first, mine, theirs] = [await pair(), await pair(), await pair()];
       await s.openMcpConnection(userId, grant, first);
       await Promise.all([mine, theirs].map((t) => s.refreshMcpConnection(first.refreshHash, CLIENT, t, GRACE)));
       clock += HOUR;
+      const next = await pair();
       expect(await s.refreshMcpConnection(mine.refreshHash, CLIENT, next, GRACE)).not.toBeNull();
       clock += HOUR / 2;
       expect(await s.refreshMcpConnection(theirs.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
