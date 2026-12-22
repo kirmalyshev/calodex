@@ -7330,6 +7330,37 @@ if (PG_URL) {
     const migrate = () => postgresStore(PG_URL, { maxConnections: 2 });
     const fresh = async () => ({ sql: await rawSql(), store: await migrate() });
 
+    it("keeps a phone's zone reported before the row said who reported it (calodex_app#4899)", async () => {
+      const { sql, store } = await fresh();
+      const old = async (platform: "ios" | "android" | "web" | null) => {
+        const { userId } = await store.upsertDeviceUser(`zone-${crypto.randomUUID()}`, "en");
+        if (platform !== null) await store.putPushToken(userId, `zone-token-${crypto.randomUUID()}`, platform);
+        // As the build before this column left it.
+        await sql`update users set timezone = 'America/New_York', timezone_by = null where id = ${userId}`;
+        return userId;
+      };
+      const [ios, android, web, none] = [await old("ios"), await old("android"), await old("web"), await old(null)];
+      await store.close();
+
+      const after = await migrate();
+      for (const u of [ios, android, web, none]) await after.setTimezone(u, "Asia/Tokyo", "web");
+      expect(await after.timezoneOf(ios)).toBe("America/New_York");
+      expect(await after.timezoneOf(android)).toBe("America/New_York");
+      // No phone to follow: the browser is the only one there.
+      expect(await after.timezoneOf(web)).toBe("Asia/Tokyo");
+      expect(await after.timezoneOf(none)).toBe("Asia/Tokyo");
+      await after.setTimezone(ios, "Europe/Paris", "app");
+      expect(await after.timezoneOf(ios)).toBe("Europe/Paris");
+      // A zone a browser is known to have set stays a browser's on the next boot.
+      await after.putPushToken(web, `zone-token-${crypto.randomUUID()}`, "ios");
+      await after.close();
+      const again = await migrate();
+      await again.setTimezone(web, "Europe/Rome", "web");
+      expect(await again.timezoneOf(web)).toBe("Europe/Rome");
+      await again.close();
+      await sql.close();
+    });
+
     it("restores an unlock that was stored as a null expiry", async () => {
       const { sql, store } = await fresh();
       const { userId } = await store.upsertDeviceUser(`mig-${crypto.randomUUID()}`, "en");

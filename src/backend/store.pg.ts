@@ -359,7 +359,7 @@ alter table users add column if not exists last_notified_date text;
 -- null falls back to the instance zone. last_notified_date stays as a column (a rollback of the
 -- code finds it) but nothing writes it any more; its state moves into push_slot once, below.
 alter table users add column if not exists timezone text;
--- Which client reported it, app or web; null is a row older than this column. A browser never replaces a phone.
+-- Which client reported it, app or web; null is a row older than this column with no phone (filled below push_tokens). A browser never replaces a phone.
 alter table users add column if not exists timezone_by text;
 create table if not exists push_slot (
   user_id    uuid not null references users(id) on delete cascade,
@@ -1525,6 +1525,12 @@ create table if not exists push_tokens (
 );
 alter table push_tokens add column if not exists app text not null default 'eait';
 create index if not exists push_tokens_user_idx on push_tokens(user_id);
+
+-- A zone from before users.timezone_by, on an account with a phone, is the phone's (calodex_app#4899):
+-- without this the first browser visit would replace it. Every boot, for what the previous build wrote meanwhile.
+update users u set timezone_by = 'app'
+ where u.timezone_by is null and u.timezone is not null
+   and exists (select 1 from push_tokens t where t.user_id = u.id and t.platform in ('ios', 'android'));
 
 -- The admin-edited notification copy. ONE row, pinned to id = 1, exactly like onboarding_content.
 -- Its own table rather than a field on that one: two admin screens, and a save of either must not
