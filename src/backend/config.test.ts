@@ -58,6 +58,7 @@ const VARS = [
   "EAIT__BACKEND__STORE_REVIEW_EMAIL", "EAIT__BACKEND__STORE_REVIEW_CODE",
   "EAIT__BACKEND__POSTHOG_KEY", "EAIT__BACKEND__POSTHOG_HOST",
   "EAIT__BACKEND__APPSFLYER_WEB_S2S_TOKEN", "EAIT__BACKEND__APPSFLYER_WEB_APP_ID",
+  "EAIT__BACKEND__MCP_TRIAL_ACCOUNTS",
 ] as const;
 
 /** A syntactically real PKCS#8 PEM. Nothing here signs with it — `web-oauth.test.ts` does that. */
@@ -115,6 +116,14 @@ describe("loadConfig", () => {
     expect(loadConfig().llmProviderSort).toBe("");
     withRequired({ EAIT__BACKEND__LLM_PROVIDER_SORT: "cheapest" });
     expect(() => loadConfig()).toThrow(/EAIT__BACKEND__LLM_PROVIDER_SORT/);
+  });
+
+  it("takes account ids only in the assistants' trial list", () => {
+    const id = crypto.randomUUID();
+    withRequired({ EAIT__BACKEND__MCP_TRIAL_ACCOUNTS: ` ${id.toUpperCase()} ` });
+    expect(loadConfig().mcpTrialAccounts).toEqual([id]);
+    withRequired({ EAIT__BACKEND__MCP_TRIAL_ACCOUNTS: "pat@example.com" });
+    expect(() => loadConfig()).toThrow(/EAIT__BACKEND__MCP_TRIAL_ACCOUNTS/);
   });
 
   it("accepts openai-compatible with no key, but never without its own models and base URL", () => {

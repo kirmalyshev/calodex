@@ -164,6 +164,31 @@ describe("discovery", () => {
   });
 });
 
+describe("the trial list", () => {
+  it("opens the server for the listed accounts while the switch is off, and for nobody else", async () => {
+    const [tester, other] = [await person(), await person()];
+    const others = await (await trade(await codeOf(await consent(other.cookie, await query())))).json() as Tokens;
+    await store.setSwitch("mcp.server", false, crypto.randomUUID());
+    expect((await get("/.well-known/oauth-authorization-server")).status).toBe(404);
+
+    config.mcpTrialAccounts = [tester.userId];
+    expect((await get("/.well-known/oauth-authorization-server")).status).toBe(200);
+    const list = (token: string) => get("/v1/connections", { authorization: `Bearer ${token}` });
+    expect((await list(tester.token)).status).toBe(200);
+    expect((await list(other.token)).status).toBe(404);
+
+    expect((await get(`/start/connect?${await query()}`, { cookie: other.cookie })).status).toBe(404);
+    expect((await consent(other.cookie, await query())).status).toBe(404);
+    const call = (t: Tokens) => post("/mcp", new URLSearchParams(), { authorization: `Bearer ${t.access_token}` });
+    expect((await call(others)).status).toBe(401);
+
+    const tokens = await (await trade(await codeOf(await consent(tester.cookie, await query())))).json() as Tokens;
+    expect((await call(tokens)).status).not.toBe(401);
+    config.mcpTrialAccounts = [];
+    expect((await call(tokens)).status).toBe(404);
+  });
+});
+
 describe("the switch", () => {
   it("off, every path is 404 and a token already issued stops working", async () => {
     const { tokens, token, cookie } = await connected();

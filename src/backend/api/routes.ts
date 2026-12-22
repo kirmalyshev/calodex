@@ -36,7 +36,7 @@ import { ONBOARDING_ORDER_VERSION, isCalendarDate } from "@eait/shared";
 import type { Store } from "../store.ts";
 import {
   forAccount,
-  MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabled, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
+  MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabledFor, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
   healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
@@ -838,7 +838,7 @@ export function createRouter(
       }
 
       if (pathname === ROUTES.connections || CONNECTION_PATH.test(pathname)) {
-        if (!canSignIn || !(await mcpEnabled(own))) return json({ error: "not found" }, 404);
+        if (!canSignIn || !(await mcpEnabledFor(own, userId))) return json({ error: "not found" }, 404);
         const match = CONNECTION_PATH.exec(pathname);
         const id = match === null ? null : decodeURIComponent(match[1]!);
         if (req.method === "GET" && id === null) return json(await connections(own, userId, mcpIssuer(req)));

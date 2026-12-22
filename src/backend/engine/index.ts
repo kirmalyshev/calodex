@@ -17,7 +17,7 @@ export {
   toAnalysis, type LogPhotoInput,
 } from "./meals.ts";
 export {
-  MCP_PATH, allowMcpAuthorization, connections, denyMcpAuthorization, disconnect, mcpAccess, mcpClientListed, mcpEnabled,
+  MCP_PATH, allowMcpAuthorization, connections, denyMcpAuthorization, disconnect, mcpAccess, mcpClientListed, mcpEnabled, mcpEnabledFor,
   mcpToken, readMcpAuthorization, revokeMcpToken,
 } from "./mcp.ts";
 export { undoChange, undoTicket, type UndoResult } from "./undo.ts";

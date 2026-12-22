@@ -5,7 +5,7 @@
 
 import type { Lang } from "@eait/shared";
 import {
-  allowMcpAuthorization, assistantsAllowed, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, readMcpAuthorization,
+  allowMcpAuthorization, assistantsAllowed, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, mcpEnabledFor, readMcpAuthorization,
   type EngineDeps,
 } from "../engine/index.ts";
 import type { McpClients } from "../mcp/clients.ts";
@@ -64,6 +64,7 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   // Before anybody is asked to sign in for it. No document is fetched until somebody has.
   if (!mcpClientListed(deps, params)) return page(connectRefused("unlisted", lang), 400);
   if (ctx.userId === null || await isAnonymous(deps, ctx.userId)) return { kind: "sign-in", request: params.toString() };
+  if (!(await mcpEnabledFor(deps, ctx.userId))) return { kind: "not-found" };
 
   if (ctx.limit(ctx.userId) !== null) return page(connectRefused("too-many", lang), 429);
   const read = await readMcpAuthorization(deps, ctx.clients, issuer, params);
