@@ -72,7 +72,7 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   }
   const target = new URL(request.redirectUri);
   return page(connect({
-    client: request.client.name, host: new URL(request.client.id).hostname,
+    client: request.client.name,
     target: target.protocol === "https:" ? target.hostname : null,
     account: await deps.store.emailForUser(ctx.userId),
     request: params.toString(), action: ctx.path,

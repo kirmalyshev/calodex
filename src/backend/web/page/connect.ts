@@ -8,8 +8,6 @@ import { escape, shell } from "./shell.ts";
  */
 export interface ConnectView {
   client: string;
-  /** The host the name is vouched for by. */
-  host: string;
   /** Where the browser goes next: a host, or null for a program on this computer. */
   target: string | null;
   /** The signed-in address, or null when the provider gave none. */
@@ -23,8 +21,8 @@ export function connect(v: ConnectView): string {
   const brand = currentBrand().name;
   const heading = fill(COPY.heading, { client: v.client, brand });
   const lead = v.account === null
-    ? fill(COPY.leadNoAddress, { client: v.client, host: v.host })
-    : fill(COPY.lead, { client: v.client, host: v.host, account: v.account });
+    ? fill(COPY.leadNoAddress, { client: v.client })
+    : fill(COPY.lead, { client: v.client, account: v.account });
   return shell(heading, `${wtop()}
 <div class="wmain one"><div class="wcol">
 <div class="sup">
@@ -35,7 +33,7 @@ export function connect(v: ConnectView): string {
 <div class="consent">
 <p>${escape(COPY.can)}</p>
 <p>${escape(fill(COPY.privacy, { client: v.client }))}</p>
-<p>${escape(fill(COPY.returns, { target: v.target ?? COPY.thisComputer }))}</p>
+<p>${escape(v.target === null ? COPY.returnsLocal : fill(COPY.returns, { target: v.target }))}</p>
 </div>
 <button class="cta p" type="submit" name="decision" value="allow">${escape(COPY.allow)}</button>
 <button class="cta s" type="submit" name="decision" value="deny">${escape(COPY.deny)}</button>

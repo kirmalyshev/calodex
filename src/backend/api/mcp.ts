@@ -6,14 +6,15 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
 import { toolServer, type LimitBilled } from "../mcp/tools.ts";
-import { boundedText } from "../mcp/clients.ts";
+import { boundedText, registered } from "../mcp/clients.ts";
 import { START_PREFIX } from "../web/start.ts";
 
 const RESOURCE_METADATA = "/.well-known/oauth-protected-resource";
 const SERVER_METADATA = "/.well-known/oauth-authorization-server";
 const TOKEN_PATH = "/oauth/token";
 const REVOKE_PATH = "/oauth/revoke";
-const PATHS = new Set([MCP_PATH, RESOURCE_METADATA, `${RESOURCE_METADATA}${MCP_PATH}`, SERVER_METADATA, TOKEN_PATH, REVOKE_PATH]);
+const REGISTER_PATH = "/oauth/register";
+const PATHS = new Set([MCP_PATH, RESOURCE_METADATA, `${RESOURCE_METADATA}${MCP_PATH}`, SERVER_METADATA, TOKEN_PATH, REVOKE_PATH, REGISTER_PATH]);
 
 /** A token request is a few hundred bytes; an MCP call is a tool name and a sentence. */
 const MAX_FORM_BYTES = 8 * 1024;
@@ -63,6 +64,16 @@ export async function mcpRoutes(req: Request, pathname: string, ctx: McpContext)
     return json(result, "error" in result ? 400 : 200);
   }
 
+  if (pathname === REGISTER_PATH) {
+    if (req.method !== "POST") return json({ error: "method not allowed" }, 405, { allow: "POST" });
+    const asked = await boundedText(req, MAX_FORM_BYTES).then((t) => JSON.parse(t ?? "null") as { redirect_uris?: unknown } | null, () => null).catch(() => null);
+    const client = registered(deps.config, asked?.redirect_uris);
+    return client === null ? json({ error: "invalid_redirect_uri" }, 400) : json({
+      client_id: client.id, client_name: client.name, redirect_uris: client.redirectUris,
+      token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
+    }, 201);
+  }
+
   if (req.method !== "GET") return json({ error: "method not allowed" }, 405, { allow: "GET" });
   if (pathname === SERVER_METADATA) {
     return json({
@@ -70,6 +81,7 @@ export async function mcpRoutes(req: Request, pathname: string, ctx: McpContext)
       authorization_endpoint: `${issuer}${START_PREFIX}/connect`,
       token_endpoint: `${issuer}${TOKEN_PATH}`,
       revocation_endpoint: `${issuer}${REVOKE_PATH}`,
+      registration_endpoint: `${issuer}${REGISTER_PATH}`,
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code", "refresh_token"],
       code_challenge_methods_supported: ["S256"],
