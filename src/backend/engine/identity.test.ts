@@ -101,7 +101,7 @@ describe("a revocation interrupted halfway through", () => {
 it("a revocation disconnects the account's AI assistants too", async () => {
   const { userId } = await store.upsertDeviceUser(device(), "en");
   await store.addIdentity(userId, "apple", "with-assistant");
-  await store.openMcpConnection(userId, { clientId: "https://claude.ai/c", clientName: "Claude" }, {
+  await store.openMcpConnection(userId, { clientId: "https://claude.ai/c", clientName: "Claude", terms: 1 }, {
     accessHash: "a".repeat(64), accessExpiresAt: Date.now() + 60_000, refreshHash: "b".repeat(64), refreshExpiresAt: Date.now() + 60_000,
   });
   expect(await revokeAppleIdentity(depsFor(store), "with-assistant", Date.now())).toBe("unlinked");
