@@ -261,6 +261,8 @@ export const ICONS = {
   plus: line('<path d="M12 5v14M5 12h14"/>'),
   search: line('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
   check: line('<path d="M5 12l5 5 9-10"/>'),
+  /** The AI assistants card's Copy link (#1180). */
+  copy: line('<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15a2 2 0 0 1-1-1.7V6a2 2 0 0 1 2-2h7.3a2 2 0 0 1 1.7 1"/>'),
   /** Saved meals (ieat-app#907): the meal menu's "Save meal" and the saved list. */
   bookmark: line('<path d="M7 4h10v16l-5-3.5L7 20z"/>'),
   /** pay-paywall's "checked against your plan" benefit — the circle, with the tick inside it. */

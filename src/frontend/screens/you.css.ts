@@ -61,6 +61,14 @@ export const youCss = `
 .you .refcard p { margin: 6px 0 0; }
 .you .refcard .cta { margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .you .refcard .refst { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); display: flex; flex-direction: column; gap: 4px; }
+/* AI assistants (#1180) — phone/you-mcp*.html: Refer a friend's card, then a row per connected assistant. */
+.you .refcard .asrows { margin: 14px 0 -12px; }
+.you .refcard .asrows .opt { width: 100%; padding: 12px 0; font: inherit; font-size: 15px; align-items: center; color: inherit;
+  text-align: left; background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; cursor: pointer; }
+.you .refcard .asrows .opt .ico { margin-left: auto; width: 16px; height: 16px; flex: 0 0 16px; color: var(--muted); }
+.panel .asline { margin: 0; }
+.panel .asline:empty { display: none; }
+.panel button.cta.s.asoff { color: var(--bad); }
 .you .urows .opt { padding: 13px 0; font-size: 15px; font-weight: 500; }
 .you .urows .opt .ov { margin-left: auto; font-size: 13px; color: var(--muted); }
 /* The Support row's provider links (#200) — quiet, and each one reachable on its own (44px). */
