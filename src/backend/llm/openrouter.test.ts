@@ -352,9 +352,10 @@ describe("routeText", () => {
     expect(out.intent).toBe("correction");
     // One focused call — the echo is not degenerate, so no DEGENERATE_ESTIMATE_RETRY second draw.
     expect(bodies.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
-    // What the model ADDED is still judged: the same answer minus the stored echo is refused.
+    // What the model ADDED is still judged: an impossible row matching no stored item is refused.
     const { llm: llm2, bodies: bodies2 } = ports([{ intent: "correction" }, {
-      ...echoed, items: [echoed.items[1], { ...echoed.items[0], grams: 20, kcal: 900 }],
+      ...echoed, items: [echoed.items[1], { name: "Sauce", name_en: "sauce", grams: 20, kcal: 900,
+        protein_g: 0, carbs_g: 0, fat_g: 20, kcal_per_100g: 4500 }],
     }]);
     const out2 = await llm2.routeText(input);
     expect(out2.intent).toBe("correction");
@@ -369,13 +370,15 @@ describe("routeText", () => {
     const out3 = await llm3.routeText(input);
     expect(out3.intent).toBe("correction");
     expect(bodies3.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
-    // A matched row at a clearly worse density than its stored one is refused still.
+    // A matched row is never retried, however dense it claims to be — a correction that raises a
+    // stored figure on purpose is the person's own claim, and the give-up is deliberate
+    // (calodex#1213): 900 kcal on a stored 20 g of butter lands.
     const denser = { ...echoed, items: [
       { ...echoed.items[0]!, grams: 50, kcal: 700, kcal_per_100g: 1400, from_index: 0 },
     ] };
     const { llm: llm4, bodies: bodies4 } = ports([{ intent: "correction" }, denser]);
     await llm4.routeText(input);
-    expect(bodies4.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+    expect(bodies4.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
   });
 
   test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {

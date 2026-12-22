@@ -88,9 +88,10 @@ export async function routeTurn(
     // The classifier failed, but the speculation it fired in parallel may already hold a whole
     // analysis — a meal the model read is kept, never dropped for the route's failure. First on
     // the `openai` dialect (calodex#1207), now everywhere: OpenRouter's router overran its own
-    // 400-token bound and lost a typed meal the same way (calodex#1225). The deltas replay only
-    // on success — a turn that fails must not first stream the items of a meal that does not
-    // exist.
+    // 400-token bound and lost a typed meal the same way (calodex#1225). `isFood` says whether
+    // there is one to keep: a question the meal prompt could not make food of still throws the
+    // route's error. The deltas replay only on success — a turn that fails must not first stream
+    // the items of a meal that does not exist.
     if (spec !== null) {
       try {
         const analysis = await spec;
@@ -143,9 +144,9 @@ export async function routeTurn(
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
-  // The gate is handed the stored items it answers over: a `typed` item's storage-unit grams are
-  // not a weight the model claimed, and an answer keyed to it by `from_index` scales the person's
-  // own numbers rather than estimating a portion (calodex#1212).
+  // The gate is handed the stored items it answers over: a row matched to one — by `from_index`
+  // or the merge's name match — is the person's own arithmetic and skips the impossibility
+  // checks; only a row answering over nothing stored is judged on its numbers (calodex#1213).
   const kept = correctionFocus?.items ?? [];
   if (out.intent === "correction" && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
@@ -163,9 +164,8 @@ export async function routeTurn(
       onDelta: input.onDelta, signal: input.signal,
     } as const;
     let analysis = await ask({ ...step, user: correction });
-    // One more draw on the degenerate answer — see the meal branch below. A total the person
-    // stated stays their claim: `statedTotalKcal` exempts rows it scales (calodex#1212).
-    if (degenerateEstimate(analysis, kept, { statedTotal: analysis.statedTotalKcal != null })) {
+    // One more draw on the degenerate answer — see the meal branch below.
+    if (degenerateEstimate(analysis, kept)) {
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };

@@ -105,29 +105,27 @@ export function itemNameMatch(a: MealItem, b: MealItem): boolean {
  * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
  * 2. Any item at `grams <= 0` — a food item on a plate always has positive weight; `0 g` is a
  *    refused portion, not an ingredient (calodex_app#4663).
- * 3. Any item whose macros outweigh the portion — protein, carbs and fat are all part of its
- *    mass, so their sum past `grams` (100 g of fat inside 20 g of butter, calodex#1213) is not
- *    an estimate but a contradiction. The 2 g slack covers per-macro rounding, never physics.
- * 4. Any item denser than pure fat — reported `kcal` past 9.5 kcal/g + 5, or `kcal_per_100g`
- *    past 1000 claiming the same through a density `prepareAnalysis` would derive from
- *    (calodex#1213). The real ceiling is ~9 (an oil is 8.8); the slack is for reported
- *    rounding — a drizzle is 1 g of oil at a rounded 10 kcal — not for food.
- * 5. Every item reporting `kcal <= 0` with no usable density (`grams × kcal_per_100g / 100`
+ * 3. Every item reporting `kcal <= 0` with no usable density (`grams × kcal_per_100g / 100`
  *    rounding to 0) while the meal total is `> 0` — the meal claims calories no item carries and
  *    nothing can be derived from density. (An item with `grams > 0` and `kcal_per_100g > 0` whose
  *    `kcal` is 0 is COMPUTABLE — `prepareAnalysis` derives `grams × kcal_per_100g / 100` — and a
  *    0 kcal drink with `meal.kcal === 0` stays valid.)
+ * 4. An item whose macros outweigh the portion — protein, carbs and fat are all part of its
+ *    mass, so their sum past `grams` (100 g of fat inside 20 g of butter, calodex#1213) is not
+ *    an estimate but a contradiction. The 2 g slack covers per-macro rounding, never physics.
+ * 5. An item denser than pure fat — reported `kcal` past 9.5 kcal/g + 5, or `kcal_per_100g`
+ *    past 1000 claiming the same through a density `prepareAnalysis` would derive from
+ *    (calodex#1213). The real ceiling is ~9 (an oil is 8.8); the slack is for reported
+ *    rounding — a drizzle is 1 g of oil at a rounded 10 kcal — not for food.
  *
- * The checks judge WHAT THE MODEL SAID, so an item it merely re-emits from the stored meal is
- * not its claim (calodex#1212). `kept` carries the stored items the model was answering over (the
+ * Checks 4 and 5 judge WHAT THE MODEL SAID, so they run only on a row that matches NO stored
+ * item (calodex#1213). `kept` carries the stored items the model was answering over (the
  * correction's focus meal); each answered row is matched to one by `from_index`, else by the name
- * match `mergeCorrectionItems` applies (`itemNameMatch`). A MATCHED row is exempt from checks 3
- * and 4 unless it is clearly worse per gram than the stored one — a few percent of slack for
- * rounding — because the stored figure is the person's own arithmetic (typed in as numbers, or
- * whatever a meal already claims) and a correction that keeps or softens it is theirs; a model
- * that turns 20 g of butter into 900 kcal IS caught. A row that comes from no stored item is
- * judged as the model's estimate, and a `statedTotal` — the person's own "it was 1500 kcal" —
- * exempts a matched row outright, however dense it makes it.
+ * match `mergeCorrectionItems` applies (`itemNameMatch`). A matched row is the person's own
+ * arithmetic — the stored figure, or a correction that raises it on purpose — and what this gives
+ * up is deliberate: a correction that turns 20 g of butter into 900 kcal is accepted. On confirm
+ * the proposal's own items are the `kept` ones, so only the old empty/zero checks run — the
+ * numbers were already checked when they were proposed or corrected.
  *
  * Every path routes through this single check: the LLM transports retry once on it
  * (`DEGENERATE_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
@@ -136,51 +134,25 @@ export function itemNameMatch(a: MealItem, b: MealItem): boolean {
 export function degenerateEstimate(
   analysis: Pick<AnalyzedMeal, "isFood" | "kcal"> & { items: readonly CorrectionItem[] },
   kept: readonly MealItem[] = [],
-  /** `statedTotal`: this answer's numbers scale a total the person stated — their claim, not an estimate. */
-  opts?: { statedTotal?: boolean },
 ): boolean {
   if (!analysis.isFood) return false;
   if (analysis.items.length === 0) return true;
   // Where a row came from: the stored item its `from_index` names, else the merge's name match.
-  const storedFor = (it: CorrectionItem): MealItem | undefined => {
+  const fresh = (it: CorrectionItem): boolean => {
     const i = it.from_index;
-    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < kept.length) return kept[i];
-    return kept.find((k) => k.name === it.name || (k.name_en !== undefined && k.name_en === it.name_en))
-      ?? kept.find((k) => itemNameMatch(k, it));
+    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < kept.length) return false;
+    return !kept.some((k) => itemNameMatch(k, it));
   };
-  const macroPerG = (it: MealItem): number | undefined =>
-    typeof it.protein_g === "number" && typeof it.carbs_g === "number" && typeof it.fat_g === "number"
-      ? (it.protein_g + it.carbs_g + it.fat_g) / it.grams : undefined;
-  // The stored row's own densities, in whatever figure it claims them — kcal per gram first,
-  // per-100 g when that is what it carries, derived from the other when it lacks one.
-  const storedKcalPerG = (k: MealItem): number | undefined =>
-    typeof k.kcal === "number" && Number.isFinite(k.kcal) && k.grams > 0 ? k.kcal / k.grams
-      : typeof k.kcal_per_100g === "number" ? k.kcal_per_100g / 100 : undefined;
-  const storedPer100 = (k: MealItem): number | undefined =>
-    typeof k.kcal_per_100g === "number" ? k.kcal_per_100g
-      : typeof k.kcal === "number" && Number.isFinite(k.kcal) && k.grams > 0 ? k.kcal * 100 / k.grams : undefined;
-  // A stored row gives the impossible figure a baseline: only clearly worse than it (5% slack for
-  // rounding) is the model's own invention; no baseline at all is judged as invented too.
-  const worseThan = (a: number | undefined, b: number | undefined): boolean =>
-    a !== undefined && (b === undefined || a > b * 1.05);
   for (const it of analysis.items) {
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
-    if (it.typed === true) continue;
-    const stored = storedFor(it);
-    if (stored !== undefined && opts?.statedTotal === true) continue;
+    if (!fresh(it)) continue;
     const { protein_g: p, carbs_g: c, fat_g: f } = it;
     // A macro left unreported is missing data, not a contradiction — only a complete row can be weighed.
+    if (typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2) return true;
+    // `kcal` and `kcal_per_100g` are two claims that can disagree — each impossible figure is judged.
     if (
-      typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2
-      && (stored === undefined || worseThan((p + c + f) / it.grams, macroPerG(stored)))
-    ) return true;
-    // `kcal` and `kcal_per_100g` are two claims that can disagree — each impossible figure is
-    // compared against the stored row's own claim of THAT figure, per dimension.
-    if (
-      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5 + 5
-        && (stored === undefined || worseThan(it.kcal / it.grams, storedKcalPerG(stored))))
-      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000
-        && (stored === undefined || worseThan(it.kcal_per_100g, storedPer100(stored))))
+      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5 + 5)
+      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000)
     ) return true;
   }
   const hasDerivableKcal = (it: AnalyzedMeal["items"][number]): boolean =>

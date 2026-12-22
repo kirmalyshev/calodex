@@ -1205,7 +1205,9 @@ export async function confirmPendingMeal(
   // A proposal written before the empty-estimate gate (#248, calodex_app#4663), or by a deploy that
   // did not have it: whatever the row claims, a degenerate food estimate is never recorded. The
   // proposal goes, so a retry meets "expired" rather than being offered the same broken estimate.
-  if (!pending.analysis.isFood || degenerateEstimate(pending.analysis)) {
+  // The proposal's own items ride as `kept`, so only the empty/zero checks run — the numbers were
+  // already checked when they were proposed or corrected (calodex#1213).
+  if (!pending.analysis.isFood || degenerateEstimate(pending.analysis, pending.analysis.items)) {
     if (!(await deps.store.dropPending(userId, pendingId))) return (await alreadyLogged()) ?? { kind: "expired" };
     if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${degenerateEstimateSummary(pending.analysis)})`);
     return { kind: "analysis-failed" };
