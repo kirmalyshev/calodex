@@ -195,7 +195,8 @@ function cleanWorkout(
   if (typeof raw !== "object" || raw === null) return null;
   const w = raw as Record<string, unknown>;
   if (typeof w.id !== "string" || !UUID.test(w.id)) return null;
-  if (typeof w.kind !== "number" || !Number.isInteger(w.kind)) return null;
+  const id = w.id.toLowerCase();
+  if (typeof w.kind !== "number" || !Number.isInteger(w.kind) || w.kind < 0 || w.kind > 2_147_483_647) return null;
   if (typeof w.start !== "string" || typeof w.end !== "string") return null;
   const start = Date.parse(w.start);
   const end = Date.parse(w.end);
@@ -211,7 +212,7 @@ function cleanWorkout(
     ? w.kcal
     : null;
   return {
-    id: w.id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+    id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
     kcal, activeEnergy: w.activeEnergy,
   };
 }
