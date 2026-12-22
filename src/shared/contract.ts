@@ -1066,8 +1066,8 @@ export interface ProfileResponse {
    *
    * DEFAULT NULL: the switch ships off and nothing is configured. WHILE IT IS LIVE THE EXIT OFFER
    * IS NOT: `exitOfferEnabled` answers false on both platforms (the stored switches are not
-   * written) and `paywall.exitOffer` is null, so a decline never meets a second discount. A server
-   * that predates the field sends none — read that as null.
+   * written) and `paywall.exitOffer` is null, so a decline never meets a second discount. The web keeps
+   * its exit offer while the promotion has no web checkout (calodex_app#4906). A server that predates the field sends none — read that as null.
    */
   promo: PaywallPromo | null;
   /**

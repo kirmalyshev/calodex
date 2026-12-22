@@ -78,14 +78,15 @@ async function limitsOf(deps: EngineDeps, userId: string, entitled: boolean): Pr
  * reaches a client its switch has not armed.
  *
  * A LIVE PROMOTION SUPPRESSES BOTH (ieat-app#3604): a decline never meets a second discount while
- * one is running. Only this answer changes; the stored switches are not written, so the offer is
+ * one is running. The web keeps its own while the promotion has no web checkout, because nothing
+ * else is discounted there (calodex_app#4906). Only this answer changes; the stored switches are not written, so the offer is
  * back on the first response after the promotion ends. `/start/checkout?plan=exit` reads this too.
  */
 export async function exitOfferEnabledOf(deps: EngineDeps, promo: PaywallPromo | null): Promise<ExitOfferSwitches> {
-  if (promo !== null) return { ios: false, web: false };
+  const webPromo = promo !== null && Boolean(deps.config.promoNewYear?.webCheckoutUrl);
   return {
-    ios: await switchOn(deps, "paywall.exit-offer.ios"),
-    web: await switchOn(deps, "paywall.exit-offer.web"),
+    ios: promo === null && await switchOn(deps, "paywall.exit-offer.ios"),
+    web: !webPromo && await switchOn(deps, "paywall.exit-offer.web"),
   };
 }
 
