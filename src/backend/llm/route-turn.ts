@@ -190,13 +190,9 @@ export async function routeTurn(
   // meal — degrades to `answer` rather than throwing, because the model usually explains itself
   // in `text` and an exception is a worse reply than that explanation.
   //
-  // An EMPTY `text` on an `answer` is passed through, not refused here. It used to be refused,
-  // because the router's sentence was the reply and an empty one reached the phone as a blank
-  // bubble. The reply is the coach's now, and the router's sentence is only its fallback — so the
-  // decision "is there anything to say" belongs to `handleText`, which has the coach's answer in
-  // hand: it refuses with `analysis-failed` only when the coach failed AND this text is empty.
-  // A small router model answers `answer` with no text often enough that refusing here would
-  // take the coach down with it.
+  // An EMPTY `text` on an `answer` is passed through, not refused here. The reply is the coach's —
+  // the router's sentence is never shown (calodex#1220) — and a small router model answers
+  // `answer` with no text often enough that refusing here would take the coach down with it.
   switch (out.intent) {
     case "meal":
       if (!out.analysis) break;

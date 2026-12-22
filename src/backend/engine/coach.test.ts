@@ -253,31 +253,12 @@ describe("the coach turn", () => {
     expect(h[h.length - 1]!.text).toBe(`line ${COACH_HISTORY_LINES + 4}`);
   });
 
-  it("falls back to the router's own sentence when the coach fails, and still keeps the turn", async () => {
+  it("refuses as analysis-failed when the coach fails — the router's sentence is not the answer", async () => {
+    // The router's `text` computes nothing about the person's day: it once stated a pending meal's
+    // protein as what was left of it (calodex#1220). A guess shown as fact is worse than the honest
+    // refusal; and an `answered` nobody computed would be kept forever as a line that was never
+    // true. So nothing is kept either.
     const llm: LlmPorts = { ...demoPorts(), coach: async () => { throw new Error("the coach is down"); } };
-    const d = makeDeps(llm);
-    const userId = await onboard();
-    const res = await handleText(d, userId, { text: "how much protein have I had?" });
-    expect(res.kind).toBe("answered");
-    if (res.kind === "answered") {
-      expect(res.text).toContain("Demo answer");
-      expect(res.suggestions).toBeUndefined();
-      // The question was Gabie's to answer, so the router's fallback sentence is hers too.
-      expect(res.speaker).toBe("gabie");
-    }
-    const lines = await store.chatBefore(userId, null, 10);
-    expect(lines).toHaveLength(2);
-    expect(lines[0]!.speaker).toBe("gabie");
-  });
-
-  it("refuses as analysis-failed when the coach fails and the router had nothing to say either", async () => {
-    // Neither side produced a sentence. An empty `answered` would be filtered out of the thread
-    // and off the screen — a turn that vanished — so it is the refusal the app words instead.
-    const llm: LlmPorts = {
-      ...demoPorts(),
-      routeText: async () => ({ intent: "answer", text: "" }),
-      coach: async () => { throw new Error("the coach is down"); },
-    };
     const d = makeDeps(llm);
     const userId = await onboard();
     expect((await handleText(d, userId, { text: "how much protein have I had?" })).kind).toBe("analysis-failed");
