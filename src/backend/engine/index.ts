@@ -6,7 +6,7 @@ export { forAccount } from "./zone.ts";
 export { checkCaps, type CapScope } from "./caps.ts";
 export { adminUserChat, adminUserDiary, adminRangeOf, adminWindowEcho, ADMIN_MEAL_ROWS, adminRecognitions, adminRecognition, type AdminDiary } from "./admin.ts";
 export {
-  adminUsers, adminUserSummary, applyRevenueCatEvent, applyRevenueCatTransfer, dailyPhotoCap, entitlementFor,
+  adminUsers, adminUserSummary, applyRevenueCatEvent, applyRevenueCatTransfer, assistantsAllowed, dailyPhotoCap, entitlementFor,
   freeAnalysesFor, setUserCap, userCap,
   type AdminUser, type AdminUserSummary, type AdminUsers, type ApplyOutcome, type RevenueCatEvent,
   type RevenueCatTransfer, type UserCap,
@@ -17,9 +17,10 @@ export {
   toAnalysis, type LogPhotoInput,
 } from "./meals.ts";
 export {
-  MCP_PATH, allowMcpAuthorization, connections, denyMcpAuthorization, disconnect, mcpAccess, mcpClientListed, mcpEnabled,
+  MCP_PATH, allowMcpAuthorization, connections, denyMcpAuthorization, disconnect, mcpAccess, mcpClientListed, mcpEnabled, mcpEnabledFor,
   mcpToken, readMcpAuthorization, revokeMcpToken,
 } from "./mcp.ts";
+export { undoChange, undoTicket, type UndoResult } from "./undo.ts";
 export { handleText, type HandleTextInput } from "./text.ts";
 export { mealCard, preloadMealCardAtBoot } from "./meal-card-lazy.ts";
 export type { MealCardImage, MealCardInput } from "./meal-card.ts";
