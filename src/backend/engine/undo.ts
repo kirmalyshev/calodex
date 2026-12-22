@@ -6,16 +6,24 @@
 
 import type { MealRecord } from "@eait/shared";
 import type { UndoTicket } from "../store.ts";
+import { hashToken } from "../auth/tokens.ts";
 import type { EngineDeps } from "./deps.ts";
 import { afterCorrection, remember } from "./chat.ts";
-import { gatedVerdicts } from "./day-ledger.ts";
+import { gatedVerdicts, judged } from "./day-ledger.ts";
 import { changeLine, sumTotals } from "./meals.ts";
 import { evaluateMilestones } from "./milestones.ts";
 
 export const UNDO_TTL_MS = 24 * 60 * 60 * 1000;
 
-export const undoTicket = (connectionId: string): UndoTicket =>
-  ({ id: crypto.randomUUID(), connectionId, expiresAt: Date.now() + UNDO_TTL_MS });
+/**
+ * The ticket of one change. ITS ID IS MADE FROM THE CALL, not drawn: an assistant that lost the answer
+ * asks again, and the same call must find the change it already made instead of making it twice.
+ */
+export async function undoTicket(connectionId: string, ...call: unknown[]): Promise<UndoTicket> {
+  const h = await hashToken(JSON.stringify([connectionId, ...call]));
+  const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  return { id, connectionId, expiresAt: Date.now() + UNDO_TTL_MS };
+}
 
 export type UndoResult = { kind: "undone"; meal: MealRecord } | { kind: "expired" } | { kind: "meal-changed" };
 
@@ -28,7 +36,9 @@ export async function undoChange(deps: EngineDeps, userId: string, connectionId:
   const undo = await deps.store.mealUndo(userId, connectionId, undoId);
   if (undo === null) return { kind: "expired" };
   const { before, afterVersion } = undo;
-  const verdicts = await gatedVerdicts(deps, userId, before, before.date);
+  const changed = await deps.store.getMeal(userId, before.id);
+  // By the day it is on NOW: the person may have moved it since, which an undo leaves alone.
+  const verdicts = await gatedVerdicts(deps, userId, before, changed?.date ?? before.date);
 
   if (afterVersion === null) {
     const meal = await deps.store.restoreDeletedMeal(userId, connectionId, undoId, verdicts);
@@ -37,7 +47,6 @@ export async function undoChange(deps: EngineDeps, userId: string, connectionId:
     return { kind: "undone", meal };
   }
 
-  const changed = await deps.store.getMeal(userId, before.id);
   const meal = await deps.store.updateMealIfVersion(userId, before.id, {
     items: before.items, kcal: before.kcal, protein_g: before.protein_g, carbs_g: before.carbs_g, fat_g: before.fat_g,
     satfat_g: before.satfat_g, fiber_g: before.fiber_g, sugar_g: before.sugar_g, sodium_mg: before.sodium_mg,
@@ -50,7 +59,7 @@ export async function undoChange(deps: EngineDeps, userId: string, connectionId:
   // The thread says what the numbers are now, as it did when the correction moved them.
   const profile = await deps.store.getProfile(userId);
   await remember(deps, userId, async () => afterCorrection(
-    deps, userId, meal, sumTotals(await deps.store.mealsForDate(userId, meal.date)), profile ? changeLine(changed, meal, profile) : null,
+    deps, userId, meal, sumTotals(await deps.store.mealsForDate(userId, meal.date)), profile ? changeLine((await judged(deps, userId, [changed]))[0]!, meal, profile) : null,
   ));
   return { kind: "undone", meal };
 }

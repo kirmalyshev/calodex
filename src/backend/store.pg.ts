@@ -2504,7 +2504,6 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   getMeals: 0,
   updateMeal: 0,
   deleteMeal: 0,
-  keepForUndo: 0,
   deleteMealForUndo: 0,
   mealUndo: 0,
   restoreDeletedMeal: 0,
@@ -5482,8 +5481,16 @@ export async function postgresStore(
       return out === "conflict" ? null : out;
     },
 
-    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number) {
-      return writeMeal(userId, mealId, patch, version);
+    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number, undo) {
+      if (undo === undefined || !UUID.test(mealId)) return writeMeal(userId, mealId, patch, version);
+      return await inTx(async (tx) => {
+        // Locked, so the version copied is the version written and an app delete waits for both.
+        await tx`
+          insert into mcp_undo (id, connection_id, user_id, meal_id, before, after_version, expires_at)
+          select ${undo.id}, ${undo.connectionId}, m.user_id, m.id, to_jsonb(m), m.version + 1, ${new Date(undo.expiresAt)}
+          from meals m where m.id = ${mealId} and m.user_id = ${userId} and m.version = ${version} for update`;
+        return writeMeal(userId, mealId, patch, version);
+      });
     },
 
     async mealsForDate(userId, date) {
@@ -5832,7 +5839,11 @@ export async function postgresStore(
           return null;
         }
         const at = new Date(now());
-        await tx`update mcp_tokens set spent_at = ${at} where token_hash = ${refreshHash} and spent_at is null`;
+        // A first use spends every sibling a repeat inside the grace left behind, so two holders of one
+        // token cannot both go on: whoever comes second is a reuse. A repeat itself spends nothing.
+        if (t.spent_at === null) {
+          await tx`update mcp_tokens set spent_at = ${at} where connection_id = ${c.id} and kind = 'refresh' and spent_at is null`;
+        }
         await tx`update mcp_connections set last_used_at = ${at} where id = ${c.id}`;
         await insertMcpTokens(tx, String(c.user_id), String(c.id), tokens);
         return { userId: String(c.user_id), connectionId: String(c.id), clientId, scopes: mcpScopes(c.scopes) };
@@ -5890,18 +5901,6 @@ export async function postgresStore(
       return rows.length;
     },
 
-    async keepForUndo(userId, mealId, version, undo) {
-      if (!UUID.test(mealId)) return false;
-      const rows = await sql`
-        insert into mcp_undo (id, connection_id, user_id, meal_id, before, after_version, expires_at)
-        select ${undo.id}, ${undo.connectionId}, m.user_id, m.id, to_jsonb(m), m.version + 1, ${new Date(undo.expiresAt)}
-        from meals m where m.id = ${mealId} and m.user_id = ${userId} and m.version = ${version}
-        on conflict (id) do update set before = excluded.before, after_version = excluded.after_version
-          where mcp_undo.user_id = excluded.user_id and mcp_undo.meal_id = excluded.meal_id
-        returning id`;
-      return rows.length > 0;
-    },
-
     async deleteMealForUndo(userId, mealId, undo) {
       if (!UUID.test(mealId)) return false;
       return await inTx(async (tx) => {
@@ -5924,11 +5923,12 @@ export async function postgresStore(
     async mealUndo(userId, connectionId, undoId) {
       if (!UUID.test(undoId)) return null;
       const [r] = await sql`
-        select before, after_version from mcp_undo
+        select before, after_version, expires_at from mcp_undo
         where id = ${undoId} and user_id = ${userId} and connection_id = ${connectionId} and expires_at > ${new Date(now())}`;
       if (!r) return null;
       return {
         before: toMeal(json<MealRow>(r.before, {} as MealRow), await restrictionsOf(userId)),
+        expiresAt: new Date(r.expires_at as string).getTime(),
         afterVersion: r.after_version === null ? null : num(r.after_version),
       };
     },

@@ -549,6 +549,7 @@ export interface UndoTicket {
   expiresAt: number;
 }
 export interface MealUndo {
+  expiresAt: number;
   /** The meal as it was. */
   before: MealRecord;
   /** The version the correction left the meal at, or null when the change was a deletion. */
@@ -1633,7 +1634,8 @@ export interface Store {
   /**
    * Replace a refresh token. The presented one is marked spent, not deleted, so its reuse can be
    * recognised: within `graceMs` of being spent it is a client that lost the answer and is served;
-   * after that it is a stolen copy, and the whole connection goes. Null is a refusal.
+   * after that it is a stolen copy, and the whole connection goes. Of the successors such a repeat
+   * leaves, only one goes on: its first use spends the others. Null is a refusal.
    */
   refreshMcpConnection(
     refreshHash: string, clientId: string, tokens: McpTokenPair, graceMs: number,
@@ -1656,8 +1658,6 @@ export interface Store {
   // A copy of one meal as it was, for a change made over MCP and for no other. It hangs off the
   // connection, so a disconnect and an account deletion take it with them, and `deleteMeal` (the
   // app's own delete) drops every copy of that meal: what a person deletes there is gone.
-  /** Copy the meal before a correction, if it is still at `version`; false when it is not. The same ticket again replaces its copy. */
-  keepForUndo(userId: string, mealId: string, version: number, undo: UndoTicket): Promise<boolean>;
   /** Copy the meal and its photos, and delete it, as one write. False when there is no such meal. */
   deleteMealForUndo(userId: string, mealId: string, undo: UndoTicket): Promise<boolean>;
   /** The copy, while it is live and only for the connection that made the change. */
@@ -2527,8 +2527,11 @@ export interface Store {
    * `updateMeal` that lands only if the row is still at `version` — the one the caller read with
    * `getMealVersioned`. `"conflict"` means a write got in between: re-read and re-merge, never
    * overwrite. null is the vanished row, as in `updateMeal`.
+   *
+   * `undo` is a connected assistant's correction (#1180): the meal as it was is copied IN THE SAME
+   * WRITE, so there is a copy exactly when the correction landed. A ticket already used throws.
    */
-  updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number): Promise<MealRecord | "conflict" | null>;
+  updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number, undo?: UndoTicket): Promise<MealRecord | "conflict" | null>;
   /** The meal and its photos (#608). True when this call removed the caller's meal. */
   deleteMeal(userId: string, mealId: string): Promise<boolean>;
   /** With each meal's `version`: the phone's mirror into Apple Health orders two copies by it. */

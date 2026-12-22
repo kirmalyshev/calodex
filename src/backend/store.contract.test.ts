@@ -5779,6 +5779,14 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       expect(await s.spendMcpCode(hash)).toBeNull();
     });
 
+    it("gives a code to one of two callers at the same moment", async () => {
+      const s = await open();
+      const hash = await secret();
+      await s.putMcpCode(await user(), hash, code());
+      const got = await Promise.all([1, 2, 3, 4].map(() => s.spendMcpCode(hash)));
+      expect(got.filter((g) => g !== null)).toHaveLength(1);
+    });
+
     // The copies kept so that an assistant's change can be undone.
     const DAY = 24 * HOUR;
     const PHOTO = { position: 0, mime: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 1, 2, 3]) };
@@ -5807,17 +5815,34 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();
     });
 
-    it("keeps a correction's copy only of the version it names", async () => {
+    it("copies a meal in the write that corrects it, so a copy means the correction landed", async () => {
       const { s, userId, connectionId, m, ticket } = await undoable();
-      expect(await s.keepForUndo(userId, m.id, 7, ticket())).toBe(false);
+      const lost = ticket();
+      expect(await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 7, lost)).toBe("conflict");
+      expect(await s.mealUndo(userId, connectionId, lost.id)).toBeNull();
       const t = ticket();
-      expect(await s.keepForUndo(userId, m.id, 0, t)).toBe(true);
-      expect(await s.mealUndo(userId, connectionId, t.id)).toMatchObject({ afterVersion: 1, before: { kcal: 260, notes: "as it was" } });
-      // The edit lost its race and tries again: the ticket holds the newer meal.
-      await s.updateMealIfVersion(userId, m.id, { kcal: 275 }, 0);
-      expect(await s.keepForUndo(userId, m.id, 1, t)).toBe(true);
-      expect(await s.mealUndo(userId, connectionId, t.id)).toMatchObject({ afterVersion: 2, before: { kcal: 275 } });
+      expect(await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0, t)).toMatchObject({ kcal: 300 });
+      expect(await s.mealUndo(userId, connectionId, t.id))
+        .toMatchObject({ afterVersion: 1, expiresAt: t.expiresAt, before: { kcal: 260, notes: "as it was" } });
+      // The same ticket never copies twice: the first copy is the one worth having, and the write goes with it.
+      await s.updateMealIfVersion(userId, m.id, { kcal: 999 }, 1, t).catch(() => null);
+      expect(await s.getMeal(userId, m.id)).toMatchObject({ kcal: 300 });
+      expect(await s.mealUndo(userId, connectionId, t.id)).toMatchObject({ before: { kcal: 260 } });
       expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();
+    });
+
+    it("leaves no copy when a correction and the app's delete meet, or when the meal is gone already", async () => {
+      for (let i = 0; i < 5; i++) {
+        const { s, userId, connectionId, m, ticket } = await undoable();
+        const t = ticket();
+        await Promise.all([s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0, t), s.deleteMeal(userId, m.id)]);
+        expect(await s.mealUndo(userId, connectionId, t.id)).toBeNull();
+      }
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const t = ticket();
+      await s.deleteMealForUndo(userId, m.id, t);
+      expect(await s.deleteMeal(userId, m.id)).toBe(false);
+      expect(await s.mealUndo(userId, connectionId, t.id)).toBeNull();
     });
 
     it("keeps no copy past a delete in the app, a disconnect, a deleted account or its day", async () => {
@@ -5825,7 +5850,7 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       await (await open()).pruneMealUndo();
       const app = await undoable();
       const a = app.ticket();
-      await app.s.keepForUndo(app.userId, app.m.id, 0, a);
+      await app.s.updateMealIfVersion(app.userId, app.m.id, { kcal: 300 }, 0, a);
       await app.s.deleteMeal(app.userId, app.m.id);
       expect(await app.s.mealUndo(app.userId, app.connectionId, a.id)).toBeNull();
 
@@ -5911,6 +5936,21 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       // The newest tokens die with it: nobody can say which holder is the thief.
       for (const t of [second, repeat]) expect(await s.mcpAccess(t.accessHash)).toBeNull();
       expect(await s.refreshMcpConnection(second.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+
+    // A copy stolen and used inside the grace: both holders get a pair, and only one may go on.
+    it("lets one of two successors live: once it is replaced, the other one's use ends the connection", async () => {
+      const s = await open();
+      const userId = await user();
+      const [first, mine, theirs, next] = [await pair(), await pair(), await pair(), await pair()];
+      await s.openMcpConnection(userId, grant, first);
+      await Promise.all([mine, theirs].map((t) => s.refreshMcpConnection(first.refreshHash, CLIENT, t, GRACE)));
+      clock += HOUR;
+      expect(await s.refreshMcpConnection(mine.refreshHash, CLIENT, next, GRACE)).not.toBeNull();
+      clock += HOUR / 2;
+      expect(await s.refreshMcpConnection(theirs.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpAccess(next.accessHash)).toBeNull();
       expect(await s.mcpConnections(userId)).toEqual([]);
     });
 

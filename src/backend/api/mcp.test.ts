@@ -7,7 +7,8 @@ import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from 
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
-import type { EngineDeps } from "../engine/index.ts";
+import { days, type EngineDeps } from "../engine/index.ts";
+import { gatedVerdicts } from "../engine/day-ledger.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { logMail } from "../mail/log.ts";
 import { mcpClients } from "../mcp/clients.ts";
@@ -40,6 +41,7 @@ const DOCUMENT = {
 
 let config: Config;
 let store: Store;
+let depsNow: EngineDeps;
 let handle: (req: Request) => Promise<Response>;
 let fetched: string[];
 let serve: (url: string) => Response;
@@ -52,6 +54,7 @@ function build(over: Partial<Config> = {}, google = true): void {
   };
   store = memoryStore();
   const deps: EngineDeps = { store, config, llm: demoPorts(), push: fakePush(), mail: logMail() };
+  depsNow = deps;
   handle = createRouter(deps, store, verifier, {
     mcpClients: mcpClients(config, async (url) => { fetched.push(url); return serve(url); }),
     webProviders: !google ? {} : { google: {
@@ -206,6 +209,16 @@ describe("consent", () => {
     expect(to.searchParams.get("state")).toBe("s-1");
   });
 
+  // docs/mcp.md, Connecting step 2: the request does not outlive the questions and the plan.
+  it("takes a person who has just signed up through onboarding, not back to the assistant", async () => {
+    const kick = await post("/start/auth/google", new URLSearchParams({ terms: "yes" }));
+    const oauth = /eait_oauth=([^;]*)/.exec(kick.headers.get("set-cookie") ?? "")![0];
+    const state = new URL(kick.headers.get("location")!).searchParams.get("state")!;
+    const back = await get(`/start/auth/google/callback?code=brand-new&state=${state}`,
+      { cookie: `eait_connect=${encodeURIComponent((await query()).toString())}; ${oauth}` });
+    expect(back.headers.get("location")).toBe("/start/q");
+  });
+
   it("treats an anonymous session as nobody signed in", async () => {
     const { userId } = await store.upsertDeviceUser("d".repeat(40), "en");
     const res = await get(`/start/connect?${await query()}`, { cookie: `eait_web=${await store.issueToken(userId)}` });
@@ -294,6 +307,23 @@ describe("who may ask", () => {
     const res = await page({ redirect_uri: "http://localhost:3118/callback" });
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("a program on this computer");
+  });
+
+  // A browser cannot be told to allow a form that ends there: CSP has no spelling for an IPv6 host.
+  it("refuses the IPv6 loopback, which the page could not go back to", async () => {
+    serve = () => Response.json({ ...DOCUMENT, redirect_uris: ["http://[::1]/callback"] });
+    expect((await page({ redirect_uri: "http://[::1]:3118/callback" })).status).toBe(400);
+  });
+
+  it("stops one account from making this server fetch without end", async () => {
+    build({ linesRateLimitPerHour: 2 });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    serve = () => new Response("no", { status: 404 });
+    const [a, b] = [await person(), await person()];
+    const ask = async (who: { cookie: string }) =>
+      (await get(`/start/connect?${await query({ client_id: `https://claude.ai/${crypto.randomUUID()}` })}`, { cookie: who.cookie })).status;
+    expect([await ask(a), await ask(a), await ask(a), await ask(b)]).toEqual([400, 400, 429, 400]);
+    expect(fetched).toHaveLength(3);
   });
 
   it("refuses a document that is not what it says", async () => {
@@ -386,6 +416,36 @@ describe("codes and tokens", () => {
     expect((await get("/api/.well-known/oauth-authorization-server")).status).toBe(404);
   });
 
+  it("refuses a batch, which would be many calls counted as one", async () => {
+    const { tokens } = await connected();
+    const one = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
+    const res = await handle(new Request(`${ORIGIN}/mcp`, {
+      method: "POST", body: ` ${JSON.stringify([one, { ...one, id: 2 }])}`,
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tokens.access_token}` },
+    }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "batch not supported" });
+  });
+
+  it("hands the store hashes, never a code or a token", async () => {
+    const seen: unknown[][] = [];
+    for (const m of ["putMcpCode", "spendMcpCode", "openMcpConnection", "refreshMcpConnection", "mcpAccess", "revokeMcpToken"] as const) {
+      const was = (store[m] as (...a: unknown[]) => unknown).bind(store);
+      (store as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { seen.push([m, ...a]); return was(...a); };
+    }
+    const who = await person();
+    const code = codeOf(await consent(who.cookie, await query()));
+    const first = await (await trade(code)).json() as Tokens;
+    const second = await (await refresh(first.refresh_token)).json() as Tokens;
+    await ping(second.access_token);
+    await post("/oauth/revoke", new URLSearchParams({ token: second.refresh_token, client_id: CLIENT }));
+    expect(new Set(seen.map(([m]) => m)).size).toBe(6);
+    const stored = JSON.stringify(seen);
+    for (const secret of [code, first.access_token, first.refresh_token, second.access_token, second.refresh_token]) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+
   it("counts calls per account, so one person cannot spend another's", async () => {
     build({ linesRateLimitPerHour: 2 });
     await store.setSwitch("mcp.server", true, crypto.randomUUID());
@@ -452,7 +512,8 @@ async function assistant(token: string): Promise<Client> {
   return client;
 }
 const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
-  const r = await client.callTool({ name, arguments: args });
+  // Each correction is a new one unless a test says it is a retry.
+  const r = await client.callTool({ name, arguments: name === "correct_meal" ? { request_id: crypto.randomUUID(), ...args } : args });
   const text = (r.content as { text: string }[])[0]!.text;
   return { isError: r.isError === true, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
 };
@@ -546,13 +607,53 @@ describe("the read tools", () => {
     }
   });
 
+  it("judges each day of a range as get_day does, marks a guess, and never shows the plan beside it", async () => {
+    const { userId, tokens } = await connected();
+    const today = localDate(config.timezone);
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", weight_kg: 80, height_cm: 180, target_weight_kg: 75, goal: "lose", addback_burned: true,
+    });
+    await store.putHealthDays(userId, [{ ...emptyHealthDay(today), active_kcal: 900 }]);
+    await store.insertMeal(meal(userId, { kcal: 433, confidence: "low" }));
+    const client = await assistant(tokens.access_token);
+    const one = (await call(client, "get_day")).data.kcal;
+    const range = (await call(client, "get_days", { from: today, to: today })).data;
+    const app = (await days(depsNow, userId, today, today))!;
+    // The fixture is only worth anything while the day's target is not the plan.
+    expect(one.target).not.toBe(Math.round(app.targetKcal));
+    expect(range.days[0]).toMatchObject({ target_kcal: one.target, kcal: one.eaten, left_kcal: one.amount, estimated: true });
+    expect(Object.keys(range).sort()).toEqual(["days", "streak_days"]);
+  });
+
+  // The rate is worked out from a weight whenever the safety cap holds it down.
+  it("works the goal out from the weight the person typed, whatever Apple Health last said", async () => {
+    const { userId, tokens } = await connected();
+    const today = localDate(config.timezone);
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", height_cm: 175, target_weight_kg: 60, goal: "lose", pace: "push",
+    });
+    await store.putWeight(userId, today, 74);
+    const client = await assistant(tokens.access_token);
+    const goalAt = async (kg: number) => {
+      await store.patchProfile(userId, { weight_kg: kg });
+      return (await call(client, "get_weight_trend")).data.goal;
+    };
+    const typed = await goalAt(74);
+    expect(typed.kg_per_week).toBeGreaterThan(0);
+    expect(await goalAt(60.4)).toEqual(typed);
+    expect(await goalAt(71.7)).toEqual(typed);
+  });
+
   it("reads a range, tells an empty day from a zero, and bounds it like the app", async () => {
     const { userId, tokens } = await connected();
     const today = localDate(config.timezone);
     await store.insertMeal(meal(userId));
     const client = await assistant(tokens.access_token);
     const { data } = await call(client, "get_days", { from: dateMinus(today, 1), to: dateMinus(today, -1) });
-    expect(data.days).toEqual([{ date: dateMinus(today, 1), logged: false, kcal: null }, { date: today, logged: true, kcal: 260 }]);
+    expect(data.days).toEqual([
+      { date: dateMinus(today, 1), logged: false, kcal: null, target_kcal: expect.any(Number), left_kcal: null, over_kcal: null, estimated: false },
+      { date: today, logged: true, kcal: 260, target_kcal: expect.any(Number), left_kcal: expect.any(Number), over_kcal: 0, estimated: false },
+    ]);
     expect((await call(client, "get_days", { from: dateMinus(today, 30), to: today })).isError).toBe(false);
     for (const args of [{ from: dateMinus(today, 31), to: today }, { from: today, to: dateMinus(today, 1) }, { from: "2026-02-30", to: today }]) {
       expect(await call(client, "get_days", args).then((r) => r.isError, () => true)).toBe(true);
@@ -660,6 +761,36 @@ describe("the write tools", () => {
     expect(await spent(userId)).toBe(1);
   });
 
+  it("reads a request id sent with other words as another meal, never the first one again", async () => {
+    const { client } = await writer();
+    const first = (await propose(client, "a bowl of porridge", "lunch-001")).data.proposal_id;
+    expect((await propose(client, "a bowl of porridge", "lunch-001")).data.proposal_id).toBe(first);
+    expect((await call(client, "confirm_meal", { proposal_id: first })).data.logged).toBe(true);
+    const second = (await propose(client, "tomato soup", "lunch-001")).data.proposal_id;
+    expect(second).toBeDefined();
+    expect(second).not.toBe(first);
+  });
+
+  it("keeps one assistant's request id apart from another's on the same account", async () => {
+    const { userId, cookie, client } = await writer();
+    const tokens = await (await trade(codeOf(await consent(cookie, await query({ state: "s-2" }), both)))).json() as Tokens;
+    const id = crypto.randomUUID();
+    const mine = (await propose(client, "porridge", id)).data.proposal_id;
+    const theirs = (await propose(await assistant(tokens.access_token), "porridge", id)).data.proposal_id;
+    expect(await store.mcpConnections(userId)).toHaveLength(2);
+    expect(theirs).toBeDefined();
+    expect(theirs).not.toBe(mine);
+  });
+
+  it("marks a logged estimate as one, as get_day does", async () => {
+    const { client } = await writer();
+    const { data } = await call(client, "confirm_meal", { proposal_id: (await propose(client)).data.proposal_id });
+    const shown = (await call(client, "get_day")).data.meals[0];
+    expect(data.estimated).toBe(shown.estimated);
+    expect(typeof data.estimated).toBe("boolean");
+    expect((await call(client, "correct_meal", { meal_id: data.meal_id, kcal: 300 })).data.estimated).toBe(false);
+  });
+
   it("keeps an assistant's request id apart from the phone's turns", async () => {
     const { userId, client } = await writer();
     const id = crypto.randomUUID();
@@ -760,6 +891,67 @@ describe("the write tools", () => {
     expect((await store.getMeal(userId, m.id))!.kcal).toBe(410);
   });
 
+  // The answer was lost, so the assistant asks again: the change it knows of must be the one undone.
+  it("answers a repeated correction with the first one, and still undoes it", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const ask = { meal_id: m.id, kcal: 900, request_id: "retry-this-one" };
+    const first = await call(client, "correct_meal", ask);
+    const version = (await store.getMealVersioned(userId, m.id))!.version;
+    expect((await call(client, "correct_meal", ask)).data).toEqual(first.data);
+    expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version);
+    const together = await Promise.all([1, 2, 3].map(() => call(client, "correct_meal", { ...ask, kcal: 950, request_id: "all-at-once" })));
+    expect(new Set(together.map((r) => r.data.change_id)).size).toBe(1);
+    expect((await store.getMealVersioned(userId, m.id))!.version).toBe(version + 1);
+    expect((await call(client, "undo_change", { change_id: together[0]!.data.change_id })).data.meal.kcal).toBe(900);
+    // The same id with other numbers is another correction.
+    expect((await call(client, "correct_meal", { ...ask, kcal: 500 })).data.meal.kcal).toBe(500);
+  });
+
+  it("answers a repeated deletion with the first one, and still undoes it", async () => {
+    const { userId, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const first = await call(client, "delete_meal", { meal_id: m.id });
+    expect(first.data.deleted).toBe(true);
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data).toEqual(first.data);
+    expect((await call(client, "undo_change", { change_id: first.data.change_id })).data.undone).toBe(true);
+    // Brought back, it can be deleted again.
+    expect((await call(client, "delete_meal", { meal_id: m.id })).data.deleted).toBe(true);
+    expect(await store.getMeal(userId, m.id)).toBeNull();
+  });
+
+  it("judges an undone meal by the day it is on now", async () => {
+    const { userId, client } = await writer();
+    const [today, yesterday] = [localDate(config.timezone), dateMinus(localDate(config.timezone), 1)];
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", weight_kg: 80, height_cm: 180, target_weight_kg: 75, goal: "lose",
+      restrictions: ["weight"], addback_burned: true,
+    });
+    await store.putHealthDays(userId, [{ ...emptyHealthDay(today), active_kcal: 1500 }]);
+    // A size the two days judge differently, or the test would pass on either.
+    let kcal = 200;
+    const on = (date: string) => gatedVerdicts(depsNow, userId, meal(userId, { kcal }), date);
+    while (kcal < 3000 && Bun.deepEquals(await on(today), await on(yesterday))) kcal += 10;
+    expect(kcal).toBeLessThan(3000);
+    const m = meal(userId, { kcal });
+    await store.insertMeal(m);
+    const { change_id } = (await call(client, "correct_meal", { meal_id: m.id, kcal: 5000 })).data;
+    await store.updateMeal(userId, m.id, { date: yesterday });
+    expect((await call(client, "undo_change", { change_id })).data).toMatchObject({ undone: true, date: yesterday });
+    expect((await store.getMeal(userId, m.id))!.verdicts).toEqual(await on(yesterday));
+  });
+
+  it("forgets the copy when the person deletes, from a screen not yet refreshed, a meal the assistant deleted", async () => {
+    const { userId, token, client } = await writer();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    const { change_id } = (await call(client, "delete_meal", { meal_id: m.id })).data;
+    await handle(new Request(`${ORIGIN}${ROUTES.meal(m.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect((await call(client, "undo_change", { change_id })).data).toEqual({ error: "expired" });
+  });
+
   it("puts back what the correction replaced, even when another write got in between", async () => {
     const { userId, client } = await writer();
     const m = meal(userId);
@@ -767,9 +959,9 @@ describe("the write tools", () => {
     // The phone's edit lands after the correction read the meal and before it wrote.
     const write = store.updateMealIfVersion.bind(store);
     let raced = false;
-    store.updateMealIfVersion = async (u, id, patch, version) => {
+    store.updateMealIfVersion = async (u, id, patch, version, undo) => {
       if (!raced) { raced = true; await write(u, id, { carbs_g: 77 }, version); }
-      return write(u, id, patch, version);
+      return write(u, id, patch, version, undo);
     };
     const { data } = await call(client, "correct_meal", { meal_id: m.id, kcal: 900 });
     expect((await call(client, "undo_change", { change_id: data.change_id })).isError).toBe(false);

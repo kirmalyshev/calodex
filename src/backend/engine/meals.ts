@@ -534,7 +534,7 @@ export async function editMeal(
   // them against the stored meal would strip the provenance of every new or renamed item. Set by
   // `applyCorrection` only; the PATCH route and the meal-update job never do.
   //
-  // `undo` is a connected assistant's edit (`engine/undo.ts`): the meal is copied before the write.
+  // `undo` is a connected assistant's edit (`engine/undo.ts`): the write copies the meal as it was.
   opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string; undo?: UndoTicket } = {},
 ): Promise<MealUpdated | TargetGone | MealChanged> {
   const existing = await deps.store.getMealVersioned(userId, mealId);
@@ -542,6 +542,15 @@ export async function editMeal(
   if (!existing) return { kind: "target-gone", on: "correction" };
   // Every item at 0g is no meal, whichever path sent it (ieat-app#1224): those items are ignored
   // rather than stored as a 0kcal meal that still counts. One item zeroed is a real edit.
+  // This very edit has landed already and its answer was lost. Asked AFTER the read: a meal read as the
+  // edit left it has the copy to show for it, and one read before is refused by its version below.
+  if (opts.undo !== undefined && await deps.store.mealUndo(userId, opts.undo.connectionId, opts.undo.id) !== null) {
+    const profile = await deps.store.getProfile(userId);
+    return {
+      kind: "updated", mealId, analysis: toAnalysis(existing), totals: sumTotals(await deps.store.mealsForDate(userId, existing.date)),
+      date: existing.date, via: "manual", line: null, ...verdictWordsFor(existing.verdicts, profile?.lang ?? "en"),
+    };
+  }
   const atN = request.servings === undefined ? null : atServings(existing, request.servings);
   // A serving count on a meal that was not read from a label has nothing to scale from.
   if (request.servings !== undefined && !atN) return { kind: "target-gone", on: "correction" };
@@ -626,10 +635,6 @@ export async function editMeal(
     sodium_mg: scaled(patch.sodium_mg, existing.sodium_mg, micros.sodium_mg),
   };
 
-  // Copied at the version the write is held to. When the write loses its race, the next attempt copies
-  // again under the same id, so the ticket always holds what this edit replaced.
-  if (opts.undo !== undefined) await deps.store.keepForUndo(userId, mealId, opts.readVersion ?? existing.version, opts.undo);
-
   // A caller that computed its edit from an earlier read holds the write to THAT version; a refetch
   // here would let the stale edit through.
   const updated = await deps.store.updateMealIfVersion(userId, mealId, {
@@ -644,7 +649,7 @@ export async function editMeal(
     // chips again over an answer already given.
     question: null,
     ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
-  }, opts.readVersion ?? existing.version);
+  }, opts.readVersion ?? existing.version, opts.undo);
   // Another write landed between our read and ours (#2695). A pinned edit (`opts.readVersion`) cannot
   // be re-merged without becoming last-write-wins, so it returns `meal-changed` on the first
   // conflict. An unpinned edit re-reads and re-merges, giving up after three attempts (and logging).
