@@ -15,6 +15,7 @@ import { mcpClients } from "../mcp/clients.ts";
 import { fakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
+import { CONNECT_COPY } from "../web/connect-copy.ts";
 import { createRouter } from "./routes.ts";
 
 const verifier: Verifier = {
@@ -205,6 +206,27 @@ describe("consent", () => {
     for (const s of ["Connect Claude to", "claude.ai", "pat@example.com"]) expect(body).toContain(s);
     expect(body).toContain("add, change or delete meals");
     expect(body).not.toContain('type="checkbox"');
+  });
+
+  it("speaks the person's language, and a stranger's the browser asks for", async () => {
+    const { userId, cookie } = await person();
+    await store.patchProfile(userId, { lang: "de" });
+    const page = await (await get(`/start/connect?${await query()}`, { cookie, "accept-language": "fr" })).text();
+    expect(page).toContain('<html lang="de">');
+    for (const s of ["Claude mit", "verbinden?", "Mahlzeiten hinzufügen, ändern oder löschen", ">Erlauben<", ">Nicht erlauben<"]) expect(page).toContain(s);
+    const left = await (await consent(cookie, await query())).text();
+    expect(left).toContain("Zurück zu Claude");
+    const unlisted = await get(`/start/connect?${await query({ client_id: "https://evil.example/c" })}`, { "accept-language": "fr" });
+    expect(await unlisted.text()).toContain("Cet assistant ne peut pas être connecté");
+  });
+
+  it("keeps every placeholder in every language", () => {
+    const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+    for (const [lang, copy] of Object.entries(CONNECT_COPY)) {
+      for (const [k, v] of Object.entries(copy)) {
+        expect({ lang, k, holes: holes(v) }).toEqual({ lang, k, holes: holes(CONNECT_COPY.en[k as keyof typeof CONNECT_COPY.en]) });
+      }
+    }
   });
 
   it("asks a stranger to sign in first, fetching nothing for them, and brings them back", async () => {

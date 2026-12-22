@@ -821,6 +821,7 @@ async function routeStart(
     const answer = await connectRoute(req, url, {
       deps: ctx.deps, clients: ctx.mcp.clients, issuer: ctx.mcp.issuer, origin: ctx.origin, userId, path: CONNECT_PATH, limit: ctx.mcp.limit,
       pay: ctx.hasWebApp ? "/#/pay" : null,
+      lang: (userId === null ? null : await ctx.store.getProfile(userId))?.lang ?? browserLang(req),
     });
     if (answer.kind === "not-found") return notFound();
     if (answer.kind === "sign-in") {
