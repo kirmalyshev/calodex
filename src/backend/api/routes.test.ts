@@ -1288,13 +1288,15 @@ describe("health", () => {
     expect((await post(ROUTES.healthDays, { days }, token)).status).toBe(400);
   });
 
-  it("400s an out-of-range trend window", async () => {
+  it("400s an out-of-range health window", async () => {
     const token = await session();
-    expect((await get(`${ROUTES.healthTrend}?days=0`, token)).status).toBe(400);
-    expect((await get(`${ROUTES.healthTrend}?days=${HEALTH_RETENTION_DAYS + 1}`, token)).status).toBe(400);
-    expect((await get(`${ROUTES.healthTrend}?days=nope`, token)).status).toBe(400);
-    // Everything the server keeps, in one read: what the year view asks for.
-    expect((await get(`${ROUTES.healthTrend}?days=${HEALTH_RETENTION_DAYS}`, token)).status).toBe(200);
+    for (const route of [ROUTES.healthTrend, ROUTES.healthWorkouts]) {
+      expect((await get(`${route}?days=0`, token)).status).toBe(400);
+      expect((await get(`${route}?days=${HEALTH_RETENTION_DAYS + 1}`, token)).status).toBe(400);
+      expect((await get(`${route}?days=nope`, token)).status).toBe(400);
+      // Everything the server keeps, in one read: what the year view asks for.
+      expect((await get(`${route}?days=${HEALTH_RETENTION_DAYS}`, token)).status).toBe(200);
+    }
   });
 
   it("403s an account that has not onboarded", async () => {
@@ -1306,6 +1308,7 @@ describe("health", () => {
     const { token } = await res.json() as { token: string };
     expect((await post(ROUTES.healthDays, { days: [aDay("2026-03-10")] }, token)).status).toBe(403);
     expect((await get(`${ROUTES.healthTrend}?days=7`, token)).status).toBe(403);
+    expect((await get(`${ROUTES.healthWorkouts}?days=7`, token)).status).toBe(403);
   });
 
   it("GET /v1/health/workouts returns only this account's workouts, newest first", async () => {

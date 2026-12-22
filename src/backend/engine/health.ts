@@ -195,6 +195,9 @@ function cleanWorkout(
   if (typeof raw !== "object" || raw === null) return null;
   const w = raw as Record<string, unknown>;
   if (typeof w.id !== "string" || !UUID.test(w.id)) return null;
+  // Postgres stores a uuid canonically; the memory store keys the string it is given. Lowercase here
+  // or the same recording in another case is one row in production and two in the tests.
+  const id = w.id.toLowerCase();
   if (typeof w.kind !== "number" || !Number.isInteger(w.kind)) return null;
   if (typeof w.start !== "string" || typeof w.end !== "string") return null;
   const start = Date.parse(w.start);
@@ -211,7 +214,7 @@ function cleanWorkout(
     ? w.kcal
     : null;
   return {
-    id: w.id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+    id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
     kcal, activeEnergy: w.activeEnergy,
   };
 }

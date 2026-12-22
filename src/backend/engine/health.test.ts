@@ -259,6 +259,20 @@ describe("workouts", () => {
     expect(rows[0]!.kind).toBe(46);
   });
 
+  it("a UUID is the same id in another case", async () => {
+    const userId = await onboard();
+    const date = ago(1);
+    const id = "0a0b0c0d-1234-4abc-8def-0a1b2c3d4e5f";
+    const first = hk(date, 17 * 60, 32, { id, kind: 37 });
+    // Different, disjoint times: only the id itself can make these one row. Postgres stores a uuid
+    // canonically, so treating the case as meaningful here is also a memory-store divergence.
+    const last = { ...first, id: id.toUpperCase(), start: at(date, 19 * 60), end: at(date, 19 * 60 + 32), kind: 46 };
+    await send(userId, [], [{ date, items: [first, last] }]);
+    const rows = await list(userId, date);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!).toMatchObject({ id, kind: 46 });
+  });
+
   it("an empty list for a day with no row creates no row", async () => {
     const userId = await onboard();
     const date = ago(1);
