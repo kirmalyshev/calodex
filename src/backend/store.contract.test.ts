@@ -5116,6 +5116,83 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.healthDaysSince(b, "0000-01-01")).toEqual([]);
     });
 
+
+    describe("health workouts", () => {
+      const hk = (date: string, over: Record<string, unknown> = {}) => ({
+        id: crypto.randomUUID(), kind: 37,
+        start: `${date}T17:00:00.000Z`, end: `${date}T17:32:00.000Z`,
+        kcal: 231, activeEnergy: true, ...over,
+      });
+      const day = (date: string, count = 0) => ({ ...emptyHealthDay(date), workouts: count });
+      const put = (s: Store, userId: string, date: string, items: ReturnType<typeof hk>[]) =>
+        s.putHealthDays(userId, [day(date, items.length)], [{ date, items }]);
+
+      it("another account's workouts are never read, replaced or deleted", async () => {
+        const s = await open();
+        const a = (await s.upsertDeviceUser(device(), "en")).userId;
+        const b = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-03";
+        const mine = hk(date);
+        await put(s, a, date, [mine]);
+        expect(await s.healthWorkoutsForDate(b, date)).toEqual([]);
+
+        // Even the same Apple Health id is a different row under another account: the key is
+        // (user_id, id), so replacing the other account's row cannot touch this one.
+        await put(s, b, date, [{ ...mine }]);
+        await s.putHealthDays(b, [day(date, 0)], [{ date, items: [] }]);
+        expect(await s.healthWorkoutsForDate(b, date)).toEqual([]);
+        expect((await s.healthWorkoutsForDate(a, date)).map((w) => w.id)).toEqual([mine.id]);
+      });
+
+      it("deleting the account deletes its workouts", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-04";
+        await put(s, u, date, [hk(date)]);
+        expect(await s.healthWorkoutsForDate(u, date)).toHaveLength(1);
+        await s.deleteUser(u);
+        expect(await s.healthWorkoutsForDate(u, date)).toEqual([]);
+      });
+
+      it("the merge moves workouts, never over a day the real account has", async () => {
+        const s = await open();
+        const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+        const real = (await s.upsertDeviceUser(device(), "en")).userId;
+        const free = "2001-02-05";
+        const taken = "2001-02-06";
+        const moved = hk(free);
+        const blocked = hk(taken);
+        const own = hk(taken);
+        await put(s, anon, free, [moved]);
+        await put(s, anon, taken, [blocked]);
+        await put(s, real, taken, [own]);
+
+        await s.mergeUsers(anon, real);
+
+        expect((await s.healthWorkoutsForDate(real, free)).map((w) => w.id)).toEqual([moved.id]);
+        expect((await s.healthWorkoutsForDate(real, taken)).map((w) => w.id)).toEqual([own.id]);
+      });
+
+      it("the sweep deletes workouts older than the window", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        await put(s, u, "2001-02-07", [hk("2001-02-07")]);
+        await put(s, u, "2001-02-08", [hk("2001-02-08")]);
+        await s.pruneHealthDaysBefore("2001-02-08");
+        expect(await s.healthWorkoutsSince(u, "2001-01-01")).toHaveLength(1);
+        expect((await s.healthWorkoutsSince(u, "2001-01-01"))[0]!.date).toBe("2001-02-08");
+      });
+
+      it("a later request without workouts does not change the count of a day that has a list", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-09";
+        await put(s, u, date, [hk(date)]);
+        await s.putHealthDays(u, [day(date, 7)]);
+        expect((await s.healthDaysSince(u, date))[0]!.workouts).toBe(1);
+      });
+    });
+
     // ── What GET /v1/onboarding served (ieat-app#3194) ───────────────────────────────────────
 
     describe("onboarding served (ieat-app#3194)", () => {

@@ -81,6 +81,31 @@ describe("the same day on every surface", () => {
     expect((await average(deps, userId, 0))!.days.find((x) => x.date === TODAY)!.kcal).toBe(1850);
   });
 
+  it("a stored workout changes no calorie figure on any surface, with the add-back on or off", async () => {
+    await store.insertMeal(meal(1000));
+    await store.insertMeal(meal(850));
+    const figures = async () => ({
+      home: (await day(deps, userId))!.calories,
+      strip: (await days(deps, userId, dateMinus(TODAY, 6), TODAY))!.days.at(-1)!.calories,
+      week: (await week(deps, userId, 7))![0]!.calories,
+    });
+    const workout = {
+      id: crypto.randomUUID(), kind: 37,
+      start: `${TODAY}T17:42:00.000Z`, end: `${TODAY}T18:14:00.000Z`,
+      kcal: 231, activeEnergy: true,
+    };
+
+    const beforeOn = await figures();
+    await store.putHealthDays(userId, [], [{ date: TODAY, items: [workout] }]);
+    expect(await store.healthWorkoutsForDate(userId, TODAY)).toHaveLength(1);
+    expect(await figures()).toEqual(beforeOn);
+
+    await patchProfile(deps, userId, { addback_burned: false });
+    const beforeOff = await figures();
+    await store.putHealthDays(userId, [], [{ date: TODAY, items: [workout] }]);
+    expect(await figures()).toEqual(beforeOff);
+  });
+
   it("the router and the coach are told 150 left", async () => {
     await store.insertMeal(meal(1850));
     let routed: TextInput | null = null;
