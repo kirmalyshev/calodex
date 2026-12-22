@@ -6,6 +6,7 @@
 // `{ intent: "answer", text: "" }`. Nothing threw, nothing logged, and the user typed what they ate
 // and got a blank reply.
 
+import { cal } from "../../shared/day-calories.fixture.ts";
 import { describe, expect, test } from "bun:test";
 import { openRouterPorts } from "./openrouter.ts";
 import { SYSTEM, SYSTEM_ANALYSIS_LEAN, SYSTEM_TEXT_CORRECTION, SYSTEM_TEXT_MEAL } from "./prompt.ts";
@@ -658,7 +659,7 @@ function coachPorts(payloads: CoachPayload[], timeoutMs = 5000, over: { provider
 const COACH_INPUT: CoachInput = {
   text: "how did my week go?",
   context: {
-    profile: ROUTE_INPUT.profile, targets: ROUTE_INPUT.targets,
+    profile: ROUTE_INPUT.profile, targets: ROUTE_INPUT.targets, calories: cal(0, 2000),
     basis: { bmr: 1900, tdee: 2900, activityDeltaKcal: 1000, requestedDeltaKcal: -500, appliedDeltaKcal: -500, shareCapApplied: false, floorKcal: 1500, floorApplied: false, usedFallbackBand: false, burnedAddKcal: 0, rolloverAddKcal: 0, planKcal: 0 },
     today: "2026-09-02", localTime: "19:10", todayMeals: [], week: [], projection: null,
   },

@@ -30,7 +30,7 @@
 // edits them.
 
 import { z } from "zod";
-import type { CountryCode, DietTag, FoodTargets, MedicalOptionId, MedicalTag, MealItem, Profile } from "@eait/shared";
+import type { CountryCode, DayCalories, DietTag, FoodTargets, MedicalOptionId, MedicalTag, MealItem, Profile } from "@eait/shared";
 import type { PortionPrior } from "../store.ts";
 import {
   COACH_NUTRIENTS, COUNTRY_CODES, countryLabel, LANG_LABEL, MAX_SUGGESTION, MAX_SUGGESTIONS, MAX_USER_LINE,
@@ -771,13 +771,13 @@ const medicalWord = (id: MedicalOptionId): string =>
  * The context the coach reads before the history and the message. Structured, not a transcript:
  * the question people ask is "how much protein have I had", and rows answer it better than words.
  *
- * THE ARITHMETIC IS DONE HERE. "Left today" and each day's distance from the target are computed
- * in code and stated, because a model handed two numbers and asked what is left will get it wrong
+ * THE ARITHMETIC IS NOT THE MODEL'S. "Left today" and each day's distance from its target are
+ * `dayCalories`' own and stated, because a model handed two numbers and asked what is left will get it wrong
  * often enough — and a coach that says "fits well within your targets" over a day already 194g
  * of protein in has invented a number in the one way a reader cannot catch.
  */
 export function buildCoachContext(c: CoachContext, message?: string): string {
-  const { profile, targets, basis } = c;
+  const { profile, targets, calories, basis } = c;
   const weighed = profile.weight_measured_at ? profile.weight_measured_at.slice(0, 10) : "date unknown";
   const lines = [
     languageLine(profile.lang, message),
@@ -821,18 +821,21 @@ export function buildCoachContext(c: CoachContext, message?: string): string {
     lines.push(`The plan's arithmetic says the target weight is reached ${c.projection} at this pace — a projection from the plan, not a forecast from their readings; whether they are on track needs get_health.`);
   }
 
-  const eaten = c.todayMeals.reduce((n, m) => n + m.kcal, 0);
+  if (calories.burned > 0 || calories.rollover > 0) {
+    lines.push(`Today's target is the plan of ${calories.plan}kcal${calories.burned > 0 ? ` plus ${calories.burned}kcal burned beyond a usual day` : ""}${calories.rollover > 0 ? ` plus ${calories.rollover}kcal left from yesterday` : ""}.`);
+  }
+
   const eatenProtein = c.todayMeals.reduce((n, m) => n + m.protein_g, 0);
   lines.push(
     c.todayMeals.length > 0
       ? `Today so far:\n${c.todayMeals.map((m) => `- ${m.time} ${m.items.map((i) => normalizePromptText(i, 60)).join(", ")} — ${Math.round(m.kcal)}kcal, ${Math.round(m.protein_g)}g protein`).join("\n")}`
       : "Today so far: nothing logged.",
   );
-  lines.push(`Left today: ${Math.round(targets.kcal - eaten)}kcal, ${Math.round(targets.protein_g - eatenProtein)}g protein.`);
+  lines.push(`Left today: ${calories.left}kcal${calories.over > 0 ? ` (${calories.over}kcal over the target)` : ""}, ${Math.round(targets.protein_g - eatenProtein)}g protein.`);
   if (c.week.length > 0) {
-    const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
-    lines.push(`Recent days (kcal against the target, protein):\n${c.week
-      .map((d) => `- ${d.date}: ${Math.round(d.kcal)}kcal (${signed(Math.round(d.kcal - targets.kcal))} vs target), ${Math.round(d.protein_g)}g protein`)
+    const against = (d: DayCalories) => (d.left > 0 ? `-${d.left}` : `+${d.over}`);
+    lines.push(`Recent days (kcal against that day's target, protein):\n${c.week
+      .map((d) => `- ${d.date}: ${d.calories.eaten}kcal (${against(d.calories)} vs target), ${Math.round(d.protein_g)}g protein`)
       .join("\n")}`);
   }
   if (c.focusMeal) lines.push(`The meal most recently discussed:\n${JSON.stringify(c.focusMeal)}`);

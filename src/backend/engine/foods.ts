@@ -47,17 +47,17 @@ export async function productByBarcode(
   return { product, attribution: product ? (foodAttributions([product.source])[0] ?? null) : null };
 }
 
-/** Read-through state, per deps instance: the negative cache and the in-flight dedupe. */
+/** Read-through state, per store (`deps` is made per account, `engine/zone.ts`): the negative cache and the in-flight dedupe. */
 interface ReadThrough {
   /** barcode → epoch ms until which fooddb's miss (or failure) is trusted without re-asking. */
   misses: Map<string, number>;
   /** barcode → the fetch already running for it, so parallel scans share one request. */
   inflight: Map<string, Promise<OffProduct | null>>;
 }
-const readThroughs = new WeakMap<EngineDeps, ReadThrough>();
+const readThroughs = new WeakMap<EngineDeps["store"], ReadThrough>();
 const rt = (deps: EngineDeps): ReadThrough => {
-  let r = readThroughs.get(deps);
-  if (!r) readThroughs.set(deps, (r = { misses: new Map(), inflight: new Map() }));
+  let r = readThroughs.get(deps.store);
+  if (!r) readThroughs.set(deps.store, (r = { misses: new Map(), inflight: new Map() }));
   return r;
 };
 

@@ -7,7 +7,7 @@ import { demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { gatedVerdicts } from "./meals.ts";
+import { gatedVerdicts } from "./day-ledger.ts";
 import { patchProfile, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
@@ -38,7 +38,7 @@ const item = (per100?: Record<string, number>) => ({
 
 describe("gatedVerdicts, missing micros", () => {
   it("drops ldl and kidneys when the model's 0s are not from the catalog", async () => {
-    const v = await gatedVerdicts(deps, userId, { kcal: 300, satfat_g: 0, sodium_mg: 0, items: [item()] });
+    const v = await gatedVerdicts(deps, userId, { kcal: 300, satfat_g: 0, sodium_mg: 0, items: [item()] }, "2026-10-09");
     expect(v.weight).toBeDefined();
     expect(v.ldl).toBeUndefined();
     expect(v.kidneys).toBeUndefined();
@@ -46,12 +46,12 @@ describe("gatedVerdicts, missing micros", () => {
   it("keeps them when the catalog supplied the nutrient, even at 0", async () => {
     const v = await gatedVerdicts(deps, userId, {
       kcal: 300, satfat_g: 0, sodium_mg: 0, items: [item({ satfat_g: 0, sodium_mg: 0 })],
-    });
+    }, "2026-10-09");
     expect(v.ldl).toBe("good");
     expect(v.kidneys).toBe("good");
   });
   it("keeps a model's non-zero estimate", async () => {
-    const v = await gatedVerdicts(deps, userId, { kcal: 300, satfat_g: 2, sodium_mg: 300, items: [item()] });
+    const v = await gatedVerdicts(deps, userId, { kcal: 300, satfat_g: 2, sodium_mg: 300, items: [item()] }, "2026-10-09");
     expect(v.ldl).toBe("good");
     expect(v.kidneys).toBe("good");
   });

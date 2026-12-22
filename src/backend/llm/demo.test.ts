@@ -1,6 +1,7 @@
 // The canned analyzer is what `--demo`, the seeder and every screenshot render, so a defect in its
 // fixtures is a defect in every picture of this product.
 
+import { cal } from "../../shared/day-calories.fixture.ts";
 import { expect, test } from "bun:test";
 import { explainTargets } from "@eait/shared";
 import type { MealItem, Profile } from "@eait/shared";
@@ -139,7 +140,7 @@ test("a canned plate's items still add up to its totals", async () => {
 
 const COACH = {
   context: {
-    profile: PROFILE, targets: explainTargets(PROFILE).targets, basis: explainTargets(PROFILE).basis,
+    profile: PROFILE, targets: explainTargets(PROFILE).targets, basis: explainTargets(PROFILE).basis, calories: cal(0, explainTargets(PROFILE).targets.kcal),
     today: "2026-09-02", localTime: "12:00", todayMeals: [], week: [], projection: null,
   },
   history: [],
@@ -194,7 +195,7 @@ test.each([
   const out = await demoPorts().coach({ ...COACH, text, context }, {});
   expect(out.reply).toContain("Baked salmon");
   // Judged against the day, not just named: the kcal left today is in the answer.
-  expect(out.reply).toContain(String(Math.max(0, COACH.context.targets.kcal)));
+  expect(out.reply).toContain(`${COACH.context.calories.left}kcal`);
   expect(out.reply).not.toMatch(/do not have|send (me |the )?(a |the )?photo/i);
 });
 
@@ -219,10 +220,10 @@ test("the canned ports report what each call cost — nothing — so --demo walk
   const { targets } = explainTargets(PROFILE);
   const llm = demoPorts();
   await llm.analyzePhoto({ images: [new Uint8Array([1, 2, 3])], profile: PROFILE, targets, onCost });
-  await llm.routeText({ text: "rice", profile: PROFILE, targets, todayMeals: [], week: [], onCost });
+  await llm.routeText({ text: "rice", profile: PROFILE, targets, calories: cal(0, targets.kcal), todayMeals: [], week: [], onCost });
   await llm.coach({
     text: "how am I doing?", history: [], onCost,
-    context: { targets, today: "2026-09-10", todayMeals: [] } as unknown as CoachContext,
+    context: { targets, calories: cal(0, targets.kcal), today: "2026-09-10", todayMeals: [] } as unknown as CoachContext,
   }, {});
   expect(seen).toEqual([0, 0, 0]);
 });

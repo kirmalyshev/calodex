@@ -8,6 +8,7 @@
 // dropped it, so its four specs went with it rather than re-assert a sentence nobody draws.
 import type { Page } from "@playwright/test";
 import type { DayResponse, ProfileResponse } from "@eait/shared/contract";
+import { cal } from "../../../shared/day-calories.fixture.ts";
 import { expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
 /** Grouped the reader's way — "1,896" in English, "1.896" in German — same formatter the page uses. */
@@ -29,8 +30,8 @@ async function dayAt(page: Page, delta: number): Promise<number> {
   await page.route("**/api/v1/diary/day?*", async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as DayResponse;
-    target = body.targets.kcal;
-    body.totals.kcal = target + delta;
+    target = body.calories.target;
+    body.calories = cal(target + delta, target);
     await route.fulfill({ response: res, json: body });
   });
   await page.goto("/#/");

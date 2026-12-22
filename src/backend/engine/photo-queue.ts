@@ -3,7 +3,7 @@
 
 import { hostname } from "node:os";
 import {
-  MEAL_UPDATE_STEPS, OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, TEXT_MODEL_CALLS, UNIT_KCAL, explainTargets, kcalNumbers, queuedPushCopy,
+  MEAL_UPDATE_STEPS, OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, TEXT_MODEL_CALLS, UNIT_KCAL, kcalNumbers, queuedPushCopy,
   streamCopyFor, updateCopyFor, fill,
   type FailWhy, type JobEntry, type JobKind, type JobsFilter, type JobsResponse, type Lang, type MealItem, type MealLogged, type MealUpdateLast,
   type MealUpdateRequest, type MealUpdated, type OutcomeUnknown, type PhotoJob, type PhotoJobStep, type PhotoLast, type PhotoQueuedResponse,
@@ -11,7 +11,9 @@ import {
 import { imageMime } from "../llm/port.ts";
 import type { JobRecord } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
+import { forAccount, inZone, zoneOf } from "./zone.ts";
 import { deleteMealById } from "./lines.ts";
+import { dayLedger } from "./day-ledger.ts";
 import { editMeal, logPhotoTurn, reanalyzeMeal, type LogPhotoInput } from "./meals.ts";
 import { textTurn } from "./text.ts";
 import { bounded, TurnOverran } from "./turns.ts";
@@ -59,7 +61,9 @@ const after = <T extends object>(port: T, name: keyof T, done: () => void): T =>
     },
   });
 
-type PhotoRequest = Pick<LogPhotoInput, "caption" | "capturedAt" | "receivedAt" | "label" | "compression" | "maxEdge">;
+type PhotoRequest = Pick<LogPhotoInput, "caption" | "capturedAt" | "receivedAt" | "label" | "compression" | "maxEdge">
+  /** The zone of the device that sent it, so the meal is dated where it was taken (calodex_app#4899). */
+  & { timezone?: string };
 
 const HANDLERS: Record<JobKind, JobHandler> = {
   photo: {
@@ -72,7 +76,7 @@ const HANDLERS: Record<JobKind, JobHandler> = {
       const photos = await deps.store.jobPhotos(userId, clientId);
       let items: MealItem[] = [];
       const result = await logPhotoTurn(deps, userId, {
-        ...(job.request as PhotoRequest),
+        ...(job.request as Omit<PhotoRequest, "timezone">),
         images: photos.map((p) => async () => p.bytes), clientId,
         job: { clientId, owner, lost, analysisId: job.analysisId },
       }, (e) => {
@@ -183,7 +187,9 @@ let unlisten: (() => Promise<void>) | null = null;
 const failed = (what: string) => (e: unknown) => console.error(`[eait] ${what}: ${(e as Error)?.message ?? e}`);
 
 /** One claimed job, start to settle. Every write carries the lease; a lost one ends the attempt with nothing more written. */
-async function runJob(deps: EngineDeps, job: JobRecord): Promise<void> {
+async function runJob(instance: EngineDeps, job: JobRecord): Promise<void> {
+  const sent = (job.request as PhotoRequest).timezone;
+  const deps = sent === undefined ? await forAccount(instance, job.userId) : inZone(instance, zoneOf(instance, sent));
   const h = HANDLERS[job.kind as JobKind];
   const { userId, clientId } = job;
   // A failed note hands its words back; the others have the meal or photo itself to show.
@@ -195,6 +201,11 @@ async function runJob(deps: EngineDeps, job: JobRecord): Promise<void> {
     failed("job not settled")(e);
     return false;
   });
+  // Removed while it waited: nobody wants the meal, so nothing is read or charged.
+  if (job.kind === "photo" && job.removedAt !== null) {
+    await settle(REMOVED);
+    return;
+  }
   if (job.attempts > 1 && !h.retryable(job)) {
     // The dead attempt's charge stays on the ledger.
     await settle(unknown("worker-lost"));
@@ -291,6 +302,7 @@ export async function queuePhoto(
   const photos = (await Promise.all(input.images.map((r) => r())))
     .map((bytes) => ({ mime: imageMime(bytes) ?? "application/octet-stream", bytes }));
   const request: PhotoRequest = {
+    timezone: deps.config.timezone,
     ...(input.caption !== undefined ? { caption: input.caption } : {}),
     ...(input.capturedAt !== undefined ? { capturedAt: input.capturedAt } : {}),
     ...(input.receivedAt !== undefined ? { receivedAt: input.receivedAt } : {}),
@@ -443,12 +455,12 @@ async function pushCounted(deps: EngineDeps, userId: string, logged: MealLogged)
     if (devices.length === 0 || !profile) return;
     const whole = kcalNumbers(profile.lang);
     const names = logged.analysis.items.map((i) => i.name);
-    const rest = explainTargets(profile).targets.kcal - logged.totals.kcal;
+    const { left, over } = (await dayLedger(deps, userId, profile, logged.date))(logged.date, logged.totals).calories;
     const copy = queuedPushCopy(profile.lang, {
       names: names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : ""),
       kcal: whole(logged.analysis.kcal),
-      left: rest >= 0 ? whole(rest) : null,
-      over: rest < 0 ? whole(-rest) : null,
+      left: over === 0 ? whole(left) : null,
+      over: over > 0 ? whole(over) : null,
     });
     // A reply to the user's own action: logged, never claims the slot (R1 counts outbound only).
     await sendLogged(

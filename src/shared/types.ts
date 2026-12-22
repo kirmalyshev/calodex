@@ -444,6 +444,11 @@ export interface MealRecord extends MealAnalysis {
    * once — the correction that answers it clears this with the same write that changes the numbers.
    */
   question?: MealQuestion | null;
+  /**
+   * How many times its numbers were written over: 0 as logged, one more with every change, never less.
+   * What says which of two copies of the meal is newer (Apple Health, calodex_app#4899). Set by the day read.
+   */
+  version?: number;
   /** How many photos are stored for it. Absent on rows from before photos existed, and in fixtures — read as 0. */
   photos?: number;
   /**
@@ -454,6 +459,9 @@ export interface MealRecord extends MealAnalysis {
   photo_compression?: number | null;
   /** The longest edge, in px, of the photos the model read, recorded like `photo_compression`: null when nothing was resized. */
   photo_max_edge?: number | null;
+  /** The IANA zone `date` was read in when the meal was logged (calodex_app#4899), so its clock time stays
+      what it was after travel. Absent on an older meal: the server's own zone dated it. */
+  logged_zone?: string;
   /** The phone break taken after this meal (ieat-app#2129): how long, and whether it was held to the end. Null until one is recorded; absent on bare rows. */
   focus?: MealFocus | null;
   /** Set when the meal was read off a nutrition label (ieat-app#2087); null on every other meal. */
@@ -496,6 +504,8 @@ export interface DayTotals {
   carbs_g: number;
   fat_g: number;
   satfat_g: number;
+  /** At least one of the day's meals is a guess (`DailyTotals.guessed`). */
+  guessed: boolean;
 }
 
 /**

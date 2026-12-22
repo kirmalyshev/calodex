@@ -6,13 +6,14 @@
 // the numbers off the catalog row — this sends an id and a weight.
 
 import type { FoodSearchResponse } from "@eait/shared/contract";
-import type { FoodRef } from "@eait/shared";
+import type { FoodRef, MealLogged } from "@eait/shared";
 import { numbersCopyFor } from "../../shared/app/numbers-copy.ts";
 import { foodLogChoice, foodSearchCopyFor, isLoggableFood } from "../../shared/app/food-search-copy.ts";
 import { kcalNumbers } from "../../shared/lang.ts";
 import type { Lang } from "../../shared/types.ts";
 import { ApiError, api } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
+import { answeredTurn, attemptIds } from "../../shared/attempt.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import { kitEl } from "../kit.ts";
 import { COPY, el } from "../shell.ts";
@@ -60,7 +61,7 @@ export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
   sheet.append(head, line, body, source);
 
   const drawLine = (): void => {
-    line.textContent = left === null ? "" : fill(c.logging, { day: c.today, left: num(Math.max(0, left)) });
+    line.textContent = left === null ? "" : fill(c.logging, { day: c.today, left: num(left) });
   };
   drawLine();
 
@@ -111,20 +112,24 @@ export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
     };
     face(false);
     let busy = false;
+    const attempt = attemptIds(() => crypto.randomUUID());
     add.addEventListener("click", async () => {
       if (busy || add.classList.contains("fs-done")) return;
       busy = true; fail.hidden = true;
       try {
-        await api("/foods/log", {
+        const logged = await api<MealLogged>("/foods/log", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ref: f.id, grams: ch.grams, clientId: crypto.randomUUID(), capturedAt: new Date().toISOString() }),
+          body: JSON.stringify({ ref: f.id, grams: ch.grams, ...attempt.current() }),
         });
+        attempt.settled();
         face(true);
         close.textContent = c.done;
-        if (left !== null) { left -= ch.kcal; drawLine(); }
+        if (logged.calories !== undefined) { left = logged.calories.left; drawLine(); }
         o.onLogged();
       } catch (e) {
+        // No answer may be a meal already logged: the next tap sends the same id, which logs it once.
+        if (e instanceof ApiError && answeredTurn(e.status, e.body?.error)) attempt.settled();
         // A 402 is the paywall: a browser has no sheet, so the refusal says where subscribing happens.
         const code = e instanceof ApiError ? e.body?.error : undefined;
         fail.textContent = code !== undefined && Object.hasOwn(COPY.refusals, code) ? COPY.refusals[code]! : c.logFailedWeb;

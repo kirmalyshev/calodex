@@ -1,3 +1,4 @@
+import { cal } from "../../shared/day-calories.fixture.ts";
 // The text prompts answer the same `MealAnalysisSchema` the photo path does — `RouteSchema` embeds
 // it, and `routeText`'s focused second call asks for it by name. So the stricter item shape is
 // demanded of two prompts that were told nothing about it: an item without `kcal_per_100g` costs a
@@ -191,10 +192,10 @@ const BASIS = { bmr: 1400, tdee: 2100, activityDeltaKcal: 700, requestedDeltaKca
 const coachInput = (over: Partial<Parameters<typeof buildCoachContext>[0]> = {}) => ({
   profile: { ...PROFILE, lang: "de" as const, goal: "lose" as const, restrictions: ["kidneys"], food_allergies: "peanuts" },
   targets: { kcal: 1680, protein_g: 110, fat_g: 56, carbs_g: 195, sodium_mg: 2000 },
-  basis: BASIS,
+  basis: BASIS, calories: cal(640, 1680),
   today: "2026-09-02", localTime: "19:10",
   todayMeals: [{ time: "12:30", items: ["Rice", "Chicken"], kcal: 640, protein_g: 42 }],
-  week: [{ date: "2026-09-01", kcal: 1900, protein_g: 95, carbs_g: 180, fat_g: 60, satfat_g: 15 }],
+  week: [{ date: "2026-09-01", kcal: 1900, protein_g: 95, carbs_g: 180, fat_g: 60, satfat_g: 15, guessed: false, calories: cal(1900, 1680) }],
   projection: "around March 2027",
   ...over,
 });

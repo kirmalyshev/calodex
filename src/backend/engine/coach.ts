@@ -7,15 +7,16 @@
 // the model would be the one place in this codebase a model output chose whose rows to read.
 
 import {
-  explainTargets, HEALTH_FIELDS, isCalendarDate, isCoachNutrient, localTime, projectGoal,
+  HEALTH_FIELDS, isCalendarDate, isCoachNutrient, localTime, projectGoal,
   projectionMonth, windowStart,
-  type Answered, type CoachFocus, type DailyTotals, type DayTotals, type FoodTargets,
+  type Answered, type CoachFocus, type DailyTotals, type DayCalories, type DayTotals, type FoodTargets,
   type MealAnalysis, type MealRecord, type Profile,
 } from "@eait/shared";
 import type { ChatMessage } from "../store.ts";
 import type { CoachContext, CoachHistoryLine, CoachTools, OnCall, OnCost } from "../llm/port.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "../llm/port.ts";
 import type { EngineDeps } from "./deps.ts";
+import { dayLedger, judged } from "./day-ledger.ts";
 import { sumTotals, toAnalysis } from "./meals.ts";
 
 /** Thread lines replayed to the coach, and the few of them the router sees. */
@@ -60,7 +61,7 @@ export interface RecentThread {
 export async function recentLines(deps: EngineDeps, userId: string, limit = COACH_HISTORY_LINES): Promise<RecentThread> {
   const rows = (await deps.store.chatBefore(userId, null, limit)).reverse();
   const ids = [...new Set(rows.flatMap((m) => (m.mealId ? [m.mealId] : [])))];
-  const meals = new Map((ids.length > 0 ? await deps.store.getMeals(userId, ids) : []).map((m) => [m.id, m]));
+  const meals = new Map((ids.length > 0 ? await deps.store.getMeals(userId, ids).then((rows) => judged(deps, userId, rows)) : []).map((m) => [m.id, m]));
   const out: CoachHistoryLine[] = [];
   for (const m of rows) {
     const text = noteFor(m, meals);
@@ -77,7 +78,7 @@ export async function recentLines(deps: EngineDeps, userId: string, limit = COAC
     if (m.pendingId) {
       const live = await deps.store.getPending(userId, m.pendingId);
       const settled = live === null ? await deps.store.getMeal(userId, m.pendingId) : null;
-      discussed = live !== null ? live.analysis : settled !== null ? toAnalysis(settled) : null;
+      discussed = live !== null ? live.analysis : settled !== null ? toAnalysis((await judged(deps, userId, [settled]))[0]!) : null;
     }
   }
   return { lines: out, discussed };
@@ -100,12 +101,14 @@ function noteFor(m: ChatMessage, meals: Map<string, MealRecord>): string | null 
 export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTurnInput): Promise<Answered> {
   const zone = deps.config.timezone;
   const { today } = input;
-  const { targets, basis } = explainTargets(input.profile);
+  const totals = sumTotals(input.todayRows);
+  const on = await dayLedger(deps, userId, input.profile, input.week.reduce((d, w) => (w.date < d ? w.date : d), today));
+  const { calories, targets, basis } = on(today, totals);
   const projected = projectGoal(input.profile, basis);
   const context: CoachContext = {
-    profile: input.profile, targets, basis, today, localTime: localTime(zone),
-    todayMeals: input.todayRows.map((m) => ({ time: localTime(zone, new Date(m.ts)), items: m.items.map((i) => i.name), kcal: m.kcal, protein_g: m.protein_g })),
-    week: input.week,
+    profile: input.profile, targets, calories, basis, today, localTime: localTime(zone),
+    todayMeals: input.todayRows.map((m) => ({ time: localTime(m.logged_zone ?? zone, new Date(m.ts)), items: m.items.map((i) => i.name), kcal: m.kcal, protein_g: m.protein_g })),
+    week: input.week.map((d) => ({ ...d, calories: on(d.date, d).calories })),
     ...(input.discussed ? { focusMeal: input.discussed } : {}),
     projection: projected === null ? null
       : projected.beyondHorizon ? "in more than two years at this pace"
@@ -115,10 +118,10 @@ export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTu
     { text: input.text, context, history: input.history, onCost: input.onCost, onCall: input.onCall },
     coachTools(deps, userId, today),
   );
-  // The bar's subject is the model's; its FIGURES are the day's totals and the plan's target,
+  // The bar's subject is the model's; its FIGURES are the day's totals and targets,
   // read here — never the reply's numbers, and never a nutrient whose target the plan does not
   // have (saturated fat exists only for a declared restriction).
-  const focus = coachFocus(out.focus, sumTotals(input.todayRows), targets);
+  const focus = coachFocus(out.focus, totals, targets, calories);
   return {
     kind: "answered", text: out.reply, suggestions: out.suggestions, speaker: "gabie",
     ...(focus !== undefined ? { focus } : {}),
@@ -127,7 +130,7 @@ export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTu
 
 /** Which column of the day's totals and the plan's targets a nutrient names. */
 const FOCUS_KEYS = {
-  protein: "protein_g", carbs: "carbs_g", fat: "fat_g", kcal: "kcal", satfat: "satfat_g",
+  protein: "protein_g", carbs: "carbs_g", fat: "fat_g", satfat: "satfat_g",
 } as const;
 
 /**
@@ -135,8 +138,9 @@ const FOCUS_KEYS = {
  * bar knows, or one the plan sets no target for, is answered with `undefined` — the client draws
  * a bar exactly when a `focus` arrives, so anything unbacked by a target never reaches it.
  */
-function coachFocus(named: string | undefined, totals: DailyTotals, targets: FoodTargets): CoachFocus | undefined {
+function coachFocus(named: string | undefined, totals: DailyTotals, targets: FoodTargets, calories: DayCalories): CoachFocus | undefined {
   if (!isCoachNutrient(named)) return undefined;
+  if (named === "kcal") return { nutrient: named, eaten: calories.eaten, target: calories.target };
   const key = FOCUS_KEYS[named];
   const target = targets[key];
   if (target === undefined) return undefined;
@@ -158,9 +162,9 @@ export function coachTools(deps: EngineDeps, userId: string, today: string): Coa
       if (windowStart(to, COACH_MEALS_WINDOW_DAYS) > from) {
         return { error: `the window is at most ${COACH_MEALS_WINDOW_DAYS} days` };
       }
-      const rows = await deps.store.mealsSince(userId, from, to, COACH_MEALS_LIMIT);
+      const rows = await judged(deps, userId, await deps.store.mealsSince(userId, from, to, COACH_MEALS_LIMIT));
       return rows.map((m) => ({
-        date: m.date, time: localTime(deps.config.timezone, new Date(m.ts)),
+        date: m.date, time: localTime(m.logged_zone ?? deps.config.timezone, new Date(m.ts)),
         items: m.items.map((i) => ({ name: i.name, grams: i.grams })),
         kcal: Math.round(m.kcal), protein_g: Math.round(m.protein_g), carbs_g: Math.round(m.carbs_g),
         fat_g: Math.round(m.fat_g), satfat_g: Math.round(m.satfat_g), fiber_g: Math.round(m.fiber_g),

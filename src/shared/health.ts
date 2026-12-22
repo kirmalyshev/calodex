@@ -397,38 +397,8 @@ export const MEAL_NUTRIENTS = [
   { key: "sodium_mg", unit: "mg" },
 ] as const satisfies readonly MealNutrientSpec[];
 
-/** The numbers a mirrored meal is made of. Exactly what `mealSyncVersion` hashes. */
+/** The numbers a mirrored meal is made of. */
 export type MealNutrition = { [K in MealNutrientSpec["key"]]: number };
-
-/**
- * A version number for a meal's nutrition, for the platform's own de-duplication.
- *
- * HealthKit replaces a sample carrying a sync identifier it has already seen, and uses the sync
- * VERSION to decide which of two writes is newer. So this must (a) change whenever any number
- * changes, and (b) be the same on every device for the same meal — otherwise two phones mirroring
- * one diary would overwrite each other's identical samples forever.
- *
- * Derived from the values rather than from a clock, for that second reason.
- */
-export function mealSyncVersion(meal: MealNutrition): number {
-  // FNV-1a over the rounded values. A hash, not a counter — see above for why a clock is wrong.
-  // Rounded to one decimal first, so a float differing in its last bit between two devices does not
-  // produce two versions of an identical meal.
-  let h = 0x811c9dc5;
-  for (const n of MEAL_NUTRIENTS) {
-    const v = Math.round((Number(meal[n.key]) || 0) * 10).toString();
-    for (let i = 0; i < v.length; i++) {
-      h ^= v.charCodeAt(i);
-      h = Math.imul(h, 0x01000193);
-    }
-    h ^= 0x2c; // a separator, so {12, 3} and {1, 23} cannot collide
-    h = Math.imul(h, 0x01000193);
-  }
-  // The platform's sync version is a signed 32-bit integer, so drop the sign BIT rather than take
-  // the absolute value: `Math.abs(-2147483648)` is 2147483648, which is one past the largest value
-  // that type holds. Masking cannot leave the range, and costs the same one bit of hash space.
-  return (h | 0) & 0x7fff_ffff;
-}
 
 /** True when something about this meal is worth writing. An all-zero meal is not. */
 export function mealHasNutrition(meal: MealNutrition): boolean {

@@ -14,7 +14,7 @@
 import { ROUTES } from "../../shared/contract.ts";
 import { fill } from "../../shared/lang.ts";
 import { WELCOME_IMAGE_FILES, WELCOME_PLATES } from "../../shared/onboarding.ts";
-import { paywallPercent, zeroLike, type ExitOffer, type PaywallPlan, type WebPaywall } from "../../shared/paywall.ts";
+import { afterDecline, paywallPercent, zeroLike, type ExitOffer, type PaywallPlan, type WebPaywall } from "../../shared/paywall.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
 import { redeemCopyFor } from "../../shared/app/redeem-copy.ts";
 import { billedAround, trialBillLine, welcomePlateAlt } from "../../shared/app/pay-lines.ts";
@@ -448,7 +448,11 @@ export function payScreen(frame: Frame): HTMLElement {
     // this account (#3942), no B: × on A skips straight to C / closes.
     const skipTry = discount !== null || (frame.me?.promo?.skipTrialStep === true && w?.promoYearly != null)
       || (uid !== undefined && trySeen(uid));
-    if (step === "plans" && w?.yearly != null && w.yearly.trialDays > 0 && !skipTry) {
+    const next = afterDecline(step, {
+      try: w?.yearly != null && w.yearly.trialDays > 0 && !skipTry,
+      offer: offer !== null && uid !== undefined && !offerSeen(uid),
+    });
+    if (next === "try" && w?.yearly != null) {
       ev.preventDefault();
       step = "try";
       if (uid !== undefined) markTrySeen(uid);
@@ -456,7 +460,7 @@ export function payScreen(frame: Frame): HTMLElement {
       showTry(w.yearly, w.yearly.trialDays);
       return;
     }
-    if (step === "offer" || offer === null || uid === undefined || offerSeen(uid)) {
+    if (next === null || offer === null || uid === undefined) {
       if (step === "offer") analytics.capture("paywall_offer_step", { step: "declined" });
       analytics.capture("paywall_dismissed", { result: "cancelled", blocked });
       return;

@@ -605,9 +605,9 @@ export function keptLineEl(
   return li;
 }
 
-/** A line's "13:05" — the hour and minute, in the reader's own calendar. */
-export const timeFmt = (d: Date): string =>
-  new Intl.DateTimeFormat(LANG_TAG[lang], { hour: "2-digit", minute: "2-digit" }).format(d);
+/** A line's "13:05", in the ACCOUNT's zone, on Home and in Chat alike: the zone its meals are dated in. */
+export const timeFmt = (d: Date, timeZone: string | undefined = profileCache?.timezone): string =>
+  new Intl.DateTimeFormat(LANG_TAG[lang], { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 
 /**
  * The boards' one date form for a `YYYY-MM-DD` — "Thursday 24 September", in the surface's
@@ -617,6 +617,14 @@ export const dayText = (d: string): string =>
   new Intl.DateTimeFormat(LANG_TAG[lang], {
     timeZone: "UTC", weekday: "long", day: "numeric", month: "long",
   }).format(new Date(`${d}T12:00:00Z`));
+
+/** The dark pill the saved boards draw at the top — a few seconds, then it goes on its own. */
+export function toast(text: string): void {
+  const t = el("div", "toast", text);
+  t.setAttribute("role", "status");
+  document.body.append(t);
+  setTimeout(() => t.remove(), 3600);
+}
 
 export function textField(placeholder: string): HTMLInputElement {
   const input = el("input", "") as HTMLInputElement;

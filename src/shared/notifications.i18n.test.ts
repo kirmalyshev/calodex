@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { cal } from "./day-calories.fixture.ts";
 import { LANGS } from "./types.ts";
 import { LANG_LABEL, LANGS_READY } from "./lang.ts";
 import { i18nFor } from "./i18n.ts";
@@ -50,20 +51,18 @@ describe("every language's notification copy", () => {
 });
 
 describe("the evening prescription", () => {
-  const targets = { kcal: 2000, protein_g: 140, carbs_g: 200, fat_g: 60 };
-
   it("names one lever in every language, and never a brace", () => {
     const cases = [
-      { totals: { kcal: 0, protein_g: 0 }, meals: 0, goal: "lose" as const },
-      { totals: { kcal: 2600, protein_g: 140 }, meals: 3, goal: "lose" as const },
-      { totals: { kcal: 1900, protein_g: 80 }, meals: 3, goal: "lose" as const },
-      { totals: { kcal: 1400, protein_g: 140 }, meals: 2, goal: "lose" as const },
-      { totals: { kcal: 1600, protein_g: 140 }, meals: 2, goal: "gain" as const },
-      { totals: { kcal: 1990, protein_g: 140 }, meals: 3, goal: "maintain" as const },
+      { calories: cal(0, 2000), protein: { eaten: 0, target: 140 }, meals: 0, goal: "lose" as const },
+      { calories: cal(2600, 2000), protein: { eaten: 140, target: 140 }, meals: 3, goal: "lose" as const },
+      { calories: cal(1900, 2000), protein: { eaten: 80, target: 140 }, meals: 3, goal: "lose" as const },
+      { calories: cal(1400, 2000), protein: { eaten: 140, target: 140 }, meals: 2, goal: "lose" as const },
+      { calories: cal(1600, 2000), protein: { eaten: 140, target: 140 }, meals: 2, goal: "gain" as const },
+      { calories: cal(1990, 2000), protein: { eaten: 140, target: 140 }, meals: 3, goal: "maintain" as const },
     ];
     for (const lang of LANGS) {
       for (const [i, c] of cases.entries()) {
-        const line = eveningPrescription({ targets, ...c }, lang);
+        const line = eveningPrescription(c, lang);
         expect(line.length, `${lang}[${i}]`).toBeGreaterThan(0);
         expect(line, `${lang}[${i}]`).not.toMatch(/\{\w+\}/);
       }
@@ -72,7 +71,7 @@ describe("the evening prescription", () => {
 
   it("writes its figures in the reader's own grouping, not in en-US", () => {
     // 600 over a 2,000 plan. German groups thousands with a dot, so "2.000" and never "2,000".
-    const over = { targets, totals: { kcal: 2600, protein_g: 140 }, meals: 3, goal: "lose" as const };
+    const over = { calories: cal(2600, 2000), protein: { eaten: 140, target: 140 }, meals: 3, goal: "lose" as const };
     expect(eveningPrescription(over, "en")).toContain("2000");
     expect(eveningPrescription(over, "de")).toContain("2000");
   });
@@ -81,7 +80,7 @@ describe("the evening prescription", () => {
     // This compared `eveningPrescription(on, "en")` with itself and could not fail for any
     // implementation, including one returning "". Its title referred to a default parameter that
     // no longer exists — the sweep in 6406de1 removed it — so it was testing nothing, twice.
-    const on = { targets, totals: { kcal: 1990, protein_g: 140 }, meals: 3, goal: "maintain" as const };
+    const on = { calories: cal(1990, 2000), protein: { eaten: 140, target: 140 }, meals: 3, goal: "maintain" as const };
     const en = eveningPrescription(on, "en");
     expect(en.length).toBeGreaterThan(0);
     for (const lang of LANGS_READY.filter((l) => l !== "en")) {

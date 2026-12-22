@@ -560,6 +560,10 @@ export interface DirectionRefusal {
  */
 const KG_AFTER_WEIGHT = /\{weight\}(\s?)(?:kg|кг|กก\.?|公斤)/g;
 
+/** Whether the target sits on the wrong side of the weight for this goal. The one copy of the rule: the server refuses on it too. */
+export const againstGoal = (goal: Goal, weightKg: number, targetKg: number): boolean =>
+  goal === "gain" ? targetKg <= weightKg : goal === "lose" && targetKg >= weightKg;
+
 /**
  * The refusal speaks the screen's unit (ieat-app#3022): on an imperial screen the figures are
  * pounds and the kilogram after `{weight}` becomes `lb`. Without `units`, or metric, the line is the
@@ -582,7 +586,7 @@ export function checkDirection(
     Object.entries(refusals.direction).map(([k, v]) => [k, say(v)]),
   ) as typeof refusals.direction;
   const params = { weight: show(weightKg), target: show(targetKg) };
-  if (goal === "gain" && targetKg <= weightKg) {
+  if (goal === "gain" && againstGoal(goal, weightKg, targetKg)) {
     return {
       line: fill(copy.gain, params),
       switchTo: "lose",
@@ -590,7 +594,7 @@ export function checkDirection(
       placeholder: fill(copy.above, params),
     };
   }
-  if (goal === "lose" && targetKg >= weightKg) {
+  if (goal === "lose" && againstGoal(goal, weightKg, targetKg)) {
     return {
       line: fill(copy.lose, params),
       switchTo: "gain",
