@@ -3492,7 +3492,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
             if (previous && previous.date !== list.date) affected.add(previous.date);
             healthWorkouts.set(key, { ...clone(item), date: list.date, userId });
           }
-          healthWorkoutSynced.add(`${userId}\n${list.date}`);
           affected.add(list.date);
         }
         for (const date of affected) {
@@ -3500,6 +3499,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           const key = `${userId}\n${date}`;
           const existing = healthDays.get(key);
           if (!existing && count === 0) continue;
+          healthWorkoutSynced.add(key);
           healthDays.set(key, { ...(existing ?? emptyHealthDay(date)), userId, workouts: count });
         }
       }

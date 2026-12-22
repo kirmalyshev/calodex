@@ -5232,6 +5232,21 @@ function contract(name: string, make: () => Promise<Store>) {
         await s.putHealthDays(u, [day(date, 7)]);
         expect((await s.healthDaysSince(u, date))[0]!.workouts).toBe(1);
       });
+
+      it("an empty list over no row leaves nothing that pins a later aggregate count", async () => {
+        const s = await open();
+        const u = (await s.upsertDeviceUser(device(), "en")).userId;
+        const date = "2001-02-14";
+        await s.putHealthDays(u, [], [{ date, items: [] }]);
+        expect(await s.healthDaysSince(u, date)).toEqual([]);
+
+        // The empty list created no row, so there is no synced count for a later aggregate-only
+        // write to preserve. That write is the first health data the server holds for the day, and
+        // a second one corrects it exactly as if the empty list had never arrived.
+        await s.putHealthDays(u, [day(date, 1)]);
+        await s.putHealthDays(u, [day(date, 7)]);
+        expect((await s.healthDaysSince(u, date))[0]!.workouts).toBe(7);
+      });
     });
 
     // ── What GET /v1/onboarding served (ieat-app#3194) ───────────────────────────────────────
