@@ -178,6 +178,10 @@ function cleanWorkoutDays(
       .sort((a, b) => b.ms - a.ms || a.index - b.index)
       .slice(0, MAX_WORKOUTS_PER_DAY)
       .map(({ workout }) => workout);
+    // Only an explicit empty list empties a day. A non-empty list whose every item failed validation
+    // is not evidence that Health is empty — usually it is the server's zone disagreeing with a
+    // traveller's day — so it leaves what is stored alone.
+    if (list.items.length > 0 && items.length === 0) continue;
     out.push({ date, items });
   }
   return out;
