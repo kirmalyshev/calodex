@@ -1,7 +1,7 @@
 # Calodex MCP server: design
 
 Status: approved design for #1180. Connecting, the read tools and the write tools are built; undo and the settings screen are not. A person adds one URL to Claude, ChatGPT or another
-assistant, signs in, says what it may do, and works with their own diary. It is a third transport over
+assistant, signs in, allows it, and works with their own diary. It is a third transport over
 the engine, like Telegram: no product logic of its own, and no credential shared with the operator tool.
 
 ## Connecting
@@ -34,13 +34,14 @@ saying it can't be connected, and is never redirected to.
 | ChatGPT, Codex | `chatgpt.com` | metadata document |
 | VS Code | `vscode.dev` | metadata document |
 | Antigravity, Google's agent (it replaced Gemini CLI for personal accounts) | `antigravity.google` | metadata document |
-| Cursor | `cursor.com` | `POST /oauth/register`, which knows Cursor's two callbacks, answers with the one client kept for it, and stores nothing |
+| Cursor | `cursor.com` | metadata document. A version that only registers is given that document's address by `POST /oauth/register`, which stores nothing and answers nobody else |
 
 The Gemini app is not on the list: it only registers itself, on addresses Google does not document exactly.
 
 **A local app's name cannot be checked.** Anybody can send a browser here with Claude Code's document and a
 localhost address. The page does not claim otherwise: it says the answer goes to the app on this computer that
-opened the page, and to allow it only if the person just started it. PKCE and the loopback address keep the
+opened the page, and to allow it only if the person just started it. VS Code's web address
+passes the answer on to a local one, so it gets the same line. PKCE and the loopback address keep the
 code on that computer.
 
 **Storage.** `mcp_connections` (account, client, created, last used) and `mcp_tokens` (sha256 only,
