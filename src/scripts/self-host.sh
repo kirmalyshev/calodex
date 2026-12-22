@@ -186,6 +186,17 @@ main() {
       echo "    Google:  EAIT__BACKEND__GOOGLE_WEB_CLIENT_ID and _SECRET, and the id in EAIT__BACKEND__GOOGLE_AUDIENCES" >&2
       echo "    Apple:   the EAIT__BACKEND__APPLE_* block" >&2 ;;
   esac
+  # Two settings that look complete and are not. Named, never changed: the file is the operator's.
+  mail=$(get "$ENVF" EAIT__BACKEND__MAIL_PROVIDER)
+  case "$domain:$mail" in
+    http://*) ;;
+    *:log) echo "self-host: WARNING: EAIT__BACKEND__MAIL_PROVIDER=log prints live sign-in codes to this public server's log, and whoever reads it can sign in as anybody. Set it to resend, with a key, in $EAIT_DIR/$ENVF" >&2 ;;
+  esac
+  if [ "$mail" = resend ] && [ -n "$(get "$ENVF" EAIT__BACKEND__RESEND_API_KEY)" ]; then
+    case "$(get "$ENVF" EAIT__BACKEND__MAIL_FROM)" in
+      ''|*@eait.fit*) echo "self-host: WARNING: EAIT__BACKEND__MAIL_FROM is still the shipped sender at eait.fit, a domain your Resend key cannot send from. Set it to an address on your own verified domain in $EAIT_DIR/$ENVF, or no code will arrive" >&2 ;;
+    esac
+  fi
   echo "    logs:    $compose logs -f"
   echo "    upgrade: run the same command again"
   echo "    stop:    $compose down"
