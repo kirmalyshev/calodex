@@ -16,18 +16,32 @@ Everything lives on the web origin (`PUBLIC_WEB_URL`, else the API's), because t
    the questions and the plan ahead, longer than the request lives: they connect from the assistant again
    afterwards. An instance where nobody can
    sign in on the web (no provider and no email) has no MCP server.
-3. The consent page names the assistant, the host that vouches for it, where the answer is sent, and once,
+3. The consent page names the assistant, where the answer is sent, and once,
    in plain words, what an assistant can do. There is nothing to tick: Allow or Don't allow. Allow is a POST: `SameSite=Lax`, a checked `Origin`, and no framing.
 4. `POST /oauth/token` trades the code (60 s, one use, bound to client, redirect, PKCE and resource) for
    an access token (1 hour) and a refresh token (30 days idle, replaced on each use). `POST /oauth/revoke` ends it.
 
-**Clients are identified by their metadata document** (the MCP spec's preferred way; dynamic registration
-is deprecated there and is not built). We fetch it only from hosts in `EAIT__BACKEND__MCP_CLIENT_HOSTS`,
-default `claude.ai,chatgpt.com`. That stops a stranger registering a client called "Claude", and stops the
-server being made to fetch internal addresses. Another assistant is one more host in that list, which
-a self-hoster can set. An assistant that is not listed gets a page saying so, and is never redirected to.
-The address the answer goes to must match the document exactly and be on a listed host too, or be a program
-on the person's own computer.
+**Only assistants on our list connect** (Kirill, 22 Dec), all by the one link. Most name themselves by a
+metadata document (the MCP spec's preferred way), which we fetch only from hosts in
+`EAIT__BACKEND__MCP_CLIENT_HOSTS`. That stops a stranger's page calling itself "Claude", and stops the server
+being made to fetch internal addresses. The address the answer goes to must match the document exactly and be
+on a listed host too, or be an app on the person's own computer. Any other assistant gets a one-line page
+saying it can't be connected, and is never redirected to.
+
+| Assistant | Host | How it names itself |
+|---|---|---|
+| Claude, Claude Code | `claude.ai` | metadata document |
+| ChatGPT, Codex | `chatgpt.com` | metadata document |
+| VS Code | `vscode.dev` | metadata document |
+| Antigravity, Google's agent (it replaced Gemini CLI for personal accounts) | `antigravity.google` | metadata document |
+| Cursor | `cursor.com` | `POST /oauth/register`, which knows Cursor's two callbacks, answers with the one client kept for it, and stores nothing |
+
+The Gemini app is not on the list: it only registers itself, on addresses Google does not document exactly.
+
+**A local app's name cannot be checked.** Anybody can send a browser here with Claude Code's document and a
+localhost address. The page does not claim otherwise: it says the answer goes to the app on this computer that
+opened the page, and to allow it only if the person just started it. PKCE and the loopback address keep the
+code on that computer.
 
 **Storage.** `mcp_connections` (account, client, created, last used) and `mcp_tokens` (sha256 only,
 kind, expiry, spent). Both under row-level security, both erased with the account. They are not rows in

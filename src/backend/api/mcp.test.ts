@@ -137,7 +137,7 @@ describe("discovery", () => {
       issuer: ORIGIN, code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"],
       client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true,
     });
-    expect(server).not.toHaveProperty("registration_endpoint");
+    expect(server).toHaveProperty("registration_endpoint", `${ORIGIN}/oauth/register`);
   });
 
   it("is named by the configured web origin, whatever host asked", async () => {
@@ -307,7 +307,42 @@ describe("who may ask", () => {
   it("lets a program on this computer listen on any port", async () => {
     const res = await page({ redirect_uri: "http://localhost:3118/callback" });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("a program on this computer");
+    expect(await res.text()).toContain("the app on this computer");
+  });
+
+  // Cursor has no metadata document: it registers, and is given the one client we keep for it.
+  it("registers Cursor on Cursor's own addresses, keeps nothing, and registers nobody else", async () => {
+    const register = (body: unknown) => handle(new Request(`${ORIGIN}/oauth/register`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    const local = "http://localhost:8787/callback";
+    const res = await register({ client_name: "Cursor", redirect_uris: ["cursor://anysphere.cursor-mcp/oauth/callback", local] });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ client_id: "cursor", redirect_uris: [local], token_endpoint_auth_method: "none" });
+    for (const body of [{ client_name: "Cursor", redirect_uris: ["https://evil.example/cb"] }, { client_name: "Cursor", redirect_uris: ["http://localhost:8787/other"] }, { redirect_uris: "x" }, null, []]) {
+      expect((await register(body)).status).toBe(400);
+    }
+
+    const { cookie, token } = await person();
+    const ask = { client_id: "cursor", redirect_uri: local };
+    expect(await (await get(`/start/connect?${await query(ask)}`, { cookie })).text()).toContain("Connect Cursor to");
+    const tokens = await (await trade(codeOf(await consent(cookie, await query(ask))), ask)).json() as Tokens;
+    expect((await ping(tokens.access_token)).status).toBe(200);
+    const { connections } = await (await get(ROUTES.connections, { authorization: `Bearer ${token}` })).json() as ConnectionsResponse;
+    expect(connections).toMatchObject([{ name: "Cursor", host: "cursor.com" }]);
+    expect((await get(`/start/connect?${await query({ ...ask, redirect_uri: "https://evil.example/cb" })}`, { cookie })).status).toBe(400);
+    expect(fetched).toEqual([]);
+
+    build({ mcpClientHosts: ["claude.ai"] });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    expect((await register({ redirect_uris: [local] })).status).toBe(400);
+  });
+
+  // Anybody can send a person here with a local address, so the name is not proof of who asked.
+  it("says an app on this computer asked, and to allow it only if they started it", async () => {
+    const body = await (await page({ redirect_uri: "http://localhost:3118/callback" })).text();
+    expect(body).toContain("Allow this only if you just started it yourself");
+    expect(await (await page({})).text()).not.toContain("only if you just started it");
   });
 
   // A browser cannot be told to allow a form that ends there: CSP has no spelling for an IPv6 host.
