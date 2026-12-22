@@ -102,8 +102,13 @@ OpenAI-compatible model server (`.env.prod.example`, `EAIT__BACKEND__LLM_PROVIDE
 
 ```sh
 cp .env.prod.example .env.prod && chmod 600 .env.prod   # then fill it in
+echo 'EAIT__BACKEND__PAYWALL=off' >> .env.prod           # unless you sell subscriptions
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
+
+The example leaves the paywall on, because that is what the hosted eait runs. With it on and nothing
+to sell, every photo and typed meal is refused as `subscription-required`; the one-liner turns it off
+for you.
 
 That is the whole of it. Caddy gets a Let's Encrypt certificate on the first request for the name;
 the Postgres image creates the database and `migrate()` creates the tables inside it.
@@ -118,6 +123,12 @@ curl -s https://<your domain>/health      # {"ok":true,"demo":false}   the backe
 curl -s https://<your domain>/ | head -3  # the shell                  the web application
 curl -s -o /dev/null -w '%{http_code}\n' https://<your domain>/start   # 200; 404: no mail key, no OAuth client, nobody can sign in
 ```
+
+**Food search starts empty.** The food catalog and the barcode lookup come from fooddb, a separate
+service, and need a read key from [its portal](https://food-api.eait.fit/portal/login) in
+`EAIT__BACKEND__FOODDB_READ_KEY`; the catalog then loads at start and refreshes daily. Without a key,
+search and barcodes find nothing. Logging a meal from a photo or a sentence still works, on the
+model's own numbers, and so do numbers typed by hand.
 
 **What this does NOT do for you.** It does not touch your server: no provisioning, no hardening, no
 firewall rules, no SSH policy, no unattended upgrades — securing and patching the box is yours, and
