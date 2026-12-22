@@ -127,6 +127,17 @@ export async function changeWeighIn(deps: EngineDeps, userId: string, date: stri
   return true;
 }
 
+/**
+ * The day a weight typed now belongs to: today, or the log's newest day when that is later. The
+ * account's day can move back (a flight west; `/start` dates by the server's zone, the browser by its
+ * own), and what was typed last must not be filed behind what was typed before it (calodex_app#4899).
+ */
+export async function typedWeightDate(deps: EngineDeps, userId: string): Promise<string> {
+  const today = localDate(deps.config.timezone);
+  const newest = (await mergedWeights(deps, userId, today)).at(-1)?.date;
+  return newest !== undefined && newest > today ? newest : today;
+}
+
 /** The newest weigh-in the plan may follow, typed or imported. */
 export const newestWeighIn = async (deps: EngineDeps, userId: string): Promise<WeightEntry | null> =>
   trustedWeights(await mergedWeights(deps, userId, rangeStart("all", ""))).at(-1) ?? null;
@@ -143,7 +154,7 @@ export async function followNewestWeighIn(deps: EngineDeps, userId: string): Pro
   const today = localDate(deps.config.timezone);
   await deps.store.patchProfile(userId, {
     weight_kg: latest.kg,
-    weight_measured_at: latest.date === today ? new Date().toISOString() : `${latest.date}T12:00:00.000Z`,
+    weight_measured_at: latest.date >= today ? new Date().toISOString() : `${latest.date}T12:00:00.000Z`,
   });
   await evaluateMilestones(deps, userId);
 }

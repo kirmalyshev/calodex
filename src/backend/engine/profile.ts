@@ -22,6 +22,7 @@ import type { ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import { evaluateMilestones } from "./milestones.ts";
+import { typedWeightDate } from "./weights.ts";
 import { switchOn } from "./switches.ts";
 import { promoOf } from "./promo.ts";
 import { adminValueOf } from "./values.ts";
@@ -533,11 +534,10 @@ export async function patchProfile(
   const profile = await deps.store.patchProfile(userId, patch);
 
   // A typed weight is also a weigh-in (#84): the log the Progress chart draws has a manual half,
-  // and this is where it is written. The row is dated TODAY, in the account's zone — the same
-  // rule `weight_measured_at` holds for the profile field — and the last write of a day wins, so
-  // retyping a weight corrects the chart rather than adding a second point to it.
+  // and this is where it is written, dated by `typedWeightDate` — and the last write of a day wins,
+  // so retyping a weight corrects the chart rather than adding a second point to it.
   if (patch.weight_kg !== undefined && patch.weight_kg !== null) {
-    await deps.store.putWeight(userId, localDate(deps.config.timezone), patch.weight_kg);
+    await deps.store.putWeight(userId, await typedWeightDate(deps, userId), patch.weight_kg);
     await evaluateMilestones(deps, userId);
   }
 
