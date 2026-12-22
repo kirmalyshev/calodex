@@ -5762,7 +5762,7 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
     const open = async () => (store ??= await make({ now: () => clock }));
     afterAll(async () => { await store?.close(); });
     const secret = () => hashToken(crypto.randomUUID());
-    const grant = { clientId: CLIENT, clientName: "Claude", scopes: ["diary:read" as const] };
+    const grant = { clientId: CLIENT, clientName: "Claude" };
     const pair = async () => ({
       accessHash: await secret(), accessExpiresAt: clock + HOUR,
       refreshHash: await secret(), refreshExpiresAt: clock + 720 * HOUR,
@@ -5813,7 +5813,7 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       const userId = await user();
       const t = await pair();
       const connectionId = await s.openMcpConnection(userId, grant, t);
-      expect(await s.mcpAccess(t.accessHash)).toEqual({ userId, connectionId, clientId: CLIENT, scopes: ["diary:read"] });
+      expect(await s.mcpAccess(t.accessHash)).toEqual({ userId, connectionId, clientId: CLIENT });
       expect(await s.mcpAccess(t.refreshHash)).toBeNull();
       clock += HOUR;
       expect(await s.mcpAccess(t.accessHash)).toBeNull();

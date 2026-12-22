@@ -1,11 +1,10 @@
-import { currentBrand, fill, type McpScope } from "@eait/shared";
+import { currentBrand, fill } from "@eait/shared";
 import { CONNECT_COPY as COPY } from "../connect-copy.ts";
 import { wtop } from "./board.ts";
 import { escape, shell } from "./shell.ts";
 
 /**
- * The consent page (#1180): who is asking, what for, and where the answer goes. `diary:read` starts
- * ticked and `diary:write` does not: changing the diary is the choice a person makes, not the one they miss.
+ * The consent page (#1180): who is asking, what every assistant can do, and where the answer goes.
  */
 export interface ConnectView {
   client: string;
@@ -15,7 +14,6 @@ export interface ConnectView {
   target: string | null;
   /** The signed-in address, or null when the provider gave none. */
   account: string | null;
-  scopes: readonly McpScope[];
   /** The authorization request, carried by the form and judged again when it comes back. */
   request: string;
   action: string;
@@ -35,9 +33,7 @@ export function connect(v: ConnectView): string {
 <form method="post" action="${escape(v.action)}">
 <input type="hidden" name="request" value="${escape(v.request)}">
 <div class="consent">
-${v.scopes.map((s) =>
-  `<label><input type="checkbox" name="scope" value="${s}"${s === "diary:read" ? " checked" : ""}><span>${escape(COPY.scopes[s])}</span></label>`,
-).join("\n")}
+<p>${escape(COPY.can)}</p>
 <p>${escape(fill(COPY.privacy, { client: v.client }))}</p>
 <p>${escape(fill(COPY.returns, { target: v.target ?? COPY.thisComputer }))}</p>
 </div>

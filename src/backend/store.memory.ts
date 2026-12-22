@@ -2882,7 +2882,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       }
       c.lastUsedAt = now();
       putMcpTokens(c.id, tokens);
-      return { userId: c.userId, connectionId: c.id, clientId, scopes: [...c.scopes] };
+      return { userId: c.userId, connectionId: c.id, clientId };
     },
 
     async mcpAccess(accessHash) {
@@ -2890,14 +2890,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const c = t === undefined ? undefined : mcpConns.get(t.connectionId);
       if (t === undefined || c === undefined || t.kind !== "access" || t.expiresAt <= now()) return null;
       if (now() - c.lastUsedAt >= MCP_USED_REFRESH_MS) c.lastUsedAt = now();
-      return { userId: c.userId, connectionId: c.id, clientId: c.clientId, scopes: [...c.scopes] };
+      return { userId: c.userId, connectionId: c.id, clientId: c.clientId };
     },
 
     async mcpConnections(userId) {
       const live = new Set([...mcpTokens.values()].filter((t) => t.spentAt === null && t.expiresAt > now()).map((t) => t.connectionId));
       return [...mcpConns.values()].filter((c) => c.userId === userId && live.has(c.id))
         .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1))
-        .map(({ userId: _, ...c }) => ({ ...c, scopes: [...c.scopes] }));
+        .map(({ userId: _, ...c }) => ({ ...c}));
     },
 
     async revokeMcpConnection(userId, connectionId) {

@@ -8469,12 +8469,6 @@
             "type": "string",
             "description": "The host that vouches for that name, e.g. \"claude.ai\"."
           },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/McpScope"
-            }
-          },
           "connectedAt": {
             "type": "string"
           },
@@ -8487,19 +8481,11 @@
           "id",
           "name",
           "host",
-          "scopes",
           "connectedAt",
           "lastUsedAt"
         ],
         "additionalProperties": false,
         "description": "One assistant connected to the account."
-      },
-      "McpScope": {
-        "type": "string",
-        "enum": [
-          "diary:read",
-          "diary:write"
-        ]
       },
       "MealAnalysis": {
         "type": "object",
