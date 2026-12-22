@@ -58,9 +58,11 @@ protocol and the 2025 one that clients still speak, and either backend replica c
 No tool touches the profile, account, payment, photos, chat or admin. `get_day` returns eaten, target and
 left from the one shared day calculation (calodex_app#4899) and computes none of them.
 
-**Apple Health stays out of the first release.** No tool returns a Health weight or the burned energy. The
-target is the app's own number and can reflect Apple Health; the figures behind it are not returned. A
-separate `health:read` scope, with its own consent, can come later.
+**Apple Health stays out of the first release.** No tool returns a Health weight, the burned energy or the
+plan before a day adds to it, and a day with nothing logged has no target. **What this does not hide:** the
+targets are the app's own and follow from Apple Health. Two days compared can show roughly how much was
+burned, and a protein target roughly what the person weighs. Hiding that too would mean showing an assistant
+other targets than the app shows. A separate `health:read` scope, with its own consent, can come later.
 
 Two engine changes the write tools need:
 
@@ -72,8 +74,10 @@ Two engine changes the write tools need:
   photos included, for 24 hours; `undo_change` puts it back, and refuses if the meal has changed since. The
   copy is made in the same write as the change, and the same call sent again finds it, so an assistant that
   lost the answer gets the first one back and changes nothing twice. An hourly job purges the copies.
-  Deleting the account, disconnecting the assistant or deleting that meal in the app wipes them at once.
-  Deleting a meal in the app stays immediate and keeps no copy. A logged meal is undone by deleting it.
+  Deleting the account, disconnecting the assistant or deleting that meal in the app wipes them at once. One
+  gap: a chat screen that has not refreshed names a message the assistant's deletion already removed, so
+  deleting there finds nothing and that copy lasts its day. Deleting a meal in the app stays immediate and
+  keeps no copy. A logged meal is undone by deleting it.
 
 **Confirmation, stated honestly.** The server can require two calls and offer an undo. It cannot prove that
 a person, not the model, made the second call. The assistant's own approval prompt does that, and the tools
@@ -99,7 +103,7 @@ are marked read-only or destructive so it appears.
 | Threat | What stops it | Test |
 |---|---|---|
 | Stolen access token | Expires in 1 hour, opens only `/mcp`, only its scopes | It gets 401 on every `/v1` route; an app token gets 401 at `/mcp` |
-| Stolen refresh token | Replaced on use; reuse of an old one ends the connection | Reusing a spent token kills the newest one too. A repeat within 30 s is a lost answer and is served; of the two successors only one goes on |
+| Stolen refresh token | Replaced on use; reuse of an old one ends the connection | Reusing a spent token kills the newest one too. A repeat within 30 s is a lost answer and is served; of the two successors only one goes on, so an assistant that keeps both has to be connected again |
 | Stolen code | PKCE, one use, exact redirect | Wrong verifier, second use, other client, other redirect: each refused |
 | Leaked database | Only hashes stored | The store is handed hashes only, for every code and token |
 | Fake or tricked consent | Client host list, exact redirects (any port on loopback only), POST with `Origin`, no framing | Unlisted host, cross-site POST and altered redirect are refused; no redirect is sent to an unverified address |

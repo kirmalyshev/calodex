@@ -66,13 +66,13 @@ export function redirectAllowed(config: Pick<Config, "mcpClientHosts">, client: 
   });
 }
 
-/** The body as text, or null once it passes the bound: `content-length` is the sender's word. */
-async function boundedText(res: Response): Promise<string | null> {
+/** A body as text, or null once it passes `max` bytes: `content-length` is the sender's word. */
+export async function boundedText(from: Pick<Response, "body">, max: number): Promise<string | null> {
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of res.body ?? []) {
+  for await (const chunk of from.body ?? []) {
     size += chunk.byteLength;
-    if (size > MAX_DOCUMENT_BYTES) return null;
+    if (size > max) return null;
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -93,7 +93,7 @@ export function mcpClients(config: Pick<Config, "mcpClientHosts">, fetchFn: Fetc
       });
       if (res.status !== 200) throw new Error(`status ${res.status}`);
       if (!/^application\/([\w.-]+\+)?json\b/.test(res.headers.get("content-type") ?? "")) throw new Error("not a JSON document");
-      const text = await boundedText(res);
+      const text = await boundedText(res, MAX_DOCUMENT_BYTES);
       if (text === null) throw new Error("document too large");
       const doc = Document.parse(JSON.parse(text));
       if (doc.client_id !== clientId) throw new Error("client_id does not match its address");
