@@ -67,7 +67,8 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   if (read.kind === "redirect") return { kind: "go", location: read.location };
   const { request } = read;
 
-  if (form !== null) {
+  // Answered only for the account the page named. Signed in as another since: the page again, naming that one.
+  if (form !== null && form.get("account") === ctx.userId) {
     return page(connectLeaving(request.client.name, form.get("decision") === "allow"
       ? await allowMcpAuthorization(deps, ctx.userId, issuer, request)
       : denyMcpAuthorization(issuer, request)));
@@ -76,7 +77,7 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   return page(connect({
     client: request.client.name,
     target: target.protocol === "https:" && request.redirectUri !== LOCAL_RELAY ? target.hostname : null,
-    account: await deps.store.emailForUser(ctx.userId),
+    account: await deps.store.emailForUser(ctx.userId), userId: ctx.userId,
     request: params.toString(), action: ctx.path,
   }));
 }

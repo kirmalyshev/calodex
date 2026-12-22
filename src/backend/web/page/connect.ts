@@ -12,6 +12,8 @@ export interface ConnectView {
   target: string | null;
   /** The signed-in address, or null when the provider gave none. */
   account: string | null;
+  /** Whose account that is, carried by the form: the browser may be signed in as somebody else by then. */
+  userId: string;
   /** The authorization request, carried by the form and judged again when it comes back. */
   request: string;
   action: string;
@@ -30,6 +32,7 @@ export function connect(v: ConnectView): string {
 <p class="sub">${escape(lead)}</p>
 <form method="post" action="${escape(v.action)}">
 <input type="hidden" name="request" value="${escape(v.request)}">
+<input type="hidden" name="account" value="${escape(v.userId)}">
 <div class="consent">
 <p>${escape(COPY.can)}</p>
 <p>${escape(fill(COPY.privacy, { client: v.client }))}</p>
