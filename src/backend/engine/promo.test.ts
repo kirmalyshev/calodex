@@ -160,13 +160,20 @@ describe("ProfileResponse.promo and the exit offer it suppresses", () => {
     expect(await store.switchEnabled("paywall.exit-offer.web")).toBe(true);
   });
 
-  it("sends a null checkout link while live when no web checkout is configured for it", async () => {
-    const { store, deps } = mount({ ...liveNow(), webCheckoutUrl: "" });
+  // calodex_app#4906: with no web checkout the web cannot sell the promotion, so its exit offer stays.
+  it("keeps the web exit offer, never the iOS one, while live with no web checkout for the promotion", async () => {
+    const { store, deps } = mount({ ...liveNow(), webCheckoutUrl: "", webPrice: 0 });
     const u = await account(store);
     await store.setSwitch("paywall.promo.newyear", true, admin);
+    await store.setSwitch("paywall.exit-offer.ios", true, admin);
+    // The admin's own switch still decides: off stays off.
+    expect((await profileView(deps, u))!.exitOfferEnabled).toEqual({ ios: false, web: false });
+    await store.setSwitch("paywall.exit-offer.web", true, admin);
     const view = (await profileView(deps, u))!;
     expect(view.promo).not.toBeNull();
     expect(view.paywall.promoCheckoutUrl).toBeNull();
+    expect(view.exitOfferEnabled).toEqual({ ios: false, web: true });
+    expect(view.paywall.exitOffer).not.toBeNull();
   });
 
   it("is on the edit-profile answer too", async () => {
