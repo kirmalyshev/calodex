@@ -96,22 +96,20 @@ export async function routeTurn(
   } catch (e) {
     // The classifier failed, but the speculation it fired in parallel may already hold a whole
     // analysis — the opted-in port keeps that meal rather than drop it for the route's failure
-    // (calodex#1207). `isFood` says whether there is one to keep: a question the meal prompt
-    // could not make food of still throws the route's error. The deltas replay only on success —
-    // a turn that fails must not first stream the items of a meal that does not exist.
+    // (calodex#1207). The deltas replay only on success — a turn that fails must not first
+    // stream the items of a meal that does not exist.
     if (spec !== null && opts.specOnRouteFailure === true) {
       try {
         const analysis = await spec;
-        if (analysis.isFood && !degenerateEstimate(analysis)) {
-          specConfirmed = true;
-          if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
+        if (!degenerateEstimate(analysis)) {
+          // The speculation is also the classifier's evidence either way: `isFood` keeps a read
+          // meal, and `!isFood` lands `not-food` — never the coach, which cannot change a meal
+          // ("no oil" handed to it comes back as words over an unchanged plate, calodex#1212).
           out = { intent: "meal", analysis };
-        } else if (!analysis.isFood) {
-          // The speculation is itself the classifier's evidence: the meal prompt read the same
-          // words and found no food, so this was never a meal turn — a question or small talk.
-          // An empty `answer` hands it to the coach, which answers it or fails honestly (calodex#1212):
-          // `handleText` refuses only when the coach fails AND there is no text to fall back on.
-          out = { intent: "answer", text: "" };
+          if (analysis.isFood) {
+            specConfirmed = true;
+            if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
+          }
         }
       } catch { /* the route's own error is the one that names the failure */ }
     }
@@ -153,7 +151,10 @@ export async function routeTurn(
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
-  if (out.intent === "correction" && (!out.analysis || degenerateEstimate(out.analysis)) && correctionFocus) {
+  // The gate is handed the stored items it answers over: a `typed` item's storage-unit grams are
+  // not a weight the model claimed, and its verbatim echo is not its estimate (calodex#1212).
+  const kept = correctionFocus?.items ?? [];
+  if (out.intent === "correction" && (!out.analysis || degenerateEstimate(out.analysis, kept)) && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
     // sends the plain string it always did.
@@ -170,7 +171,7 @@ export async function routeTurn(
     } as const;
     let analysis = await ask({ ...step, user: correction });
     // One more draw on the degenerate answer — see the meal branch below.
-    if (degenerateEstimate(analysis)) {
+    if (degenerateEstimate(analysis, kept)) {
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };

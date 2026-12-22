@@ -1803,6 +1803,43 @@ describe("chat", () => {
       confidence: "high", notes: "",
     };
     expect((await handleText(makeDeps({}, mk(oil)), userId, { text: "a spoon of oil" })).kind).toBe("proposed");
+
+    // A drizzle of the same oil: 1 g rounds to 10 kcal in the model's report. The bound is for
+    // impossible physics, not reported rounding — 9.5 kcal/g gets the same slack the macros' 2 g do.
+    const drizzle: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Oil", name_en: "oil", grams: 1, kcal: 10, protein_g: 0, carbs_g: 0, fat_g: 1, kcal_per_100g: 1000 }],
+      kcal: 10, protein_g: 0, carbs_g: 0, fat_g: 1, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(drizzle)), userId, { text: "a drizzle of oil" })).kind).toBe("proposed");
+  });
+
+  it("corrects a meal typed in as numbers — the storage grams are not a measured weight (calodex#1212)", async () => {
+    const userId = await onboard();
+    // Numbers the person typed, stored as one `typed` item on the 100 g storage unit: 130 g of
+    // macros on 100 g is their claim, not an impossible read of a plate.
+    const typed = await logNumbersMeal(deps, userId, { name: "Lunch", kcal: 700, protein_g: 40, fat_g: 30, carbs_g: 60 });
+    if (typed.kind !== "logged") throw new Error("expected logged");
+    // The correction echoes the stored item untouched and adds the coffee it was told about.
+    const corrected: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        { name: "Lunch", name_en: "lunch", grams: 100, kcal: 700, protein_g: 40, carbs_g: 60, fat_g: 30, kcal_per_100g: 700 },
+        { name: "Coffee", name_en: "coffee", grams: 240, kcal: 2, protein_g: 0.3, carbs_g: 0, fat_g: 0, kcal_per_100g: 1 },
+      ],
+      kcal: 702, protein_g: 40.3, carbs_g: 60, fat_g: 30,
+      satfat_g: 5, fiber_g: 0, sugar_g: 1, sodium_mg: 50,
+      confidence: "high", notes: "",
+    };
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      routeText: async () => ({ intent: "correction", analysis: corrected }),
+    };
+    const res = await handleText(makeDeps({}, llm), userId, { text: "and a coffee", focusMealId: typed.mealId });
+    expect(res.kind).toBe("updated");
+    if (res.kind !== "updated") throw new Error("expected updated");
+    expect(res.analysis.kcal).toBe(702);
   });
 
   it("refuses a text meal whose food items came back at 0 g and 0 kcal while total > 0 (calodex_app#4663)", async () => {

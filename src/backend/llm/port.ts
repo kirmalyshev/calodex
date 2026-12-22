@@ -64,30 +64,49 @@ export type AnalyzedMeal = Omit<MealAnalysis, "verdicts" | "healthScore"> & {
  * 3. Any item whose macros outweigh the portion — protein, carbs and fat are all part of its
  *    mass, so their sum past `grams` (100 g of fat inside 20 g of butter, calodex#1213) is not
  *    an estimate but a contradiction. The 2 g slack covers per-macro rounding, never physics.
- * 4. Any item denser than pure fat — reported `kcal` past 9.5 kcal/g, or `kcal_per_100g` past
- *    950 claiming the same through a density `prepareAnalysis` would derive from (calodex#1213).
- *    The real ceiling is ~9 (an oil is 8.8); the slack is for reported rounding, not for food.
+ * 4. Any item denser than pure fat — reported `kcal` past 9.5 kcal/g + 5, or `kcal_per_100g`
+ *    past 1000 claiming the same through a density `prepareAnalysis` would derive from
+ *    (calodex#1213). The real ceiling is ~9 (an oil is 8.8); the slack is for reported
+ *    rounding — a drizzle is 1 g of oil at a rounded 10 kcal — not for food.
  * 5. Every item reporting `kcal <= 0` with no usable density (`grams × kcal_per_100g / 100`
  *    rounding to 0) while the meal total is `> 0` — the meal claims calories no item carries and
  *    nothing can be derived from density. (An item with `grams > 0` and `kcal_per_100g > 0` whose
  *    `kcal` is 0 is COMPUTABLE — `prepareAnalysis` derives `grams × kcal_per_100g / 100` — and a
  *    0 kcal drink with `meal.kcal === 0` stays valid.)
  *
+ * The checks judge WHAT THE MODEL SAID, so an item it merely echoed is not its claim
+ * (calodex#1212): a meal typed in as numbers is stored on a 100 g storage unit (`typed: true`),
+ * and its `grams` was never a measured weight — 130 g of macros on it is the person's own
+ * arithmetic. `kept` carries the stored items the model was answering over (the correction's
+ * focus meal); an item verbatim-echoing a kept `typed` one — same grams and same numbers —
+ * is exempt from checks 3 and 4, as is any item already marked `typed` itself.
+ *
  * Every path routes through this single check: the LLM transports retry once on it
  * (`DEGENERATE_ESTIMATE_RETRY`), and the engine refuses it loudly as `analysis-failed` rather than
  * storing a broken meal silently.
  */
-export function degenerateEstimate(analysis: Pick<AnalyzedMeal, "isFood" | "items" | "kcal">): boolean {
+export function degenerateEstimate(
+  analysis: Pick<AnalyzedMeal, "isFood" | "items" | "kcal">,
+  kept: readonly MealItem[] = [],
+): boolean {
   if (!analysis.isFood) return false;
   if (analysis.items.length === 0) return true;
+  const typedKept = kept.filter((k) => k.typed === true);
+  // An echo is the storage unit back unchanged: same `grams` (a gram edit drops `typed` in
+  // `reconcileRefs`, so a changed weight is the model's own claim again) and the same numbers.
+  const isEcho = (it: MealItem) =>
+    it.typed === true
+    || typedKept.some((k) => k.grams === it.grams && k.kcal === it.kcal
+      && k.protein_g === it.protein_g && k.carbs_g === it.carbs_g && k.fat_g === it.fat_g);
   for (const it of analysis.items) {
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
+    if (isEcho(it)) continue;
     const { protein_g: p, carbs_g: c, fat_g: f } = it;
     // A macro left unreported is missing data, not a contradiction — only a complete row can be weighed.
     if (typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2) return true;
     if (
-      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5)
-      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 950)
+      (typeof it.kcal === "number" && it.kcal > it.grams * 9.5 + 5)
+      || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000)
     ) return true;
   }
   const hasDerivableKcal = (it: AnalyzedMeal["items"][number]): boolean =>
@@ -109,8 +128,8 @@ export function degenerateEstimateSummary(analysis: Pick<AnalyzedMeal, "items" |
   const zeroGrams = analysis.items.filter((it) => !Number.isFinite(it.grams) || it.grams <= 0).length;
   const zeroKcal = analysis.items.filter((it) => typeof it.kcal === "number" && it.kcal <= 0).length;
   const impossible = analysis.items.filter((it) =>
-    (typeof it.kcal === "number" && it.kcal > (it.grams ?? 0) * 9.5)
-    || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 950)
+    (typeof it.kcal === "number" && it.kcal > (it.grams ?? 0) * 9.5 + 5)
+    || (typeof it.kcal_per_100g === "number" && it.kcal_per_100g > 1000)
     || ((it.protein_g ?? 0) + (it.carbs_g ?? 0) + (it.fat_g ?? 0) > (it.grams ?? 0) + 2)).length;
   return `kcal=${analysis.kcal}, items=${analysis.items.length}, zeroGrams=${zeroGrams}, zeroKcal=${zeroKcal}, impossible=${impossible}`;
 }

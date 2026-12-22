@@ -315,6 +315,48 @@ describe("routeText", () => {
     expect(gramsSchema.description ?? "").toContain("grams");
   });
 
+  test("the wire schema carries no `default` keys — `.catch` is a parse-side rescue, not a claim the model may emit (calodex#1212)", async () => {
+    const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
+    await llm.routeText(ROUTE_INPUT);
+    await llm.analyzePhoto(PHOTO_INPUT);
+    for (const b of bodies) {
+      const schema = (b as { response_format?: { json_schema?: { schema?: unknown } } }).response_format?.json_schema?.schema;
+      expect(JSON.stringify(schema)).not.toContain('"default"');
+    }
+  });
+
+  test("a correction echoing a typed-in item is not degenerate — the storage grams were never a measured weight (calodex#1212)", async () => {
+    // A meal logged as typed numbers sits on the 100 g storage unit (`typed: true`): 130 g of
+    // macros on it is the user's own claim, and a correction that echoes it is not impossible.
+    const typedFocus = {
+      ...FOCUS,
+      items: [{ name: "Lunch", name_en: "lunch", grams: 100, kcal: 700,
+        protein_g: 40, carbs_g: 60, fat_g: 30, kcal_per_100g: 700, typed: true as const }],
+    };
+    const echoed = {
+      isFood: true,
+      items: [
+        { name: "Lunch", name_en: "lunch", grams: 100, kcal: 700, protein_g: 40, carbs_g: 60, fat_g: 30, kcal_per_100g: 700 },
+        { name: "Coffee", name_en: "coffee", grams: 240, kcal: 2, protein_g: 0.3, carbs_g: 0, fat_g: 0, kcal_per_100g: 1 },
+      ],
+      kcal: 702, protein_g: 40.3, carbs_g: 60, fat_g: 30, satfat_g: 5, fiber_g: 0,
+      sugar_g: 1, sodium_mg: 50, confidence: "high", notes: "",
+    };
+    const { llm, bodies } = ports([{ intent: "correction" }, echoed]);
+    const input = { ...ROUTE_INPUT, focusMeal: typedFocus } as unknown as Parameters<typeof llm.routeText>[0];
+    const out = await llm.routeText(input);
+    expect(out.intent).toBe("correction");
+    // One focused call — the echo is not degenerate, so no DEGENERATE_ESTIMATE_RETRY second draw.
+    expect(bodies.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
+    // What the model ADDED is still judged: the same answer minus the stored echo is refused.
+    const { llm: llm2, bodies: bodies2 } = ports([{ intent: "correction" }, {
+      ...echoed, items: [echoed.items[1], { ...echoed.items[0], grams: 20, kcal: 900 }],
+    }]);
+    const out2 = await llm2.routeText(input);
+    expect(out2.intent).toBe("correction");
+    expect(bodies2.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+  });
+
   test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {
     const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
     await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });
@@ -531,6 +573,20 @@ describe("per-item numbers", () => {
     const { llm, bodies } = ports([{ ...ANALYSIS, items: [item] }]);
     await expect(llm.analyzePhoto(PHOTO_INPUT)).rejects.toThrow(/kcal_per_100g/);
     expect(bodies.length).toBe(2);
+  });
+
+  test("a degenerate photo estimate earns the text path's one retry, failure named (calodex#1213)", async () => {
+    // 100 g of fat inside a 20 g smear — impossible, but a second draw names it and lands it.
+    const bad = {
+      ...ANALYSIS, kcal: 900, fat_g: 100,
+      items: [{ ...ANALYSIS.items[0]!, grams: 20, kcal: 900, fat_g: 100, kcal_per_100g: 4500 }],
+    };
+    const { llm, bodies } = ports([bad, ANALYSIS]);
+    const out = await llm.analyzePhoto(PHOTO_INPUT);
+    expect(out.items[0]!.name).toBe("Boiled eggs");
+    expect(bodies).toHaveLength(2);
+    const retryUser = (bodies[1]!.messages as { content: unknown }[])[1]!.content;
+    expect(JSON.stringify(retryUser)).toContain("Estimate anyway");
   });
 });
 
@@ -1179,16 +1235,19 @@ describe("the openai dialect", () => {
   });
 
   // calodex#1212: the route's failure is not the message's. The speculation read the same words
-  // and found NO FOOD — that IS the routing signal for a question, so the turn goes on to the
-  // coach rather than dying where the classifier did.
-  test("a routing call that fails while the speculation read no food hands the turn to the coach", async () => {
+  // and found NO FOOD — that IS a verdict the meal path can report honestly as `not-food`, while
+  // the coach is the wrong landing: a correction the turn cannot make ("no oil") would come back
+  // as words over an unchanged meal.
+  test("a routing call that fails while the speculation read no food lands not-food, not the coach", async () => {
     const { impl } = routeCut({ ...ANALYSIS, isFood: false, items: [], kcal: 0 });
     const llm = openRouterPorts({
       apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
       baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
       routeMaxTokens: 400, fetchImpl: impl,
     });
-    await expect(llm.routeText(ROUTE_INPUT)).resolves.toEqual({ intent: "answer", text: "" });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out).toMatchObject({ intent: "meal" });
+    expect((out as { analysis: typeof ANALYSIS }).analysis.isFood).toBe(false);
   });
 
   test("a routing call that fails and a speculation that fails too still throws the route's error", async () => {

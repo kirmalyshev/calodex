@@ -355,8 +355,11 @@ export async function textTurn(
         // reconciling — a correction is an analysis like any other.
         const { analysis: reconciled } = prepareAnalysis((await ground(groundWhenOn(deps, "grounding.text", routed.analysis, profile.country))).analysis);
         // The same gate a fresh meal takes (#248): a correction that comes back not-food or with no
-        // items is a failed estimate, and writing it would zero the meal it claims to fix.
-        if (!reconciled.isFood || degenerateEstimate(reconciled)) {
+        // items is a failed estimate, and writing it would zero the meal it claims to fix. The
+        // target's stored items go in as `kept`: a `typed` item's grams is a storage unit, so its
+        // echo is the person's own numbers, not an impossible read of a plate (calodex#1212).
+        const kept = focus?.items ?? focusPending?.analysis.items ?? contextTarget?.items ?? [];
+        if (!reconciled.isFood || degenerateEstimate(reconciled, kept)) {
           if (reconciled.isFood) console.error(`[eait] refusing degenerate text correction estimate (${degenerateEstimateSummary(reconciled)})`);
           return { kind: "analysis-failed" };
         }

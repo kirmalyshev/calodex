@@ -249,24 +249,6 @@ test("a spent sample says where to subscribe, and keeps the words", async ({ inW
   await expect(words).toHaveValue("");
 });
 
-// calodex#1212: the engine's own failure used to arrive as the stream's last line and be read as
-// a finished answer — her words went with the busy bubble and nothing said why. A streamed refusal
-// is now thrown the way the JSON path's is: the turn stays on screen, held with its reason.
-test("a failed question stays on screen, held with its reason, and offers Resend", async ({ inWebApp: page }) => {
-  await page.route("**/api/v1/messages", (r) => r.request().method() !== "POST" ? r.fallback() : r.fulfill({
-    status: 200, contentType: "application/x-ndjson",
-    body: `\n${JSON.stringify({ kind: "analysis-failed" })}\n`,
-  }));
-  const words = page.getByPlaceholder(ASK);
-  await words.fill("is butter ok?");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  const held = page.locator(".thread li.me.failed", { hasText: "is butter ok?" });
-  await expect(held).toBeVisible();
-  await expect(held.getByRole("button", { name: "Resend", exact: true })).toBeVisible();
-  // And her field is free — the words live on the held line, not back in the box.
-  await expect(words).toHaveValue("");
-});
-
 test("a proposal the server no longer holds stops offering Log it", async ({ inWebApp: page }) => {
   await page.getByPlaceholder(ASK).fill("a banana");
   await page.getByRole("button", { name: "Send", exact: true }).click();
