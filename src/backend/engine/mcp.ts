@@ -4,7 +4,7 @@
 // VERIFIED, NOTHING IS SENT TO THAT ADDRESS. Those refusals are a page the person reads. Only after
 // that is a refusal the client's to hear, as a redirect.
 
-import { MCP_SCOPES, isMcpScope, type ConnectionsResponse, type McpScope } from "@eait/shared";
+import type { ConnectionsResponse } from "@eait/shared";
 import { hashToken, newSessionToken } from "../auth/tokens.ts";
 import { timingSafeEqual } from "../auth/timingsafe.ts";
 import { clientListed, redirectAllowed, type McpClient, type McpClients } from "../mcp/clients.ts";
@@ -30,7 +30,6 @@ export const mcpEnabled = (deps: EngineDeps): Promise<boolean> => switchOn(deps,
 export interface McpAuthorization {
   client: McpClient;
   redirectUri: string;
-  scopes: McpScope[];
   challenge: string;
   state: string | null;
 }
@@ -77,28 +76,21 @@ export async function readMcpAuthorization(
   const challenge = one(params, "code_challenge");
   if (one(params, "code_challenge_method") !== "S256" || challenge === null || !CHALLENGE.test(challenge)) return wrong("invalid_request");
   if (params.has("resource") && one(params, "resource") !== `${issuer}${MCP_PATH}`) return wrong("invalid_target");
-  const asked = one(params, "scope");
-  const scopes = asked === null ? [...MCP_SCOPES] : MCP_SCOPES.filter((s) => asked.split(" ").includes(s));
-  if (scopes.length === 0) return wrong("invalid_scope");
-  return { kind: "ok", request: { client, redirectUri, scopes, challenge, state } };
+  // A `scope` is not read: every assistant gets the same access, the one the consent page describes.
+  return { kind: "ok", request: { client, redirectUri, challenge, state } };
 }
 
 /** Where the browser goes after a "no". */
 export const denyMcpAuthorization = (issuer: string, r: McpAuthorization): string =>
   answer(r.redirectUri, issuer, r.state, { error: "access_denied" });
 
-/**
- * Where the browser goes after a "yes": the client, with a code. `ticked` is what the person left on,
- * and can only narrow what the client asked for. Nothing ticked is a "no".
- */
+/** Where the browser goes after a "yes": the client, with a code. */
 export async function allowMcpAuthorization(
-  deps: EngineDeps, userId: string, issuer: string, r: McpAuthorization, ticked: readonly string[],
+  deps: EngineDeps, userId: string, issuer: string, r: McpAuthorization,
 ): Promise<string> {
-  const scopes = r.scopes.filter((s) => ticked.includes(s));
-  if (scopes.length === 0) return denyMcpAuthorization(issuer, r);
   const code = newSessionToken();
   await deps.store.putMcpCode(userId, await hashToken(code), {
-    clientId: r.client.id, clientName: r.client.name, scopes,
+    clientId: r.client.id, clientName: r.client.name,
     redirectUri: r.redirectUri, challenge: r.challenge, expiresAt: Date.now() + CODE_TTL_MS,
   });
   return answer(r.redirectUri, issuer, r.state, { code });
@@ -109,7 +101,6 @@ export interface McpTokens {
   token_type: "Bearer";
   expires_in: number;
   refresh_token: string;
-  scope: string;
 }
 /** OAuth's own error words (RFC 6749 §5.2, RFC 8707). Never says which check failed. */
 export type McpTokenError = { error: "invalid_request" | "invalid_client" | "invalid_grant" | "invalid_target" | "unsupported_grant_type" };
@@ -131,10 +122,10 @@ export async function mcpToken(deps: EngineDeps, issuer: string, form: URLSearch
   if (form.has("resource") && one(form, "resource") !== `${issuer}${MCP_PATH}`) return { error: "invalid_target" };
 
   const tokens = await mint();
-  const issued = (scopes: readonly McpScope[]): McpTokens => ({
+  const issued: McpTokens = {
     access_token: tokens.access, token_type: "Bearer", expires_in: ACCESS_TTL_MS / 1000,
-    refresh_token: tokens.refresh, scope: scopes.join(" "),
-  });
+    refresh_token: tokens.refresh,
+  };
 
   switch (one(form, "grant_type")) {
     case "authorization_code": {
@@ -146,14 +137,14 @@ export async function mcpToken(deps: EngineDeps, issuer: string, form: URLSearch
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
       if (!timingSafeEqual(Buffer.from(digest).toString("base64url"), grant.challenge)) return { error: "invalid_grant" };
       const id = await deps.store.openMcpConnection(grant.userId, grant, tokens.pair);
-      console.log(`[eait] mcp connected: account ${grant.userId}, connection ${id}, scopes ${grant.scopes.join(" ")}`);
-      return issued(grant.scopes);
+      console.log(`[eait] mcp connected: account ${grant.userId}, connection ${id}`);
+      return issued;
     }
     case "refresh_token": {
       const refresh = one(form, "refresh_token");
       if (refresh === null) return { error: "invalid_request" };
       const access = await deps.store.refreshMcpConnection(await hashToken(refresh), clientId, tokens.pair, REFRESH_GRACE_MS);
-      return access === null ? { error: "invalid_grant" } : issued(access.scopes);
+      return access === null ? { error: "invalid_grant" } : issued;
     }
     default:
       return { error: "unsupported_grant_type" };
@@ -176,7 +167,7 @@ export async function connections(deps: EngineDeps, userId: string, issuer: stri
   return {
     url: (await assistantsAllowed(deps, userId)) ? `${issuer}${MCP_PATH}` : null,
     connections: (await deps.store.mcpConnections(userId)).map((c) => ({
-      id: c.id, name: c.clientName, host: new URL(c.clientId).hostname, scopes: c.scopes.filter(isMcpScope),
+      id: c.id, name: c.clientName, host: new URL(c.clientId).hostname,
       connectedAt: new Date(c.createdAt).toISOString(), lastUsedAt: new Date(c.lastUsedAt).toISOString(),
     })),
   };

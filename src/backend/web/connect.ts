@@ -3,7 +3,6 @@
 // UNDER `/start` BECAUSE THE SESSION COOKIE IS. That cookie is `Path=/start` so that no API route can
 // ever be posted to with it, and an authorization endpoint anywhere else would mean widening it.
 
-import type { McpScope } from "@eait/shared";
 import {
   allowMcpAuthorization, assistantsAllowed, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, readMcpAuthorization,
   type EngineDeps,
@@ -71,9 +70,8 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   if (!(await assistantsAllowed(deps, ctx.userId))) return page(connectSubscribe(request.client.name, ctx.pay));
 
   if (form !== null) {
-    const ticked = form.getAll("scope").filter((s): s is McpScope => typeof s === "string");
     return { kind: "go", location: form.get("decision") === "allow"
-      ? await allowMcpAuthorization(deps, ctx.userId, issuer, request, ticked)
+      ? await allowMcpAuthorization(deps, ctx.userId, issuer, request)
       : denyMcpAuthorization(issuer, request) };
   }
   const target = new URL(request.redirectUri);
@@ -81,7 +79,7 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
     client: request.client.name, host: new URL(request.client.id).hostname,
     target: target.protocol === "https:" ? target.hostname : null,
     account: await deps.store.emailForUser(ctx.userId),
-    scopes: request.scopes, request: params.toString(), action: ctx.path,
+    request: params.toString(), action: ctx.path,
     // The answer is a redirect to the client, and `form-action` is checked against that hop too.
   }), 200, [target.origin]);
 }
