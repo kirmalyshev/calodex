@@ -7,7 +7,7 @@ import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from 
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
-import { days, type EngineDeps } from "../engine/index.ts";
+import { days, handleText, type EngineDeps } from "../engine/index.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { logMail } from "../mail/log.ts";
 import { mcpClients } from "../mcp/clients.ts";
@@ -815,6 +815,24 @@ describe("the write tools", () => {
     expect((await call(client, "cancel_meal", { proposal_id: data.proposal_id })).data).toEqual({ cancelled: true });
     expect((await call(client, "confirm_meal", { proposal_id: data.proposal_id })).data).toEqual({ error: "expired" });
     expect(await store.mealsForDate(userId, today())).toEqual([]);
+  });
+
+  it("gives the model reading an assistant's words no health detail and no chat", async () => {
+    const { userId, client } = await writer();
+    const secrets = ["type 2 diabetes", "peanuts", "liver", "low_sodium", "my doctor called"];
+    await store.patchProfile(userId, {
+      medical_limitations: secrets[0]!, food_allergies: secrets[1]!, product_limitations: secrets[2]!, restrictions: [secrets[3]!],
+    });
+    await store.appendChat(userId, [{ role: "user", kind: "text", text: secrets[4]! }]);
+    const read: string[] = [];
+    const real = depsNow.llm.routeText;
+    depsNow.llm = { ...depsNow.llm, routeText: (input) => { read.push(JSON.stringify(input)); return real(input); } };
+    // The person's own message still carries all of it, so the check below is not looking at nothing.
+    await handleText(depsNow, userId, { text: "a bowl of porridge" });
+    expect(secrets.filter((s) => !read[0]!.includes(s))).toEqual([]);
+    expect((await propose(client)).data.proposal_id).toBeDefined();
+    expect(read).toHaveLength(2);
+    expect(secrets.filter((s) => read[1]!.includes(s))).toEqual([]);
   });
 
   it("charges the same request once", async () => {
