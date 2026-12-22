@@ -14,11 +14,11 @@ import { z } from "zod";
 import { cleanSuggestions, splitLines } from "@eait/shared";
 import { LeanSchema, widen } from "./lean.ts";
 import type { AnalyzePhoto, AnalyzedMeal, Coach, CoachTools, LlmPorts, OnCall, OnCost, RouteText } from "./port.ts";
-import { GatewayRefusal, MAX_COACH_ROUNDS, imageMime } from "./port.ts";
+import { GatewayRefusal, MAX_COACH_ROUNDS, degenerateEstimate, imageMime } from "./port.ts";
 import { routeTurn } from "./route-turn.ts";
 import { absentNulls, strictSchema } from "./strict.ts";
 import {
-  COACH_TOOL_DEFS, CoachReplySchema, MealAnalysisSchema, PROMPT_DEFAULTS,
+  COACH_TOOL_DEFS, CoachReplySchema, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, PROMPT_DEFAULTS,
   buildCoachContext, buildUserText, coachLine, type Prompts,
 } from "./prompt.ts";
 
@@ -671,30 +671,40 @@ export function openRouterPorts(opts: Options): LlmPorts {
 
   const analyzePhoto: AnalyzePhoto = async (input, onDelta) => {
     const { analysis, analysis_lean, versions } = await prompts();
-    const content: Content = [
-      { type: "text", text: buildUserText(input.profile, input.targets, {
-        ...(input.caption !== undefined ? { caption: input.caption } : {}),
-        ...(input.label !== undefined ? { label: input.label } : {}),
-        ...(input.localTime !== undefined ? { localTime: input.localTime } : {}),
-        ...(input.repertoire !== undefined ? { repertoire: input.repertoire } : {}),
-        ...(input.portionPriors !== undefined ? { portionPriors: input.portionPriors } : {}),
-      }) },
-      ...input.images.map((b) => ({ type: "image_url" as const, image_url: { url: toDataUrl(b) } })),
-    ];
     // The answer is reported with the prompt it came from: key and `llm_prompts` revision ride the
     // row the engine stores, so "the model was wrong" can say under which prompt (ieat-app#3422).
     const key = input.lean ? "analysis_lean" : "analysis";
     const onRaw = input.onRaw === undefined ? undefined
       : (a: { text: string; modelServed: string | null }) =>
           input.onRaw!({ ...a, promptKey: key, promptVersion: versions?.[key] ?? null });
-    // The admin's `prompt.photo-lean` switch (#607): L1 asks for less, `widen` returns the rest.
-    if (input.lean) {
-      const l = await complete(analysis_lean, content, LeanSchema, "meal_analysis", false, onDelta, undefined, input.onCost, input.signal,
+    // One deadline for the turn's every call (#153): the retry below shares what the first
+    // draw left, it does not buy a second full budget.
+    const deadline = Date.now() + opts.timeoutMs;
+    const ask = async (note: string): Promise<AnalyzedMeal> => {
+      const content: Content = [
+        { type: "text", text: buildUserText(input.profile, input.targets, {
+          ...(input.caption !== undefined ? { caption: input.caption } : {}),
+          ...(input.label !== undefined ? { label: input.label } : {}),
+          ...(input.localTime !== undefined ? { localTime: input.localTime } : {}),
+          ...(input.repertoire !== undefined ? { repertoire: input.repertoire } : {}),
+          ...(input.portionPriors !== undefined ? { portionPriors: input.portionPriors } : {}),
+        }) + note },
+        ...input.images.map((b) => ({ type: "image_url" as const, image_url: { url: toDataUrl(b) } })),
+      ];
+      // The admin's `prompt.photo-lean` switch (#607): L1 asks for less, `widen` returns the rest.
+      if (input.lean) {
+        const l = await complete(analysis_lean, content, LeanSchema, "meal_analysis", false, onDelta, deadline, input.onCost, input.signal,
+          { name: "meal_analysis", onCall: input.onCall, onRaw });
+        return widen(l);
+      }
+      return await complete(analysis, content, MealAnalysisSchema, "meal_analysis", false, onDelta, deadline, input.onCost, input.signal,
         { name: "meal_analysis", onCall: input.onCall, onRaw });
-      return widen(l);
-    }
-    return await complete(analysis, content, MealAnalysisSchema, "meal_analysis", false, onDelta, undefined, input.onCost, input.signal,
-      { name: "meal_analysis", onCall: input.onCall, onRaw });
+    };
+    let out = await ask("");
+    // The text path's same one draw (calodex#1213): a meal refused whole for one impossible item
+    // gets its second chance with the failure named — the identical prompt would answer the same.
+    if (degenerateEstimate(out)) out = await ask(DEGENERATE_ESTIMATE_RETRY);
+    return out;
   };
 
   const routeText: RouteText = async (input) => {

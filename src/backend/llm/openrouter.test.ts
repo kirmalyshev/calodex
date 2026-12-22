@@ -329,6 +329,55 @@ describe("routeText", () => {
     expect(gramsSchema.description ?? "").toContain("grams");
   });
 
+  test("a correction echoing a typed-in item is not degenerate — the storage grams were never a measured weight (calodex#1212)", async () => {
+    // A meal logged as typed numbers sits on the 100 g storage unit (`typed: true`): 130 g of
+    // macros on it is the user's own claim, and a correction that echoes it is not impossible.
+    const typedFocus = {
+      ...FOCUS,
+      items: [{ name: "Lunch", name_en: "lunch", grams: 100, kcal: 700,
+        protein_g: 40, carbs_g: 60, fat_g: 30, kcal_per_100g: 700, typed: true as const }],
+    };
+    const echoed = {
+      isFood: true,
+      items: [
+        { name: "Lunch", name_en: "lunch", grams: 100, kcal: 700, protein_g: 40, carbs_g: 60, fat_g: 30, kcal_per_100g: 700 },
+        { name: "Coffee", name_en: "coffee", grams: 240, kcal: 2, protein_g: 0.3, carbs_g: 0, fat_g: 0, kcal_per_100g: 1 },
+      ],
+      kcal: 702, protein_g: 40.3, carbs_g: 60, fat_g: 30, satfat_g: 5, fiber_g: 0,
+      sugar_g: 1, sodium_mg: 50, confidence: "high", notes: "",
+    };
+    const { llm, bodies } = ports([{ intent: "correction" }, echoed]);
+    const input = { ...ROUTE_INPUT, focusMeal: typedFocus } as unknown as Parameters<typeof llm.routeText>[0];
+    const out = await llm.routeText(input);
+    expect(out.intent).toBe("correction");
+    // One focused call — the echo is not degenerate, so no DEGENERATE_ESTIMATE_RETRY second draw.
+    expect(bodies.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
+    // What the model ADDED is still judged: the same answer minus the stored echo is refused.
+    const { llm: llm2, bodies: bodies2 } = ports([{ intent: "correction" }, {
+      ...echoed, items: [echoed.items[1], { ...echoed.items[0], grams: 20, kcal: 900 }],
+    }]);
+    const out2 = await llm2.routeText(input);
+    expect(out2.intent).toBe("correction");
+    expect(bodies2.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+    // And a row keyed by `from_index` to the typed item is exempt even changed — "I only ate half
+    // of it" halves the person's own numbers at the same density; the stored claim is the baseline.
+    const halved = { ...echoed, kcal: 352, items: [
+      { ...echoed.items[0]!, grams: 50, kcal: 350, protein_g: 20, carbs_g: 30, fat_g: 15, kcal_per_100g: 700, from_index: 0 },
+      echoed.items[1]!,
+    ] };
+    const { llm: llm3, bodies: bodies3 } = ports([{ intent: "correction" }, halved]);
+    const out3 = await llm3.routeText(input);
+    expect(out3.intent).toBe("correction");
+    expect(bodies3.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
+    // A matched row at a clearly worse density than its stored one is refused still.
+    const denser = { ...echoed, items: [
+      { ...echoed.items[0]!, grams: 50, kcal: 700, kcal_per_100g: 1400, from_index: 0 },
+    ] };
+    const { llm: llm4, bodies: bodies4 } = ports([{ intent: "correction" }, denser]);
+    await llm4.routeText(input);
+    expect(bodies4.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+  });
+
   test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {
     const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
     await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });
@@ -339,7 +388,7 @@ describe("routeText", () => {
     expect(textMealBody.response_format.json_schema.schema.required ?? []).not.toContain("statedTotalKcal");
   });
 
-  test("un-derivable 0 kcal items (no density) under a positive meal total trigger EMPTY_ESTIMATE_RETRY (calodex_app#4663)", async () => {
+  test("un-derivable 0 kcal items (no density) under a positive meal total trigger DEGENERATE_ESTIMATE_RETRY (calodex_app#4663)", async () => {
     const zeroNoDensity = {
       ...ANALYSIS, kcal: 250, protein_g: 8, carbs_g: 36, fat_g: 6,
       items: [
@@ -461,6 +510,20 @@ describe("one deadline per turn, not one per call", () => {
     expect(bodies.length).toBe(2);
   });
 
+  test("a degenerate photo retry finds the first draw's budget spent, not a fresh one", async () => {
+    // calodex#1213's second draw shares the turn's deadline like every other call pair — a photo
+    // that already outlived the budget does not buy a second whole one for the retry.
+    const degenerate = { ...ANALYSIS, items: [{ ...ANALYSIS.items[0]!, grams: 20, kcal: 500, kcal_per_100g: 2500 }] };
+    const { llm, bodies } = slowPorts(
+      [{ delayMs: 120, body: degenerate }, { delayMs: 0, body: ANALYSIS }],
+      60,
+    );
+    await expect(llm.analyzePhoto({
+      images: [new Uint8Array([0xff, 0xd8, 1, 1])], profile: ROUTE_INPUT.profile, targets: ROUTE_INPUT.targets,
+    } as never)).rejects.toThrow(/ran past/);
+    expect(bodies.length).toBe(1);
+  });
+
   test("the transport's own idle cap follows the call's budget, not a fixed default (calodex#1220)", async () => {
     // Bun's fetch fails a socket idle for five minutes unless told otherwise — a second clock
     // under `LLM_TIMEOUT_MS` that ended a 15-minute coach call at ~5 ("The operation timed out.").
@@ -559,6 +622,20 @@ describe("per-item numbers", () => {
     const { llm, bodies } = ports([{ ...ANALYSIS, items: [item] }]);
     await expect(llm.analyzePhoto(PHOTO_INPUT)).rejects.toThrow(/kcal_per_100g/);
     expect(bodies.length).toBe(2);
+  });
+
+  test("a degenerate photo estimate earns the text path's one retry, failure named (calodex#1213)", async () => {
+    // 100 g of fat inside a 20 g smear — impossible, but a second draw names it and lands it.
+    const bad = {
+      ...ANALYSIS, kcal: 900, fat_g: 100,
+      items: [{ ...ANALYSIS.items[0]!, grams: 20, kcal: 900, fat_g: 100, kcal_per_100g: 4500 }],
+    };
+    const { llm, bodies } = ports([bad, ANALYSIS]);
+    const out = await llm.analyzePhoto(PHOTO_INPUT);
+    expect(out.items[0]!.name).toBe("Boiled eggs");
+    expect(bodies).toHaveLength(2);
+    const retryUser = (bodies[1]!.messages as { content: unknown }[])[1]!.content;
+    expect(JSON.stringify(retryUser)).toContain("Estimate anyway");
   });
 });
 

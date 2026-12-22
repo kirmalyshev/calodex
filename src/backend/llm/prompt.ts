@@ -464,12 +464,12 @@ Rules:
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
 /**
- * Appended to the user text of the ONE retry an empty estimate earns (#248). The model's reason
- * for `items: []` at `isFood: true` is "too vague to itemise", and the identical prompt draws the
- * same answer again — the retry works only because it says so out loud.
+ * Appended to the user text of the ONE retry a degenerate estimate earns (#248). The model's
+ * reason for `items: []` at `isFood: true` is "too vague to itemise", and the identical prompt
+ * draws the same answer again — the retry works only because it says so out loud.
  */
-export const EMPTY_ESTIMATE_RETRY =
-  "\n\nEstimate anyway. Where the description is vague or uses household measures ('a plate', 'a bowl', 'a slice', 'a big piece'), take one realistic serving in grams (> 0) and compute matching kcal and macros for every item. An empty items list or a 0 g / 0 kcal food item is never the right answer when the user named food.";
+export const DEGENERATE_ESTIMATE_RETRY =
+  "\n\nEstimate anyway. Where the description is vague or uses household measures ('a plate', 'a bowl', 'a slice', 'a big piece'), take one realistic serving in grams (> 0) and compute matching kcal and macros for every item. An empty items list, a 0 g / 0 kcal food item, or numbers no food can have (macros outweighing the portion, more than ~9 kcal per gram) is never the right answer when the user named food.";
 
 /**
  * Today's logged meals, rendered for the prompts that analyse typed text — one line each.
