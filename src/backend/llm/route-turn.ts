@@ -3,9 +3,9 @@
 
 import type { z } from "zod";
 import type { AnalyzedMeal, RouteResult, RouteText } from "./port.ts";
-import { clampDayOffset, degenerateEstimate } from "./port.ts";
+import { clampDayOffset, emptyEstimate } from "./port.ts";
 import {
-  CorrectionAnalysisSchema, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
+  CorrectionAnalysisSchema, EMPTY_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
   buildRouteText, buildTextCorrectionText, buildTextMealText, type Prompts,
 } from "./prompt.ts";
 
@@ -88,13 +88,14 @@ export async function routeTurn(
     // The classifier failed, but the speculation it fired in parallel may already hold a whole
     // analysis — a meal the model read is kept, never dropped for the route's failure. First on
     // the `openai` dialect (calodex#1207), now everywhere: OpenRouter's router overran its own
-    // 400-token bound and lost a typed meal the same way (calodex#1225). The deltas replay only
-    // on success — a turn that fails must not first stream the items of a meal that does not
-    // exist.
+    // 400-token bound and lost a typed meal the same way (calodex#1225). `isFood` says whether
+    // there is one to keep: a question the meal prompt could not make food of still throws the
+    // route's error. The deltas replay only on success — a turn that fails must not first stream
+    // the items of a meal that does not exist.
     if (spec !== null) {
       try {
         const analysis = await spec;
-        if (analysis.isFood && !degenerateEstimate(analysis)) {
+        if (analysis.isFood && !emptyEstimate(analysis)) {
           specConfirmed = true;
           if (input.onDelta !== undefined) for (const d of specBuffered) input.onDelta(d);
           out = { intent: "meal", analysis };
@@ -143,10 +144,6 @@ export async function routeTurn(
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
-  // The gate is handed the stored items it answers over: a `typed` item's storage-unit grams are
-  // not a weight the model claimed, and an answer keyed to it by `from_index` scales the person's
-  // own numbers rather than estimating a portion (calodex#1212).
-  const kept = correctionFocus?.items ?? [];
   if (out.intent === "correction" && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
@@ -163,13 +160,12 @@ export async function routeTurn(
       onDelta: input.onDelta, signal: input.signal,
     } as const;
     let analysis = await ask({ ...step, user: correction });
-    // One more draw on the degenerate answer — see the meal branch below. A total the person
-    // stated stays their claim: `statedTotalKcal` exempts rows it scales (calodex#1212).
-    if (degenerateEstimate(analysis, kept, { statedTotal: analysis.statedTotalKcal != null })) {
-      analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
+    // One more draw on the degenerate answer — see the meal branch below.
+    if (emptyEstimate(analysis)) {
+      analysis = await ask({ ...step, user: correction + EMPTY_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
-  } else if (out.intent === "meal" && (!out.analysis || degenerateEstimate(out.analysis))) {
+  } else if (out.intent === "meal" && (!out.analysis || emptyEstimate(out.analysis))) {
     const again = { ...meal, onDelta: input.onDelta, signal: input.signal };
     // `spec` IS this call, already in flight since the turn began — null only when a focus meal
     // was present, whose speculation is the correction prompt and not this one.
@@ -178,8 +174,8 @@ export async function routeTurn(
     // (#248): schema-valid, and refusing it hands the user a failure over a real meal. One more
     // draw — with the emptiness named in the prompt this time — lands the items; a second empty
     // is still refused by the caller, never retried forever.
-    if (degenerateEstimate(analysis)) {
-      analysis = await ask({ ...again, user: mealText + DEGENERATE_ESTIMATE_RETRY });
+    if (emptyEstimate(analysis)) {
+      analysis = await ask({ ...again, user: mealText + EMPTY_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
   }

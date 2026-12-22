@@ -109,8 +109,8 @@ route. A route that computes is a rule the tests cannot reach.
   retry loop walks through. Except a `GatewayRefusal` — a status that provably generated nothing
   (401, 402, 429, 503) was billed nothing, and `store.undoAnalysis` gives the analysis back. Charge
   on ambiguity: a timeout or a truncation may have run — and so does a gateway status on any call
-  but the FIRST of a turn (the schema retry, `routeText`'s focused second call, `analyzePhoto`'s
-  degenerate redraw), because those follow a completion that was billed.
+  but the FIRST of a turn (the schema retry, `routeText`'s focused second call), because those
+  follow a completion that was billed.
 - **The charge is the cost ledger.** Every `analyses` row stays, with its cost, on the paid daily
   cap; only a gateway refusal that generated nothing is given back (`refundGatewayRefusal`). What
   bounds a retry loop is `api/ratelimit.ts`.

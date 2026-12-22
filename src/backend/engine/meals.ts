@@ -35,7 +35,7 @@ import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, 
 import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
-import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, imageMime, itemNameMatch, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";
+import { clampDayOffset, emptyEstimate, emptyEstimateSummary, imageMime, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { eatenAt, once } from "./turns.ts";
 import { isAnonymous } from "./identity.ts";
@@ -274,9 +274,9 @@ export async function analyzePhotos(
   if (!analysis.isFood) {
     return { kind: "not-food" };
   }
-  if (degenerateEstimate(analysis)) {
+  if (emptyEstimate(analysis)) {
     // The model claimed food and returned empty or zero-gram/zero-kcal items (#248, calodex_app#4663).
-    console.error(`[eait] refusing degenerate photo estimate (${degenerateEstimateSummary(analysis)})`);
+    console.error(`[eait] refusing degenerate photo estimate (${emptyEstimateSummary(analysis)})`);
     return { kind: "analysis-failed" };
   }
   return { kind: "read", analysis, question: prepared.question, images, ...(copy.applied ? { modelCopy: copy.applied } : {}), analysisId, fromLabel: label === true || (label !== false && labelMark === "read") };
@@ -917,9 +917,18 @@ export function changeLine(
  * row the answer re-emits cannot be gone.
  */
 export function mergeCorrectionItems(before: readonly MealItem[], after: readonly CorrectionItem[], removed: readonly number[] | null | undefined): MealItem[] {
-  // The name match is `itemNameMatch` in the port — the same one `degenerateEstimate` uses to
-  // key an answered row to this stored item before it is ever merged.
-  const same = itemNameMatch;
+  const setsOf = (it: MealItem): Set<string>[] =>
+    [it.name_en, it.name]
+      .map((n) => (typeof n === "string" ? new Set(words(n)) : new Set<string>()))
+      .filter((s) => s.size > 0);
+  const contains = (a: Set<string>, b: Set<string>): boolean => {
+    const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+    for (const w of small) if (!big.has(w)) return false;
+    return true;
+  };
+  const same = (a: MealItem, b: MealItem): boolean =>
+    a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en) ||
+    setsOf(a).some((x) => setsOf(b).some((y) => contains(x, y)));
   // `from_index` is prompt-side wiring — it keys this merge, and no stored row ever carries it.
   const strip = (it: CorrectionItem): MealItem => {
     const { from_index: _fromIndex, ...rest } = it;
@@ -1205,9 +1214,9 @@ export async function confirmPendingMeal(
   // A proposal written before the empty-estimate gate (#248, calodex_app#4663), or by a deploy that
   // did not have it: whatever the row claims, a degenerate food estimate is never recorded. The
   // proposal goes, so a retry meets "expired" rather than being offered the same broken estimate.
-  if (!pending.analysis.isFood || degenerateEstimate(pending.analysis)) {
+  if (!pending.analysis.isFood || emptyEstimate(pending.analysis)) {
     if (!(await deps.store.dropPending(userId, pendingId))) return (await alreadyLogged()) ?? { kind: "expired" };
-    if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${degenerateEstimateSummary(pending.analysis)})`);
+    if (pending.analysis.isFood) console.error(`[eait] refusing degenerate pending meal confirm (${emptyEstimateSummary(pending.analysis)})`);
     return { kind: "analysis-failed" };
   }
 
