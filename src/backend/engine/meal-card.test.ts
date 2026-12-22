@@ -1,7 +1,7 @@
 // Creator 2/3 (ieat-app#3876): the server-rendered share card — both sizes, the dish-only rule,
 // per-user scoping, and the no-photo fallback.
 
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { UNIT_KCAL, localDate, mealCardCopyFor, mealCopyFor } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
@@ -329,12 +329,24 @@ describe("the server-rendered meal share card (#3876)", () => {
   it("keeps the event loop responsive while Japanese fallback fonts resolve", async () => {
     const ja = { ...input(), lang: "ja", name: "親子丼と味噌汁", basis: mealCardCopyFor("ja").basisMeal } as const;
     await renderMealCardPng(ja, "post");
-    const renders = [...Array(4)].map(() => renderMealCardPng(ja, "post"));
-    const started = performance.now();
-    await Bun.sleep(25);
-    const elapsed = performance.now() - started;
-    expect(elapsed).toBeLessThan(75);
-    await Promise.all(renders);
+    // The mechanism that kept the old <75 ms bound true: each render is posted to a worker, so a
+    // task queued behind the four of them runs on this thread before the first PNG comes back.
+    const posted = spyOn(Worker.prototype, "postMessage");
+    const order: string[] = [];
+    try {
+      const renders = [...Array(4)].map(() => renderMealCardPng(ja, "post").then((png) => {
+        order.push("render");
+        return png;
+      }));
+      const queued = Bun.sleep(0).then(() => { order.push("loop"); });
+      const pngs = await Promise.all(renders);
+      await queued;
+      expect(posted).toHaveBeenCalledTimes(4);
+      for (const png of pngs) expect(dimensions(png)).toEqual({ width: 1080, height: 1350 });
+      expect(order[0]).toBe("loop");
+    } finally {
+      posted.mockRestore();
+    }
   });
 
   it("renders Story at 1080×1920 and Post at 1080×1350 as PNG", async () => {
