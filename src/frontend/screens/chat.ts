@@ -204,7 +204,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         const li = el("li", `me mealb${rise(entry.id, idx++)}`);
         if (entry.meal !== null) li.append(mealCard(entry.meal, false, true));
         else li.append(el("p", "dl m", mealLine(null)));
-        li.append(el("div", "ts", timeFmt(new Date(entry.ts))));
+        li.append(el("div", "ts", timeFmt(new Date(entry.ts), entry.meal?.logged_zone)));
         list.append(li);
         lastMe = li;
       } else {

@@ -154,6 +154,8 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   // The diary's queue: the first meal has its own flow (`first-meal.ts`), through `sendOrKeep`.
   analytics.capture("meal_photo_queued", { is_first_meal: false, has_caption: false });
   keep(job);
+  // Picked before the profile loaded: a row at rest with no account is not given back to anybody.
+  if (job.userId === "") void api<ProfileResponse>("/profile").then((me) => { job.userId = me.profile.user_id; keep(job); }).catch(() => {});
   changed();
   redrawScreen();
   void run(job);
@@ -264,7 +266,8 @@ export async function flushQueue(): Promise<void> {
     const me = await api<ProfileResponse>("/profile").catch(() => null);
     if (me === null) return;
     for (const j of [...jobs]) {
-      if (j.userId !== "" && j.userId !== me.profile.user_id) { drop(j); continue; }
+      if (j.userId === "") { j.userId = me.profile.user_id; keep(j); }
+      if (j.userId !== me.profile.user_id) { drop(j); continue; }
       // THE PURCHASE CARRIES OUT WHAT THE ASK INTERRUPTED (ieat-app#662), as the outbox does.
       if (j.paywalled && me.entitlement.active) { retry(j); continue; }
       if (j.state !== "waiting") continue;

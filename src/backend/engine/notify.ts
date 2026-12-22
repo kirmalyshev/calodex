@@ -95,8 +95,6 @@ export async function dailyNotification(
   userId: string,
   date: string,
   now: number = Date.now(),
-  /** The zone `date` was read in: the account's own (calodex_app#4899). */
-  zone: string = deps.config.timezone,
 ): Promise<DailyNotification | null> {
   const { stored, end } = await readReferralBonus(deps, userId, now);
   // Entitled by ANY grant — a lifetime unlock and bonus days carry no subscription period.
@@ -362,7 +360,7 @@ export async function pushTick(deps: EngineDeps, opts: { now?: number } = {}): P
       // The evening line has its own switch beside the meal slots (#902); the triggers above are not it.
       if (savedReminders?.evening === false) { skipped["evening-off"]++; continue; }
 
-      const message = await dailyNotification(own, userId, date, now, zone);
+      const message = await dailyNotification(own, userId, date, now);
       if (message === null) { skipped["nothing-to-say"]++; continue; }
       // The subscriber's line reads the day against the plan (`streak`); everyone else's plain
       // nudge is the lower `evening` kind.

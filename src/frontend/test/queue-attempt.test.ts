@@ -61,7 +61,7 @@ it("F1: an unknown outcome that names its meal landed", async () => {
 
 it("F2: one failed status read does not fail a photo the server is still reading", async () => {
   let asked = 0;
-  answer = (method) => method === "POST" ? json({}, 202) : ++asked === 1 ? new Response("", { status: 502 }) : settled({ kind: "outcome-unknown", mealId: "m1" });
+  answer = (method, url) => method === "POST" ? json({}, 202) : url.endsWith("/profile") ? json(PROFILE) : ++asked === 1 ? new Response("", { status: 502 }) : settled({ kind: "outcome-unknown", mealId: "m1" });
   await queue.enqueue([photo()]);
   await Bun.sleep(20);
   expect(queue.jobsNow().map((j: { state: string }) => j.state)).toEqual(["reading"]);
@@ -122,6 +122,13 @@ it("F16: a photo waiting for one account never goes out under another", async ()
   await Bun.sleep(20);
   expect(posts).toHaveLength(1);
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
+});
+
+it("F16: a photo picked before the profile loaded is kept under its account, so a reload brings it back", async () => {
+  answer = (_method, url) => url.endsWith("/profile") ? json({ ...PROFILE, profile: { user_id: "me" } }) : new Response("", { status: 502 });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect([...rest.values()].map((r) => r.userId)).toEqual(["me"]);
 });
 
 it("F4: a photo the paywall refused goes once the account has paid, from the send and from the queue", async () => {

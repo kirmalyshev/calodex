@@ -81,8 +81,11 @@ export async function judged<M extends MealRecord>(deps: EngineDeps, userId: str
   const profile = meals.length === 0 ? null : await deps.store.getProfile(userId);
   if (!profile) return [...meals];
   const on = await dayLedger(deps, userId, profile, meals.reduce((d, m) => (m.date < d ? m.date : d), meals[0]!.date));
-  return meals.map((m) => {
-    const verdicts = verdictsOf(m, on(m.date).targets, profile);
-    return { ...m, verdicts, healthScore: healthScore({ ...m, verdicts }, profile.restrictions) };
-  });
+  return meals.map((m) => judgedOn(on(m.date), profile, m));
+}
+
+/** `judged`, for a caller that already holds the ledger. */
+export function judgedOn<M extends MealRecord>(day: LedgerDay, profile: Profile, m: M): M {
+  const verdicts = verdictsOf(m, day.targets, profile);
+  return { ...m, verdicts, healthScore: healthScore({ ...m, verdicts }, profile.restrictions) };
 }

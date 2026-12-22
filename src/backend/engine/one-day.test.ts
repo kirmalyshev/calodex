@@ -11,7 +11,7 @@ import { fakePush, type FakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { telegramHandlers } from "../telegram/handlers.ts";
-import { average, chatHistory, day, days, drainJobs, handleText, logPhotoMeal, patchProfile, photoJob, queuePhoto, startJobs, week, type EngineDeps } from "./index.ts";
+import { average, chatHistory, day, days, drainJobs, focusMeal, handleText, logPhotoMeal, patchProfile, photoJob, queuePhoto, startJobs, week, type EngineDeps } from "./index.ts";
 import { judged } from "./day-ledger.ts";
 import { evaluateMilestones } from "./milestones.ts";
 import { dailyNotification } from "./notify.ts";
@@ -173,5 +173,8 @@ describe("the same day on every surface", () => {
     expect((await day(deps, userId))!.meals[0]!.verdicts.weight).toBe("good");
     const entry = (await chatHistory(deps, userId, {})).entries.find((e) => e.kind === "meal") as { meal: MealRecord };
     expect(entry.meal.verdicts.weight).toBe("good");
+    // The phone break's answer is a read of the meal like any other.
+    const focused = await focusMeal(deps, userId, stored.id, { completed: true, at: new Date().toISOString() } as never);
+    expect(focused!.verdicts.weight).toBe("good");
   });
 });

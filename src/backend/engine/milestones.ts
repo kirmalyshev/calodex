@@ -10,7 +10,7 @@ import {
   type MilestoneMeal, type MilestonesResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import { dayLedger } from "./day-ledger.ts";
+import { dayLedger, judgedOn } from "./day-ledger.ts";
 import { mergedWeights, trustedWeights } from "./weights.ts";
 
 /** Everything `evaluate` needs, read once. Null when the account has no profile to take a target from. */
@@ -25,7 +25,7 @@ async function gather(deps: EngineDeps, userId: string) {
     mergedWeights(deps, userId, "0001-01-01").then(trustedWeights),
     deps.store.healthDaysSince(userId, "0001-01-01"),
   ]);
-  const food = rows.filter((r) => r.meal.isFood);
+  const food = rows.filter((r) => r.meal.isFood).map((r) => ({ ...r, meal: judgedOn(on(r.meal.date), profile, r.meal) }));
   const meals: MilestoneMeal[] = food.map(({ meal, createdAt }) => {
     const at = new Date(createdAt);
     // Read where it was logged: after travel, today's zone would turn an evening meal into a night one.

@@ -728,8 +728,9 @@ export async function focusMeal(
   focus: MealFocus,
 ): Promise<MealRecord | null> {
   const meal = await deps.store.updateMeal(userId, mealId, { focus });
-  if (meal) await evaluateMilestones(deps, userId);
-  return meal;
+  if (!meal) return null;
+  await evaluateMilestones(deps, userId);
+  return (await judged(deps, userId, [meal]))[0]!;
 }
 
 /**
