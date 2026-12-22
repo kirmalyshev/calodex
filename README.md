@@ -178,6 +178,10 @@ test database.
 `AGENTS.md` at the root, then the one in each workspace. They are current state: what holds, why,
 and what would falsify it.
 
+## How this is built
+
+Most of the code is written by AI agents. I decide what gets built, and changes go through automated tests and an AI review before they are merged.
+
 ## Contributing
 
 `CONTRIBUTING.md` — setup, the rules, what a PR owes. Vulnerabilities go to `SECURITY.md`, not

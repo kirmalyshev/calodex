@@ -108,6 +108,34 @@ describe("the port a localhost install never uses", () => {
   });
 });
 
+// calodex#1196: settings that look complete and are not.
+describe("the installer warns about mail settings that do not do what they seem to", () => {
+  const env = (values: Record<string, string>) => (example: string) => Object.entries(values)
+    .reduce((text, [k, v]) => text.replace(new RegExp(`^${k}=.*$`, "m"), `${k}=${v}`), example);
+  const DOMAIN = { EAIT__DEPLOY__DOMAIN: "eait.example.com" };
+  const LOG = "prints live sign-in codes";
+  const SENDER = "EAIT__BACKEND__MAIL_FROM is still";
+
+  it("says codes are logged when a localhost install was moved to a public domain", () => {
+    const r = install("200", {}, env({ ...DOMAIN, EAIT__BACKEND__MAIL_PROVIDER: "log" }));
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(LOG);
+    // Named, not changed: the operator may have chosen it.
+    expect(r.mail).toBe("log");
+    expect(install("200").out).not.toContain(LOG);
+  });
+
+  it("says a Resend key cannot send from the shipped sender", () => {
+    const key = { ...DOMAIN, EAIT__BACKEND__RESEND_API_KEY: "re_not_real" };
+    const r = install("200", {}, env(key));
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(SENDER);
+    expect(r.out).not.toContain("re_not_real");
+    expect(install("200", {}, env({ ...key, EAIT__BACKEND__MAIL_FROM: "me <login@example.com>" })).out).not.toContain(SENDER);
+    expect(install("200", {}, env(DOMAIN)).out).not.toContain(SENDER);
+  });
+});
+
 describe("a public deploy that names no mailer", () => {
   it("falls back to no email sign-in in the compose file, never to codes in the log", () => {
     const compose = readFileSync(join(ROOT, "docker-compose.prod.yml"), "utf8");
