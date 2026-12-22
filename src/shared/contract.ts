@@ -897,15 +897,6 @@ export interface IdentitiesResponse {
   identities: { provider: Provider; linkedAt: string }[];
 }
 
-/**
- * What a connected assistant may do (`docs/mcp.md`). `diary:read` sees meals, targets and typed
- * weights; `diary:write` logs, corrects and deletes meals.
- */
-export const MCP_SCOPES = ["diary:read", "diary:write"] as const;
-export type McpScope = (typeof MCP_SCOPES)[number];
-export const isMcpScope = (v: unknown): v is McpScope =>
-  typeof v === "string" && (MCP_SCOPES as readonly string[]).includes(v);
-
 /** One assistant connected to the account. */
 export interface McpConnection {
   id: string;
@@ -913,7 +904,6 @@ export interface McpConnection {
   name: string;
   /** The host that vouches for that name, e.g. "claude.ai". */
   host: string;
-  scopes: McpScope[];
   connectedAt: string;
   /** To the hour: when the assistant last asked for something. */
   lastUsedAt: string;

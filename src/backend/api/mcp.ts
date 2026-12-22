@@ -4,7 +4,6 @@
 // OFF IS 404 ON EVERY PATH, like `/admin`: the switch, and a host where nobody can sign in to consent.
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { MCP_SCOPES } from "@eait/shared";
 import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
 import { toolServer } from "../mcp/tools.ts";
 import { boundedText } from "../mcp/clients.ts";
@@ -74,7 +73,6 @@ export async function mcpRoutes(req: Request, pathname: string, ctx: McpContext)
       code_challenge_methods_supported: ["S256"],
       token_endpoint_auth_methods_supported: ["none"],
       revocation_endpoint_auth_methods_supported: ["none"],
-      scopes_supported: MCP_SCOPES,
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });
@@ -82,7 +80,6 @@ export async function mcpRoutes(req: Request, pathname: string, ctx: McpContext)
   return json({
     resource: `${issuer}${MCP_PATH}`,
     authorization_servers: [issuer],
-    scopes_supported: MCP_SCOPES,
     bearer_methods_supported: ["header"],
   });
 }
@@ -100,7 +97,7 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   const token = /^Bearer ([^ ]+)$/i.exec(header)?.[1] ?? null;
   const access = token === null ? null : await mcpAccess(ctx.deps, token);
   if (access === null) {
-    const challenge = `Bearer resource_metadata="${ctx.issuer}${RESOURCE_METADATA}${MCP_PATH}", scope="${MCP_SCOPES.join(" ")}"`
+    const challenge = `Bearer resource_metadata="${ctx.issuer}${RESOURCE_METADATA}${MCP_PATH}"`
       + (token === null ? "" : `, error="invalid_token"`);
     return json({ error: "unauthenticated" }, 401, { "www-authenticate": challenge });
   }

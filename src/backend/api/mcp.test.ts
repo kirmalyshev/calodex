@@ -85,7 +85,7 @@ const query = async (over: Record<string, string | null> = {}): Promise<URLSearc
   const all: Record<string, string | null> = {
     response_type: "code", client_id: CLIENT, redirect_uri: CALLBACK, state: "s-1",
     code_challenge: await s256(VERIFIER), code_challenge_method: "S256",
-    resource: `${ORIGIN}/mcp`, scope: "diary:read diary:write", ...over,
+    resource: `${ORIGIN}/mcp`, ...over,
   };
   return new URLSearchParams(Object.entries(all).filter((e): e is [string, string] => e[1] !== null));
 };
@@ -98,9 +98,8 @@ const post = (path: string, body: URLSearchParams, headers: Record<string, strin
   }));
 };
 
-async function consent(cookie: string, request: URLSearchParams, scopes = ["diary:read"], decision = "allow", headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
+async function consent(cookie: string, request: URLSearchParams, decision = "allow", headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
   const body = new URLSearchParams({ request: request.toString(), decision });
-  for (const s of scopes) body.append("scope", s);
   return post("/start/connect", body, { cookie, ...headers });
 }
 const codeOf = (res: Response) => new URL(res.headers.get("location")!).searchParams.get("code")!;
@@ -110,10 +109,10 @@ const trade = (code: string, over: Record<string, string> = {}) => post("/oauth/
 const refresh = (token: string, over: Record<string, string> = {}) =>
   post("/oauth/token", new URLSearchParams({ grant_type: "refresh_token", refresh_token: token, client_id: CLIENT, ...over }));
 
-type Tokens = { access_token: string; refresh_token: string; scope: string; expires_in: number; token_type: string };
-async function connected(scopes = ["diary:read"]) {
+type Tokens = { access_token: string; refresh_token: string; expires_in: number; token_type: string };
+async function connected() {
   const who = await person();
-  const tokens = await (await trade(codeOf(await consent(who.cookie, await query(), scopes)))).json() as Tokens;
+  const tokens = await (await trade(codeOf(await consent(who.cookie, await query())))).json() as Tokens;
   return { ...who, tokens };
 }
 const ping = (token: string | null, headers: Record<string, string> = {}) => handle(new Request(`${ORIGIN}/mcp`, {
@@ -179,7 +178,7 @@ describe("the switch", () => {
 });
 
 describe("consent", () => {
-  it("names the assistant, its host, the account and where the answer goes, with writing left unticked", async () => {
+  it("names the assistant, its host, the account and where the answer goes, and what every assistant can do", async () => {
     const { cookie } = await person();
     const res = await get(`/start/connect?${await query()}`, { cookie });
     expect(res.status).toBe(200);
@@ -187,8 +186,8 @@ describe("consent", () => {
     expect(res.headers.get("content-security-policy")).toContain("https://claude.ai");
     const body = await res.text();
     for (const s of ["Connect Claude to", "claude.ai", "pat@example.com"]) expect(body).toContain(s);
-    expect(body).toMatch(/value="diary:read" checked/);
-    expect(body).toMatch(/value="diary:write">/);
+    expect(body).toContain("add, change or delete meals");
+    expect(body).not.toContain('type="checkbox"');
   });
 
   it("asks a stranger to sign in first, fetching nothing for them, and brings them back", async () => {
@@ -226,23 +225,25 @@ describe("consent", () => {
 
   it("returns the state and this server's name with the code, and grants only what was ticked", async () => {
     const { cookie } = await person();
-    const res = await consent(cookie, await query(), ["diary:read"]);
+    const res = await consent(cookie, await query());
     const to = new URL(res.headers.get("location")!);
     expect(to.origin + to.pathname).toBe(CALLBACK);
     expect(to.searchParams.get("state")).toBe("s-1");
     expect(to.searchParams.get("iss")).toBe(ORIGIN);
-    expect((await (await trade(codeOf(res))).json() as Tokens).scope).toBe("diary:read");
+    expect((await trade(codeOf(res))).status).toBe(200);
   });
 
-  it("never grants a scope the assistant did not ask for", async () => {
+  it("gives every assistant the same access, whatever scope it asked for", async () => {
     const { cookie } = await person();
-    const res = await consent(cookie, await query({ scope: "diary:read" }), ["diary:read", "diary:write"]);
-    expect((await (await trade(codeOf(res))).json() as Tokens).scope).toBe("diary:read");
+    for (const scope of [null, "diary:read", "admin offline_access"]) {
+      const tokens = await (await trade(codeOf(await consent(cookie, await query({ scope }))))).json();
+      expect(Object.keys(tokens as object).sort()).toEqual(["access_token", "expires_in", "refresh_token", "token_type"]);
+    }
   });
 
-  it("answers a no, and a yes to nothing, with access_denied", async () => {
+  it("answers a no, and anything but a yes, with access_denied", async () => {
     const { cookie } = await person();
-    for (const res of [await consent(cookie, await query(), ["diary:read"], "deny"), await consent(cookie, await query(), [])]) {
+    for (const res of [await consent(cookie, await query(), "deny"), await consent(cookie, await query(), "")]) {
       const to = new URL(res.headers.get("location")!);
       expect(to.searchParams.get("error")).toBe("access_denied");
       expect(to.searchParams.has("code")).toBe(false);
@@ -252,7 +253,7 @@ describe("consent", () => {
   it("refuses a form posted from another site, or from nowhere it can name", async () => {
     const { cookie } = await person();
     for (const headers of [{ "sec-fetch-site": "cross-site", origin: "https://evil.example" }, { origin: "null" }, {}] as Record<string, string>[]) {
-      const res = await consent(cookie, await query(), ["diary:read"], "allow", headers);
+      const res = await consent(cookie, await query(), "allow", headers);
       expect(res.status).toBe(403);
       expect(res.headers.get("location")).toBeNull();
     }
@@ -343,7 +344,6 @@ describe("who may ask", () => {
       [{ code_challenge: null }, "invalid_request"],
       [{ code_challenge_method: "plain" }, "invalid_request"],
       [{ resource: "https://other.example/mcp" }, "invalid_target"],
-      [{ scope: "admin" }, "invalid_scope"],
     ] as const) {
       const res = await page(over);
       expect(new URL(res.headers.get("location")!).searchParams.get("error")).toBe(error);
@@ -397,7 +397,7 @@ describe("codes and tokens", () => {
   });
 
   it("opens nothing under /v1, and an app session opens nothing at /mcp", async () => {
-    const { tokens, token } = await connected(["diary:read", "diary:write"]);
+    const { tokens, token } = await connected();
     for (const path of [ROUTES.profile, ROUTES.day, ROUTES.identities, ROUTES.connections]) {
       expect((await get(path, { authorization: `Bearer ${tokens.access_token}` })).status).toBe(401);
     }
@@ -482,7 +482,7 @@ describe("leaving", () => {
     const { token, tokens } = await connected();
     const { url, connections } = await list(token);
     expect(url).toBe(`${ORIGIN}/mcp`);
-    expect(connections).toMatchObject([{ name: "Claude", host: "claude.ai", scopes: ["diary:read"] }]);
+    expect(connections).toMatchObject([{ name: "Claude", host: "claude.ai" }]);
     const res = await drop(connections[0]!.id, token);
     expect(await res.json()).toEqual({ url, connections: [] });
     expect((await ping(tokens.access_token)).status).toBe(401);
@@ -547,15 +547,6 @@ describe("the read tools", () => {
       expect(t.annotations?.readOnlyHint).toBe(true);
       expect(JSON.stringify(t.inputSchema)).not.toMatch(/user|account/i);
     }
-  });
-
-  it("offers none of them to a connection that may only write", async () => {
-    const { tokens } = await connected(["diary:write"]);
-    const client = await assistant(tokens.access_token);
-    const listed = await client.listTools().then((r) => r.tools, () => []);
-    expect(listed).toEqual([]);
-    const refused = await call(client, "get_day").then((r) => r.isError, () => true);
-    expect(refused).toBe(true);
   });
 
   it("says what the app says about today, to the calorie", async () => {
@@ -757,7 +748,7 @@ describe("the official client, over a socket", () => {
     expect((await fetch(asked, { headers: { cookie: who.cookie } })).status).toBe(200);
     const allowed = await fetch(`${base}/start/connect`, {
       method: "POST", redirect: "manual", headers: { cookie: who.cookie, origin: base },
-      body: new URLSearchParams([["request", asked.searchParams.toString()], ["decision", "allow"], ["scope", "diary:read"]]),
+      body: new URLSearchParams([["request", asked.searchParams.toString()], ["decision", "allow"]]),
     });
     await first.finishAuth(new URL(allowed.headers.get("location")!).searchParams);
 

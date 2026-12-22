@@ -2,7 +2,7 @@
 // decided or computed here, so an assistant and the app cannot disagree about a number.
 //
 // THE ACCOUNT IS A CLOSURE, as with the coach's tools (`engine/coach.ts`): no tool takes a user, so no
-// model output can name one. A tool the connection's scopes do not cover is not registered at all.
+// model output can name one. Every connection has the same tools.
 //
 // EVERY WORD A PERSON OR A MODEL WROTE IS DATA. It leaves as a JSON field through
 // `normalizePromptText`, never as a sentence of ours with the word inside it.
@@ -44,7 +44,7 @@ async function getDay(deps: EngineDeps, userId: string, on: string | undefined):
   const d = await day(deps, userId, on);
   if (d === null) return { refused: "not-onboarded" };
   const budget = dayBudget(d, localDate(zone), null);
-  // `d.goal` stays behind: it names the energy Apple Health measured, which no scope covers. So does the
+  // `d.goal` stays behind: it names the energy Apple Health measured, which no assistant is given. So does the
   // target of a past day with nothing logged, which is the bare plan to subtract from another day's.
   return { ok: {
     date: d.date,
@@ -121,39 +121,37 @@ export function toolServer(deps: EngineDeps, access: McpAccess): McpServer {
     }
   };
 
-  if (access.scopes.includes("diary:read")) {
-    server.registerTool("get_day", {
-      title: "Read a day",
-      description: "One day of the diary: the targets, what was eaten, what is left, and each meal. `kcal.state` says what "
-        + "`kcal.amount` is: left (still to eat today), over, under (a past day that ended below its target) or unlogged.",
-      inputSchema: z.object({ date: date.optional().describe("YYYY-MM-DD. Leave out for today.") }),
-      annotations: READ,
-    }, ({ date: on }) => run("get_day", () => getDay(deps, userId, on)));
+  server.registerTool("get_day", {
+    title: "Read a day",
+    description: "One day of the diary: the targets, what was eaten, what is left, and each meal. `kcal.state` says what "
+      + "`kcal.amount` is: left (still to eat today), over, under (a past day that ended below its target) or unlogged.",
+    inputSchema: z.object({ date: date.optional().describe("YYYY-MM-DD. Leave out for today.") }),
+    annotations: READ,
+  }, ({ date: on }) => run("get_day", () => getDay(deps, userId, on)));
 
-    server.registerTool("get_days", {
-      title: "Read a range of days",
-      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, each with its own target and what `
-        + "was left or over, and the streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
-      inputSchema: z.object({ from: date.describe("First day, YYYY-MM-DD"), to: date.describe("Last day, YYYY-MM-DD") }),
-      annotations: READ,
-    }, ({ from, to }) => run("get_days", () => getDays(deps, userId, from, to)));
+  server.registerTool("get_days", {
+    title: "Read a range of days",
+    description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, each with its own target and what `
+      + "was left or over, and the streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
+    inputSchema: z.object({ from: date.describe("First day, YYYY-MM-DD"), to: date.describe("Last day, YYYY-MM-DD") }),
+    annotations: READ,
+  }, ({ from, to }) => run("get_days", () => getDays(deps, userId, from, to)));
 
-    server.registerTool("get_weight_trend", {
-      title: "Read the weight trend",
-      description: "The weigh-ins the person typed in, how the weight changed, and the goal. Readings from Apple Health are not included.",
-      inputSchema: z.object({ range: z.enum(WEIGHT_RANGES).default("90D") }),
-      annotations: READ,
-    }, ({ range }) => run("get_weight_trend", () => getWeights(deps, userId, range)));
+  server.registerTool("get_weight_trend", {
+    title: "Read the weight trend",
+    description: "The weigh-ins the person typed in, how the weight changed, and the goal. Readings from Apple Health are not included.",
+    inputSchema: z.object({ range: z.enum(WEIGHT_RANGES).default("90D") }),
+    annotations: READ,
+  }, ({ range }) => run("get_weight_trend", () => getWeights(deps, userId, range)));
 
-    server.registerTool("search_foods", {
-      title: "Search the food catalogue",
-      description: "Generic foods by name, with nutrition per 100 g and common portions. Show the attribution with the data.",
-      inputSchema: z.object({
-        query: z.string().min(1).max(MAX_FOOD_QUERY),
-        limit: z.number().int().min(1).max(FOOD_SEARCH_LIMIT).default(10),
-      }),
-      annotations: READ,
-    }, ({ query, limit }) => run("search_foods", () => searchFoods(deps, query, limit)));
-  }
+  server.registerTool("search_foods", {
+    title: "Search the food catalogue",
+    description: "Generic foods by name, with nutrition per 100 g and common portions. Show the attribution with the data.",
+    inputSchema: z.object({
+      query: z.string().min(1).max(MAX_FOOD_QUERY),
+      limit: z.number().int().min(1).max(FOOD_SEARCH_LIMIT).default(10),
+    }),
+    annotations: READ,
+  }, ({ query, limit }) => run("search_foods", () => searchFoods(deps, query, limit)));
   return server;
 }

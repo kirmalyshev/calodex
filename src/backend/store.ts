@@ -18,7 +18,7 @@ import type {
   DayTotals, ExampleTable, HealthDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
   OnboardingContent, OnboardingContentSet,
   OnboardingEvent, OnboardingEventContext, OnboardingPlace, FirstVerdictArm, Profile, Provider, ChatEvent, ChatSpeaker, PushTemplateRow } from "@eait/shared";
-import type { FoodRef, McpScope, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
+import type { FoodRef, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
 import type { ArmScreens, FunnelDimensions, FunnelFilters, MealItem, ScreenTemplate, ScreenTemplateDraft, TemplateSlot } from "@eait/shared";
 import type { RouteResult } from "./llm/port.ts";
 import { ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
@@ -692,7 +692,6 @@ export type SwitchKey = (typeof SWITCH_KEYS)[number];
 export interface McpGrant {
   clientId: string;
   clientName: string;
-  scopes: McpScope[];
 }
 
 /** An authorization code's record: the grant, and what the token request must match. */
@@ -716,7 +715,6 @@ export interface McpAccess {
   userId: string;
   connectionId: string;
   clientId: string;
-  scopes: McpScope[];
 }
 
 export interface McpConnectionRow extends McpGrant {
