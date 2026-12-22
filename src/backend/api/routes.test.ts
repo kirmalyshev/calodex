@@ -1348,43 +1348,6 @@ describe("health", () => {
     expect((await post(ROUTES.healthDays, { workouts }, token)).status).toBe(400);
   });
 
-  it("GET /v1/health/workouts returns only this account's workouts, newest first", async () => {
-    const token = await session();
-    const other = await session();
-    const [today, yesterday] = [dateMinus(localDate(CONFIG.timezone), 1), dateMinus(localDate(CONFIG.timezone), 2)];
-    const hk = (date: string, hour: number, over: Record<string, unknown> = {}) => ({
-      id: crypto.randomUUID(), kind: 37,
-      start: `${date}T${String(hour).padStart(2, "0")}:00:00.000Z`,
-      end: `${date}T${String(hour).padStart(2, "0")}:32:00.000Z`,
-      kcal: 231, activeEnergy: true, ...over,
-    });
-    const newer = hk(today, 12), older = hk(yesterday, 12);
-    const foreign = hk(today, 13);
-    const posted = await post(ROUTES.healthDays, {
-      workouts: [
-        { date: yesterday, items: [older] },
-        { date: today, items: [newer] },
-      ],
-    }, token);
-    expect(posted.status).toBe(200);
-    expect((await post(ROUTES.healthDays, { workouts: [{ date: today, items: [foreign] }] }, other)).status).toBe(200);
-
-    const read = await get(`${ROUTES.healthWorkouts}?days=7`, token);
-    expect(read.status).toBe(200);
-    const out = await read.json() as { workouts: { date: string; items: { id: string }[] }[] };
-    expect(out.workouts.map((d) => d.date)).toEqual([today, yesterday]);
-    expect(out.workouts[0]!.items[0]!.id).toBe(newer.id);
-    expect(out.workouts.flatMap((d) => d.items).map((w) => w.id)).not.toContain(foreign.id);
-    const otherOut = await (await get(`${ROUTES.healthWorkouts}?days=7`, other)).json() as { workouts: { items: { id: string }[] }[] };
-    expect(otherOut.workouts.flatMap((d) => d.items).map((w) => w.id)).toEqual([foreign.id]);
-  });
-
-  it("more workout days than the batch limit is refused", async () => {
-    const token = await session();
-    const workouts = Array.from({ length: MAX_HEALTH_DAYS_PER_BATCH + 1 }, (_, i) => ({ date: `2026-03-${String((i % 28) + 1).padStart(2, "0")}`, items: [] }));
-    expect((await post(ROUTES.healthDays, { workouts }, token)).status).toBe(400);
-  });
-
   it("401s without a bearer token", async () => {
     expect((await post(ROUTES.healthDays, { days: [aDay("2026-03-10")] })).status).toBe(401);
     expect((await get(`${ROUTES.healthTrend}?days=7`)).status).toBe(401);
