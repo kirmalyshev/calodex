@@ -3059,8 +3059,10 @@ function contract(name: string, make: () => Promise<Store>) {
       const totals = await s.totalsSince(u, "2026-08-01");
       expect(totals).toHaveLength(1);
       expect(totals[0]).toEqual({
-        date: "2026-08-01", kcal: 300, protein_g: 30, carbs_g: 50, fat_g: 11, satfat_g: 3,
+        date: "2026-08-01", kcal: 300, protein_g: 30, carbs_g: 50, fat_g: 11, satfat_g: 3, guessed: false,
       });
+      await s.insertMeal(meal(u, { confidence: "low", date: "2026-08-01" }));
+      expect((await s.totalsSince(u, "2026-08-01"))[0]!.guessed).toBe(true);
     });
 
     // ── The manual weigh-in log (`weights`) ──────────────────────────────────────────────────
@@ -7470,6 +7472,37 @@ if (PG_URL) {
     // so building one again is what a redeploy does.
     const migrate = () => postgresStore(PG_URL, { maxConnections: 2 });
     const fresh = async () => ({ sql: await rawSql(), store: await migrate() });
+
+    it("keeps a phone's zone reported before the row said who reported it (calodex_app#4899)", async () => {
+      const { sql, store } = await fresh();
+      const old = async (platform: "ios" | "android" | "web" | null) => {
+        const { userId } = await store.upsertDeviceUser(`zone-${crypto.randomUUID()}`, "en");
+        if (platform !== null) await store.putPushToken(userId, `zone-token-${crypto.randomUUID()}`, platform);
+        // As the build before this column left it.
+        await sql`update users set timezone = 'America/New_York', timezone_by = null where id = ${userId}`;
+        return userId;
+      };
+      const [ios, android, web, none] = [await old("ios"), await old("android"), await old("web"), await old(null)];
+      await store.close();
+
+      const after = await migrate();
+      for (const u of [ios, android, web, none]) await after.setTimezone(u, "Asia/Tokyo", "web");
+      expect(await after.timezoneOf(ios)).toBe("America/New_York");
+      expect(await after.timezoneOf(android)).toBe("America/New_York");
+      // No phone to follow: the browser is the only one there.
+      expect(await after.timezoneOf(web)).toBe("Asia/Tokyo");
+      expect(await after.timezoneOf(none)).toBe("Asia/Tokyo");
+      await after.setTimezone(ios, "Europe/Paris", "app");
+      expect(await after.timezoneOf(ios)).toBe("Europe/Paris");
+      // A zone a browser is known to have set stays a browser's on the next boot.
+      await after.putPushToken(web, `zone-token-${crypto.randomUUID()}`, "ios");
+      await after.close();
+      const again = await migrate();
+      await again.setTimezone(web, "Europe/Rome", "web");
+      expect(await again.timezoneOf(web)).toBe("Europe/Rome");
+      await again.close();
+      await sql.close();
+    });
 
     it("restores an unlock that was stored as a null expiry", async () => {
       const { sql, store } = await fresh();

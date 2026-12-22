@@ -47,7 +47,7 @@ import {
  * a `redated` result does not (nothing was recomputed), so it lands on Chat rather than on a card
  * drawn without them.
  */
-type LoggedMeal = Pick<MealLogged, "mealId" | "analysis" | "totals" | "date" | "verdictLabels">;
+type LoggedMeal = Pick<MealLogged, "mealId" | "analysis" | "calories" | "date" | "verdictLabels">;
 type PreparedPick = { photos: File[]; compress: number | undefined; edge: number | undefined };
 
 /** The picked photo as a data URL — `img-src 'self' data:` covers it; a blob URL would not. */
@@ -96,10 +96,9 @@ export function logScreen(frame: Frame): HTMLElement {
       timeZone: me.timezone, hour: "2-digit", minute: "2-digit", hour12: false,
     }).format(when);
 
-  /** The day's budget the counter reads — the shared arithmetic, never a client subtraction. */
-  const budgetOf = (r: LoggedMeal): DayBudget =>
-    dayBudget({ date: r.date, meals: [r], totals: r.totals, targets: me.targets },
-      localDate(me.timezone), me.profile.goal);
+  /** The day's calories with their word; null when the answer carried none. */
+  const budgetOf = (r: LoggedMeal): DayBudget | null => r.calories === undefined ? null
+    : dayBudget({ date: r.date, meals: [r], calories: r.calories }, localDate(me.timezone), me.profile.goal);
 
   /** The counter's right figure — "582 left", "120 over"; the day's own state words it. */
   const budgetTail = (b: DayBudget): string | null =>
@@ -301,8 +300,9 @@ export function logScreen(frame: Frame): HTMLElement {
   };
 
   /** The day counter — the server's day totals read through the shared day budget. */
-  const dayCard = (r: LoggedMeal): HTMLElement => {
+  const dayCard = (r: LoggedMeal): HTMLElement | null => {
     const budget = budgetOf(r);
+    if (budget === null) return null;
     const card = el("div", "card flat");
     card.style.padding = "12px 16px";
     const row = el("div", "dayrow");
@@ -366,7 +366,8 @@ export function logScreen(frame: Frame): HTMLElement {
       }
       const day = el("div", "rise");
       day.style.setProperty("--d", ".3s");
-      day.append(dayCard(r));
+      const counter = dayCard(r);
+      if (counter !== null) day.append(counter);
       side.append(day, actionsRow(r));
     }
     grid.append(hero(names(r.analysis.items), false, r.analysis.items), side);
@@ -377,6 +378,7 @@ export function logScreen(frame: Frame): HTMLElement {
   const dayLine = (r: LoggedMeal): HTMLElement => {
     const budget = budgetOf(r);
     const line = el("div", "logday num");
+    if (budget === null) return line;
     const tail = budgetTail(budget);
     line.textContent = tail === null
       ? fill(L.dayEaten, { eaten: kn(budget.eaten), plan: kn(budget.target) })

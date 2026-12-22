@@ -182,11 +182,10 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   const reducedMotion =
     typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /** Seven dates starting on `mon`, carrying the read's shared `targetKcal`. */
+  /** Seven dates starting on `mon`, each against its own target. */
   const stripRows = (d: DaysResponse, mon: string): WeekDayRow[] =>
     d.days
-      .filter((x) => x.date >= mon && x.date <= dateMinus(mon, -6))
-      .map((x) => ({ ...x, targetKcal: d.targetKcal }));
+      .filter((x) => x.date >= mon && x.date <= dateMinus(mon, -6));
 
   const stripTrack = (): HTMLElement | null => stripBox.querySelector<HTMLElement>(".wtrack");
 

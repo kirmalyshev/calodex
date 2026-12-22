@@ -61,7 +61,7 @@ it("F1: an unknown outcome that names its meal landed", async () => {
 
 it("F2: one failed status read does not fail a photo the server is still reading", async () => {
   let asked = 0;
-  answer = (method) => method === "POST" ? json({}, 202) : ++asked === 1 ? new Response("", { status: 502 }) : settled({ kind: "outcome-unknown", mealId: "m1" });
+  answer = (method, url) => method === "POST" ? json({}, 202) : url.endsWith("/profile") ? json(PROFILE) : ++asked === 1 ? new Response("", { status: 502 }) : settled({ kind: "outcome-unknown", mealId: "m1" });
   await queue.enqueue([photo()]);
   await Bun.sleep(20);
   expect(queue.jobsNow().map((j: { state: string }) => j.state)).toEqual(["reading"]);
@@ -124,6 +124,13 @@ it("F16: a photo waiting for one account never goes out under another", async ()
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
 
+it("F16: a photo picked before the profile loaded is kept under its account, so a reload brings it back", async () => {
+  answer = (_method, url) => url.endsWith("/profile") ? json({ ...PROFILE, profile: { user_id: "me" } }) : new Response("", { status: 502 });
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect([...rest.values()].map((r) => r.userId)).toEqual(["me"]);
+});
+
 it("F4: a photo the paywall refused goes once the account has paid, from the send and from the queue", async () => {
   for (const refuse of [
     (method: string) => method === "POST" ? json({ error: "subscription-required" }, 402) : json({}),
@@ -155,4 +162,22 @@ it("F14: more photos than one meal takes are refused before anything uploads, an
   try { await queue.enqueue(Array.from({ length: 5 }, photo)); } finally { delete g.document; }
   expect([posts, queue.jobsNow()]).toEqual([[], []]);
   expect(said.join(" ")).toContain("4");
+});
+
+it("F2: an update a 5xx met has failed, not waits, and Try again sends the same id", async () => {
+  answer = () => new Response("", { status: 502 });
+  queue.enqueueUpdate({ id: "m1", items: [], kcal: 100 }, { kind: "reread" });
+  await Bun.sleep(20);
+  const job = queue.jobsNow().find((j: { update: unknown }) => j.update !== null);
+  expect(job.state).toBe("failed");
+  const first = job.id;
+  queue.retry(job);
+  await Bun.sleep(20);
+  expect(job.id).toBe(first);
+  answer = () => json({ error: "cap-exceeded" }, 429);
+  queue.retry(job);
+  await Bun.sleep(20);
+  queue.retry(job);
+  expect(job.id).not.toBe(first);
+  queue.dropJob(job);
 });

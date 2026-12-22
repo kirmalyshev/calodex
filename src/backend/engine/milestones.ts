@@ -10,6 +10,7 @@ import {
   type MilestoneMeal, type MilestonesResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
+import { dayLedger, judgedOn } from "./day-ledger.ts";
 import { mergedWeights, trustedWeights } from "./weights.ts";
 
 /** Everything `evaluate` needs, read once. Null when the account has no profile to take a target from. */
@@ -17,13 +18,14 @@ async function gather(deps: EngineDeps, userId: string) {
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
   const today = localDate(deps.config.timezone);
-  const outcome = explainTargets(profile);
-  const [rows, weights, health] = await Promise.all([
+  const { floorKcal } = explainTargets(profile).basis;
+  const [on, rows, weights, health] = await Promise.all([
+    dayLedger(deps, userId, profile, "0001-01-02"),
     deps.store.milestoneMeals(userId),
     mergedWeights(deps, userId, "0001-01-01").then(trustedWeights),
     deps.store.healthDaysSince(userId, "0001-01-01"),
   ]);
-  const food = rows.filter((r) => r.meal.isFood);
+  const food = rows.filter((r) => r.meal.isFood).map((r) => ({ ...r, meal: judgedOn(on(r.meal.date), profile, r.meal) }));
   const meals: MilestoneMeal[] = food.map(({ meal, createdAt }) => {
     const at = new Date(createdAt);
     // Read where it was logged: after travel, today's zone would turn an evening meal into a night one.
@@ -44,13 +46,13 @@ async function gather(deps: EngineDeps, userId: string) {
   // The streak is `forgivingStreak` (#574), the same read `DaysResponse` makes, over the whole log.
   const kcalByDate = new Map<string, number>();
   for (const r of food) if (r.meal.date <= today) kcalByDate.set(r.meal.date, (kcalByDate.get(r.meal.date) ?? 0) + r.meal.kcal);
-  const { streak, longest } = forgivingStreak(kcalByDate, today, outcome.basis.floorKcal);
+  const { streak, longest } = forgivingStreak(kcalByDate, today, floorKcal);
   return {
     streak,
     inputs: {
       today,
-      floorKcal: outcome.basis.floorKcal,
-      targetKcal: outcome.targets.kcal,
+      floorKcal,
+      targetByDate: new Map([...kcalByDate.keys()].map((d) => [d, on(d).calories.target])),
       streakLongest: longest,
       meals,
       weights: weights.map((w) => ({ date: w.date, kg: w.kg })),

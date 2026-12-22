@@ -504,6 +504,8 @@ export interface DayTotals {
   carbs_g: number;
   fat_g: number;
   satfat_g: number;
+  /** At least one of the day's meals is a guess (`DailyTotals.guessed`). */
+  guessed: boolean;
 }
 
 /**

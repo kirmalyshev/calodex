@@ -8,7 +8,8 @@ import { memoryStore } from "../store.memory.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { day } from "./diary.ts";
-import { confirmPendingMeal, editMeal, gatedVerdicts, logPhotoMeal, pendingMeals, reanalyzeMeal } from "./meals.ts";
+import { confirmPendingMeal, editMeal, logPhotoMeal, pendingMeals, reanalyzeMeal } from "./meals.ts";
+import { gatedVerdicts } from "./day-ledger.ts";
 import { handleText } from "./text.ts";
 import { chatHistory } from "./chat.ts";
 import { streamEnd } from "../../shared/stream.ts";
@@ -54,7 +55,7 @@ describe("#2695", () => {
     const p = pending({ analysis: { ...(analysis() as object), verdicts: { kcal: "over" } } as never });
     await deps.store.putPending(p);
     const [shown] = await pendingMeals(deps, userId);
-    expect(shown!.analysis.verdicts).toEqual(await gatedVerdicts(deps, userId, p.analysis));
+    expect(shown!.analysis.verdicts).toEqual(await gatedVerdicts(deps, userId, p.analysis, p.date));
   });
 
   it("hole 5: an insert that throws after committing leaves no live proposal", async () => {
@@ -197,9 +198,9 @@ describe("#2695", () => {
     const d = duringModelCall(() => deps.store.updatePending(userId, { ...p, analysis: analysis(500) }));
     const out = await handleText(d, userId, { text: "that was yesterday", focusMealId: p.id });
     expect(out.kind).toBe("proposed");
-    const shown = out as { analysis: { kcal: number; verdicts: unknown } };
+    const shown = out as { analysis: { kcal: number; verdicts: unknown }; date: string };
     expect(shown.analysis.kcal).toBe(500);
-    expect(shown.analysis.verdicts).toEqual(await gatedVerdicts(deps, userId, shown.analysis as never));
+    expect(shown.analysis.verdicts).toEqual(await gatedVerdicts(deps, userId, shown.analysis as never, shown.date));
   });
 
   it("hole 5: a proposal for a meal that is already logged cannot be stored", async () => {

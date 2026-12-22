@@ -44,8 +44,7 @@ import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
 import type { McpClients } from "../mcp/clients.ts";
 import { connectRoute } from "./connect.ts";
-import {
-  forAccount,
+import { forAccount,
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
   onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
   sendEmailCode, signInWithProvider, paywallOf, welcomeHeroFor, exitOfferEnabledOf, promoOf, verifyEmailCode,
@@ -804,7 +803,8 @@ async function routeStart(
       .map((p) => [p, ctx.providers[p]!]),
   ) as Partial<Record<WebProvider, WebSignInProvider>>;
   const offered = (Object.keys(usable) as WebProvider[]);
-  if (offered.length === 0) return notFound();
+  // Email is a way to sign in too: a self-host with a mailer and no OAuth client has this surface.
+  if (offered.length === 0 && !emailSignInEnabled(config)) return notFound();
 
   const { pathname } = url;
   const secure = ctx.origin.startsWith("https://");
@@ -2050,7 +2050,12 @@ async function routeStart(
     const pay = async (to: string) => {
       const ref = normalizeReferralCode(cookies[REF_COOKIE] ?? "");
       if (ref === null || ctx.limitReferral() !== null) return seeOther(to);
-      await redeemReferral(ctx.deps, userId, ref);
+      try {
+        await redeemReferral(ctx.deps, userId, ref);
+      } catch (e) {
+        console.error(`[eait] checkout: the friend's link was not applied: ${(e as Error | null)?.name ?? "error"}`);
+        return seeOther(to);
+      }
       return seeOther(to, [clearCookie(REF_COOKIE, secure)]);
     };
     // Over the allowance the code is refused, never silently dropped: a page said "10% off" and a plain link would charge full price.

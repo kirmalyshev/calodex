@@ -83,8 +83,6 @@ export const ring = (o: RingOpts): string => {
 export interface WeekDayRow extends ChartDay {
   /** YYYY-MM-DD in the account's timezone — the server's, read straight through. */
   date: string;
-  /** The day's calorie target, sent on every row (`DiaryDay.targetKcal`). */
-  targetKcal: number;
 }
 
 export const weekStrip = (
@@ -96,7 +94,7 @@ export const weekStrip = (
   const fullDate = new Intl.DateTimeFormat(LANG_TAG[lang], { dateStyle: "full", timeZone: "UTC" });
   const cells = days.map((day) => {
     const noon = new Date(`${day.date}T12:00:00Z`);
-    const ring = dayRing(day, day.targetKcal);
+    const ring = dayRing(day);
     // `.now` raises the cell the surface is LOOKING AT, not necessarily the server's today: Home's
     // strip follows the viewed week, so the caller names the day. Unsaid, it stays today's.
     const isNow = now !== undefined ? day.date === now : day.when === "today";
@@ -396,11 +394,11 @@ export const weightChartSvg = (
 
 /**
  * The week's intake bars (`weekBars`): one per logged day against the dashed plan line, today the
- * tinted-and-outlined one. `days` are kcal or null (no bar — an empty day is not a zero), `letters`
+ * tinted-and-outlined one. `days` are each day's calories or null (no bar — an empty day is not a zero), `letters`
  * the caller's localized weekday letters, `planLabel` the formatted target.
  */
 export const weekBarsSvg = (
-  days: readonly (number | null)[],
+  days: Parameters<typeof weekBars>[0],
   planKcal: number,
   o: { todayIndex: number; letters: readonly string[]; planLabel: string },
 ): string => {
