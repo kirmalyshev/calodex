@@ -2876,7 +2876,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         dropMcpConnection(c.id);
         return null;
       }
-      t.spentAt ??= now();
+      // A first use spends every sibling a repeat inside the grace left behind, as in Postgres.
+      if (t.spentAt === null) {
+        for (const o of mcpTokens.values()) if (o.connectionId === c.id && o.kind === "refresh") o.spentAt ??= now();
+      }
       c.lastUsedAt = now();
       putMcpTokens(c.id, tokens);
       return { userId: c.userId, connectionId: c.id, clientId, scopes: [...c.scopes] };

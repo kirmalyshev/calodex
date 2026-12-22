@@ -7,7 +7,7 @@ import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from 
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
-import type { EngineDeps } from "../engine/index.ts";
+import { days, type EngineDeps } from "../engine/index.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { logMail } from "../mail/log.ts";
 import { mcpClients } from "../mcp/clients.ts";
@@ -40,6 +40,7 @@ const DOCUMENT = {
 
 let config: Config;
 let store: Store;
+let depsNow: EngineDeps;
 let handle: (req: Request) => Promise<Response>;
 let fetched: string[];
 let serve: (url: string) => Response;
@@ -52,6 +53,7 @@ function build(over: Partial<Config> = {}, google = true): void {
   };
   store = memoryStore();
   const deps: EngineDeps = { store, config, llm: demoPorts(), push: fakePush(), mail: logMail() };
+  depsNow = deps;
   handle = createRouter(deps, store, verifier, {
     mcpClients: mcpClients(config, async (url) => { fetched.push(url); return serve(url); }),
     webProviders: !google ? {} : { google: {
@@ -206,6 +208,16 @@ describe("consent", () => {
     expect(to.searchParams.get("state")).toBe("s-1");
   });
 
+  // docs/mcp.md, Connecting step 2: the request does not outlive the questions and the plan.
+  it("takes a person who has just signed up through onboarding, not back to the assistant", async () => {
+    const kick = await post("/start/auth/google", new URLSearchParams({ terms: "yes" }));
+    const oauth = /eait_oauth=([^;]*)/.exec(kick.headers.get("set-cookie") ?? "")![0];
+    const state = new URL(kick.headers.get("location")!).searchParams.get("state")!;
+    const back = await get(`/start/auth/google/callback?code=brand-new&state=${state}`,
+      { cookie: `eait_connect=${encodeURIComponent((await query()).toString())}; ${oauth}` });
+    expect(back.headers.get("location")).toBe("/start/q");
+  });
+
   it("treats an anonymous session as nobody signed in", async () => {
     const { userId } = await store.upsertDeviceUser("d".repeat(40), "en");
     const res = await get(`/start/connect?${await query()}`, { cookie: `eait_web=${await store.issueToken(userId)}` });
@@ -296,6 +308,23 @@ describe("who may ask", () => {
     expect(await res.text()).toContain("a program on this computer");
   });
 
+  // A browser cannot be told to allow a form that ends there: CSP has no spelling for an IPv6 host.
+  it("refuses the IPv6 loopback, which the page could not go back to", async () => {
+    serve = () => Response.json({ ...DOCUMENT, redirect_uris: ["http://[::1]/callback"] });
+    expect((await page({ redirect_uri: "http://[::1]:3118/callback" })).status).toBe(400);
+  });
+
+  it("stops one account from making this server fetch without end", async () => {
+    build({ linesRateLimitPerHour: 2 });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    serve = () => new Response("no", { status: 404 });
+    const [a, b] = [await person(), await person()];
+    const ask = async (who: { cookie: string }) =>
+      (await get(`/start/connect?${await query({ client_id: `https://claude.ai/${crypto.randomUUID()}` })}`, { cookie: who.cookie })).status;
+    expect([await ask(a), await ask(a), await ask(a), await ask(b)]).toEqual([400, 400, 429, 400]);
+    expect(fetched).toHaveLength(3);
+  });
+
   it("refuses a document that is not what it says", async () => {
     const bad: (() => Response)[] = [
       () => Response.json({ ...DOCUMENT, client_id: "https://claude.ai/other" }),
@@ -384,6 +413,36 @@ describe("codes and tokens", () => {
     expect((await ping(tokens.access_token, { origin: "https://evil.example" })).status).toBe(403);
     expect((await ping(tokens.access_token, { origin: "https://claude.ai" })).status).toBe(200);
     expect((await get("/api/.well-known/oauth-authorization-server")).status).toBe(404);
+  });
+
+  it("refuses a batch, which would be many calls counted as one", async () => {
+    const { tokens } = await connected();
+    const one = { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} };
+    const res = await handle(new Request(`${ORIGIN}/mcp`, {
+      method: "POST", body: ` ${JSON.stringify([one, { ...one, id: 2 }])}`,
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${tokens.access_token}` },
+    }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "batch not supported" });
+  });
+
+  it("hands the store hashes, never a code or a token", async () => {
+    const seen: unknown[][] = [];
+    for (const m of ["putMcpCode", "spendMcpCode", "openMcpConnection", "refreshMcpConnection", "mcpAccess", "revokeMcpToken"] as const) {
+      const was = (store[m] as (...a: unknown[]) => unknown).bind(store);
+      (store as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { seen.push([m, ...a]); return was(...a); };
+    }
+    const who = await person();
+    const code = codeOf(await consent(who.cookie, await query()));
+    const first = await (await trade(code)).json() as Tokens;
+    const second = await (await refresh(first.refresh_token)).json() as Tokens;
+    await ping(second.access_token);
+    await post("/oauth/revoke", new URLSearchParams({ token: second.refresh_token, client_id: CLIENT }));
+    expect(new Set(seen.map(([m]) => m)).size).toBe(6);
+    const stored = JSON.stringify(seen);
+    for (const secret of [code, first.access_token, first.refresh_token, second.access_token, second.refresh_token]) {
+      expect(stored).not.toContain(secret);
+    }
   });
 
   it("counts calls per account, so one person cannot spend another's", async () => {
@@ -546,13 +605,53 @@ describe("the read tools", () => {
     }
   });
 
+  it("judges each day of a range as get_day does, marks a guess, and never shows the plan beside it", async () => {
+    const { userId, tokens } = await connected();
+    const today = localDate(config.timezone);
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", weight_kg: 80, height_cm: 180, target_weight_kg: 75, goal: "lose", addback_burned: true,
+    });
+    await store.putHealthDays(userId, [{ ...emptyHealthDay(today), active_kcal: 900 }]);
+    await store.insertMeal(meal(userId, { kcal: 433, confidence: "low" }));
+    const client = await assistant(tokens.access_token);
+    const one = (await call(client, "get_day")).data.kcal;
+    const range = (await call(client, "get_days", { from: today, to: today })).data;
+    const app = (await days(depsNow, userId, today, today))!;
+    // The fixture is only worth anything while the day's target is not the plan.
+    expect(one.target).not.toBe(Math.round(app.targetKcal));
+    expect(range.days[0]).toMatchObject({ target_kcal: one.target, kcal: one.eaten, left_kcal: one.amount, estimated: true });
+    expect(Object.keys(range).sort()).toEqual(["days", "streak_days"]);
+  });
+
+  // The rate is worked out from a weight whenever the safety cap holds it down.
+  it("works the goal out from the weight the person typed, whatever Apple Health last said", async () => {
+    const { userId, tokens } = await connected();
+    const today = localDate(config.timezone);
+    await store.patchProfile(userId, {
+      sex: "male", birth_year: 1990, activity: "none", height_cm: 175, target_weight_kg: 60, goal: "lose", pace: "push",
+    });
+    await store.putWeight(userId, today, 74);
+    const client = await assistant(tokens.access_token);
+    const goalAt = async (kg: number) => {
+      await store.patchProfile(userId, { weight_kg: kg });
+      return (await call(client, "get_weight_trend")).data.goal;
+    };
+    const typed = await goalAt(74);
+    expect(typed.kg_per_week).toBeGreaterThan(0);
+    expect(await goalAt(60.4)).toEqual(typed);
+    expect(await goalAt(71.7)).toEqual(typed);
+  });
+
   it("reads a range, tells an empty day from a zero, and bounds it like the app", async () => {
     const { userId, tokens } = await connected();
     const today = localDate(config.timezone);
     await store.insertMeal(meal(userId));
     const client = await assistant(tokens.access_token);
     const { data } = await call(client, "get_days", { from: dateMinus(today, 1), to: dateMinus(today, -1) });
-    expect(data.days).toEqual([{ date: dateMinus(today, 1), logged: false, kcal: null }, { date: today, logged: true, kcal: 260 }]);
+    expect(data.days).toEqual([
+      { date: dateMinus(today, 1), logged: false, kcal: null, target_kcal: expect.any(Number), left_kcal: null, over_kcal: null, estimated: false },
+      { date: today, logged: true, kcal: 260, target_kcal: expect.any(Number), left_kcal: expect.any(Number), over_kcal: 0, estimated: false },
+    ]);
     expect((await call(client, "get_days", { from: dateMinus(today, 30), to: today })).isError).toBe(false);
     for (const args of [{ from: dateMinus(today, 31), to: today }, { from: today, to: dateMinus(today, 1) }, { from: "2026-02-30", to: today }]) {
       expect(await call(client, "get_days", args).then((r) => r.isError, () => true)).toBe(true);

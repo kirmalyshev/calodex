@@ -59,9 +59,14 @@ async function getDays(deps: EngineDeps, userId: string, from: string, to: strin
   const r = await days(deps, userId, from, to);
   if (r === null) return { refused: "not-onboarded" };
   return { ok: {
-    target_kcal: Math.round(r.targetKcal),
+    // `r.targetKcal` stays behind: it is the plan, and a day's target less the plan is the energy Apple
+    // Health measured.
     streak_days: r.streak,
-    days: r.days.filter((d) => d.when !== "future").map((d) => ({ date: d.date, logged: d.logged, kcal: d.logged ? Math.round(d.kcal ?? 0) : null })),
+    days: r.days.filter((d) => d.when !== "future").map(({ date: on, logged, calories: c }) => ({
+      date: on, logged, target_kcal: c?.target ?? null,
+      kcal: logged ? c?.eaten ?? null : null, left_kcal: logged ? c?.left ?? null : null, over_kcal: logged ? c?.over ?? null : null,
+      estimated: c?.guessed ?? false,
+    })),
   } };
 }
 
@@ -125,8 +130,8 @@ export function toolServer(deps: EngineDeps, access: McpAccess): McpServer {
 
     server.registerTool("get_days", {
       title: "Read a range of days",
-      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, with the current daily target and the `
-        + "streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
+      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, each with its own target and what `
+        + "was left or over, and the streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
       inputSchema: z.object({ from: date.describe("First day, YYYY-MM-DD"), to: date.describe("Last day, YYYY-MM-DD") }),
       annotations: READ,
     }, ({ from, to }) => run("get_days", () => getDays(deps, userId, from, to)));

@@ -53,7 +53,7 @@ function failsOnce(inner: Store, method: keyof Store): Store {
 }
 
 /** Every store call the revocation makes. A failure in any of them must survive one redelivery. */
-const STEPS: (keyof Store)[] = ["identityFor", "revokeTokensFor", "removeIdentity"];
+const STEPS: (keyof Store)[] = ["identityFor", "revokeTokensFor", "revokeMcpConnections", "removeIdentity"];
 
 /**
  * One delivery, then the redelivery Apple sends after a 500. Returns the outcome that stuck.
@@ -96,6 +96,16 @@ describe("a revocation interrupted halfway through", () => {
       expect(await store.getProfile(userId)).not.toBeNull();
     });
   }
+});
+
+it("a revocation disconnects the account's AI assistants too", async () => {
+  const { userId } = await store.upsertDeviceUser(device(), "en");
+  await store.addIdentity(userId, "apple", "with-assistant");
+  await store.openMcpConnection(userId, { clientId: "https://claude.ai/c", clientName: "Claude", scopes: ["diary:read"] }, {
+    accessHash: "a".repeat(64), accessExpiresAt: Date.now() + 60_000, refreshHash: "b".repeat(64), refreshExpiresAt: Date.now() + 60_000,
+  });
+  expect(await revokeAppleIdentity(depsFor(store), "with-assistant", Date.now())).toBe("unlinked");
+  expect(await store.mcpConnections(userId)).toEqual([]);
 });
 
 describe("an account carrying two Apple identities", () => {
