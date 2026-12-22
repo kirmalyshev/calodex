@@ -2071,8 +2071,8 @@ function toHealthDay(r: Record<string, unknown>): HealthDay {
 function toHealthWorkout(r: Record<string, unknown>): StoredHealthWorkout {
   return {
     id: String(r.id), date: String(r.date), kind: Number(r.kind),
-    start: new Date(String(r.start_at)).toISOString(),
-    end: new Date(String(r.end_at)).toISOString(),
+    start: new Date(r.start_at as string).toISOString(),
+    end: new Date(r.end_at as string).toISOString(),
     kcal: r.kcal === null || r.kcal === undefined ? null : Number(r.kcal),
     activeEnergy: r.active_energy === true,
   };
