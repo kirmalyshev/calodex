@@ -43,6 +43,7 @@ an account for whoever reads it — and says that a mail key or an OAuth client 
 `/start` as well as `/health`: a stack nobody can sign in to is not up. `EAIT__DEPLOY__BIND_ADDR`, `EAIT__DEPLOY__HTTP_PORT` and
 `EAIT__DEPLOY__HTTPS_PORT` only move the PUBLISHED side of Caddy's ports. An `http://` site gets
 `HTTPS_PORT=0`, any free port, on every run: it never uses 443, and something else may hold it.
+Moved to a public domain, it gets 443 back.
 
 ## The one rule everything here serves
 

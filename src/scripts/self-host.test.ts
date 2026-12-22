@@ -96,6 +96,12 @@ describe("the port a localhost install never uses", () => {
     expect(install("200", {}, local("443")).https).toBe("0");
   });
 
+  it("goes back to 443 when the install is moved to a public domain", () => {
+    const moved = (example: string) => local("0")(example)
+      .replace(/^EAIT__DEPLOY__DOMAIN=.*$/m, "EAIT__DEPLOY__DOMAIN=eait.example.com");
+    expect(install("200", {}, moved).https).toBe("443");
+  });
+
   it("keeps a port the operator chose, and 443 on a public host", () => {
     expect(install("200", {}, local("8443")).https).toBe("8443");
     expect(install("200", PUBLIC).https).toBe("443");
