@@ -393,8 +393,9 @@ naming it too.
   are read back into a prompt. A tool's failure reaches the model as `{ error }` and its message
   reaches the log only — a query can carry the medical free text. The reply carries up to three
   `suggestions`, chips for the LIVE turn only; the thread stores the sentence. The router's own
-  sentence is the fallback when the coach fails, so an outage is today's chat, never
-  `analysis-failed` on a turn already charged. The coach has its own model,
+  sentence is NEVER the answer — it computes nothing about the person's day, and a guess shown as
+  fact is worse than the honest `analysis-failed` a failed coach returns (calodex#1220). The coach
+  has its own model,
   `EAIT__BACKEND__LLM_CHAT_MODEL` (text only; the analyzer keeps the vision one), and the
   persona and its rules are one prompt, `SYSTEM_COACH`, with a test naming each rule.
 - **The web session cookie is `/start`'s alone.** `src/backend/web/start.ts` reads it and nothing
