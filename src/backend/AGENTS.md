@@ -400,8 +400,7 @@ naming it too.
 - **A connected AI assistant holds credentials of its own** (#1180, `docs/mcp.md`): `mcp_connections`
   and `mcp_tokens`, never a row in `tokens`. `resolveUserId` never reads them and `mcpAccess` reads
   nothing else, so an assistant's token opens nothing under `/v1` and an app session opens nothing
-  at `/mcp`. A client is fetched, and answered, only on a host in `mcpClientHosts` (Cursor, which has no
-  document, is one fixed client); until its
+  at `/mcp`. A client is fetched, and answered, only on a host in `mcpClientHosts`; until its
   document and redirect address are both verified, a refusal is a page and never a redirect. All of
   it is 404 while the `mcp.server` switch is off. Its calls are counted per ACCOUNT, because every
   user of one assistant arrives from that assistant's own addresses.

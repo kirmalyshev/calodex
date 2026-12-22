@@ -1109,8 +1109,7 @@ create table if not exists pairing_codes (
 
 -- Connected assistants (#1180, docs/mcp.md). Hashes only, like tokens, and in tables of their own:
 -- an assistant's token opens nothing under /v1 and an app session opens nothing at /mcp.
--- client_id is the URL of the
--- assistant's metadata document. spent_at marks a refresh token already exchanged; the row stays
+-- client_id is the URL of the assistant's metadata document. spent_at marks a refresh token already exchanged; the row stays
 -- until it expires so that its reuse can be told from a token that never existed.
 create table if not exists mcp_codes (
   code_hash    text primary key,
@@ -2233,8 +2232,6 @@ const toJob = (r: JobRow): JobRecord => ({
   createdAt: new Date(r.created_at).getTime(), updatedAt: new Date(r.updated_at).getTime(),
   outcome: json<object | null>(r.outcome, null),
 });
-
-/** A stored scope list. A word this build does not know grants nothing. */
 
 /**
  * The sign-in providers as a SQL array literal, derived from `signsIn` rather than typed out again:

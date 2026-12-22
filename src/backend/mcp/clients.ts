@@ -33,27 +33,21 @@ const Document = z.object({
 });
 
 /**
- * Cursor publishes no document and asks to register instead. It is given this one client, the same for
- * everybody, and only on its own addresses, so there is nothing to store and nobody else to register.
+ * Cursor publishes a document like the others, but versions of it only know how to register. Those are
+ * answered with that document's address, so there is nothing to store and nobody else to register.
  */
-const CURSOR = {
-  id: "cursor", name: "Cursor", host: "cursor.com",
-  redirectUris: ["http://localhost:8787/callback", "https://www.cursor.com/agents/mcp/oauth/callback"],
-};
+const CURSOR = "https://cursor.com/oauth/mcp-client.json";
+const CURSOR_REDIRECTS = ["http://localhost:8787/callback", "https://www.cursor.com/agents/mcp/oauth/callback"];
 
-/** `POST /oauth/register`: the client for the addresses asked for, or null when they are not ones we know. */
+/** `POST /oauth/register`: Cursor's client for the addresses asked for, or null when none is Cursor's. */
 export function registered(config: Pick<Config, "mcpClientHosts">, asked: unknown): McpClient | null {
-  if (!Array.isArray(asked) || !config.mcpClientHosts.includes(CURSOR.host)) return null;
-  const redirectUris = CURSOR.redirectUris.filter((r) => asked.includes(r));
-  return redirectUris.length === 0 ? null : { id: CURSOR.id, name: CURSOR.name, redirectUris };
+  if (!Array.isArray(asked) || !clientListed(config, CURSOR)) return null;
+  const redirectUris = CURSOR_REDIRECTS.filter((r) => asked.includes(r));
+  return redirectUris.length === 0 ? null : { id: CURSOR, name: "Cursor", redirectUris };
 }
 
-/** The host a client is known by. */
-export const clientHost = (clientId: string): string => clientId === CURSOR.id ? CURSOR.host : new URL(clientId).hostname;
-
-/** Whether a `client_id` is Cursor's or names a document on a listed host. No request is made to find out. */
+/** Whether a `client_id` names a document on a listed host. No request is made to find out. */
 export function clientListed(config: Pick<Config, "mcpClientHosts">, clientId: string): boolean {
-  if (clientId === CURSOR.id) return config.mcpClientHosts.includes(CURSOR.host);
   if (!URL.canParse(clientId) || clientId.length > 500) return false;
   const u = new URL(clientId);
   // `href` equality refuses every second spelling of one address: a dot segment, a default port, an
@@ -62,7 +56,7 @@ export function clientListed(config: Pick<Config, "mcpClientHosts">, clientId: s
     && u.pathname !== "/" && u.href === clientId && config.mcpClientHosts.includes(u.hostname);
 }
 
-/** No `[::1]`: CSP cannot name an IPv6 host, so the browser would block the form's way back to it. */
+/** No `[::1]`: no client on the list returns there. */
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 
 /**
@@ -77,7 +71,6 @@ export function redirectAllowed(config: Pick<Config, "mcpClientHosts">, client: 
   if (!URL.canParse(asked)) return false;
   const a = new URL(asked);
   if (a.hash !== "" || a.username !== "" || a.password !== "") return false;
-  if (client.id === CURSOR.id) return client.redirectUris.includes(asked);
   if (a.protocol === "https:") return config.mcpClientHosts.includes(a.hostname) && client.redirectUris.includes(asked);
   if (a.protocol !== "http:" || !LOOPBACK.has(a.hostname)) return false;
   return client.redirectUris.some((r) => {
@@ -103,7 +96,6 @@ export function mcpClients(config: Pick<Config, "mcpClientHosts">, fetchFn: Fetc
   const cache = new Map<string, { client: McpClient; until: number }>();
   return async (clientId) => {
     if (!clientListed(config, clientId)) return null;
-    if (clientId === CURSOR.id) return CURSOR;
     const hit = cache.get(clientId);
     if (hit !== undefined && Date.now() < hit.until) return hit.client;
     try {
