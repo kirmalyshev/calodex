@@ -596,7 +596,10 @@ export function openRouterPorts(opts: Options): LlmPorts {
         // there is one, inside the same deadline — the next `send` is handed what is left.
         if (e instanceof LlmStall && !retriedStall) {
           retriedStall = true;
-          model = opts.fallbackModels?.[0] ?? opts.model;
+          // The fallback list is OpenRouter's, like every other OpenRouter-only field: the
+          // `openai` dialect names only the operator's models, so its retry goes back to the
+          // model that stalled.
+          model = openRouter ? (opts.fallbackModels?.[0] ?? opts.model) : opts.model;
           console.error(`[eait] llm stalled on ${schemaName}; retrying once on ${model}`);
           attempt--;
           continue;

@@ -832,6 +832,40 @@ describe("coach", () => {
 
 // ── Streaming and the reasoning knob ─────────────────────────────────────────────────────────
 
+/**
+ * A fetch for the stall path: its FIRST call accepts the request, sends nothing and honours the
+ * abort — the silence the stall guard exists for. Every later call answers: a streamed (route)
+ * request gets the `answer` route decision as SSE, a plain one the ANALYSIS the speculative
+ * text-meal call discards.
+ */
+function stallThen() {
+  const bodies: Record<string, unknown>[] = [];
+  const impl = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown> & { stream?: boolean };
+    bodies.push(body);
+    if (bodies.length === 1) {
+      await new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+      });
+    }
+    if (!body.stream) {
+      return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(ANALYSIS) } }] }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    }
+    const lines = [
+      `data: ${JSON.stringify({ choices: [{ delta: { content: JSON.stringify({ intent: "answer", text: "ok" }) } }] })}\n\n`,
+      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`,
+      "data: [DONE]\n\n",
+    ];
+    const stream = new ReadableStream<Uint8Array>({
+      start(ctrl) { for (const l of lines) ctrl.enqueue(new TextEncoder().encode(l)); ctrl.close(); },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+  }) as unknown as typeof fetch;
+  return { impl, bodies };
+}
+
 /** A fetch that answers a streamed completion, one SSE `data:` line per chunk of `content`. */
 function sseFetch(chunks: string[], finish = "stop") {
   const bodies: Record<string, unknown>[] = [];
@@ -1094,6 +1128,21 @@ describe("the openai dialect", () => {
     expect(seen[1]!.headers.authorization).toBe("Bearer sk-together");
   });
 
+  // kirmalyshev/calodex#1207: a stalled routing call used to retry on `fallbackModels[0]`
+  // whatever the dialect — an OpenRouter id a self-hosted server does not have.
+  test("a stalled routing call retries on the operator's model, never the fallback id", async () => {
+    const impl = stallThen();
+    const llm = openRouterPorts({
+      apiKey: "", model: "test-model", chatModel: "test-chat-model", dialect: "openai",
+      baseUrl: "http://localhost:11434/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeStallMs: 20, fallbackModels: ["fallback-model"], fetchImpl: impl.impl,
+    });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out.intent).toBe("answer");
+    // Call 1 is the stalled route, 2 the speculative text-meal, 3 the retry — all the operator's.
+    expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "test-model"]);
+  });
+
   describe("cost", () => {
     /** One reply carrying `usage` token counts and no `usage.cost`, as a self-hosted server sends. */
     const tokens = (usage: object) => (async () => new Response(JSON.stringify({
@@ -1255,6 +1304,19 @@ describe("call metrics", () => {
     // turn's deadline (#153), so it falls short of timeoutMs by whatever ran before send (#3225).
     expect(Number.isFinite(seen[0]!.msTotal)).toBe(true);
     expect(seen[0]!.msTotal).toBeGreaterThanOrEqual(0);
+  });
+
+  test("a stalled routing call retries once on the first fallback model", async () => {
+    const impl = stallThen();
+    const llm = openRouterPorts({
+      apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+      baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+      routeStallMs: 20, fallbackModels: ["fallback-model"], fetchImpl: impl.impl,
+    });
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out.intent).toBe("answer");
+    // Call 1 is the stalled route, 2 the speculative text-meal, 3 the retry on the fallback.
+    expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "fallback-model"]);
   });
 
   test("a streamed call reports the first content delta as first_item", async () => {

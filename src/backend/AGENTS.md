@@ -171,9 +171,12 @@ flag in that file, or this provider breaks on the next request.
   `LLM_CHAT_MODEL` are required for it, because every default is OpenRouter's: an unset base URL
   would send the photos to a gateway the operator chose not to use, and an unset model names one no
   self-hosted server has. `LLM_REASONING_EFFORT`, `LLM_PROVIDER_ORDER`, `LLM_PROVIDER_SORT` and
-  `LLM_FALLBACK_MODELS` are ignored. In the prod container `docker-compose.prod.yml` fills those
-  with OpenRouter's values when they are missing, so there the env file, not the boot check, is
-  what sets them.
+  `LLM_FALLBACK_MODELS` are ignored — the stall retry after a silent routing call goes back to
+  `LLM_MODEL`, never to a fallback id (calodex#1207). `LLM_ROUTE_STALL_MS` still works but
+  defaults to 0 (off, `LLM_TIMEOUT_MS` the bound): a CPU-hosted model can stream nothing longer
+  than any fixed bound before its first chunk, and there is no fallback to retry on. In the prod
+  container `docker-compose.prod.yml` fills those with OpenRouter's values when they are missing,
+  so there the env file, not the boot check, is what sets them.
 - **What the server must do**: `LLM_MODEL` reads images, and `response_format` `json_schema` is
   honoured — otherwise every photo fails the schema twice and is `analysis-failed`.
 - **Cost is computed, not reported.** Such a server returns token counts and no `usage.cost`, so its
