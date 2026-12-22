@@ -421,6 +421,11 @@ export function openRouterPorts(opts: Options): LlmPorts {
           ? { ...(body as object), stream: true, ...(openRouter ? {} : { stream_options: { include_usage: true } }) }
           : body),
         signal,
+        // The transport's own socket-idle cap defaults to five minutes — a second clock under
+        // `LLM_TIMEOUT_MS` that ended a 15-minute coach call at ~5 with "The operation timed
+        // out." (calodex#1220). The call's own budget bounds its idleness too; the configured
+        // timeout is the only clock.
+        timeout: budgetMs,
       });
       if (draft) draft.firstByteAt = Date.now();
 

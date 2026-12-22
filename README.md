@@ -68,7 +68,9 @@ Against Postgres and a real model, put `EAIT__BACKEND__LLM_API_KEY` in `.env` (`
 the full inventory of what the server reads, with every default). To run on your own model
 server instead of OpenRouter (Ollama, vLLM, LM Studio, llama.cpp, Together, Groq), set
 `EAIT__BACKEND__LLM_PROVIDER=openai-compatible` with its base URL and models; `.env.example`
-carries a commented Ollama setup. Then:
+carries a commented Ollama setup and what we measured of small local models — pick them by
+measurement: photos came out roughly, typed meals and chat did not, and a CPU-only box spends
+minutes on a call. Then:
 
 ```sh
 ./dev up --all        # Postgres, the backend, the web app — detached, on this worktree's ports

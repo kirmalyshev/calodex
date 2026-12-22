@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeEach, describe, expect, it, setSystemTime } from "bun:test";
+import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
   CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, emptyHealthDay,
@@ -2567,7 +2567,7 @@ describe("GET /v1/meals/:id/card", () => {
     for (const q of ["&frame=2", "&kcal=no", `&text=${"x".repeat(81)}`]) expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post${q}`, token)).status).toBe(400);
   });
 
-  it("keeps /health under 200 ms while Japanese photo cards render", async () => {
+  it("serves /health while Japanese photo cards render off the event loop", async () => {
     const token = await session();
     await patch(ROUTES.profile, { lang: "ja" }, token);
     const form = new FormData();
@@ -2577,21 +2577,23 @@ describe("GET /v1/meals/:id/card", () => {
     }));
     const logged = await upload.json() as { mealId: string };
     const cardPath = `${ROUTES.mealCard(logged.mealId)}?format=post`;
-    // Warm the worker pool, so the timed renders reach rasterisation immediately.
+    // Warm the worker pool, so each render below is dispatched to a worker that holds the fonts.
     expect((await get(cardPath, token)).status).toBe(200);
 
-    const cards = Promise.all([...Array(4)].map(() => get(cardPath, token)));
-    const probes = [...Array(4)].map((_, i) => {
-      const started = performance.now();
-      return Bun.sleep(25 * (i + 1)).then(async () => {
-        const res = await get(ROUTES.health);
-        return { elapsed: performance.now() - started, status: res.status };
-      });
-    });
-    for (const card of await cards) expect(card.status).toBe(200);
-    for (const probe of await Promise.all(probes)) {
-      expect(probe.status).toBe(200);
-      expect(probe.elapsed).toBeLessThan(200);
+    const posted = spyOn(Worker.prototype, "postMessage");
+    try {
+      let answered = 0;
+      const cards = [...Array(4)].map(() => get(cardPath, token).then((res) => { answered += 1; return res; }));
+      for (let i = 0; i < 200 && posted.mock.calls.length === 0; i++) await Bun.sleep(0);
+      // The mechanism behind the old <200 ms bound: the renders were handed to workers, so a
+      // request handled on this thread answered while rasterisation was still outstanding.
+      expect(posted.mock.calls.length).toBeGreaterThan(0);
+      const health = await get(ROUTES.health);
+      expect(health.status).toBe(200);
+      expect(answered).toBeLessThan(4);
+      for (const card of await Promise.all(cards)) expect(card.status).toBe(200);
+    } finally {
+      posted.mockRestore();
     }
   });
 

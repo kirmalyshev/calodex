@@ -130,6 +130,10 @@ export async function routeTurn(
   // the user's message and nothing else, so a chip's "In oil" analysed as a meal is a plate
   // consisting of one serving of oil — which `applyCorrection` then writes over the food they
   // actually ate. The correction prompt is handed the plate and the standing question instead.
+  // And it ALWAYS gets it, even a router that supplied an analysis of its own: `RouteSchema` has
+  // no `from_index` and no `removed_item_indexes`, so that answer cannot key its rows to the
+  // plate or name a removal — "no oil" would keep the oil and "it was chicken" would log the
+  // chicken beside the salmon (calodex#1224).
   // With no focus meal there is nothing to correct, the switch below degrades to `answer`
   // whatever comes back, and buying an analysis first is buying one to throw away.
   // A correction's target: the meal in focus, or the one of today's meals the router's
@@ -140,7 +144,7 @@ export async function routeTurn(
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
     ? await input.resolveMeal(mealIndex) : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
-  if (out.intent === "correction" && (!out.analysis || emptyEstimate(out.analysis)) && correctionFocus) {
+  if (out.intent === "correction" && correctionFocus) {
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
     // sends the plain string it always did.
@@ -185,13 +189,9 @@ export async function routeTurn(
   // meal — degrades to `answer` rather than throwing, because the model usually explains itself
   // in `text` and an exception is a worse reply than that explanation.
   //
-  // An EMPTY `text` on an `answer` is passed through, not refused here. It used to be refused,
-  // because the router's sentence was the reply and an empty one reached the phone as a blank
-  // bubble. The reply is the coach's now, and the router's sentence is only its fallback — so the
-  // decision "is there anything to say" belongs to `handleText`, which has the coach's answer in
-  // hand: it refuses with `analysis-failed` only when the coach failed AND this text is empty.
-  // A small router model answers `answer` with no text often enough that refusing here would
-  // take the coach down with it.
+  // An EMPTY `text` on an `answer` is passed through, not refused here. The reply is the coach's —
+  // the router's sentence is never shown (calodex#1220) — and a small router model answers
+  // `answer` with no text often enough that refusing here would take the coach down with it.
   switch (out.intent) {
     case "meal":
       if (!out.analysis) break;
