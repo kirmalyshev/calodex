@@ -127,8 +127,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://<your domain>/start   # 200; 40
 **Food search starts empty.** The food catalog and the barcode lookup come from fooddb, a separate
 service, and need a read key from [its portal](https://food-api.eait.fit/portal/login) in
 `EAIT__BACKEND__FOODDB_READ_KEY`; the catalog then loads at start and refreshes daily. Without a key,
-search and barcodes find nothing. Logging a meal from a photo or a sentence still works, on the
-model's own numbers, and so do numbers typed by hand.
+search and barcodes find nothing. Logging a meal from a photo still works, on the model's own numbers.
 
 **What this does NOT do for you.** It does not touch your server: no provisioning, no hardening, no
 firewall rules, no SSH policy, no unattended upgrades — securing and patching the box is yours, and
