@@ -37,6 +37,7 @@ import { type ChatMessage,
   type ClockedEntitlement, type StoreOptions, type StoredPhoto, type Acquisition, type PendingAttribution, type RevenueCatEventRow, type SponsorCode,
   type AdminRecognition, type AdminRecognitionListRow,
   PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
+  MCP_USED_REFRESH_MS, type McpTokenPair,
 } from "./store.ts";
 
 /**
@@ -101,6 +102,11 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   meal_photos: "user_id",
   pendings: "user_id",
   pairing_codes: "user_id",
+  mcp_codes: "user_id",
+  mcp_connections: "user_id",
+  mcp_tokens: "user_id",
+  mcp_undo: "user_id",
+  mcp_undo_photos: "user_id",
   portion_corrections: "user_id",
   saved_meals: "user_id",
   analyses: "user_id",
@@ -154,6 +160,10 @@ export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">>
   tokens: "own", identities: "own",
   // A ten-minute code for the account that is going.
   pairing_codes: "dropped",
+  // An assistant is let into the account that consented, and only a signed-in one can. Moved, it would
+  // open the real account to a consent its owner never gave.
+  mcp_codes: "dropped", mcp_connections: "dropped", mcp_tokens: "dropped",
+  mcp_undo: "dropped", mcp_undo_photos: "dropped",
 };
 
 /**
@@ -1097,6 +1107,62 @@ create table if not exists pairing_codes (
   expires_at timestamptz not null
 );
 
+-- Connected assistants (#1180, docs/mcp.md). Hashes only, like tokens, and in tables of their own:
+-- an assistant's token opens nothing under /v1 and an app session opens nothing at /mcp.
+-- client_id is the URL of the assistant's metadata document. spent_at marks a refresh token already exchanged; the row stays
+-- until it expires so that its reuse can be told from a token that never existed.
+create table if not exists mcp_codes (
+  code_hash    text primary key,
+  user_id      uuid not null references users(id) on delete cascade,
+  client_id    text not null,
+  client_name  text not null,
+  redirect_uri text not null,
+  challenge    text not null,
+  expires_at   timestamptz not null
+);
+create index if not exists mcp_codes_user_idx on mcp_codes(user_id);
+create table if not exists mcp_connections (
+  id           uuid primary key,
+  user_id      uuid not null references users(id) on delete cascade,
+  client_id    text not null,
+  client_name  text not null,
+  created_at   timestamptz not null,
+  last_used_at timestamptz not null
+);
+create index if not exists mcp_connections_user_idx on mcp_connections(user_id);
+create table if not exists mcp_tokens (
+  token_hash    text primary key,
+  connection_id uuid not null references mcp_connections(id) on delete cascade,
+  user_id       uuid not null references users(id) on delete cascade,
+  kind          text not null check (kind in ('access', 'refresh')),
+  expires_at    timestamptz not null,
+  spent_at      timestamptz
+);
+create index if not exists mcp_tokens_connection_idx on mcp_tokens(connection_id);
+create index if not exists mcp_tokens_user_idx on mcp_tokens(user_id);
+-- A meal as it was before an assistant changed it, for a day. before is the whole meals row;
+-- after_version is null when the change was a deletion, and only then are there photos.
+create table if not exists mcp_undo (
+  id            uuid primary key,
+  connection_id uuid not null references mcp_connections(id) on delete cascade,
+  user_id       uuid not null references users(id) on delete cascade,
+  meal_id       uuid not null,
+  before        jsonb not null,
+  after_version integer,
+  expires_at    timestamptz not null
+);
+create index if not exists mcp_undo_connection_idx on mcp_undo(connection_id);
+create index if not exists mcp_undo_user_meal_idx on mcp_undo(user_id, meal_id);
+create table if not exists mcp_undo_photos (
+  undo_id  uuid not null references mcp_undo(id) on delete cascade,
+  user_id  uuid not null references users(id) on delete cascade,
+  position integer not null,
+  mime     text not null,
+  bytes    bytea not null,
+  primary key (undo_id, position)
+);
+create index if not exists mcp_undo_photos_user_idx on mcp_undo_photos(user_id);
+
 -- Email sign-in codes, as SHA-256 hashes (#569).
 --
 -- Same rule as tokens and pairing codes: code_hash is the column and there is no column holding
@@ -1648,7 +1714,8 @@ create table if not exists admin_switches (
 alter table admin_switches drop constraint if exists admin_switches_key_check;
 alter table admin_switches add constraint admin_switches_key_check
   check (key in ('grounding.photo', 'grounding.text', 'prompt.photo-lean', 'onboarding.experiments',
-    'paywall.exit-offer.ios', 'paywall.exit-offer.web', 'voice.input', 'paywall.promo.newyear'));
+    'paywall.exit-offer.ios', 'paywall.exit-offer.web', 'voice.input', 'paywall.promo.newyear',
+    'mcp.server'));
 
 -- THE ADMIN VALUES (ieat-app#3421): the numeric counterpart of admin_switches — a coefficient is
 -- not a switch, and a boolean row cannot hold one. Append-only and GLOBAL for the same reasons:
@@ -2203,6 +2270,11 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   userIdForIdentity: "unscoped",
   identityFor: "unscoped",
   claimPairingCode: "unscoped",
+  // The assistants' credentials (#1180), for the same reason: each is given a secret and nothing else.
+  spendMcpCode: "unscoped",
+  refreshMcpConnection: "unscoped",
+  mcpAccess: "unscoped",
+  revokeMcpToken: "unscoped",
   // Email sign-in codes name an ADDRESS, and the account is what a spend resolves to — there is
   // no user to scope them by. The address itself is the row's only scope, in the predicate.
   putEmailCode: "unscoped",
@@ -2250,6 +2322,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   forgetTurnOutcomes: "unscoped",
   pruneAbandonedAccounts: "unscoped",
   pruneExpiredTokens: "unscoped",
+  pruneMcp: "unscoped",
   pruneExpiredPendings: "unscoped",
   pruneHealthDaysBefore: "unscoped",
 
@@ -2358,6 +2431,11 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   identitySubject: 0,
   emailForUser: 0,
   putPairingCode: 0,
+  putMcpCode: 0,
+  openMcpConnection: 0,
+  mcpConnections: 0,
+  revokeMcpConnection: 0,
+  revokeMcpConnections: 0,
   roleOf: 0,
   setRole: 0,
   isStaff: 0,
@@ -2420,6 +2498,10 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   getMeals: 0,
   updateMeal: 0,
   deleteMeal: 0,
+  deleteMealForUndo: 0,
+  mealUndo: 0,
+  restoreDeletedMeal: 0,
+  pruneMealUndo: "unscoped",
   mealsForDate: 0,
   mealsSince: 0,
   putPhotos: 0,
@@ -2723,6 +2805,12 @@ export async function postgresStore(
     const current = active.getStore();
     if (current) return body(current);
     return pool.begin((tx) => active.run(tx, () => body(tx))) as Promise<T>;
+  };
+
+  const insertMcpTokens = async (tx: TransactionSQL, userId: string, connectionId: string, t: McpTokenPair): Promise<void> => {
+    await tx`insert into mcp_tokens (token_hash, connection_id, user_id, kind, expires_at) values
+      (${t.accessHash}, ${connectionId}, ${userId}, 'access', ${new Date(t.accessExpiresAt)}),
+      (${t.refreshHash}, ${connectionId}, ${userId}, 'refresh', ${new Date(t.refreshExpiresAt)})`;
   };
 
   /**
@@ -5369,6 +5457,8 @@ export async function postgresStore(
       if (!UUID.test(mealId)) return false;
       // `meal_photos.meal_id` cascades from `meals`, so the photos go with the row.
       const rows = await sql`delete from meals where id = ${mealId} and user_id = ${userId} returning id`;
+      // What a person deletes in the app is gone, the copy an assistant's change left included.
+      await sql`delete from mcp_undo where meal_id = ${mealId} and user_id = ${userId}`;
       return rows.length > 0;
     },
 
@@ -5385,8 +5475,16 @@ export async function postgresStore(
       return out === "conflict" ? null : out;
     },
 
-    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number) {
-      return writeMeal(userId, mealId, patch, version);
+    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number, undo) {
+      if (undo === undefined || !UUID.test(mealId)) return writeMeal(userId, mealId, patch, version);
+      return await inTx(async (tx) => {
+        // Locked, so the version copied is the version written and an app delete waits for both.
+        await tx`
+          insert into mcp_undo (id, connection_id, user_id, meal_id, before, after_version, expires_at)
+          select ${undo.id}, ${undo.connectionId}, m.user_id, m.id, to_jsonb(m), m.version + 1, ${new Date(undo.expiresAt)}
+          from meals m where m.id = ${mealId} and m.user_id = ${userId} and m.version = ${version} for update`;
+        return writeMeal(userId, mealId, patch, version);
+      });
     },
 
     async mealsForDate(userId, date) {
@@ -5688,6 +5786,175 @@ export async function postgresStore(
         delete from pairing_codes where code_hash = ${codeHash} returning user_id, expires_at`;
       if (rows.length === 0) return null;
       return new Date(rows[0].expires_at as string).getTime() > now() ? String(rows[0].user_id) : null;
+    },
+
+    async putMcpCode(userId, codeHash, c) {
+      // The sweep is every account's, so it leaves this user's scope — see `putPairingCode`.
+      await unscoped(async () => await sql`delete from mcp_codes where expires_at <= ${new Date(now())}`);
+      await sql`insert into mcp_codes (code_hash, user_id, client_id, client_name, redirect_uri, challenge, expires_at)
+                values (${codeHash}, ${userId}, ${c.clientId}, ${c.clientName}, ${c.redirectUri}, ${c.challenge}, ${new Date(c.expiresAt)})`;
+    },
+
+    async spendMcpCode(codeHash) {
+      const [r] = await sql`delete from mcp_codes where code_hash = ${codeHash} returning *`;
+      if (r === undefined) return null;
+      const expiresAt = new Date(r.expires_at as string).getTime();
+      if (expiresAt <= now()) return null;
+      return {
+        userId: String(r.user_id), clientId: String(r.client_id), clientName: String(r.client_name),
+        redirectUri: String(r.redirect_uri), challenge: String(r.challenge), expiresAt,
+      };
+    },
+
+    async openMcpConnection(userId, grant, tokens) {
+      const id = crypto.randomUUID();
+      const at = new Date(now());
+      return await inTx(async (tx) => {
+        await tx`insert into mcp_connections (id, user_id, client_id, client_name, created_at, last_used_at)
+                 values (${id}, ${userId}, ${grant.clientId}, ${grant.clientName}, ${at}, ${at})`;
+        await insertMcpTokens(tx, userId, id, tokens);
+        return id;
+      });
+    },
+
+    async refreshMcpConnection(refreshHash, clientId, tokens, graceMs) {
+      return await inTx(async (tx) => {
+        // The CONNECTION is locked, so two uses of one refresh token are judged one after the other.
+        const [c] = await tx`
+          select c.id, c.user_id from mcp_connections c
+          where c.client_id = ${clientId}
+            and c.id = (select connection_id from mcp_tokens where token_hash = ${refreshHash} and kind = 'refresh')
+          for update`;
+        if (c === undefined) return null;
+        const [t] = await tx`select expires_at, spent_at from mcp_tokens where token_hash = ${refreshHash}`;
+        if (t === undefined || new Date(t.expires_at as string).getTime() <= now()) return null;
+        if (t.spent_at !== null && now() - new Date(t.spent_at as string).getTime() > graceMs) {
+          await tx`delete from mcp_connections where id = ${c.id}`;
+          return null;
+        }
+        const at = new Date(now());
+        // A first use spends every sibling a repeat inside the grace left behind, so two holders of one
+        // token cannot both go on: whoever comes second is a reuse. A repeat itself spends nothing.
+        if (t.spent_at === null) {
+          await tx`update mcp_tokens set spent_at = ${at} where connection_id = ${c.id} and kind = 'refresh' and spent_at is null`;
+        }
+        await tx`update mcp_connections set last_used_at = ${at} where id = ${c.id}`;
+        await insertMcpTokens(tx, String(c.user_id), String(c.id), tokens);
+        return { userId: String(c.user_id), connectionId: String(c.id), clientId };
+      });
+    },
+
+    async mcpAccess(accessHash) {
+      const [r] = await sql`
+        select c.id, c.user_id, c.client_id, c.last_used_at
+        from mcp_tokens t join mcp_connections c on c.id = t.connection_id
+        where t.token_hash = ${accessHash} and t.kind = 'access' and t.expires_at > ${new Date(now())}`;
+      if (r === undefined) return null;
+      if (now() - new Date(r.last_used_at as string).getTime() >= MCP_USED_REFRESH_MS) {
+        await sql`update mcp_connections set last_used_at = ${new Date(now())} where id = ${r.id}`;
+      }
+      return { userId: String(r.user_id), connectionId: String(r.id), clientId: String(r.client_id) };
+    },
+
+    async mcpConnections(userId) {
+      const rows = await sql`
+        select * from mcp_connections c
+        where c.user_id = ${userId}
+          and exists (select 1 from mcp_tokens t where t.connection_id = c.id and t.spent_at is null and t.expires_at > ${new Date(now())})
+        order by c.created_at desc, c.id`;
+      return rows.map((r: Record<string, unknown>) => ({
+        id: String(r.id), clientId: String(r.client_id), clientName: String(r.client_name),
+        createdAt: new Date(r.created_at as string).getTime(), lastUsedAt: new Date(r.last_used_at as string).getTime(),
+      }));
+    },
+
+    async revokeMcpConnection(userId, connectionId) {
+      if (!UUID.test(connectionId)) return false;
+      const rows = await sql`delete from mcp_connections where id = ${connectionId} and user_id = ${userId} returning id`;
+      return rows.length > 0;
+    },
+
+    async revokeMcpConnections(userId) {
+      await sql`delete from mcp_connections where user_id = ${userId}`;
+      // A code not yet exchanged would open a new connection a moment after "everywhere".
+      await sql`delete from mcp_codes where user_id = ${userId}`;
+    },
+
+    async revokeMcpToken(tokenHash, clientId) {
+      await sql`delete from mcp_connections
+                where client_id = ${clientId} and id = (select connection_id from mcp_tokens where token_hash = ${tokenHash})`;
+    },
+
+    async pruneMcp() {
+      const at = new Date(now());
+      await sql`delete from mcp_codes where expires_at <= ${at}`;
+      await sql`delete from mcp_tokens where expires_at <= ${at}`;
+      const rows = await sql`
+        delete from mcp_connections c
+        where not exists (select 1 from mcp_tokens t where t.connection_id = c.id) returning c.id`;
+      return rows.length;
+    },
+
+    async deleteMealForUndo(userId, mealId, undo) {
+      if (!UUID.test(mealId)) return false;
+      return await inTx(async (tx) => {
+        const held = await tx`select 1 from meals where id = ${mealId} and user_id = ${userId} for update`;
+        if (held.length === 0) return false;
+        // A correction's copy cannot be used once the meal is gone; this deletion's copy is what stands.
+        await tx`delete from mcp_undo where meal_id = ${mealId} and user_id = ${userId}`;
+        await tx`
+          insert into mcp_undo (id, connection_id, user_id, meal_id, before, after_version, expires_at)
+          select ${undo.id}, ${undo.connectionId}, m.user_id, m.id, to_jsonb(m), null, ${new Date(undo.expiresAt)}
+          from meals m where m.id = ${mealId} and m.user_id = ${userId}`;
+        await tx`
+          insert into mcp_undo_photos (undo_id, user_id, position, mime, bytes)
+          select ${undo.id}, user_id, position, mime, bytes from meal_photos where meal_id = ${mealId} and user_id = ${userId}`;
+        await tx`delete from meals where id = ${mealId} and user_id = ${userId}`;
+        return true;
+      });
+    },
+
+    async mealUndo(userId, connectionId, undoId) {
+      if (!UUID.test(undoId)) return null;
+      const [r] = await sql`
+        select before, after_version, expires_at from mcp_undo
+        where id = ${undoId} and user_id = ${userId} and connection_id = ${connectionId} and expires_at > ${new Date(now())}`;
+      if (!r) return null;
+      return {
+        before: toMeal(json<MealRow>(r.before, {} as MealRow), await restrictionsOf(userId)),
+        expiresAt: new Date(r.expires_at as string).getTime(),
+        afterVersion: r.after_version === null ? null : num(r.after_version),
+      };
+    },
+
+    async restoreDeletedMeal(userId, connectionId, undoId, verdicts) {
+      if (!UUID.test(undoId)) return null;
+      const restored = await inTx(async (tx) => {
+        const [u] = await tx`
+          select id, meal_id from mcp_undo
+          where id = ${undoId} and user_id = ${userId} and connection_id = ${connectionId}
+            and after_version is null and expires_at > ${new Date(now())} for update`;
+        if (!u) return null;
+        // ponytail: a deploy that adds a NOT NULL column to meals inside the day makes this insert
+        // fail for the copies taken before it; the undo then answers "failed" and the copy expires.
+        const back = await tx`
+          insert into meals
+          select (jsonb_populate_record(null::meals, before || jsonb_build_object(
+            'version', (before->>'version')::int + 1, 'verdicts', ${verdicts}::jsonb))).*
+          from mcp_undo where id = ${undoId} on conflict (id) do nothing returning id`;
+        if (back.length === 0) return null;
+        await tx`
+          insert into meal_photos (id, meal_id, user_id, position, mime, bytes)
+          select gen_random_uuid(), ${u.meal_id}, user_id, position, mime, bytes from mcp_undo_photos where undo_id = ${undoId}`;
+        await tx`delete from mcp_undo where id = ${undoId}`;
+        const [row] = await tx`select * from meals where id = ${u.meal_id} and user_id = ${userId}`;
+        return row as MealRow;
+      });
+      return restored === null ? null : toMeal(restored, await restrictionsOf(userId));
+    },
+
+    async pruneMealUndo() {
+      return (await sql`delete from mcp_undo where expires_at <= ${new Date(now())} returning id`).length;
     },
 
     async putEmailCode(email, codeHash, expiresAt, limits) {

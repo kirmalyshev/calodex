@@ -42,6 +42,8 @@ import { BROWSER_SESSION_TTL_MS } from "../auth/tokens.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import type { WebProvider, WebSignInProvider } from "../auth/web-oauth.ts";
 import { checkWebProvider } from "../auth/web-auth-check.ts";
+import type { McpClients } from "../mcp/clients.ts";
+import { connectRoute } from "./connect.ts";
 import { forAccount,
   cancelPendingMeal, chatHistory, confirmPendingMeal, entitlementFor, handleText, hasLoggedMeal, isAnonymous, logPhotoMeal, redeemReferral, referralLink,
   onboardingContentFor, onboardingServedFor, serveOnboarding, servedExample, mintPairingCode, patchProfile, profileView, recordOnboardingEvents,
@@ -269,6 +271,10 @@ function logConsentFailure(userId: string, e: unknown): void {
 const REF_MAX_AGE = 7 * 24 * 60 * 60;
 const REFERRAL_PATH = `${START_PREFIX}/referral`;
 const STREAK_PATH = `${START_PREFIX}/streak`;
+/** The assistant's authorization request, kept while the person signs in to answer it (#1180). */
+const CONNECT_PATH = `${START_PREFIX}/connect`;
+const CONNECT_COOKIE = "eait_connect";
+const CONNECT_TTL_S = 600;
 const OAUTH_COOKIE = "eait_oauth";
 const OAUTH_TTL_S = 600;
 /**
@@ -337,6 +343,8 @@ export interface StartContext {
   limitReferral: () => number | null;
   /** The billed allowance, spent on a chat turn exactly as the API's message route spends it. */
   limitAnalysis?: (() => number | null) | undefined;
+  /** Connecting an AI assistant (#1180): the OAuth issuer, and how a client's document is read. */
+  mcp: { issuer: string; clients: McpClients; limit: (userId: string) => number | null };
 }
 
 const notFound = (): Response =>
@@ -808,6 +816,32 @@ async function routeStart(
   // These pages run no script, so they are dated in the zone a device of this account last reported.
   if (userId !== null) ctx = { ...ctx, deps: await forAccount(ctx.deps, userId) };
 
+  // ── Connecting an AI assistant (#1180) ────────────────────────────────────────────────────
+  if (pathname === CONNECT_PATH) {
+    const answer = await connectRoute(req, url, {
+      deps: ctx.deps, clients: ctx.mcp.clients, issuer: ctx.mcp.issuer, origin: ctx.origin, userId, path: CONNECT_PATH, limit: ctx.mcp.limit,
+      pay: ctx.hasWebApp ? "/#/pay" : null,
+      lang: (userId === null ? null : await ctx.store.getProfile(userId))?.lang ?? browserLang(req),
+    });
+    if (answer.kind === "not-found") return notFound();
+    if (answer.kind === "sign-in") {
+      return seeOther(`${START_PREFIX}/signup`, [setCookie(CONNECT_COOKIE, answer.request, { secure, maxAge: CONNECT_TTL_S })]);
+    }
+    const res = answer.kind === "go" ? seeOther(answer.location) : answer.response;
+    if (CONNECT_COOKIE in cookies) res.headers.append("set-cookie", clearCookie(CONNECT_COOKIE, secure));
+    return res;
+  }
+  /**
+   * Where a finished sign-in goes: back to the assistant's request when one was waiting, else on as
+   * ever. A new person has the questions and the plan ahead, longer than the request lives, so they go
+   * there and connect from the assistant again afterwards.
+   */
+  const afterSignIn = async (id: string, landed: Profile | null): Promise<string> => {
+    const waiting = cookies[CONNECT_COOKIE];
+    if (waiting && landed?.onboarded_at != null) return `${CONNECT_PATH}?${new URLSearchParams(waiting)}`;
+    return landed === null ? `${START_PREFIX}/q` : resumeTo(ctx, id, landed);
+  };
+
   // ── The front door ────────────────────────────────────────────────────────────────────────
   if (req.method === "GET" && (pathname === START_PREFIX || pathname === `${START_PREFIX}/`)) {
     // A friend's link (`/r/<code>` → `/start?ref=<code>`): kept for the country answer, set on
@@ -1112,7 +1146,7 @@ async function routeStart(
     const consentCookies = await consentAfterSignIn(ctx.store, result.userId, consent, secure);
     const landed = await ctx.store.getProfile(result.userId);
     return seeOther(
-      landed === null ? `${START_PREFIX}/q` : await resumeTo(ctx, result.userId, landed),
+      await afterSignIn(result.userId, landed),
       [
         clearCookie(OAUTH_COOKIE, secure),
         // The browser's answer, made to say what the account now holds.
@@ -1268,7 +1302,7 @@ async function routeStart(
     const consentCookies = await consentAfterSignIn(ctx.store, result.userId, consent, secure);
     const landed = await ctx.store.getProfile(result.userId);
     return seeOther(
-      landed === null ? `${START_PREFIX}/q` : await resumeTo(ctx, result.userId, landed),
+      await afterSignIn(result.userId, landed),
       [
         clearCookie(EMAIL_COOKIE, secure),
         clearCookie(EMAIL_CONSENT_COOKIE, secure),

@@ -542,6 +542,20 @@ export type MealPatch = Partial<
     "sodium_mg" | "verdicts" | "notes" | "corrected" | "date" | "question" | "model" | "confidence" | "focus" | "label" | "portions">
 >;
 
+/** What a copy kept for undo is filed under. */
+export interface UndoTicket {
+  id: string;
+  connectionId: string;
+  expiresAt: number;
+}
+export interface MealUndo {
+  expiresAt: number;
+  /** The meal as it was. */
+  before: MealRecord;
+  /** The version the correction left the meal at, or null when the change was a deletion. */
+  afterVersion: number | null;
+}
+
 /** One stored photo of a meal. `position` is its order on the plate, 0-based, as uploaded. */
 export interface StoredPhoto {
   position: number;
@@ -683,8 +697,48 @@ export const SWITCH_KEYS = [
   "voice.input",
   // The New Year promotion's kill switch (ieat-app#3604): live only while on AND inside its dates.
   "paywall.promo.newyear",
+  // The MCP server (#1180): off, every path of it answers 404 and no token it issued works.
+  "mcp.server",
 ] as const;
 export type SwitchKey = (typeof SWITCH_KEYS)[number];
+
+/** What a person allowed one assistant to do (#1180). `clientId` is the URL of its metadata document. */
+export interface McpGrant {
+  clientId: string;
+  clientName: string;
+}
+
+/** An authorization code's record: the grant, and what the token request must match. */
+export interface McpCode extends McpGrant {
+  redirectUri: string;
+  /** PKCE S256: base64url(sha256(verifier)). */
+  challenge: string;
+  /** Epoch ms. */
+  expiresAt: number;
+}
+
+/** One access and one refresh token, hashed, each with its expiry in epoch ms. */
+export interface McpTokenPair {
+  accessHash: string;
+  accessExpiresAt: number;
+  refreshHash: string;
+  refreshExpiresAt: number;
+}
+
+export interface McpAccess {
+  userId: string;
+  connectionId: string;
+  clientId: string;
+}
+
+export interface McpConnectionRow extends McpGrant {
+  id: string;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+/** How stale a connection's `last_used_at` may get before a call writes it forward. */
+export const MCP_USED_REFRESH_MS = 60 * 60 * 1000;
 
 /**
  * The admin's numeric knobs — the counterpart of SWITCH_KEYS, in `admin_values` because a
@@ -1563,6 +1617,58 @@ export interface Store {
    */
   claimPairingCode(codeHash: string): Promise<string | null>;
 
+  // ── Connected assistants (#1180, docs/mcp.md) ────────────────────────────────────────────────
+  //
+  // Credentials of their OWN, never rows in `tokens`: an assistant's token must open nothing under
+  // `/v1`, and an app session must open nothing at `/mcp`. Every secret crosses this port as its
+  // `hashToken()` and is stored as nothing else.
+
+  /** Keep one authorization code. Sweeps every expired one on the way, as `putPairingCode` does. */
+  putMcpCode(userId: string, codeHash: string, code: McpCode): Promise<void>;
+  /** Spend a code: one guarded delete, so one caller wins. Null for unknown, spent and expired alike. */
+  spendMcpCode(codeHash: string): Promise<(McpCode & { userId: string }) | null>;
+  /** Open a connection with its first pair of tokens. Returns its id. */
+  openMcpConnection(userId: string, grant: McpGrant, tokens: McpTokenPair): Promise<string>;
+  /**
+   * Replace a refresh token. The presented one is marked spent, not deleted, so its reuse can be
+   * recognised: within `graceMs` of being spent it is a client that lost the answer and is served;
+   * after that it is a stolen copy, and the whole connection goes. Of the successors such a repeat
+   * leaves, only one goes on: its first use spends the others. Null is a refusal.
+   */
+  refreshMcpConnection(
+    refreshHash: string, clientId: string, tokens: McpTokenPair, graceMs: number,
+  ): Promise<McpAccess | null>;
+  /** Resolve an ACCESS token. The only way a request at `/mcp` becomes a userId. */
+  mcpAccess(accessHash: string): Promise<McpAccess | null>;
+  /** The account's connections that can still be used, newest first. */
+  mcpConnections(userId: string): Promise<McpConnectionRow[]>;
+  /** Scoped. False when the id is not one of this account's. */
+  revokeMcpConnection(userId: string, connectionId: string): Promise<boolean>;
+  /** Every connection of the account, for a sign-out everywhere. */
+  revokeMcpConnections(userId: string): Promise<void>;
+  /** End the connection a token of either kind belongs to, when `clientId` holds it. */
+  revokeMcpToken(tokenHash: string, clientId: string): Promise<void>;
+  /** Delete expired codes and tokens, and connections with no token left. Returns connections removed. */
+  pruneMcp(): Promise<number>;
+
+  // ── Undoing an assistant's change (#1180) ───────────────────────────────────────────────────
+  //
+  // A copy of one meal as it was, for a change made over MCP and for no other. It hangs off the
+  // connection, so a disconnect and an account deletion take it with them, and `deleteMeal` (the
+  // app's own delete) drops every copy of that meal: what a person deletes there is gone.
+  /** Copy the meal and its photos, and delete it, as one write. False when there is no such meal. */
+  deleteMealForUndo(userId: string, mealId: string, undo: UndoTicket): Promise<boolean>;
+  /** The copy, while it is live and only for the connection that made the change. */
+  mealUndo(userId: string, connectionId: string, undoId: string): Promise<MealUndo | null>;
+  /**
+   * Put a deleted meal back with its photos, and spend the copy, as one write. Its version is one past
+   * the copy's: a phone that saw the meal before must read this one as newer. Null when the copy is
+   * gone or a meal with that id exists.
+   */
+  restoreDeletedMeal(userId: string, connectionId: string, undoId: string, verdicts: MealRecord["verdicts"]): Promise<MealRecord | null>;
+  /** Drop the copies past their time, whoever they belong to; how many went. */
+  pruneMealUndo(): Promise<number>;
+
   // ── Email sign-in codes ──────────────────────────────────────────────────────────────────────
   //
   // The six-digit code that IS the `email` provider's credential (#569). Same rule as pairing
@@ -2419,8 +2525,11 @@ export interface Store {
    * `updateMeal` that lands only if the row is still at `version` — the one the caller read with
    * `getMealVersioned`. `"conflict"` means a write got in between: re-read and re-merge, never
    * overwrite. null is the vanished row, as in `updateMeal`.
+   *
+   * `undo` is a connected assistant's correction (#1180): the meal as it was is copied IN THE SAME
+   * WRITE, so there is a copy exactly when the correction landed. A ticket already used throws.
    */
-  updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number): Promise<MealRecord | "conflict" | null>;
+  updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number, undo?: UndoTicket): Promise<MealRecord | "conflict" | null>;
   /** The meal and its photos (#608). True when this call removed the caller's meal. */
   deleteMeal(userId: string, mealId: string): Promise<boolean>;
   /** With each meal's `version`: the phone's mirror into Apple Health orders two copies by it. */

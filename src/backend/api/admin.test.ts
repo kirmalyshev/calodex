@@ -2163,6 +2163,7 @@ describe("the grounding switches", () => {
       { key: "paywall.exit-offer.web", enabled: false, setBy: null, setAt: null, setByEmail: null },
       { key: "voice.input", enabled: false, setBy: null, setAt: null, setByEmail: null },
       { key: "paywall.promo.newyear", enabled: false, setBy: null, setAt: null, setByEmail: null },
+      { key: "mcp.server", enabled: false, setBy: null, setAt: null, setByEmail: null },
     ]);
     expect(body.recent).toEqual([]);
   });

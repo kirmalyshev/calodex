@@ -284,6 +284,11 @@ const sweepHealthRetention = async () => {
     return 0;
   });
   if (pruned > 0) console.log(`[eait] pruned ${pruned} idle session token(s)`);
+  const unused = await store.pruneMcp().catch((e: unknown) => {
+    console.error(`[eait] mcp sweep failed: ${(e as Error)?.message ?? e}`);
+    return 0;
+  });
+  if (unused > 0) console.log(`[eait] pruned ${unused} unused assistant connection(s)`);
   const stale = await store.pruneExpiredPendings().catch((e: unknown) => {
     console.error(`[eait] proposal sweep failed: ${(e as Error)?.message ?? e}`);
     return 0;
@@ -335,6 +340,16 @@ const reaskAttributionTokens = async () => {
   } finally {
     reaskingAttribution = false;
   }
+};
+
+// The copies kept to undo an assistant's change last a day (#1180), and "a day" is what the person was
+// told: an hourly pass, because the daily one could keep a deleted meal for two.
+const sweepMealUndo = async () => {
+  const gone = await store.pruneMealUndo().catch((e: unknown) => {
+    console.error(`[eait] undo sweep failed: ${(e as Error)?.message ?? e}`);
+    return 0;
+  });
+  if (gone > 0) console.log(`[eait] pruned ${gone} undo copies`);
 };
 
 // ── Catalog refresh ──────────────────────────────────────────────────────────────────────────
@@ -415,6 +430,7 @@ const elect = async (): Promise<void> => {
     if (telegramConfigured) telegram.on();
     void sweepHealthRetention();
     void reaskAttributionTokens();
+    void sweepMealUndo();
     void refreshFoodCatalog();
     return;
   }
@@ -426,6 +442,7 @@ setInterval(() => { void elect(); }, ELECTION_MS).unref?.();
 setInterval(() => { if (leader) void sweepHealthRetention(); }, DAY_MS).unref?.();
 setInterval(() => { if (leader) void reaskAttributionTokens(); }, 60_000).unref?.();
 setInterval(() => { if (leader) void refreshFoodCatalog(); }, HOUR_MS).unref?.();
+setInterval(() => { if (leader) void sweepMealUndo(); }, HOUR_MS).unref?.();
 // The matcher index is per-PROCESS, but the snapshot load is leader-only: every replica rebuilds
 // its own hourly, so a non-leader's index is never older than an hour plus a boot.
 setInterval(() => {

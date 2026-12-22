@@ -5751,6 +5751,274 @@ function pendingLifetime(name: string, make: (opts: StoreOptions) => Promise<Sto
   });
 }
 
+/** What an assistant's credentials owe (#1180): one use per code, rotation, reuse detection, scoping. */
+function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Store>) {
+  describe(`mcp credentials — ${name}`, () => {
+    const HOUR = 60 * 60 * 1000;
+    const GRACE = 30_000;
+    const CLIENT = "https://claude.ai/oauth/client";
+    let clock = Date.parse("2026-12-22T12:00:00Z");
+    let store: Store | null = null;
+    const open = async () => (store ??= await make({ now: () => clock }));
+    afterAll(async () => { await store?.close(); });
+    const secret = () => hashToken(crypto.randomUUID());
+    const grant = { clientId: CLIENT, clientName: "Claude" };
+    const pair = async () => ({
+      accessHash: await secret(), accessExpiresAt: clock + HOUR,
+      refreshHash: await secret(), refreshExpiresAt: clock + 720 * HOUR,
+    });
+    const user = async () => (await (await open()).upsertDeviceUser(device(), "en")).userId;
+    const code = () => ({ ...grant, redirectUri: "https://claude.ai/cb", challenge: "c", expiresAt: clock + 60_000 });
+
+    it("spends a code once, with everything the token request is checked against", async () => {
+      const s = await open();
+      const userId = await user();
+      const hash = await secret();
+      await s.putMcpCode(userId, hash, code());
+      expect(await s.spendMcpCode(hash)).toEqual({ ...code(), userId });
+      expect(await s.spendMcpCode(hash)).toBeNull();
+    });
+
+    it("gives a code to one of two callers at the same moment", async () => {
+      const s = await open();
+      const hash = await secret();
+      await s.putMcpCode(await user(), hash, code());
+      const got = await Promise.all([1, 2, 3, 4].map(() => s.spendMcpCode(hash)));
+      expect(got.filter((g) => g !== null)).toHaveLength(1);
+    });
+
+    // The copies kept so that an assistant's change can be undone.
+    const DAY = 24 * HOUR;
+    const PHOTO = { position: 0, mime: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 1, 2, 3]) };
+    const undoable = async () => {
+      const s = await open();
+      const userId = await user();
+      const connectionId = await s.openMcpConnection(userId, grant, await pair());
+      const m = meal(userId, { notes: "as it was", logged_zone: "Europe/Berlin" });
+      await s.insertMeal(m);
+      await s.putPhotos(userId, m.id, [PHOTO]);
+      return { s, userId, connectionId, m, ticket: () => ({ id: crypto.randomUUID(), connectionId, expiresAt: clock + DAY }) };
+    };
+
+    it("puts a deleted meal back whole, photos included, as a newer version, once", async () => {
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0);
+      const was = await s.getMeal(userId, m.id);
+      const t = ticket();
+      expect(await s.deleteMealForUndo(userId, m.id, t)).toBe(true);
+      expect(await s.getMeal(userId, m.id)).toBeNull();
+      expect((await s.mealUndo(userId, connectionId, t.id))!).toMatchObject({ afterVersion: null, before: { id: m.id, kcal: 300 } });
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toEqual(was);
+      expect((await s.getMealVersioned(userId, m.id))!.version).toBe(2);
+      const [p] = await s.getPhotos(userId, m.id);
+      expect([...p!.bytes]).toEqual([...PHOTO.bytes]);
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();
+    });
+
+    it("copies a meal in the write that corrects it, so a copy means the correction landed", async () => {
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const lost = ticket();
+      expect(await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 7, lost)).toBe("conflict");
+      expect(await s.mealUndo(userId, connectionId, lost.id)).toBeNull();
+      const t = ticket();
+      expect(await s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0, t)).toMatchObject({ kcal: 300 });
+      expect(await s.mealUndo(userId, connectionId, t.id))
+        .toMatchObject({ afterVersion: 1, expiresAt: t.expiresAt, before: { kcal: 260, notes: "as it was" } });
+      // The same ticket never copies twice: the first copy is the one worth having, and the write goes with it.
+      await s.updateMealIfVersion(userId, m.id, { kcal: 999 }, 1, t).catch(() => null);
+      expect(await s.getMeal(userId, m.id)).toMatchObject({ kcal: 300 });
+      expect(await s.mealUndo(userId, connectionId, t.id)).toMatchObject({ before: { kcal: 260 } });
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();
+    });
+
+    it("leaves no copy when a correction and the app's delete meet, or when the meal is gone already", async () => {
+      for (let i = 0; i < 5; i++) {
+        const { s, userId, connectionId, m, ticket } = await undoable();
+        const t = ticket();
+        await Promise.all([s.updateMealIfVersion(userId, m.id, { kcal: 300 }, 0, t), s.deleteMeal(userId, m.id)]);
+        expect(await s.mealUndo(userId, connectionId, t.id)).toBeNull();
+      }
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const t = ticket();
+      await s.deleteMealForUndo(userId, m.id, t);
+      expect(await s.deleteMeal(userId, m.id)).toBe(false);
+      expect(await s.mealUndo(userId, connectionId, t.id)).toBeNull();
+    });
+
+    it("keeps no copy past a delete in the app, a disconnect, a deleted account or its day", async () => {
+      clock += DAY;
+      await (await open()).pruneMealUndo();
+      const app = await undoable();
+      const a = app.ticket();
+      await app.s.updateMealIfVersion(app.userId, app.m.id, { kcal: 300 }, 0, a);
+      await app.s.deleteMeal(app.userId, app.m.id);
+      expect(await app.s.mealUndo(app.userId, app.connectionId, a.id)).toBeNull();
+
+      const left = await undoable();
+      const b = left.ticket();
+      await left.s.deleteMealForUndo(left.userId, left.m.id, b);
+      await left.s.revokeMcpConnection(left.userId, left.connectionId);
+      expect(await left.s.mealUndo(left.userId, left.connectionId, b.id)).toBeNull();
+
+      const erased = await undoable();
+      const c = erased.ticket();
+      await erased.s.deleteMealForUndo(erased.userId, erased.m.id, c);
+      await erased.s.deleteUser(erased.userId);
+
+      const old = await undoable();
+      const d = old.ticket();
+      await old.s.deleteMealForUndo(old.userId, old.m.id, d);
+      clock += DAY;
+      expect(await old.s.mealUndo(old.userId, old.connectionId, d.id)).toBeNull();
+      expect(await old.s.restoreDeletedMeal(old.userId, old.connectionId, d.id, {})).toBeNull();
+      // Exactly one: the other three are already gone, not merely unreadable.
+      expect(await old.s.pruneMealUndo()).toBe(1);
+      expect(await old.s.pruneMealUndo()).toBe(0);
+    });
+
+    it("gives a copy to nobody but the connection that made the change", async () => {
+      const { s, userId, connectionId, m, ticket } = await undoable();
+      const other = await undoable();
+      const second = await s.openMcpConnection(userId, grant, await pair());
+      const t = ticket();
+      await s.deleteMealForUndo(userId, m.id, t);
+      for (const [u, c] of [[other.userId, other.connectionId], [other.userId, connectionId], [userId, second]] as const) {
+        expect(await s.mealUndo(u, c, t.id)).toBeNull();
+        expect(await s.restoreDeletedMeal(u, c, t.id, {})).toBeNull();
+      }
+      expect(await s.deleteMealForUndo(other.userId, m.id, other.ticket())).toBe(false);
+      expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).not.toBeNull();
+    });
+
+    it("ends at a merge: a consent never follows an anonymous session into the real account", async () => {
+      const s = await open();
+      const [anon, real] = [await user(), await s.createUser("en")];
+      await s.addIdentity(real, "google", crypto.randomUUID());
+      const [t, hash] = [await pair(), await secret()];
+      await s.openMcpConnection(anon, grant, t);
+      await s.putMcpCode(anon, hash, code());
+      expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+      expect(await s.spendMcpCode(hash)).toBeNull();
+      expect(await s.mcpConnections(real)).toEqual([]);
+    });
+
+    it("never spends an expired code", async () => {
+      const s = await open();
+      const hash = await secret();
+      await s.putMcpCode(await user(), hash, code());
+      clock += 61_000;
+      expect(await s.spendMcpCode(hash)).toBeNull();
+    });
+
+    it("resolves an access token until it expires, and never a refresh token", async () => {
+      const s = await open();
+      const userId = await user();
+      const t = await pair();
+      const connectionId = await s.openMcpConnection(userId, grant, t);
+      expect(await s.mcpAccess(t.accessHash)).toEqual({ userId, connectionId, clientId: CLIENT });
+      expect(await s.mcpAccess(t.refreshHash)).toBeNull();
+      clock += HOUR;
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+    });
+
+    it("rotates a refresh token, serves a repeat inside the grace, and ends the connection after it", async () => {
+      const s = await open();
+      const userId = await user();
+      const first = await pair();
+      const connectionId = await s.openMcpConnection(userId, grant, first);
+      const second = await pair();
+      expect((await s.refreshMcpConnection(first.refreshHash, CLIENT, second, GRACE))?.connectionId).toBe(connectionId);
+      const repeat = await pair();
+      expect(await s.refreshMcpConnection(first.refreshHash, CLIENT, repeat, GRACE)).not.toBeNull();
+      clock += GRACE + 1;
+      expect(await s.refreshMcpConnection(first.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      // The newest tokens die with it: nobody can say which holder is the thief.
+      for (const t of [second, repeat]) expect(await s.mcpAccess(t.accessHash)).toBeNull();
+      expect(await s.refreshMcpConnection(second.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+
+    // A copy stolen and used inside the grace: both holders get a pair, and only one may go on.
+    it("lets one of two successors live: once it is replaced, the other one's use ends the connection", async () => {
+      const s = await open();
+      const userId = await user();
+      const [first, mine, theirs] = [await pair(), await pair(), await pair()];
+      await s.openMcpConnection(userId, grant, first);
+      await Promise.all([mine, theirs].map((t) => s.refreshMcpConnection(first.refreshHash, CLIENT, t, GRACE)));
+      clock += HOUR;
+      const next = await pair();
+      expect(await s.refreshMcpConnection(mine.refreshHash, CLIENT, next, GRACE)).not.toBeNull();
+      clock += HOUR / 2;
+      expect(await s.refreshMcpConnection(theirs.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+      expect(await s.mcpAccess(next.accessHash)).toBeNull();
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+
+    it("refuses a refresh by another client, an access token as a refresh, and an expired one", async () => {
+      const s = await open();
+      const t = await pair();
+      const userId = await user();
+      await s.openMcpConnection(userId, grant, t);
+      expect(await s.refreshMcpConnection(t.refreshHash, "https://chatgpt.com/x", await pair(), GRACE)).toBeNull();
+      expect(await s.refreshMcpConnection(t.accessHash, CLIENT, await pair(), GRACE)).toBeNull();
+      clock += 720 * HOUR;
+      expect(await s.refreshMcpConnection(t.refreshHash, CLIENT, await pair(), GRACE)).toBeNull();
+    });
+
+    it("lists and revokes only the caller's own connections", async () => {
+      const s = await open();
+      const [mine, theirs] = [await user(), await user()];
+      const t = await pair();
+      const id = await s.openMcpConnection(theirs, grant, t);
+      expect(await s.mcpConnections(mine)).toEqual([]);
+      expect(await s.revokeMcpConnection(mine, id)).toBe(false);
+      expect(await s.revokeMcpConnection(mine, "not-a-uuid")).toBe(false);
+      expect(await s.mcpAccess(t.accessHash)).not.toBeNull();
+      expect(await s.mcpConnections(theirs)).toEqual([{ ...grant, id, createdAt: clock, lastUsedAt: clock }]);
+      expect(await s.revokeMcpConnection(theirs, id)).toBe(true);
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+    });
+
+    it("ends a connection by either of its tokens, for the client that holds it", async () => {
+      const s = await open();
+      const t = await pair();
+      await s.openMcpConnection(await user(), grant, t);
+      await s.revokeMcpToken(t.refreshHash, "https://chatgpt.com/x");
+      expect(await s.mcpAccess(t.accessHash)).not.toBeNull();
+      await s.revokeMcpToken(t.refreshHash, CLIENT);
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+    });
+
+    it("revokes everything of one account, a code in flight included, and goes with the account", async () => {
+      const s = await open();
+      const userId = await user();
+      const [t, hash] = [await pair(), await secret()];
+      await s.openMcpConnection(userId, grant, t);
+      await s.putMcpCode(userId, hash, code());
+      await s.revokeMcpConnections(userId);
+      expect(await s.mcpAccess(t.accessHash)).toBeNull();
+      expect(await s.spendMcpCode(hash)).toBeNull();
+      const again = await pair();
+      await s.openMcpConnection(userId, grant, again);
+      await s.deleteUser(userId);
+      expect(await s.mcpAccess(again.accessHash)).toBeNull();
+    });
+
+    it("prunes a connection only when no token of it can work again", async () => {
+      const s = await open();
+      const userId = await user();
+      await s.openMcpConnection(userId, grant, await pair());
+      clock += 2 * HOUR;
+      await s.pruneMcp();
+      expect(await s.mcpConnections(userId)).toHaveLength(1);
+      clock += 720 * HOUR;
+      expect(await s.pruneMcp()).toBeGreaterThanOrEqual(1);
+      expect(await s.mcpConnections(userId)).toEqual([]);
+    });
+  });
+}
+
 /**
  * The pairing code's lifetime, under an injected clock.
  *
@@ -7050,6 +7318,7 @@ tokenLifetime("memory", async (o) => memoryStore(o));
 referrals("memory", async (o) => memoryStore(o));
 pendingLifetime("memory", async (o) => memoryStore(o));
 pairingCodes("memory", async (o) => memoryStore(o));
+mcpCredentials("memory", async (o) => memoryStore(o));
 abandonedAccounts("memory", async (o) => memoryStore(o));
 adminRanges("memory", async (o) => memoryStore(o));
 
@@ -7156,6 +7425,7 @@ if (PG_URL) {
   });
   pendingLifetime("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   pairingCodes("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
+  mcpCredentials("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   abandonedAccounts("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   adminRanges("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
 
@@ -7841,7 +8111,9 @@ if (PG_URL) {
         // ieat-app#3167: screen templates and their assets are global content, like onboarding_content.
         "issueSponsorCode", "knownTemplateAssets",
         "listCampaigns", "listOnboardingExperiments", "listPushTemplates", "listScreenTemplates",
-        "markCampaignRunning", "mergeUsers", "mergedInto",
+        "markCampaignRunning",
+        // #1180: an assistant's credential resolves to its account, like a bearer token.
+        "mcpAccess", "mergeUsers", "mergedInto",
         // #687: a RevenueCat TRANSFER moves a grant between two accounts, like the merge.
         "moveEntitlement",
         "moveIdentity", "offProductByBarcode", "onboardingAssignments", "onboardingExperimentFunnel",
@@ -7854,7 +8126,7 @@ if (PG_URL) {
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",
         "promptRevisions", "pruneAbandonedAccounts", "pruneExpiredPendings", "pruneExpiredTokens",
-        "pruneHealthDaysBefore", "pushAudience", "pushOpenStats",
+        "pruneHealthDaysBefore", "pruneMcp", "pruneMealUndo", "pushAudience", "pushOpenStats",
         // email_codes belongs to no account — the address is the subject of a future identity,
         // and scoping to a user that may not exist yet is not a concept the table has (#569).
         "putEmailCode",
@@ -7862,9 +8134,10 @@ if (PG_URL) {
         "putOffProducts", "putOnboardingContent", "putOnboardingExamples", "putOnboardingExperiment", "putPromoCode", "putPrompt", "putPushTemplate", "putPushToken", "putScreenTemplate", "putTemplateAsset", "recentSends", "recordReferralOpen", "recordReferralRefusal", "recordRevenueCatEvent", "redeemPromoCampaign", "redeemReferral", "redeemSponsorCode", "referralOf", "referralStats",
         // #615: rebuilds the food index over `food_ref`, a table belonging to nobody.
         "refreshFoodIndex",
-        "releaseJobs", "restoreEmailCode", "revokeReferralWeek",
+        "refreshMcpConnection",
+        "releaseJobs", "restoreEmailCode", "revokeMcpToken", "revokeReferralWeek",
         "revokeToken", "runningOnboardingExperiment", "screenTemplate", "searchFoods", "seedPushTemplates", "sendsAwaitingReceipt",
-        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "sponsorCodeSent", "sponsorCodes", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
+        "setAdminValue", "setCampaignsKilled", "setSwitch", "spendEmailCode", "spendMcpCode", "sponsorCodeSent", "sponsorCodes", "staffLangs", "startOnboardingExperiment", "stopOnboardingExperiment", "switchEnabled", "switchHistory", "templateAsset",
         // calodex_app#3917: takes back an email send whose mail failed — email_codes, like putEmailCode.
         "unsendEmailCode", "updateCampaign",
         "upsertDeviceUser", "userIdForIdentity", "userIdForToken",

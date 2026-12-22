@@ -1436,18 +1436,19 @@ describe("call metrics", () => {
     expect(impl.bodies.map((b) => b.model)).toEqual(["test-model", "test-model", "fallback-model"]);
   });
 
-  // calodex#1207: on OpenRouter a failed route still fails the turn — the salvage is the `openai`
-  // dialect's — and the truncation names the bound that applied and the variable that moves it.
-  test("a truncated routing call names LLM_ROUTE_MAX_TOKENS, and drops the speculation", async () => {
+  // calodex#1225: OpenRouter's router can overrun its own bound too — a meal the speculation
+  // already read is kept, never dropped for the router's cap. The truncation's error still names
+  // the bound on the call's metrics row; it is only no longer the turn's answer.
+  test("a truncated routing call keeps the speculation's meal on OpenRouter too", async () => {
     const { impl, bodies } = routeCut(ANALYSIS);
     const llm = openRouterPorts({
       apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
       baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 16000,
       routeMaxTokens: 400, fetchImpl: impl,
     });
-    await expect(llm.routeText(ROUTE_INPUT)).rejects.toThrow(
-      "llm truncated route at max_tokens=400; raise EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS",
-    );
+    const out = await llm.routeText(ROUTE_INPUT);
+    expect(out).toMatchObject({ intent: "meal", dayOffset: 0 });
+    expect((out as { analysis: typeof ANALYSIS }).analysis.items[0]!.name).toBe("Boiled eggs");
     expect(bodies[0]!.max_tokens).toBe(400);
   });
 

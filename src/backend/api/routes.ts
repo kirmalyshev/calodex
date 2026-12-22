@@ -34,8 +34,9 @@ import { AuthError, type Verifier } from "../auth/verify.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import { ONBOARDING_ORDER_VERSION, isCalendarDate } from "@eait/shared";
 import type { Store } from "../store.ts";
-import { forAccount,
-  MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
+import {
+  forAccount,
+  MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabledFor, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText,
   healthTrend, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
@@ -49,6 +50,8 @@ import { analyticsRequestOf } from "../engine/analytics.ts";
 import { adminRoutes } from "./admin.ts";
 import { webProviders, type WebProvider, type WebSignInProvider } from "../auth/web-oauth.ts";
 import { isStartPath, startRoutes } from "../web/start.ts";
+import { isMcpPath, mcpRoutes } from "./mcp.ts";
+import { mcpClients, type McpClients } from "../mcp/clients.ts";
 import { inviteRoute, isInvitePath } from "../web/invite.ts";
 import { REVENUECAT_WEBHOOK_PATH, createRevenueCatWebhook } from "./revenuecat.ts";
 import { GITHUB_SPONSORS_PATH, handleGithubSponsors } from "./sponsors.ts";
@@ -81,6 +84,8 @@ const DAY = 24 * HOUR;
 
 /** What a test replaces. Everything else this router needs, it builds from `deps.config`. */
 export interface RouterOptions {
+  /** How an AI assistant's metadata document is read (#1180). A test names its own. */
+  mcpClients?: McpClients;
 
   /**
    * The web onboarding's sign-in providers. See `auth/web-oauth.ts`; a test replaces them so
@@ -115,6 +120,7 @@ export interface RouterOptions {
  */
 export const STREAM_KEEPALIVE_MS = 5_000;
 
+const CONNECTION_PATH = /^\/v1\/connections\/([^/]+)$/;
 const CARD_PATH = /^\/v1\/meals\/([^/]+)\/card$/;
 const REANALYZE_PATH = /^\/v1\/meals\/([^/]+)\/reanalyze$/;
 const REDATE_PATH = /^\/v1\/meals\/([^/]+)\/redate$/;
@@ -163,6 +169,12 @@ export function createRouter(
 ) {
   const handleRevenueCat = createRevenueCatWebhook();
   const providers = options.webProviders ?? webProviders(deps.config);
+  /** Whether a browser can sign in on this host at all: a provider, or a code by email. */
+  const canSignIn = Object.keys(providers).length > 0 || emailSignInEnabled(deps.config);
+  /** An unbilled allowance counted per account, for what arrives from an assistant's shared addresses (#1180). */
+  const perAccount = (bucket: string, id: string): number | null => deps.config.linesRateLimitPerHour <= 0 ? null
+    : limiter.check(`${bucket}:${id}`, { limit: deps.config.linesRateLimitPerHour, windowMs: HOUR });
+  const clients = options.mcpClients ?? mcpClients(deps.config);
   // The Android Apple return's two hops (ieat-app#2434): the allowlisted schemes, and the App Link
   // marker while this host certifies one — package AND fingerprints, because assetlinks.json needs
   // both to say anything.
@@ -360,6 +372,9 @@ export function createRouter(
   const webOrigin = (req: Request): string =>
     webOriginFor(new URL(req.url).host) ?? (deps.config.publicWebUrl || publicOrigin(req));
 
+  /** The one origin the MCP server is named by, whichever host or alias a request arrived on (#1180). */
+  const mcpIssuer = (req: Request): string => deps.config.publicWebUrl || publicOrigin(req);
+
   /** The ONLY path from a request to a userId. */
   async function resolveUserId(req: Request): Promise<string | null> {
     const token = bearer(req);
@@ -382,12 +397,12 @@ export function createRouter(
     // `shared/contract.ts` stays the only place an endpoint is named. Caddy still strips it at
     // the edge, which is now belt and braces rather than the only mechanism.
     //
-    // THE TWO MACHINE PATHS ARE NOT REACHABLE THIS WAY. RevenueCat and Apple post to the API's own
+    // THE MACHINE PATHS ARE NOT REACHABLE THIS WAY. RevenueCat and Apple post to the API's own
     // name on their own credentials; a webhook answering under two spellings is a webhook nobody
     // can name from the path alone, which is the whole point of the split.
     const prefixed = url.pathname.startsWith("/api/");
     const pathname = prefixed ? url.pathname.slice("/api".length) : url.pathname;
-    if (prefixed && (pathname === REVENUECAT_WEBHOOK_PATH || pathname === APPLE_NOTIFICATIONS_PATH || pathname === GITHUB_SPONSORS_PATH)) {
+    if (prefixed && (pathname === REVENUECAT_WEBHOOK_PATH || pathname === APPLE_NOTIFICATIONS_PATH || pathname === GITHUB_SPONSORS_PATH || isMcpPath(pathname))) {
       return json({ error: "not found" }, 404);
     }
 
@@ -485,9 +500,20 @@ export function createRouter(
 
       // A friend's invite link (#899): no account, no cookie, before any user is resolved.
       if (isInvitePath(pathname)) {
-        return await inviteRoute(req, url, deps, Object.keys(providers).length > 0 || emailSignInEnabled(deps.config),
+        return await inviteRoute(req, url, deps, canSignIn,
           // Unbilled, so the allowance the other unbilled writes take, in its own bucket.
           () => limit(req, peer, "invite", deps.config.linesRateLimitPerHour, HOUR) === null);
+      }
+
+      // The MCP server, on credentials of its own and before any user is resolved: an app session
+      // is not a token there, and its token is not a session here (#1180).
+      if (isMcpPath(pathname)) {
+        return await mcpRoutes(req, pathname, {
+          deps, issuer: mcpIssuer(req), hasSignIn: canSignIn,
+          limitCalls: (id) => perAccount("mcp", id),
+          limitBilled: (id) => deps.config.analysisRateLimitPerDay <= 0
+            || limiter.check(`mcp-analysis:${id}`, { limit: deps.config.analysisRateLimitPerDay, windowMs: DAY }) === null,
+        });
       }
 
       // Onboarding in a browser, on ITS OWN session cookie and before any user is resolved.
@@ -499,6 +525,7 @@ export function createRouter(
       if (isStartPath(pathname)) {
         return await startRoutes(req, url, {
           deps, store, verifier, providers, origin: webOrigin(req),
+          mcp: { issuer: mcpIssuer(req), clients, limit: (id) => perAccount("connect", id) },
           // The socket peer, for the AppsFlyer visit's address when no proxy named one (ieat-app#3621).
           peerAddress: peer?.requestIP(req)?.address ?? null,
           // WHETHER THERE IS A DIARY TO SEND ANYBODY TO, and this process no longer holds the
@@ -806,7 +833,19 @@ export function createRouter(
       // bigger ticket this one deliberately is not.
       if (req.method === "POST" && pathname === ROUTES.authSignOutEverywhere) {
         await store.revokeTokensFor(userId);
+        await store.revokeMcpConnections(userId);
         return json({ signedOut: true });
+      }
+
+      if (pathname === ROUTES.connections || CONNECTION_PATH.test(pathname)) {
+        if (!canSignIn || !(await mcpEnabledFor(own, userId))) return json({ error: "not found" }, 404);
+        const match = CONNECTION_PATH.exec(pathname);
+        const id = match === null ? null : decodeURIComponent(match[1]!);
+        if (req.method === "GET" && id === null) return json(await connections(own, userId, mcpIssuer(req)));
+        if (req.method === "DELETE" && id !== null) {
+          const left = await disconnect(own, userId, id, mcpIssuer(req));
+          return left === null ? json({ error: "not found" }, 404) : json(left);
+        }
       }
 
       if (req.method === "GET" && pathname === ROUTES.identities) {

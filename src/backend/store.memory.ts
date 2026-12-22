@@ -20,13 +20,14 @@ import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
   PORTION_PRIOR_ROWS, blankProfile, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
-  type MealPatch, type MilestoneRow, type Role,
+  type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type Acquisition, type PendingAttribution, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
   PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
+  MCP_USED_REFRESH_MS, type McpCode, type McpConnectionRow, type McpTokenPair,
 } from "./store.ts";
 
 /** A stored funnel event: what the client sent, plus who and when we received it. */
@@ -396,6 +397,24 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   // itself would be the one environment where a dump is a way in, and demo mode is where this
   // flow gets driven.
   const pairingCodes = new Map<string, { userId: string; expiresAt: number }>();
+  // The assistants' credentials (#1180), keyed by hash as in Postgres.
+  const mcpCodes = new Map<string, McpCode & { userId: string }>();
+  const mcpConns = new Map<string, McpConnectionRow & { userId: string }>();
+  const mcpTokens = new Map<string, { connectionId: string; kind: "access" | "refresh"; expiresAt: number; spentAt: number | null }>();
+  const mealUndos = new Map<string, MealUndo & { userId: string; connectionId: string; mealId: string; expiresAt: number; version: number; photos: StoredPhoto[] }>();
+  const dropMcpConnection = (id: string): void => {
+    mcpConns.delete(id);
+    for (const [u, c] of mealUndos) if (c.connectionId === id) mealUndos.delete(u);
+    for (const [h, t] of mcpTokens) if (t.connectionId === id) mcpTokens.delete(h);
+  };
+  const putMcpTokens = (connectionId: string, t: McpTokenPair): void => {
+    mcpTokens.set(t.accessHash, { connectionId, kind: "access", expiresAt: t.accessExpiresAt, spentAt: null });
+    mcpTokens.set(t.refreshHash, { connectionId, kind: "refresh", expiresAt: t.refreshExpiresAt, spentAt: null });
+  };
+  const dropMcpOf = (userId: string): void => {
+    for (const [h, c] of mcpCodes) if (c.userId === userId) mcpCodes.delete(h);
+    for (const [id, c] of mcpConns) if (c.userId === userId) dropMcpConnection(id);
+  };
   // Email sign-in codes, keyed by row id — spent rows are KEPT (`usedAt` set), because the
   // hour's sends are counted from them, exactly as the Postgres table keeps them (#569).
   const emailCodes = new Map<string, {
@@ -615,6 +634,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     // In Postgres this is the cascade on the foreign key; here it is this line. A code that
     // outlived its account would mint a session for a user id nothing resolves.
     for (const [h, c] of pairingCodes) if (c.userId === userId) pairingCodes.delete(h);
+    dropMcpOf(userId);
     // The thread holds the medical free text a person typed at Calodex. It goes with the account.
     for (let i = chat.length - 1; i >= 0; i--) if (chat[i]!.userId === userId) chat.splice(i, 1);
     firstVerdictSpoken.delete(userId);
@@ -1278,6 +1298,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // rather than silently start addressing someone else's diary.
       for (const [h, row] of tokens) if (row.userId === fromUserId) tokens.delete(h);
       users.delete(fromUserId);
+      dropMcpOf(fromUserId);
       for (const [from, into] of mergedAway) if (into === fromUserId) mergedAway.set(from, intoUserId);
       mergedAway.set(fromUserId, intoUserId);
       // Goes with the row, exactly as `eraseUser` takes it. Postgres gets both of these for free —
@@ -2574,6 +2595,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async deleteMeal(userId, mealId) {
+      // What a person deletes in the app is gone, the copy an assistant's change left included, and
+      // also when the assistant had deleted the meal first.
+      for (const [u, c] of mealUndos) if (c.mealId === mealId && c.userId === userId) mealUndos.delete(u);
       const m = meals.get(mealId);
       if (!m || m.user_id !== userId) return false;
       meals.delete(mealId);
@@ -2588,8 +2612,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return out === "conflict" ? null : out;
     },
 
-    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number) {
-      return writeMeal(userId, mealId, patch, version);
+    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number, undo) {
+      const before = meals.get(mealId);
+      if (undo !== undefined && mealUndos.has(undo.id)) throw new Error("undo ticket already used");
+      const out = writeMeal(userId, mealId, patch, version);
+      if (undo !== undefined && out !== null && out !== "conflict") {
+        mealUndos.set(undo.id, {
+          userId, connectionId: undo.connectionId, mealId, expiresAt: undo.expiresAt,
+          before: clone(before!), afterVersion: version + 1, version, photos: [],
+        });
+      }
+      return out;
     },
 
     async getMealVersioned(userId, mealId) {
@@ -2828,6 +2861,117 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (row === undefined) return null;
       pairingCodes.delete(codeHash);
       return row.expiresAt > now() ? row.userId : null;
+    },
+
+    async putMcpCode(userId, codeHash, code) {
+      for (const [h, c] of mcpCodes) if (c.expiresAt <= now()) mcpCodes.delete(h);
+      mcpCodes.set(codeHash, { ...code, userId });
+    },
+
+    async spendMcpCode(codeHash) {
+      const row = mcpCodes.get(codeHash);
+      if (row === undefined) return null;
+      mcpCodes.delete(codeHash);
+      return row.expiresAt > now() ? row : null;
+    },
+
+    async openMcpConnection(userId, grant, tokens) {
+      const id = crypto.randomUUID();
+      mcpConns.set(id, { ...grant, id, userId, createdAt: now(), lastUsedAt: now() });
+      putMcpTokens(id, tokens);
+      return id;
+    },
+
+    async refreshMcpConnection(refreshHash, clientId, tokens, graceMs) {
+      const t = mcpTokens.get(refreshHash);
+      const c = t === undefined ? undefined : mcpConns.get(t.connectionId);
+      if (t === undefined || c === undefined || t.kind !== "refresh" || c.clientId !== clientId || t.expiresAt <= now()) return null;
+      if (t.spentAt !== null && now() - t.spentAt > graceMs) {
+        dropMcpConnection(c.id);
+        return null;
+      }
+      // A first use spends every sibling a repeat inside the grace left behind, as in Postgres.
+      if (t.spentAt === null) {
+        for (const o of mcpTokens.values()) if (o.connectionId === c.id && o.kind === "refresh") o.spentAt ??= now();
+      }
+      c.lastUsedAt = now();
+      putMcpTokens(c.id, tokens);
+      return { userId: c.userId, connectionId: c.id, clientId };
+    },
+
+    async mcpAccess(accessHash) {
+      const t = mcpTokens.get(accessHash);
+      const c = t === undefined ? undefined : mcpConns.get(t.connectionId);
+      if (t === undefined || c === undefined || t.kind !== "access" || t.expiresAt <= now()) return null;
+      if (now() - c.lastUsedAt >= MCP_USED_REFRESH_MS) c.lastUsedAt = now();
+      return { userId: c.userId, connectionId: c.id, clientId: c.clientId };
+    },
+
+    async mcpConnections(userId) {
+      const live = new Set([...mcpTokens.values()].filter((t) => t.spentAt === null && t.expiresAt > now()).map((t) => t.connectionId));
+      return [...mcpConns.values()].filter((c) => c.userId === userId && live.has(c.id))
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1))
+        .map(({ userId: _, ...c }) => ({ ...c}));
+    },
+
+    async revokeMcpConnection(userId, connectionId) {
+      if (mcpConns.get(connectionId)?.userId !== userId) return false;
+      dropMcpConnection(connectionId);
+      return true;
+    },
+
+    async revokeMcpConnections(userId) {
+      dropMcpOf(userId);
+    },
+
+    async revokeMcpToken(tokenHash, clientId) {
+      const id = mcpTokens.get(tokenHash)?.connectionId;
+      if (id !== undefined && mcpConns.get(id)?.clientId === clientId) dropMcpConnection(id);
+    },
+
+    async pruneMcp() {
+      for (const [h, c] of mcpCodes) if (c.expiresAt <= now()) mcpCodes.delete(h);
+      for (const [h, t] of mcpTokens) if (t.expiresAt <= now()) mcpTokens.delete(h);
+      const held = new Set([...mcpTokens.values()].map((t) => t.connectionId));
+      let removed = 0;
+      for (const id of [...mcpConns.keys()]) if (!held.has(id)) { mcpConns.delete(id); removed++; }
+      return removed;
+    },
+
+    async deleteMealForUndo(userId, mealId, undo) {
+      const m = meals.get(mealId);
+      if (!m || m.user_id !== userId) return false;
+      const kept = (photos.get(mealId) ?? []).map(({ userId: _, ...p }) => p);
+      const copy = clone(m);
+      await this.deleteMeal(userId, mealId);
+      mealUndos.set(undo.id, {
+        userId, connectionId: undo.connectionId, mealId, expiresAt: undo.expiresAt,
+        before: copy, afterVersion: null, version: versions.get(mealId) ?? 0, photos: kept,
+      });
+      return true;
+    },
+
+    async mealUndo(userId, connectionId, undoId) {
+      const u = mealUndos.get(undoId);
+      if (!u || u.userId !== userId || u.connectionId !== connectionId || u.expiresAt <= now()) return null;
+      return { before: scored(clone(u.before)), afterVersion: u.afterVersion, expiresAt: u.expiresAt };
+    },
+
+    async restoreDeletedMeal(userId, connectionId, undoId, verdicts) {
+      const u = mealUndos.get(undoId);
+      if (!u || u.userId !== userId || u.connectionId !== connectionId || u.expiresAt <= now()) return null;
+      if (u.afterVersion !== null || meals.has(u.mealId)) return null;
+      meals.set(u.mealId, { ...clone(u.before), verdicts });
+      versions.set(u.mealId, u.version + 1);
+      if (u.photos.length > 0) photos.set(u.mealId, u.photos.map((p) => ({ ...p, userId })));
+      mealUndos.delete(undoId);
+      return scored(clone(meals.get(u.mealId)!));
+    },
+
+    async pruneMealUndo() {
+      let gone = 0;
+      for (const [id, u] of mealUndos) if (u.expiresAt <= now()) { mealUndos.delete(id); gone++; }
+      return gone;
     },
 
     async putEmailCode(email, codeHash, expiresAt, limits) {

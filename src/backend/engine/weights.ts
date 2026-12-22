@@ -73,28 +73,40 @@ export function trustedWeights(log: readonly WeightEntry[]): WeightEntry[] {
   return out;
 }
 
-/** `GET /v1/weights`. Null when the account has no profile — the surface turns that into a 403. */
+/**
+ * `GET /v1/weights`. Null when the account has no profile — the surface turns that into a 403.
+ *
+ * `typedOnly` is for a reader the person never gave Apple Health to (#1180): imported readings are
+ * dropped BEFORE anything is derived, so no change or projection can give one away. The profile's own
+ * weight may be an imported one too, so the newest typed one stands in for it, and with nothing typed
+ * there is no projection and no BMI.
+ */
 export async function weights(
   deps: EngineDeps,
   userId: string,
   range: WeightRange,
+  opts: { typedOnly?: boolean } = {},
 ): Promise<WeightsResponse | null> {
-  const profile = await deps.store.getProfile(userId);
-  if (!profile) return null;
+  const stored = await deps.store.getProfile(userId);
+  if (!stored) return null;
   const zone = deps.config.timezone;
   const since = rangeStart(range, localDate(zone));
-  const outcome = explainTargets(profile);
   // The whole log, read once: the range slice is a filter on it, the projection's `currentKg` is
   // its newest entry, and the BMI is that same newest weigh-in — three answers, one scan.
-  const log = await mergedWeights(deps, userId, rangeStart("all", ""));
-  const value = bmi(log.at(-1)?.kg ?? profile.weight_kg, profile.height_cm);
+  const log = (await mergedWeights(deps, userId, rangeStart("all", "")))
+    .filter((e) => !opts.typedOnly || e.source === "manual");
+  // The rate follows from the weight whenever the cap or the floor holds it down, so it takes the typed one.
+  const profile = opts.typedOnly ? { ...stored, weight_kg: log.at(-1)?.kg ?? null } : stored;
+  const outcome = explainTargets(profile);
+  const nothingToSay = opts.typedOnly === true && log.length === 0;
+  const value = nothingToSay ? null : bmi(log.at(-1)?.kg ?? profile.weight_kg, profile.height_cm);
   return {
     weights: log.filter((e) => e.date >= since),
     // The newest weigh-in whatever the range cut — the card's current figure and its
     // none-in-range state read this, the trend's endpoints read the filtered list.
     latest: log.at(-1) ?? null,
     changes: weightChanges(log, localDate(zone)),
-    projection: planProjection(profile, outcome, log, zone),
+    projection: nothingToSay ? null : planProjection(profile, outcome, log, zone),
     bmi: value === null ? null : { value, range: bmiRange(value) },
   };
 }

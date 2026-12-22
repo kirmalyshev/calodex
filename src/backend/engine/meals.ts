@@ -23,7 +23,7 @@ import {
   kcalNumbers, verdictLabels, verdictNoun, wholeNumbers, windowStart,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import type { ChatAppend, VersionedMeal } from "../store.ts";
+import type { ChatAppend, UndoTicket, VersionedMeal } from "../store.ts";
 
 import { MAX_OPTION, MAX_QUESTION, normalizePromptText } from "../llm/prompt.ts";
 import { isCookingFat, prepareAnalysis } from "./analysis.ts";
@@ -533,13 +533,31 @@ export async function editMeal(
   // in this same turn, so their `ref`/`food` are ours rather than a client's claim, and reconciling
   // them against the stored meal would strip the provenance of every new or renamed item. Set by
   // `applyCorrection` only; the PATCH route and the meal-update job never do.
-  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string } = {},
+  //
+  // `undo` is a connected assistant's edit (`engine/undo.ts`): the write copies the meal as it was.
+  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string; undo?: UndoTicket } = {},
 ): Promise<MealUpdated | TargetGone | MealChanged> {
   const existing = await deps.store.getMealVersioned(userId, mealId);
   // Scoped read: another user's meal id resolves to null here, indistinguishable from a deleted one.
   if (!existing) return { kind: "target-gone", on: "correction" };
   // Every item at 0g is no meal, whichever path sent it (ieat-app#1224): those items are ignored
   // rather than stored as a 0kcal meal that still counts. One item zeroed is a real edit.
+  // This very edit has landed already and its answer was lost. Asked AFTER the read: a meal read as the
+  // edit left it has the copy to show for it, and one read before it is read again.
+  const landed = opts.undo === undefined ? null : await deps.store.mealUndo(userId, opts.undo.connectionId, opts.undo.id);
+  if (landed !== null) {
+    const after = landed.afterVersion ?? 0;
+    if (existing.version < after && (opts.attempt ?? 0) < 2) {
+      return editMeal(deps, userId, mealId, request, { ...opts, attempt: (opts.attempt ?? 0) + 1 });
+    }
+    // Undone or edited since: the numbers it asked for are not the meal's any more.
+    if (existing.version !== after) return { kind: "meal-changed" };
+    const profile = await deps.store.getProfile(userId);
+    return {
+      kind: "updated", mealId, analysis: toAnalysis(existing), totals: sumTotals(await deps.store.mealsForDate(userId, existing.date)),
+      date: existing.date, via: "manual", line: null, ...verdictWordsFor(existing.verdicts, profile?.lang ?? "en"),
+    };
+  }
   const atN = request.servings === undefined ? null : atServings(existing, request.servings);
   // A serving count on a meal that was not read from a label has nothing to scale from.
   if (request.servings !== undefined && !atN) return { kind: "target-gone", on: "correction" };
@@ -638,7 +656,7 @@ export async function editMeal(
     // chips again over an answer already given.
     question: null,
     ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
-  }, opts.readVersion ?? existing.version);
+  }, opts.readVersion ?? existing.version, opts.undo);
   // Another write landed between our read and ours (#2695). A pinned edit (`opts.readVersion`) cannot
   // be re-merged without becoming last-write-wins, so it returns `meal-changed` on the first
   // conflict. An unpinned edit re-reads and re-merges, giving up after three attempts (and logging).
