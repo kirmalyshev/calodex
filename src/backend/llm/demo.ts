@@ -322,13 +322,12 @@ export function demoPorts(): LlmPorts {
     }
 
     if (asks) {
-      const eaten = input.todayMeals.reduce((n, m) => n + m.kcal, 0);
-      const left = Math.max(0, input.targets.kcal - eaten);
+      const { eaten, left, target } = input.calories;
       return {
         intent: "answer",
         text: input.todayMeals.length === 0
-          ? `Nothing logged today yet. Your target is ${input.targets.kcal}kcal and ${input.targets.protein_g}g protein. (Demo answer.)`
-          : `You are at ${Math.round(eaten)}kcal today across ${input.todayMeals.length} meal(s) — ${Math.round(left)}kcal left of your ${input.targets.kcal} target. (Demo answer.)`,
+          ? `Nothing logged today yet. Your target is ${target}kcal and ${input.targets.protein_g}g protein. (Demo answer.)`
+          : `You are at ${eaten}kcal today across ${input.todayMeals.length} meal(s) — ${left}kcal left of your ${target} target. (Demo answer.)`,
       };
     }
 
@@ -351,7 +350,7 @@ export function demoPorts(): LlmPorts {
     input.onCost?.(0);
     called(input.onCall, "coach");
     const text = input.text.toLowerCase();
-    const { targets, today, todayMeals } = input.context;
+    const { targets, calories, today, todayMeals } = input.context;
     const suggestions = ["What should I eat tonight?", "Am I getting enough protein?", "How's my week going?"];
 
     if (tools.get_meals && /week|yesterday|last |days|неделя|вчера|woche|gestern/.test(text)) {
@@ -359,8 +358,8 @@ export function demoPorts(): LlmPorts {
       const kcal = Math.round(rows.reduce((n, m) => n + m.kcal, 0));
       return {
         reply: rows.length === 0
-          ? `Nothing logged in the last seven days. Your target is ${targets.kcal}kcal a day. (Demo answer.)`
-          : `${rows.length} meal(s) in the last seven days, ${kcal}kcal in total against ${targets.kcal} a day. (Demo answer.)`,
+          ? `Nothing logged in the last seven days. Your target is ${calories.plan}kcal a day. (Demo answer.)`
+          : `${rows.length} meal(s) in the last seven days, ${kcal}kcal in total against ${calories.plan} a day. (Demo answer.)`,
         suggestions,
       };
     }
@@ -374,7 +373,6 @@ export function demoPorts(): LlmPorts {
         suggestions,
       };
     }
-    const eaten = Math.round(todayMeals.reduce((n, m) => n + m.kcal, 0));
     // "This meal" is the card or offer the thread last showed, which the engine resolves and
     // hands over as `focusMeal` (#3309). A real coach names it and judges it against the day;
     // the canned one does too, because "I do not have that plate" is the answer this context
@@ -383,7 +381,7 @@ export function demoPorts(): LlmPorts {
     if (shown && /(should|can) i (still )?eat (this|it|that)|\beat this\b|\bthis (meal|plate)\b|\bis this (ok|good|fine|healthy|safe)|есть это|это есть|съест|\bmakan(an)? ini\b|\bboleh.{0,20}makan|\bharuskah\b/.test(text)) {
       const proteinLeft = Math.max(0, Math.round(targets.protein_g - todayMeals.reduce((n, m) => n + m.protein_g, 0)));
       return {
-        reply: `${shown.items.map((i) => i.name).join(", ")} — about ${Math.round(shown.kcal)}kcal, against the ${Math.max(0, targets.kcal - eaten)}kcal and ${proteinLeft}g protein left today. (Demo answer.)`,
+        reply: `${shown.items.map((i) => i.name).join(", ")} — about ${Math.round(shown.kcal)}kcal, against the ${calories.left}kcal and ${proteinLeft}g protein left today. (Demo answer.)`,
         suggestions,
       };
     }
@@ -397,7 +395,7 @@ export function demoPorts(): LlmPorts {
       : /calori|kcal|kalor/i.test(text) ? "kcal"
       : undefined;
     return {
-      reply: `You are at ${eaten}kcal today — ${Math.max(0, targets.kcal - eaten)} left of your ${targets.kcal}, and ${targets.protein_g}g protein is the day's aim. (Demo answer.)`,
+      reply: `You are at ${calories.eaten}kcal today — ${calories.left} left of your ${calories.target}, and ${targets.protein_g}g protein is the day's aim. (Demo answer.)`,
       suggestions,
       ...(focus !== undefined ? { focus } : {}),
     };

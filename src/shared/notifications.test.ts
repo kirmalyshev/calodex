@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { cal } from "./day-calories.fixture.ts";
 import { lintCopy } from "./claims.ts";
 import { trialReminder, trialReminderDate } from "./entitlement.ts";
 import {
@@ -173,11 +174,9 @@ describe("fillNotification", () => {
 });
 
 describe("eveningPrescription", () => {
-  const targets = { kcal: 2100, protein_g: 130, fat_g: 70, carbs_g: 262 };
-
   it("names the protein gap when it is the biggest one", () => {
     const line = eveningPrescription({
-      targets, totals: { kcal: 1900, protein_g: 80 }, goal: "lose", meals: 3,
+      calories: cal(1900, 2100), protein: { eaten: 80, target: 130 }, goal: "lose", meals: 3,
     }, "en");
     expect(line).toContain("50");
     expect(line.toLowerCase()).toContain("protein");
@@ -185,21 +184,21 @@ describe("eveningPrescription", () => {
 
   it("says so when the day went over", () => {
     const line = eveningPrescription({
-      targets, totals: { kcal: 2600, protein_g: 140 }, goal: "lose", meals: 4,
+      calories: cal(2600, 2100), protein: { eaten: 140, target: 130 }, goal: "lose", meals: 4,
     }, "en");
     expect(line).toContain("500");
   });
 
   it("has something to say on a day that landed on plan", () => {
     const line = eveningPrescription({
-      targets, totals: { kcal: 2050, protein_g: 132 }, goal: "lose", meals: 3,
+      calories: cal(2050, 2100), protein: { eaten: 132, target: 130 }, goal: "lose", meals: 3,
     }, "en");
     expect(line.trim()).not.toBe("");
   });
 
   it("asks for one photo when nothing was logged", () => {
     const line = eveningPrescription({
-      targets, totals: { kcal: 0, protein_g: 0 }, goal: "lose", meals: 0,
+      calories: cal(0, 2100), protein: { eaten: 0, target: 130 }, goal: "lose", meals: 0,
     }, "en");
     // Named, not merely non-empty: delete the `meals === 0` branch and the protein branch answers
     // instead — a different sentence, still non-empty, and the test would have stayed green.
@@ -213,7 +212,7 @@ describe("eveningPrescription", () => {
         for (const goal of ["lose", "maintain", "gain"] as const) {
           for (const meals of [0, 1, 5]) {
             fields[`${kcal}-${protein}-${goal}-${meals}`] =
-              eveningPrescription({ targets, totals: { kcal, protein_g: protein }, goal, meals }, "en");
+              eveningPrescription({ calories: cal(kcal, 2100), protein: { eaten: protein, target: 130 }, goal, meals }, "en");
           }
         }
       }

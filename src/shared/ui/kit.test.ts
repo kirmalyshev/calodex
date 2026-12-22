@@ -5,6 +5,7 @@
 // stroke 2.4, the 56 px meal photo, the 14 px CTA radius.
 
 import { describe, expect, test } from "bun:test";
+import { cal } from "../day-calories.fixture.ts";
 import {
   cta, esc, estimateChartSvg, gabieAvatar, gabieName, gramMacs, kitCss, mac, macs, mcard,
   mealRow, optionRow, photoHero, planCard, ring, tagx, twoWayChartSvg, verdictDot,
@@ -56,13 +57,13 @@ describe("ring — the day and macro instrument", () => {
 
 describe("weekStrip — seven days, the date centred in its ring", () => {
   const days = [
-    { date: "2026-09-21", kcal: 1410, logged: true, when: "past", targetKcal: 1434 },
-    { date: "2026-09-22", kcal: 1500, logged: true, when: "past", targetKcal: 1434 },
-    { date: "2026-09-23", kcal: 0, logged: false, when: "past", targetKcal: 1434 },
-    { date: "2026-09-24", kcal: 900, logged: true, when: "today", targetKcal: 1434 },
-    { date: "2026-09-25", kcal: null, logged: false, when: "future", targetKcal: 1434 },
-    { date: "2026-09-26", kcal: null, logged: false, when: "future", targetKcal: 1434 },
-    { date: "2026-09-27", kcal: null, logged: false, when: "future", targetKcal: 1434 },
+    { date: "2026-09-21", calories: cal(1410, 1434), logged: true, when: "past" },
+    { date: "2026-09-22", calories: cal(1500, 1434), logged: true, when: "past" },
+    { date: "2026-09-23", calories: cal(0, 1434), logged: false, when: "past" },
+    { date: "2026-09-24", calories: cal(900, 1434), logged: true, when: "today" },
+    { date: "2026-09-25", calories: null, logged: false, when: "future" },
+    { date: "2026-09-26", calories: null, logged: false, when: "future" },
+    { date: "2026-09-27", calories: null, logged: false, when: "future" },
   ] as const;
 
   test("the row the server sent goes straight into dayRing — no client date comparison", () => {
@@ -76,7 +77,7 @@ describe("weekStrip — seven days, the date centred in its ring", () => {
     expect(m.match(/class="dy fut"/g)).toHaveLength(3);
     // A logged day carries the tone dayRing computed — the 1500-kcal day is over the 1434 plan —
     // and F draws the over ring in `--over`, the calmer dark red, never `--bad`.
-    const over = dayRing(days[1]!, 1434);
+    const over = dayRing(days[1]!);
     expect(over.tone).toBe("bad");
     expect(m).toContain('stroke="var(--over)"');
     // The empty past day is the dotted placeholder; the future ones are the same, at .fut.
@@ -297,7 +298,7 @@ describe("the charts", () => {
   });
 
   test("weekBarsSvg: empty days have no bar, today is the tinted one", () => {
-    const m = weekBarsSvg([1200, 1400, null, 800, null, null, null], 1434, {
+    const m = weekBarsSvg([cal(1200, 1434), cal(1400, 1434), null, cal(800, 1434), null, null, null], 1434, {
       todayIndex: 3, letters: ["M", "T", "W", "T", "F", "S", "S"], planLabel: "1,434",
     });
     expect(m).toContain('viewBox="0 0 320 142"');

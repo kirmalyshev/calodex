@@ -15,7 +15,7 @@ import {
   type Lang, type MealChanged, type MealFocus, type MealItem, type MealLogged, type MealProposed, type MealQuestion, type MealRecord,
   type MealRedated, type MealUpdated, type PhotoEvent,
   type Profile, type SavedMeal, type TargetGone, type ConfirmMealResult, type Refusal, type VerdictDimension, MAX_SAVED_MEALS, mealNames,
-  explainTargets, verdictsFromTargets, visibleVerdicts,
+  visibleVerdicts,
 } from "@eait/shared";
 import {
   FOOD_LOG_DEFAULT_GRAMS, FOOD_LOG_MAX_GRAMS, LANG_TAG, type NumbersLogRequest, PHOTO_MODEL_CALLS, UNIT_KCAL, VERDICT_DIMENSIONS, dateMinus, healthScore, localDate, localTime,
@@ -27,6 +27,7 @@ import type { ChatAppend, UndoTicket, VersionedMeal } from "../store.ts";
 
 import { MAX_OPTION, MAX_QUESTION, normalizePromptText } from "../llm/prompt.ts";
 import { isCookingFat, prepareAnalysis } from "./analysis.ts";
+import { dayLedger, dayOf, gatedVerdicts, judged } from "./day-ledger.ts";
 import { catalogMicros, groundWhenOn, mealFromFood, recomputeFromSnapshot } from "./ground.ts";
 import { switchOn } from "./switches.ts";
 import { RAW_STATE, words } from "../food-index.ts";
@@ -90,30 +91,6 @@ function hintFor(analysis: AnalyzedMeal): MealHint {
   return analysis.confidence === "low" ? "lowConfidence" : "correction";
 }
 
-/**
- * Recompute the verdicts for an analysis against the user's current caps, then gate them.
- *
- * Exported because `handleText` needs it too. A proposed meal is the ONE analysis the app renders
- * without a store round-trip, so it is the one place an analyzer's raw output — which has no
- * `verdicts` field at all — could reach a client, and did.
- */
-export async function gatedVerdicts(deps: EngineDeps, userId: string, a: {
-  kcal: number; satfat_g: number; sodium_mg: number; items?: readonly MealItem[];
-}) {
-  const profile = await deps.store.getProfile(userId);
-  if (!profile) return {};
-  const { targets } = explainTargets(profile);
-  // Belt and braces, both cheap, both on a medical claim: derive only declared dimensions, then
-  // filter for declared dimensions again.
-  const verdicts = visibleVerdicts(verdictsFromTargets(a, targets), profile.restrictions);
-  // A model 0 on a nutrient the catalog did not supply is "unknown", not "none": judging it
-  // paints "on plan" over a figure nobody has.
-  const known = catalogMicros(a.items ?? []);
-  if (!(a.satfat_g > 0) && known.satfat_g === undefined) delete verdicts.ldl;
-  if (!(a.sodium_mg > 0) && known.sodium_mg === undefined) delete verdicts.kidneys;
-  return verdicts;
-}
-
 export interface PhotoRead {
   kind: "read";
   analysis: AnalyzedMeal;
@@ -175,7 +152,7 @@ export async function analyzePhotos(
   if (!("analysisId" in charged)) return charged;
   const { analysisId, fresh, onCost, onCall } = charged;
 
-  const { targets } = explainTargets(profile);
+  const { targets } = (await dayLedger(deps, userId, profile, date))(date);
 
   // The turn's own clock, for the latency the admin page reads: receipt-to-call in `queue` (the
   // upload and the caps live in it), call-to-first-item, call-to-answer. Written ONCE, when the
@@ -313,7 +290,7 @@ async function newMeal(
   deps: EngineDeps, userId: string, profile: Profile | null, analysis: AnalyzedMeal,
   at: { id?: string; ts: Date; date: string; model: string | null } & Partial<Pick<MealRecord, "label" | "question" | "photo_compression" | "photo_max_edge">>,
 ): Promise<MealRecord> {
-  const verdicts = await gatedVerdicts(deps, userId, analysis);
+  const verdicts = await gatedVerdicts(deps, userId, analysis, at.date);
   const { ts, ...own } = at;
   return {
     ...analysis,
@@ -336,6 +313,7 @@ async function mealLanded(
 ): Promise<MealLogged> {
   await evaluateMilestones(deps, userId);
   const totals = sumTotals(await deps.store.mealsForDate(userId, record.date));
+  const today = await dayOf(deps, userId, record.date, totals);
   await remember(deps, userId, async () => {
     const greeting = profile && how.greets ? await firstVerdict(deps, userId, profile, record, totals, how.greets, how.caption ?? null) : { lines: [] };
     return {
@@ -357,7 +335,7 @@ async function mealLanded(
   return {
     kind: "logged", mealId: record.id,
     analysis: { ...analysis, verdicts: record.verdicts, healthScore: record.healthScore, ...(record.label ? { label: record.label } : {}) },
-    totals, date: record.date, hint: how.hint,
+    totals, ...(today ? { calories: today.calories } : {}), date: record.date, hint: how.hint,
     ...verdictWordsFor(record.verdicts, profile?.lang ?? "en"),
     ...(how.question ? { question: how.question } : {}),
   };
@@ -656,7 +634,7 @@ export async function editMeal(
   // here would let the stale edit through.
   const updated = await deps.store.updateMealIfVersion(userId, mealId, {
     ...merged,
-    verdicts: await gatedVerdicts(deps, userId, merged),
+    verdicts: await gatedVerdicts(deps, userId, merged, existing.date),
     ...(atN ? { label: atN.label } : {}),
     ...(atP ? { portions: atP.portions } : {}),
     corrected: true,
@@ -700,7 +678,7 @@ export async function editMeal(
   // #119: ONE computed line names the change and what the verdicts did. It is null on an edit
   // that moved nothing (a rename), which keeps #49's rule: the card, and no line about it. The
   // SAME string rides the result — the screen that made the write is where it is shown first.
-  const line = profile ? changeLine(existing, updated, profile) : null;
+  const line = profile ? changeLine((await judged(deps, userId, [existing]))[0]!, updated, profile) : null;
   if (opts.thread !== false) {
     await remember(deps, userId, () => afterCorrection(deps, userId, updated, totals, line));
   }
@@ -740,7 +718,8 @@ export async function redateMeal(
   if (opts.thread === true) {
     await remember(deps, userId, [{ role: "assistant", kind: "meal", mealId: moved.id, event: "redated", speaker: "gabie" }]);
   }
-  return { kind: "redated", mealId: moved.id, analysis: toAnalysis(moved), totals, date };
+  // Another day is another target: the card carries that day's verdict.
+  return { kind: "redated", mealId: moved.id, analysis: toAnalysis((await judged(deps, userId, [moved]))[0]!), totals, date };
 }
 
 /**
@@ -755,8 +734,9 @@ export async function focusMeal(
   focus: MealFocus,
 ): Promise<MealRecord | null> {
   const meal = await deps.store.updateMeal(userId, mealId, { focus });
-  if (meal) await evaluateMilestones(deps, userId);
-  return meal;
+  if (!meal) return null;
+  await evaluateMilestones(deps, userId);
+  return (await judged(deps, userId, [meal]))[0]!;
 }
 
 /**
@@ -1049,7 +1029,7 @@ export async function rewriteMeal(
     items: analysis.items, kcal: analysis.kcal, protein_g: analysis.protein_g, carbs_g: analysis.carbs_g,
     fat_g: analysis.fat_g, satfat_g: analysis.satfat_g, fiber_g: analysis.fiber_g, sugar_g: analysis.sugar_g,
     sodium_mg: analysis.sodium_mg, notes: analysis.notes,
-    verdicts: await gatedVerdicts(deps, userId, analysis),
+    verdicts: await gatedVerdicts(deps, userId, analysis, existing.date),
     // A re-read replaces the values with a fresh machine estimate, so `corrected` resets to false and `question` clears.
     confidence: analysis.confidence, corrected: false, model: deps.config.llmModel, question: null, portions: null,
     label: read.fromLabel ? { servings } : null,
@@ -1074,7 +1054,7 @@ export async function rewriteMeal(
   const totals = sumTotals(await deps.store.mealsForDate(userId, updated.date));
   // #119: a re-read is an edit like any other — the same computed line names what it changed,
   // written only when the read actually moved something.
-  const line = changeLine(existing, updated, profile);
+  const line = changeLine((await judged(deps, userId, [existing]))[0]!, updated, profile);
   if (line) await remember(deps, userId, () => afterCorrection(deps, userId, updated, totals, line));
   return {
     kind: "updated", mealId: existing.id, analysis: toAnalysis(updated), totals, date: updated.date,
@@ -1110,12 +1090,14 @@ const verdictWordsFor = (verdicts: MealRecord["verdicts"], lang: Lang) => ({
 });
 
 async function loggedAs(deps: EngineDeps, userId: string, id: string): Promise<MealLogged | null> {
-  const already = await deps.store.getMeal(userId, id);
-  if (!already) return null;
+  const stored = await deps.store.getMeal(userId, id);
+  if (!stored) return null;
+  const already = (await judged(deps, userId, [stored]))[0]!;
   const totals = sumTotals(await deps.store.mealsForDate(userId, already.date));
+  const on = await dayOf(deps, userId, already.date, totals);
   const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
   return {
-    kind: "logged", mealId: already.id, analysis: toAnalysis(already), totals, date: already.date,
+    kind: "logged", mealId: already.id, analysis: toAnalysis(already), totals, ...(on ? { calories: on.calories } : {}), date: already.date,
     hint: hintFor(already), ...verdictWordsFor(already.verdicts, lang),
   };
 }
@@ -1214,7 +1196,7 @@ export async function pendingMeals(deps: EngineDeps, userId: string): Promise<Me
     // Verdicts and score are recomputed, not read off the row (#2695): a target or restriction that
     // changed since the proposal must not leave the card describing numbers that no longer hold,
     // and confirm recomputes them the same way.
-    const verdicts = await gatedVerdicts(deps, userId, p.analysis);
+    const verdicts = await gatedVerdicts(deps, userId, p.analysis, p.date);
     return {
       kind: "proposed", pendingId: p.id,
       analysis: { ...p.analysis, verdicts, healthScore: healthScore({ ...p.analysis, verdicts }, restrictions) },

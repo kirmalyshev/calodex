@@ -44,7 +44,7 @@ let handle: (req: Request) => Promise<Response>;
 let fetched: string[];
 let serve: (url: string) => Response;
 
-function build(over: Partial<Config> = {}): void {
+function build(over: Partial<Config> = {}, google = true): void {
   config = {
     ...configDefaults(), port: 0, databaseUrl: "memory://test",
     llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
@@ -54,7 +54,7 @@ function build(over: Partial<Config> = {}): void {
   const deps: EngineDeps = { store, config, llm: demoPorts(), push: fakePush(), mail: logMail() };
   handle = createRouter(deps, store, verifier, {
     mcpClients: mcpClients(config, async (url) => { fetched.push(url); return serve(url); }),
-    webProviders: { google: {
+    webProviders: !google ? {} : { google: {
       clientId: "web", local: true, authorizeEndpoint: "https://google.example/authorize", extraAuthorizeParams: {},
       async exchange(code) { return `ok:google:${code}`; },
     } },
@@ -166,6 +166,17 @@ describe("the switch", () => {
     }
     expect((await get(`/start/connect?${await query()}`, { cookie })).status).toBe(404);
     expect((await get(ROUTES.connections, { authorization: `Bearer ${token}` })).status).toBe(404);
+  });
+
+  it("needs somebody to be able to sign in: a code by email is enough, nothing at all is not", async () => {
+    build({ mailProvider: "log" }, false);
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    expect((await ping(null)).status).toBe(401);
+    const { token } = await person();
+    expect((await get(ROUTES.connections, { authorization: `Bearer ${token}` })).status).toBe(200);
+    build({ mailProvider: "off" }, false);
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    expect((await ping(null)).status).toBe(404);
   });
 
   it("is off on a database that says nothing", async () => {

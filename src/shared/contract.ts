@@ -25,6 +25,7 @@ import { isMealReminders, type MealReminders } from "./meal-reminders.ts";
 import type { ExitOfferSwitches, PaywallPromo, WebPaywall } from "./paywall.ts";
 import type { ScriptedLineId } from "./chat.ts";
 import type { ChatPromptId } from "./onboarding-chat.ts";
+import type { DayCalories } from "./budget.ts";
 import type { FoodTargets } from "./types.ts";
 import type { MicroGoals } from "./micro-goals.ts";
 import type { StreakMark, StreakRead } from "./dates.ts";
@@ -1101,8 +1102,8 @@ export interface ProfileResponse {
    *
    * DEFAULT NULL: the switch ships off and nothing is configured. WHILE IT IS LIVE THE EXIT OFFER
    * IS NOT: `exitOfferEnabled` answers false on both platforms (the stored switches are not
-   * written) and `paywall.exitOffer` is null, so a decline never meets a second discount. A server
-   * that predates the field sends none — read that as null.
+   * written) and `paywall.exitOffer` is null, so a decline never meets a second discount. The web keeps
+   * its exit offer while the promotion has no web checkout (calodex_app#4906). A server that predates the field sends none — read that as null.
    */
   promo: PaywallPromo | null;
   /**
@@ -2059,7 +2060,10 @@ export interface DayResponse {
   date: string;
   meals: MealRecord[];
   totals: DailyTotals;
+  /** The day's targets; its kcal is `calories.target`. */
   targets: FoodTargets;
+  /** The day's calories, the one calculation (`dayCalories`): eaten, target, left and over. */
+  calories: DayCalories;
   /** Fibre/sugar/sodium goals the day's totals are read against (#914). Not verdicts. */
   goals: MicroGoals;
   /**
@@ -2067,7 +2071,7 @@ export interface DayResponse {
    * from yesterday's unspent plan, 0 when the switch is off or yesterday had no logged meal. `burned` is 0 when the account has
    * the add-back off, Apple Health has no reading for the day, or there is no BMR to measure the
    * usual days against; `active` is null in the same cases but the last. Every number is
-   * `explainTargets`'s own, never recomputed by a client.
+   * `dayCalories`'s own, never recomputed by a client.
    */
   goal: { plan: number; burned: number; rollover: number; active: number | null; usual: number | null; floor: number };
   /**
@@ -2079,7 +2083,12 @@ export interface DayResponse {
 
 /** DEPRECATED with {@link ROUTES.week} (#103) — superseded by {@link DaysResponse}. */
 export interface WeekResponse {
-  days: DayTotals[];
+  days: IntakeDay[];
+}
+
+/** One logged day's totals with its calories against its own target. */
+export interface IntakeDay extends DayTotals {
+  calories: DayCalories;
 }
 
 /**
@@ -2096,6 +2105,8 @@ export interface WeekResponse {
 export interface DiaryDay extends ChartDay {
   /** YYYY-MM-DD in the account's timezone. */
   date: string;
+  /** What was eaten, for shipped builds: `calories.eaten`, null on a future day. */
+  kcal: number | null;
   /**
    * What the forgiving streak makes of this day (`forgivingStreak`); null for a future day and for
    * a past day before the account's first meal, which no streak has judged.
@@ -2151,8 +2162,8 @@ export interface DaysResponse {
   /** Every calendar day in `[from, to]`, oldest first — the order the strips and bars draw. */
   days: DiaryDay[];
   /**
-   * The account's calorie target, sent once rather than repeated on every row — a day's macros
-   * come from `/v1/diary/day`, this read is the strip's own shape.
+   * The plan's calories: the line the week's bars are drawn against. A day is judged against its
+   * own target, `days[].calories`.
    */
   targetKcal: number;
   /**

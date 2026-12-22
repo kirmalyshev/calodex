@@ -1193,16 +1193,15 @@ describe("the windows a prompt sees are as long as their constants say", () => {
     const userId = await onboard();
     const seen = watchTotalsSince();
     await handleText(deps, userId, { text: "how much protein have I had today?" });
-    expect(seen.length).toBe(1);
-    expect(windowDays(seen[0]!, localDate(CONFIG.timezone))).toBe(7);
+    // The day's own calories read yesterday; the week the prompt sees is the longest window.
+    expect(Math.max(...seen.map((s) => windowDays(s, localDate(CONFIG.timezone))))).toBe(7);
   });
 
   it("builds the repertoire from thirty days, not thirty-one", async () => {
     const userId = await onboard();
     const seen = watchTotalsSince();
     await logPhotoMeal(deps, userId, photo());
-    expect(seen.length).toBe(1);
-    expect(windowDays(seen[0]!, localDate(CONFIG.timezone))).toBe(30);
+    expect(Math.max(...seen.filter((s) => s > "2000").map((s) => windowDays(s, localDate(CONFIG.timezone))))).toBe(30);
   });
 });
 

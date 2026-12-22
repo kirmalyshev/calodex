@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -2682,12 +2682,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       for (const m of meals.values()) {
         if (m.user_id !== userId || m.date < since) continue;
         const row = byDate.get(m.date) ??
-          { date: m.date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0 };
+          { date: m.date, kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, guessed: false };
         row.kcal += m.kcal;
         row.protein_g += m.protein_g;
         row.carbs_g += m.carbs_g;
         row.fat_g += m.fat_g;
         row.satfat_g += m.satfat_g;
+        row.guessed ||= mealIsGuessed(m);
         byDate.set(m.date, row);
       }
       return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));

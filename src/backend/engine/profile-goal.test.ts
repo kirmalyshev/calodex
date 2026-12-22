@@ -9,7 +9,7 @@ import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { patchProfile, type EngineDeps } from "./index.ts";
 import { recordHealthDays } from "./health.ts";
-import { changeWeighIn, trustedWeights } from "./weights.ts";
+import { changeWeighIn, trustedWeights, weights } from "./weights.ts";
 
 let store: Store;
 let deps: EngineDeps;
@@ -90,5 +90,31 @@ describe("C3: one bad scale reading", () => {
     expect((await store.getMilestones(u)).map((m) => m.badge_id)).toEqual(before);
     await changeWeighIn(deps, u, ago(0), null);
     expect((await store.getProfile(u))!.weight_kg).toBe(69);
+  });
+});
+
+describe("F5: a weight typed after the account's day moved back", () => {
+  // `/start` dates by the server's zone and the browser by its own; a flight west does the same.
+  const tomorrow = dateMinus(localDate(configDefaults().timezone), -1);
+
+  it("is the newest one, and replaces the weigh-in already dated tomorrow", async () => {
+    const u = await account();
+    await store.putWeight(u, tomorrow, 98);
+    await patchProfile(deps, u, { weight_kg: 80 });
+    const w = (await weights(deps, u, "all"))!;
+    expect(w.latest).toEqual({ date: tomorrow, kg: 80, source: "manual" });
+    expect((await store.getProfile(u))!.weight_kg).toBe(80);
+  });
+
+  it("stands over a scale reading dated tomorrow, and a deletion then follows the log", async () => {
+    const u = await account();
+    await store.putHealthDays(u, [{ ...emptyHealthDay(tomorrow), weight_kg: 72 }]);
+    await patchProfile(deps, u, { weight_kg: 71 });
+    expect((await weights(deps, u, "all"))!.latest!.kg).toBe(71);
+    await changeWeighIn(deps, u, tomorrow, null);
+    const p = (await store.getProfile(u))!;
+    expect(p.weight_kg).toBe(72);
+    // Never stamped in the future, which would hold back a scale reading taken in the meantime.
+    expect(Date.parse(p.weight_measured_at!)).toBeLessThanOrEqual(Date.now());
   });
 });

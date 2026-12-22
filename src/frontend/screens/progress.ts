@@ -224,7 +224,7 @@ export async function progressScreen(frame: Frame): Promise<HTMLElement> {
       card.append(head, el("p", "t13 m wempty", homeCopyFor(lang).nothingLogged));
       return card;
     }
-    const bars = weekBarsEl(d.days.map((day) => day.logged ? day.kcal : null), d.targetKcal, {
+    const bars = weekBarsEl(d.days.map((day) => day.logged ? day.calories : null), d.targetKcal, {
       todayIndex: d.days.findIndex((day) => day.when === "today"),
       letters,
       planLabel: kcalNumbers(lang)(d.targetKcal),

@@ -481,7 +481,7 @@ describe("burned add-back (#911) — plan + min(500, max(0, active − usual act
   const usual = base.basis.activityDeltaKcal!;
 
   it("without a day's reading the targets are the plan, unchanged", () => {
-    expect(explainTargets(profile(), TODAY, { activeKcal: null, yesterdayLeft: null }).targets).toEqual(base.targets);
+    expect(explainTargets(profile(), TODAY, { activeKcal: null, yesterdayEaten: null }).targets).toEqual(base.targets);
     expect(explainTargets(profile(), TODAY).basis.burnedAddKcal).toBe(0);
   });
 
@@ -550,33 +550,33 @@ describe("rollover (#912) — + min(200, max(0, yesterday's plan − eaten)), on
   const base = explainTargets(profile(), TODAY);
 
   it("adds what was left of yesterday's plan", () => {
-    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayLeft: 144 });
+    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayEaten: base.basis.planKcal - 144 });
     expect(basis.rolloverAddKcal).toBe(144);
     expect(targets.kcal).toBe(base.targets.kcal + 144);
   });
 
   it("caps at 200", () => {
-    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayLeft: 900 });
+    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayEaten: base.basis.planKcal - 900 });
     expect(basis.rolloverAddKcal).toBe(200);
     expect(targets.kcal).toBe(base.targets.kcal + 200);
   });
 
   it("a yesterday that was not logged (null) adds nothing", () => {
-    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayLeft: null });
+    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayEaten: null });
     expect(basis.rolloverAddKcal).toBe(0);
     expect(targets.kcal).toBe(base.targets.kcal);
   });
 
   it("an overshoot never subtracts: yesterday over the plan rolls nothing", () => {
-    for (const yesterdayLeft of [0, -1, -600]) {
-      const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayLeft });
+    for (const past of [0, 1, 600]) {
+      const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: null, yesterdayEaten: base.basis.planKcal + past });
       expect(basis.rolloverAddKcal).toBe(0);
       expect(targets.kcal).toBe(base.targets.kcal);
     }
   });
 
   it("is off when the preference is off", () => {
-    const { targets, basis } = explainTargets(profile({ addback_rollover: false }), TODAY, { activeKcal: null, yesterdayLeft: 150 });
+    const { targets, basis } = explainTargets(profile({ addback_rollover: false }), TODAY, { activeKcal: null, yesterdayEaten: base.basis.planKcal - 150 });
     expect(basis.rolloverAddKcal).toBe(0);
     expect(targets.kcal).toBe(base.targets.kcal);
   });
@@ -584,7 +584,7 @@ describe("rollover (#912) — + min(200, max(0, yesterday's plan − eaten)), on
   it("needs no BMR: the flat-band plan rolls over too", () => {
     const p = profile({ weight_kg: null });
     const plan = explainTargets(p, TODAY);
-    const { targets, basis } = explainTargets(p, TODAY, { activeKcal: 1000, yesterdayLeft: 120 });
+    const { targets, basis } = explainTargets(p, TODAY, { activeKcal: 1000, yesterdayEaten: plan.basis.planKcal - 120 });
     expect(basis.usedFallbackBand).toBe(true);
     expect(basis.burnedAddKcal).toBe(0);
     expect(basis.rolloverAddKcal).toBe(120);
@@ -593,7 +593,7 @@ describe("rollover (#912) — + min(200, max(0, yesterday's plan − eaten)), on
 
   it("burned and rollover add together, each under its own cap", () => {
     const usual = base.basis.activityDeltaKcal!;
-    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: usual + 187, yesterdayLeft: 144 });
+    const { targets, basis } = explainTargets(profile(), TODAY, { activeKcal: usual + 187, yesterdayEaten: base.basis.planKcal - 144 });
     expect(basis.burnedAddKcal).toBe(187);
     expect(basis.rolloverAddKcal).toBe(144);
     expect(targets.kcal).toBe(base.targets.kcal + 187 + 144);
@@ -603,7 +603,7 @@ describe("rollover (#912) — + min(200, max(0, yesterday's plan − eaten)), on
     const p = profile({ goal: "lose", pace: "push", height_cm: 150, weight_kg: 50, birth_year: 1966 });
     const plan = explainTargets(p, TODAY);
     expect(plan.targets.kcal).toBe(KCAL_FLOOR.female);
-    const { targets } = explainTargets(p, TODAY, { activeKcal: null, yesterdayLeft: 200 });
+    const { targets } = explainTargets(p, TODAY, { activeKcal: null, yesterdayEaten: plan.basis.planKcal - 200 });
     const capped = -Math.round(plan.basis.tdee! * MAX_DEFICIT_SHARE);
     expect(targets.kcal).toBe(Math.max(KCAL_FLOOR.female, plan.basis.tdee! + capped + 200));
     expect(targets.kcal).toBeGreaterThanOrEqual(KCAL_FLOOR.female);
@@ -611,14 +611,14 @@ describe("rollover (#912) — + min(200, max(0, yesterday's plan − eaten)), on
 
   it("the floor binds whatever yesterday was: no input may land under it", () => {
     const p = profile({ goal: "lose", pace: "push", height_cm: 150, weight_kg: 50, birth_year: 1966 });
-    for (const yesterdayLeft of [null, -5000, 0, 1, 200, 5000]) {
-      expect(explainTargets(p, TODAY, { activeKcal: null, yesterdayLeft }).targets.kcal).toBeGreaterThanOrEqual(KCAL_FLOOR.female);
+    for (const yesterdayEaten of [null, 0, 1, 1200, 5000]) {
+      expect(explainTargets(p, TODAY, { activeKcal: null, yesterdayEaten }).targets.kcal).toBeGreaterThanOrEqual(KCAL_FLOOR.female);
     }
   });
 
   it("the plan's own basis does not move with a day's rollover", () => {
     const a = explainTargets(profile({ goal: "lose" }), TODAY);
-    const b = explainTargets(profile({ goal: "lose" }), TODAY, { activeKcal: null, yesterdayLeft: 200 });
+    const b = explainTargets(profile({ goal: "lose" }), TODAY, { activeKcal: null, yesterdayEaten: a.basis.planKcal - 200 });
     expect(b.basis.appliedDeltaKcal).toBe(a.basis.appliedDeltaKcal);
     expect(b.basis.planKcal).toBe(a.targets.kcal);
   });

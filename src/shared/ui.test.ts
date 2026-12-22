@@ -30,7 +30,8 @@ const importsOf = (src: string): string[] =>
 const ALLOWED = new Set(["../palette.ts", "../design.ts", "../lang.ts"]);
 
 const offTheList = (src: string): string[] =>
-  importsOf(src).filter((spec) => !(spec.startsWith("./") || ALLOWED.has(spec)));
+  // A type is erased before a browser sees it.
+  importsOf(src.replace(/^import type [^;]*;/gm, "")).filter((spec) => !(spec.startsWith("./") || ALLOWED.has(spec)));
 
 test("the allow-list itself, so the guard below is tested code and not a hoped-for regex", () => {
   expect(offTheList(`import { icons } from "./icons.ts"`)).toEqual([]);
@@ -39,6 +40,7 @@ test("the allow-list itself, so the guard below is tested code and not a hoped-f
   expect(offTheList(`import { t } from "../lang.ts"`)).toEqual([]);
   expect(offTheList(`import { targets } from "../targets.ts"`)).toEqual(["../targets.ts"]);
   expect(offTheList(`import { View } from "react-native"`)).toEqual(["react-native"]);
+  expect(offTheList(`import type { DayCalories } from "../budget.ts";`)).toEqual([]);
   // A re-export and a dynamic import pull a module the same way — both are matched, both fail.
   expect(offTheList(`export { explainTargets } from "../targets.ts"`)).toEqual(["../targets.ts"]);
   expect(offTheList(`const m = await import("../i18n.ts")`)).toEqual(["../i18n.ts"]);

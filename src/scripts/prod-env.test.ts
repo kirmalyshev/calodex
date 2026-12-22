@@ -109,6 +109,24 @@ describe("the paywall switch", () => {
   });
 });
 
+// The example leaves the paywall on, so the by-hand steps are where a self-hoster learns to turn it
+// off (calodex#1183): without it every analysis is refused as subscription-required.
+describe("the README's by-hand steps", () => {
+  const byHand = read("README.md").split("## Host it yourself")[1]!.split("\n## ")[0]!;
+
+  it("turn the paywall off between copying the example and starting the stack", () => {
+    const [copy, off, up] = ["cp .env.prod.example .env.prod", "echo 'EAIT__BACKEND__PAYWALL=off' >> .env.prod", "up -d --build"]
+      .map((step) => byHand.indexOf(step));
+    expect(copy).toBeGreaterThan(-1);
+    expect(off!).toBeGreaterThan(copy!);
+    expect(up!).toBeGreaterThan(off!);
+  });
+
+  it("say that food search needs a key", () => {
+    expect(byHand).toContain("EAIT__BACKEND__FOODDB_READ_KEY");
+  });
+});
+
 describe("every variable the deploy sets is one the backend reads", () => {
   it("offers no EAIT__BACKEND__ setting that config.ts ignores", () => {
     const reads = configReads();
