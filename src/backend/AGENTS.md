@@ -178,7 +178,8 @@ flag in that file, or this provider breaks on the next request.
   `LLM_ROUTE_MAX_TOKENS` likewise defaults to `LLM_MAX_TOKENS`, not 400 — the small cap exists
   for OpenRouter's balance reservation, and a small model reasons past it before its JSON. And a
   routing call that fails anyway yields to a successful speculative meal analysis rather than
-  drop it (the `specOnRouteFailure` flag in `route-turn.ts` — off on OpenRouter). In the prod
+  drop it (`route-turn.ts` — every provider's salvage, calodex#1225: OpenRouter's router overran
+  its own bound and lost a read meal the same way). In the prod
   container `docker-compose.prod.yml` fills those with OpenRouter's values when they are missing,
   so there the env file, not the boot check, is what sets them.
 - **What the server must do**: `LLM_MODEL` reads images, and `response_format` `json_schema` is
@@ -409,7 +410,7 @@ naming it too.
   nothing else, so an assistant's token opens nothing under `/v1` and an app session opens nothing
   at `/mcp`. A client is fetched, and answered, only on a host in `mcpClientHosts`; until its
   document and redirect address are both verified, a refusal is a page and never a redirect. All of
-  it is 404 while the `mcp.server` switch is off. Its calls are counted per ACCOUNT, because every
+  it is 404 while the `mcp.server` switch is off, except for the accounts in `mcpTrialAccounts`. Its calls are counted per ACCOUNT, because every
   user of one assistant arrives from that assistant's own addresses.
 - **An identity comes out of a verified token, never out of a request.** `auth/verify.ts` checks
   signature, issuer, expiry AND audience. Skipping the audience check makes any other app's token a

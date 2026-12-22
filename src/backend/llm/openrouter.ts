@@ -714,7 +714,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
         { name: step.name, onCall: input.onCall, abortedStatus: step.abortedStatus },
         route ? { maxTokens: opts.routeMaxTokens ?? opts.maxTokens, stallMs: opts.routeStallMs } : undefined,
       );
-    }, opts.timeoutMs, { specOnRouteFailure: !openRouter });
+    }, opts.timeoutMs);
   };
 
   /**

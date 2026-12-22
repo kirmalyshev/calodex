@@ -542,6 +542,20 @@ export type MealPatch = Partial<
     "sodium_mg" | "verdicts" | "notes" | "corrected" | "date" | "question" | "model" | "confidence" | "focus" | "label" | "portions">
 >;
 
+/** What a copy kept for undo is filed under. */
+export interface UndoTicket {
+  id: string;
+  connectionId: string;
+  expiresAt: number;
+}
+export interface MealUndo {
+  expiresAt: number;
+  /** The meal as it was. */
+  before: MealRecord;
+  /** The version the correction left the meal at, or null when the change was a deletion. */
+  afterVersion: number | null;
+}
+
 /** One stored photo of a meal. `position` is its order on the plate, 0-based, as uploaded. */
 export interface StoredPhoto {
   position: number;
@@ -1637,6 +1651,24 @@ export interface Store {
   /** Delete expired codes and tokens, and connections with no token left. Returns connections removed. */
   pruneMcp(): Promise<number>;
 
+  // ── Undoing an assistant's change (#1180) ───────────────────────────────────────────────────
+  //
+  // A copy of one meal as it was, for a change made over MCP and for no other. It hangs off the
+  // connection, so a disconnect and an account deletion take it with them, and `deleteMeal` (the
+  // app's own delete) drops every copy of that meal: what a person deletes there is gone.
+  /** Copy the meal and its photos, and delete it, as one write. False when there is no such meal. */
+  deleteMealForUndo(userId: string, mealId: string, undo: UndoTicket): Promise<boolean>;
+  /** The copy, while it is live and only for the connection that made the change. */
+  mealUndo(userId: string, connectionId: string, undoId: string): Promise<MealUndo | null>;
+  /**
+   * Put a deleted meal back with its photos, and spend the copy, as one write. Its version is one past
+   * the copy's: a phone that saw the meal before must read this one as newer. Null when the copy is
+   * gone or a meal with that id exists.
+   */
+  restoreDeletedMeal(userId: string, connectionId: string, undoId: string, verdicts: MealRecord["verdicts"]): Promise<MealRecord | null>;
+  /** Drop the copies past their time, whoever they belong to; how many went. */
+  pruneMealUndo(): Promise<number>;
+
   // ── Email sign-in codes ──────────────────────────────────────────────────────────────────────
   //
   // The six-digit code that IS the `email` provider's credential (#569). Same rule as pairing
@@ -2493,8 +2525,11 @@ export interface Store {
    * `updateMeal` that lands only if the row is still at `version` — the one the caller read with
    * `getMealVersioned`. `"conflict"` means a write got in between: re-read and re-merge, never
    * overwrite. null is the vanished row, as in `updateMeal`.
+   *
+   * `undo` is a connected assistant's correction (#1180): the meal as it was is copied IN THE SAME
+   * WRITE, so there is a copy exactly when the correction landed. A ticket already used throws.
    */
-  updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number): Promise<MealRecord | "conflict" | null>;
+  updateMealIfVersion(userId: string, mealId: string, patch: MealPatch, version: number, undo?: UndoTicket): Promise<MealRecord | "conflict" | null>;
   /** The meal and its photos (#608). True when this call removed the caller's meal. */
   deleteMeal(userId: string, mealId: string): Promise<boolean>;
   /** With each meal's `version`: the phone's mirror into Apple Health orders two copies by it. */
