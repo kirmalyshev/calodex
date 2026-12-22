@@ -22,7 +22,7 @@ import { PKCS8_BEGIN, PKCS8_END, applePrivateKeyFromEnv, configDefaults, demoCon
 const VARS = [
   "EAIT__BACKEND__LLM_REASONING_EFFORT", "EAIT__BACKEND__LLM_PROVIDER_SORT",
   "EAIT__BACKEND__DATABASE_URL", "EAIT__BACKEND__LLM_API_KEY", "EAIT__BACKEND__LLM_BASE_URL", "EAIT__BACKEND__LLM_TIMEOUT_MS", "EAIT__BACKEND__LLM_MODEL", "EAIT__BACKEND__LLM_PROVIDER",
-  "EAIT__BACKEND__LLM_MAX_TOKENS", "EAIT__BACKEND__LLM_CHAT_MODEL",
+  "EAIT__BACKEND__LLM_MAX_TOKENS", "EAIT__BACKEND__LLM_CHAT_MODEL", "EAIT__BACKEND__LLM_ROUTE_STALL_MS", "EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS",
   "EAIT__BACKEND__LLM_INPUT_PRICE_PER_MTOK", "EAIT__BACKEND__LLM_OUTPUT_PRICE_PER_MTOK",
   "EAIT__BACKEND__PENDING_TTL_MINUTES", "EAIT__BACKEND__MAX_UPLOAD_MB", "EAIT__BACKEND__MAX_PHOTOS_PER_MEAL", "EAIT__BACKEND__PORT", "EAIT__BACKEND__HOST", "EAIT__BACKEND__TZ_NAME",
   "EAIT__BACKEND__FREE_ANALYSES", "EAIT__BACKEND__PAYWALL", "EAIT__BACKEND__APPLE_AUDIENCES", "EAIT__BACKEND__GOOGLE_AUDIENCES",
@@ -144,6 +144,23 @@ describe("loadConfig", () => {
     expect(c.llmModel).toBe("qwen2.5vl:3b");
     expect(c.llmChatModel).toBe("qwen3:8b");
     expect(c.llmPricePerMTok).toBeNull();
+    // The routing guards are OpenRouter's: here the operator's model is the only one a retry
+    // could name, a CPU-hosted model can be silent past 15 s to its first chunk, and the small
+    // cap is the reservation's, not this server's (calodex#1207) — unless the variables say else.
+    expect(c.llmRouteStallMs).toBe(0);
+    expect(c.llmRouteMaxTokens).toBe(c.llmMaxTokens);
+    process.env.EAIT__BACKEND__LLM_ROUTE_STALL_MS = "60000";
+    process.env.EAIT__BACKEND__LLM_ROUTE_MAX_TOKENS = "800";
+    const armed = loadConfig();
+    expect(armed.llmRouteStallMs).toBe(60_000);
+    expect(armed.llmRouteMaxTokens).toBe(800);
+  });
+
+  it("defaults the routing guards to OpenRouter's: 15 s stall, 400-token cap", () => {
+    withRequired();
+    const c = loadConfig();
+    expect(c.llmRouteStallMs).toBe(15_000);
+    expect(c.llmRouteMaxTokens).toBe(400);
   });
 
   it("reads a self-hosted price per million tokens, both halves or neither", () => {
