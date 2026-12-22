@@ -178,6 +178,10 @@ function cleanWorkoutDays(
       .sort((a, b) => b.ms - a.ms || a.index - b.index)
       .slice(0, MAX_WORKOUTS_PER_DAY)
       .map(({ workout }) => workout);
+    // Only an explicit empty list empties a day. A non-empty list whose every item failed validation
+    // is not evidence that Health is empty — usually it is the server's zone disagreeing with a
+    // traveller's day — so it leaves what is stored alone.
+    if (list.items.length > 0 && items.length === 0) continue;
     out.push({ date, items });
   }
   return out;
@@ -195,7 +199,8 @@ function cleanWorkout(
   if (typeof raw !== "object" || raw === null) return null;
   const w = raw as Record<string, unknown>;
   if (typeof w.id !== "string" || !UUID.test(w.id)) return null;
-  if (typeof w.kind !== "number" || !Number.isInteger(w.kind)) return null;
+  const id = w.id.toLowerCase();
+  if (typeof w.kind !== "number" || !Number.isInteger(w.kind) || w.kind < 0 || w.kind > 2_147_483_647) return null;
   if (typeof w.start !== "string" || typeof w.end !== "string") return null;
   const start = Date.parse(w.start);
   const end = Date.parse(w.end);
@@ -211,7 +216,7 @@ function cleanWorkout(
     ? w.kcal
     : null;
   return {
-    id: w.id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+    id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
     kcal, activeEnergy: w.activeEnergy,
   };
 }

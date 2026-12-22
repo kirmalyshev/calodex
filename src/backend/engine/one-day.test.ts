@@ -88,6 +88,7 @@ describe("the same day on every surface", () => {
       home: (await day(deps, userId))!.calories,
       strip: (await days(deps, userId, dateMinus(TODAY, 6), TODAY))!.days.at(-1)!.calories,
       week: (await week(deps, userId, 7))![0]!.calories,
+      average: (await average(deps, userId, 0))!.days.find((x) => x.date === TODAY)!.kcal,
     });
     const workout = {
       id: crypto.randomUUID(), kind: 37,
