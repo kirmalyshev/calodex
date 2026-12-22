@@ -947,11 +947,15 @@ export function mergeCorrectionItems(before: readonly MealItem[], after: readonl
   }
   const added: MealItem[] = [];
   for (const it of unkeyed) {
-    const at = before.findIndex((b, i) => !taken.has(i) && same(b, it));
-    if (at === -1) added.push(strip(it));
+    // An exact name over the WHOLE plate before a containing one: an unkeyed "Fried rice" lands on
+    // the "Fried rice" row — the first containment match would claim the plain "Rice" before it.
+    const exact = before.findIndex((b, i) =>
+      !taken.has(i) && (b.name === it.name || (b.name_en !== undefined && b.name_en === it.name_en)));
+    const hit = exact !== -1 ? exact : before.findIndex((b, i) => !taken.has(i) && same(b, it));
+    if (hit === -1) added.push(strip(it));
     else {
-      taken.add(at);
-      slots[at] = strip(it);
+      taken.add(hit);
+      slots[hit] = strip(it);
     }
   }
   const dropped = new Set(

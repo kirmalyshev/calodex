@@ -223,6 +223,17 @@ describe("routeText", () => {
     expect(parts[1]!.image_url!.url.startsWith("data:image/jpeg;base64,")).toBe(true);
   });
 
+  test("a router-supplied correction analysis still buys the text-correction call (calodex#1224)", async () => {
+    // `RouteSchema`'s analysis cannot key a correction — no `from_index`, no `removed_item_indexes`
+    // — so it is never the write: the focused call makes the real one, whatever the router sent.
+    const { llm, bodies } = ports([{ intent: "correction", analysis: ANALYSIS }, ANALYSIS]);
+    const out = await llm.routeText(CHIP_INPUT);
+
+    expect(out.intent).toBe("correction");
+    expect(bodies.length).toBe(2);
+    expect(schemaOf(bodies[1]!)).toBe("text-correction");
+  });
+
   test("a correction without the analysis is corrected FROM the logged meal", async () => {
     const { llm, bodies } = ports([{ intent: "correction" }, ANALYSIS]);
     const out = await llm.routeText(CHIP_INPUT);

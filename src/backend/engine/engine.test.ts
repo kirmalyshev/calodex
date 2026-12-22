@@ -1269,6 +1269,36 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(meal.kcal).toBe(315); // 240 + 75 — the plain rice stayed.
   });
 
+  it("lands an UNKEYED row on its exact name before a containing one", async () => {
+    // The name fallback, with no from_index to lean on: an unkeyed "Fried rice" used to claim the
+    // plain "Rice" — the first row its name tokens contain — and overwrite it. Exact name over the
+    // whole plate first; containment only after.
+    const TWO_RICES: AnalyzedMeal = {
+      ...PLATE,
+      items: [
+        { name: "Rice", name_en: "white rice", grams: 200, kcal: 240, protein_g: 4, carbs_g: 56, fat_g: 0.6, kcal_per_100g: 120 },
+        { name: "Fried rice", name_en: "fried rice", grams: 300, kcal: 450, protein_g: 9, carbs_g: 60, fat_g: 18, kcal_per_100g: 150 },
+      ],
+      kcal: 690,
+    };
+    const UNKEYED_FIFTY: CorrectedMeal = {
+      ...TWO_RICES,
+      items: [{ ...TWO_RICES.items[1]!, grams: 50, kcal: 75, protein_g: 1.5, carbs_g: 10, fat_g: 3 }],
+      kcal: 75,
+    };
+    const d = makeDeps({}, { ...demoPorts(), analyzePhoto: async () => TWO_RICES,
+      routeText: async () => ({ intent: "correction" as const, analysis: UNKEYED_FIFTY }) });
+    const userId = await onboard();
+    const res0 = await logPhotoMeal(d, userId, photo());
+    if (!isMeal(res0) || res0.kind !== "logged") throw new Error(`expected logged, got ${res0.kind}`);
+    const res = await handleText(d, userId, { text: "the fried rice was 50 g", focusMealId: res0.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    const meal = (await store.getMeal(userId, res0.mealId))!;
+    expect(meal.items.map((i) => i.name)).toEqual(["Rice", "Fried rice"]);
+    expect(meal.items[1]!.grams).toBe(50);
+    expect(meal.kcal).toBe(315);
+  });
+
   it("still lets an identity correction replace the plate", async () => {
     // "This is laksa" is the prompt's own rule: the answer names the dish and lists every logged
     // item the new identity drops — positions, not brevity, carry the removal.
