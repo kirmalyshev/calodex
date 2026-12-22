@@ -110,6 +110,10 @@ are marked read-only or destructive so it appears.
   allowance, because each one can make this server fetch a document.
 - The admin switch `mcp.server` ships off. While it is off every path above answers 404, tokens already
   issued included, and the settings row is not sent to the clients.
+- `EAIT__BACKEND__MCP_TRIAL_ACCOUNTS` names accounts it is on for while the switch is off, for a trial on the
+  real address. The public paths (metadata, `/mcp` without a token, the step before sign-in) then answer
+  everybody; the consent page, the tools and the settings answer 404 or 401 to any other account. Taking an account
+  off the list, which needs a restart, stops its next call. The switch, once on, is on for everybody.
 - One log line per call: account, connection, tool, outcome, duration. Never arguments, results or names.
 
 ## Threats, and the test that stops each

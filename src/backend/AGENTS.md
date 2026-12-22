@@ -402,7 +402,7 @@ naming it too.
   nothing else, so an assistant's token opens nothing under `/v1` and an app session opens nothing
   at `/mcp`. A client is fetched, and answered, only on a host in `mcpClientHosts`; until its
   document and redirect address are both verified, a refusal is a page and never a redirect. All of
-  it is 404 while the `mcp.server` switch is off. Its calls are counted per ACCOUNT, because every
+  it is 404 while the `mcp.server` switch is off, except for the accounts in `mcpTrialAccounts`. Its calls are counted per ACCOUNT, because every
   user of one assistant arrives from that assistant's own addresses.
 - **An identity comes out of a verified token, never out of a request.** `auth/verify.ts` checks
   signature, issuer, expiry AND audience. Skipping the audience check makes any other app's token a

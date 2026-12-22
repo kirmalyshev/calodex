@@ -25,7 +25,13 @@ const REFRESH_GRACE_MS = 30 * 1000;
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 
-export const mcpEnabled = (deps: EngineDeps): Promise<boolean> => switchOn(deps, "mcp.server");
+/** Whether the server exists for anybody: what a request that names no account is asked. */
+export const mcpEnabled = async (deps: EngineDeps): Promise<boolean> =>
+  deps.config.mcpTrialAccounts.length > 0 || switchOn(deps, "mcp.server");
+
+/** Whether it exists for this account: the switch, or a place on the trial list. */
+export const mcpEnabledFor = async (deps: EngineDeps, userId: string): Promise<boolean> =>
+  deps.config.mcpTrialAccounts.includes(userId) || switchOn(deps, "mcp.server");
 
 export interface McpAuthorization {
   client: McpClient;
@@ -160,7 +166,7 @@ export async function revokeMcpToken(deps: EngineDeps, form: URLSearchParams): P
 /** The account behind a request at `/mcp`. A host taken off the list ends the access it had given. */
 export async function mcpAccess(deps: EngineDeps, token: string): Promise<McpAccess | null> {
   const access = await deps.store.mcpAccess(await hashToken(token));
-  return access !== null && clientListed(deps.config, access.clientId) ? access : null;
+  return access !== null && clientListed(deps.config, access.clientId) && await mcpEnabledFor(deps, access.userId) ? access : null;
 }
 
 export async function connections(deps: EngineDeps, userId: string, issuer: string): Promise<ConnectionsResponse> {

@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import { Client, StreamableHTTPClientTransport, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import { ROUTES, dateMinus, dayBudget, emptyHealthDay, localDate, type ConnectionsResponse, type DayResponse, type FoodRef, type MealRecord } from "@eait/shared";
-import { configDefaults, type Config } from "../config.ts";
+import { configDefaults, type Config, loadConfig } from "../config.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
 import { days, handleText, type EngineDeps } from "../engine/index.ts";
 import { gatedVerdicts } from "../engine/day-ledger.ts";
@@ -161,6 +161,45 @@ describe("discovery", () => {
     build({ publicWebUrl: "https://app.example.com" });
     await store.setSwitch("mcp.server", true, crypto.randomUUID());
     expect(await (await get("/.well-known/oauth-authorization-server")).json()).toMatchObject({ issuer: "https://app.example.com" });
+  });
+});
+
+describe("the trial list", () => {
+  it("opens the server for the listed accounts while the switch is off, and for nobody else", async () => {
+    const [tester, other] = [await person(), await person()];
+    const others = await (await trade(await codeOf(await consent(other.cookie, await query())))).json() as Tokens;
+    await store.setSwitch("mcp.server", false, crypto.randomUUID());
+    expect((await get("/.well-known/oauth-authorization-server")).status).toBe(404);
+
+    config.mcpTrialAccounts = [tester.userId];
+    expect((await get("/.well-known/oauth-authorization-server")).status).toBe(200);
+    const list = (token: string) => get("/v1/connections", { authorization: `Bearer ${token}` });
+    expect((await list(tester.token)).status).toBe(200);
+    expect((await list(other.token)).status).toBe(404);
+
+    expect((await get(`/start/connect?${await query()}`, { cookie: other.cookie })).status).toBe(404);
+    expect((await consent(other.cookie, await query())).status).toBe(404);
+    const call = (t: Tokens) => post("/mcp", new URLSearchParams(), { authorization: `Bearer ${t.access_token}` });
+    expect((await call(others)).status).toBe(401);
+
+    const tokens = await (await trade(await codeOf(await consent(tester.cookie, await query())))).json() as Tokens;
+    expect((await call(tokens)).status).not.toBe(401);
+    config.mcpTrialAccounts = [];
+    expect((await call(tokens)).status).toBe(404);
+  });
+
+  it("takes account ids only", () => {
+    const key = "EAIT__BACKEND__MCP_TRIAL_ACCOUNTS";
+    const before = process.env[key];
+    try {
+      const id = crypto.randomUUID();
+      process.env[key] = ` ${id.toUpperCase()} `;
+      expect(loadConfig().mcpTrialAccounts).toEqual([id]);
+      process.env[key] = "pat@example.com";
+      expect(() => loadConfig()).toThrow(key);
+    } finally {
+      if (before === undefined) delete process.env[key]; else process.env[key] = before;
+    }
   });
 });
 

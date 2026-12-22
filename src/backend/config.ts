@@ -470,6 +470,11 @@ export interface Config {
    * comma-separated list of host names.
    */
   mcpClientHosts: string[];
+  /**
+   * The accounts the MCP server is on for while the `mcp.server` switch is off: a trial on the real
+   * address. `EAIT__BACKEND__MCP_TRIAL_ACCOUNTS`, user ids. The switch, once on, is on for everybody.
+   */
+  mcpTrialAccounts: string[];
 
   /**
    * The Telegram connector's bot token, from @BotFather. A secret: `redact()` masks it, and a
@@ -735,6 +740,15 @@ function mcpClientHostsFromEnv(): string[] {
   return hosts.length > 0 ? hosts : configDefaults().mcpClientHosts;
 }
 
+/** User ids. Anything else is a startup error, not an account the trial silently leaves out. The value is not repeated: it may be an address. */
+function mcpTrialAccountsFromEnv(): string[] {
+  const ids = list("EAIT__BACKEND__MCP_TRIAL_ACCOUNTS").map((id) => id.toLowerCase());
+  if (!ids.every((id) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))) {
+    throw new Error("[eait] EAIT__BACKEND__MCP_TRIAL_ACCOUNTS takes a comma-separated list of user ids");
+  }
+  return ids;
+}
+
 /** `productId=days` pairs. A pair that does not read is a startup error, not a reward of nothing. */
 function referralRewardDaysFromEnv(pairs: string[]): Record<string, number> {
   return Object.fromEntries(pairs.map((pair) => {
@@ -924,6 +938,7 @@ export function configDefaults(): Config {
     telegramBotUsername: "",
     adminBootstrapUserId: "",
     campaignStaffIds: [],
+    mcpTrialAccounts: [],
     pushDailyMax: null,
     landingUrl: "",
     termsUrl: "",
@@ -1209,6 +1224,7 @@ export function loadConfig(): Config {
     publicWebUrl: (process.env.EAIT__BACKEND__PUBLIC_WEB_URL ?? d.publicWebUrl).replace(/\/$/, ""),
     publicWebAliases: httpsOrigins("EAIT__BACKEND__PUBLIC_WEB_ALIASES"),
     mcpClientHosts: mcpClientHostsFromEnv(),
+    mcpTrialAccounts: mcpTrialAccountsFromEnv(),
     telegramBotToken: telegramBotTokenFromEnv(),
     fooddbReadKey: (process.env.EAIT__BACKEND__FOODDB_READ_KEY ?? "").trim(),
     fooddbUrl: (process.env.EAIT__BACKEND__FOODDB_URL ?? "").trim() || d.fooddbUrl,
@@ -1448,6 +1464,7 @@ export function demoConfig(): Config {
     // And the same origins it may be KNOWN under (#995), for the same argument.
     publicWebAliases: httpsOrigins("EAIT__BACKEND__PUBLIC_WEB_ALIASES"),
     mcpClientHosts: mcpClientHostsFromEnv(),
+    mcpTrialAccounts: mcpTrialAccountsFromEnv(),
     googleWebClientId: process.env.EAIT__BACKEND__GOOGLE_WEB_CLIENT_ID ?? "",
     googleWebClientSecret: process.env.EAIT__BACKEND__GOOGLE_WEB_CLIENT_SECRET ?? "",
     appleServiceId: process.env.EAIT__BACKEND__APPLE_SERVICE_ID ?? "",

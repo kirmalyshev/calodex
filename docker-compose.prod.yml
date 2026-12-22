@@ -167,6 +167,8 @@ services:
       EAIT__BACKEND__PUBLIC_WEB_ALIASES: ${EAIT__BACKEND__PUBLIC_WEB_ALIASES:-}
       # The hosts an AI assistant may connect from over MCP; empty is the list in config.ts.
       EAIT__BACKEND__MCP_CLIENT_HOSTS: ${EAIT__BACKEND__MCP_CLIENT_HOSTS:-}
+      # The accounts the MCP server is on for while the admin's switch is off; empty is nobody.
+      EAIT__BACKEND__MCP_TRIAL_ACCOUNTS: ${EAIT__BACKEND__MCP_TRIAL_ACCOUNTS:-}
 
       # Empty lists mean that provider's route refuses rather than verifying without an audience
       # check, which is the correct default for an instance that has registered no OAuth client.
