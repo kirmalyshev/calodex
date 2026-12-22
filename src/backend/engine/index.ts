@@ -55,7 +55,7 @@ export {
   type RedeemRefusal, type ReferralAdminView,
 } from "./referral.ts";
 export { mintPairingCode } from "./pairing.ts";
-export { recordHealthDays, healthTrend, pruneAgedHealthDays } from "./health.ts";
+export { recordHealthDays, healthTrend, healthWorkouts, pruneAgedHealthDays } from "./health.ts";
 export {
   completeSignIn, signInWithProvider, identitiesFor, isAnonymous, linkTelegram, revokeAppleIdentity, unlinkIdentity,
 } from "./identity.ts";

@@ -12,8 +12,8 @@
 // `targets.ts` is untouched by this file.
 
 import {
-  HEALTH_RETENTION_DAYS, isAcceptableWeightKg, localDate, sanitizeHealthDay, windowStart,
-  type HealthDay, type HealthDaysResponse, type HealthResponse,
+  HEALTH_RETENTION_DAYS, isAcceptableWeightKg, isCalendarDate, localDate, sanitizeHealthDay, windowStart,
+  type HealthDay, type HealthDaysResponse, type HealthResponse, type HealthWorkout, type HealthWorkoutDay, type HealthWorkoutsResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { evaluateMilestones } from "./milestones.ts";
@@ -44,6 +44,7 @@ export async function recordHealthDays(
   userId: string,
   days: HealthDay[],
   weightMeasuredAt?: string,
+  workoutDays?: HealthWorkoutDay[],
 ): Promise<HealthDaysResponse | null> {
   const profile = await deps.store.getProfile(userId);
   if (!profile || profile.onboarded_at === null) return null;
@@ -70,9 +71,14 @@ export async function recordHealthDays(
     if (ok.date > today || ok.date < oldest) continue;
     clean.push(ok);
   }
-  if (clean.length === 0) return { accepted: 0 };
+  const cleanWorkouts = workoutDays === undefined
+    ? undefined
+    : cleanWorkoutDays(workoutDays, deps.config.timezone, oldest, today);
+  if (clean.length === 0 && (cleanWorkouts === undefined || cleanWorkouts.length === 0)) {
+    return { accepted: 0 };
+  }
 
-  await deps.store.putHealthDays(userId, clean);
+  await deps.store.putHealthDays(userId, clean, cleanWorkouts);
   await evaluateMilestones(deps, userId);
 
   // ── the one metric with an effect ──
@@ -106,6 +112,127 @@ export async function recordHealthDays(
   // happens to refresh it.
   const view = await profileView(deps, userId);
   return { accepted: clean.length, ...(view ? { profile: view } : {}) };
+}
+
+const MAX_WORKOUTS_PER_DAY = 50;
+const MAX_WORKOUT_MS = 24 * 60 * 60 * 1000;
+const MAX_WORKOUT_KCAL = 20_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Validate and reduce one request's workout lists.
+ *
+ * The list for a date is AUTHORITATIVE, so validation never repairs one workout into another shape:
+ * what cannot be a workout is dropped before replacement, and what survives is the whole truth the
+ * store writes. Two reductions happen here rather than in the store because they are product rules:
+ * overlapping recordings of one effort collapse to the longer one, and only the fifty longest of
+ * what remains are kept. The count is then simply the list's length, which is what keeps the badges
+ * and the list from ever disagreeing.
+ */
+function cleanWorkoutDays(
+  input: readonly HealthWorkoutDay[],
+  zone: string,
+  oldest: string,
+  today: string,
+): HealthWorkoutDay[] {
+  const now = Date.now();
+  const out: HealthWorkoutDay[] = [];
+  for (const list of input) {
+    if (typeof list !== "object" || list === null || !isCalendarDate(String(list.date)) || !Array.isArray(list.items)) continue;
+    const date = String(list.date);
+    if (date > today || date < oldest) continue;
+
+    // The last occurrence of one id wins. Health edits the recording, and the primary key is the
+    // id — keeping both would count one workout twice before overlap is even considered.
+    const byId = new Map<string, { workout: HealthWorkout; ms: number; index: number }>();
+    list.items.forEach((raw, index) => {
+      const workout = cleanWorkout(raw, date, zone, oldest, today, now);
+      if (workout) byId.set(workout.id, { workout, ms: Date.parse(workout.end) - Date.parse(workout.start), index });
+    });
+
+    // Longest first is what makes "the longer survives" rather than "whichever came first survives".
+    // An overlap of at least half the shorter recording is one effort recorded twice; anything less
+    // is two workouts that merely touched.
+    const kept: { workout: HealthWorkout; ms: number; index: number }[] = [];
+    for (const candidate of [...byId.values()].sort((a, b) => b.ms - a.ms || a.index - b.index)) {
+      const start = Date.parse(candidate.workout.start);
+      const end = Date.parse(candidate.workout.end);
+      const duplicate = kept.some((other) => {
+        const otherStart = Date.parse(other.workout.start);
+        const otherEnd = Date.parse(other.workout.end);
+        const overlap = Math.max(0, Math.min(end, otherEnd) - Math.max(start, otherStart));
+        return overlap * 2 >= Math.min(candidate.ms, other.ms);
+      });
+      if (!duplicate) kept.push(candidate);
+    }
+
+    // The cap is measured AFTER duplicate recordings are gone, and it keeps the longest. Ties stay
+    // in request order so the reduction is deterministic rather than dependent on a map's mood.
+    const items = [...kept]
+      .sort((a, b) => b.ms - a.ms || a.index - b.index)
+      .slice(0, MAX_WORKOUTS_PER_DAY)
+      .map(({ workout }) => workout);
+    out.push({ date, items });
+  }
+  return out;
+}
+
+/** One workout, or null when it cannot be one. Calories are the only field repaired: out of range is unknown. */
+function cleanWorkout(
+  raw: unknown,
+  date: string,
+  zone: string,
+  oldest: string,
+  today: string,
+  now: number,
+): HealthWorkout | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const w = raw as Record<string, unknown>;
+  if (typeof w.id !== "string" || !UUID.test(w.id)) return null;
+  if (typeof w.kind !== "number" || !Number.isInteger(w.kind)) return null;
+  if (typeof w.start !== "string" || typeof w.end !== "string") return null;
+  const start = Date.parse(w.start);
+  const end = Date.parse(w.end);
+  if (Number.isNaN(start) || Number.isNaN(end)) return null;
+  if (end <= start || end > now || end - start > MAX_WORKOUT_MS) return null;
+  const startDate = localDate(zone, new Date(start));
+  // The day key is not trusted because it was sent; it is trusted because the start instant,
+  // computed in this server's zone, lands on it. That is also what makes an across-midnight workout
+  // the day it started rather than the day it ended.
+  if (startDate !== date || startDate > today || startDate < oldest) return null;
+  if (typeof w.activeEnergy !== "boolean") return null;
+  const kcal = typeof w.kcal === "number" && Number.isFinite(w.kcal) && w.kcal >= 0 && w.kcal <= MAX_WORKOUT_KCAL
+    ? w.kcal
+    : null;
+  return {
+    id: w.id, kind: w.kind, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
+    kcal, activeEnergy: w.activeEnergy,
+  };
+}
+
+/** The stored workout lists, grouped newest day first. Null when not onboarded. */
+export async function healthWorkouts(
+  deps: EngineDeps,
+  userId: string,
+  days: number,
+): Promise<HealthWorkoutsResponse | null> {
+  const profile = await deps.store.getProfile(userId);
+  if (!profile || profile.onboarded_at === null) return null;
+
+  const window = Math.max(1, Math.min(HEALTH_RETENTION_DAYS, Math.floor(days) || 1));
+  const since = windowStart(localDate(deps.config.timezone), window);
+  const rows = await deps.store.healthWorkoutsSince(userId, since);
+  const byDate = new Map<string, HealthWorkout[]>();
+  for (const { date: _date, ...workout } of rows) {
+    const items = byDate.get(_date) ?? [];
+    items.push(workout);
+    byDate.set(_date, items);
+  }
+  return {
+    workouts: [...byDate.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([date, items]) => ({ date, items })),
+  };
 }
 
 /**

@@ -26,7 +26,7 @@ import {
 } from "@eait/shared";
 import {
   localDate, dateMinus, emptyHealthDay, firstVerdictLines, zonedMidnight, FIXTURE_THREAD,
-  type HealthDay,
+  type HealthDay, type HealthWorkoutDay,
 } from "@eait/shared";
 import type { ChatAppend, OnboardingExperiment, ProfilePatch, Store } from "../store.ts";
 import { join } from "node:path";
@@ -773,6 +773,7 @@ export async function seedDevData(store: Store, opts: SeedOptions): Promise<Seed
     // in-bed minutes were all in that state. A test now fails when any metric is absent from the
     // whole week, which is the same guard `scripts/health-fake.test.ts` puts on the phone's source.
     const healthDays: HealthDay[] = [];
+    const workoutDays: HealthWorkoutDay[] = [];
     // The board persona's span is its own: the weigh-in line reaches further back than its week
     // of meals does, and her scale's readings are authored, not jittered — a random number on a
     // drawn chart is the board disagreeing with itself.
@@ -814,7 +815,21 @@ export async function seedDevData(store: Store, opts: SeedOptions): Promise<Seed
         day.asleep_minutes = asleep;
         day.in_bed_minutes = asleep + Math.round(10 + jitter(`${seed}:b`) * 30);
       }
-      if (back % 5 === 0) day.workouts = 1;
+      if (back % 5 === 0) {
+        day.workouts = 1;
+        // The one sample-shaped list beside the aggregates. Its calories are deliberately inside
+        // active_kcal rather than added again, exactly as Health reports them.
+        const start = atClock(opts.timezone, date, back === 0 ? "17:42" : "07:10");
+        const minutes = back === 0 ? 32 : 46;
+        workoutDays.push({
+          date,
+          items: [{
+            id: crypto.randomUUID(), kind: back === 0 ? 37 : 52,
+            start: start.toISOString(), end: new Date(start.getTime() + minutes * 60_000).toISOString(),
+            kcal: back === 0 ? 231 : 168, activeEnergy: true,
+          }],
+        });
+      }
 
       healthDays.push(day);
     }
@@ -829,7 +844,7 @@ export async function seedDevData(store: Store, opts: SeedOptions): Promise<Seed
         healthDays.push(day);
       }
     }
-    await store.putHealthDays(userId, healthDays);
+    await store.putHealthDays(userId, healthDays, workoutDays);
 
     out.push({
       key: persona.key, deviceId, userId, summary: persona.summary, meals,

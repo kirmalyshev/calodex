@@ -190,8 +190,8 @@ describe("workouts", () => {
     start: at(date, startMin), end: at(date, startMin + lengthMin),
     kcal: 231, activeEnergy: true, ...over,
   });
-  const send = (userId: string, days: Parameters<typeof day>[0][] = [], workouts: { date: string; items: unknown[] }[] = []) =>
-    recordHealthDays(deps, userId, days as HealthDay[], undefined, workouts as never);
+  const send = (userId: string, days: HealthDay[] = [], workouts: { date: string; items: unknown[] }[] = []) =>
+    recordHealthDays(deps, userId, days, undefined, workouts as never);
   const list = async (userId: string, date: string) => store.healthWorkoutsForDate(userId, date);
   const count = async (userId: string, date: string) =>
     (await store.healthDaysSince(userId, date)).find((d) => d.date === date)?.workouts ?? null;
@@ -312,9 +312,14 @@ describe("workouts", () => {
     const good = hk(date, 8 * 60, 30);
     const badId = hk(date, 10 * 60, 30, { id: "not-a-uuid" });
     const backwards = hk(date, 12 * 60, 30, { start: at(date, 13 * 60), end: at(date, 12 * 60) });
+    const malformed = hk(date, 13 * 60, 30, { start: "not-a-time" });
     const tooLong = hk(date, 14 * 60, 24 * 60 + 1);
     const wrongDay = { ...hk(date, 18 * 60, 30), start: at(ago(2), 18 * 60), end: at(ago(2), 18 * 60 + 30) };
-    await send(userId, [], [{ date, items: [good, badId, backwards, tooLong, wrongDay] }]);
+    const future = hk(date, 20 * 60, 30, {
+      start: new Date(Date.now() + 60 * 60_000).toISOString(),
+      end: new Date(Date.now() + 90 * 60_000).toISOString(),
+    });
+    await send(userId, [], [{ date, items: [good, badId, backwards, malformed, tooLong, wrongDay, future] }]);
     expect((await list(userId, date)).map((w) => w.id)).toEqual([good.id]);
   });
 

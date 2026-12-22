@@ -281,6 +281,13 @@ describe("seedDevData", () => {
     // Plus the three sparse backfill rows (scale readings with nothing else on the day) — the
     // weigh-ins of 6, 16 and 23 July.
     expect(anna.healthDays).toBe(SEEDED_WEEK.length + 3);
+
+    // The workouts behind the counts are seeded too: later screens read the list, not the number.
+    const workouts = await store.healthWorkoutsSince(anna.userId, SEEDED_WEEK[SEEDED_WEEK.length - 1]!);
+    expect(workouts).toHaveLength(2);
+    for (const w of workouts) {
+      expect(days.find((d) => d.date === w.date)?.workouts).toBe(1);
+    }
   });
 
   test("the seeded trend has gaps, because a real one does", async () => {
