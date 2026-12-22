@@ -4,11 +4,11 @@
 // ever be posted to with it, and an authorization endpoint anywhere else would mean widening it.
 
 import {
-  allowMcpAuthorization, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, readMcpAuthorization,
+  allowMcpAuthorization, assistantsAllowed, denyMcpAuthorization, isAnonymous, mcpClientListed, mcpEnabled, readMcpAuthorization,
   type EngineDeps,
 } from "../engine/index.ts";
 import type { McpClients } from "../mcp/clients.ts";
-import { connect, connectLeaving, connectRefused, html } from "./page.ts";
+import { connect, connectLeaving, connectRefused, connectSubscribe, html } from "./page.ts";
 
 /** Longer than any real request, and short enough for the cookie that carries it across a sign-in. */
 const MAX_REQUEST = 2_000;
@@ -21,6 +21,8 @@ export interface ConnectContext {
   origin: string;
   userId: string | null;
   path: string;
+  /** The web app's paywall, or null on a host that serves no web app. */
+  pay: string | null;
   /** Spent before a document is fetched, per ACCOUNT: the address in it is one a stranger can vary. */
   limit: (userId: string) => number | null;
 }
@@ -66,6 +68,8 @@ export async function connectRoute(req: Request, url: URL, ctx: ConnectContext):
   if (read.kind === "refused") return page(connectRefused(read.reason), 400);
   if (read.kind === "redirect") return { kind: "go", location: read.location };
   const { request } = read;
+  // Before the form is read too: a posted yes is refused like the page is.
+  if (!(await assistantsAllowed(deps, ctx.userId))) return page(connectSubscribe(request.client.name, ctx.pay));
 
   // Answered only for the account the page named. Signed in as another since: the page again, naming that one.
   if (form !== null && form.get("account") === ctx.userId) {

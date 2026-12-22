@@ -4,7 +4,7 @@
 // OFF IS 404 ON EVERY PATH, like `/admin`: the switch, and a host where nobody can sign in to consent.
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { MCP_PATH, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
+import { MCP_PATH, assistantsAllowed, forAccount, mcpAccess, mcpEnabled, mcpToken, revokeMcpToken, type EngineDeps } from "../engine/index.ts";
 import { toolServer, type LimitBilled } from "../mcp/tools.ts";
 import { boundedText, registered } from "../mcp/clients.ts";
 import { START_PREFIX } from "../web/start.ts";
@@ -119,7 +119,8 @@ async function endpoint(req: Request, ctx: McpContext): Promise<Response> {
   if (wait !== null) return json({ error: "rate-limited" }, 429, { "retry-after": String(wait) });
   // Dated by the zone the person's phone last reported: an assistant's servers have no zone of theirs.
   const deps = await forAccount(ctx.deps, access.userId);
-  const server = createMcpHandler(() => toolServer(deps, access, ctx.limitBilled), {
+  const allowed = await assistantsAllowed(deps, access.userId);
+  const server = createMcpHandler(() => toolServer(deps, access, ctx.limitBilled, allowed), {
     maxRequestBodySize: MAX_CALL_BYTES,
     onerror: (e) => console.error(`[eait] mcp: ${e.name}`),
   });

@@ -6,7 +6,7 @@ export { forAccount } from "./zone.ts";
 export { checkCaps, type CapScope } from "./caps.ts";
 export { adminUserChat, adminUserDiary, adminRangeOf, adminWindowEcho, ADMIN_MEAL_ROWS, adminRecognitions, adminRecognition, type AdminDiary } from "./admin.ts";
 export {
-  adminUsers, adminUserSummary, applyRevenueCatEvent, applyRevenueCatTransfer, dailyPhotoCap, entitlementFor,
+  adminUsers, adminUserSummary, applyRevenueCatEvent, applyRevenueCatTransfer, assistantsAllowed, dailyPhotoCap, entitlementFor,
   freeAnalysesFor, setUserCap, userCap,
   type AdminUser, type AdminUserSummary, type AdminUsers, type ApplyOutcome, type RevenueCatEvent,
   type RevenueCatTransfer, type UserCap,

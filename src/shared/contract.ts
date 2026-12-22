@@ -910,8 +910,8 @@ export interface McpConnection {
 }
 
 export interface ConnectionsResponse {
-  /** The address a person adds in their assistant. */
-  url: string;
+  /** The address a person adds in their assistant, or null when that needs a subscription they do not have. */
+  url: string | null;
   connections: McpConnection[];
 }
 

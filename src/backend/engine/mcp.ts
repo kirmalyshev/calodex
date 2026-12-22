@@ -10,6 +10,7 @@ import { timingSafeEqual } from "../auth/timingsafe.ts";
 import { clientListed, redirectAllowed, type McpClient, type McpClients } from "../mcp/clients.ts";
 import type { McpAccess, McpTokenPair } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
+import { assistantsAllowed } from "./entitlement.ts";
 import { switchOn } from "./switches.ts";
 
 /** The endpoint itself. `${origin}${MCP_PATH}` is the resource every token is for. */
@@ -164,7 +165,7 @@ export async function mcpAccess(deps: EngineDeps, token: string): Promise<McpAcc
 
 export async function connections(deps: EngineDeps, userId: string, issuer: string): Promise<ConnectionsResponse> {
   return {
-    url: `${issuer}${MCP_PATH}`,
+    url: (await assistantsAllowed(deps, userId)) ? `${issuer}${MCP_PATH}` : null,
     connections: (await deps.store.mcpConnections(userId)).map((c) => ({
       id: c.id, name: c.clientName, host: new URL(c.clientId).hostname,
       connectedAt: new Date(c.createdAt).toISOString(), lastUsedAt: new Date(c.lastUsedAt).toISOString(),

@@ -46,6 +46,20 @@ export function connect(v: ConnectView): string {
 `, "en", "ob");
 }
 
+/** Asked by somebody without a subscription. No Allow, and nothing goes back to the assistant. `pay` is null where no web app is served. */
+export function connectSubscribe(client: string, pay: string | null): string {
+  const heading = COPY.subscribeHeading;
+  return shell(heading, `${wtop()}
+<div class="wmain one"><div class="wcol">
+<div class="sup">
+<h1>${escape(heading)}</h1>
+<p class="sub">${escape(fill(COPY.subscribe, { brand: currentBrand().name, client }))}</p>
+${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(COPY.seePlans)}</a>`}
+</div>
+</div></div>
+`, "en", "ob");
+}
+
 /**
  * After Allow or Don't allow: sends the browser on to the client. A PAGE AND NOT A REDIRECT, because a
  * browser holds every later hop of a form's redirect to `form-action`, and some clients' own addresses

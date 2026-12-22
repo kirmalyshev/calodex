@@ -72,13 +72,22 @@ beforeEach(async () => {
 });
 afterEach(() => { setSystemTime(); });
 
-/** A signed-in, onboarded person: their account, app token and web session cookie. */
-async function person(subject: string = crypto.randomUUID()) {
+/** A subscription running for `days` from now; a negative number is one that ended. Each call is a later event. */
+let events = 0;
+async function subscribe(userId: string, days = 30): Promise<void> {
+  await store.putEntitlement(userId, {
+    expiresAt: new Date(Date.now() + days * 86_400_000).toISOString(), productId: "monthly", eventAt: new Date(Date.now() + ++events).toISOString(),
+  });
+}
+
+/** A signed-in, onboarded subscriber: their account, app token and web session cookie. */
+async function person(subject: string = crypto.randomUUID(), paid = true) {
   const userId = await store.createUser("en");
   await store.addIdentity(userId, "google", subject);
   await store.setIdentityEmail(userId, "google", subject, "pat@example.com");
   await store.patchProfile(userId, { onboarded_at: new Date().toISOString() });
   const token = await store.issueToken(userId);
+  if (paid) await subscribe(userId);
   return { userId, token, cookie: `eait_web=${token}` };
 }
 
@@ -781,10 +790,8 @@ describe("the read tools", () => {
 
 describe("the write tools", () => {
   const today = () => localDate(config.timezone);
-  /** Connected, and allowed `analyses` model reads: there is no free tier. */
-  async function writer(analyses = 20) {
+  async function writer() {
     const who = await connected();
-    await store.setFreeAnalyses(who.userId, analyses);
     return { ...who, client: await assistant(who.tokens.access_token) };
   }
   const propose = (client: Client, text = "a bowl of porridge", request_id: string = crypto.randomUUID()) =>
@@ -893,12 +900,6 @@ describe("the write tools", () => {
     const id = crypto.randomUUID();
     await propose(client, "porridge", id);
     expect(await store.getTurn(userId, id)).toBeNull();
-  });
-
-  it("refuses without a subscription, before anything is charged", async () => {
-    const { userId, client } = await writer(0);
-    expect((await propose(client)).data).toEqual({ error: "subscription-required" });
-    expect(await spent(userId)).toBe(0);
   });
 
   it("bounds billed reads per account, like the app does per address", async () => {
@@ -1102,6 +1103,93 @@ describe("the write tools", () => {
     }
     expect(await store.getMeal(theirs.userId, m.id)).toMatchObject({ kcal: 300 });
     expect(await store.getPending(theirs.userId, proposal)).not.toBeNull();
+  });
+});
+
+describe("subscribers only", () => {
+  const listed = async (token: string) =>
+    await (await get(ROUTES.connections, { authorization: `Bearer ${token}` })).json() as ConnectionsResponse;
+  const NEEDED = { error: "subscription needed" };
+
+  it("without one: no address, no Allow, and a forged yes gives no code", async () => {
+    build({ publicWebUrl: ORIGIN });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const who = await person(crypto.randomUUID(), false);
+    expect(await listed(who.token)).toEqual({ url: null, connections: [] });
+
+    const page = await get(`/start/connect?${await query()}`, { cookie: who.cookie });
+    const text = await page.text();
+    expect(page.status).toBe(200);
+    expect(text).toContain("subscription");
+    expect(text).toContain('href="/#/pay"');
+    expect(text).not.toContain('value="allow"');
+
+    const forced = await consent(who.cookie, await query());
+    expect(forced.headers.get("location")).toBeNull();
+    expect((await listed(who.token)).connections).toEqual([]);
+  });
+
+  it("analyses an admin granted are not a subscription", async () => {
+    const who = await person(crypto.randomUUID(), false);
+    await store.setFreeAnalyses(who.userId, 20);
+    expect((await listed(who.token)).url).toBeNull();
+  });
+
+  it("with one: the address, and the tools answer", async () => {
+    const { token, tokens } = await connected();
+    expect((await listed(token)).url).toBe(`${ORIGIN}/mcp`);
+    expect((await call(await assistant(tokens.access_token), "get_day")).isError).toBe(false);
+  });
+
+  it("expired: every tool says so and touches nothing, and the connection stays to be disconnected", async () => {
+    const { userId, token, tokens } = await connected();
+    const m = meal(userId);
+    await store.insertMeal(m);
+    await subscribe(userId, -1);
+    const client = await assistant(tokens.access_token);
+    expect(client.getInstructions()).toContain("subscription");
+    const args: Record<string, Record<string, unknown>> = {
+      get_day: {}, get_days: { from: m.date, to: m.date }, get_weight_trend: { range: "90D" }, search_foods: { query: "rice" },
+      propose_meal: { text: "soup", request_id: "12345678" }, confirm_meal: { proposal_id: m.id }, cancel_meal: { proposal_id: m.id },
+      correct_meal: { meal_id: m.id, kcal: 1 }, delete_meal: { meal_id: m.id }, undo_change: { change_id: m.id },
+    };
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names.sort()).toEqual(Object.keys(args).sort());
+    for (const name of names) expect({ name, ...(await call(client, name, args[name])) }).toMatchObject({ name, isError: true, data: NEEDED });
+    expect(await store.getMeal(userId, m.id)).toMatchObject({ kcal: m.kcal });
+    expect(await store.countUserAnalyses(userId)).toBe(0);
+
+    const left = await listed(token);
+    expect(left.url).toBeNull();
+    expect(left.connections).toHaveLength(1);
+    const gone = await handle(new Request(`${ORIGIN}${ROUTES.connection(left.connections[0]!.id)}`, { method: "DELETE", headers: { authorization: `Bearer ${token}` } }));
+    expect(await gone.json()).toEqual({ url: null, connections: [] });
+  });
+
+  it("renewed: the same connection answers again, nothing to reconnect", async () => {
+    const { userId, tokens } = await connected();
+    await subscribe(userId, -1);
+    expect((await call(await assistant(tokens.access_token), "get_day")).data).toEqual(NEEDED);
+    const next = await (await refresh(tokens.refresh_token)).json() as Tokens;
+    await subscribe(userId);
+    expect((await call(await assistant(next.access_token), "get_day")).isError).toBe(false);
+  });
+
+  it("ended between Allow and the code's trade: connected, and still answered with nothing", async () => {
+    const who = await person();
+    const code = await codeOf(await consent(who.cookie, await query()));
+    await subscribe(who.userId, -1);
+    const tokens = await (await trade(code)).json() as Tokens;
+    expect((await call(await assistant(tokens.access_token), "get_day")).data).toEqual(NEEDED);
+  });
+
+  it("a server that sells nothing asks nobody for one", async () => {
+    build({ paywall: false });
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const who = await person(crypto.randomUUID(), false);
+    expect((await listed(who.token)).url).toBe(`${ORIGIN}/mcp`);
+    const tokens = await (await trade(await codeOf(await consent(who.cookie, await query())))).json() as Tokens;
+    expect((await call(await assistant(tokens.access_token), "get_day")).isError).toBe(false);
   });
 });
 

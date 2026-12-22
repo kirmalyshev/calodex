@@ -33,6 +33,11 @@ const INSTRUCTIONS =
   + "To log a meal, call propose_meal, show the person the estimate and its date, and call confirm_meal only after they "
   + "say yes. Correct or delete a meal only when the person asks for that meal to be changed.";
 
+/** Every answer while the subscription is not running. A plain sentence, because the assistant repeats it. */
+const NEEDS_SUBSCRIPTION =
+  "The person's Calodex subscription is not active, so every tool answers \"subscription needed\". Tell them to subscribe "
+  + "in Calodex, and that this connection then works again by itself.";
+
 const date = z.string().refine(isCalendarDate, "a calendar date, YYYY-MM-DD");
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const round = (n: number): number => Math.round(n * 10) / 10;
@@ -183,9 +188,14 @@ async function undo(deps: EngineDeps, { userId, connectionId }: McpAccess, id: s
 /** Whether this account may ask for one more billed read: the app's per-address allowance, counted per account. */
 export type LimitBilled = (userId: string) => boolean;
 
-/** The server for one request: `deps` already dated in the account's own zone (`forAccount`). */
-export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: LimitBilled): McpServer {
-  const server = new McpServer({ name: "calodex", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+/**
+ * The server for one request: `deps` already dated in the account's own zone (`forAccount`), `allowed` the
+ * answer of `assistantsAllowed`. The tools stay listed without it, so an assistant can say why they do not work.
+ */
+export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: LimitBilled, allowed: boolean): McpServer {
+  const server = new McpServer({ name: "calodex", version: "1.0.0" }, {
+    instructions: allowed ? INSTRUCTIONS : NEEDS_SUBSCRIPTION,
+  });
   const { userId } = access;
 
   /** One line per call, and never what was asked or answered: both are somebody's diary. */
@@ -193,7 +203,7 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
     const started = Date.now();
     let outcome = "failed";
     try {
-      const a = await work();
+      const a = allowed ? await work() : { refused: "subscription needed" };
       outcome = "ok" in a ? "ok" : "refused";
       const data = "ok" in a ? a.ok : { error: a.refused };
       return { content: [{ type: "text" as const, text: JSON.stringify(data) }], ...("ok" in a ? {} : { isError: true }) };
