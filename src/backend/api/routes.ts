@@ -171,6 +171,9 @@ export function createRouter(
   const providers = options.webProviders ?? webProviders(deps.config);
   /** Whether a browser can sign in on this host at all: a provider, or a code by email. */
   const canSignIn = Object.keys(providers).length > 0 || emailSignInEnabled(deps.config);
+  /** An unbilled allowance counted per account, for what arrives from an assistant's shared addresses (#1180). */
+  const perAccount = (bucket: string, id: string): number | null => deps.config.linesRateLimitPerHour <= 0 ? null
+    : limiter.check(`${bucket}:${id}`, { limit: deps.config.linesRateLimitPerHour, windowMs: HOUR });
   const clients = options.mcpClients ?? mcpClients(deps.config);
   // The Android Apple return's two hops (ieat-app#2434): the allowlisted schemes, and the App Link
   // marker while this host certifies one — package AND fingerprints, because assetlinks.json needs
@@ -507,8 +510,7 @@ export function createRouter(
       if (isMcpPath(pathname)) {
         return await mcpRoutes(req, pathname, {
           deps, issuer: mcpIssuer(req), hasSignIn: canSignIn,
-          limitCalls: (id) => deps.config.linesRateLimitPerHour <= 0 ? null
-            : limiter.check(`mcp:${id}`, { limit: deps.config.linesRateLimitPerHour, windowMs: HOUR }),
+          limitCalls: (id) => perAccount("mcp", id),
           limitBilled: (id) => deps.config.analysisRateLimitPerDay <= 0
             || limiter.check(`mcp-analysis:${id}`, { limit: deps.config.analysisRateLimitPerDay, windowMs: DAY }) === null,
         });
@@ -523,7 +525,7 @@ export function createRouter(
       if (isStartPath(pathname)) {
         return await startRoutes(req, url, {
           deps, store, verifier, providers, origin: webOrigin(req),
-          mcp: { issuer: mcpIssuer(req), clients },
+          mcp: { issuer: mcpIssuer(req), clients, limit: (id) => perAccount("connect", id) },
           // The socket peer, for the AppsFlyer visit's address when no proxy named one (ieat-app#3621).
           peerAddress: peer?.requestIP(req)?.address ?? null,
           // WHETHER THERE IS A DIARY TO SEND ANYBODY TO, and this process no longer holds the

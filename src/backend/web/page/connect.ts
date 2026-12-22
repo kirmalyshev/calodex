@@ -63,15 +63,21 @@ ${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(COPY.seeP
 `, "en", "ob");
 }
 
+const REFUSED = {
+  unlisted: [COPY.unlistedHeading, COPY.unlisted],
+  invalid: [COPY.invalidHeading, COPY.invalid],
+  "too-many": [COPY.tooManyHeading, COPY.tooMany],
+} as const;
+
 /** A request this server will not act on. No link back: the address it came with is not one we trust. */
-export function connectRefused(reason: "unlisted" | "invalid"): string {
+export function connectRefused(reason: keyof typeof REFUSED): string {
   const brand = currentBrand().name;
-  const heading = reason === "unlisted" ? COPY.unlistedHeading : COPY.invalidHeading;
+  const [heading, text] = REFUSED[reason];
   return shell(heading, `${wtop()}
 <div class="wmain one"><div class="wcol">
 <div class="sup">
 <h1>${escape(heading)}</h1>
-<p class="sub">${escape(fill(reason === "unlisted" ? COPY.unlisted : COPY.invalid, { brand }))}</p>
+<p class="sub">${escape(fill(text, { brand }))}</p>
 </div>
 </div></div>
 `, "en", "ob");

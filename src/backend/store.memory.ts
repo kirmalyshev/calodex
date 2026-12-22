@@ -2595,12 +2595,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async deleteMeal(userId, mealId) {
+      // What a person deletes in the app is gone, the copy an assistant's change left included, and
+      // also when the assistant had deleted the meal first.
+      for (const [u, c] of mealUndos) if (c.mealId === mealId && c.userId === userId) mealUndos.delete(u);
       const m = meals.get(mealId);
       if (!m || m.user_id !== userId) return false;
       meals.delete(mealId);
       photos.delete(mealId);
-      // What a person deletes in the app is gone, the copy an assistant's change left included.
-      for (const [u, c] of mealUndos) if (c.mealId === mealId) mealUndos.delete(u);
       // `on delete set null` on recognitions.meal_id — the read stays, the link goes.
       for (const r of recognitions) if (r.mealId === mealId) r.mealId = null;
       return true;
@@ -2611,8 +2612,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return out === "conflict" ? null : out;
     },
 
-    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number) {
-      return writeMeal(userId, mealId, patch, version);
+    async updateMealIfVersion(userId, mealId, patch: MealPatch, version: number, undo) {
+      const before = meals.get(mealId);
+      if (undo !== undefined && mealUndos.has(undo.id)) throw new Error("undo ticket already used");
+      const out = writeMeal(userId, mealId, patch, version);
+      if (undo !== undefined && out !== null && out !== "conflict") {
+        mealUndos.set(undo.id, {
+          userId, connectionId: undo.connectionId, mealId, expiresAt: undo.expiresAt,
+          before: clone(before!), afterVersion: version + 1, version, photos: [],
+        });
+      }
+      return out;
     },
 
     async getMealVersioned(userId, mealId) {
@@ -2880,7 +2890,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         dropMcpConnection(c.id);
         return null;
       }
-      t.spentAt ??= now();
+      // A first use spends every sibling a repeat inside the grace left behind, as in Postgres.
+      if (t.spentAt === null) {
+        for (const o of mcpTokens.values()) if (o.connectionId === c.id && o.kind === "refresh") o.spentAt ??= now();
+      }
       c.lastUsedAt = now();
       putMcpTokens(c.id, tokens);
       return { userId: c.userId, connectionId: c.id, clientId, scopes: [...c.scopes] };
@@ -2925,16 +2938,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return removed;
     },
 
-    async keepForUndo(userId, mealId, version, undo) {
-      const m = meals.get(mealId);
-      if (!m || m.user_id !== userId || (versions.get(mealId) ?? 0) !== version) return false;
-      mealUndos.set(undo.id, {
-        userId, connectionId: undo.connectionId, mealId, expiresAt: undo.expiresAt,
-        before: clone(m), afterVersion: version + 1, version, photos: [],
-      });
-      return true;
-    },
-
     async deleteMealForUndo(userId, mealId, undo) {
       const m = meals.get(mealId);
       if (!m || m.user_id !== userId) return false;
@@ -2951,7 +2954,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async mealUndo(userId, connectionId, undoId) {
       const u = mealUndos.get(undoId);
       if (!u || u.userId !== userId || u.connectionId !== connectionId || u.expiresAt <= now()) return null;
-      return { before: scored(clone(u.before)), afterVersion: u.afterVersion };
+      return { before: scored(clone(u.before)), afterVersion: u.afterVersion, expiresAt: u.expiresAt };
     },
 
     async restoreDeletedMeal(userId, connectionId, undoId, verdicts) {

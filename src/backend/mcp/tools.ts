@@ -21,7 +21,7 @@ import {
   type EngineDeps,
 } from "../engine/index.ts";
 import { normalizePromptText } from "../llm/prompt.ts";
-import type { McpAccess } from "../store.ts";
+import type { McpAccess, UndoTicket } from "../store.ts";
 
 /** What a tool answers: the data, or the one word for why there is none. */
 type Answer = { ok: Record<string, unknown> } | { refused: string };
@@ -77,9 +77,14 @@ async function getDays(deps: EngineDeps, userId: string, from: string, to: strin
   const r = await days(deps, userId, from, to);
   if (r === null) return { refused: "not-onboarded" };
   return { ok: {
-    target_kcal: Math.round(r.targetKcal),
+    // `r.targetKcal` stays behind: it is the plan, and a day's target less the plan is the energy Apple
+    // Health measured.
     streak_days: r.streak,
-    days: r.days.filter((d) => d.when !== "future").map((d) => ({ date: d.date, logged: d.logged, kcal: d.logged ? Math.round(d.kcal ?? 0) : null })),
+    days: r.days.filter((d) => d.when !== "future").map(({ date: on, logged, calories: c }) => ({
+      date: on, logged, target_kcal: c?.target ?? null,
+      kcal: logged ? c?.eaten ?? null : null, left_kcal: logged ? c?.left ?? null : null, over_kcal: logged ? c?.over ?? null : null,
+      estimated: c?.guessed ?? false,
+    })),
   } };
 }
 
@@ -115,7 +120,8 @@ const refusedBy = (r: { kind: string; scope?: string }): Answer => ({ refused: r
 async function proposeMeal(deps: EngineDeps, access: McpAccess, limitBilled: LimitBilled, text: string, requestId: string): Promise<Answer> {
   if (text.trim() === "") return { refused: "text required" };
   // The person's phone claims turns in the same table, so an assistant's id is kept to its own connection.
-  const clientId = `mcp:${(await hashToken(`${access.connectionId}:${requestId}`)).slice(0, 40)}`;
+  // The words are in it because a model makes the id up: a reused one must not answer with an old meal.
+  const clientId = `mcp:${(await hashToken(JSON.stringify([access.connectionId, requestId, text]))).slice(0, 40)}`;
   // A repeat is answered from the first attempt and costs nothing, so the limit does not count it.
   const replay = (await deps.store.getTurn(access.userId, clientId)) !== null;
   if (!replay && !limitBilled(access.userId)) return { refused: "cap-exceeded: address" };
@@ -127,7 +133,7 @@ async function proposeMeal(deps: EngineDeps, access: McpAccess, limitBilled: Lim
 
 async function confirmMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
   const r = await confirmPendingMeal(deps, userId, id);
-  return r.kind === "logged" ? { ok: { logged: true, meal_id: r.mealId, date: r.date, meal: plateView(r.analysis) } } : refusedBy(r);
+  return r.kind === "logged" ? { ok: { logged: true, meal_id: r.mealId, date: r.date, estimated: mealIsGuessed({ ...r.analysis, corrected: false }), meal: plateView(r.analysis) } } : refusedBy(r);
 }
 
 async function cancelMeal(deps: EngineDeps, userId: string, id: string): Promise<Answer> {
@@ -140,9 +146,13 @@ async function cancelMeal(deps: EngineDeps, userId: string, id: string): Promise
 type Correction = { kcal?: number | undefined; protein_g?: number | undefined; carbs_g?: number | undefined; fat_g?: number | undefined;
   item?: { index: number; name: string; grams: number } | undefined };
 
-const undoable = (t: { id: string; expiresAt: number }) => ({ change_id: t.id, undo_until: new Date(t.expiresAt).toISOString() });
+/** How to take a change back. A repeated call is told the first one's time, which is on the copy. */
+async function undoable(deps: EngineDeps, userId: string, t: UndoTicket) {
+  const kept = await deps.store.mealUndo(userId, t.connectionId, t.id);
+  return { change_id: t.id, undo_until: new Date(kept?.expiresAt ?? t.expiresAt).toISOString() };
+}
 
-async function correctMeal(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string, asked: Correction): Promise<Answer> {
+async function correctMeal(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string, requestId: string, asked: Correction): Promise<Answer> {
   const edit = Object.fromEntries(Object.entries(asked).filter(([, v]) => v !== undefined)) as EditMealRequest;
   if (asked.item !== undefined) {
     // The assistant was shown a cleaned name; the engine matches the stored one.
@@ -153,15 +163,15 @@ async function correctMeal(deps: EngineDeps, { userId, connectionId }: McpAccess
   }
   if (Object.keys(edit).length === 0 || !isEditMealRequest(edit)) return { refused: "send the totals to change, or one item, not both" };
   // `measure` off: the portion prior learns from numbers a person typed, and a model typed these.
-  const undo = undoTicket(connectionId);
+  const undo = await undoTicket(connectionId, "correct", requestId, id, edit);
   const r = await editMeal(deps, userId, id, edit, { measure: false, undo });
-  return r.kind === "updated" ? { ok: { corrected: true, meal_id: r.mealId, meal: plateView(r.analysis), ...undoable(undo) } } : refusedBy(r);
+  return r.kind === "updated" ? { ok: { corrected: true, meal_id: r.mealId, estimated: mealIsGuessed({ ...r.analysis, corrected: true }), meal: plateView(r.analysis), ...await undoable(deps, userId, undo) } } : refusedBy(r);
 }
 
 async function deleteMeal(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string): Promise<Answer> {
-  const undo = undoTicket(connectionId);
+  const undo = await undoTicket(connectionId, "delete", id);
   const r = await deleteMealById(deps, userId, id, undo);
-  return r.kind === "deleted" ? { ok: { deleted: true, meal_id: id, date: r.date, ...undoable(undo) } } : refusedBy(r);
+  return r.kind === "deleted" ? { ok: { deleted: true, meal_id: id, date: r.date, ...await undoable(deps, userId, undo) } } : refusedBy(r);
 }
 
 async function undo(deps: EngineDeps, { userId, connectionId }: McpAccess, id: string): Promise<Answer> {
@@ -212,8 +222,8 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
 
     server.registerTool("get_days", {
       title: "Read a range of days",
-      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, with the current daily target and the `
-        + "streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
+      description: `Calories per day between two dates, at most ${DIARY_RANGE_MAX_DAYS} days, each with its own target and what `
+        + "was left or over, and the streak. A day with nothing logged has null calories: that is not a day of eating nothing.",
       inputSchema: z.object({ from: date.describe("First day, YYYY-MM-DD"), to: date.describe("Last day, YYYY-MM-DD") }),
       annotations: READ,
     }, ({ from, to }) => run("get_days", () => getDays(deps, userId, from, to)));
@@ -238,6 +248,7 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
 
   if (mayWrite) {
     const id = z.uuid();
+    const requestId = z.string().min(8).max(100);
     const adds = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
     const changes = { ...adds, destructiveHint: true };
     const amount = z.number().min(0).optional();
@@ -248,7 +259,7 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
         + "person the estimate and the date, then call confirm_meal. It uses one of the person's daily analyses.",
       inputSchema: z.object({
         text: z.string().min(1).max(MAX_USER_LINE).describe("What was eaten, in the person's words"),
-        request_id: z.string().min(8).max(100).describe("A new random id for each meal. Send the same one again only to retry the same call."),
+        request_id: requestId.describe("A new random id for each meal. Send the same one again only to retry the same call."),
       }),
       annotations: adds,
     }, ({ text, request_id }) => run("propose_meal", () => proposeMeal(deps, access, limitBilled, text, request_id)));
@@ -272,11 +283,12 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
       description: "Change a logged meal: its totals, or the grams of one item, named by its index and name from get_day. Send one or the "
         + "other, not both.",
       inputSchema: z.object({
-        meal_id: id, kcal: amount, protein_g: amount, carbs_g: amount, fat_g: amount,
+        meal_id: id, request_id: requestId.describe("A new random id for each correction. Send the same one again only to retry the same call."),
+        kcal: amount, protein_g: amount, carbs_g: amount, fat_g: amount,
         item: z.object({ index: z.number().int().min(0), name: z.string(), grams: z.number().min(0) }).optional(),
       }),
       annotations: changes,
-    }, ({ meal_id, ...edit }) => run("correct_meal", () => correctMeal(deps, access, meal_id, edit)));
+    }, ({ meal_id, request_id, ...edit }) => run("correct_meal", () => correctMeal(deps, access, meal_id, request_id, edit)));
 
     server.registerTool("delete_meal", {
       title: "Delete a logged meal",

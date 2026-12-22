@@ -21,6 +21,8 @@ export const CONNECT_COPY = {
   seePlans: "See plans",
   unlistedHeading: "This assistant can't be connected",
   unlisted: "{brand} only connects assistants it knows. Nothing was shared.",
+  tooManyHeading: "Too many tries",
+  tooMany: "Wait an hour, then connect {brand} from your assistant again. Nothing was shared.",
   invalidHeading: "This connection request didn't work",
   invalid: "The request was incomplete or came from the wrong address. Nothing was shared. Go back to your assistant and add {brand} again.",
 } as const;
