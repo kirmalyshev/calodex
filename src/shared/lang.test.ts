@@ -133,18 +133,12 @@ describe("numbers and dates", () => {
   });
 
   it("pt-PT's strip is Portugal's own seg…dom — CLDR's short there is the whole word (#1262)", () => {
-    // segunda…domingo left the cell drawing seven sizes; the override is pinned so a hand-edit
-    // drifts loudly, the same rule the sq fallback above follows.
+    // Pinned verbatim so a hand-edit drifts loudly, the same rule the sq fallback above follows.
     expect(weekdayShort("pt-PT")).toEqual(["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]);
   });
 
   it("no language's strip name is longer than the 44px cell carries at its 0.6 floor (#1262)", () => {
-    // The cell draws the name uppercased with the trailing full stop dropped
-    // (week-strip.tsx): 44px at 11px type is ~6 graphemes at full size — past that the name
-    // must shrink toward the 0.6 floor, the uneven-letters failure #1262 is. pt-PT's CLDR
-    // forms (7) are the bound this refuses. Grapheme clusters, not code units, so a
-    // conjunct-rich script is measured as the eye reads it; Segmenter runs in the test's bun,
-    // never in the app.
+    // Measured as the cell draws it — uppercase, trailing stop dropped — in grapheme clusters.
     const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
     const asDrawn = (name: string) => [...seg.segment(name.toUpperCase().replace(/[.\s]+$/, ""))].length;
     const over = LANGS_READY.flatMap((lang) =>
@@ -152,8 +146,7 @@ describe("numbers and dates", () => {
         .filter((name) => asDrawn(name) > 6)
         .map((name) => `${lang} "${name}" (${asDrawn(name)})`),
     );
-    // What is found under the limit, left as the issue says (grapheme clusters, measured
-    // 2026-12): pl "niedz." 5, th "อาทิตย์" 5, bn "বৃহস্পতি" 4, ml "തിങ്കൾ" 3, pa "ਸ਼ੁੱਕਰ" 3.
+    // Under the limit, left as the issue says (2026-12): pl 5, th 5, bn 4, ml 3, pa 3.
     expect(over).toEqual([]);
   });
 
