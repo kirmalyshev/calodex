@@ -495,9 +495,9 @@ test("the reply language is anchored by name, not left for the model to classify
 
 test("a different script overrides the anchor in code — and names the script, not a guessed language (calodex#1248)", () => {
   // Measured on the production pin: left to judge "clearly another language" itself, qwen fires
-  // the override only toward German. Letters are computable, so the scripts-differ case is
-  // decided here — and by script, because Cyrillic is Russian or Ukrainian or Bulgarian and the
-  // Arabic alphabet spells Farsi and Urdu too.
+  // the override only toward German. Letters are computable, so on a Latin-script profile the
+  // scripts-differ case is decided here — and by script, because Cyrillic is Russian or Ukrainian
+  // or Bulgarian and the Arabic alphabet spells Farsi and Urdu too.
   for (const [message, named] of [
     ["150 г лосося, 150 г риса и 100 г брокколи", "Cyrillic"],
     ["سمك السلمون 150 غرام، أرز 150 غرام وبروكلي 100 غرام", "the Arabic script"],
@@ -507,18 +507,33 @@ test("a different script overrides the anchor in code — and names the script, 
     ["πόση πρωτεΐνη έφαγα σήμερα;", "Greek"],
     ["כמה חלבון אכלתי היום?", "Hebrew"],
     ["วันนี้กินโปรตีนไปเท่าไหร่", "Thai"],
-    ["how much protein have I had today?", "Latin letters"],   // on a non-Latin profile, below
   ] as const) {
-    const lang = named === "Latin letters" ? "ru" : "en";
-    const line = languageLine(lang, message);
+    const line = languageLine("en", message);
     expect(line).toContain("Reply in the language of the user's message");
     expect(line).toContain(named);
   }
   // Same script keeps the anchor: an English list on a de profile stays German — the known
   // limit, since Latin letters cannot tell English from Portuguese.
   expect(languageLine("de", "salmon 150 g, rice 150 g and broccoli 100 g")).toMatch(/^Reply in Deutsch \(de\)/);
-  expect(languageLine("bg", "150 г лосося, 150 г риса")).not.toContain("language of the user's message");
   expect(languageLine("en", "latte")).toMatch(/^Reply in English \(en\)/);
+});
+
+test("a profile written in a non-Latin script gets main's conditional line, word for word", () => {
+  // The script override runs only one way: Latin profile, foreign-script message. For a profile
+  // whose own language is not Latin the line is main's (6b0f0dd9) sentence verbatim — its user's
+  // Latin letters are a brand or a food name, not a relocation.
+  const main = (label: string, code: string) =>
+    `Reply in the language of the user's message — the language their own words are written in — ` +
+    `when the message is clearly in one. When it is not — a word or two, a name, numbers — ` +
+    `reply in ${label} (${code}), the language they asked for.`;
+  expect(languageLine("zh-Hans", "三文鱼150克、米饭150克")).toBe(main("简体中文", "zh-Hans"));
+  expect(languageLine("zh-Hant", "三文魚150克、米飯150克")).toBe(main("繁體中文", "zh-Hant"));
+  expect(languageLine("ja", "牛丼")).toBe(main("日本語", "ja"));
+  expect(languageLine("ja", "鮭150g、米150g")).toBe(main("日本語", "ja"));
+  expect(languageLine("ru", "latte")).toBe(main("Русский", "ru"));
+  expect(languageLine("ru", "150 g")).toBe(main("Русский", "ru"));
+  expect(languageLine("ko", "Big Mac")).toBe(main("한국어", "ko"));
+  expect(languageLine("bg", "150 г лосося, 150 г риса")).toBe(main("Български", "bg"));
 });
 
 test("a country is never sent as a language instruction, wherever it is sent (calodex#1245)", () => {

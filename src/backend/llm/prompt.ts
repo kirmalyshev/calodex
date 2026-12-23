@@ -30,7 +30,7 @@
 // edits them.
 
 import { z } from "zod";
-import type { CountryCode, DayCalories, DietTag, FoodTargets, MedicalOptionId, MedicalTag, MealItem, Profile } from "@eait/shared";
+import type { CountryCode, DayCalories, DietTag, FoodTargets, Lang, MedicalOptionId, MedicalTag, MealItem, Profile } from "@eait/shared";
 import type { PortionPrior } from "../store.ts";
 import {
   COACH_NUTRIENTS, COUNTRY_CODES, countryLabel, LANG_LABEL, MAX_SUGGESTION, MAX_SUGGESTIONS, MAX_USER_LINE,
@@ -667,15 +667,16 @@ export function buildRouteText(input: {
  * phone's locale, not by them — and get twenty-four English replies in a row. The message's own
  * language is the stronger signal when it is clearly one.
  *
- * What "clearly one" means is decided HERE, in code, when the scripts differ — measured on
- * qwen3-vl (calodex#1248), the model left to that judgment fires the override only toward German:
- * an English list on a `de` profile stays German 10/10 whatever the prompt says, while Arabic,
- * Cyrillic and Japanese lists on an `en` profile stay English. The script of a message is
- * computable, so when its letters are clearly not the script of the profile language the override
- * is stated as a fact — and by SCRIPT, not by a guessed language: Cyrillic is Russian or Ukrainian
- * or Bulgarian, the Arabic alphabet spells Farsi and Urdu too, and Kana alone is what makes a
- * message certainly Japanese. Same-script cases keep the anchored form: Latin letters cannot tell
- * English from Portuguese, so an English message on a `de` profile stays German — the known limit.
+ * What "clearly one" means is decided HERE, in code, in ONE direction: a Latin-script profile
+ * plus a message whose letters are clearly another script gets the override stated as a fact —
+ * measured on qwen3-vl (calodex#1248), the model left to that judgment fires the override only
+ * toward German, while Arabic, Cyrillic and Japanese lists on an `en` profile went back English.
+ * And it names a SCRIPT, not a guessed language: Cyrillic is Russian or Ukrainian or Bulgarian,
+ * the Arabic alphabet spells Farsi and Urdu too, and Kana alone is what makes a message
+ * certainly Japanese. A non-Latin profile gets the conditional form main shipped — its users
+ * typing Latin are typing a brand or a food name ("Big Mac"), not moving languages — and a
+ * same-script message on any profile keeps the anchor: Latin letters cannot tell English from
+ * Portuguese, so an English list on a `de` profile stays German — the known limit (calodex#1251).
  */
 type LetterScript =
   | "latin" | "cyrillic" | "arabic" | "hebrew" | "greek" | "kana" | "han" | "hangul"
@@ -741,35 +742,29 @@ const SCRIPT_WORD: Record<LetterScript, string> = {
   ethiopic: "Ethiopic letters",
 };
 
-/** Every language a profile can hold that is not written in Latin letters. Anything unmapped —
- * including a stored code this binary does not know — reads as Latin, which is the safer error:
- * the anchor stays and the model's own "clearly another language" reading decides instead. */
-const LANG_SCRIPT: Record<string, LetterScript> = {
-  bg: "cyrillic", ru: "cyrillic", uk: "cyrillic", be: "cyrillic", sr: "cyrillic",
-  mk: "cyrillic", kk: "cyrillic", ky: "cyrillic", mn: "cyrillic", tg: "cyrillic",
+/** The script every `Lang` writes — typed over the app's language list, so a language missing
+ * here fails typecheck instead of falling to a silent default. `vi`'s quốc ngữ is Latin. */
+const LANG_SCRIPT: Record<Lang, LetterScript> = {
+  en: "latin", fr: "latin", de: "latin", it: "latin", es: "latin", vi: "latin", id: "latin",
+  "pt-BR": "latin", "pt-PT": "latin", tr: "latin", pl: "latin", nl: "latin", sv: "latin",
+  cs: "latin", ro: "latin", hu: "latin", da: "latin", fi: "latin", no: "latin", sk: "latin",
+  hr: "latin", sl: "latin", ca: "latin", ms: "latin", sq: "latin",
+  ru: "cyrillic", uk: "cyrillic", bg: "cyrillic",
   el: "greek",
   ja: "kana",
   ko: "hangul",
-  zh: "han",
+  "zh-Hans": "han", "zh-Hant": "han",
   th: "thai",
-  hi: "devanagari", mr: "devanagari", ne: "devanagari", sa: "devanagari",
-  bn: "bengali", as: "bengali",
-  pa: "gurmukhi",
+  hi: "devanagari", mr: "devanagari",
+  bn: "bengali",
   gu: "gujarati",
-  or: "odia",
-  ta: "tamil",
-  te: "telugu",
   kn: "kannada",
   ml: "malayalam",
-  si: "sinhala",
-  ar: "arabic", fa: "arabic", ur: "arabic", ps: "arabic", sd: "arabic", ks: "arabic", ug: "arabic",
-  he: "hebrew",
-  hy: "armenian",
-  ka: "georgian",
-  am: "ethiopic", ti: "ethiopic",
-  km: "khmer",
-  lo: "lao",
-  my: "myanmar",
+  or: "odia",
+  pa: "gurmukhi",
+  ta: "tamil",
+  te: "telugu",
+  ar: "arabic",
 };
 
 /** The dominant script of the message's letters, or null when it carries none. Kana wins any
@@ -790,23 +785,30 @@ const messageScript = (message: string): LetterScript | null => {
 export function languageLine(lang: string, message?: string): string {
   const code = narrowLang(lang);
   if (message !== undefined && /\p{L}/u.test(message)) {
-    const written = messageScript(message);
-    if (written !== null && written !== (LANG_SCRIPT[code] ?? "latin")) {
-      // The scripts differ — the override is a fact, not the model's judgment (calodex#1248).
-      return `Reply in the language of the user's message — it is written in ` +
-        `${SCRIPT_WORD[written]}, not ${LANG_LABEL[code]} (${code}).`;
+    if (LANG_SCRIPT[code] === "latin") {
+      const written = messageScript(message);
+      if (written !== null && written !== "latin") {
+        // The scripts differ — the override is a fact, not the model's judgment (calodex#1248).
+        return `Reply in the language of the user's message — it is written in ` +
+          `${SCRIPT_WORD[written]}, not ${LANG_LABEL[code]} (${code}).`;
+      }
+      // The profile language is NAMED FIRST on purpose (calodex#1245): the conditional form this
+      // replaced asked the model to judge whether the message is "clearly in one" language first,
+      // and qwen3-vl answered that question with the country hint — a `country: de` account got
+      // every typed meal back German (10/10 measured). Anchored this way the same logical rule —
+      // the message's language when it is clearly another one, the profile's otherwise — needs no
+      // classification step at all. The carve-out is ONE item: "latte" or "pizza 200 g" is a word
+      // the user happens to know, not a language they wrote in — anything longer that is clearly
+      // scripted in another language is the message's language, names included (ieat-app#3310).
+      return `Reply in ${LANG_LABEL[code]} (${code}), the language they asked for — unless the ` +
+        `user's message is clearly written in another language; then reply in the language of the ` +
+        `message. One item alone — a name, a number or a unit — is not "another language".`;
     }
-    // The profile language is NAMED FIRST on purpose (calodex#1245): the conditional form this
-    // replaced asked the model to judge whether the message is "clearly in one" language first,
-    // and qwen3-vl answered that question with the country hint — a `country: de` account got
-    // every typed meal back German (10/10 measured). Anchored this way the same logical rule —
-    // the message's language when it is clearly another one, the profile's otherwise — needs no
-    // classification step at all. The carve-out is ONE item: "latte" or "pizza 200 g" is a word
-    // the user happens to know, not a language they wrote in — anything longer that is clearly
-    // scripted in another language is the message's language, names included (ieat-app#3310).
-    return `Reply in ${LANG_LABEL[code]} (${code}), the language they asked for — unless the ` +
-      `user's message is clearly written in another language; then reply in the language of the ` +
-      `message. One item alone — a name, a number or a unit — is not "another language".`;
+    // A profile written in a non-Latin script gets the line main shipped, word for word — the
+    // conditional form. Its user's Latin letters are a brand or a food name, not a relocation.
+    return `Reply in the language of the user's message — the language their own words are written in — ` +
+      `when the message is clearly in one. When it is not — a word or two, a name, numbers — ` +
+      `reply in ${LANG_LABEL[code]} (${code}), the language they asked for.`;
   }
   return `Reply in this language: ${LANG_LABEL[code]} (${code}). Every word you write is read by somebody who asked for that language.`;
 }
