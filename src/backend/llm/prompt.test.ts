@@ -480,6 +480,19 @@ test("the typed-meal prompts hold the name-language rule the photo path measured
   }
 });
 
+test("the reply language is anchored by name, not left for the model to classify (calodex#1245)", () => {
+  // Measured against the production pin (qwen3-vl-235b, parasail/deepinfra): the conditional
+  // form — "reply in the language of the user's message when it is clearly in one, else the
+  // profile's" — let the model answer the clarity question with the country hint, and a
+  // `lang: en`, `country: de` account got "Lachs", "Reis", "Brokkoli" for English input on
+  // 10/10 runs. The anchored form names the reply language first and only a message clearly
+  // in another language overrides it: 0/10 German on the same input, German messages still
+  // answered in German.
+  const line = languageLine("en", "salmon 150 g, rice 150 g and broccoli 100 g");
+  expect(line).toMatch(/^Reply in English \(en\)/);
+  expect(line).toContain("another language");
+});
+
 test("a country is never sent as a language instruction, wherever it is sent (calodex#1245)", () => {
   const p: Profile = { ...PROFILE, country: "de", lang: "en" };
   for (const built of [
@@ -533,7 +546,7 @@ describe("the language line, which is the only thing steering the largest text s
       buildTextCorrectionText({ text: arabic, profile: en, targets, focusMeal: {} }),
       buildUserText(en, targets, { caption: arabic }),
     ]) {
-      expect(built).toContain("language of the user's message");
+      expect(built).toContain("reply in the language of the message");
       expect(built).toContain("English (en)");
       expect(built).not.toContain("Reply in this language: English (en).");
     }
@@ -541,7 +554,7 @@ describe("the language line, which is the only thing steering the largest text s
 
   it("an English message on a pt-BR profile is steered by the message, not the profile", () => {
     const line = languageLine("pt-BR", "how many calories are in oven potatoes?");
-    expect(line).toContain("language of the user's message");
+    expect(line).toContain("reply in the language of the message");
     expect(line).toContain("Português (Brasil) (pt-BR)");
   });
 

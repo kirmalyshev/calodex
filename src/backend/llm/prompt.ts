@@ -673,9 +673,15 @@ export function buildRouteText(input: {
 export function languageLine(lang: string, message?: string): string {
   const code = narrowLang(lang);
   if (message !== undefined && /\p{L}/u.test(message)) {
-    return `Reply in the language of the user's message — the language their own words are written in — ` +
-      `when the message is clearly in one. When it is not — a word or two, a name, numbers — ` +
-      `reply in ${LANG_LABEL[code]} (${code}), the language they asked for.`;
+    // The profile language is NAMED FIRST on purpose (calodex#1245): the conditional form this
+    // replaced asked the model to judge whether the message is "clearly in one" language first,
+    // and qwen3-vl answered that question with the country hint — a `country: de` account got
+    // every typed meal back German (10/10 measured). Anchored this way the same logical rule —
+    // the message's language when it is clearly another one, the profile's otherwise — needs no
+    // classification step at all.
+    return `Reply in ${LANG_LABEL[code]} (${code}), the language they asked for — unless the ` +
+      `user's message is clearly written in another language; then reply in the language of the ` +
+      `message. Words that are only a name, numbers or a unit are not "another language".`;
   }
   return `Reply in this language: ${LANG_LABEL[code]} (${code}). Every word you write is read by somebody who asked for that language.`;
 }
