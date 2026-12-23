@@ -19,6 +19,7 @@ describe("healthDoor", () => {
     expect(healthDoor(ANDROID, 5)).toBeNull();
     expect(healthDoor(IPAD, 5)).toBeNull();
     expect(healthDoor(MAC, 5)).toBeNull();
+    expect(healthDoor(LINUX, 5)).toBeNull(); // an Android tablet asking for the desktop site
     expect(healthDoor("", 0)).toBeNull();
   });
 });
