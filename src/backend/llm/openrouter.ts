@@ -561,8 +561,11 @@ export function openRouterPorts(opts: Options): LlmPorts {
         // first real user's first photo.
         max_tokens: guard?.maxTokens ?? opts.maxTokens,
         // Named on every call, so the provider's own default cannot drift under us: every call
-        // this app makes wants the same answer twice.
-        temperature: 0.2,
+        // this app makes wants the same answer twice. A photo read most of all (calodex#1272):
+        // at 0.2 DeepInfra read one plate 23% apart (median of 12 plates, 5 reads each), at 0
+        // with a seed 13%, no further from the weighed truth; Parasail was 6% both ways.
+        temperature: schemaName === "meal_analysis" ? 0 : 0.2,
+        ...(openRouter && schemaName === "meal_analysis" ? { seed: 7 } : {}),
         ...(!openRouter ? {} : opts.reasoningEffort === "off"
           ? { reasoning: { enabled: false } }
           : opts.reasoningEffort ? { reasoning: { effort: opts.reasoningEffort } } : {}),
