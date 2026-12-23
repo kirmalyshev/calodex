@@ -8,15 +8,15 @@
 
 import {
   HEALTH_FIELDS, isCalendarDate, isCoachNutrient, localTime, projectGoal,
-  projectionMonth, windowStart,
+  projectionMonth, windowStart, workoutMinutes, workoutName,
   type Answered, type CoachFocus, type DailyTotals, type DayCalories, type DayTotals, type FoodTargets,
-  type MealAnalysis, type MealRecord, type Profile,
+  type MealAnalysis, type MealRecord, type Profile, type StoredHealthWorkout,
 } from "@eait/shared";
 import type { ChatMessage } from "../store.ts";
 import type { CoachContext, CoachHistoryLine, CoachTools, OnCall, OnCost } from "../llm/port.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "../llm/port.ts";
 import type { EngineDeps } from "./deps.ts";
-import { dayLedger, judged } from "./day-ledger.ts";
+import { dayGoal, dayLedger, judged } from "./day-ledger.ts";
 import { sumTotals, toAnalysis } from "./meals.ts";
 
 /** Thread lines replayed to the coach, and the few of them the router sees. */
@@ -111,10 +111,11 @@ export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTu
   const { today } = input;
   const totals = sumTotals(input.todayRows);
   const on = await dayLedger(deps, userId, input.profile, input.week.reduce((d, w) => (w.date < d ? w.date : d), today));
-  const { calories, targets, basis } = on(today, totals);
+  const todayLedger = on(today, totals);
+  const { calories, targets, basis } = todayLedger;
   const projected = projectGoal(input.profile, basis);
   const context: CoachContext = {
-    profile: input.profile, targets, calories, basis, today, localTime: localTime(zone),
+    profile: input.profile, targets, calories, basis, goal: dayGoal(todayLedger), today, localTime: localTime(zone),
     todayMeals: input.todayRows.map((m) => ({ time: localTime(m.logged_zone ?? zone, new Date(m.ts)), items: m.items.map((i) => i.name), kcal: m.kcal, protein_g: m.protein_g })),
     week: input.week.map((d) => ({ ...d, calories: on(d.date, d).calories })),
     ...(input.discussed ? { focusMeal: input.discussed } : {}),
@@ -183,13 +184,40 @@ export function coachTools(deps: EngineDeps, userId: string, today: string): Coa
     async get_health(args) {
       const asked = Number(args.days);
       const days = Number.isFinite(asked) ? Math.min(COACH_HEALTH_DAYS, Math.max(1, Math.floor(asked))) : 30;
-      const rows = await deps.store.healthDaysSince(userId, windowStart(today, days));
+      const since = windowStart(today, days);
+      const [rows, workoutRows] = await Promise.all([
+        deps.store.healthDaysSince(userId, since),
+        deps.store.healthWorkoutsSince(userId, since),
+      ]);
+      const workoutsByDate = new Map<string, StoredHealthWorkout[]>();
+      for (const w of workoutRows) {
+        const list = workoutsByDate.get(w.date);
+        if (list) list.push(w);
+        else workoutsByDate.set(w.date, [w]);
+      }
+      const dayByDate = new Map(rows.map((d) => [d.date, d]));
+      const dates = [...new Set([...dayByDate.keys(), ...workoutsByDate.keys()])]
+        .sort((a, b) => b.localeCompare(a));
       // Only the readings a day carries, and only days that carry one: a row of nulls is noise the
-      // model pays for by the token, and the definition promises it is not sent.
+      // model pays for by the token, and the definition promises it is not sent. A day with stored
+      // workouts carries their list (never their Apple Health ids); an older sync with only a
+      // count keeps its count.
       const out: Record<string, unknown>[] = [];
-      for (const d of rows) {
-        const row: Record<string, unknown> = { date: d.date };
-        for (const f of HEALTH_FIELDS) if (typeof d[f.key] === "number") row[f.key] = d[f.key];
+      for (const date of dates) {
+        const d = dayByDate.get(date);
+        const row: Record<string, unknown> = { date };
+        if (d) {
+          for (const f of HEALTH_FIELDS) if (typeof d[f.key] === "number") row[f.key] = d[f.key];
+        }
+        const list = workoutsByDate.get(date);
+        if (list && list.length > 0) {
+          row.workouts = list.map((w) => ({
+            kind: workoutName(w.kind, "en"),
+            minutes: workoutMinutes(w),
+            ...(w.kcal !== null ? { kcal: Math.round(w.kcal) } : {}),
+            activeEnergy: w.activeEnergy,
+          }));
+        }
         if (Object.keys(row).length > 1) out.push(row);
       }
       return out;

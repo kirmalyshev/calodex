@@ -3,7 +3,7 @@
 
 import {
   dateMinus, dayCalories, healthScore, verdictsFromTargets, visibleVerdicts,
-  type DailyTotals, type DayCalories, type FoodTargets, type MealItem, type MealRecord, type MealVerdicts, type Profile, type TargetBasis,
+  type DailyTotals, type DayCalories, type DayResponse, type FoodTargets, type MealItem, type MealRecord, type MealVerdicts, type Profile, type TargetBasis,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { catalogMicros } from "./ground.ts";
@@ -41,6 +41,12 @@ export async function dayLedger(
     };
   };
 }
+
+/** One day's goal breakdown (`DayResponse.goal`), built in one place for the diary and the coach. */
+export const dayGoal = ({ calories, basis, activeKcal }: LedgerDay): DayResponse["goal"] => ({
+  plan: calories.plan, burned: calories.burned, rollover: calories.rollover,
+  active: activeKcal, usual: basis.activityDeltaKcal, floor: basis.floorKcal,
+});
 
 /** One day's calories. Null without a profile. */
 export async function dayOf(deps: EngineDeps, userId: string, date: string, eaten?: Pick<DailyTotals, "kcal" | "guessed">): Promise<LedgerDay | null> {

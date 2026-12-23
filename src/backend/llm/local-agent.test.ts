@@ -104,6 +104,7 @@ const COACH_INPUT: CoachInput = {
   context: {
     profile: ROUTE_INPUT.profile, targets: ROUTE_INPUT.targets, calories: cal(0, 2000),
     basis: { bmr: 1900, tdee: 2900, activityDeltaKcal: 1000, requestedDeltaKcal: -500, appliedDeltaKcal: -500, shareCapApplied: false, floorKcal: 1500, floorApplied: false, usedFallbackBand: false, burnedAddKcal: 0, rolloverAddKcal: 0, planKcal: 0 },
+    goal: { plan: 2000, burned: 0, rollover: 0, active: null, usual: 1000, floor: 1500 },
     today: "2026-09-02", localTime: "19:10", todayMeals: [], week: [], projection: null,
   },
   history: [{ role: "user", text: "two eggs" }],
