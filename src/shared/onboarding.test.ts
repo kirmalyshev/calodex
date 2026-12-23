@@ -1155,6 +1155,13 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
     expect(welcomeImageIn("french-toast", "DE")).toBe("french-toast");
   });
 
+  it("keeps the saved French toast nutrients as whole-meal totals", () => {
+    expect(FRENCH_TOAST_READING).toMatchObject({
+      kcal: 746, proteinG: 14.6, carbsG: 116.2, fatG: 24.21,
+      satFatG: 4.5, fiberG: 4.5, sugarG: 80, sodiumMg: 300,
+    });
+  });
+
   it("shows the analyzer’s French toast reading rounded to whole grams", () => {
     const { items, kcal } = FRENCH_TOAST_READING;
     expect(items.map(item => item.kcal)).toEqual([560, 120, 40, 25, 1]);

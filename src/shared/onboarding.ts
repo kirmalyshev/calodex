@@ -414,7 +414,7 @@ export interface WelcomePlate {
 /** The hero shown when `welcome.image` is absent or names a key this build does not carry. */
 export const DEFAULT_WELCOME_IMAGE: WelcomeImageKey = "french-toast";
 
-// The analyzer reported calories per item and macros for the whole photo (#1285).
+// The analyzer reported calories per item and nutrient totals for the whole photo (#1285, #1288).
 const frenchToastItems = [
   { name: "French toast", grams: 280, kcal: 560 },
   { name: "Maple syrup", grams: 40, kcal: 120 },
@@ -429,6 +429,10 @@ export const FRENCH_TOAST_READING = {
   proteinG: 14.6,
   carbsG: 116.2,
   fatG: 24.21,
+  satFatG: 4.5,
+  fiberG: 4.5,
+  sugarG: 80,
+  sodiumMg: 300,
 } as const;
 
 export const WELCOME_PLATES: Record<WelcomeImageKey, WelcomePlate> = {
