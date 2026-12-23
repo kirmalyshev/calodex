@@ -468,6 +468,84 @@ test("the country line names the reply language, never the profile's — it cann
   expect(text).not.toContain("write every name in English");
 });
 
+test("the typed-meal prompts hold the name-language rule the photo path measured (calodex#1245)", () => {
+  // Hosted prod: "salmon 150 g, rice 150 g and broccoli 100 g" typed in English came back
+  // "Lachs", "Reis", "Brokkoli" on a `lang: en`, `country: de` account. Both typed prompts
+  // carried only the bare "requested reply language" rule while the photo prompts held the
+  // clause the first eval measured — the clause is one shared sentence now, and this is the
+  // pin that keeps the typed path carrying it.
+  for (const prompt of [SYSTEM_TEXT_MEAL, SYSTEM_TEXT_CORRECTION]) {
+    expect(prompt).toContain("whatever country the user eats in");
+    expect(prompt).toContain(`A user reading English gets "Roast chicken", never "Gebratenes Hähnchen"`);
+  }
+});
+
+test("the reply language is anchored by name, not left for the model to classify (calodex#1245)", () => {
+  // Measured against the production pin (qwen3-vl-235b, parasail/deepinfra): the conditional
+  // form — "reply in the language of the user's message when it is clearly in one, else the
+  // profile's" — let the model answer the clarity question with the country hint, and a
+  // `lang: en`, `country: de` account got "Lachs", "Reis", "Brokkoli" for English input on
+  // 10/10 runs. The anchored form names the reply language first and only a message clearly
+  // in another language overrides it: 0/10 German on the same input, German messages still
+  // answered in German.
+  const line = languageLine("en", "salmon 150 g, rice 150 g and broccoli 100 g");
+  expect(line).toMatch(/^Reply in English \(en\)/);
+  expect(line).toContain("another language");
+});
+
+test("a different script overrides the anchor in code — and names the script, not a guessed language (calodex#1248)", () => {
+  // Measured on the production pin: left to judge "clearly another language" itself, qwen fires
+  // the override only toward German. Letters are computable, so on a Latin-script profile the
+  // scripts-differ case is decided here — and by script, because Cyrillic is Russian or Ukrainian
+  // or Bulgarian and the Arabic alphabet spells Farsi and Urdu too.
+  for (const [message, named] of [
+    ["150 г лосося, 150 г риса и 100 г брокколи", "Cyrillic"],
+    ["سمك السلمون 150 غرام، أرز 150 غرام وبروكلي 100 غرام", "the Arabic script"],
+    ["サーモン150g、ご飯150g、ブロッコリー100g", "Japanese"],   // kana marks it, the Han outnumbers
+    ["오늘 단백질 얼마나 먹었어?", "Korean"],
+    ["三文鱼150克、米饭150克", "Han characters"],
+    ["πόση πρωτεΐνη έφαγα σήμερα;", "Greek"],
+    ["כמה חלבון אכלתי היום?", "Hebrew"],
+    ["วันนี้กินโปรตีนไปเท่าไหร่", "Thai"],
+  ] as const) {
+    const line = languageLine("en", message);
+    expect(line).toContain("Reply in the language of the user's message");
+    expect(line).toContain(named);
+  }
+  // Same script keeps the anchor: an English list on a de profile stays German — the known
+  // limit, since Latin letters cannot tell English from Portuguese.
+  expect(languageLine("de", "salmon 150 g, rice 150 g and broccoli 100 g")).toMatch(/^Reply in Deutsch \(de\)/);
+  expect(languageLine("en", "latte")).toMatch(/^Reply in English \(en\)/);
+});
+
+test("a profile written in a non-Latin script gets main's conditional line, word for word", () => {
+  // The script override runs only one way: Latin profile, foreign-script message. For a profile
+  // whose own language is not Latin the line is main's (6b0f0dd9) sentence verbatim — its user's
+  // Latin letters are a brand or a food name, not a relocation.
+  const main = (label: string, code: string) =>
+    `Reply in the language of the user's message — the language their own words are written in — ` +
+    `when the message is clearly in one. When it is not — a word or two, a name, numbers — ` +
+    `reply in ${label} (${code}), the language they asked for.`;
+  expect(languageLine("zh-Hans", "三文鱼150克、米饭150克")).toBe(main("简体中文", "zh-Hans"));
+  expect(languageLine("zh-Hant", "三文魚150克、米飯150克")).toBe(main("繁體中文", "zh-Hant"));
+  expect(languageLine("ja", "牛丼")).toBe(main("日本語", "ja"));
+  expect(languageLine("ja", "鮭150g、米150g")).toBe(main("日本語", "ja"));
+  expect(languageLine("ru", "latte")).toBe(main("Русский", "ru"));
+  expect(languageLine("ru", "150 g")).toBe(main("Русский", "ru"));
+  expect(languageLine("ko", "Big Mac")).toBe(main("한국어", "ko"));
+  expect(languageLine("bg", "150 г лосося, 150 г риса")).toBe(main("Български", "bg"));
+});
+
+test("a country is never sent as a language instruction, wherever it is sent (calodex#1245)", () => {
+  const p: Profile = { ...PROFILE, country: "de", lang: "en" };
+  for (const built of [
+    buildUserText(p, TARGETS),
+    buildCoachContext(coachInput({ profile: p })),
+  ]) {
+    expect(built).toContain("It is NOT a language instruction");
+  }
+});
+
 describe("the language line, which is the only thing steering the largest text surface here", () => {
   it("names every language in itself, and keeps the code beside it", () => {
     // A bare two-letter code is unambiguous to a compiler and a guess to a model — and the guess is
@@ -511,15 +589,15 @@ describe("the language line, which is the only thing steering the largest text s
       buildTextCorrectionText({ text: arabic, profile: en, targets, focusMeal: {} }),
       buildUserText(en, targets, { caption: arabic }),
     ]) {
-      expect(built).toContain("language of the user's message");
-      expect(built).toContain("English (en)");
+      expect(built).toContain("Reply in the language of the user's message");
+      expect(built).toContain("the Arabic script");
       expect(built).not.toContain("Reply in this language: English (en).");
     }
   });
 
   it("an English message on a pt-BR profile is steered by the message, not the profile", () => {
     const line = languageLine("pt-BR", "how many calories are in oven potatoes?");
-    expect(line).toContain("language of the user's message");
+    expect(line).toContain("reply in the language of the message");
     expect(line).toContain("Português (Brasil) (pt-BR)");
   });
 

@@ -30,7 +30,7 @@
 // edits them.
 
 import { z } from "zod";
-import type { CountryCode, DayCalories, DietTag, FoodTargets, MedicalOptionId, MedicalTag, MealItem, Profile } from "@eait/shared";
+import type { CountryCode, DayCalories, DietTag, FoodTargets, Lang, MedicalOptionId, MedicalTag, MealItem, Profile } from "@eait/shared";
 import type { PortionPrior } from "../store.ts";
 import {
   COACH_NUTRIENTS, COUNTRY_CODES, countryLabel, LANG_LABEL, MAX_SUGGESTION, MAX_SUGGESTIONS, MAX_USER_LINE,
@@ -224,6 +224,14 @@ export const RouteSchema = z.object({
  */
 const LOOK_ALIKE_RULE = "When two foods look alike and choosing the wrong one would clearly change kcal or protein (breaded fish cake, chicken nugget or potato cake; one noodle soup or another), estimate the likelier one, set confidence at most \"medium\", and set question to ask which one it was — the likelier one first, the look-alike as another option — and never leave question null for such a food. If the item you choose is a fish cake, chicken nugget or potato cake, those identities are never visually certain: always set question to choose among fish cake, chicken nugget and potato cake, even when the item looks exactly like one.";
 
+/**
+ * What language an item's `name` is written in — ONE sentence shared by every prompt that names a
+ * food, because the typed-meal prompts carried a shorter wording without the country carve-out and
+ * lagged the fix the photo prompts measured: `country: de` produced "Lachs", "Reis", "Brokkoli"
+ * for a `lang: en` reader typing English (calodex#1245).
+ */
+const NAME_LANGUAGE_RULE = "name is what the user reads, and it MUST be written in the requested reply language — whatever country the user eats in, and whatever language the food's name comes from. A user reading English gets \"Roast chicken\", never \"Gebratenes Hähnchen\". name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.";
+
 export const SYSTEM = `You estimate the nutritional content of a meal from photographs.
 
 You are looking at ONE meal. Several images are different angles of that same meal, never separate meals.
@@ -242,7 +250,7 @@ Rules:
 - Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
-- name is what the user reads, and it MUST be written in the requested reply language — whatever country the user eats in, and whatever language the food's name comes from. A user reading English gets "Roast chicken", never "Gebratenes Hähnchen". name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -271,7 +279,7 @@ Rules:
 - Per-item numbers are limited to grams and kcal_per_100g; the meal-level kcal/protein_g/carbs_g/fat_g are the only macros you give. Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
-- name is what the user reads, and it MUST be written in the requested reply language — whatever country the user eats in, and whatever language the food's name comes from. A user reading English gets "Roast chicken", never "Gebratenes Hähnchen". name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -307,6 +315,20 @@ const foodCountry = (profile: Profile): string | null => {
     // rather than dropped: a stale code is still a place the user told us about.
     : code;
 };
+
+/**
+ * The country, wherever it is sent. The "not a language instruction" clause is not defensive
+ * padding — it is a measured fix. Without it, `country: de` made the model return
+ * `Gebratenes Hähnchenfleisch` and `Maiskolben` to a user whose profile said `lang: en`, on 2 of
+ * 8 photos in the first eval run, and "Lachs", "Reis", "Brokkoli" to one typing English
+ * (calodex#1245). A country is a hint about which foods are on the plate, and models read it as
+ * a hint about which language to answer in — so every builder that sends one sends it through
+ * this line.
+ */
+const countryLine = (country: string): string =>
+  `The user shops and eats in: ${country}. Use this ONLY to judge which products, ` +
+  `brands and portion conventions are likely on the plate. It is NOT a language instruction — ` +
+  `write every name in the requested reply language regardless.`;
 
 /** The user-side text for a photo turn. The image parts are attached by the provider. */
 const LABEL_READ_RULES = "a nutrition-facts label read: return exactly ONE item named for the product (its brand and name as printed, " +
@@ -373,18 +395,7 @@ export function buildUserText(profile: Profile, targets: FoodTargets, opts: {
   // complaints skew GB/AU ("wasn't even recognised" — Oatly, Marmite, M&S items), which is the
   // gap a non-US-first push attacks. See the App Store review brief §3.3.
   const country = foodCountry(profile);
-  if (country) {
-    // The "not a language instruction" clause is not defensive padding — it is a measured fix.
-    // Without it, `country: de` made the model return `Gebratenes Hähnchenfleisch` and
-    // `Maiskolben` to a user whose profile said `lang: en`, on 2 of 8 photos in the first eval
-    // run. A country is a hint about which foods are on the plate, and models read it as a hint
-    // about which language to answer in.
-    lines.push(
-      `The user shops and eats in: ${country}. Use this ONLY to judge which products, ` +
-      `brands and portion conventions are likely on the plate. It is NOT a language instruction — ` +
-      `write every name in the requested reply language regardless.`,
-    );
-  }
+  if (country) lines.push(countryLine(country));
   if (opts.repertoire && opts.repertoire.length > 0) {
     // Identification prior only. Stated as such in the prompt because a model given a list of
     // frequent foods will otherwise start copying their numbers.
@@ -449,7 +460,7 @@ Rules:
 - Do not invent food they did not mention, and do not drop food they did.
 - Weights are grams of the food as served (always > 0 — convert household measures like "a plate" or "a big piece" to realistic grams; never 0). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. There is no photo, so scale is null.
-- name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -530,7 +541,7 @@ Rules:
 - A total the user states overrides your estimate: write it in statedTotalKcal (the number only, whether they worded it exact or as a maximum like "300 kcal at most"), scale the corrected items down toward it as well as you can, and use it as the kcal total. The rows are then rescaled to the number exactly, so the items and the total never disagree — write the number even when your own estimate would be higher.
 - Weights are grams of the food as served (always > 0; drop an item the user removed instead of setting it to 0 g). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.
-- name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes describes the corrected meal, never the meal as it was first misread: at most two short sentences about what drove the corrected estimate or what you were unsure about, and empty when there is nothing useful to say. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -654,14 +665,147 @@ export function buildRouteText(input: {
  * language they asked the APP for, not necessarily the one they are writing in: prod 21 Nov
  * (ieat-app#3310) had a trial user ask every question in Arabic on an `en` profile — set by the
  * phone's locale, not by them — and get twenty-four English replies in a row. The message's own
- * language is the stronger signal when it is clearly one, and the model reads that better than
- * any script table could: Latin letters alone cannot tell English from Portuguese, and the Arabic
- * alphabet spells Farsi and Urdu too, so what reads "clearly" is left to the model and the profile
- * stays the named fallback for what is not.
+ * language is the stronger signal when it is clearly one.
+ *
+ * What "clearly one" means is decided HERE, in code, in ONE direction: a Latin-script profile
+ * plus a message whose letters are clearly another script gets the override stated as a fact —
+ * measured on qwen3-vl (calodex#1248), the model left to that judgment fires the override only
+ * toward German, while Arabic, Cyrillic and Japanese lists on an `en` profile went back English.
+ * And it names a SCRIPT, not a guessed language: Cyrillic is Russian or Ukrainian or Bulgarian,
+ * the Arabic alphabet spells Farsi and Urdu too, and Kana alone is what makes a message
+ * certainly Japanese. A non-Latin profile gets the conditional form main shipped — its users
+ * typing Latin are typing a brand or a food name ("Big Mac"), not moving languages — and a
+ * same-script message on any profile keeps the anchor: Latin letters cannot tell English from
+ * Portuguese, so an English list on a `de` profile stays German — the known limit (calodex#1251).
  */
+type LetterScript =
+  | "latin" | "cyrillic" | "arabic" | "hebrew" | "greek" | "kana" | "han" | "hangul"
+  | "thai" | "lao" | "khmer" | "myanmar" | "devanagari" | "bengali" | "gurmukhi"
+  | "gujarati" | "odia" | "tamil" | "telugu" | "kannada" | "malayalam" | "sinhala"
+  | "armenian" | "georgian" | "ethiopic";
+
+const SCRIPT_LETTERS: [LetterScript, RegExp][] = [
+  ["latin", /\p{Script=Latin}/gu],
+  ["cyrillic", /\p{Script=Cyrillic}/gu],
+  ["arabic", /\p{Script=Arabic}/gu],
+  ["hebrew", /\p{Script=Hebrew}/gu],
+  ["greek", /\p{Script=Greek}/gu],
+  ["kana", /\p{Script=Hiragana}|\p{Script=Katakana}/gu],
+  ["han", /\p{Script=Han}/gu],
+  ["hangul", /\p{Script=Hangul}/gu],
+  ["thai", /\p{Script=Thai}/gu],
+  ["lao", /\p{Script=Lao}/gu],
+  ["khmer", /\p{Script=Khmer}/gu],
+  ["myanmar", /\p{Script=Myanmar}/gu],
+  ["devanagari", /\p{Script=Devanagari}/gu],
+  ["bengali", /\p{Script=Bengali}/gu],
+  ["gurmukhi", /\p{Script=Gurmukhi}/gu],
+  ["gujarati", /\p{Script=Gujarati}/gu],
+  ["odia", /\p{Script=Oriya}/gu],
+  ["tamil", /\p{Script=Tamil}/gu],
+  ["telugu", /\p{Script=Telugu}/gu],
+  ["kannada", /\p{Script=Kannada}/gu],
+  ["malayalam", /\p{Script=Malayalam}/gu],
+  ["sinhala", /\p{Script=Sinhala}/gu],
+  ["armenian", /\p{Script=Armenian}/gu],
+  ["georgian", /\p{Script=Georgian}/gu],
+  ["ethiopic", /\p{Script=Ethiopic}/gu],
+];
+
+/** What the override names. Scripts one language writes get the language; scripts several
+ * languages share get the script's name — never a guessed one. */
+const SCRIPT_WORD: Record<LetterScript, string> = {
+  latin: "Latin letters",
+  cyrillic: "Cyrillic letters",
+  arabic: "the Arabic script",
+  hebrew: "Hebrew",
+  greek: "Greek",
+  kana: "Japanese",
+  han: "Han characters",
+  hangul: "Korean",
+  thai: "Thai",
+  lao: "Lao",
+  khmer: "Khmer",
+  myanmar: "the Myanmar script",
+  devanagari: "the Devanagari script",
+  bengali: "the Bengali script",
+  gurmukhi: "the Gurmukhi script",
+  gujarati: "Gujarati",
+  odia: "the Odia script",
+  tamil: "Tamil",
+  telugu: "Telugu",
+  kannada: "Kannada",
+  malayalam: "Malayalam",
+  sinhala: "Sinhala",
+  armenian: "Armenian",
+  georgian: "Georgian",
+  ethiopic: "Ethiopic letters",
+};
+
+/** The script every `Lang` writes — typed over the app's language list, so a language missing
+ * here fails typecheck instead of falling to a silent default. `vi`'s quốc ngữ is Latin. */
+const LANG_SCRIPT: Record<Lang, LetterScript> = {
+  en: "latin", fr: "latin", de: "latin", it: "latin", es: "latin", vi: "latin", id: "latin",
+  "pt-BR": "latin", "pt-PT": "latin", tr: "latin", pl: "latin", nl: "latin", sv: "latin",
+  cs: "latin", ro: "latin", hu: "latin", da: "latin", fi: "latin", no: "latin", sk: "latin",
+  hr: "latin", sl: "latin", ca: "latin", ms: "latin", sq: "latin",
+  ru: "cyrillic", uk: "cyrillic", bg: "cyrillic",
+  el: "greek",
+  ja: "kana",
+  ko: "hangul",
+  "zh-Hans": "han", "zh-Hant": "han",
+  th: "thai",
+  hi: "devanagari", mr: "devanagari",
+  bn: "bengali",
+  gu: "gujarati",
+  kn: "kannada",
+  ml: "malayalam",
+  or: "odia",
+  pa: "gurmukhi",
+  ta: "tamil",
+  te: "telugu",
+  ar: "arabic",
+};
+
+/** The dominant script of the message's letters, or null when it carries none. Kana wins any
+ * count it joins — it exists in no other language, so "サーモン150g、ご飯" is Japanese even where
+ * Han outnumbers it. */
+const messageScript = (message: string): LetterScript | null => {
+  let best: LetterScript | null = null;
+  let bestCount = 0;
+  let kana = 0;
+  for (const [script, re] of SCRIPT_LETTERS) {
+    const count = (message.match(re) ?? []).length;
+    if (script === "kana") kana = count;
+    if (count > bestCount) { best = script; bestCount = count; }
+  }
+  return kana > 0 ? "kana" : best;
+};
+
 export function languageLine(lang: string, message?: string): string {
   const code = narrowLang(lang);
   if (message !== undefined && /\p{L}/u.test(message)) {
+    if (LANG_SCRIPT[code] === "latin") {
+      const written = messageScript(message);
+      if (written !== null && written !== "latin") {
+        // The scripts differ — the override is a fact, not the model's judgment (calodex#1248).
+        return `Reply in the language of the user's message — it is written in ` +
+          `${SCRIPT_WORD[written]}, not ${LANG_LABEL[code]} (${code}).`;
+      }
+      // The profile language is NAMED FIRST on purpose (calodex#1245): the conditional form this
+      // replaced asked the model to judge whether the message is "clearly in one" language first,
+      // and qwen3-vl answered that question with the country hint — a `country: de` account got
+      // every typed meal back German (10/10 measured). Anchored this way the same logical rule —
+      // the message's language when it is clearly another one, the profile's otherwise — needs no
+      // classification step at all. The carve-out is ONE item: "latte" or "pizza 200 g" is a word
+      // the user happens to know, not a language they wrote in — anything longer that is clearly
+      // scripted in another language is the message's language, names included (ieat-app#3310).
+      return `Reply in ${LANG_LABEL[code]} (${code}), the language they asked for — unless the ` +
+        `user's message is clearly written in another language; then reply in the language of the ` +
+        `message. One item alone — a name, a number or a unit — is not "another language".`;
+    }
+    // A profile written in a non-Latin script gets the line main shipped, word for word — the
+    // conditional form. Its user's Latin letters are a brand or a food name, not a relocation.
     return `Reply in the language of the user's message — the language their own words are written in — ` +
       `when the message is clearly in one. When it is not — a word or two, a name, numbers — ` +
       `reply in ${LANG_LABEL[code]} (${code}), the language they asked for.`;
@@ -855,7 +999,7 @@ export function buildCoachContext(c: CoachContext, message?: string): string {
   if (profile.food_allergies) lines.push(`Food allergies (safety-critical): "${normalizePromptText(profile.food_allergies)}"`);
   if (profile.product_limitations) lines.push(`Products the user avoids: "${normalizePromptText(profile.product_limitations)}"`);
   const country = foodCountry(profile);
-  if (country) lines.push(`The user shops and eats in: ${country}.`);
+  if (country) lines.push(countryLine(country));
   return lines.join("\n");
 }
 
