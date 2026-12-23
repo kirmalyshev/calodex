@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { lintCopy } from "./claims.ts";
 import { HEALTH_SCREEN_COPY } from "./health-copy.ts";
 import { LANGS_READY } from "./lang.ts";
 import { WORKOUT_COPY, workoutName } from "./workout-copy.ts";
@@ -24,5 +25,12 @@ describe("workout names", () => {
   });
   test("the empty body keeps its app name slot everywhere", () => {
     for (const lang of LANGS_READY) expect(WORKOUT_COPY[lang]!.emptyBody).toContain("{app_name}");
+  });
+  test("nothing here claims health or superiority", () => {
+    for (const lang of LANGS_READY) {
+      const { kinds, ...lines } = WORKOUT_COPY[lang]!;
+      const found = lintCopy({ ...lines, ...kinds }).map((v) => `${v.field}: ${v.pattern} "${v.span}"`);
+      expect(found, lang).toEqual([]);
+    }
   });
 });
