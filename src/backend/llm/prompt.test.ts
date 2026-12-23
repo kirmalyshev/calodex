@@ -215,7 +215,7 @@ const BASIS = { bmr: 1400, tdee: 2100, activityDeltaKcal: 700, requestedDeltaKca
 const coachInput = (over: Partial<Parameters<typeof buildCoachContext>[0]> = {}) => ({
   profile: { ...PROFILE, lang: "de" as const, goal: "lose" as const, restrictions: ["kidneys"], food_allergies: "peanuts" },
   targets: { kcal: 1680, protein_g: 110, fat_g: 56, carbs_g: 195, sodium_mg: 2000 },
-  basis: BASIS, calories: cal(640, 1680),
+  basis: BASIS, calories: cal(640, 1680), goal: { plan: 1680, burned: 0, rollover: 0, active: null, usual: 700, floor: 1200 },
   today: "2026-09-02", localTime: "19:10",
   todayMeals: [{ time: "12:30", items: ["Rice", "Chicken"], kcal: 640, protein_g: 42 }],
   week: [{ date: "2026-09-01", kcal: 1900, protein_g: 95, carbs_g: 180, fat_g: 60, satfat_g: 15, guessed: false, calories: cal(1900, 1680) }],
@@ -403,7 +403,25 @@ test("every coach tool the engine can supply has a definition the model reads, s
   expect(meals.function.description).toContain("today included");
   expect(meals.function.description).not.toContain("days other than today");
   expect(health.function.description).toContain(`at most ${COACH_HEALTH_DAYS}`);
+  expect(health.function.description).toContain("workouts");
+  expect(health.function.description).toContain("activeEnergy");
   expect(JSON.stringify(health.function.parameters)).toContain(`"maximum":${COACH_HEALTH_DAYS}`);
+});
+
+test("the coach prompt pins the workout rules and every row of the day-goal table", () => {
+  for (const rule of [
+    "Workouts come from Apple Health via get_health",
+    "Never praise a workout",
+    "never call food earned",
+    "never suggest a workout to make up for a meal",
+    "Never add a workout's kcal on top of the target",
+    "if adding burned calories is off",
+    "only when asked",
+    "no active energy for today",
+    "within the plan's usual movement",
+    "activeEnergy true",
+    "activeEnergy false",
+  ]) expect(SYSTEM_COACH).toContain(rule);
 });
 
 test("the router prompt carries the thread's tail, contained, before the message", () => {

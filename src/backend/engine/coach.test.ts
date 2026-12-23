@@ -9,12 +9,13 @@ import { grantEveryAccount } from "../dev/grant.ts";
 import { HEALTH_RETENTION_DAYS, explainTargets, type HealthDay, type MealRecord, dateMinus, localDate, localTime } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
+import { buildCoachContext } from "../llm/prompt.ts";
 import type { CoachInput, CoachTools, LlmPorts, TextInput } from "../llm/port.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { COACH_HISTORY_LINES, chatHistory, coachTools, handleText, patchProfile, recentLines, toAnalysis, type EngineDeps } from "./index.ts";
+import { COACH_HISTORY_LINES, chatHistory, coachTools, day as dayRead, handleText, patchProfile, recentLines, toAnalysis, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
   ...configDefaults(), port: 0, databaseUrl: "memory://test",
@@ -413,5 +414,199 @@ describe("the coach's tools", () => {
     expect(await tools.get_health!({ days: "junk" })).toHaveLength(1);
     expect(await tools.get_health!({ days: 0 })).toHaveLength(1);
     expect(HEALTH_RETENTION_DAYS).toBeGreaterThan(90);
+  });
+
+  it("get_health returns each workout's kind name, minutes, kcal or nothing, and activeEnergy — never its id, never another account's", async () => {
+    const userId = await onboard();
+    const other = await onboard();
+    const t = today();
+    const runId = "11111111-1111-4111-8111-111111111111";
+    const yogaId = "22222222-2222-4222-8222-222222222222";
+    const unknownId = "33333333-3333-4333-8333-333333333333";
+    const oldId = "44444444-4444-4444-8444-444444444444";
+    const otherId = "55555555-5555-4555-8555-555555555555";
+    const span = (date: string, hour: number, min: number) => {
+      const start = new Date(`${date}T${String(hour).padStart(2, "0")}:00:00.000Z`);
+      return { start: start.toISOString(), end: new Date(start.getTime() + min * 60_000).toISOString() };
+    };
+    await store.putHealthDays(userId, [], [
+      {
+        date: t,
+        items: [
+          { id: runId, kind: 37, ...span(t, 17, 32), kcal: 231, activeEnergy: true },
+          { id: yogaId, kind: 57, ...span(t, 8, 40), kcal: null, activeEnergy: false },
+          { id: unknownId, kind: 9999, ...span(t, 7, 15), kcal: 80.4, activeEnergy: true },
+        ],
+      },
+      {
+        date: dateMinus(t, 100),
+        items: [{ id: oldId, kind: 46, ...span(dateMinus(t, 100), 9, 45), kcal: 300, activeEnergy: true }],
+      },
+    ]);
+    await store.putHealthDays(other, [], [
+      {
+        date: t,
+        items: [{ id: otherId, kind: 13, ...span(t, 12, 60), kcal: 500, activeEnergy: true }],
+      },
+    ]);
+
+    const tools = coachTools(deps, userId, t);
+    const rows = await tools.get_health!({ days: 5000 }) as Record<string, unknown>[];
+    expect(rows).toEqual([
+      {
+        date: t,
+        workouts: [
+          { kind: "Run", minutes: 32, kcal: 231, activeEnergy: true },
+          { kind: "Yoga", minutes: 40, activeEnergy: false },
+          { kind: "Workout", minutes: 15, kcal: 80, activeEnergy: true },
+        ],
+      },
+    ]);
+    const yoga = (rows[0]!.workouts as Record<string, unknown>[])[1]!;
+    expect("kcal" in yoga).toBe(false);
+    const serialized = JSON.stringify(rows);
+    for (const secret of [runId, yogaId, unknownId, oldId, otherId, other, "Cycling", "Swimming"]) {
+      expect(serialized).not.toContain(secret);
+    }
+  });
+
+  it("get_health keeps the count on a day synced by an older app with no workout list", async () => {
+    const userId = await onboard();
+    const t = today();
+    const day = (date: string, over: Partial<HealthDay> = {}): HealthDay => ({
+      date, weight_kg: null, height_cm: null, body_fat_pct: null, lean_mass_kg: null,
+      active_kcal: null, resting_kcal: null, steps: null, exercise_minutes: null, workouts: null,
+      distance_km: null, asleep_minutes: null, in_bed_minutes: null,
+      resting_hr_bpm: null, hrv_ms: null, vo2max: null, ...over,
+    });
+    await store.putHealthDays(userId, [
+      day(dateMinus(t, 1), { active_kcal: 400, workouts: 2 }),
+      day(dateMinus(t, 2), { workouts: 3 }),
+    ]);
+
+    const tools = coachTools(deps, userId, t);
+    const rows = await tools.get_health!({ days: 30 }) as Record<string, unknown>[];
+    expect(rows).toEqual([
+      { date: dateMinus(t, 1), active_kcal: 400, workouts: 2 },
+      { date: dateMinus(t, 2), workouts: 3 },
+    ]);
+  });
+});
+
+describe("the coach reads workouts against the server's own day goal", () => {
+  const healthDay = (date: string, over: Partial<HealthDay> = {}): HealthDay => ({
+    date, weight_kg: null, height_cm: null, body_fat_pct: null, lean_mass_kg: null,
+    active_kcal: null, resting_kcal: null, steps: null, exercise_minutes: null, workouts: null,
+    distance_km: null, asleep_minutes: null, in_bed_minutes: null,
+    resting_hr_bpm: null, hrv_ms: null, vo2max: null, ...over,
+  });
+  const runWorkout = (date: string, over: { kcal?: number | null; activeEnergy?: boolean } = {}) => ({
+    id: crypto.randomUUID(),
+    kind: 37,
+    start: `${date}T17:42:00.000Z`,
+    end: `${date}T18:14:00.000Z`,
+    kcal: "kcal" in over ? over.kcal! : 231,
+    activeEnergy: over.activeEnergy ?? true,
+  });
+
+  async function askRunCounted(userId: string) {
+    const { llm, seen } = recordingCoach("Answered.");
+    const d = makeDeps(llm);
+    await handleText(d, userId, { text: "Did my run count?" });
+    const turn = seen[0]!;
+    const goal = (await dayRead(d, userId, today()))!;
+    const context = buildCoachContext(turn.input.context, turn.input.text);
+    const health = await turn.tools.get_health!({ days: 7 }) as Record<string, unknown>[];
+    return { turn, goal, context, health };
+  }
+
+  it("row 1: movement added (burned > 0) and workout has active energy", async () => {
+    const userId = await onboard();
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual + 187 })], [{ date: t, items: [runWorkout(t, { kcal: 231, activeEnergy: true })] }]);
+
+    const { goal, context, health } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(187);
+    expect(context).toContain(`+${goal.goal.burned}kcal was added to today's goal (${goal.calories.target}kcal, ${goal.calories.left}kcal left)`);
+    expect(health[0]).toMatchObject({
+      date: t,
+      active_kcal: usual + 187,
+      workouts: [{ kind: "Run", minutes: 32, kcal: 231, activeEnergy: true }],
+    });
+  });
+
+  it("row 2: movement added (burned > 0), but workout was saved without active energy", async () => {
+    const userId = await onboard();
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual + 187 })], [{ date: t, items: [runWorkout(t, { kcal: null, activeEnergy: false })] }]);
+
+    const { goal, context, health } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(187);
+    expect(context).toContain(`+${goal.goal.burned}kcal was added to today's goal (${goal.calories.target}kcal, ${goal.calories.left}kcal left)`);
+    expect(health[0]).toMatchObject({
+      date: t,
+      active_kcal: usual + 187,
+      workouts: [{ kind: "Run", minutes: 32, activeEnergy: false }],
+    });
+  });
+
+  it("row 3: add burned calories is off", async () => {
+    const userId = await onboard();
+    await patchProfile(deps, userId, { addback_burned: false });
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual + 187 })], [{ date: t, items: [runWorkout(t, { kcal: 231, activeEnergy: true })] }]);
+
+    const { goal, context, health } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(0);
+    expect(context).toContain(`Adding burned calories is off, so movement and workouts do not change today's goal (${goal.calories.target}kcal, ${goal.calories.left}kcal left).`);
+    expect(health[0]).toMatchObject({
+      date: t,
+      workouts: [{ kind: "Run", minutes: 32, kcal: 231, activeEnergy: true }],
+    });
+  });
+
+  it("row 4: add burned calories is on, but today is within the plan's usual movement", async () => {
+    const userId = await onboard();
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual - 50 })], [{ date: t, items: [runWorkout(t, { kcal: 150, activeEnergy: true })] }]);
+
+    const { goal, context, health } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(0);
+    expect(goal.goal.active).toBe(usual - 50);
+    expect(context).toContain(`within the plan's usual movement (${usual}kcal)`);
+    expect(context).toContain("nothing was added today");
+    expect(health[0]).toMatchObject({
+      date: t,
+      active_kcal: usual - 50,
+      workouts: [{ kind: "Run", minutes: 32, kcal: 150, activeEnergy: true }],
+    });
+  });
+
+  it("row 5: add burned calories is on, but Apple Health has no active energy for today", async () => {
+    const userId = await onboard();
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [], [{ date: t, items: [runWorkout(t, { kcal: null, activeEnergy: false })] }]);
+
+    const { goal, context, health } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(0);
+    expect(goal.goal.active).toBeNull();
+    expect(context).toContain("Apple Health has no active energy for today, so nothing was added");
+    expect(health[0]).toMatchObject({
+      date: t,
+      workouts: [{ kind: "Run", minutes: 32, activeEnergy: false }],
+    });
   });
 });

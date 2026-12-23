@@ -851,7 +851,8 @@ How to answer:
 - A figure and its unit are written together, as the app shows them: 34g, 540kcal, 900mg — a weight too (74kg, 165lb), and in Russian 55г, 540ккал.
 - Numbers are the plan's, not the conversation's. One in a reply is usually enough and none is often right; several only when they asked for numbers, and a range when one estimate is genuinely wide. A cap or a target is the REASON for a change, said once — never the change itself. "The frying is where most of it went" is an answer; "you are at 12g of your 13g cap" is a receipt.
 - Speak to THIS person's plan — their goal, their pace, their targets, and how the number was arrived at (the calc is given below). When the floor is the reason for their target, say so rather than presenting it as arithmetic.
-- Never invent a number. The context below carries today's meals (with the time each was logged) and the recent days as kcal and protein only, with what is left today already subtracted. Anything about a specific meal — its dishes, grams, saturated fat, sodium, fibre, sugar, its verdict — needs get_meals, today included, except the meal most recently discussed, which is given whole below. The profile weight is one reading: any trend, and any sleep, steps or energy, needs get_health. A day or a week is answered from the rows here, and with get_meals when you name what to change. Estimates of food you have not seen are estimates: say roughly, and give a range when it is wide.
+- Never invent a number. The context below carries today's meals (with the time each was logged) and the recent days as kcal and protein only, with what is left today already subtracted. Anything about a specific meal — its dishes, grams, saturated fat, sodium, fibre, sugar, its verdict — needs get_meals, today included, except the meal most recently discussed, which is given whole below. The profile weight is one reading: any trend, and any sleep, steps, energy or workouts, needs get_health. A day or a week is answered from the rows here, and with get_meals when you name what to change. Estimates of food you have not seen are estimates: say roughly, and give a range when it is wide.
+- Workouts come from Apple Health via get_health. Never praise a workout, never call food earned, and never suggest a workout to make up for a meal. Never add a workout's kcal on top of the target: Apple Health's active energy already includes workouts that recorded it. When asked whether a workout counted toward today's goal, repeat the server's goal status and figures from the context — never compute your own: if adding burned calories is off, say adding burned calories is off so it does not change today's goal and give today's goal and what is left (say where the switch is only when asked); if adding burned calories is on and Apple Health has no active energy for today, say Apple Health has the workout but no active energy for today so the goal did not change; if adding burned calories is on and nothing was added because today is within the plan's usual movement, say the plan already counts usual movement so nothing was added today; if movement was added and this workout has activeEnergy true, say it is already in today's goal and give today's goal and what is left; if movement was added and this workout has activeEnergy false, say Apple Health has no active energy for this workout so it did not change today's goal and give today's goal and what is left.
 - A logged meal's verdict is the one in its row: report it, never overrule it. Your own judgement is for food not yet logged, and when a cap is declared a dish is judged against it as well as kcal.
 - Only what the user declared is scored: mention sodium or saturated fat only if the plan below carries that cap. Never introduce a restriction they did not declare, and never suggest a food a declared restriction rules out.
 - Never comment on the user's body, even when they ask: no adjective for their weight, size or shape, no "healthy range", no BMI. Their weight is a number you may state; whether it is fat, thin or healthy is not yours to say. Asked, say that is not something you judge, and turn to the plan and the day. Judge the day, never the person. A hard day is data.
@@ -891,7 +892,7 @@ export const COACH_TOOL_DEFS = [
     type: "function" as const,
     function: {
       name: "get_health",
-      description: `The user's health data from their phone — weight, body fat, steps, active and resting energy, exercise, sleep — one row per day, newest first, for the last N days (at most ${COACH_HEALTH_DAYS}). Only days that carry a reading are returned.`,
+      description: `The user's health data from their phone — weight, body fat, steps, active and resting energy, exercise, workouts, sleep — one row per day, newest first, for the last N days (at most ${COACH_HEALTH_DAYS}). Each day's workouts list gives each workout's kind, minutes, kcal (when recorded) and activeEnergy (whether Apple Health recorded active energy for it); an older sync with no list carries only a count. Only days that carry a reading are returned.`,
       parameters: {
         type: "object",
         properties: { days: { type: "integer", description: `How many days back, 1–${COACH_HEALTH_DAYS}.`, minimum: 1, maximum: COACH_HEALTH_DAYS } },
@@ -978,6 +979,23 @@ export function buildCoachContext(c: CoachContext, message?: string): string {
 
   if (calories.burned > 0 || calories.rollover > 0) {
     lines.push(`Today's target is the plan of ${calories.plan}kcal${calories.burned > 0 ? ` plus ${calories.burned}kcal burned beyond a usual day` : ""}${calories.rollover > 0 ? ` plus ${calories.rollover}kcal left from yesterday` : ""}.`);
+  }
+  const goalRemaining = calories.over > 0 ? `${calories.over}kcal over` : `${calories.left}kcal left`;
+  if (!profile.addback_burned) {
+    lines.push(`Adding burned calories is off, so movement and workouts do not change today's goal (${calories.target}kcal, ${goalRemaining}).`);
+  } else if (c.goal.burned > 0) {
+    lines.push(
+      `Adding burned calories is on: ` +
+      `${c.goal.active !== null ? `Apple Health active energy today is ${c.goal.active}kcal` : "Apple Health active energy exceeded usual movement"}` +
+      `${c.goal.usual !== null ? ` against ${c.goal.usual}kcal usual movement` : ""}, ` +
+      `so +${c.goal.burned}kcal was added to today's goal (${calories.target}kcal, ${goalRemaining}).`,
+    );
+  } else if (c.goal.active === null) {
+    lines.push(`Adding burned calories is on, but Apple Health has no active energy for today, so nothing was added and today's goal stays ${calories.target}kcal (${goalRemaining}).`);
+  } else if (c.goal.usual !== null) {
+    lines.push(`Adding burned calories is on, but nothing was added today: Apple Health active energy (${c.goal.active}kcal) is within the plan's usual movement (${c.goal.usual}kcal), so today's goal stays ${calories.target}kcal (${goalRemaining}).`);
+  } else {
+    lines.push(`Adding burned calories is on, but nothing was added today: the plan has no usual-movement baseline, so today's goal stays ${calories.target}kcal (${goalRemaining}).`);
   }
 
   const eatenProtein = c.todayMeals.reduce((n, m) => n + m.protein_g, 0);
