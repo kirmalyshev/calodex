@@ -100,6 +100,13 @@ describe("weekStrip — seven days, the date centred in its ring", () => {
     expect(m).toContain('stroke-width="2.4"');
   });
 
+  test("a locale's trailing stop is dropped like the phone's cell does (#1265)", () => {
+    // CLDR's fr short is "lun."…"dim." — the iPhone trims the stop; the web cell draws the same.
+    const m = weekStrip(days, "fr");
+    expect(m).toContain('class="dl">lun</span>');
+    expect(m).not.toMatch(/class="dl">[a-z]+\./);
+  });
+
   test("now raises the VIEWED day, not the server's today — and falls back without it", () => {
     // Home's strip follows the viewed week (#91): .now marks the day the caller is looking at.
     const m = weekStrip(days, "en", "2026-09-21");

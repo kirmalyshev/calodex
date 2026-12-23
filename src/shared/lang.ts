@@ -616,7 +616,9 @@ export const weekdayLetters = (lang: Lang): string[] => {
 /**
  * The seven SHORT weekday names the F week strip captions its cells with — "Mon"…"Sun",
  * uppercased by the stylesheet's rule (MON…SUN, #1288). Same reasoning as `weekdayLetters`:
- * CLDR's `short`, never a table, the UTC-noon anchor holding the day.
+ * CLDR's `short`, never a table — with ONE exception: pt-PT, whose CLDR and Apple `short` is the
+ * whole word, carries Portugal's own letters in `WEEKDAY_SHORT_PT_PT` (calodex#1262). The
+ * UTC-noon anchor holds the day.
  */
 export const weekdayShort = (lang: Lang): string[] => {
   if (lang === "pt-PT") return [...WEEKDAY_SHORT_PT_PT];

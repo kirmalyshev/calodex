@@ -137,8 +137,10 @@ describe("numbers and dates", () => {
     expect(weekdayShort("pt-PT")).toEqual(["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]);
   });
 
-  it("no language's strip name is longer than the 44px cell carries at its 0.6 floor (#1262)", () => {
-    // Measured as the cell draws it — uppercase, trailing stop dropped — in grapheme clusters.
+  it("no language's strip name is longer than the 44px cell draws at full size (#1262)", () => {
+    // Measured as BOTH clients draw it — uppercased, the trailing stop dropped (the web cell has
+    // no minimumFontScale: what the phone could shrink to 0.6 the web prints whole, so the bound
+    // is the stricter one) — in grapheme clusters.
     const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
     const asDrawn = (name: string) => [...seg.segment(name.toUpperCase().replace(/[.\s]+$/, ""))].length;
     const over = LANGS_READY.flatMap((lang) =>

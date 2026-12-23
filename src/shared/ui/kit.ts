@@ -106,7 +106,9 @@ export const weekStrip = (
       : `<circle cx="${WEEK_RING.c}" cy="${WEEK_RING.c}" r="${WEEK_RING.r}" fill="none" stroke="var(--hair)" stroke-width="2.4"/>` +
         `<circle class="fg" cx="${WEEK_RING.c}" cy="${WEEK_RING.c}" r="${WEEK_RING.r}" fill="none" stroke="var(--${tone})" stroke-width="2.4" ` +
         `stroke-dasharray="${ring.dasharray}" stroke-dashoffset="${ring.dashoffset}" stroke-linecap="round"/>`;
-    const letter = `<span class="dl">${esc(letters[(noon.getUTCDay() + 6) % 7]!)}</span>`;
+    // The cell draws the letter uppercased with the stop some locales append ("lun.") trimmed —
+    // the phone's own `.dl` rule (`week-strip.tsx`): one caption on both clients (#1265).
+    const letter = `<span class="dl">${esc(letters[(noon.getUTCDay() + 6) % 7]!.replace(/[.\s]+$/, ""))}</span>`;
     const num = Number(day.date.slice(8, 10));
     // A future day is not a control (it has no diary yet) — the boards draw it as a dimmed cell,
     // so it is a DISABLED button: inactive, never focusable, and exempt from the contrast rule (WCAG 1.4.3).
