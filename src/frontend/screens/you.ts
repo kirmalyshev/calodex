@@ -12,7 +12,7 @@
 // recomputed view. Nothing here derives a target or counts a day.
 
 import { clearQueue } from "../queue.ts";
-import { dateMinus, localDate, weekStart } from "../../shared/dates.ts";
+import { localDate } from "../../shared/dates.ts";
 import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
 import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers, listConjunction, numbers, spellUnit, weekdayDayMonthAt, wholeNumbers } from "../../shared/lang.ts";
@@ -37,7 +37,7 @@ import type {
   ActivityLevel, CountryCode, Diet, Goal, MedicalOptionId, OnboardingContent,
 } from "@eait/shared";
 import type {
-  DaysResponse, IdentitiesResponse, OnboardingContentResponse, PairCodeResponse,
+  IdentitiesResponse, OnboardingContentResponse, PairCodeResponse,
   ProfileRejected, ProfileResponse, WeightsResponse,
 } from "@eait/shared/contract";
 import { assistantsCard } from "./you-assistants.ts";
@@ -53,7 +53,7 @@ import { workoutIconSvg } from "../../shared/workout-icons.ts";
 import { profileWorkouts } from "../workouts-view.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { kitEl, macEl } from "../kit.ts";
-import { ico, tagx } from "../../shared/ui/kit.ts";
+import { ico } from "../../shared/ui/kit.ts";
 import { outbox } from "../outbox.ts";
 import { closeAllPanels, openDialog, openPanel, toast } from "../panel.ts";
 import { openWeighIn } from "../weigh.ts";
@@ -1237,9 +1237,11 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       clear(leftCol).append(...(assistants ? [assistants] : []), rowsCard(ids, rn), ...(anonymous ? [] : [signOutCard()]), rn.notice);
       return;
     }
-    const workouts = await workoutsCard();
-    if (mine !== drawing) return;
-    clear(leftCol).append(identityCard(), planCard(), goalPrefsCard(me!, (res) => { me = res; }), ...(workouts ? [workouts] : []));
+    // The Workouts read fills its own place when it lands: the column never waits for it.
+    const workoutsAt = el("div", "");
+    workoutsAt.hidden = true;
+    clear(leftCol).append(identityCard(), planCard(), goalPrefsCard(me!, (res) => { me = res; }), workoutsAt);
+    void workoutsCard().then((card) => { if (card) workoutsAt.replaceWith(card); });
     const refer = anonymous ? null : referralCard();
     clear(rightCol).append(...(refer ? [refer] : []), rowsCard(ids, rn), rn.notice);
   }
