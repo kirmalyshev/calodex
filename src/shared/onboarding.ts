@@ -414,10 +414,33 @@ export interface WelcomePlate {
 /** The hero shown when `welcome.image` is absent or names a key this build does not carry. */
 export const DEFAULT_WELCOME_IMAGE: WelcomeImageKey = "french-toast";
 
+// The analyzer reported calories per item and nutrient totals for the whole photo (#1285, #1288).
+const frenchToastItems = [
+  { name: "French toast", grams: 280, kcal: 560 },
+  { name: "Maple syrup", grams: 40, kcal: 120 },
+  { name: "Powdered sugar", grams: 10, kcal: 40 },
+  { name: "Mixed berries", grams: 60, kcal: 25 },
+  { name: "Mint", grams: 2, kcal: 1 },
+] as const;
+
+export const FRENCH_TOAST_READING = {
+  items: frenchToastItems,
+  kcal: frenchToastItems.reduce((sum, item) => sum + item.kcal, 0),
+  proteinG: 14.6,
+  carbsG: 116.2,
+  fatG: 24.21,
+  satFatG: 4.5,
+  fiberG: 4.5,
+  sugarG: 80,
+  sodiumMg: 300,
+} as const;
+
 export const WELCOME_PLATES: Record<WelcomeImageKey, WelcomePlate> = {
   "french-toast": {
-    // The App Store frame-1 plate (#2668).
-    kcal: 365, proteinG: 10, carbsG: 53, fatG: 13,
+    kcal: FRENCH_TOAST_READING.kcal,
+    proteinG: Math.round(FRENCH_TOAST_READING.proteinG),
+    carbsG: Math.round(FRENCH_TOAST_READING.carbsG),
+    fatG: Math.round(FRENCH_TOAST_READING.fatG),
   },
   "grain-bowl": {
     // The analyzer's own read of the bowl photo (`stored-reads.json` "grainbowl", summed):

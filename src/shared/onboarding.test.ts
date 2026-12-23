@@ -16,7 +16,7 @@ import {
   suggestionFirst, LANGS, type CountryCode,
   type CountrySignals,
   REPORTABLE_FIELDS, SCREEN_FIELDS, disabledScreens,
-  WELCOME_IMAGE_KEYS, WELCOME_IMAGE_FILES, WELCOME_PLATES, welcomeImageIn, onboardingContentFor, screenForStep, usableContent, usableContentFor, validateOnboardingContent,
+  FRENCH_TOAST_READING, WELCOME_IMAGE_KEYS, WELCOME_IMAGE_FILES, WELCOME_PLATES, welcomeImageIn, onboardingContentFor, screenForStep, usableContent, usableContentFor, validateOnboardingContent,
   medicalOptionValues,
   type OnboardingContent, type Profile,
 } from "./index.ts";
@@ -1153,6 +1153,20 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
   it("keeps a hero an arm or an admin chose", () => {
     expect(welcomeImageIn("grain-bowl", "DE")).toBe("grain-bowl");
     expect(welcomeImageIn("french-toast", "DE")).toBe("french-toast");
+  });
+
+  it("keeps the saved French toast nutrients as whole-meal totals", () => {
+    expect(FRENCH_TOAST_READING).toMatchObject({
+      kcal: 746, proteinG: 14.6, carbsG: 116.2, fatG: 24.21,
+      satFatG: 4.5, fiberG: 4.5, sugarG: 80, sodiumMg: 300,
+    });
+  });
+
+  it("shows the analyzer’s French toast reading rounded to whole grams", () => {
+    const { items, kcal } = FRENCH_TOAST_READING;
+    expect(items.map(item => item.kcal)).toEqual([560, 120, 40, 25, 1]);
+    expect(kcal).toBe(items.reduce((sum, item) => sum + item.kcal, 0));
+    expect(WELCOME_PLATES["french-toast"]).toEqual({ kcal: 746, proteinG: 15, carbsG: 116, fatG: 24 });
   });
 
   it("has figures that close on their kcal and a file for every key", () => {

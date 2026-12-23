@@ -22,7 +22,7 @@ import {
   explainTargets, lintCopy, localDate, MAX_USER_LINE, ROUTES, onboardingContentFor, planCopyFor, planJourney, fill,
   projectGoal, projectionMonth, resolveCountry, suggestionFirst, pacePreview,
   screenForStep, screenOptions,
-  kcalNumbers, minHealthyWeightKg, paceRateLine, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, welcomePlateAlt, type Profile,
+  kcalNumbers, minHealthyWeightKg, paceRateLine, signupCopyFor, weightDisplay, weightToKg, wholeNumbers, welcomePlateAlt, WELCOME_PLATES, type Profile,
 } from "@eait/shared";
 import { PKCS8_BEGIN, PKCS8_END, configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
@@ -2750,7 +2750,7 @@ describe("the soft offer after the plan", () => {
       const a = await (await get("/start/offer", session)).text();
       // The hero the in-app `#/pay` and the phone show (ieat-app#3465).
       expect(a).toContain('<img class="heroimg" src="/start/assets/img/frenchtoast.webp"');
-      expect(a).toContain('alt="Protein 10 g, Carbs 53 g, Fat 13 g, 365 kcal"');
+      expect(a).toContain(`alt="${welcomePlateAlt(WELCOME_PLATES["french-toast"], "en")}"`);
       expect(a).toContain(`<small class="billed">€39.99 billed yearly</small><small class="save">save 33%</small>`);
       const b = await (await get("/start/offer?step=try", session)).text();
       const c = await (await get("/start/offer?step=offer", session)).text();
@@ -5194,7 +5194,8 @@ describe("the bundled plate per country (calodex_app#4321)", () => {
   const img = (file: string) => `/start/assets/img/${file}`;
 
   it("draws the country's bundled dish on the /start welcome, else the French toast", async () => {
-    for (const [tag, file, kcal] of [["en-DE", "plate-de.webp", 890], ["en-BR", "plate-br.webp", 870], ["en-TH", "plate-th.webp", 710], ["en-US", "frenchtoast.webp", 365], ["en", "frenchtoast.webp", 365]] as const) {
+    const toast = WELCOME_PLATES["french-toast"];
+    for (const [tag, file, kcal] of [["en-DE", "plate-de.webp", 890], ["en-BR", "plate-br.webp", 870], ["en-TH", "plate-th.webp", 710], ["en-US", "frenchtoast.webp", toast.kcal], ["en", "frenchtoast.webp", toast.kcal]] as const) {
       const html = await (await get("/start", undefined, { "accept-language": tag })).text();
       expect(html).toContain(`url(&quot;${img(file)}&quot;)`);
       expect(html).toContain(`${kcal} kcal"`);
