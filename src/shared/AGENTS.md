@@ -44,8 +44,8 @@ Everything is exported through `index.ts` (`export *`), so a new export needs no
   question about storage rather than about access.
 - **Verdicts are computed, never accepted** — not from the model, not from the client.
   `AnalyzedMeal` is `MealAnalysis` minus `verdicts` and the gap must never be closed with a cast.
-- **Dates are computed in the configured zone, never UTC.** Shift a stored `YYYY-MM-DD` with
-  `dateMinus` — calendar subtraction, DST-safe. Never subtract fixed 24-hour spans and re-derive: that is off by one across a DST transition near
+- **Dates are computed in the account's zone, never UTC** (`ProfileResponse.timezone`). Shift a
+  stored `YYYY-MM-DD` with `dateMinus` — calendar subtraction, DST-safe. Never subtract fixed 24-hour spans and re-derive: that is off by one across a DST transition near
   midnight, twice a year, never reproducibly.
 - **`YYYY-MM-DD` and `YYYY-MM` compare correctly as strings.** That is deliberate and is why
   ordering, windows and month arithmetic use plain `<`/`>` rather than parsing.
@@ -99,7 +99,7 @@ gets its meal names in that language.
     and a catalog has no equivalent, so the extractor is the check. Extract first and the
     `git diff --exit-code` already there turns an unextracted string into a red build.
 - **A new string goes in the `*-copy.ts` beside the module that reads it**, as a key on that
-  module's one `Localized` table, in every language of `LANGS`. In a table that is not yet migrated,
+  module's one `Localized` table, in every language of `LANGS_READY`. In a table that is not yet migrated,
   that is the whole rule: no `.json` bundle and no extraction step (`lang.ts`'s header says why).
   In a migrated table (the list in the Lingui bullet above), a new string follows the Lingui rule
   there: a literal id, then `lingui extract`.
@@ -301,9 +301,8 @@ gets its meal names in that language.
 
 ## Testing
 
-`bun test ./src/shared` — no database, no simulator. Every file here has a `.test.ts` beside it and
-that is the expectation for anything added: this is the layer where a rule can be proven cheaply,
-so a rule that is only exercised through the app is in the wrong place.
+`bun test ./src/shared` — no database, no simulator. A rule added here gets a `.test.ts` beside it:
+this is the layer where a rule can be proven cheaply, so a rule that is only exercised through the app is in the wrong place.
 
 TDD is the repo's rule and it is enforceable here more than anywhere: write the failing test, watch
 it fail, implement, watch it pass.
@@ -328,11 +327,10 @@ will ever use it, it does not belong here — put it in that side and keep this 
   `src/mobile/lib/components/kit/charts.tsx` is hand-drawn on `react-native-svg`, which was already a dependency,
   and takes only theme tokens: the accent for the primary series, `textMuted` for the second, and
   a caption in words saying which is which.
-- **The phone aggregates health in the SERVER's timezone, never its own.** `ProfileResponse.timezone`
-  carries it, and `dates.ts` lives in `shared` for that reason. Two zones means a day's meals and
-  that same day's health describe two different twenty-four-hour windows — on one screen, invisibly,
+- **The phone aggregates health in the ACCOUNT's timezone, the one the server dates its meals by.**
+  `ProfileResponse.timezone` carries it, and `dates.ts` lives in `shared` for that reason. Two zones
+  means a day's meals and that same day's health describe two different twenty-four-hour windows — on one screen, invisibly,
   only for people who travel.
-- **Dates are computed in the configured zone, not UTC.** See § Invariants a reviewer should check first; `dates.ts` owns it.
 - **A meal's date changes ONLY via re-date.** `EditMealRequest` has no `date` field, so the manual
   editor cannot reach it. `MealPatch` does, for the one sanctioned path.
 - **Onboarding is plain screens, one question each, and the design is `product/design/onboarding/`**
