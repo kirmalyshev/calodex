@@ -221,7 +221,7 @@ export async function progressScreen(frame: Frame): Promise<HTMLElement> {
     // one quiet line where the chart will be.
     if (!d.days.some((day) => day.logged)) {
       head.append(el("span", "est", fill(copy.weekPlan, { plan: kcalNumbers(lang)(d.targetKcal) })));
-      card.append(head, el("p", "t13 m wempty", homeCopyFor(lang).nothingLogged));
+      card.append(head, el("p", "t13 m wempty", copy.weekEmpty));
       return card;
     }
     const bars = weekBarsEl(d.days.map((day) => day.logged ? day.calories : null), d.targetKcal, {

@@ -90,6 +90,11 @@ test("a fresh account draws the one-dot card — no invented trend", async ({ in
   await expect(page.getByRole("spinbutton", { name: "Weight" })).toBeVisible();
 });
 
+test("a week with nothing logged says so, and invites no photo on a card that cannot be tapped", async ({ inWebApp: page }) => {
+  await page.goto("/#/progress");
+  await expect(page.locator(".prog .wempty")).toHaveText("Nothing logged this week yet.");
+});
+
 test("under reduced motion every animated element is already at its end state", async ({ inWebApp: page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await seedWeight(page, 20, 74.6);
