@@ -678,10 +678,12 @@ export function languageLine(lang: string, message?: string): string {
     // and qwen3-vl answered that question with the country hint — a `country: de` account got
     // every typed meal back German (10/10 measured). Anchored this way the same logical rule —
     // the message's language when it is clearly another one, the profile's otherwise — needs no
-    // classification step at all.
+    // classification step at all. The carve-out is ONE item: "latte" or "pizza 200 g" is a word
+    // the user happens to know, not a language they wrote in — anything longer that is clearly
+    // scripted in another language is the message's language, names included (ieat-app#3310).
     return `Reply in ${LANG_LABEL[code]} (${code}), the language they asked for — unless the ` +
       `user's message is clearly written in another language; then reply in the language of the ` +
-      `message. Words that are only a name, numbers or a unit are not "another language".`;
+      `message. One item alone — a name, a number or a unit — is not "another language".`;
   }
   return `Reply in this language: ${LANG_LABEL[code]} (${code}). Every word you write is read by somebody who asked for that language.`;
 }
