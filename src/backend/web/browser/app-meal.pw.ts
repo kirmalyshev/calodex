@@ -434,3 +434,62 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
   expect(shared!.text).toContain(`${Math.round(meal.kcal)}kcal`);
   await expect(dialog).toHaveCount(0);
 });
+
+test("a macro word too long for its tile stays one line, shrunk like the iPhone's (#1254)", async ({ inWebApp: page }) => {
+  // German's "Kohlenhydrate" used to wrap mid-word under hyphens:auto, pushing that tile's ring
+  // below its neighbours'. The label is now one line shrunk to fit (to 0.6, the iPhone's floor),
+  // so every ring stands at one height — checked in the languages whose words overflow a tile.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await logMeal(page);
+  const token = await sessionToken(page);
+  const { id } = (await day(page)).meals[0]!;
+  const sizes: Record<string, number> = {};
+  for (const lang of ["de", "no", "el", "pl", "sl"]) {
+    const patch = await page.request.patch("/v1/profile", {
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      data: { lang },
+    });
+    expect(patch.status()).toBe(200);
+    await page.reload(); // the profile is read at boot — a hash change would keep the old lang
+    await page.goto(`/#/meal/${id}`);
+    const tiles = page.locator(".mcards .mcard");
+    await expect(tiles).toHaveCount(3);
+    await page.evaluate("document.fonts.ready");
+    // Strings, because this file is typechecked without the DOM (app-a11y.pw.ts's convention).
+    // The word is measured by a RANGE over its text — the element's own box was the stretched
+    // card width in the first version, whose rect stayed inside the card wherever the word was
+    // painted. The word must be one line, inside the card's padding, and centred on its figure
+    // and ring: a word shrinking about the wrong origin still fits but drifts off centre.
+    const bad = await page.evaluate<string>(`(() => {
+      const g = globalThis.getComputedStyle;
+      const out = [];
+      for (const e of document.querySelectorAll(".mcards .mcard")) {
+        const small = e.querySelector("small");
+        const word = document.createRange();
+        word.selectNodeContents(small);
+        const r = word.getBoundingClientRect();
+        const card = e.getBoundingClientRect();
+        const pad = parseFloat(g(e).paddingLeft);
+        const lh = parseFloat(g(small).lineHeight);
+        if (r.height > lh * 1.3 || r.left < card.left + pad - 1 || r.right > card.right - pad + 1) { out.push("wrapped-or-spilled"); continue; }
+        const cx = r.left + r.width / 2;
+        for (const s of ["b", ".mring"]) {
+          const t = e.querySelector(s).getBoundingClientRect();
+          if (Math.abs(t.left + t.width / 2 - cx) > 1) out.push("off-centre:" + s);
+        }
+      }
+      return out.join(",");
+    })()`);
+    expect(bad, `${lang}: ${bad}`).toBe("");
+    // the rings stand at one height — the wrapped label is what pushed them apart
+    const tops = await page.evaluate<number[]>(`[...document.querySelectorAll(".mcards .mcard .mring")]
+      .map((e) => Math.round(e.getBoundingClientRect().y))`);
+    expect(new Set(tops).size, `${lang}: the rings are not at one height`).toBe(1);
+    sizes[lang] = Math.min(...await page.evaluate<number[]>(`[...document.querySelectorAll(".mcards .mcard small")]
+      .map((e) => { const m = globalThis.getComputedStyle(e).transform.match(/matrix\\(([-0-9.]+)/); return m ? parseFloat(m[1]) : 1; })`));
+  }
+  // At least one language's word overflows a tile at full size — the shrink ran, not just nowrap.
+  expect(Math.min(...Object.values(sizes))).toBeLessThan(1);
+  expect(sizes.de!).toBeLessThan(1); // Kohlenhydrate, the word this was filed on
+  expect(sizes.de!).toBeGreaterThanOrEqual(0.6); // the iPhone's floor
+});

@@ -428,6 +428,20 @@ describe("kitCss — the numbers the boards measure", () => {
     expect(rule(".mcard small")).toContain("font-size:12px");
     expect(rule(".mcard small")).toContain("font-weight:600");
     expect(rule(".mcard small")).toContain("var(--muted)");
+    // The label is ONE line (calodex#1254) — the client shrinks it with a paint-only transform,
+    // the boards' own move, so the rings stay at one height. hyphens:auto broke "Kohlenhydrate"
+    // mid-word on the meal tiles.
+    expect(rule(".mcard small")).toContain("white-space:nowrap");
+    // The box is the word: a stretched box scales about its own middle and parks a shrunk word
+    // off centre (calodex#1254 review). The centred card centres it; the start-aligned card pins
+    // the START edge — the right one under :dir(rtl).
+    expect(rule(".mcard small")).toContain("width:max-content");
+    expect(rule(".mcard small")).toContain("align-self:flex-start");
+    expect(rule(".mcard small")).toContain("transform-origin");
+    expect(rule(".mcard.ctr small")).toContain("align-self:center");
+    expect(css).toContain("small:dir(rtl){transform-origin:right center}");
+    expect(rule(".mcard small")).not.toContain("hyphens");
+    expect(rule(".mcard small")).not.toContain("overflow-wrap:break-word");
     // The hero is a raw image block — its containers (the chat bubble, the meal card) round it.
     expect(rule(".hero")).not.toContain("border-radius");
     expect(rule(".hero")).toContain("overflow:hidden");

@@ -68,10 +68,36 @@ export const macsEl = (chips: readonly { name: ChipName; text: string }[], cls =
 export const gramMacsEl = (grams: { protein: number; carbs: number; fat: number }): Element =>
   kitEl(gramMacsMarkup(grams, lang));
 
-export const mcardEl = (o: Parameters<typeof mcardMarkup>[0]): Element => kitEl(mcardMarkup(o));
+/** The card's word is ONE line, shrunk to fit — the iPhone `numberOfLines={1} fit` rule
+ *  (calodex#1254) AND the boards' own script: a `scale()` transform (paint-only, so the line
+ *  box keeps its height and the rings stand at one height), floored at 0.6, the iPhone's
+ *  minimumFontScale. The observer refires on card resize; `document.fonts.ready` covers the
+ *  word measured in a fallback face. */
+const fitMcardLabel = (card: Element): void => {
+  const small = card.querySelector("small");
+  if (!(card instanceof HTMLElement) || !(small instanceof HTMLElement)) return;
+  const fit = () => {
+    const ps = getComputedStyle(card);
+    const available = card.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+    if (available <= 0 || !small.scrollWidth) return;
+    const scale = Math.max(0.6, Math.min(1, available / small.scrollWidth));
+    small.style.transform = scale < 1 ? `scale(${scale})` : "";
+  };
+  new ResizeObserver(fit).observe(card);
+  void document.fonts.ready.then(fit);
+};
 
-export const planCardEl = (o: Parameters<typeof planCardMarkup>[0]): Element =>
-  kitEl(planCardMarkup(o));
+export const mcardEl = (o: Parameters<typeof mcardMarkup>[0]): Element => {
+  const card = kitEl(mcardMarkup(o));
+  fitMcardLabel(card);
+  return card;
+};
+
+export const planCardEl = (o: Parameters<typeof planCardMarkup>[0]): Element => {
+  const card = kitEl(planCardMarkup(o));
+  fitMcardLabel(card);
+  return card;
+};
 
 export const verdictDotEl = (tone: VerdictTone, words: string): Element =>
   kitEl(verdictDotMarkup(tone, words));
