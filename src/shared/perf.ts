@@ -81,6 +81,8 @@ export const PERF_SCREENS = [
   // "How we calculate" (calodex_app#4013): static text and links, no read.
   "meal-sources",
   "health",
+  // Workouts from Apple Health (calodex_app#4959): the list is one read.
+  "workouts",
   // The + menu's Search (ieat-app#909): the field and the saved list, drawn before any result.
   "food-search",
   // The typed-numbers form (ieat-app#2088): fields drawn at once; the kcal-left line fills in behind.
@@ -237,6 +239,9 @@ export const SCREEN_BUDGETS: Record<PerfScreen, ScreenBudget> = {
   // A native capture session has to start. That is not JavaScript and not something a budget can
   // argue with, so the allowance is real and stated rather than hidden.
   camera: { paintMs: 100, readyMs: 700 },
+
+  // The week's card and the list wait on `GET /v1/health/workouts`; the header paints first.
+  workouts: { paintMs: 100, readyMs: 250 },
 
   // "How we calculate" (calodex_app#4013): the sources list is compiled in, so nothing to wait on.
   "meal-sources": { paintMs: 100, readyMs: 100 },
