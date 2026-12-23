@@ -91,6 +91,11 @@ describe("HOME_COPY", () => {
     expect(homeCopyFor("vi" as Lang).kcalLeft).not.toBe(HOME_COPY.en.kcalLeft);
   });
 
+  it("invites a photo on the empty day in other languages too (calodex#1269)", () => {
+    expect(homeCopyFor("de" as Lang).nothingLogged).toBe("Fotografier dein Essen.");
+    expect(homeCopyFor("pt-PT" as Lang).nothingLogged).toBe("Fotografa a tua refeição.");
+  });
+
   it("passes the claims sweep in all eight", () => {
     for (const lang of LANGS_READY) {
       expect(lintCopy(flat(HOME_COPY[lang]!)).map((v) => `${v.field}: ${v.pattern} "${v.span}"`), lang)

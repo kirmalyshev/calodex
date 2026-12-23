@@ -180,7 +180,7 @@ button.hsc { cursor: pointer; }
 .trial:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hempty { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow);
   padding: 28px 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;
-  font-size: 15px; font-weight: 600; color: var(--muted); text-decoration: none; }
+  font-size: 15px; font-weight: 600; color: var(--muted); text-align: center; text-decoration: none; }
 .hempty:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hempty .plate { width: 64px; height: 64px; }
 .herr { margin-top: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;
