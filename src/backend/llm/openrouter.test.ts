@@ -973,6 +973,15 @@ describe("temperature", () => {
     const { llm, bodies } = ports([{ intent: "answer", text: "You have had 0g of protein." }]);
     await llm.routeText(ROUTE_INPUT);
     expect(bodies[0]!.temperature).toBe(0.2);
+    expect(bodies[0]!.seed).toBeUndefined();
+  });
+
+  // The same photo must read the same (calodex#1272).
+  test("a photo read asks for temperature 0 and a fixed seed", async () => {
+    const { llm, bodies } = ports([ANALYSIS]);
+    await llm.analyzePhoto({ images: [new Uint8Array([0xff, 0xd8, 0x00, 0x01])], profile: ROUTE_INPUT.profile, targets: ROUTE_INPUT.targets });
+    expect(bodies[0]!.temperature).toBe(0);
+    expect(bodies[0]!.seed).toBe(7);
   });
 });
 
@@ -1493,7 +1502,8 @@ describe("the openai dialect", () => {
     for (const k of ["reasoning", "provider", "models"]) expect(k in body).toBe(false);
     expect(body.model).toBe("test-model");
     expect(body.max_tokens).toBe(4321);
-    expect(body.temperature).toBe(0.2);
+    expect(body.temperature).toBe(0);
+    expect("seed" in body).toBe(false);
     expect((body.response_format as { type: string }).type).toBe("json_schema");
   });
 
