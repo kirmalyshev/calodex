@@ -57,7 +57,7 @@ export const progressCss = `
   border-radius: 0; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
   color: var(--accent); }
 .prog .plink:hover { text-decoration: underline; }
-.prog .wempty { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.prog .wempty { margin: 10px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 
 /* The goal bar — the board's .bar drawn as a native progress (the share is a VALUE, never a
    style: the nonce policy allows attributes, it refuses inline style). */
