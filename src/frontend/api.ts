@@ -19,8 +19,8 @@
 //     dependence invisible the day somebody changes it.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-import { TIMEZONE_HEADER } from "../shared/contract.ts";
-import type { ErrorResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
+import { HEALTH_RETENTION_DAYS, TIMEZONE_HEADER } from "../shared/contract.ts";
+import type { ErrorResponse, HealthWorkoutsResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
 
 let bearer: string | null = null;
 
@@ -248,3 +248,13 @@ export const redeemPromoCode = (code: string): Promise<PromoRedeemResponse> => a
 export const getMilestones = (): Promise<MilestonesResponse> => api("/milestones");
 export const postMilestonesSeen = (ids: string[]): Promise<MilestonesResponse> =>
   api("/milestones/seen", json("POST", { ids } satisfies MilestonesSeenRequest));
+
+/** The stored workout lists, newest day first (#4960). */
+export const workoutDays = async (days: number) =>
+  (await api<HealthWorkoutsResponse>(`/health/workouts?days=${days}`)).workouts;
+
+/** Profile's short read: the last 30 days, and only with none there everything the server keeps. */
+export const recentWorkoutDays = async () => {
+  const some = await workoutDays(30);
+  return some.some((d) => d.items.length > 0) ? some : workoutDays(HEALTH_RETENTION_DAYS);
+};

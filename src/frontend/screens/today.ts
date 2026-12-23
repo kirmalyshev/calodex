@@ -30,6 +30,8 @@ import type {
   DayResponse, DaysResponse, PendingMealsResponse, ProfileResponse,
 } from "@eait/shared/contract";
 import { ApiError, api, apiBlob } from "../api.ts";
+import { workoutIconSvg } from "../../shared/workout-icons.ts";
+import { homeWorkoutsRow } from "../workouts-view.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { firstMealScreen } from "./first-meal.ts";
 import { openStreakAsk, streakDue } from "./streak-ask.ts";
@@ -553,6 +555,17 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
     return macroRow({ icon, name, grams: fig(eaten), goal: fig(goal) });
   };
 
+  /** Page 2's link under Sodium (#4960): the day's workout minutes, or no number — never a 0. */
+  const workoutsRow = (done: DayResponse["workouts"] | undefined): HTMLElement => {
+    const m = homeWorkoutsRow(done, lang);
+    const row = el("a", "mrow wlink") as HTMLAnchorElement;
+    row.href = "#/you/workouts";
+    const h = el("span", "h");
+    h.append(kitEl(workoutIconSvg(m.kind, 16)), el("span", "", m.name), el("b", "num", m.value), kitEl(ico("chevron-right")));
+    row.append(h);
+    return row;
+  };
+
   /** The hero's ring — the boards' 96 px instrument: the faint track, the day's arc (accent,
    *  or `--over` past the plan), the stroked flame centred; `null` share is the bare track. */
   const heroRing = (share: number | null, over: boolean): HTMLElement => {
@@ -714,6 +727,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         goalRow("salt", L.macros.sodium.name, day.totals.sodium_mg, day.goals.sodium_mg, true),
       );
     }
+    rowsTwo.append(workoutsRow(day?.workouts));
     const gl = day === null ? null : goalLine(day, me.profile);
     p1.append(kcalHero(day, rich), ...(gl === null ? [] : [gl]), el("div", "hl"), rowsOne);
     p2.append(scoreHero(day), el("div", "hl"), rowsTwo, sourcesRow());

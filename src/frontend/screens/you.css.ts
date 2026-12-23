@@ -16,10 +16,10 @@ export const youCss = `
 /* The narrow board (phone/web-you-narrow) puts the streak chip and the calendar button in the
    body as its first row, not in the two-row bar the shell gives .wr at this width — so the bar's
    own set (.youwr) hides here and this strip draws them instead: chip left, calb right. */
-.you .youbar { display: none; }
+.you .youbar, .wks .youbar { display: none; }
 @media (max-width: 760px) {
-  .you .youbar { display: flex; align-items: center; }
-  .you .youbar .calb { margin-left: auto; }
+  .you .youbar, .wks .youbar { display: flex; align-items: center; }
+  .you .youbar .calb, .wks .youbar .calb { margin-left: auto; }
   .wtop .wr.youwr { display: none; }
 }
 .you .card { margin-bottom: 0; padding: 18px 20px; }
@@ -105,4 +105,11 @@ export const youCss = `
 .you .rc-1 { --d: .06s; }
 .you .rc-2 { --d: .12s; }
 .you .rc-3 { --d: .18s; }
+/* The Workouts section (#4960), built like Your plan; the whole card opens the screen. */
+.you a.uwk { display: block; color: inherit; text-decoration: none; }
+.you .uwk .uwh { display: flex; align-items: center; justify-content: space-between; }
+.you .uwk .uwh .ico { width: 16px; height: 16px; color: var(--muted); }
+.you .uwk .uwr { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-width: 0; }
+.you .uwk .uwr b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.you .uwk .uwr .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;

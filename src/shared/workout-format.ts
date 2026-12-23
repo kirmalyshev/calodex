@@ -1,8 +1,11 @@
 // The figures and lines the workout screens show, on every surface (calodex_app#4959).
 import { dateMinus, localTime, weekStart } from "./dates.ts";
 import { workoutDayMinutes, type HealthWorkout, type HealthWorkoutDay } from "./health.ts";
-import { HEALTH_SCREEN_COPY } from "./health-copy.ts";
+import { HEALTH_COPY, HEALTH_SCREEN_COPY } from "./health-copy.ts";
 import { dayLabel, kcalNumbers, t, UNIT_KCAL, weekdayLong, type Lang } from "./lang.ts";
+
+/** The shared unit is the "m" of "1 h 5 m" in English; the workout boards write "min". */
+export const minutesUnit = (lang: Lang): string => (lang === "en" ? "min" : t(lang)(HEALTH_COPY).hm.m);
 
 export const workoutMinutes = (w: Pick<HealthWorkout, "start" | "end">): number =>
   Math.round((Date.parse(w.end) - Date.parse(w.start)) / 60_000);

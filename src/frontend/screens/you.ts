@@ -47,7 +47,10 @@ import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
 import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import { microGoalsCopyFor } from "../../shared/app/micro-goals-copy.ts";
 import { MICRO_GOAL_MAX } from "../../shared/micro-goals.ts";
-import { api, apiSend, ApiError, signOut, Unauthenticated } from "../api.ts";
+import { api, apiSend, ApiError, recentWorkoutDays, signOut, Unauthenticated } from "../api.ts";
+import { healthLabel } from "../../shared/health-copy.ts";
+import { workoutIconSvg } from "../../shared/workout-icons.ts";
+import { profileWorkouts } from "../workouts-view.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { kitEl, macEl } from "../kit.ts";
 import { ico, tagx } from "../../shared/ui/kit.ts";
@@ -60,6 +63,7 @@ import {
   clear, COPY, el, forgetProfile, keptWords, lang, refusalWords, render, setHeldProposal,
   setLastThread, sourcesRow, type Frame,
 } from "../shell.ts";
+import { profileBar } from "../shell.ts";
 import { goalPrefsCard } from "./goal.ts";
 
 /** How long Settings waits for the assistants card before it draws its rows without it. */
@@ -84,37 +88,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   const zone = me.timezone;
   const today = localDate(zone);
 
-  // ── The bar: the streak chip, then the calendar button — the shared right side every screen's
-  // wtop draws (DIRECTION § Web). Profile has no day of its own, and the boards' month popover
-  // is not built on web, so the button is a plain route to Home — today — per the coordinator
-  // ruling on #474. The narrow board (phone/web-you-narrow) puts the pair in the BODY as its
-  // first row instead, so at ≤760 the bar's own set hides and the strip under the bar draws it.
-  frame.bar.classList.add("youwr");
-  const calb = (): HTMLButtonElement => {
-    const c = el("button", "calb") as HTMLButtonElement;
-    c.type = "button";
-    c.setAttribute("aria-label", H.pickDay);
-    c.append(kitEl(ico("calendar")));
-    c.addEventListener("click", () => { location.hash = "#/"; });
-    return c;
-  };
-  const cal = calb();
-  frame.bar.append(cal);
-  // The body strip's own instance — visible only where the narrow board puts it (you.css).
-  const strip = el("div", "youbar");
-  strip.append(calb());
-  // The streak lands when the week's read does — the button is up first, in both spots.
-  void api<DaysResponse>(`/diary/days?from=${weekStart(today)}&to=${dateMinus(weekStart(today), -6)}`)
-    .then((d) => {
-      if (!cal.isConnected || d.streak <= 0) return;
-      const chip = () => kitEl(tagx({
-        icon: "streak", text: n(d.streak),
-        aria: fill(H.phoneStreakAria, { n: n(d.streak) }),
-      }));
-      cal.before(chip());
-      strip.prepend(chip());
-    })
-    .catch(() => {});
+  // The bar's right side and the narrow board's strip — the pair every Profile page draws.
+  const { cal, strip } = profileBar(frame, zone);
 
   let saving = false;
   let drawing = 0;
@@ -1190,6 +1165,31 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     body.append(del);
   }
 
+  // ── Workouts (#4960): after Your daily goal, read only. A failed read draws no section.
+  const workoutsCard = async (): Promise<HTMLElement | null> => {
+    let model: ReturnType<typeof profileWorkouts>;
+    try {
+      model = profileWorkouts(await recentWorkoutDays(), lang, zone, today);
+    } catch {
+      return null;
+    }
+    const card = el("a", "card uwk") as HTMLAnchorElement;
+    card.href = "#/you/workouts";
+    const head = el("div", "uwh");
+    head.append(el("span", "lab", healthLabel("workouts", lang)), kitEl(ico("chevron-right")));
+    card.append(head);
+    if (model.state === "unsent") {
+      card.append(el("div", "uwr t13 m", model.title));
+      return card;
+    }
+    const figure = el("div", "uwr");
+    figure.append(el("span", "d d22 num", String(model.total)), el("span", "t13 m", model.unit));
+    const last = el("div", "uwr");
+    last.append(kitEl(workoutIconSvg(model.kind, 16)), el("b", "", model.last), el("span", "t13 m", model.when));
+    card.append(figure, last);
+    return card;
+  };
+
   // ── The two columns — the left is the board's order; the right is the flat rows. ────────────
 
   const cols = el("div", "ygrid");
@@ -1237,7 +1237,9 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       clear(leftCol).append(...(assistants ? [assistants] : []), rowsCard(ids, rn), ...(anonymous ? [] : [signOutCard()]), rn.notice);
       return;
     }
-    clear(leftCol).append(identityCard(), planCard(), goalPrefsCard(me!, (res) => { me = res; }));
+    const workouts = await workoutsCard();
+    if (mine !== drawing) return;
+    clear(leftCol).append(identityCard(), planCard(), goalPrefsCard(me!, (res) => { me = res; }), ...(workouts ? [workouts] : []));
     const refer = anonymous ? null : referralCard();
     clear(rightCol).append(...(refer ? [refer] : []), rowsCard(ids, rn), rn.notice);
   }
