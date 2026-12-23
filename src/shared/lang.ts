@@ -616,14 +616,27 @@ export const weekdayLetters = (lang: Lang): string[] => {
 /**
  * The seven SHORT weekday names the F week strip captions its cells with — "Mon"…"Sun",
  * uppercased by the stylesheet's rule (MON…SUN, #1288). Same reasoning as `weekdayLetters`:
- * CLDR's `short`, never a table, the UTC-noon anchor holding the day.
+ * CLDR's `short`, never a table, the UTC-noon anchor holding the day. ONE override stands beside
+ * the rule, `WEEKDAY_SHORT_PT_PT`, because CLDR's own `short` is the wrong answer there.
  */
 export const weekdayShort = (lang: Lang): string[] => {
+  if (lang === "pt-PT") return [...WEEKDAY_SHORT_PT_PT];
   const fallback = WEEKDAY_SHORT_FALLBACK[lang];
   if (fallback && intlDataMissing(lang)) return [...fallback];
   const fmt = df(lang, { weekday: "short", timeZone: "UTC" });
   return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2026, 8, 21 + i, 12))));
 };
+
+/**
+ * Portugal's own short forms, Monday first — the one hand-written entry, kept as close to CLDR's
+ * shape as a table can be. pt-PT's CLDR `short` is the FULL word — segunda…domingo — and Apple's
+ * DateFormatter spells the same (checked on iOS), so the strip drew seven unabbreviated names and
+ * shrank each to a size of its own: TERÇA beside a tiny DOMINGO (calodex#1262). Portugal writes
+ * them as Brazil does — seg ter qua qui sex sáb dom, the full stop being the cell's to drop — and
+ * no Intl option shortens what CLDR spells out. `weekdayShort`'s "never a table" is what made the
+ * other fifty languages free; this one entry exists because there is no formatter to ask instead.
+ */
+const WEEKDAY_SHORT_PT_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
 /** The long weekday name of a `YYYY-MM-DD` — the streak card's sentence slots. Same gated floor. */
 export const weekdayLong = (lang: Lang, date: string): string => {
