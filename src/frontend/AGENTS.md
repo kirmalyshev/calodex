@@ -76,7 +76,9 @@ the exclude is written so a new file in this directory is browser code by defaul
 - **`textContent`, never `innerHTML`.** Everything on these screens came from a server response or
   from a person, and the shell's CSP has no `'unsafe-inline'` to fall back on: an injected `<script>`
   would not run, but an injected `<img onerror>` is a defence you are relying on rather than a
-  defence you built. `el()` in `shell.ts` is the only node constructor.
+  defence you built. Text goes in through `el()` in `shell.ts` or
+  `createTextNode`. Markup is parsed in `kit.ts` alone, and `kitEl` escapes NOTHING: the shared kit's builders
+  escape their own values, and a screen that writes its own markup puts every value through `esc()`.
 - **No inline handler, ever — `addEventListener` only.** The page is served under a nonce policy,
   which refuses `onclick=` attributes outright. One added here is a control that silently stops
   working rather than an error somebody sees.
@@ -117,7 +119,7 @@ twice: that is an endless pair of requests against a server that has already sai
 - A new server call → a method in `api.ts`. If the endpoint does not exist yet, it goes in
   `src/shared/contract.ts` first, then the backend, then here — the order the root `AGENTS.md` sets.
 - A screen's own copy → the surface's `src/shared/app/<surface>-copy.ts` table, in every
-  language in `LANGS` (`shell-copy.ts` is the shell's own). A string only this client shows goes in
+  language in `LANGS_READY` (`shell-copy.ts` is the shell's own). A string only this client shows goes in
   `copy.ts` as before.
 - Styling → `screens/<surface>.css.ts` for the surface's own rules, `shell.css.ts` for the frame and
   the shared primitives. `server/index.ts` composes its ONE `<style>` block from them plus the

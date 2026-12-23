@@ -220,9 +220,9 @@ which one a comment names.
 `bun test ./src/backend` — no database needed, because the memory store is a real implementation of
 the port rather than a mock. `EAIT__BACKEND__DATABASE_URL` is only for a real backend (`./dev up --backend`).
 
-The Postgres half runs when `TEST_DATABASE_URL` is set and says loudly when it is not. Point it at a
-database of THIS worktree's own — `./dev env show` names the one the backend uses; the test suite
-wants a second one beside it, never slot 0's `eait`. The URL must name the `eait_app` role and not
+The Postgres half runs when `TEST_DATABASE_URL` is set and says loudly when it is not. `./dev test`
+sets it to this worktree's own derived test database; never type it by hand (root `AGENTS.md`
+§ Verify). The URL names the `eait_app` role and not
 `eait`: the row-level-security cases assert that first, because a superuser reads every row whatever
 a policy says.
 
@@ -245,7 +245,8 @@ naming it too.
 ## Auth, the paid tier, and the surfaces the server owns
 
 - **Onboarding also happens in a browser, at `/start`.** `src/backend/web/`, served by the backend,
-  server-rendered, no JavaScript and no build step — so the page and the form handler are the same
+  server-rendered, no build step, and one inline script (`page/control.ts`) that only upgrades controls:
+  every step works with it blocked — so the page and the form handler are the same
   origin and there is no CORS to add to an API that deliberately has none. Answer the same
   questions `shared` defines, read the plan, subscribe through a checkout link that carries the
   user id, and scan on the anonymous session. Sign-in is optional and never a gate: it is how the
@@ -261,8 +262,8 @@ naming it too.
 
 - **The store keeps the photo as sent; the model reads a smaller copy (#4309).** `engine/model-copy.ts`
   makes it (`photo.max_edge_px`, `photo.compression`) for a new read and for a correction that re-reads
-  stored photos. Every new path that hands photo bytes to `deps.llm` goes through it. Clients keep
-  `PHOTO_KEEP_MAX_EDGE` (12 MP), so a stored photo is about 2-3 MB.
+  stored photos. Every new path that hands photo bytes to `deps.llm` goes through it. The web client keeps
+  `PHOTO_KEEP_MAX_EDGE` (12 MP), about 2-3 MB stored; the phone still sends `limits.photoMaxEdge`.
 - **Photos live with the meal.** A logged meal's photos are stored in `meal_photos` (bytea, cascade
   from `meals` and `users`), written by `logPhotoMeal` AFTER the caps are charged and the meal is
   inserted, and never for a refused or failed turn. Every read is `meal_id = ? AND user_id = ?`
