@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
@@ -156,6 +157,13 @@ describe("auth", () => {
     expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
     const view = new DataView(png.buffer);
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([180, 180]); // IHDR
+    // iOS paints transparent corners black: the touch icon is RGB — no alpha — on the mark's own
+    // top colour, like calodex.app's file. First IDAT is where the encoder puts it; the corner
+    // pixel is the first three bytes of the first scanline, after its filter byte.
+    expect(png[25]).toBe(2);
+    const idatLen = view.getUint32(33); // signature + IHDR chunk end at 33; len(4) type(4) data
+    const raw = inflateSync(png.subarray(41, 41 + idatLen));
+    expect([...raw.subarray(1, 4)]).toEqual([42, 133, 82]);
 
     const ico = await get("/favicon.ico");
     expect(ico.status).toBe(200);
