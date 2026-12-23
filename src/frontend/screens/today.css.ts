@@ -135,9 +135,10 @@ button.hsc { cursor: pointer; }
 /* The workouts link under sodium (#4960): page 2's rows take its room from the score block. */
 .dpage .hsc { height: 104px; }
 .rows.rows2 { height: 140px; }
-.wlink { text-decoration: none; }
-.wlink .h .wkicon { flex: 0 0 16px; }
-.wlink .h > .ico { width: 16px; height: 16px; flex: 0 0 16px; color: var(--muted); }
+.wkrow { text-decoration: none; }
+.wkrow .h { color: var(--ink); }
+.wkrow .h .wkicon { flex: 0 0 16px; }
+.wkrow .h > .ico { width: 16px; height: 16px; flex: 0 0 16px; color: var(--muted); }
 
 /* The dots inside the card — two 6 px dots, the active one ink. They stay visible on the
    dashed read: page 2 is reachable there, so the way back is too. */

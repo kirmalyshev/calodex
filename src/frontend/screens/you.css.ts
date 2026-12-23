@@ -16,10 +16,10 @@ export const youCss = `
 /* The narrow board (phone/web-you-narrow) puts the streak chip and the calendar button in the
    body as its first row, not in the two-row bar the shell gives .wr at this width — so the bar's
    own set (.youwr) hides here and this strip draws them instead: chip left, calb right. */
-.you .youbar, .wks .youbar { display: none; }
+.you .youbar { display: none; }
 @media (max-width: 760px) {
-  .you .youbar, .wks .youbar { display: flex; align-items: center; }
-  .you .youbar .calb, .wks .youbar .calb { margin-left: auto; }
+  .you .youbar { display: flex; align-items: center; }
+  .you .youbar .calb { margin-left: auto; }
   .wtop .wr.youwr { display: none; }
 }
 .you .card { margin-bottom: 0; padding: 18px 20px; }

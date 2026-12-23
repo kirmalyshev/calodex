@@ -558,7 +558,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   /** Page 2's link under Sodium (#4960): the day's workout minutes, or no number — never a 0. */
   const workoutsRow = (done: DayResponse["workouts"] | undefined): HTMLElement => {
     const m = homeWorkoutsRow(done, lang);
-    const row = el("a", "mrow wlink") as HTMLAnchorElement;
+    const row = el("a", "mrow wkrow") as HTMLAnchorElement;
     row.href = "#/you/workouts";
     const h = el("span", "h");
     h.append(kitEl(workoutIconSvg(m.kind, 16)), el("span", "", m.name), el("b", "num", m.value), kitEl(ico("chevron-right")));

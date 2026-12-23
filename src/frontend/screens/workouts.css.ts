@@ -5,6 +5,7 @@ export const workoutsCss = `
 .wks .wkt h1 { margin: 0; }
 .wks .ib.ghost { visibility: hidden; }
 .wks .wkh { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.wks .wkh + p { margin: 0; }
 .wks .wkfig { display: flex; align-items: baseline; gap: 4px; margin: 4px 0; }
 .wks svg.pgraph { display: block; }
 .wks .wkr { font-size: 17px; font-weight: 700; letter-spacing: -.01em; margin: 20px 0 10px; }

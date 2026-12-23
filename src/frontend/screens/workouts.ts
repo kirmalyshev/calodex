@@ -25,7 +25,7 @@ export async function workoutsScreen(frame: Frame): Promise<HTMLElement> {
   top.append(back, el("h1", "d d22", healthLabel("workouts", lang)), el("span", "ib ghost"));
   wrap.append(top);
   const zone = frame.me?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  wrap.prepend(profileBar(frame, zone).strip);
+  profileBar(frame, zone);
 
   let model: ReturnType<typeof workoutsList>;
   try {
