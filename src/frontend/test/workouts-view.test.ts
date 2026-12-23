@@ -94,3 +94,10 @@ test("the week chart without a plan has no line, no label, and the busiest day i
   expect(svg).toContain('height="100"');
   expect(svg).toContain('height="50"');
 });
+
+test("a row's photo-less tile (`ph chat`) does not turn its page into the Chat screen", async () => {
+  for (const file of ["../screens/chat.css.ts", "../shell.css.ts"]) {
+    const css = await Bun.file(new URL(file, import.meta.url)).text();
+    expect(css, file).not.toContain(":has(.chat)");
+  }
+});
