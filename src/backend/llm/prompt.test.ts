@@ -468,6 +468,28 @@ test("the country line names the reply language, never the profile's — it cann
   expect(text).not.toContain("write every name in English");
 });
 
+test("the typed-meal prompts hold the name-language rule the photo path measured (calodex#1245)", () => {
+  // Hosted prod: "salmon 150 g, rice 150 g and broccoli 100 g" typed in English came back
+  // "Lachs", "Reis", "Brokkoli" on a `lang: en`, `country: de` account. Both typed prompts
+  // carried only the bare "requested reply language" rule while the photo prompts held the
+  // clause the first eval measured — the clause is one shared sentence now, and this is the
+  // pin that keeps the typed path carrying it.
+  for (const prompt of [SYSTEM_TEXT_MEAL, SYSTEM_TEXT_CORRECTION]) {
+    expect(prompt).toContain("whatever country the user eats in");
+    expect(prompt).toContain(`A user reading English gets "Roast chicken", never "Gebratenes Hähnchen"`);
+  }
+});
+
+test("a country is never sent as a language instruction, wherever it is sent (calodex#1245)", () => {
+  const p: Profile = { ...PROFILE, country: "de", lang: "en" };
+  for (const built of [
+    buildUserText(p, TARGETS),
+    buildCoachContext(coachInput({ profile: p })),
+  ]) {
+    expect(built).toContain("It is NOT a language instruction");
+  }
+});
+
 describe("the language line, which is the only thing steering the largest text surface here", () => {
   it("names every language in itself, and keeps the code beside it", () => {
     // A bare two-letter code is unambiguous to a compiler and a guess to a model — and the guess is

@@ -224,6 +224,14 @@ export const RouteSchema = z.object({
  */
 const LOOK_ALIKE_RULE = "When two foods look alike and choosing the wrong one would clearly change kcal or protein (breaded fish cake, chicken nugget or potato cake; one noodle soup or another), estimate the likelier one, set confidence at most \"medium\", and set question to ask which one it was — the likelier one first, the look-alike as another option — and never leave question null for such a food. If the item you choose is a fish cake, chicken nugget or potato cake, those identities are never visually certain: always set question to choose among fish cake, chicken nugget and potato cake, even when the item looks exactly like one.";
 
+/**
+ * What language an item's `name` is written in — ONE sentence shared by every prompt that names a
+ * food, because the typed-meal prompts carried a shorter wording without the country carve-out and
+ * lagged the fix the photo prompts measured: `country: de` produced "Lachs", "Reis", "Brokkoli"
+ * for a `lang: en` reader typing English (calodex#1245).
+ */
+const NAME_LANGUAGE_RULE = "name is what the user reads, and it MUST be written in the requested reply language — whatever country the user eats in, and whatever language the food's name comes from. A user reading English gets \"Roast chicken\", never \"Gebratenes Hähnchen\". name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.";
+
 export const SYSTEM = `You estimate the nutritional content of a meal from photographs.
 
 You are looking at ONE meal. Several images are different angles of that same meal, never separate meals.
@@ -242,7 +250,7 @@ Rules:
 - Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
-- name is what the user reads, and it MUST be written in the requested reply language — whatever country the user eats in, and whatever language the food's name comes from. A user reading English gets "Roast chicken", never "Gebratenes Hähnchen". name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -271,7 +279,7 @@ Rules:
 - Per-item numbers are limited to grams and kcal_per_100g; the meal-level kcal/protein_g/carbs_g/fat_g are the only macros you give. Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
-- name is what the user reads, and it MUST be written in the requested reply language — whatever country the user eats in, and whatever language the food's name comes from. A user reading English gets "Roast chicken", never "Gebratenes Hähnchen". name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -307,6 +315,20 @@ const foodCountry = (profile: Profile): string | null => {
     // rather than dropped: a stale code is still a place the user told us about.
     : code;
 };
+
+/**
+ * The country, wherever it is sent. The "not a language instruction" clause is not defensive
+ * padding — it is a measured fix. Without it, `country: de` made the model return
+ * `Gebratenes Hähnchenfleisch` and `Maiskolben` to a user whose profile said `lang: en`, on 2 of
+ * 8 photos in the first eval run, and "Lachs", "Reis", "Brokkoli" to one typing English
+ * (calodex#1245). A country is a hint about which foods are on the plate, and models read it as
+ * a hint about which language to answer in — so every builder that sends one sends it through
+ * this line.
+ */
+const countryLine = (country: string): string =>
+  `The user shops and eats in: ${country}. Use this ONLY to judge which products, ` +
+  `brands and portion conventions are likely on the plate. It is NOT a language instruction — ` +
+  `write every name in the requested reply language regardless.`;
 
 /** The user-side text for a photo turn. The image parts are attached by the provider. */
 const LABEL_READ_RULES = "a nutrition-facts label read: return exactly ONE item named for the product (its brand and name as printed, " +
@@ -373,18 +395,7 @@ export function buildUserText(profile: Profile, targets: FoodTargets, opts: {
   // complaints skew GB/AU ("wasn't even recognised" — Oatly, Marmite, M&S items), which is the
   // gap a non-US-first push attacks. See the App Store review brief §3.3.
   const country = foodCountry(profile);
-  if (country) {
-    // The "not a language instruction" clause is not defensive padding — it is a measured fix.
-    // Without it, `country: de` made the model return `Gebratenes Hähnchenfleisch` and
-    // `Maiskolben` to a user whose profile said `lang: en`, on 2 of 8 photos in the first eval
-    // run. A country is a hint about which foods are on the plate, and models read it as a hint
-    // about which language to answer in.
-    lines.push(
-      `The user shops and eats in: ${country}. Use this ONLY to judge which products, ` +
-      `brands and portion conventions are likely on the plate. It is NOT a language instruction — ` +
-      `write every name in the requested reply language regardless.`,
-    );
-  }
+  if (country) lines.push(countryLine(country));
   if (opts.repertoire && opts.repertoire.length > 0) {
     // Identification prior only. Stated as such in the prompt because a model given a list of
     // frequent foods will otherwise start copying their numbers.
@@ -449,7 +460,7 @@ Rules:
 - Do not invent food they did not mention, and do not drop food they did.
 - Weights are grams of the food as served (always > 0 — convert household measures like "a plate" or "a big piece" to realistic grams; never 0). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. There is no photo, so scale is null.
-- name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes is at most two short sentences: what drove the estimate, or what you were unsure about. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -530,7 +541,7 @@ Rules:
 - A total the user states overrides your estimate: write it in statedTotalKcal (the number only, whether they worded it exact or as a maximum like "300 kcal at most"), scale the corrected items down toward it as well as you can, and use it as the kcal total. The rows are then rescaled to the number exactly, so the items and the total never disagree — write the number even when your own estimate would be higher.
 - Weights are grams of the food as served (always > 0; drop an item the user removed instead of setting it to 0 g). Liquids in grams too.
 - Every item carries grams, kcal, protein_g, carbs_g, fat_g and kcal_per_100g. scale is null unless a photograph is attached and gives one.
-- name is what the user reads, and it MUST be written in the requested reply language. name_en is a separate canonical English name used only for lookups and is never displayed; set it on every item.
+- ${NAME_LANGUAGE_RULE}
 - notes describes the corrected meal, never the meal as it was first misread: at most two short sentences about what drove the corrected estimate or what you were unsure about, and empty when there is nothing useful to say. No preamble, no advice, no disclaimers.
 - Never comment on the user's body, their weight, or whether they should be eating this.`;
 
@@ -855,7 +866,7 @@ export function buildCoachContext(c: CoachContext, message?: string): string {
   if (profile.food_allergies) lines.push(`Food allergies (safety-critical): "${normalizePromptText(profile.food_allergies)}"`);
   if (profile.product_limitations) lines.push(`Products the user avoids: "${normalizePromptText(profile.product_limitations)}"`);
   const country = foodCountry(profile);
-  if (country) lines.push(`The user shops and eats in: ${country}.`);
+  if (country) lines.push(countryLine(country));
   return lines.join("\n");
 }
 
