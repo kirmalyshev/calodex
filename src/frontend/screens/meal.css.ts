@@ -28,7 +28,14 @@ export const mealCss = `
 .qs.now>i{border-color:var(--accent);border-top-color:transparent;animation:k-spin .9s linear infinite}
 .qs small{margin-left:auto;font-size:13px;color:var(--muted);font-weight:400}
 .mqueued{position:relative;overflow:hidden}
-.msplit{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+/* Photo | sheet at 2:3 — the sheet's ~60% gives the tiles ~110 px at 1440 (calodex#1273). Below
+   1101 px that share falls under the phone's card width, so the pair stacks as the narrow boards
+   draw it; the detail column caps at ~656 px inside the 1160 main, so no split ratio could have
+   kept them side by side at the band's first widths. */
+.msplit{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);min-height:0}
+@media (max-width:1100px){
+  .msplit{grid-template-columns:1fr}
+}
 /* #3297: fitHero writes the photo's own aspect-ratio on load and the box sits at the column's
    top rather than stretching to the sheet's height; 4/3 is the frame before the photo arrives. */
 .msplit .hero{align-self:start;aspect-ratio:4/3;max-height:70vh}
@@ -179,7 +186,6 @@ button.ingbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Narrow screens: the pair stacks, the photo over the sheet. */
 @media (max-width:960px){
   .mdetail{grid-template-columns:1fr}
-  .msplit{grid-template-columns:1fr}
 }
 /* How we calculate · Sources (calodex_app#4013): #/sources and the row that opens it. */
 .srcs .mtop{display:flex;align-items:center;gap:8px}

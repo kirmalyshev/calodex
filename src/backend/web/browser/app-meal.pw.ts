@@ -435,6 +435,8 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
   await expect(dialog).toHaveCount(0);
 });
 
+
+
 test("a macro word too long for its tile stays one line, shrunk like the iPhone's (#1254)", async ({ inWebApp: page }) => {
   // German's "Kohlenhydrate" used to wrap mid-word under hyphens:auto, pushing that tile's ring
   // below its neighbours'. The label is now one line shrunk to fit (to 0.6, the iPhone's floor),
@@ -492,4 +494,37 @@ test("a macro word too long for its tile stays one line, shrunk like the iPhone'
   expect(Math.min(...Object.values(sizes))).toBeLessThan(1);
   expect(sizes.de!).toBeLessThan(1); // Kohlenhydrate, the word this was filed on
   expect(sizes.de!).toBeGreaterThanOrEqual(0.6); // the iPhone's floor
+});
+
+test("the wide view's macro cards are at least the phone's width (#1273)", async ({ inWebApp: page }) => {
+  test.setTimeout(120000);
+  // The two-column view starts at 961 px. Its `1fr 1fr` split once gave each card ~88 px —
+  // narrower than the ~98 the phone gets at 390 — so the word shrank to ~0.7. The sheet now takes
+  // ~60% of the column at 1101 up (its tightest side-by-side width) and stacks below; the card
+  // must not fall under the width the phone measures anywhere in the band.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await logMeal(page);
+  const token = await sessionToken(page);
+  const { id } = (await day(page)).meals[0]!;
+  const cardWidth = `Math.min(...[...document.querySelectorAll(".mcards .mcard")].map((e) => e.getBoundingClientRect().width))`;
+  const cards = page.locator(".mcards .mcard");
+  await page.goto(`/#/meal/${id}`);
+  await expect(cards).toHaveCount(3);
+  const phone = await page.evaluate<number>(cardWidth);
+  expect(phone).toBeGreaterThan(90); // ~98 — the number the wide view has to match
+  for (const lang of ["de", "bg", "sl"]) {
+    const patch = await page.request.patch("/v1/profile", {
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      data: { lang },
+    });
+    expect(patch.status()).toBe(200);
+    for (const width of [961, 1101, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      await page.goto(`/#/meal/${id}`);
+      await expect(cards).toHaveCount(3);
+      const min = await page.evaluate<number>(cardWidth);
+      expect(min, `${lang}@${width}: a card is narrower than the phone's ${phone.toFixed(0)} px`).toBeGreaterThanOrEqual(phone - 1);
+    }
+  }
 });
