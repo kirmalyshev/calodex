@@ -157,13 +157,38 @@ describe("auth", () => {
     expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
     const view = new DataView(png.buffer);
     expect([view.getUint32(16), view.getUint32(20)]).toEqual([180, 180]); // IHDR
-    // iOS paints transparent corners black: the touch icon is RGB — no alpha — on the mark's own
-    // top colour, like calodex.app's file. First IDAT is where the encoder puts it; the corner
-    // pixel is the first three bytes of the first scanline, after its filter byte.
-    expect(png[25]).toBe(2);
-    const idatLen = view.getUint32(33); // signature + IHDR chunk end at 33; len(4) type(4) data
-    const raw = inflateSync(png.subarray(41, 41 + idatLen));
-    expect([...raw.subarray(1, 4)]).toEqual([42, 133, 82]);
+    // iOS paints transparent corners black: the touch icon is the mark drawn SQUARE, so the
+    // gradient runs to every edge and every pixel is opaque — the shape calodex.app's file is.
+    // resvg's PNG is RGBA with filtered rows; unfilter to read the corners.
+    expect(png[25]).toBe(6); // colour type 6 — RGBA
+    const idat: number[] = [];
+    for (let off = 8; off < png.length;) {
+      const len = view.getUint32(off);
+      if (new TextDecoder().decode(png.subarray(off + 4, off + 8)) === "IDAT") {
+        idat.push(...png.subarray(off + 8, off + 8 + len));
+      }
+      off += 12 + len;
+    }
+    const raw = inflateSync(Uint8Array.from(idat));
+    const stride = 180 * 4, px = new Uint8Array(180 * stride);
+    for (let y = 0; y < 180; y++) {
+      const f = raw[y * (stride + 1)]!;
+      for (let x = 0; x < stride; x++) {
+        const v = raw[y * (stride + 1) + 1 + x]!;
+        const a = x >= 4 ? px[y * stride + x - 4]! : 0;
+        const b = y > 0 ? px[(y - 1) * stride + x]! : 0;
+        const c = x >= 4 && y > 0 ? px[(y - 1) * stride + x - 4]! : 0;
+        const p = a + b - c;
+        expect(f).toBeLessThanOrEqual(4);
+        const pred = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1
+          : f === 4 ? (Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a
+            : Math.abs(p - b) <= Math.abs(p - c) ? b : c) : 0;
+        px[y * stride + x] = (v + pred) & 0xff;
+      }
+    }
+    const corner = (x: number, y: number) => [...px.subarray(y * stride + x * 4, y * stride + x * 4 + 4)];
+    expect(corner(0, 0)).toEqual([42, 133, 82, 255]);     // top: the gradient's first stop
+    expect(corner(0, 179)).toEqual([30, 107, 60, 255]);   // bottom: its last — no flat wedge
 
     const ico = await get("/favicon.ico");
     expect(ico.status).toBe(200);
@@ -173,10 +198,12 @@ describe("auth", () => {
     expect([...ib.subarray(22, 26)]).toEqual([0x89, 0x50, 0x4e, 0x47]); // a PNG inside
   });
 
-  it("has every head linking the mark — one that drops it gets a 401 favicon back", () => {
+  it("has every head linking all three marks — one that drops them gets a 401 favicon back", () => {
     for (const file of ["../web/page/shell.ts", "./admin.page.ts", "../index.ts", "../../frontend/server/index.ts"]) {
       const source = readFileSync(new URL(file, import.meta.url), "utf8");
-      expect(source).toContain('href="/icon.svg"');
+      for (const href of ["/favicon.ico", "/icon.svg", "/apple-touch-icon.png"]) {
+        expect(source).toContain(`href="${href}"`);
+      }
       expect(source).not.toContain('href="data:,"');
     }
   });

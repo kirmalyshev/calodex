@@ -586,7 +586,9 @@ const handle: typeof router = demo
             // The same icon links the other shells carry: the router answers all three before
             // resolveUserId, so none of them is the 401 an unlinked /favicon.ico request used to be.
             `<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">` +
-            `<link rel="icon" href="/icon.svg" type="image/svg+xml">`
+            `<link rel="icon" href="/favicon.ico" sizes="64x64">` +
+            `<link rel="icon" href="/icon.svg" type="image/svg+xml">` +
+            `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`
             + `<body style="font:16px system-ui;max-width:22rem;margin:3rem auto">`
             + `<h1 style="font-size:1.1rem">Demo ${provider} sign-in</h1>`
             + `<p>Any string. The same one twice is the same account.</p>`

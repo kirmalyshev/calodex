@@ -83,8 +83,9 @@ function shell(nonce: string, posthogKey: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${currentBrand().name}</title>
 <!-- The mark, on this origin: the backend answers /icon.svg, /apple-touch-icon.png and
-     /favicon.ico before resolveUserId - the edge's catch-all routes all three to it, and in dev
-     the proxy below forwards them. The empty data: icon this replaced existed because an unlinked
+     /favicon.ico before resolveUserId - in dev the proxy below forwards them, and at the edge the
+     deploy tree names the same three paths to the backend (kirmalyshev-org/calodex_app, PR 5052).
+     The empty data: icon this replaced existed because an unlinked
      /favicon.ico request was an anonymous 401 in the console on every load.
      (No backticks in this file's HTML: the document is one template literal.) -->
 <link rel="icon" href="/favicon.ico" sizes="64x64">
