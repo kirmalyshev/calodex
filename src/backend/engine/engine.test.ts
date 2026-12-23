@@ -2057,6 +2057,17 @@ describe("chat", () => {
     };
     expect((await handleText(makeDeps({}, mk(densityOnly)), userId, { text: "a spoon of sauce" })).kind).toBe("analysis-failed");
 
+    // One macro reported on its own, heavier than the portion it claims to be inside: an
+    // incomplete row is still judged on what it reported — 60 g of fat in 50 g of anything is
+    // impossible however plausible the kcal looks.
+    const partialRow: AnalyzedMeal = {
+      isFood: true,
+      items: [{ name: "Spread", name_en: "spread", grams: 50, kcal: 270, fat_g: 60, kcal_per_100g: 540 }],
+      kcal: 270, protein_g: 0, carbs_g: 0, fat_g: 60, satfat_g: 20, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
+      confidence: "low", notes: "",
+    };
+    expect((await handleText(makeDeps({}, mk(partialRow)), userId, { text: "some spread" })).kind).toBe("analysis-failed");
+
     // Pure oil at ~8.8 kcal/g is the REAL ceiling and stays loggable.
     const oil: AnalyzedMeal = {
       isFood: true,

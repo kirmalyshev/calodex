@@ -112,7 +112,9 @@ export function itemNameMatch(a: MealItem, b: MealItem): boolean {
  *    0 kcal drink with `meal.kcal === 0` stays valid.)
  * 4. An item whose macros outweigh the portion — protein, carbs and fat are all part of its
  *    mass, so their sum past `grams` (100 g of fat inside 20 g of butter, calodex#1213) is not
- *    an estimate but a contradiction. The 2 g slack covers per-macro rounding, never physics.
+ *    an estimate but a contradiction. ONE reported macro outweighing the portion contradicts it
+ *    on its own: a row need not report all three for 60 g of fat inside 50 g to be impossible.
+ *    The 2 g slack covers per-macro rounding, never physics.
  * 5. An item denser than pure fat — reported `kcal` past 9.5 kcal/g + 5, or `kcal_per_100g`
  *    past 1000 claiming the same through a density `prepareAnalysis` would derive from
  *    (calodex#1213). The real ceiling is ~9 (an oil is 8.8); the slack is for reported
@@ -147,6 +149,9 @@ export function degenerateEstimate(
     if (!Number.isFinite(it.grams) || it.grams <= 0) return true;
     if (!fresh(it)) continue;
     const { protein_g: p, carbs_g: c, fat_g: f } = it;
+    // Each reported macro is part of the item's mass: one heavier than the portion contradicts
+    // it alone, whatever the row leaves unreported.
+    if ((p ?? 0) > it.grams + 2 || (c ?? 0) > it.grams + 2 || (f ?? 0) > it.grams + 2) return true;
     // A macro left unreported is missing data, not a contradiction — only a complete row can be weighed.
     if (typeof p === "number" && typeof c === "number" && typeof f === "number" && p + c + f > it.grams + 2) return true;
     // `kcal` and `kcal_per_100g` are two claims that can disagree — each impossible figure is judged.
