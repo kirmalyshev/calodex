@@ -211,7 +211,12 @@ export async function routeTurn(
     // A speculation aimed at THIS target is the call itself, in flight since the turn began —
     // confirm it BEFORE awaiting, so what streamed early replays at once and the rest passes
     // through live while the call is still out, exactly like `takeSpec` below. Its own failure
-    // lands `null` here and the serial call below is the retry it earned.
+    // lands `null` here and the serial call below is the retry it earned — and what the failed
+    // spec streamed stays streamed: a body that completed and failed the parse ends at depth 0,
+    // so the serial call's document trips itemScanner's `{`-at-depth-0 reset and its rows
+    // re-emit, the reset a schema retry already relies on. A spec cut MID-document leaves the
+    // scanner mid-item and no reset can fire; the rows it drew stay until the answer lands —
+    // the end state a mid-stream failure has always produced.
     specCorrConfirmed = specTaken;
     if (specTaken && input.onDelta !== undefined) for (const d of specCorrBuffered) input.onDelta(d);
     const specHit = specTaken ? await specCorr.catch(() => null) : null;
