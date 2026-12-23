@@ -72,7 +72,9 @@ const notFound = () => new Response(JSON.stringify({ error: "not found" }), {
 /** The bundle's PostHog key, or nothing. Outside `shell` because that document holds no backtick. */
 const posthogMeta = (key: string): string => key === "" ? "" : '<meta name="eait-posthog" content="' + key + '">\n';
 
-function shell(nonce: string, posthogKey: string): string {
+const healthLinkMeta = (on: boolean): string => on ? '<meta name="eait-health-link" content="1">\n' : "";
+
+function shell(nonce: string, posthogKey: string, healthLink: boolean): string {
   return `<!doctype html>
 <!-- The shell ships as "en" and the client rewrites it the moment the profile lands
      (document.documentElement.lang). It cannot be right here: this file is static and is served
@@ -92,7 +94,7 @@ function shell(nonce: string, posthogKey: string): string {
 <link rel="icon" href="/favicon.ico" sizes="64x64">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-${posthogMeta(posthogKey)}<style nonce="${nonce}">
+${posthogMeta(posthogKey)}${healthLinkMeta(healthLink)}<style nonce="${nonce}">
 /* THE TOKENS COME FROM shared/palette.ts, not from this file. The app, the landing page and the
    /start flow all draw from that one copy, and a fourth set of hexes here is a fourth thing to
    keep in step. Imported by RELATIVE path, like dayBudget and copy.ts (#608). */
@@ -145,6 +147,11 @@ export interface WebAppOptions {
    * PostHog's EU host, so `connect-src 'self'` holds.
    */
   posthogKey?: string;
+  /**
+   * `EAIT__FRONTEND__HEALTH_LINK=1` (calodex_app#5101): the empty Workouts card links to the iPhone
+   * app. Off until the app build that opens `calodex.app/health` is in the store.
+   */
+  healthLink?: boolean;
   /**
    * DEVELOPMENT ONLY, and unset in production.
    *
@@ -291,7 +298,7 @@ export function createWebApp(options: WebAppOptions = {}) {
 
       if (req.method === "GET" && pathname === SHELL_PATH) {
         const nonce = crypto.randomUUID();
-        return new Response(shell(nonce, posthogKey), {
+        return new Response(shell(nonce, posthogKey, options.healthLink === true), {
           headers: {
             "content-type": "text/html; charset=utf-8",
             // `default-src 'none'` and then only what this page actually uses. NO `'unsafe-inline'`:
@@ -337,6 +344,7 @@ if (import.meta.main) {
   const app = createWebApp({
     backendOrigin: process.env.EAIT__FRONTEND__BACKEND_ORIGIN ?? "",
     posthogKey: process.env.EAIT__FRONTEND__POSTHOG_KEY ?? "",
+    healthLink: process.env.EAIT__FRONTEND__HEALTH_LINK === "1",
   });
   const server = Bun.serve({ port, hostname, fetch: app.fetch });
   console.log(`[eait-web] ${server.url}`);
