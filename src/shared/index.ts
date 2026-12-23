@@ -20,6 +20,8 @@ export * from "./perf.ts";
 export * from "./dates.ts";
 export * from "./health.ts";
 export * from "./workout-kinds.ts";
+export * from "./workout-copy.ts";
+export * from "./workout-format.ts";
 export * from "./health-copy.ts";
 export * from "./trend.ts";
 export * from "./scores.ts";
