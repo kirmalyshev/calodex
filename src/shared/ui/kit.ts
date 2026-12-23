@@ -664,12 +664,18 @@ ${[0, 1, 2, 3, 4, 5, 6].map((i) => `.week .wtint.a${i}{left:calc(${i}*(100% - 44
 .macs{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}
 .macs.sm{font-size:12px;gap:10px;color:var(--muted)}
 
-/* The macro card — value, label, and a 52 px ring only where a target exists. */
+/* The macro card — value, label, and a 52 px ring only where a target exists. The label is ONE
+   line (calodex#1254): the client shrinks it with a transform, the boards' own script's move —
+   paint-only, so the line box keeps its height and the rings stay at one height. No ellipsis:
+   text-overflow fires on the UNTRANSFORMED overflow and would paint "…" over a fitted word —
+   hyphens:auto is what broke German's Kohlenhydrate mid-word. */
 .mcard{position:relative;background:var(--surface);border-radius:var(--r-card);padding:12px 12px 14px;
   display:flex;flex-direction:column;gap:4px;min-width:0;box-shadow:var(--shadow)}
 .mcard.ctr{align-items:center;text-align:center}
 .mcard b{font-size:20px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.mcard small{font-size:12px;font-weight:600;color:var(--muted);hyphens:auto;overflow-wrap:break-word}
+.mcard small{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;
+  align-self:stretch;transform-origin:left center}
+.mcard.ctr small{transform-origin:center}
 .mcard>.mring{align-self:center}
 .mcard>.ico{width:34px;height:34px;margin-bottom:4px}
 .mcards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}

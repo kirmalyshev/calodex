@@ -434,3 +434,50 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
   expect(shared!.text).toContain(`${Math.round(meal.kcal)}kcal`);
   await expect(dialog).toHaveCount(0);
 });
+
+test("a macro word too long for its tile stays one line, shrunk like the iPhone's (#1254)", async ({ inWebApp: page }) => {
+  // German's "Kohlenhydrate" used to wrap mid-word under hyphens:auto, pushing that tile's ring
+  // below its neighbours'. The label is now one line shrunk to fit (to 0.6, the iPhone's floor),
+  // so every ring stands at one height — checked in the languages whose words overflow a tile.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await logMeal(page);
+  const token = await sessionToken(page);
+  const { id } = (await day(page)).meals[0]!;
+  const sizes: Record<string, number> = {};
+  for (const lang of ["de", "no", "el", "pl", "sl"]) {
+    const patch = await page.request.patch("/v1/profile", {
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      data: { lang },
+    });
+    expect(patch.status()).toBe(200);
+    await page.reload(); // the profile is read at boot — a hash change would keep the old lang
+    await page.goto(`/#/meal/${id}`);
+    const tiles = page.locator(".mcards .mcard");
+    await expect(tiles).toHaveCount(3);
+    await page.evaluate("document.fonts.ready");
+    // Strings, because this file is typechecked without the DOM (app-a11y.pw.ts's convention).
+    // The shrink is a paint-only transform: the LAYOUT box may still overflow — what must hold is
+    // the painted rect staying inside the card's padding, on one line.
+    const bad = await page.evaluate<number>(`(() => {
+      const g = globalThis.getComputedStyle;
+      return [...document.querySelectorAll(".mcards .mcard small")].filter((e) => {
+        const lh = parseFloat(g(e).lineHeight);
+        const r = e.getBoundingClientRect();
+        const card = e.closest(".mcard").getBoundingClientRect();
+        const pad = parseFloat(g(e.closest(".mcard")).paddingLeft);
+        return r.height > lh * 1.3 || r.left < card.left + pad - 1 || r.right > card.right - pad + 1;
+      }).length;
+    })()`);
+    expect(bad, `${lang}: a label wrapped or spilled its card`).toBe(0);
+    // the rings stand at one height — the wrapped label is what pushed them apart
+    const tops = await page.evaluate<number[]>(`[...document.querySelectorAll(".mcards .mcard .mring")]
+      .map((e) => Math.round(e.getBoundingClientRect().y))`);
+    expect(new Set(tops).size, `${lang}: the rings are not at one height`).toBe(1);
+    sizes[lang] = Math.min(...await page.evaluate<number[]>(`[...document.querySelectorAll(".mcards .mcard small")]
+      .map((e) => { const m = globalThis.getComputedStyle(e).transform.match(/matrix\\(([-0-9.]+)/); return m ? parseFloat(m[1]) : 1; })`));
+  }
+  // At least one language's word overflows a tile at full size — the shrink ran, not just nowrap.
+  expect(Math.min(...Object.values(sizes))).toBeLessThan(1);
+  expect(sizes.de!).toBeLessThan(1); // Kohlenhydrate, the word this was filed on
+  expect(sizes.de!).toBeGreaterThanOrEqual(0.6); // the iPhone's floor
+});
