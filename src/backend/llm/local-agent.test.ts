@@ -171,7 +171,10 @@ describe("routeText", () => {
     const fake = fixture();
     fake.plan([{ match: "text side of a nutrition tracker", reply: JSON.stringify({ intent: "answer", text: "ok" }) }]);
     await ports("claude-cli", fake).routeText({ ...ROUTE_INPUT, focusMeal: ANALYSIS, focusMealNote: true } as unknown as Parameters<ReturnType<typeof localAgentPorts>["routeText"]>[0]);
-    expect(fake.calls()[0]!.stdin).toContain("written as a correction note on the meal in focus");
+    // The router and the correction speculation spawn beside each other (#1258), so calls() order
+    // is the OS's, not the code's — name the router by its prompt rather than index.
+    const route = fake.calls().find((c) => (c.argv.join(" ") + "\n" + c.stdin).includes("text side of a nutrition tracker"))!;
+    expect(route.stdin).toContain("written as a correction note on the meal in focus");
   });
 });
 
