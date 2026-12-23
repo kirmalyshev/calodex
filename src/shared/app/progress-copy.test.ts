@@ -104,6 +104,6 @@ describe("PROGRESS_COPY", () => {
 });
 
 it("the empty week card states, it does not invite a photo (calodex#1269)", () => {
-  expect(progressCopyFor("en").weekEmpty).toBe("Nothing logged yet.");
-  expect(progressCopyFor("de").weekEmpty).toBe("Noch nichts eingetragen.");
+  expect(progressCopyFor("en").weekEmpty).toBe("Nothing logged this week yet.");
+  expect(progressCopyFor("de").weekEmpty).toBe("Diese Woche noch nichts eingetragen.");
 });
