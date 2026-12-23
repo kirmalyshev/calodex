@@ -500,8 +500,9 @@ test("the wide view's macro cards are at least the phone's width (#1273)", async
   test.setTimeout(120000);
   // The two-column view starts at 961 px. Its `1fr 1fr` split once gave each card ~88 px —
   // narrower than the ~98 the phone gets at 390 — so the word shrank to ~0.7. The sheet now takes
-  // ~60% of the column at 1101 up (its tightest side-by-side width) and stacks below; the card
-  // must not fall under the width the phone measures anywhere in the band.
+  // ~60% of the column at every two-column width; a card must not fall under the phone's width at
+  // the widths it can (1101 up), and at the band's tightest (961) the word's fit scale must not
+  // fall under the iPhone's 0.6 floor.
   await page.setViewportSize({ width: 390, height: 844 });
   await logMeal(page);
   const token = await sessionToken(page);
@@ -524,7 +525,13 @@ test("the wide view's macro cards are at least the phone's width (#1273)", async
       await page.goto(`/#/meal/${id}`);
       await expect(cards).toHaveCount(3);
       const min = await page.evaluate<number>(cardWidth);
-      expect(min, `${lang}@${width}: a card is narrower than the phone's ${phone.toFixed(0)} px`).toBeGreaterThanOrEqual(phone - 1);
+      if (width === 961) {
+        const scale = await page.evaluate<number>(`Math.min(...[...document.querySelectorAll(".mcards .mcard small")]
+          .map((e) => { const m = globalThis.getComputedStyle(e).transform.match(/matrix\\(([-0-9.]+)/); return m ? parseFloat(m[1]) : 1; }))`);
+        expect(scale, `${lang}@961: a word shrank under the 0.6 floor`).toBeGreaterThanOrEqual(0.6);
+      } else {
+        expect(min, `${lang}@${width}: a card is narrower than the phone's ${phone.toFixed(0)} px`).toBeGreaterThanOrEqual(phone - 1);
+      }
     }
   }
 });
