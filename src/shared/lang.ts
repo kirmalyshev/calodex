@@ -619,11 +619,15 @@ export const weekdayLetters = (lang: Lang): string[] => {
  * CLDR's `short`, never a table, the UTC-noon anchor holding the day.
  */
 export const weekdayShort = (lang: Lang): string[] => {
+  if (lang === "pt-PT") return [...WEEKDAY_SHORT_PT_PT];
   const fallback = WEEKDAY_SHORT_FALLBACK[lang];
   if (fallback && intlDataMissing(lang)) return [...fallback];
   const fmt = df(lang, { weekday: "short", timeZone: "UTC" });
   return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(Date.UTC(2026, 8, 21 + i, 12))));
 };
+
+// pt-PT: CLDR and Apple (macOS) give the full words as short; Portugal writes these (calodex#1262).
+const WEEKDAY_SHORT_PT_PT = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"];
 
 /** The long weekday name of a `YYYY-MM-DD` — the streak card's sentence slots. Same gated floor. */
 export const weekdayLong = (lang: Lang, date: string): string => {
