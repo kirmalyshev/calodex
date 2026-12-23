@@ -27,12 +27,12 @@ import { shellCopyFor } from "../shared/app/shell-copy.ts";
 import { chatScreenCopyFor } from "../shared/app/chat-copy.ts";
 import { sourcesCopyFor } from "../shared/app/sources-copy.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
-import { ico } from "../shared/ui/kit.ts";
+import { ico, tagx } from "../shared/ui/kit.ts";
 import { joinsQueue } from "../shared/outbox.ts";
 import { keptState, outcomeUnknown } from "../shared/results.ts";
-import { LANG_TAG, UNIT_KCAL, kcalNumbers, narrowLang, wholeNumbers } from "../shared/lang.ts";
+import { LANG_TAG, UNIT_KCAL, kcalNumbers, narrowLang, numbers, wholeNumbers } from "../shared/lang.ts";
 import { DIARY_RANGE_MAX_DAYS, mealCardQuery, type MealCardOptions } from "../shared/contract.ts";
-import { localDate, windowStart } from "../shared/dates.ts";
+import { dateMinus, localDate, weekStart, windowStart } from "../shared/dates.ts";
 import { mealNames } from "../shared/meal-names.ts";
 import type { Lang } from "../shared/types.ts";
 import type { MealAnalysis, MealProposed, MealRecord } from "@eait/shared";
@@ -197,8 +197,46 @@ export const firstMealDue = (me: ProfileResponse | null | undefined): me is Prof
 const activeTab = (route: string): string => {
   const base = routeBase(route);
   if (base === "#/milestones" || base === "#/progress/weigh-ins") return "#/progress";
-  if (base === "#/you/milestones" || base === "#/you/settings") return "#/you";
+  if (base === "#/you/milestones" || base === "#/you/settings" || base === "#/you/workouts") return "#/you";
   return ["#/chat", "#/you", "#/progress"].includes(base) ? base : base === "#/pay" ? "" : "#/";
+};
+
+/**
+ * The bar's right side on Profile and the pages behind it: the streak chip, then the calendar button
+ * — the shared right side every screen's wtop draws (DIRECTION § Web). These have no day of their
+ * own, and the boards' month popover is not built on web, so the button is a plain route to Home
+ * (#474). The narrow board (phone/web-you-narrow) puts the pair in the BODY as its first row, so at
+ * ≤760 the bar's own set hides (.youwr) and `strip` draws it.
+ */
+export const profileBar = (frame: Frame, zone: string): { cal: HTMLElement; strip: HTMLElement } => {
+  const H = homeCopyFor(lang);
+  const today = localDate(zone);
+  frame.bar.classList.add("youwr");
+  const calb = (): HTMLButtonElement => {
+    const c = el("button", "calb") as HTMLButtonElement;
+    c.type = "button";
+    c.setAttribute("aria-label", H.pickDay);
+    c.append(kitEl(ico("calendar")));
+    c.addEventListener("click", () => { location.hash = "#/"; });
+    return c;
+  };
+  const cal = calb();
+  frame.bar.append(cal);
+  const strip = el("div", "youbar");
+  strip.append(calb());
+  // The streak lands when the week's read does — the button is up first, in both spots.
+  void api<DaysResponse>(`/diary/days?from=${weekStart(today)}&to=${dateMinus(weekStart(today), -6)}`)
+    .then((d) => {
+      if (!cal.isConnected || d.streak <= 0) return;
+      const chip = () => kitEl(tagx({
+        icon: "streak", text: numbers(lang)(d.streak),
+        aria: fill(H.phoneStreakAria, { n: numbers(lang)(d.streak) }),
+      }));
+      cal.before(chip());
+      strip.prepend(chip());
+    })
+    .catch(() => {});
+  return { cal, strip };
 };
 
 /**

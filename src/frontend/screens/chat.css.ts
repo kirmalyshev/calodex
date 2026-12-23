@@ -23,7 +23,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
    LAST line only — drawn from the siblings, so a row never needs to know its neighbours. The time
    sits inside, bottom-right, sharing the last line when it fits. Starter and suggestion cards are
    not bubbles and do not break his run's mark. */
-#app:has(.chat), .wmain:has(.chat) { background: var(--chat-ground); }
+#app:has(.chat:not(.ph)), .wmain:has(.chat:not(.ph)) { background: var(--chat-ground); }
 .thread { gap: 2px; padding: 8px 12px 4px; }
 .thread > li.me + li.them, .thread > li.them + li.me { margin-top: 8px; }
 .thread > li.me { display: block; }

@@ -491,6 +491,18 @@ const BARS_BASELINE_FULL = 1900;
 const barPxPerKcal = (px: number, floor: number, largest: number): number =>
   px / Math.max(floor, largest * 1.1);
 
+/** A week with no plan (workout minutes): the kcal scale never goes under 1,900 a bar, so here
+ *  the busiest day is the full 100 px, as the board draws it (#4959). */
+export function fitBars<B extends { y: number; height: number }>(
+  bars: readonly (B | null)[], days: readonly ({ eaten: number } | null)[],
+): (B | null)[] {
+  const top = Math.max(1, ...days.map((d) => d?.eaten ?? 0));
+  return bars.map((bar, i) => {
+    const height = Math.round(((days[i]?.eaten ?? 0) / top) * 100);
+    return bar === null || height === 0 ? null : { ...bar, y: bar.y + bar.height - height, height };
+  });
+}
+
 export function weekBars(
   days: readonly (Pick<DayCalories, "eaten" | "over"> | null)[],
   planKcal: number,

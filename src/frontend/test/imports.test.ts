@@ -29,6 +29,12 @@ const WEB_MODULES = new Set([
   "design.ts",
   "types.ts",
   "dates.ts",
+  "health.ts",           // the field table and workout sums (#4960) — pure, on dates
+  "health-copy.ts",      // the Health words the workout lines read — pure, on lang and health
+  "workout-kinds.ts",
+  "workout-copy.ts",
+  "workout-format.ts",
+  "workout-icons.ts",
   "meal-reminders.ts",
   "budget.ts",
   "meal-edit.ts",      // the grams→kcal rescale and the PATCH body (#188) — pure, contract+types

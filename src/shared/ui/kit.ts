@@ -18,7 +18,7 @@
 // import it — so the functions take `{tone, words}` pairs the caller computed.
 
 import {
-  averageBars, dayRing, energyBars, estimateChart, ringDash, RING_SPEC, TWO_WAYS_CHART, weekBars, WEEK_RING, weightChart,
+  averageBars, dayRing, energyBars, estimateChart, ringDash, RING_SPEC, TWO_WAYS_CHART, fitBars, weekBars, WEEK_RING, weightChart,
   type AverageBarsDay, type ChartDay, type EstimateDirection, type WeightPoint,
 } from "./charts.ts";
 import type { IconName } from "./icons.ts";
@@ -401,10 +401,12 @@ export const weightChartSvg = (
  */
 export const weekBarsSvg = (
   days: Parameters<typeof weekBars>[0],
-  planKcal: number,
+  /** Null for a chart with no target (workouts): no line, no label, and the bars fit the week. */
+  planKcal: number | null,
   o: { todayIndex: number; letters: readonly string[]; planLabel: string },
 ): string => {
-  const g = weekBars(days, planKcal, o.todayIndex);
+  const week = weekBars(days, planKcal ?? 1, o.todayIndex);
+  const g = planKcal === null ? { ...week, bars: fitBars(week.bars, days) } : week;
   const bars = g.bars.map((b, i) =>
     b === null ? "" :
     b.today
@@ -415,9 +417,9 @@ export const weekBarsSvg = (
     `<text x="${p.x}" y="${p.y}" text-anchor="middle">${esc(o.letters[i] ?? "")}</text>`
   ).join("");
   return `<svg class="pgraph wb" viewBox="${g.viewBox}" width="100%" role="img">` +
-    `<line x1="${g.planLine.x1}" x2="${g.planLine.x2}" y1="${g.planLine.y}" y2="${g.planLine.y}" stroke="var(--ink)" stroke-dasharray="${g.planLine.dash}"/>` +
+    (planKcal === null ? "" : `<line x1="${g.planLine.x1}" x2="${g.planLine.x2}" y1="${g.planLine.y}" y2="${g.planLine.y}" stroke="var(--ink)" stroke-dasharray="${g.planLine.dash}"/>`) +
     bars + letters +
-    `<text x="${g.planLabel.x}" y="${g.planLabel.y}" text-anchor="end" fill="var(--ink)" font-weight="600">${esc(o.planLabel)}</text>` +
+    (planKcal === null ? "" : `<text x="${g.planLabel.x}" y="${g.planLabel.y}" text-anchor="end" fill="var(--ink)" font-weight="600">${esc(o.planLabel)}</text>`) +
     `</svg>`;
 };
 

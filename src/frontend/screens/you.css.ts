@@ -105,4 +105,11 @@ export const youCss = `
 .you .rc-1 { --d: .06s; }
 .you .rc-2 { --d: .12s; }
 .you .rc-3 { --d: .18s; }
+/* The Workouts section (#4960), built like Your plan; the whole card opens the screen. */
+.you a.uwk { display: block; color: inherit; text-decoration: none; }
+.you .uwk .uwh { display: flex; align-items: center; justify-content: space-between; }
+.you .uwk .uwh .ico { width: 16px; height: 16px; color: var(--muted); }
+.you .uwk .uwr { display: flex; align-items: center; gap: 8px; margin-top: 8px; min-width: 0; }
+.you .uwk .uwr b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.you .uwk .uwr .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;
