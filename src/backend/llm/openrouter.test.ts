@@ -6,6 +6,7 @@
 // `{ intent: "answer", text: "" }`. Nothing threw, nothing logged, and the user typed what they ate
 // and got a blank reply.
 
+import type { MealAnalysis } from "@eait/shared";
 import { cal } from "../../shared/day-calories.fixture.ts";
 import { describe, expect, test } from "bun:test";
 import { openRouterPorts } from "./openrouter.ts";
@@ -201,6 +202,224 @@ describe("routeText", () => {
     await running;
     await new Promise((r) => setTimeout(r, 20));
     expect(seen.find((m) => m.call === "text-meal")?.status).toBe("aborted");
+  });
+
+  // calodex#1258. The measured shape of a 28–40 s correction turn on prod's `llm_calls`: a ~4 s
+  // routing call, then the ~15 s correction call strictly after it — though the correction's whole
+  // input (the meal in focus, its stored photos, the words) is known before the router answers.
+  // The correction call is fired beside the router, the same shape as #70's text-meal speculation.
+  const reply = (payload: unknown) =>
+    new Response(JSON.stringify({
+      id: "gen-fake", model: "test-model", provider: "TestProvider",
+      usage: { prompt_tokens: 1000, completion_tokens: 200, cost: 0.0011 },
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify(payload) } }],
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  const specPorts = (impl: typeof fetch) => openRouterPorts({
+    apiKey: "test-key-not-a-secret", model: "test-model", chatModel: "test-chat-model",
+    baseUrl: "https://example.invalid/v1/chat/completions", timeoutMs: 5000, maxTokens: 4321,
+    fetchImpl: impl,
+  });
+
+  test("the focused correction call is fired beside the router, not after it (calodex#1258)", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    let releaseRoute!: () => void;
+    const routeGate = new Promise<void>((r) => { releaseRoute = r; });
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      bodies.push(body);
+      if (schemaOf(body) === "route") {
+        await routeGate;
+        return reply({ intent: "correction" });
+      }
+      return reply(ANALYSIS);
+    }) as unknown as typeof fetch;
+    const running = specPorts(impl).routeText(CHIP_INPUT);
+    // Were the call still sequential it could only appear after `releaseRoute` below.
+    for (let i = 0; i < 500 && !bodies.some((b) => schemaOf(b) === "text-correction"); i++) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+    expect(bodies.some((b) => schemaOf(b) === "text-correction")).toBe(true);
+    releaseRoute();
+    expect((await running).intent).toBe("correction");
+  });
+
+  test("a non-correction answer over a focused meal aborts the correction speculation as unused (calodex#1258)", async () => {
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "answer", text: "No." });
+      await new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+      throw new Error("unreachable");
+    }) as unknown as typeof fetch;
+    const seen: LlmCallMetric[] = [];
+    const out = await specPorts(impl).routeText({ ...CHIP_INPUT, onCall: (m) => seen.push(m) });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(out).toEqual({ intent: "answer" });
+    expect(seen.find((m) => m.call === "text-correction")?.status).toBe("unused");
+  });
+
+  // The no-focus half: the engine names the `todayMeals` row the thread is about
+  // (`specCorrectionIndex`), and when the router's own `mealIndex` agrees the speculation's call
+  // IS the correction — the row is resolved once, the call bought once.
+  const TODAY = [
+    { mealId: "m-old", items: [{ name: "Oats", name_en: "oats", grams: 60, kcal: 228,
+      protein_g: 8, carbs_g: 40, fat_g: 4, kcal_per_100g: 380 }],
+      kcal: 228, protein_g: 8, carbs_g: 40, fat_g: 4, satfat_g: 1, fiber_g: 7, sugar_g: 1, sodium_mg: 10 },
+    { mealId: "m-new", items: FOCUS.items,
+      kcal: FOCUS.kcal, protein_g: FOCUS.protein_g, carbs_g: FOCUS.carbs_g, fat_g: FOCUS.fat_g,
+      satfat_g: FOCUS.satfat_g, fiber_g: FOCUS.fiber_g, sugar_g: FOCUS.sugar_g, sodium_mg: FOCUS.sodium_mg },
+  ];
+  const resolveSpy = (resolved: number[]) => async (i: number) => {
+    resolved.push(i);
+    return { analysis: FOCUS as MealAnalysis, loadImages: async () => [] as Uint8Array[] };
+  };
+
+  test("a send naming no meal speculates the correction over the thread's meal (calodex#1258)", async () => {
+    const resolved: number[] = [];
+    const bodies: Record<string, unknown>[] = [];
+    let releaseRoute!: () => void;
+    const routeGate = new Promise<void>((r) => { releaseRoute = r; });
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      bodies.push(body);
+      if (schemaOf(body) === "route") {
+        await routeGate;
+        return reply({ intent: "correction", mealIndex: 1 });
+      }
+      return reply(ANALYSIS);
+    }) as unknown as typeof fetch;
+    const running = specPorts(impl).routeText({
+      ...ROUTE_INPUT, todayMeals: TODAY, resolveMeal: resolveSpy(resolved), specCorrectionIndex: 1,
+    });
+    // The row is resolved and its correction call is in flight while the router is still held.
+    for (let i = 0; i < 500 && !bodies.some((b) => schemaOf(b) === "text-correction"); i++) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+    expect(resolved).toEqual([1]);
+    expect(bodies.some((b) => schemaOf(b) === "text-correction")).toBe(true);
+    releaseRoute();
+    const out = await running;
+    expect(out.intent).toBe("correction");
+    expect((out as { mealIndex?: number }).mealIndex).toBe(1);
+    // The speculation's call IS the correction — the row resolved once, the call bought once.
+    expect(resolved).toEqual([1]);
+    expect(bodies.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
+  });
+
+  test("a correction the router aims at another of today's meals buys its own call (calodex#1258)", async () => {
+    const resolved: number[] = [];
+    const { llm, bodies } = ports([{ intent: "correction", mealIndex: 0 }, ANALYSIS, ANALYSIS, ANALYSIS]);
+    const out = await llm.routeText({
+      ...ROUTE_INPUT, todayMeals: TODAY, resolveMeal: resolveSpy(resolved), specCorrectionIndex: 1,
+    });
+    expect(out.intent).toBe("correction");
+    expect((out as { mealIndex?: number }).mealIndex).toBe(0);
+    expect(resolved).toEqual([1, 0]);
+    expect(bodies.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+  });
+
+  test("words that cannot be a correction fire no correction speculation (calodex#1258)", async () => {
+    const { llm, bodies } = ports([{ intent: "answer", text: "ok" }]);
+    await llm.routeText({ ...CHIP_INPUT, mayCorrect: false });
+    expect(bodies).toHaveLength(1);
+  });
+
+  test("a confirmed correction streams live: confirm replays the buffer, then deltas pass through (calodex#1258)", async () => {
+    const text = JSON.stringify(ANALYSIS);
+    const early = text.slice(0, 20), rest = text.slice(20);
+    let releaseCorr!: () => void;
+    const corrGate = new Promise<void>((r) => { releaseCorr = r; });
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "correction" });
+      const enc = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: early } }] })}\n\n`));
+          void corrGate.then(() => {
+            ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: rest } }] })}\n\n`));
+            ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { completion_tokens: 7, cost: 0.0011 } })}\n\n`));
+            ctrl.enqueue(enc.encode("data: [DONE]\n\n"));
+            ctrl.close();
+          });
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const seen: string[] = [];
+    const running = specPorts(impl).routeText({ ...CHIP_INPUT, onDelta: (d) => seen.push(d) });
+    // The correction call is still out — its stream must be live from the confirm on, not
+    // replayed whole at its end: the serial call streamed this way, and so must the speculation.
+    for (let i = 0; i < 500 && seen.length === 0; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(seen).toEqual([early]);
+    releaseCorr();
+    expect((await running).intent).toBe("correction");
+    expect(seen).toEqual([early, rest]);
+  });
+
+  test("a correction guess the router aims elsewhere is aborted at once, metered unused (calodex#1258)", async () => {
+    // The router agrees the words are a correction — of meal 0, not the speculated 1. The
+    // speculated call, the expensive one carrying the meal's photos, stops its fetch while the
+    // serial correction for the right meal is still out — not after it ends.
+    let releaseSerial!: () => void;
+    const serialGate = new Promise<void>((r) => { releaseSerial = r; });
+    let specAborted = false;
+    let corrCalls = 0;
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "correction", mealIndex: 0 });
+      if (schemaOf(body) === "text-correction") {
+        if (++corrCalls === 1) {   // the speculation, fired beside the router
+          await new Promise((_, rej) => init.signal?.addEventListener("abort", () => { specAborted = true; rej(init.signal!.reason); }));
+          throw new Error("unreachable");
+        }
+        await serialGate;         // the serial correction for the meal the router picked
+        return reply(ANALYSIS);
+      }
+      return reply(ANALYSIS);
+    }) as unknown as typeof fetch;
+    const seen: LlmCallMetric[] = [];
+    const resolved: number[] = [];
+    const running = specPorts(impl).routeText({
+      ...ROUTE_INPUT, todayMeals: TODAY, resolveMeal: resolveSpy(resolved), specCorrectionIndex: 1,
+      onCall: (m) => seen.push(m),
+    });
+    for (let i = 0; i < 500 && !specAborted; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(specAborted).toBe(true);
+    releaseSerial();
+    const out = await running;
+    expect(out.intent).toBe("correction");
+    expect((out as { mealIndex?: number }).mealIndex).toBe(0);
+    expect(resolved).toEqual([1, 0]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.find((m) => m.call === "text-correction")?.status).toBe("unused");
+  });
+
+  test("a meal intent discards the correction speculation at once, metered unused (calodex#1258)", async () => {
+    let releaseMeal!: () => void;
+    const mealGate = new Promise<void>((r) => { releaseMeal = r; });
+    let corrAborted = false;
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "meal", dayOffset: 0 });
+      if (schemaOf(body) === "text-correction") {
+        await new Promise((_, rej) => init.signal?.addEventListener("abort", () => { corrAborted = true; rej(init.signal!.reason); }));
+        throw new Error("unreachable");
+      }
+      await mealGate;   // the text-meal speculation — the call the answer took
+      return reply(ANALYSIS);
+    }) as unknown as typeof fetch;
+    const seen: LlmCallMetric[] = [];
+    const running = specPorts(impl).routeText({
+      ...ROUTE_INPUT, todayMeals: TODAY, resolveMeal: resolveSpy([]), specCorrectionIndex: 1,
+      onCall: (m) => seen.push(m),
+    });
+    for (let i = 0; i < 500 && !corrAborted; i++) await new Promise((r) => setTimeout(r, 1));
+    // Aborted while the meal analysis is still out — the discard did not wait for it.
+    expect(corrAborted).toBe(true);
+    releaseMeal();
+    expect((await running).intent).toBe("meal");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.find((m) => m.call === "text-correction")?.status).toBe("unused");
   });
 
   // The defect, and the fix. grok-4.5 picks `intent: "meal"` and omits the analysis EVERY time —
@@ -505,16 +724,29 @@ describe("one deadline per turn, not one per call", () => {
     return { llm, bodies };
   }
 
-  test("routeText's focused second call finds the turn's budget spent rather than a fresh one", async () => {
-    // The routing call answers `correction` with no analysis — the branch that buys a second
-    // call — but it took longer than the whole turn was allowed. A second call here is one the
-    // app has already stopped waiting for, and it would be billed anyway. A focus meal keeps the
-    // calls sequential: #70's parallel speculation is the `text-meal` call on a turn with no focus.
+  test("routeText's correction speculation is kept when the router overran the budget (calodex#1258)", async () => {
+    // The deadline says when a call may START, and the speculation started on time: the routing
+    // call taking longer than the whole turn was allowed does not doom a correction that was
+    // already in flight beside it — that wait is the one this change exists to remove.
     const { llm, bodies } = slowPorts(
-      [{ delayMs: 120, body: { intent: "correction" } }, { delayMs: 0, body: { isFood: true } }],
+      [{ delayMs: 120, body: { intent: "correction" } }, { delayMs: 0, body: ANALYSIS }],
       60,
     );
-    await expect(llm.routeText(CHIP_INPUT as never)).rejects.toThrow(/ran past/);
+    const out = await llm.routeText(CHIP_INPUT as never);
+    expect(out.intent).toBe("correction");
+    expect(bodies.length).toBe(2);
+  });
+
+  test("a correction call that still has to start past the budget is refused (calodex#1258)", async () => {
+    // The bound the test above retired only for the speculation: `mayCorrect: false` gates the
+    // speculation off, so the correction here is the SERIAL call of old — sent after a routing
+    // call that already took longer than the whole turn was allowed. A call started then is one
+    // the app has already stopped waiting for, and it would be billed anyway.
+    const { llm, bodies } = slowPorts(
+      [{ delayMs: 120, body: { intent: "correction" } }, { delayMs: 0, body: ANALYSIS }],
+      60,
+    );
+    await expect(llm.routeText({ ...CHIP_INPUT, mayCorrect: false } as never)).rejects.toThrow(/ran past/);
     expect(bodies.length).toBe(1);
   });
 

@@ -169,7 +169,9 @@ export async function textTurn(
   // Read ONCE for the turn: the router sees the tail, the coach the window. The message itself is
   // not in it — `keep` writes it after the turn — so neither has to skip it. `discussed` is the
   // meal the thread last showed, for the coach's "this meal" when no pin names one (#3309).
-  const { lines: history, discussed: threadDiscussed } = await recentLines(deps, userId);
+  const { lines: history, discussed: threadDiscussed, discussedMealId } = await recentLines(deps, userId);
+  // `discussed` mapped back into `todayRows` — the index space the router's `mealIndex` speaks.
+  const specCorrIndex = discussedMealId === null ? -1 : todayRows.findIndex((m) => m.id === discussedMealId);
 
   // The turn's own clock, for the latency the admin page reads — the same record the photo turn
   // writes (#70): receipt-to-first-call in `queue` (the caps and the day's rows live in it),
@@ -235,6 +237,11 @@ export async function textTurn(
       // The thread's meal counts beside today's: past midnight the day is empty, and "the rice was
       // 200 g" is still about the dinner above it (calodex#1244).
       mayCorrect: input.newMealOnly !== true && (todayRows.length > 0 || threadDiscussed !== null),
+      // The meal a bare send most likely corrects: the one the thread last showed, when it is
+      // still one of today's — the only rows the router's `mealIndex` can name. It lets the
+      // correction call fire beside the router instead of after it (calodex#1258).
+      ...(focusAnalysis === null && discussedMealId !== null && specCorrIndex >= 0
+        ? { specCorrectionIndex: specCorrIndex } : {}),
       onCost, onCall,
     });
   } catch (e) {

@@ -50,6 +50,11 @@ export interface RecentThread {
    * "this meal" has a referent when the turn names none (#3309). Null when nothing resolves.
    */
   discussed: MealAnalysis | null;
+  /**
+   * `discussed`'s row id, when it is a LOGGED meal — the id the engine maps back into `todayRows`
+   * for the correction speculation's target (calodex#1258). Null for a live proposal or nothing.
+   */
+  discussedMealId: string | null;
 }
 
 /**
@@ -71,17 +76,20 @@ export async function recentLines(deps: EngineDeps, userId: string, limit = COAC
   // carries, then a proposal's carrier line (`pendingId` — the offer's id, which a confirmed one
   // becomes, so a dead offer falls through to the meal it logged or to nothing).
   let discussed: MealAnalysis | null = null;
+  let discussedMealId: string | null = null;
   for (let i = rows.length - 1; i >= 0 && discussed === null; i--) {
     const m = rows[i]!;
     const card = m.mealId ? meals.get(m.mealId) : undefined;
-    if (card) { discussed = toAnalysis(card); break; }
+    if (card) { discussed = toAnalysis(card); discussedMealId = card.id; break; }
     if (m.pendingId) {
       const live = await deps.store.getPending(userId, m.pendingId);
       const settled = live === null ? await deps.store.getMeal(userId, m.pendingId) : null;
       discussed = live !== null ? live.analysis : settled !== null ? toAnalysis((await judged(deps, userId, [settled]))[0]!) : null;
+      // A live proposal has no logged row to aim a correction at; a settled one's id is the meal's.
+      discussedMealId = live === null && settled !== null ? settled.id : null;
     }
   }
-  return { lines: out, discussed };
+  return { lines: out, discussed, discussedMealId };
 }
 
 function noteFor(m: ChatMessage, meals: Map<string, MealRecord>): string | null {
