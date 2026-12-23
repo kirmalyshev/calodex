@@ -327,7 +327,7 @@ will ever use it, it does not belong here — put it in that side and keep this 
   `src/mobile/lib/components/kit/charts.tsx` is hand-drawn on `react-native-svg`, which was already a dependency,
   and takes only theme tokens: the accent for the primary series, `textMuted` for the second, and
   a caption in words saying which is which.
-- **The phone aggregates health in the ACCOUNT's timezone, the one the server dates its meals by.**
+- **The phone aggregates health in the ACCOUNT's timezone, never the device's own.**
   `ProfileResponse.timezone` carries it, and `dates.ts` lives in `shared` for that reason. Two zones
   means a day's meals and that same day's health describe two different twenty-four-hour windows — on one screen, invisibly,
   only for people who travel.

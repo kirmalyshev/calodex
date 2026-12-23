@@ -76,8 +76,9 @@ the exclude is written so a new file in this directory is browser code by defaul
 - **`textContent`, never `innerHTML`.** Everything on these screens came from a server response or
   from a person, and the shell's CSP has no `'unsafe-inline'` to fall back on: an injected `<script>`
   would not run, but an injected `<img onerror>` is a defence you are relying on rather than a
-  defence you built. Text goes in through `el()` in `shell.ts`. Markup is parsed
-  in `kit.ts` alone, and only what the shared kit builds, which escapes its values.
+  defence you built. Text goes in through `el()` in `shell.ts` or
+  `createTextNode`. Markup is parsed in `kit.ts` alone, and `kitEl` escapes NOTHING: the shared kit's builders
+  escape their own values, and a screen that writes its own markup puts every value through `esc()`.
 - **No inline handler, ever — `addEventListener` only.** The page is served under a nonce policy,
   which refuses `onclick=` attributes outright. One added here is a control that silently stops
   working rather than an error somebody sees.
