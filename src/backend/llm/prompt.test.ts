@@ -421,6 +421,8 @@ test("the coach prompt pins the workout rules and every row of the day-goal tabl
     "within the plan's usual movement",
     "activeEnergy true",
     "activeEnergy false",
+    "already at the lowest we set",
+    "never claim the full burned figure was added",
   ]) expect(SYSTEM_COACH).toContain(rule);
 });
 

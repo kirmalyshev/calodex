@@ -6,7 +6,7 @@
 
 import { beforeEach, describe, expect, it } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
-import { HEALTH_RETENTION_DAYS, explainTargets, type HealthDay, type MealRecord, dateMinus, localDate, localTime } from "@eait/shared";
+import { HEALTH_RETENTION_DAYS, MAX_BURNED_ADDBACK_KCAL, explainTargets, type HealthDay, type MealRecord, dateMinus, localDate, localTime } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { buildCoachContext } from "../llm/prompt.ts";
@@ -530,7 +530,8 @@ describe("the coach reads workouts against the server's own day goal", () => {
 
     const { goal, context, health } = await askRunCounted(userId);
     expect(goal.goal.burned).toBe(187);
-    expect(context).toContain(`+${goal.goal.burned}kcal was added to today's goal (${goal.calories.target}kcal, ${goal.calories.left}kcal left)`);
+    expect(context).toContain(`today's goal is the plan of ${goal.goal.plan}kcal plus ${goal.goal.burned}kcal burned = ${goal.calories.target}kcal (${goal.calories.left}kcal left)`);
+    expect(context).not.toContain("Today's target is the plan of");
     expect(health[0]).toMatchObject({
       date: t,
       active_kcal: usual + 187,
@@ -548,7 +549,7 @@ describe("the coach reads workouts against the server's own day goal", () => {
 
     const { goal, context, health } = await askRunCounted(userId);
     expect(goal.goal.burned).toBe(187);
-    expect(context).toContain(`+${goal.goal.burned}kcal was added to today's goal (${goal.calories.target}kcal, ${goal.calories.left}kcal left)`);
+    expect(context).toContain(`today's goal is the plan of ${goal.goal.plan}kcal plus ${goal.goal.burned}kcal burned = ${goal.calories.target}kcal (${goal.calories.left}kcal left)`);
     expect(health[0]).toMatchObject({
       date: t,
       active_kcal: usual + 187,
@@ -567,7 +568,7 @@ describe("the coach reads workouts against the server's own day goal", () => {
 
     const { goal, context, health } = await askRunCounted(userId);
     expect(goal.goal.burned).toBe(0);
-    expect(context).toContain(`Adding burned calories is off, so movement and workouts do not change today's goal (${goal.calories.target}kcal, ${goal.calories.left}kcal left).`);
+    expect(context).toContain(`Today's goal is the plan of ${goal.goal.plan}kcal (${goal.calories.left}kcal left). Adding burned calories is off, so movement and workouts do not change today's goal.`);
     expect(health[0]).toMatchObject({
       date: t,
       workouts: [{ kind: "Run", minutes: 32, kcal: 231, activeEnergy: true }],
@@ -586,7 +587,7 @@ describe("the coach reads workouts against the server's own day goal", () => {
     expect(goal.goal.burned).toBe(0);
     expect(goal.goal.active).toBe(usual - 50);
     expect(context).toContain(`within the plan's usual movement (${usual}kcal)`);
-    expect(context).toContain("nothing was added today");
+    expect(context).toContain("nothing was added for movement today");
     expect(health[0]).toMatchObject({
       date: t,
       active_kcal: usual - 50,
@@ -603,10 +604,64 @@ describe("the coach reads workouts against the server's own day goal", () => {
     const { goal, context, health } = await askRunCounted(userId);
     expect(goal.goal.burned).toBe(0);
     expect(goal.goal.active).toBeNull();
-    expect(context).toContain("Apple Health has no active energy for today, so nothing was added");
+    expect(context).toContain("Apple Health has no active energy for today, so nothing was added for movement");
     expect(health[0]).toMatchObject({
       date: t,
       workouts: [{ kind: "Run", minutes: 32, activeEnergy: false }],
     });
+  });
+
+  it("floor swallows all burned calories: goal stays at the floor and never claims burned was added", async () => {
+    const userId = await onboard({ height_cm: 150, weight_kg: 48, target_weight_kg: 45, activity: "none", pace: "push" });
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual + 120 })], [{ date: t, items: [runWorkout(t, { kcal: 120, activeEnergy: true })] }]);
+
+    const { goal, context } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(120);
+    expect(goal.goal.plan).toBe(goal.goal.floor);
+    expect(goal.calories.target).toBe(goal.goal.floor);
+    expect(context).toContain(`it counts, but today's goal stays at the floor of ${goal.goal.floor}kcal (${goal.calories.left}kcal left)`);
+    expect(context).toContain("did not move");
+    expect(context).not.toContain(`plus ${goal.goal.burned}kcal burned`);
+    expect(context).not.toContain("Today's target is the plan of");
+  });
+
+  it("floor swallows part of burned calories: states only the net rise above the floor, never the full burned figure as added", async () => {
+    const userId = await onboard({ height_cm: 150, weight_kg: 48, target_weight_kg: 45, activity: "none", pace: "push" });
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual + 350 })], [{ date: t, items: [runWorkout(t, { kcal: 300, activeEnergy: true })] }]);
+
+    const { goal, context } = await askRunCounted(userId);
+    const netRise = goal.calories.target - goal.goal.plan;
+    expect(goal.goal.burned).toBe(350);
+    expect(goal.goal.plan).toBe(goal.goal.floor);
+    expect(netRise).toBeGreaterThan(0);
+    expect(netRise).toBeLessThan(goal.goal.burned);
+    expect(context).toContain(`floor absorbed part of it and today's goal rose by +${netRise}kcal above the floor to ${goal.calories.target}kcal (${goal.calories.left}kcal left)`);
+    expect(context).not.toContain(`plus ${goal.goal.burned}kcal burned`);
+    expect(context).not.toContain("Today's target is the plan of");
+  });
+
+  it("cap reached: names MAX_BURNED_ADDBACK_KCAL as the most a day adds", async () => {
+    const userId = await onboard();
+    const profile = (await store.getProfile(userId))!;
+    const usual = explainTargets(profile).basis.activityDeltaKcal!;
+    const t = today();
+    await store.insertMeal(meal(userId, { kcal: 500 }));
+    await store.putHealthDays(userId, [healthDay(t, { active_kcal: usual + 900 })], [{ date: t, items: [runWorkout(t, { kcal: 700, activeEnergy: true })] }]);
+
+    const { goal, context } = await askRunCounted(userId);
+    expect(goal.goal.burned).toBe(MAX_BURNED_ADDBACK_KCAL);
+    expect(goal.goal.active).toBe(usual + 900);
+    expect(goal.calories.target).toBe(goal.goal.plan + MAX_BURNED_ADDBACK_KCAL);
+    expect(context).toContain(`${usual + 900}kcal against ${usual}kcal usual movement`);
+    expect(context).toContain(`capped at ${MAX_BURNED_ADDBACK_KCAL}kcal, the most a day adds`);
+    expect(context).toContain(`today's goal is the plan of ${goal.goal.plan}kcal plus ${MAX_BURNED_ADDBACK_KCAL}kcal burned = ${goal.calories.target}kcal (${goal.calories.left}kcal left)`);
   });
 });
