@@ -31,7 +31,7 @@
 // you develop against fails those two and nothing else, which reads like a broken store rather
 // than like seeded data.
 
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
 import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
@@ -7020,6 +7020,17 @@ function adminRanges(name: string, make: (opts: StoreOptions) => Promise<Store>)
     let store: Store | null = null;
     const open = async () => (store ??= await make({ now: () => clock }));
     afterAll(async () => { await store?.close(); });
+
+    // Postgres persists between runs, and the funnels below read the WHOLE onboarding_events
+    // table on every call — thirteen calls in the staff test alone. The rows earlier runs left
+    // there are what that costs, so they go before the first range is asked for. A `from` window
+    // cannot scope them out instead: `received_at` is written off `clock`, whose fake instants
+    // (T0…) earlier runs already share (calodex#1289).
+    if (name === "postgres") beforeAll(async () => {
+      const raw = await rawSql();
+      await raw`delete from onboarding_events`;
+      await raw.end();
+    });
 
     it("lists only accounts created inside the range, both bounds inclusive", async () => {
       const s = await open();
