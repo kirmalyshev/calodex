@@ -323,6 +323,105 @@ describe("routeText", () => {
     expect(bodies).toHaveLength(1);
   });
 
+  test("a confirmed correction streams live: confirm replays the buffer, then deltas pass through (calodex#1258)", async () => {
+    const text = JSON.stringify(ANALYSIS);
+    const early = text.slice(0, 20), rest = text.slice(20);
+    let releaseCorr!: () => void;
+    const corrGate = new Promise<void>((r) => { releaseCorr = r; });
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "correction" });
+      const enc = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: early } }] })}\n\n`));
+          void corrGate.then(() => {
+            ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: rest } }] })}\n\n`));
+            ctrl.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }], usage: { completion_tokens: 7, cost: 0.0011 } })}\n\n`));
+            ctrl.enqueue(enc.encode("data: [DONE]\n\n"));
+            ctrl.close();
+          });
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const seen: string[] = [];
+    const running = specPorts(impl).routeText({ ...CHIP_INPUT, onDelta: (d) => seen.push(d) });
+    // The correction call is still out — its stream must be live from the confirm on, not
+    // replayed whole at its end: the serial call streamed this way, and so must the speculation.
+    for (let i = 0; i < 500 && seen.length === 0; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(seen).toEqual([early]);
+    releaseCorr();
+    expect((await running).intent).toBe("correction");
+    expect(seen).toEqual([early, rest]);
+  });
+
+  test("a correction guess the router aims elsewhere is aborted at once, metered unused (calodex#1258)", async () => {
+    // The router agrees the words are a correction — of meal 0, not the speculated 1. The
+    // speculated call, the expensive one carrying the meal's photos, stops its fetch while the
+    // serial correction for the right meal is still out — not after it ends.
+    let releaseSerial!: () => void;
+    const serialGate = new Promise<void>((r) => { releaseSerial = r; });
+    let specAborted = false;
+    let corrCalls = 0;
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "correction", mealIndex: 0 });
+      if (schemaOf(body) === "text-correction") {
+        if (++corrCalls === 1) {   // the speculation, fired beside the router
+          await new Promise((_, rej) => init.signal?.addEventListener("abort", () => { specAborted = true; rej(init.signal!.reason); }));
+          throw new Error("unreachable");
+        }
+        await serialGate;         // the serial correction for the meal the router picked
+        return reply(ANALYSIS);
+      }
+      return reply(ANALYSIS);
+    }) as unknown as typeof fetch;
+    const seen: LlmCallMetric[] = [];
+    const resolved: number[] = [];
+    const running = specPorts(impl).routeText({
+      ...ROUTE_INPUT, todayMeals: TODAY, resolveMeal: resolveSpy(resolved), specCorrectionIndex: 1,
+      onCall: (m) => seen.push(m),
+    });
+    for (let i = 0; i < 500 && !specAborted; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(specAborted).toBe(true);
+    releaseSerial();
+    const out = await running;
+    expect(out.intent).toBe("correction");
+    expect((out as { mealIndex?: number }).mealIndex).toBe(0);
+    expect(resolved).toEqual([1, 0]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.find((m) => m.call === "text-correction")?.status).toBe("unused");
+  });
+
+  test("a meal intent discards the correction speculation at once, metered unused (calodex#1258)", async () => {
+    let releaseMeal!: () => void;
+    const mealGate = new Promise<void>((r) => { releaseMeal = r; });
+    let corrAborted = false;
+    const impl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      if (schemaOf(body) === "route") return reply({ intent: "meal", dayOffset: 0 });
+      if (schemaOf(body) === "text-correction") {
+        await new Promise((_, rej) => init.signal?.addEventListener("abort", () => { corrAborted = true; rej(init.signal!.reason); }));
+        throw new Error("unreachable");
+      }
+      await mealGate;   // the text-meal speculation — the call the answer took
+      return reply(ANALYSIS);
+    }) as unknown as typeof fetch;
+    const seen: LlmCallMetric[] = [];
+    const running = specPorts(impl).routeText({
+      ...ROUTE_INPUT, todayMeals: TODAY, resolveMeal: resolveSpy([]), specCorrectionIndex: 1,
+      onCall: (m) => seen.push(m),
+    });
+    for (let i = 0; i < 500 && !corrAborted; i++) await new Promise((r) => setTimeout(r, 1));
+    // Aborted while the meal analysis is still out — the discard did not wait for it.
+    expect(corrAborted).toBe(true);
+    releaseMeal();
+    expect((await running).intent).toBe("meal");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.find((m) => m.call === "text-correction")?.status).toBe("unused");
+  });
+
   // The defect, and the fix. grok-4.5 picks `intent: "meal"` and omits the analysis EVERY time —
   // the routing prompt says "same rules as a photo" and those rules are only in the PHOTO prompt.
   // Feeding the validation error back on a retry does not help. A focused second call does.
