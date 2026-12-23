@@ -527,9 +527,15 @@ test("the wide view's macro cards are at least the phone's width (#1273)", async
       const min = await page.evaluate<number>(cardWidth);
       expect(min, `${lang}@${width}: a card is narrower than the phone's ${phone.toFixed(0)} px`).toBeGreaterThanOrEqual(phone - 1);
       if (width <= 1100) {
-        // The stacked band's rules: photo capped at 280, every tile fully above the fold, and
-        // no control clipped by the card's right edge (961 once cut the + and the score arrow).
-        const hero = await page.evaluate<number>(`document.querySelector(".msplit .hero").getBoundingClientRect().height`);
+        // The stacked band's rules: photo 280 tall at the column's full width (fitHero's inline
+        // aspect-ratio once left it a square beside a white field), every tile fully above the
+        // fold, and no control clipped by the card's right edge.
+        const hero = await page.evaluate<number>(`(() => {
+          const r = document.querySelector(".msplit .hero").getBoundingClientRect();
+          const w = document.querySelector(".mdet").getBoundingClientRect().width;
+          return Math.abs(r.width - w) <= 1 ? r.height : -r.width;
+        })()`);
+        expect(hero, `${lang}@${width}: photo not the column's width, or taller than its 280 cap`).toBeGreaterThanOrEqual(0);
         expect(hero, `${lang}@${width}: photo taller than its 280 cap`).toBeLessThanOrEqual(281);
         const tilesBottom = await page.evaluate<number>(`Math.max(...[...document.querySelectorAll(".mcards .mcard")].map((e) => e.getBoundingClientRect().bottom))`);
         expect(tilesBottom, `${lang}@${width}: a tile is under the fold`).toBeLessThanOrEqual(900);

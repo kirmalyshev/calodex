@@ -41,10 +41,11 @@ export const mealCss = `
 .msplit .hero{align-self:start;aspect-ratio:4/3;max-height:70vh}
 .msplit .hero.mnoimg{align-self:stretch;aspect-ratio:auto;max-height:none;min-height:320px}
 /* #1273: stacked in the 961–1100 band the photo would square off at ~600 px and push the sheet
-   under the fold, so it caps at 280 px and the cover crop takes the sides' slack. Kept after the
-   70vh rule so the cap wins at equal specificity. */
+   under the fold, so it crops to 280 px at the column's full width. Both sides are set because
+   fitHero writes the photo's own aspect-ratio on the box — a lone max-height would shrink the
+   width with it. Kept after the 70vh rule so this wins at equal specificity. */
 @media (min-width:961px) and (max-width:1100px){
-  .msplit .hero{max-height:280px}
+  .msplit .hero{width:100%;height:280px;max-height:none}
 }
 .msplit .mnoimg{display:flex;align-items:center;justify-content:center;background:var(--accent-tint)}
 .msplit .mnoimg .ico{width:44px;height:44px;background:var(--accent)}
