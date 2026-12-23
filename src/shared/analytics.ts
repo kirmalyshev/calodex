@@ -187,7 +187,12 @@ export const ANALYTICS_EVENTS = {
   paywall_offer_step: { surfaces: BOTH, props: ["step", "reason"] },
   paywall_dismissed: { surfaces: BOTH, props: ["result", "blocked"] },
   subscription_purchase_completed: { surfaces: APP, props: ["plan_type"] },
-  subscription_purchase_failed: { surfaces: APP, props: ["reason", "code", "readable_code"] },
+  // `answer_seconds` is the tap → Apple's answer; `underlying_*` is the store's own error
+  // (userInfo.storeError: domain/code/message), the text also from underlyingErrorMessage (calodex_app#5151).
+  subscription_purchase_failed: {
+    surfaces: APP,
+    props: ["reason", "code", "readable_code", "answer_seconds", "underlying_domain", "underlying_code", "underlying_message"],
+  },
   purchases_restored: { surfaces: APP, props: ["active"] },
   // The subscription lifecycle, from RevenueCat's webhook
   subscription_initial_purchase: SUBSCRIPTION,
