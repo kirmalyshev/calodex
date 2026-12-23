@@ -92,7 +92,7 @@ describe("HOME_COPY", () => {
   });
 
   it("invites a photo on the empty day in other languages too (calodex#1269)", () => {
-    expect(homeCopyFor("de" as Lang).nothingLogged).toBe("Fotografier dein Essen.");
+    expect(homeCopyFor("de" as Lang).nothingLogged).toBe("Fotografiere deine Mahlzeit.");
     expect(homeCopyFor("pt-PT" as Lang).nothingLogged).toBe("Fotografa a tua refeição.");
   });
 

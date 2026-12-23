@@ -358,7 +358,7 @@ export const HOME_COPY: Localized<HomeCopy> = {
     recentlyUploaded: "Zuletzt",
 
 
-    nothingLogged: "Fotografier dein Essen.",
+    nothingLogged: "Fotografiere deine Mahlzeit.",
     diaryFailed: "Dein Tagebuch ließ sich nicht laden.",
     tryAgain: "Erneut versuchen",
     webUploadPhoto: "Foto hochladen",
@@ -813,7 +813,7 @@ export const HOME_COPY: Localized<HomeCopy> = {
     recentlyUploaded: "Скорошни",
 
 
-    nothingLogged: "Снимай оброка.",
+    nothingLogged: "Снимай оброка си.",
     diaryFailed: "Дневникът не се зареди.",
     tryAgain: "Опитай пак",
     webUploadPhoto: "Качи снимка",
@@ -1073,7 +1073,7 @@ export const HOME_COPY: Localized<HomeCopy> = {
     recentlyUploaded: "ସମ୍ପ୍ରତି",
 
 
-    nothingLogged: "ଆପଣଙ୍କ ଖାଦ୍ୟର ଫଟୋ ନିଅନ୍ତୁ।",
+    nothingLogged: "ଆପଣଙ୍କ ଭୋଜନର ଫଟୋ ନିଅନ୍ତୁ।",
     diaryFailed: "ଆପଣଙ୍କ ଡାଏରୀ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
     tryAgain: "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ",
     webUploadPhoto: "ଏକ ଫଟୋ ଅପଲୋଡ୍ କରନ୍ତୁ",
@@ -1853,7 +1853,7 @@ export const HOME_COPY: Localized<HomeCopy> = {
     recentlyUploaded: "Nylige",
 
 
-    nothingLogged: "Ta bilde av maten din.",
+    nothingLogged: "Ta bilde av måltidet ditt.",
     diaryFailed: "Kunne ikke laste dagboken din.",
     tryAgain: "Prøv igjen",
     webUploadPhoto: "Last opp et bilde",
@@ -2308,7 +2308,7 @@ export const HOME_COPY: Localized<HomeCopy> = {
     recentlyUploaded: "हाल के",
 
 
-    nothingLogged: "अपने खाने की फ़ोटो लें।",
+    nothingLogged: "अपने भोजन की फ़ोटो लें।",
     diaryFailed: "आपकी डायरी लोड नहीं हो सकी।",
     tryAgain: "फिर से कोशिश करें",
     webUploadPhoto: "फ़ोटो अपलोड करें",
@@ -2503,7 +2503,7 @@ export const HOME_COPY: Localized<HomeCopy> = {
     recentlyUploaded: "Нещодавні",
 
 
-    nothingLogged: "Сфотографуй свою їжу.",
+    nothingLogged: "Сфотографуй їжу.",
     diaryFailed: "Не вдалося завантажити щоденник.",
     tryAgain: "Спробувати ще раз",
     webUploadPhoto: "Завантажити фото",
