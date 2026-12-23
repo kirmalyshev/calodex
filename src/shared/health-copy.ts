@@ -1283,7 +1283,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Connect Apple Health",
       reads: "Reads",
-      readsList: "weight, body, energy, activity, sleep",
+      readsList: "workouts, weight, body, energy, activity, sleep",
       writes: "Writes",
       writesList: "the meals you log",
       weightOnly: "Only your weight",
@@ -1370,7 +1370,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Connecter l'app Santé",
       reads: "Lecture",
-      readsList: "poids, corps, énergie, activité, sommeil",
+      readsList: "séances, poids, corps, énergie, activité, sommeil",
       writes: "Écriture",
       writesList: "les repas que tu enregistres",
       weightOnly: "Seul ton poids",
@@ -1457,7 +1457,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Apple Health verbinden",
       reads: "Liest",
-      readsList: "Gewicht, Körper, Energie, Aktivität, Schlaf",
+      readsList: "Trainings, Gewicht, Körper, Energie, Aktivität, Schlaf",
       writes: "Schreibt",
       writesList: "die Mahlzeiten, die du einträgst",
       weightOnly: "Nur dein Gewicht",
@@ -1544,7 +1544,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Collega Apple Health",
       reads: "Legge",
-      readsList: "peso, corpo, energia, attività, sonno",
+      readsList: "allenamenti, peso, corpo, energia, attività, sonno",
       writes: "Scrive",
       writesList: "i pasti che registri",
       weightOnly: "Solo il tuo peso",
@@ -1631,7 +1631,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Conectar Apple Health",
       reads: "Lee",
-      readsList: "peso, cuerpo, energía, actividad, sueño",
+      readsList: "entrenamientos, peso, cuerpo, energía, actividad, sueño",
       writes: "Escribe",
       writesList: "las comidas que registras",
       weightOnly: "Solo tu peso",
@@ -1718,7 +1718,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Kết nối Apple Health",
       reads: "Đọc",
-      readsList: "cân nặng, cơ thể, năng lượng, vận động, giấc ngủ",
+      readsList: "buổi tập, cân nặng, cơ thể, năng lượng, vận động, giấc ngủ",
       writes: "Ghi",
       writesList: "các bữa bạn ghi lại",
       weightOnly: "Chỉ cân nặng của bạn",
@@ -1805,7 +1805,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Hubungkan Apple Health",
       reads: "Membaca",
-      readsList: "berat, tubuh, energi, aktivitas, tidur",
+      readsList: "latihan, berat, tubuh, energi, aktivitas, tidur",
       writes: "Menulis",
       writesList: "makanan yang kamu catat",
       weightOnly: "Hanya beratmu",
@@ -1892,7 +1892,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Подключить Apple Health",
       reads: "Читает",
-      readsList: "вес, тело, энергию, активность, сон",
+      readsList: "тренировки, вес, тело, энергию, активность, сон",
       writes: "Пишет",
       writesList: "блюда, которые ты записываешь",
       weightOnly: "Только твой вес",
@@ -1979,7 +1979,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Lidh Apple Health",
       reads: "Lexon",
-      readsList: "peshë, trup, energji, aktivitet, gjumë",
+      readsList: "stërvitje, peshë, trup, energji, aktivitet, gjumë",
       writes: "Shkruan",
       writesList: "vaktet që regjistron",
       weightOnly: "Vetëm pesha jote",
@@ -2066,7 +2066,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Свържи Apple Health",
       reads: "Чете",
-      readsList: "тегло, тяло, енергия, активност, сън",
+      readsList: "тренировки, тегло, тяло, енергия, активност, сън",
       writes: "Записва",
       writesList: "оброците, които записваш",
       weightOnly: "Само твоето тегло",
@@ -2153,7 +2153,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "ఆరోగ్యం యాప్‌ను కనెక్ట్ చేయండి",
       reads: "చదువుతుంది",
-      readsList: "బరువు, శరీరం, శక్తి, కార్యకలాపం, నిద్ర",
+      readsList: "వర్కౌట్‌లు, బరువు, శరీరం, శక్తి, కార్యకలాపం, నిద్ర",
       writes: "రాస్తుంది",
       writesList: "మీరు నమోదు చేసే భోజనాలు",
       weightOnly: "మీ బరువు మాత్రమే",
@@ -2240,7 +2240,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "சுகாதாரத்துடன் இணை",
       reads: "படிப்பது",
-      readsList: "எடை, உடல், ஆற்றல், செயல்பாடு, தூக்கம்",
+      readsList: "உடற்பயிற்சிகள், எடை, உடல், ஆற்றல், செயல்பாடு, தூக்கம்",
       writes: "எழுதுவது",
       writesList: "நீங்கள் பதிவுசெய்யும் உணவுகள்",
       weightOnly: "உங்கள் எடை மட்டும்",
@@ -2327,7 +2327,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "ਸਿਹਤ ਨਾਲ ਕਨੈਕਟ ਕਰੋ",
       reads: "ਪੜ੍ਹਦਾ ਹੈ",
-      readsList: "ਭਾਰ, ਸਰੀਰ, ਊਰਜਾ, ਸਰਗਰਮੀ, ਨੀਂਦ",
+      readsList: "ਵਰਕਆਊਟ, ਭਾਰ, ਸਰੀਰ, ਊਰਜਾ, ਸਰਗਰਮੀ, ਨੀਂਦ",
       writes: "ਲਿਖਦਾ ਹੈ",
       writesList: "ਤੁਹਾਡੇ ਦਰਜ ਕੀਤੇ ਖਾਣੇ",
       weightOnly: "ਸਿਰਫ਼ ਤੁਹਾਡਾ ਭਾਰ",
@@ -2414,7 +2414,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "ସ୍ୱାସ୍ଥ୍ୟ ସହ ସଂଯୋଗ କରନ୍ତୁ",
       reads: "ପଢ଼େ",
-      readsList: "ଓଜନ, ଶରୀର, ଶକ୍ତି, ସକ୍ରିୟତା, ନିଦ",
+      readsList: "ୱର୍କଆଉଟ୍, ଓଜନ, ଶରୀର, ଶକ୍ତି, ସକ୍ରିୟତା, ନିଦ",
       writes: "ଲେଖେ",
       writesList: "ଆପଣ ଲଗ୍ କରୁଥିବା ଭୋଜନ",
       weightOnly: "କେବଳ ଆପଣଙ୍କ ଓଜନ",
@@ -2501,7 +2501,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "आरोग्य कनेक्ट करा",
       reads: "वाचते",
-      readsList: "वजन, शरीर, ऊर्जा, ॲक्टिव्हिटी, झोप",
+      readsList: "वर्कआउट, वजन, शरीर, ऊर्जा, ॲक्टिव्हिटी, झोप",
       writes: "लिहिते",
       writesList: "तुम्ही नोंदवलेली जेवणे",
       weightOnly: "फक्त तुमचे वजन",
@@ -2588,7 +2588,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "ആരോഗ്യം കണക്റ്റ് ചെയ്യുക",
       reads: "വായിക്കുന്നത്",
-      readsList: "ഭാരം, ശരീരം, ഊർജം, പ്രവർത്തനം, ഉറക്കം",
+      readsList: "വർക്കൗട്ടുകൾ, ഭാരം, ശരീരം, ഊർജം, പ്രവർത്തനം, ഉറക്കം",
       writes: "എഴുതുന്നത്",
       writesList: "നിങ്ങൾ രേഖപ്പെടുത്തുന്ന ഭക്ഷണങ്ങൾ",
       weightOnly: "നിങ്ങളുടെ ഭാരം മാത്രം",
@@ -2675,7 +2675,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "ಆರೋಗ್ಯ ಆ್ಯಪ್‌ನೊಂದಿಗೆ ಸಂಪರ್ಕಿಸಿ",
       reads: "ಓದುತ್ತದೆ",
-      readsList: "ತೂಕ, ದೇಹ, ಶಕ್ತಿ, ಚಟುವಟಿಕೆ, ನಿದ್ರೆ",
+      readsList: "ವರ್ಕ್‌ಔಟ್‌ಗಳು, ತೂಕ, ದೇಹ, ಶಕ್ತಿ, ಚಟುವಟಿಕೆ, ನಿದ್ರೆ",
       writes: "ಬರೆಯುತ್ತದೆ",
       writesList: "ನೀವು ದಾಖಲಿಸುವ ಊಟಗಳು",
       weightOnly: "ನಿಮ್ಮ ತೂಕ ಮಾತ್ರ",
@@ -2762,7 +2762,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "હેલ્થ સાથે કનેક્ટ કરો",
       reads: "વાંચે છે",
-      readsList: "વજન, શરીર, ઊર્જા, પ્રવૃત્તિ, ઊંઘ",
+      readsList: "વર્કઆઉટ, વજન, શરીર, ઊર્જા, પ્રવૃત્તિ, ઊંઘ",
       writes: "લખે છે",
       writesList: "તમે નોંધેલાં ભોજન",
       weightOnly: "ફક્ત તમારું વજન",
@@ -2849,7 +2849,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "স্বাস্থ্য অ্যাপ সংযুক্ত করুন",
       reads: "পড়ে",
-      readsList: "ওজন, শরীর, শক্তি, কার্যকলাপ, ঘুম",
+      readsList: "ওয়ার্কআউট, ওজন, শরীর, শক্তি, কার্যকলাপ, ঘুম",
       writes: "লেখে",
       writesList: "আপনার লগ করা খাবার",
       weightOnly: "শুধু আপনার ওজন",
@@ -2936,7 +2936,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Ligar à app Saúde",
       reads: "Lê",
-      readsList: "peso, corpo, energia, atividade, sono",
+      readsList: "treinos, peso, corpo, energia, atividade, sono",
       writes: "Escreve",
       writesList: "as refeições que registas",
       weightOnly: "Só o teu peso",
@@ -3023,7 +3023,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Sambungkan Kesihatan Apple",
       reads: "Membaca",
-      readsList: "berat, badan, tenaga, aktiviti, tidur",
+      readsList: "senaman, berat, badan, tenaga, aktiviti, tidur",
       writes: "Menulis",
       writesList: "hidangan yang anda catat",
       weightOnly: "Hanya berat anda",
@@ -3110,7 +3110,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Connecta amb Salut",
       reads: "Llegeix",
-      readsList: "pes, cos, energia, activitat, son",
+      readsList: "entrenaments, pes, cos, energia, activitat, son",
       writes: "Escriu",
       writesList: "els àpats que registres",
       weightOnly: "Només el teu pes",
@@ -3197,7 +3197,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Poveži aplikacijo Zdravje",
       reads: "Bere",
-      readsList: "težo, telo, energijo, aktivnost, spanje",
+      readsList: "vadbe, težo, telo, energijo, aktivnost, spanje",
       writes: "Zapisuje",
       writesList: "obroke, ki jih zabeležiš",
       weightOnly: "Samo tvoja teža",
@@ -3284,7 +3284,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Poveži aplikaciju Zdravlje",
       reads: "Čita",
-      readsList: "težinu, tijelo, energiju, aktivnost, san",
+      readsList: "treninge, težinu, tijelo, energiju, aktivnost, san",
       writes: "Upisuje",
       writesList: "obroke koje zabilježiš",
       weightOnly: "Samo tvoja težina",
@@ -3371,7 +3371,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Pripojiť aplikáciu Zdravie",
       reads: "Číta",
-      readsList: "váhu, telo, energiu, aktivitu, spánok",
+      readsList: "tréningy, váhu, telo, energiu, aktivitu, spánok",
       writes: "Zapisuje",
       writesList: "jedlá, ktoré zapíšeš",
       weightOnly: "Iba tvoja váha",
@@ -3458,7 +3458,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Koble til Apple Helse",
       reads: "Leser",
-      readsList: "vekt, kropp, energi, aktivitet, søvn",
+      readsList: "treningsøkter, vekt, kropp, energi, aktivitet, søvn",
       writes: "Skriver",
       writesList: "måltidene du logger",
       weightOnly: "Bare vekten din",
@@ -3545,7 +3545,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Yhdistä Terveys-appiin",
       reads: "Lukee",
-      readsList: "paino, keho, energia, aktiivisuus, uni",
+      readsList: "treenit, paino, keho, energia, aktiivisuus, uni",
       writes: "Kirjoittaa",
       writesList: "kirjaamasi ateriat",
       weightOnly: "Vain painosi",
@@ -3632,7 +3632,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Forbind Sundhed",
       reads: "Læser",
-      readsList: "vægt, krop, energi, aktivitet, søvn",
+      readsList: "træningspas, vægt, krop, energi, aktivitet, søvn",
       writes: "Skriver",
       writesList: "de måltider, du registrerer",
       weightOnly: "Kun din vægt",
@@ -3719,7 +3719,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Egészség app csatlakoztatása",
       reads: "Olvassa",
-      readsList: "testsúly, test, energia, aktivitás, alvás",
+      readsList: "edzések, testsúly, test, energia, aktivitás, alvás",
       writes: "Írja",
       writesList: "a rögzített étkezéseidet",
       weightOnly: "Csak a testsúlyodat",
@@ -3806,7 +3806,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Σύνδεση με την Υγεία",
       reads: "Διαβάζει",
-      readsList: "βάρος, σώμα, ενέργεια, δραστηριότητα, ύπνο",
+      readsList: "προπονήσεις, βάρος, σώμα, ενέργεια, δραστηριότητα, ύπνο",
       writes: "Γράφει",
       writesList: "τα γεύματα που καταγράφεις",
       weightOnly: "Μόνο το βάρος σου",
@@ -3893,7 +3893,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Conectează aplicația Sănătate",
       reads: "Citește",
-      readsList: "greutate, corp, energie, activitate, somn",
+      readsList: "antrenamente, greutate, corp, energie, activitate, somn",
       writes: "Scrie",
       writesList: "mesele pe care le înregistrezi",
       weightOnly: "Doar greutatea ta",
@@ -3980,7 +3980,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Připojit aplikaci Zdraví",
       reads: "Čte",
-      readsList: "váhu, tělo, energii, aktivitu, spánek",
+      readsList: "tréninky, váhu, tělo, energii, aktivitu, spánek",
       writes: "Zapisuje",
       writesList: "jídla, která zapíšeš",
       weightOnly: "Jen tvoje váha",
@@ -4067,7 +4067,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "स्वास्थ्य से कनेक्ट करें",
       reads: "पढ़ता है",
-      readsList: "वज़न, शरीर, ऊर्जा, गतिविधि, नींद",
+      readsList: "वर्कआउट, वज़न, शरीर, ऊर्जा, गतिविधि, नींद",
       writes: "लिखता है",
       writesList: "आपके दर्ज किए भोजन",
       weightOnly: "सिर्फ़ आपका वज़न",
@@ -4154,7 +4154,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "เชื่อมต่อแอปสุขภาพ",
       reads: "อ่าน",
-      readsList: "น้ำหนัก ร่างกาย พลังงาน กิจกรรม การนอน",
+      readsList: "การออกกำลังกาย น้ำหนัก ร่างกาย พลังงาน กิจกรรม การนอน",
       writes: "เขียน",
       writesList: "มื้ออาหารที่คุณจด",
       weightOnly: "เฉพาะน้ำหนักของคุณ",
@@ -4241,7 +4241,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Anslut Hälsa",
       reads: "Läser",
-      readsList: "vikt, kropp, energi, aktivitet, sömn",
+      readsList: "träningspass, vikt, kropp, energi, aktivitet, sömn",
       writes: "Skriver",
       writesList: "måltiderna du loggar",
       weightOnly: "Bara din vikt",
@@ -4328,7 +4328,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Підключити Apple Health",
       reads: "Читає",
-      readsList: "вагу, тіло, енергію, активність, сон",
+      readsList: "тренування, вагу, тіло, енергію, активність, сон",
       writes: "Записує",
       writesList: "прийоми їжі, які ти записуєш",
       weightOnly: "Лише твоя вага",
@@ -4415,7 +4415,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Koppel Gezondheid",
       reads: "Leest",
-      readsList: "gewicht, lichaam, energie, activiteit, slaap",
+      readsList: "work-outs, gewicht, lichaam, energie, activiteit, slaap",
       writes: "Schrijft",
       writesList: "de maaltijden die je logt",
       weightOnly: "Alleen je gewicht",
@@ -4502,7 +4502,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Połącz z aplikacją Zdrowie",
       reads: "Odczytuje",
-      readsList: "wagę, ciało, energię, aktywność, sen",
+      readsList: "treningi, wagę, ciało, energię, aktywność, sen",
       writes: "Zapisuje",
       writesList: "posiłki, które zapisujesz",
       weightOnly: "Tylko twoja waga",
@@ -4589,7 +4589,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Sağlık'ı bağla",
       reads: "Okur",
-      readsList: "kilo, vücut, enerji, aktivite, uyku",
+      readsList: "antrenmanlar, kilo, vücut, enerji, aktivite, uyku",
       writes: "Yazar",
       writesList: "kaydettiğin öğünler",
       weightOnly: "Sadece kilon",
@@ -4676,7 +4676,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "連接「健康」",
       reads: "讀取",
-      readsList: "體重、身體、能量、活動、睡眠",
+      readsList: "體能訓練、體重、身體、能量、活動、睡眠",
       writes: "寫入",
       writesList: "你記錄的餐點",
       weightOnly: "只有體重",
@@ -4763,7 +4763,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "连接“健康”",
       reads: "读取",
-      readsList: "体重、身体、能量、活动、睡眠",
+      readsList: "体能训练、体重、身体、能量、活动、睡眠",
       writes: "写入",
       writesList: "你记录的餐食",
       weightOnly: "仅你的体重",
@@ -4850,7 +4850,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "건강 앱 연결",
       reads: "읽기",
-      readsList: "체중, 신체 측정값, 에너지, 활동, 수면",
+      readsList: "운동, 체중, 신체 측정값, 에너지, 활동, 수면",
       writes: "쓰기",
       writesList: "기록한 식사",
       weightOnly: "체중만",
@@ -4937,7 +4937,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "ヘルスケアと連携",
       reads: "読み取り",
-      readsList: "体重、身体、エネルギー、アクティビティ、睡眠",
+      readsList: "ワークアウト、体重、身体、エネルギー、アクティビティ、睡眠",
       writes: "書き込み",
       writesList: "記録した食事",
       weightOnly: "体重だけ",
@@ -5024,7 +5024,7 @@ export const HEALTH_SCREEN_COPY: Localized<HealthScreenCopy> = {
     connect: {
       title: "Conectar ao app Saúde",
       reads: "Lê",
-      readsList: "peso, corpo, energia, atividade, sono",
+      readsList: "treinos, peso, corpo, energia, atividade, sono",
       writes: "Grava",
       writesList: "as refeições que você registra",
       weightOnly: "Só o seu peso",

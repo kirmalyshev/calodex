@@ -79,6 +79,10 @@ export interface HealthWorkout {
   activeEnergy: boolean;
 }
 
+/** A day's minutes: the exact spans added, rounded once, so every surface says the same number. */
+export const workoutDayMinutes = (items: readonly Pick<HealthWorkout, "start" | "end">[]): number =>
+  Math.round(items.reduce((sum, w) => sum + Date.parse(w.end) - Date.parse(w.start), 0) / 60_000);
+
 /** The authoritative list for one day. `items: []` means the day is empty, not "unknown". */
 export interface HealthWorkoutDay {
   date: string;
