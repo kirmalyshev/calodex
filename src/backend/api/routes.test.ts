@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
@@ -138,6 +139,73 @@ describe("auth", () => {
   it("serves health without a token — a probe that needs a session cannot tell dead from expired", async () => {
     const res = await get(ROUTES.health);
     expect(res.status).toBe(200);
+  });
+
+  it("serves the mark's three icon paths without a token — a tab bar is not a session", async () => {
+    // calodex#1255: every head links /favicon.ico, /icon.svg and /apple-touch-icon.png. Any of them
+    // answering 401 puts a console error on every page load — the empty `data:` icon that used to
+    // suppress it is gone.
+    const svg = await get("/icon.svg");
+    expect(svg.status).toBe(200);
+    expect(svg.headers.get("content-type")).toContain("image/svg+xml");
+    expect(await svg.text()).toContain('id="eait-a1-bg"'); // the same drawing the heads interpolate
+
+    const touch = await get("/apple-touch-icon.png");
+    expect(touch.status).toBe(200);
+    expect(touch.headers.get("content-type")).toBe("image/png");
+    const png = new Uint8Array(await touch.arrayBuffer());
+    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    const view = new DataView(png.buffer);
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([180, 180]); // IHDR
+    // iOS paints transparent corners black: the touch icon is the mark drawn SQUARE, so the
+    // gradient runs to every edge and every pixel is opaque — the shape calodex.app's file is.
+    // resvg's PNG is RGBA with filtered rows; unfilter to read the corners.
+    expect(png[25]).toBe(6); // colour type 6 — RGBA
+    const idat: number[] = [];
+    for (let off = 8; off < png.length;) {
+      const len = view.getUint32(off);
+      if (new TextDecoder().decode(png.subarray(off + 4, off + 8)) === "IDAT") {
+        idat.push(...png.subarray(off + 8, off + 8 + len));
+      }
+      off += 12 + len;
+    }
+    const raw = inflateSync(Uint8Array.from(idat));
+    const stride = 180 * 4, px = new Uint8Array(180 * stride);
+    for (let y = 0; y < 180; y++) {
+      const f = raw[y * (stride + 1)]!;
+      for (let x = 0; x < stride; x++) {
+        const v = raw[y * (stride + 1) + 1 + x]!;
+        const a = x >= 4 ? px[y * stride + x - 4]! : 0;
+        const b = y > 0 ? px[(y - 1) * stride + x]! : 0;
+        const c = x >= 4 && y > 0 ? px[(y - 1) * stride + x - 4]! : 0;
+        const p = a + b - c;
+        expect(f).toBeLessThanOrEqual(4);
+        const pred = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1
+          : f === 4 ? (Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a
+            : Math.abs(p - b) <= Math.abs(p - c) ? b : c) : 0;
+        px[y * stride + x] = (v + pred) & 0xff;
+      }
+    }
+    const corner = (x: number, y: number) => [...px.subarray(y * stride + x * 4, y * stride + x * 4 + 4)];
+    expect(corner(0, 0)).toEqual([42, 133, 82, 255]);     // top: the gradient's first stop
+    expect(corner(0, 179)).toEqual([30, 107, 60, 255]);   // bottom: its last — no flat wedge
+
+    const ico = await get("/favicon.ico");
+    expect(ico.status).toBe(200);
+    const ib = new Uint8Array(await ico.arrayBuffer());
+    expect([...ib.subarray(0, 4)]).toEqual([0, 0, 1, 0]);  // ICO magic, one entry
+    expect([ib[6], ib[7]]).toEqual([64, 64]);
+    expect([...ib.subarray(22, 26)]).toEqual([0x89, 0x50, 0x4e, 0x47]); // a PNG inside
+  });
+
+  it("has every head linking all three marks — one that drops them gets a 401 favicon back", () => {
+    for (const file of ["../web/page/shell.ts", "./admin.page.ts", "../index.ts", "../../frontend/server/index.ts"]) {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      for (const href of ["/favicon.ico", "/icon.svg", "/apple-touch-icon.png"]) {
+        expect(source).toContain(`href="${href}"`);
+      }
+      expect(source).not.toContain('href="data:,"');
+    }
   });
 
   it("says the analyzer is canned only when the canned PORTS are the ones answering", async () => {

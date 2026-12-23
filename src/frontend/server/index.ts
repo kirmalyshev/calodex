@@ -82,13 +82,15 @@ function shell(nonce: string, posthogKey: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${currentBrand().name}</title>
-<!-- An empty data: icon, so the browser does not ask for /favicon.ico on every page load. It is
-     not that the icon is missing: an anonymous request for an unknown path on this origin is
-     answered 401 by resolveUserId before anything can 404 it, so every load logged "Failed to
-     load resource: 401" in the console - four of them in one walk. A console that always has an
-     error in it is a console nobody reads. Found by driving a browser; no unit test saw it.
+<!-- The mark, on this origin: the backend answers /icon.svg, /apple-touch-icon.png and
+     /favicon.ico before resolveUserId - in dev the proxy below forwards them, and at the edge the
+     deploy tree names the same three paths to the backend (kirmalyshev-org/calodex_app, PR 5052).
+     The empty data: icon this replaced existed because an unlinked
+     /favicon.ico request was an anonymous 401 in the console on every load.
      (No backticks in this file's HTML: the document is one template literal.) -->
-<link rel="icon" href="data:,">
+<link rel="icon" href="/favicon.ico" sizes="64x64">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ${posthogMeta(posthogKey)}<style nonce="${nonce}">
 /* THE TOKENS COME FROM shared/palette.ts, not from this file. The app, the landing page and the
    /start flow all draw from that one copy, and a fourth set of hexes here is a fourth thing to

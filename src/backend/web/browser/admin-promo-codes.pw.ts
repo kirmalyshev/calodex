@@ -6,12 +6,10 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { adminPage } from "../../api/admin.page.ts";
+import { adminCsp } from "../../api/admin.ts";
 
 const NONCE = "pw-nonce";
-const CSP =
-  `default-src 'none'; style-src 'nonce-${NONCE}'; script-src 'nonce-${NONCE}'; `
-  + "connect-src 'self'; font-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
-  + "frame-ancestors 'none'";
+const CSP = adminCsp(NONCE);
 
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 

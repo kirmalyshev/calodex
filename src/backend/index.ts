@@ -583,12 +583,12 @@ const handle: typeof router = demo
             `<input type="hidden" name="${k}" value="${(url.searchParams.get(k) ?? "")
               .replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">`).join("");
           return new Response(
-            // The empty data: icon the other three shells carry, for the same reason: without it
-            // Chrome asks this origin for /favicon.ico, `resolveUserId` answers 401 before anything
-            // can 404 it, and every local sign-in leaves an error in the console. A console that
-            // always has an error in it is a console nobody reads.
+            // The same icon links the other shells carry: the router answers all three before
+            // resolveUserId, so none of them is the 401 an unlinked /favicon.ico request used to be.
             `<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">` +
-            `<link rel="icon" href="data:,">`
+            `<link rel="icon" href="/favicon.ico" sizes="64x64">` +
+            `<link rel="icon" href="/icon.svg" type="image/svg+xml">` +
+            `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`
             + `<body style="font:16px system-ui;max-width:22rem;margin:3rem auto">`
             + `<h1 style="font-size:1.1rem">Demo ${provider} sign-in</h1>`
             + `<p>Any string. The same one twice is the same account.</p>`
