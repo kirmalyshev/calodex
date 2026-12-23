@@ -1,7 +1,7 @@
 // The AI assistants card in web Settings (#1180), boards phone/you-mcp*.html: first above the rows, one Copy link
 // button, each connected assistant under it, Disconnect in the panel. The server's answers are stubbed: a real
 // connection needs an assistant's own sign-in, which `api/mcp.test.ts` covers.
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";
 
 const URL_ = "https://calodex.app/mcp";
@@ -93,6 +93,79 @@ test("a disconnect that fails says so and keeps the assistant", async ({ inWebAp
   await panel.getByRole("button", { name: "Disconnect" }).click();
   await expect(panel.getByRole("alert")).not.toBeEmpty();
   await expect(panel.getByRole("button", { name: "Disconnect" })).toBeEnabled();
+});
+
+// A DELETE held until the test answers it, so the panel can be closed first (#1249).
+async function holdDeletes(page: Page) {
+  const held: Route[] = [];
+  await page.route("**/api/v1/connections/*", (r) => { held.push(r); });
+  return {
+    async press(name: RegExp) {
+      const before = held.length;
+      await page.getByRole("region", { name: "AI assistants" }).getByRole("button", { name }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+      await expect.poll(() => held.length).toBe(before + 1);
+    },
+    answer: (i: number, status: number) => held[i]!.fulfill(status === 204 ? { status } : { status, json: { error: "internal" } }),
+  };
+}
+const WRONG = "Something went wrong. Try again.";
+
+test("a disconnect that fails after its panel closed stands in that row, until the panel is opened", async ({ inWebApp: page }) => {
+  const card = await open(page, { url: URL_, connections: [claude, chatgpt] });
+  const deletes = await holdDeletes(page);
+  await deletes.press(/^Claude/);
+  await page.keyboard.press("Escape");
+  await deletes.press(/^ChatGPT/);
+  await page.keyboard.press("Escape");
+  await deletes.answer(0, 500);
+  const claudeRow = card.getByRole("button", { name: /^Claude/ });
+  await expect(claudeRow).toContainText(WRONG);
+  await expect(claudeRow).not.toContainText("Used today");
+  await expect(card.getByRole("alert")).toHaveText(WRONG);
+  await expect(card.getByRole("button", { name: /^ChatGPT/ })).toContainText("Used 18 Jan");
+  // The row keeps the focus the panel gave back, and the mark takes the warn colour.
+  await expect(card.getByRole("button", { name: /^ChatGPT/ })).toBeFocused();
+  await expect(claudeRow.locator(".asfail")).toHaveCSS("color",
+    await page.evaluate("(() => { const p = document.createElement('i'); p.style.color = 'var(--warn)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; })()") as string);
+  await deletes.answer(1, 500);
+  await expect(card.getByRole("button", { name: /^ChatGPT/ })).toContainText(WRONG);
+  await expect(claudeRow).toContainText(WRONG);
+  await claudeRow.click();
+  await expect(page.getByRole("dialog", { name: "Claude" })).toContainText("Used today");
+  await page.keyboard.press("Escape");
+  await expect(claudeRow).toContainText("Used today");
+  await expect(card.getByRole("button", { name: /^ChatGPT/ })).toContainText(WRONG);
+});
+
+test("a late failure speaks only for the newest press of an assistant still there", async ({ inWebApp: page }) => {
+  const card = await open(page, { url: URL_, connections: [claude, chatgpt] });
+  const deletes = await holdDeletes(page);
+  const row = card.getByRole("button", { name: /^Claude/ });
+  await deletes.press(/^Claude/);
+  await page.keyboard.press("Escape");
+  await deletes.press(/^Claude/);
+  await page.keyboard.press("Escape");
+  // The older press fails while the newer is out: nothing.
+  await deletes.answer(0, 500);
+  await page.waitForTimeout(300);
+  await expect(row).toContainText("Used today");
+  // Reopened while the newer is out: its failure stands in the open panel, not the row.
+  await row.click();
+  await deletes.answer(1, 500);
+  const panel = page.getByRole("dialog", { name: "Claude" });
+  await expect(panel.getByRole("alert")).toHaveText(WRONG);
+  await page.keyboard.press("Escape");
+  await expect(row).toContainText("Used today");
+  // Pressed twice, the second succeeds, then the first fails: the assistant is gone, nothing is said.
+  await deletes.press(/^Claude/);
+  await page.keyboard.press("Escape");
+  await deletes.press(/^Claude/);
+  await deletes.answer(3, 204);
+  await expect(row).toHaveCount(0);
+  await deletes.answer(2, 500);
+  await page.waitForTimeout(300);
+  await expect(card).not.toContainText(WRONG);
 });
 
 test("without a subscription the button is See plans", async ({ inWebApp: page }) => {

@@ -31,7 +31,10 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
   const next = el("p", "t13");
   next.setAttribute("role", "status");
   const rows = el("div", "asrows");
-  card.append(el("span", "lab", c.title), el("p", "t13 m", c.body), main, next, rows);
+  // A failure that lands in a row is said from here, so that a repaint never says it again.
+  const said = el("p", "visually-hidden");
+  said.setAttribute("role", "alert");
+  card.append(el("span", "lab", c.title), el("p", "t13 m", c.body), main, next, rows, said);
 
   if (url === null) {
     main.textContent = payCopyFor(lang).seePlansPhone;
@@ -50,18 +53,41 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
     });
   }
 
-  const open = (a: McpConnection, used: string): void => {
+  // Disconnects that failed with no panel of theirs on the page: each stands in its own row (#1249).
+  const failures = new Set<string>();
+  // The newest press for each assistant: an older one's late failure is not said.
+  const presses = new Map<string, number>();
+  let shown: { id: string; failed: HTMLElement; off: HTMLButtonElement } | null = null;
+  const line = (row: Element, used: string, bad: boolean): void => {
+    const p = row.querySelector(".t13")!;
+    p.className = bad ? "t13 asfail" : "t13 m";
+    p.textContent = bad ? COPY.somethingWrong : used;
+  };
+  const usedLine = (a: McpConnection): string => assistantUsedLine(lang, zone, a.lastUsedAt, url === null, new Date());
+  const unmark = (a: McpConnection): void => {
+    if (!failures.delete(a.id)) return;
+    line(rows.children[connections.findIndex((x) => x.id === a.id)]!, usedLine(a), false);
+    said.textContent = "";
+  };
+
+  const open = (a: McpConnection): void => {
     const { body, close } = openPanel(a.name);
+    unmark(a);
     const failed = el("p", "t13 asline");
     failed.setAttribute("role", "alert");
     const off = button("cta s asoff");
     off.textContent = c.disconnect;
+    shown = { id: a.id, failed, off };
     off.addEventListener("click", () => {
+      const press = (presses.get(a.id) ?? 0) + 1;
+      presses.set(a.id, press);
       off.disabled = true;
       failed.textContent = "";
       const gone = (): void => {
         const at = connections.findIndex((x) => x.id === a.id);
         close();
+        failures.delete(a.id);
+        said.textContent = "";
         paint(connections.filter((x) => x.id !== a.id));
         // Its row had the focus: the one now in its place takes it, else the card's button.
         const row = rows.children[Math.min(at, connections.length - 1)];
@@ -71,11 +97,20 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
         // Already disconnected, in another tab or on the phone.
         if (err instanceof ApiError && err.status === 404) return gone();
         console.error(err);
-        failed.textContent = COPY.somethingWrong;
-        off.disabled = false;
+        const at = connections.findIndex((x) => x.id === a.id);
+        if (at < 0 || presses.get(a.id) !== press) return;
+        // Its panel is on the page, this one or one opened since: the failure stands there.
+        if (shown?.id === a.id && shown.failed.isConnected) {
+          shown.failed.textContent = COPY.somethingWrong;
+          shown.off.disabled = false;
+          return;
+        }
+        failures.add(a.id);
+        line(rows.children[at]!, "", true);
+        said.textContent = COPY.somethingWrong;
       });
     });
-    body.append(el("p", "m asline", used), el("p", "asline", c.gone), failed, off);
+    body.append(el("p", "m asline", usedLine(a)), el("p", "asline", c.gone), failed, off);
   };
 
   let connections: McpConnection[] = [];
@@ -87,12 +122,12 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
     }
     rows.hidden = now.length === 0;
     rows.replaceChildren(...now.map((a) => {
-      const used = assistantUsedLine(lang, zone, a.lastUsedAt, url === null, new Date());
       const row = button("opt");
       const text = el("div", "", a.name);
-      text.append(el("div", "t13 m", used));
+      text.append(el("div", "t13"));
       row.append(text, icon("chevron-right"));
-      row.addEventListener("click", () => open(a, used));
+      line(text, usedLine(a), failures.has(a.id));
+      row.addEventListener("click", () => open(a));
       return row;
     }));
   };
