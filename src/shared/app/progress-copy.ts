@@ -136,7 +136,7 @@ const EN: ProgressCopy = {
   goalToGo: { metric: "{n} to go", imperial: "{n} to go" },
   weekLabel: "This week",
   weekPlan: "kcal a day · plan {plan}",
-  weekEmpty: "Nothing here this week yet.",
+  weekEmpty: "Nothing logged this week yet.",
   streakLabel: "Streak",
   streakDays: { one: "{n} day", other: "{n} days" },
   weightChartName: CHAT_COPY.en!.chart.weightTrend,
