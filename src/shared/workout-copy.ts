@@ -207,7 +207,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Qui compare ciò che registrano il tuo orologio e le tue app. Se manca qualcosa, controlla in Salute che {app_name} possa leggere gli allenamenti.",
     webTitle: "L’app Salute è sul tuo iPhone",
     webBody: "Collegala nell’app per iPhone e i tuoi allenamenti compariranno qui.",
-    scanWithIphone: "Inquadra con il tuo iPhone",
+    scanWithIphone: "Scansiona con il tuo iPhone",
     kinds: {
       americanFootball: "Football americano", archery: "Tiro con l’arco", australianFootball: "Football australiano", badminton: "Badminton",
       baseball: "Baseball", basketball: "Pallacanestro", bowling: "Bowling", boxing: "Boxe",
@@ -559,7 +559,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Tu pojawi się to, co zapisują twój zegarek i aplikacje. Jeśli czegoś brakuje, sprawdź w aplikacji Zdrowie, czy {app_name} może odczytywać treningi.",
     webTitle: "Aplikacja Zdrowie jest na twoim iPhonie",
     webBody: "Połącz ją w aplikacji na iPhone’a, a treningi pojawią się tutaj.",
-    scanWithIphone: "Zeskanuj iPhonem",
+    scanWithIphone: "Zeskanuj iPhone’em",
     kinds: {
       americanFootball: "Futbol amerykański", archery: "Łucznictwo", australianFootball: "Futbol australijski", badminton: "Badminton",
       baseball: "Baseball", basketball: "Koszykówka", bowling: "Kręgle", boxing: "Boks",
@@ -1071,7 +1071,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Aquí apareix el que registren el teu rellotge i les teves apps. Si hi falta res, comprova a Salut que {app_name} pot llegir els entrenaments.",
     webTitle: "Salut és al teu iPhone",
     webBody: "Connecta-la a l’app per a iPhone i els teus entrenaments apareixeran aquí.",
-    scanWithIphone: "Escaneja-ho amb l’iPhone",
+    scanWithIphone: "Escaneja’l amb l’iPhone",
     kinds: {
       americanFootball: "Futbol americà", archery: "Tir amb arc", australianFootball: "Futbol australià", badminton: "Bàdminton",
       baseball: "Beisbol", basketball: "Bàsquet", bowling: "Bitlles", boxing: "Boxa",
@@ -1135,7 +1135,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "O que o teu relógio e as tuas apps registam aparece aqui. Se faltar algo, confirma na app Saúde se o {app_name} pode ler os treinos.",
     webTitle: "A app Saúde está no teu iPhone",
     webBody: "Liga-a na app para iPhone e os teus treinos aparecem aqui.",
-    scanWithIphone: "Lê com o teu iPhone",
+    scanWithIphone: "Lê o código com o teu iPhone",
     kinds: {
       americanFootball: "Futebol americano", archery: "Tiro com arco", australianFootball: "Futebol australiano", badminton: "Badminton",
       baseball: "Basebol", basketball: "Basquetebol", bowling: "Bowling", boxing: "Boxe",
@@ -1327,7 +1327,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "ଆପଣଙ୍କ ୱାଚ୍ ଓ ଆପ୍ ଯାହା ରେକର୍ଡ କରେ, ତାହା ଏଠାରେ ଦେଖାଯାଏ। ଯଦି କିଛି ବାଦ ପଡ଼ିଛି, ତେବେ ସ୍ୱାସ୍ଥ୍ୟ ଆପ୍‌ରେ {app_name} କୁ ୱର୍କଆଉଟ୍ ପଢ଼ିବାର ଅନୁମତି ଅଛି କି ନାହିଁ ଯାଞ୍ଚ କରନ୍ତୁ।",
     webTitle: "ସ୍ୱାସ୍ଥ୍ୟ ଆପ୍ ଆପଣଙ୍କ iPhone ରେ ଅଛି",
     webBody: "iPhone ଆପ୍‌ରେ ଏହାକୁ ସଂଯୋଗ କରନ୍ତୁ, ଆପଣଙ୍କ ୱର୍କଆଉଟ୍ ଏଠାରେ ଦେଖାଯିବ।",
-    scanWithIphone: "ଆପଣଙ୍କ iPhone ସହିତ ସ୍କାନ୍ କରନ୍ତୁ",
+    scanWithIphone: "ଆପଣଙ୍କ iPhone ରେ ସ୍କାନ୍ କରନ୍ତୁ",
     kinds: {
       americanFootball: "ଆମେରିକୀୟ ଫୁଟ୍‌ବଲ୍", archery: "ଧନୁର୍ବିଦ୍ୟା", australianFootball: "ଅଷ୍ଟ୍ରେଲୀୟ ଫୁଟ୍‌ବଲ୍", badminton: "ବ୍ୟାଡମିଣ୍ଟନ୍",
       baseball: "ବେସ୍‌ବଲ୍", basketball: "ବାସ୍କେଟ୍‌ବଲ୍", bowling: "ବୋଲିଂ", boxing: "ବକ୍ସିଂ",
@@ -1455,7 +1455,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Тук се появява това, което записват часовникът и приложенията ти. Ако нещо липсва, провери в Health дали {app_name} има право да чете тренировките.",
     webTitle: "Apple Health е на твоя iPhone",
     webBody: "Свържи го в приложението за iPhone и тренировките ти ще се появят тук.",
-    scanWithIphone: "Сканирай с твоя iPhone",
+    scanWithIphone: "Сканирай със своя iPhone",
     kinds: {
       americanFootball: "Американски футбол", archery: "Стрелба с лък", australianFootball: "Австралийски футбол", badminton: "Бадминтон",
       baseball: "Бейзбол", basketball: "Баскетбол", bowling: "Боулинг", boxing: "Бокс",
