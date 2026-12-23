@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, spyOn } from "bun:test";
 import {
   HEALTH_RETENTION_DAYS, HEALTH_SYNC_LOOKBACK_DAYS, aggregateDays, dateMinus, emptyHealthDay,
   healthDayBatches, healthDaysFrom, healthSyncLanded, localDate, windowStart, zonedMidnight,
@@ -386,7 +386,7 @@ describe("workouts", () => {
     // is compared with them. This is the worst shape for a reduction that parses the same ISO
     // strings inside every comparison; distinct one-second rows, the round-1 shape, stop at fifty.
     for (let i = 0; i < 49; i++) items.push(hk(date, i * 20, 10));
-    for (let i = 0; i < 40_000; i++) {
+    for (let i = 0; i < 10_000; i++) {
       items.push({
         ...hk(date, 16 * 60, 10),
         id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
@@ -394,11 +394,20 @@ describe("workouts", () => {
         end: at(date, 16 * 60 + 3),
       });
     }
-    // Not a latency budget: reparsing four instants for every comparison takes seconds here, while
-    // parsing each workout once is dominated by reading the input. A wide margin keeps a loaded shard green.
-    const started = performance.now();
-    await send(userId, [], [{ date, items }]);
-    expect(performance.now() - started).toBeLessThan(750);
+    // Not a latency budget: each workout's instants are parsed ONCE into the record the comparison
+    // then reads — four Date.parse calls an item today, two validating it and two deduplicating.
+    // Parsing inside the comparison instead is four calls per PAIR, some two million here, so the
+    // call count is what separates the two on a machine of any speed. The margin covers the odd
+    // parse elsewhere in the write path, nothing near the quadratic it is guarding against.
+    const parse = spyOn(Date, "parse");
+    let parses = 0;
+    try {
+      await send(userId, [], [{ date, items }]);
+    } finally {
+      parses = parse.mock.calls.length;
+      parse.mockRestore();
+    }
+    expect(parses).toBeLessThanOrEqual(4 * items.length + 100);
     expect(await list(userId, date)).toHaveLength(49);
   });
 });
