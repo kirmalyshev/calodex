@@ -5,6 +5,7 @@ export function healthDoor(userAgent: string, touchPoints: number): "button" | "
   if (/iPhone|iPod/.test(userAgent)) return "button";
   if (/Android|iPad|Mobile/.test(userAgent)) return null;
   if (/Macintosh/.test(userAgent)) return touchPoints > 1 ? null : "qr";
-  if (/X11/.test(userAgent)) return touchPoints > 1 ? null : "qr";
-  return /Windows NT|CrOS/.test(userAgent) ? "qr" : null;
+  // A Chromebook says X11 too.
+  if (/Windows NT|CrOS/.test(userAgent)) return "qr";
+  return /X11/.test(userAgent) && touchPoints <= 1 ? "qr" : null;
 }
