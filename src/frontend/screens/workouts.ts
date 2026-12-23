@@ -7,10 +7,13 @@ import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { progressCopyFor } from "../../shared/app/progress-copy.ts";
 import { HEALTH_RETENTION_DAYS } from "../../shared/contract.ts";
 import { localDate } from "../../shared/dates.ts";
-import { weekdayLetters } from "../../shared/lang.ts";
+import { t, weekdayLetters } from "../../shared/lang.ts";
 import { ico } from "../../shared/ui/kit.ts";
+import { WORKOUT_COPY } from "../../shared/workout-copy.ts";
 import { workoutIconSvg } from "../../shared/workout-icons.ts";
 import { workoutDays } from "../api.ts";
+import { healthDoor } from "../health-door.ts";
+import { HEALTH_LINK, healthQrSvg } from "../health-qr.ts";
 import { kitEl, weekBarsEl } from "../kit.ts";
 import { el, lang, profileBar, refusalWords, type Frame } from "../shell.ts";
 import { workoutsList } from "../workouts-view.ts";
@@ -37,6 +40,18 @@ export async function workoutsScreen(frame: Frame): Promise<HTMLElement> {
   if (model.state === "unsent") {
     const card = el("div", "card");
     card.append(el("h2", "wkh", model.title), el("p", "t13 m", model.body));
+    const door = document.querySelector('meta[name="eait-health-link"]') === null
+      ? null : healthDoor(navigator.userAgent, navigator.maxTouchPoints);
+    const label = healthScreenCopyFor(lang).connect.title;
+    if (door === "button") {
+      const go = el("a", "cta p", label) as HTMLAnchorElement;
+      go.href = HEALTH_LINK;
+      card.append(go);
+    } else if (door === "qr") {
+      const code = el("div", "wkscan");
+      code.append(kitEl(healthQrSvg(label)), el("p", "t13 m", t(lang)(WORKOUT_COPY).scanWithIphone));
+      card.append(code);
+    }
     wrap.append(card);
     return wrap;
   }

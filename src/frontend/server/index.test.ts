@@ -90,6 +90,13 @@ describe("the shell", () => {
     expect(await page('phc_x"><script>')).not.toContain("eait-posthog");
     expect(await page("phx_personal")).not.toContain("eait-posthog");
   });
+  it("the Health link switch reaches the page only when it is on (calodex_app#5101)", async () => {
+    const page = async (healthLink = false) =>
+      (await get(createWebApp({ bundlePath: new URL(`file://${bundlePath}`), healthLink }), SHELL_PATH)).text();
+    expect(await page(true)).toContain('<meta name="eait-health-link" content="1">');
+    expect(await page(false)).not.toContain("eait-health-link");
+    expect(await page()).not.toContain("eait-health-link");
+  });
 
   it("still carries ONE style block — composed, not split into many", async () => {
     // The nonce covers the one <style> the shell carries; a second one is a second thing to keep

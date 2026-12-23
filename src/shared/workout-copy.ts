@@ -98,6 +98,8 @@ export interface WorkoutCopy {
   /** The web's section and screen when the iPhone sent nothing; a browser cannot connect Health. */
   webTitle: string;
   webBody: string;
+  /** Beside the web's QR code, which a computer shows for the iPhone's camera. */
+  scanWithIphone: string;
   kinds: Record<WorkoutNameKey, string>;
 }
 
@@ -109,6 +111,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "What your watch and apps record shows up here. If something is missing, check that {app_name} may read workouts in Health.",
     webTitle: "Apple Health lives on your iPhone",
     webBody: "Connect it in the iPhone app and your workouts show up here.",
+    scanWithIphone: "Scan with your iPhone",
     kinds: {
       americanFootball: "American football", archery: "Archery", australianFootball: "Australian football", badminton: "Badminton",
       baseball: "Baseball", basketball: "Basketball", bowling: "Bowling", boxing: "Boxing",
@@ -140,6 +143,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Ce que ta montre et tes apps enregistrent s’affiche ici. S’il manque quelque chose, vérifie dans Santé que l’app {app_name} peut lire les séances.",
     webTitle: "L’app Santé est sur ton iPhone",
     webBody: "Connecte-la dans l’app iPhone et tes séances apparaîtront ici.",
+    scanWithIphone: "Scanne avec ton iPhone",
     kinds: {
       americanFootball: "Football américain", archery: "Tir à l’arc", australianFootball: "Football australien", badminton: "Badminton",
       baseball: "Baseball", basketball: "Basketball", bowling: "Bowling", boxing: "Boxe",
@@ -171,6 +175,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Was deine Uhr und deine Apps aufzeichnen, erscheint hier. Wenn etwas fehlt, prüfe in Health, ob {app_name} deine Trainings lesen darf.",
     webTitle: "Apple Health ist auf deinem iPhone",
     webBody: "Verbinde es in der iPhone-App, dann erscheinen deine Trainings hier.",
+    scanWithIphone: "Mit deinem iPhone scannen",
     kinds: {
       americanFootball: "American Football", archery: "Bogenschießen", australianFootball: "Australian Football", badminton: "Badminton",
       baseball: "Baseball", basketball: "Basketball", bowling: "Bowling", boxing: "Boxen",
@@ -202,6 +207,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Qui compare ciò che registrano il tuo orologio e le tue app. Se manca qualcosa, controlla in Salute che {app_name} possa leggere gli allenamenti.",
     webTitle: "L’app Salute è sul tuo iPhone",
     webBody: "Collegala nell’app per iPhone e i tuoi allenamenti compariranno qui.",
+    scanWithIphone: "Scansiona con il tuo iPhone",
     kinds: {
       americanFootball: "Football americano", archery: "Tiro con l’arco", australianFootball: "Football australiano", badminton: "Badminton",
       baseball: "Baseball", basketball: "Pallacanestro", bowling: "Bowling", boxing: "Boxe",
@@ -233,6 +239,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Lo que registren tu reloj y tus apps aparece aquí. Si falta algo, comprueba en Salud que {app_name} puede leer los entrenamientos.",
     webTitle: "Salud está en tu iPhone",
     webBody: "Conéctala en la app para iPhone y tus entrenamientos aparecerán aquí.",
+    scanWithIphone: "Escanea con tu iPhone",
     kinds: {
       americanFootball: "Fútbol americano", archery: "Tiro con arco", australianFootball: "Fútbol australiano", badminton: "Bádminton",
       baseball: "Béisbol", basketball: "Baloncesto", bowling: "Bolos", boxing: "Boxeo",
@@ -264,6 +271,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Những gì đồng hồ và ứng dụng của bạn ghi lại sẽ hiện ở đây. Nếu thiếu mục nào, hãy kiểm tra trong Sức khỏe xem {app_name} đã được phép đọc buổi tập chưa.",
     webTitle: "Apple Health nằm trên iPhone của bạn",
     webBody: "Kết nối trong ứng dụng iPhone để các buổi tập của bạn hiện ở đây.",
+    scanWithIphone: "Quét bằng iPhone của bạn",
     kinds: {
       americanFootball: "Bóng bầu dục Mỹ", archery: "Bắn cung", australianFootball: "Bóng bầu dục Úc", badminton: "Cầu lông",
       baseball: "Bóng chày", basketball: "Bóng rổ", bowling: "Bowling", boxing: "Quyền anh",
@@ -295,6 +303,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Yang dicatat jam tangan dan aplikasimu akan muncul di sini. Jika ada yang kurang, periksa bahwa {app_name} boleh membaca latihan di Kesehatan.",
     webTitle: "Apple Health ada di iPhone kamu",
     webBody: "Hubungkan di aplikasi iPhone dan latihanmu akan muncul di sini.",
+    scanWithIphone: "Pindai dengan iPhone kamu",
     kinds: {
       americanFootball: "Sepak Bola Amerika", archery: "Panahan", australianFootball: "Sepak Bola Australia", badminton: "Badminton",
       baseball: "Bisbol", basketball: "Bola Basket", bowling: "Bowling", boxing: "Tinju",
@@ -326,6 +335,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Здесь появится то, что записывают твои часы и приложения. Если чего-то не хватает, проверь в «Здоровье», разрешено ли {app_name} читать тренировки.",
     webTitle: "Apple Health — на твоём iPhone",
     webBody: "Подключи его в приложении на iPhone, и тренировки появятся здесь.",
+    scanWithIphone: "Наведи камеру iPhone",
     kinds: {
       americanFootball: "Американский футбол", archery: "Стрельба из лука", australianFootball: "Австралийский футбол", badminton: "Бадминтон",
       baseball: "Бейсбол", basketball: "Баскетбол", bowling: "Боулинг", boxing: "Бокс",
@@ -357,6 +367,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "O que seu relógio e seus apps registram aparece aqui. Se faltar algo, confira no Saúde se o {app_name} pode ler os treinos.",
     webTitle: "O Saúde fica no seu iPhone",
     webBody: "Conecte no app para iPhone e seus treinos aparecem aqui.",
+    scanWithIphone: "Escaneie com o seu iPhone",
     kinds: {
       americanFootball: "Futebol Americano", archery: "Tiro com Arco e Flechas", australianFootball: "Futebol Australiano", badminton: "Badminton",
       baseball: "Beisebol", basketball: "Basquete", bowling: "Boliche", boxing: "Boxe",
@@ -388,6 +399,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "時計やアプリで記録した内容がここに表示されます。表示されないものがある場合は、ヘルスケアで{app_name}にワークアウトの読み取りが許可されているか確認してください。",
     webTitle: "ヘルスケアアプリはiPhoneにあります",
     webBody: "iPhoneアプリで連携すると、ワークアウトがここに表示されます。",
+    scanWithIphone: "iPhoneでスキャン",
     kinds: {
       americanFootball: "アメリカンフットボール", archery: "アーチェリー", australianFootball: "オーストラリアンフットボール", badminton: "バドミントン",
       baseball: "野球", basketball: "バスケットボール", bowling: "ボウリング", boxing: "ボクシング",
@@ -419,6 +431,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "시계와 앱이 기록한 내용이 여기에 표시돼요. 빠진 것이 있다면 건강 앱에서 {app_name}의 운동 읽기가 허용되어 있는지 확인해 주세요.",
     webTitle: "건강 앱은 iPhone에 있어요",
     webBody: "iPhone 앱에서 연결하면 운동 기록이 여기에 표시돼요.",
+    scanWithIphone: "iPhone으로 스캔하세요",
     kinds: {
       americanFootball: "미식축구", archery: "양궁", australianFootball: "호주 럭비", badminton: "배드민턴",
       baseball: "야구", basketball: "농구", bowling: "볼링", boxing: "권투",
@@ -450,6 +463,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "手表和 App 记录的内容会显示在这里。如果缺少内容，请在“健康”中检查是否允许 {app_name} 读取体能训练。",
     webTitle: "“健康”在你的 iPhone 上",
     webBody: "在 iPhone App 中连接后，体能训练会显示在这里。",
+    scanWithIphone: "用 iPhone 扫描",
     kinds: {
       americanFootball: "美式橄榄球", archery: "箭术", australianFootball: "澳式足球", badminton: "羽毛球",
       baseball: "棒球", basketball: "篮球", bowling: "保龄球", boxing: "拳击",
@@ -481,6 +495,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "手錶和 App 記錄的內容會顯示在這裡。如果有缺漏，請在「健康」中確認是否允許 {app_name} 讀取體能訓練。",
     webTitle: "「健康」在你的 iPhone 上",
     webBody: "在 iPhone App 中連接後，體能訓練會顯示在這裡。",
+    scanWithIphone: "用 iPhone 掃描",
     kinds: {
       americanFootball: "美式足球", archery: "射箭", australianFootball: "澳式足球", badminton: "羽球",
       baseball: "棒球", basketball: "籃球", bowling: "保齡球", boxing: "拳擊",
@@ -512,6 +527,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Saatinin ve uygulamalarının kaydettikleri burada görünür. Eksik bir şey varsa Sağlık'ta {app_name} uygulamasının antrenmanları okuyabildiğini kontrol et.",
     webTitle: "Sağlık uygulaması iPhone'unda",
     webBody: "iPhone uygulamasından bağla; antrenmanların burada görünsün.",
+    scanWithIphone: "iPhone’unla tara",
     kinds: {
       americanFootball: "Amerikan Futbolu", archery: "Okçuluk", australianFootball: "Avustralya Futbolu", badminton: "Badminton",
       baseball: "Beyzbol", basketball: "Basketbol", bowling: "Bovling", boxing: "Boks",
@@ -543,6 +559,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Tu pojawi się to, co zapisują twój zegarek i aplikacje. Jeśli czegoś brakuje, sprawdź w aplikacji Zdrowie, czy {app_name} może odczytywać treningi.",
     webTitle: "Aplikacja Zdrowie jest na twoim iPhonie",
     webBody: "Połącz ją w aplikacji na iPhone’a, a treningi pojawią się tutaj.",
+    scanWithIphone: "Zeskanuj iPhone’em",
     kinds: {
       americanFootball: "Futbol amerykański", archery: "Łucznictwo", australianFootball: "Futbol australijski", badminton: "Badminton",
       baseball: "Baseball", basketball: "Koszykówka", bowling: "Kręgle", boxing: "Boks",
@@ -574,6 +591,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Wat je horloge en apps vastleggen, verschijnt hier. Ontbreekt er iets? Controleer dan in Gezondheid of {app_name} work-outs mag lezen.",
     webTitle: "De app Gezondheid staat op je iPhone",
     webBody: "Koppel die in de iPhone-app, dan verschijnen je work-outs hier.",
+    scanWithIphone: "Scan met je iPhone",
     kinds: {
       americanFootball: "American football", archery: "Boogschieten", australianFootball: "Australian football", badminton: "Badminton",
       baseball: "Honkbal", basketball: "Basketbal", bowling: "Bowlen", boxing: "Boksen",
@@ -605,6 +623,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Тут з'явиться те, що записують твій годинник і застосунки. Якщо чогось бракує, перевір у «Здоров'ї», чи дозволено {app_name} читати тренування.",
     webTitle: "Apple Health — на твоєму iPhone",
     webBody: "Підключи його в застосунку на iPhone, і тренування з’являться тут.",
+    scanWithIphone: "Наведи камеру iPhone",
     kinds: {
       americanFootball: "Американський футбол", archery: "Стрільба з лука", australianFootball: "Австралійський футбол", badminton: "Бадмінтон",
       baseball: "Бейсбол", basketball: "Баскетбол", bowling: "Боулінг", boxing: "Бокс",
@@ -636,6 +655,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Det som din klocka och dina appar registrerar visas här. Om något saknas, kontrollera i Hälsa att {app_name} får läsa träningspass.",
     webTitle: "Appen Hälsa finns på din iPhone",
     webBody: "Anslut den i iPhone-appen så visas dina träningspass här.",
+    scanWithIphone: "Skanna med din iPhone",
     kinds: {
       americanFootball: "Amerikansk fotboll", archery: "Bågskytte", australianFootball: "Australisk fotboll", badminton: "Badminton",
       baseball: "Baseboll", basketball: "Basket", bowling: "Bowling", boxing: "Boxning",
@@ -667,6 +687,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "สิ่งที่นาฬิกาและแอปของคุณบันทึกไว้จะแสดงที่นี่ หากมีบางอย่างหายไป ให้ตรวจสอบในแอปสุขภาพว่า {app_name} ได้รับอนุญาตให้อ่านการออกกำลังกายแล้ว",
     webTitle: "แอปสุขภาพอยู่บน iPhone ของคุณ",
     webBody: "เชื่อมต่อในแอป iPhone แล้วการออกกำลังกายของคุณจะแสดงที่นี่",
+    scanWithIphone: "สแกนด้วย iPhone ของคุณ",
     kinds: {
       americanFootball: "อเมริกันฟุตบอล", archery: "ยิงธนู", australianFootball: "ฟุตบอลออสเตรเลียนรูล", badminton: "แบดมินตัน",
       baseball: "เบสบอล", basketball: "บาสเกตบอล", bowling: "โบว์ลิ่ง", boxing: "มวยสากล",
@@ -698,6 +719,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "आपकी घड़ी और ऐप्स जो दर्ज करते हैं, वह यहाँ दिखता है। अगर कुछ छूटा हो, तो स्वास्थ्य में जाँचें कि {app_name} को वर्कआउट पढ़ने की अनुमति है।",
     webTitle: "स्वास्थ्य ऐप आपके iPhone पर है",
     webBody: "iPhone ऐप में इसे कनेक्ट करें और आपके वर्कआउट यहाँ दिखेंगे।",
+    scanWithIphone: "अपने iPhone से स्कैन करें",
     kinds: {
       americanFootball: "अमेरिकी फ़ुटबॉल", archery: "तीरंदाज़ी", australianFootball: "ऑस्ट्रेलियाई फ़ुटबॉल", badminton: "बैडमिंटन",
       baseball: "बेसबॉल", basketball: "बास्केटबॉल", bowling: "बोलिंग", boxing: "मुक्केबाज़ी",
@@ -729,6 +751,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Tady se objeví, co zaznamenají tvoje hodinky a aplikace. Pokud něco chybí, zkontroluj ve Zdraví, že {app_name} smí číst tréninky.",
     webTitle: "Aplikace Zdraví je na tvém iPhonu",
     webBody: "Připoj ji v aplikaci pro iPhone a tvé tréninky se zobrazí tady.",
+    scanWithIphone: "Naskenuj iPhonem",
     kinds: {
       americanFootball: "Americký fotbal", archery: "Lukostřelba", australianFootball: "Australský fotbal", badminton: "Badminton",
       baseball: "Baseball", basketball: "Basketbal", bowling: "Bowling", boxing: "Box",
@@ -760,6 +783,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Aici apare ce înregistrează ceasul și aplicațiile tale. Dacă lipsește ceva, verifică în Sănătate dacă {app_name} are voie să citească antrenamentele.",
     webTitle: "Aplicația Sănătate este pe iPhone-ul tău",
     webBody: "Conectează-o în aplicația pentru iPhone, iar antrenamentele tale vor apărea aici.",
+    scanWithIphone: "Scanează cu iPhone-ul",
     kinds: {
       americanFootball: "Fotbal american", archery: "Tir cu arcul", australianFootball: "Fotbal australian", badminton: "Badminton",
       baseball: "Baseball", basketball: "Baschet", bowling: "Bowling", boxing: "Box",
@@ -791,6 +815,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Εδώ εμφανίζονται όσα καταγράφουν το ρολόι και οι εφαρμογές σου. Αν λείπει κάτι, έλεγξε στην Υγεία ότι η εφαρμογή {app_name} έχει άδεια να διαβάζει τις προπονήσεις.",
     webTitle: "Η εφαρμογή Υγεία βρίσκεται στο iPhone σου",
     webBody: "Σύνδεσέ τη στην εφαρμογή για iPhone και οι προπονήσεις σου θα εμφανίζονται εδώ.",
+    scanWithIphone: "Σάρωσε με το iPhone σου",
     kinds: {
       americanFootball: "Αμερικανικό φούτμπολ", archery: "Τοξοβολία", australianFootball: "Αυστραλιανό φούτμπολ", badminton: "Μπάντμιντον",
       baseball: "Μπέιζμπολ", basketball: "Μπάσκετ", bowling: "Μπόουλινγκ", boxing: "Πυγμαχία",
@@ -822,6 +847,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Itt jelenik meg, amit az órád és az appjaid rögzítenek. Ha valami hiányzik, ellenőrizd az Egészség appban, engedélyezve van-e az edzések olvasása ennek: {app_name}.",
     webTitle: "Az Egészség app az iPhone-odon van",
     webBody: "Csatlakoztasd az iPhone-appban, és az edzéseid itt jelennek meg.",
+    scanWithIphone: "Olvasd be az iPhone-oddal",
     kinds: {
       americanFootball: "Amerikai futball", archery: "Íjászat", australianFootball: "Ausztrál futball", badminton: "Tollaslabda",
       baseball: "Baseball", basketball: "Kosárlabda", bowling: "Bowling", boxing: "Boksz",
@@ -853,6 +879,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Det, dit ur og dine apps registrerer, vises her. Hvis noget mangler, så tjek i Sundhed, at {app_name} må læse træningspas.",
     webTitle: "Appen Sundhed er på din iPhone",
     webBody: "Forbind den i iPhone-appen, så vises dine træningspas her.",
+    scanWithIphone: "Scan med din iPhone",
     kinds: {
       americanFootball: "Amerikansk fodbold", archery: "Bueskydning", australianFootball: "Australsk fodbold", badminton: "Badminton",
       baseball: "Baseball", basketball: "Basketball", bowling: "Bowling", boxing: "Boksning",
@@ -884,6 +911,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Kellosi ja sovellustesi tallentamat tiedot näkyvät täällä. Jos jotain puuttuu, tarkista Terveys-apista, että {app_name}-sovellus saa lukea treenit.",
     webTitle: "Terveys-appi on iPhonessasi",
     webBody: "Yhdistä se iPhone-sovelluksessa, niin treenisi näkyvät täällä.",
+    scanWithIphone: "Skannaa iPhonellasi",
     kinds: {
       americanFootball: "Amerikkalainen jalkapallo", archery: "Jousiammunta", australianFootball: "Australialainen jalkapallo", badminton: "Sulkapallo",
       baseball: "Baseball", basketball: "Koripallo", bowling: "Keilaus", boxing: "Nyrkkeily",
@@ -915,6 +943,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Det klokken og appene dine registrerer, vises her. Hvis noe mangler, sjekk i Helse at {app_name} har lov til å lese treningsøkter.",
     webTitle: "Apple Helse ligger på iPhonen din",
     webBody: "Koble den til i iPhone-appen, så vises treningsøktene dine her.",
+    scanWithIphone: "Skann med iPhonen din",
     kinds: {
       americanFootball: "Amerikansk fotball", archery: "Bueskyting", australianFootball: "Australsk fotball", badminton: "Badminton",
       baseball: "Baseball", basketball: "Basketball", bowling: "Bowling", boxing: "Boksing",
@@ -946,6 +975,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Tu sa zobrazí to, čo zaznamenajú tvoje hodinky a aplikácie. Ak niečo chýba, skontroluj v aplikácii Zdravie, či má {app_name} povolené čítať tréningy.",
     webTitle: "Aplikácia Zdravie je na tvojom iPhone",
     webBody: "Pripoj ju v aplikácii pre iPhone a tvoje tréningy sa zobrazia tu.",
+    scanWithIphone: "Naskenuj iPhonom",
     kinds: {
       americanFootball: "Americký futbal", archery: "Lukostreľba", australianFootball: "Austrálsky futbal", badminton: "Bedminton",
       baseball: "Bejzbal", basketball: "Basketbal", bowling: "Bowling", boxing: "Box",
@@ -977,6 +1007,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Ovdje se prikazuje ono što bilježe tvoj sat i aplikacije. Ako nešto nedostaje, provjeri u aplikaciji Zdravlje smije li {app_name} čitati treninge.",
     webTitle: "Aplikacija Zdravlje je na tvom iPhoneu",
     webBody: "Poveži je u aplikaciji za iPhone i tvoji će se treninzi prikazati ovdje.",
+    scanWithIphone: "Skeniraj iPhoneom",
     kinds: {
       americanFootball: "Američki nogomet", archery: "Streličarstvo", australianFootball: "Australski nogomet", badminton: "Badminton",
       baseball: "Bejzbol", basketball: "Košarka", bowling: "Kuglanje", boxing: "Boks",
@@ -1008,6 +1039,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Tukaj se prikaže, kar beležijo tvoja ura in aplikacije. Če kaj manjka, v aplikaciji Zdravje preveri, ali sme aplikacija {app_name} brati vadbe.",
     webTitle: "Aplikacija Zdravje je na tvojem iPhonu",
     webBody: "Poveži jo v aplikaciji za iPhone in tvoje vadbe se bodo prikazale tukaj.",
+    scanWithIphone: "Skeniraj z iPhonom",
     kinds: {
       americanFootball: "Ameriški nogomet", archery: "Lokostrelstvo", australianFootball: "Avstralski nogomet", badminton: "Badminton",
       baseball: "Bejzbol", basketball: "Košarka", bowling: "Kegljanje", boxing: "Boks",
@@ -1039,6 +1071,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Aquí apareix el que registren el teu rellotge i les teves apps. Si hi falta res, comprova a Salut que {app_name} pot llegir els entrenaments.",
     webTitle: "Salut és al teu iPhone",
     webBody: "Connecta-la a l’app per a iPhone i els teus entrenaments apareixeran aquí.",
+    scanWithIphone: "Escaneja’l amb l’iPhone",
     kinds: {
       americanFootball: "Futbol americà", archery: "Tir amb arc", australianFootball: "Futbol australià", badminton: "Bàdminton",
       baseball: "Beisbol", basketball: "Bàsquet", bowling: "Bitlles", boxing: "Boxa",
@@ -1070,6 +1103,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Apa yang direkodkan oleh jam tangan dan aplikasi anda akan dipaparkan di sini. Jika ada yang tiada, pastikan {app_name} dibenarkan membaca senaman dalam Kesihatan.",
     webTitle: "Kesihatan Apple berada pada iPhone anda",
     webBody: "Sambungkannya dalam aplikasi iPhone dan senaman anda akan muncul di sini.",
+    scanWithIphone: "Imbas dengan iPhone anda",
     kinds: {
       americanFootball: "Bola Sepak Amerika", archery: "Memanah", australianFootball: "Bola Sepak Australia", badminton: "Badminton",
       baseball: "Besbol", basketball: "Bola Keranjang", bowling: "Boling", boxing: "Tinju",
@@ -1101,6 +1135,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "O que o teu relógio e as tuas apps registam aparece aqui. Se faltar algo, confirma na app Saúde se o {app_name} pode ler os treinos.",
     webTitle: "A app Saúde está no teu iPhone",
     webBody: "Liga-a na app para iPhone e os teus treinos aparecem aqui.",
+    scanWithIphone: "Lê o código com o teu iPhone",
     kinds: {
       americanFootball: "Futebol americano", archery: "Tiro com arco", australianFootball: "Futebol australiano", badminton: "Badminton",
       baseball: "Basebol", basketball: "Basquetebol", bowling: "Bowling", boxing: "Boxe",
@@ -1132,6 +1167,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "আপনার ঘড়ি আর অ্যাপ যা রেকর্ড করে, তা এখানে দেখা যায়। কিছু বাদ পড়লে, স্বাস্থ্য অ্যাপে দেখে নিন {app_name}-এর ওয়ার্কআউট পড়ার অনুমতি আছে কি না।",
     webTitle: "স্বাস্থ্য অ্যাপ আপনার iPhone-এ আছে",
     webBody: "iPhone অ্যাপে এটি সংযুক্ত করুন, আপনার ওয়ার্কআউট এখানে দেখা যাবে।",
+    scanWithIphone: "আপনার iPhone দিয়ে স্ক্যান করুন",
     kinds: {
       americanFootball: "আমেরিকান ফুটবল", archery: "তিরন্দাজি", australianFootball: "অস্ট্রেলিয়ান ফুটবল", badminton: "ব্যাডমিন্টন",
       baseball: "বেসবল", basketball: "বাস্কেটবল", bowling: "বোলিং", boxing: "বক্সিং",
@@ -1163,6 +1199,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "તમારી વૉચ અને ઍપ્સ જે નોંધે છે તે અહીં દેખાય છે. કંઈ ખૂટતું હોય, તો હેલ્થમાં તપાસો કે {app_name}ને વર્કઆઉટ વાંચવાની પરવાનગી છે.",
     webTitle: "હેલ્થ તમારા iPhone પર છે",
     webBody: "iPhone ઍપમાં તેને કનેક્ટ કરો, તમારા વર્કઆઉટ અહીં દેખાશે.",
+    scanWithIphone: "તમારા iPhone વડે સ્કેન કરો",
     kinds: {
       americanFootball: "અમેરિકન ફુટબોલ", archery: "તીરંદાજી", australianFootball: "ઓસ્ટ્રેલિયન ફુટબૉલ", badminton: "બૅડમિંટન",
       baseball: "બેસબૉલ", basketball: "બાસ્કેટબૉલ", bowling: "બોલિંગ", boxing: "બૉક્સિંગ",
@@ -1194,6 +1231,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "ನಿಮ್ಮ ವಾಚ್ ಮತ್ತು ಆ್ಯಪ್‌ಗಳು ದಾಖಲಿಸುವುದು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ. ಏನಾದರೂ ಕಾಣೆಯಾಗಿದ್ದರೆ, ವರ್ಕ್‌ಔಟ್‌ಗಳನ್ನು ಓದಲು {app_name} ಗೆ ಅನುಮತಿ ಇದೆಯೇ ಎಂದು ಆರೋಗ್ಯ ಆ್ಯಪ್‌ನಲ್ಲಿ ಪರಿಶೀಲಿಸಿ.",
     webTitle: "ಆರೋಗ್ಯ ಆ್ಯಪ್ ನಿಮ್ಮ iPhone ನಲ್ಲಿದೆ",
     webBody: "iPhone ಆ್ಯಪ್‌ನಲ್ಲಿ ಅದನ್ನು ಸಂಪರ್ಕಿಸಿ, ನಿಮ್ಮ ವರ್ಕ್‌ಔಟ್‌ಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ.",
+    scanWithIphone: "ನಿಮ್ಮ iPhone ನಿಂದ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ",
     kinds: {
       americanFootball: "ಅಮೆರಿಕನ್ ಪುಟ್‌ಬಾಲ್", archery: "ಬಿಲ್ಲುಗಾರಿಕೆ", australianFootball: "ಆಸ್ಟ್ರೇಲಿಯನ್ ಪುಟ್‌ಬಾಲ್", badminton: "ಬ್ಯಾಡ್ಮಿಂಟನ್",
       baseball: "ಬೇಸ್‌ಬಾಲ್", basketball: "ಬಾಸ್ಕೆಟ್‌ಬಾಲ್", bowling: "ಬೌಲಿಂಗ್", boxing: "ಬಾಕ್ಸಿಂಗ್",
@@ -1225,6 +1263,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "നിങ്ങളുടെ വാച്ചും ആപ്പുകളും രേഖപ്പെടുത്തുന്നത് ഇവിടെ കാണാം. എന്തെങ്കിലും കാണാനില്ലെങ്കിൽ, {app_name}-ന് വർക്കൗട്ടുകൾ വായിക്കാൻ അനുമതിയുണ്ടോ എന്ന് ആരോഗ്യം ആപ്പിൽ പരിശോധിക്കുക.",
     webTitle: "ആരോഗ്യം ആപ്പ് നിങ്ങളുടെ iPhone-ലാണ്",
     webBody: "iPhone ആപ്പിൽ അത് കണക്‌റ്റ് ചെയ്യൂ, നിങ്ങളുടെ വർക്കൗട്ടുകൾ ഇവിടെ കാണാം.",
+    scanWithIphone: "നിങ്ങളുടെ iPhone ഉപയോഗിച്ച് സ്കാൻ ചെയ്യൂ",
     kinds: {
       americanFootball: "അമേരിക്കൻ ഫൂട്ട്ബോൾ", archery: "അമ്പെയ്ത്ത്", australianFootball: "ഓസ്ട്രേലിയൻ ഫൂട്ട്ബോൾ", badminton: "ബാഡ്മിന്റൺ",
       baseball: "ബേസ്ബോൾ", basketball: "ബാസ്ക്കറ്റ്ബോൾ", bowling: "ബോളിങ്", boxing: "ബോക്സിങ്",
@@ -1256,6 +1295,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "तुमचे घड्याळ आणि ॲप्स जे नोंदवतात ते इथे दिसते. काही दिसत नसल्यास, {app_name} ला वर्कआउट वाचण्याची परवानगी आहे का ते आरोग्य ॲपमध्ये तपासा.",
     webTitle: "आरोग्य ॲप तुमच्या iPhone वर आहे",
     webBody: "iPhone ॲपमध्ये ते कनेक्ट करा आणि तुमचे वर्कआउट इथे दिसतील.",
+    scanWithIphone: "तुमच्या iPhone ने स्कॅन करा",
     kinds: {
       americanFootball: "अमेरिकन फुटबॉल", archery: "धनुर्विद्या", australianFootball: "ऑस्ट्रेलियन फुटबॉल", badminton: "बॅडमिंटन",
       baseball: "बेसबॉल", basketball: "बास्केटबॉल", bowling: "बोलिंग", boxing: "बॉक्सिंग",
@@ -1287,6 +1327,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "ଆପଣଙ୍କ ୱାଚ୍ ଓ ଆପ୍ ଯାହା ରେକର୍ଡ କରେ, ତାହା ଏଠାରେ ଦେଖାଯାଏ। ଯଦି କିଛି ବାଦ ପଡ଼ିଛି, ତେବେ ସ୍ୱାସ୍ଥ୍ୟ ଆପ୍‌ରେ {app_name} କୁ ୱର୍କଆଉଟ୍ ପଢ଼ିବାର ଅନୁମତି ଅଛି କି ନାହିଁ ଯାଞ୍ଚ କରନ୍ତୁ।",
     webTitle: "ସ୍ୱାସ୍ଥ୍ୟ ଆପ୍ ଆପଣଙ୍କ iPhone ରେ ଅଛି",
     webBody: "iPhone ଆପ୍‌ରେ ଏହାକୁ ସଂଯୋଗ କରନ୍ତୁ, ଆପଣଙ୍କ ୱର୍କଆଉଟ୍ ଏଠାରେ ଦେଖାଯିବ।",
+    scanWithIphone: "ଆପଣଙ୍କ iPhone ରେ ସ୍କାନ୍ କରନ୍ତୁ",
     kinds: {
       americanFootball: "ଆମେରିକୀୟ ଫୁଟ୍‌ବଲ୍", archery: "ଧନୁର୍ବିଦ୍ୟା", australianFootball: "ଅଷ୍ଟ୍ରେଲୀୟ ଫୁଟ୍‌ବଲ୍", badminton: "ବ୍ୟାଡମିଣ୍ଟନ୍",
       baseball: "ବେସ୍‌ବଲ୍", basketball: "ବାସ୍କେଟ୍‌ବଲ୍", bowling: "ବୋଲିଂ", boxing: "ବକ୍ସିଂ",
@@ -1318,6 +1359,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "ਤੁਹਾਡੀ ਘੜੀ ਅਤੇ ਐਪਾਂ ਜੋ ਦਰਜ ਕਰਦੀਆਂ ਹਨ, ਉਹ ਇੱਥੇ ਦਿਸਦਾ ਹੈ। ਜੇ ਕੁਝ ਗੁੰਮ ਹੈ, ਤਾਂ ਦੇਖੋ ਕਿ ਸਿਹਤ ਐਪ ਵਿੱਚ {app_name} ਨੂੰ ਵਰਕਆਊਟ ਪੜ੍ਹਨ ਦੀ ਇਜਾਜ਼ਤ ਹੈ।",
     webTitle: "ਸਿਹਤ ਐਪ ਤੁਹਾਡੇ iPhone 'ਤੇ ਹੈ",
     webBody: "iPhone ਐਪ ਵਿੱਚ ਇਸਨੂੰ ਕਨੈਕਟ ਕਰੋ ਅਤੇ ਤੁਹਾਡੇ ਵਰਕਆਊਟ ਇੱਥੇ ਦਿਸਣਗੇ।",
+    scanWithIphone: "ਆਪਣੇ iPhone ਨਾਲ ਸਕੈਨ ਕਰੋ",
     kinds: {
       americanFootball: "ਅਮਰੀਕਨ ਫ਼ੁਟਬਾਲ", archery: "ਤੀਰਅੰਦਾਜ਼ੀ", australianFootball: "ਆਸਟ੍ਰੇਲੀਆਈ ਫ਼ੁਟਬਾਲ", badminton: "ਬੈਡਮਿੰਟਨ",
       baseball: "ਬੇਸਬਾਲ", basketball: "ਬਾਸਕਟਬਾਲ", bowling: "ਬੋਲਿੰਗ", boxing: "ਮੁੱਕੇਬਾਜ਼ੀ",
@@ -1349,6 +1391,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "உங்கள் வாட்ச்சும் ஆப்ஸும் பதிவுசெய்பவை இங்கே தெரியும். ஏதேனும் விடுபட்டிருந்தால், சுகாதாரம் ஆப்ஸில் உடற்பயிற்சிகளைப் படிக்க {app_name}-க்கு அனுமதி உள்ளதா எனப் பாருங்கள்.",
     webTitle: "Apple Health உங்கள் iPhone-இல் உள்ளது",
     webBody: "iPhone ஆப்பில் இணைக்கவும், உங்கள் உடற்பயிற்சிகள் இங்கே தோன்றும்.",
+    scanWithIphone: "உங்கள் iPhone மூலம் ஸ்கேன் செய்யுங்கள்",
     kinds: {
       americanFootball: "அமெரிக்கக் கால்பந்து", archery: "வில்வித்தை", australianFootball: "ஆஸ்திரேலிய கால்பந்து", badminton: "பேட்மிண்டன்",
       baseball: "பேஸ்பால்", basketball: "கூடைப்பந்து", bowling: "பௌலிங்", boxing: "குத்துச்சண்டை",
@@ -1380,6 +1423,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "మీ వాచ్, యాప్‌లు నమోదు చేసేవి ఇక్కడ కనిపిస్తాయి. ఏదైనా కనిపించకపోతే, ఆరోగ్యం యాప్‌లో {app_name}కు వర్కౌట్‌లను చదివే అనుమతి ఉందో లేదో చూడండి.",
     webTitle: "Apple Health మీ iPhoneలో ఉంటుంది",
     webBody: "iPhone యాప్‌లో దాన్ని కనెక్ట్ చేయండి, మీ వర్కౌట్‌లు ఇక్కడ కనిపిస్తాయి.",
+    scanWithIphone: "మీ iPhone తో స్కాన్ చేయండి",
     kinds: {
       americanFootball: "అమెరికన్ ఫుట్‌బాల్", archery: "విలువిద్య", australianFootball: "ఆస్ట్రేలియన్ ఫుట్‌బాల్", badminton: "బ్యాడ్మింటన్",
       baseball: "బేస్‌బాల్", basketball: "బాస్కెట్‌బాల్", bowling: "బౌలింగ్", boxing: "బాక్సింగ్",
@@ -1411,6 +1455,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Тук се появява това, което записват часовникът и приложенията ти. Ако нещо липсва, провери в Health дали {app_name} има право да чете тренировките.",
     webTitle: "Apple Health е на твоя iPhone",
     webBody: "Свържи го в приложението за iPhone и тренировките ти ще се появят тук.",
+    scanWithIphone: "Сканирай със своя iPhone",
     kinds: {
       americanFootball: "Американски футбол", archery: "Стрелба с лък", australianFootball: "Австралийски футбол", badminton: "Бадминтон",
       baseball: "Бейзбол", basketball: "Баскетбол", bowling: "Боулинг", boxing: "Бокс",
@@ -1442,6 +1487,7 @@ export const WORKOUT_COPY: Localized<WorkoutCopy> = {
     emptyBody: "Këtu shfaqet ajo që regjistrojnë ora dhe aplikacionet e tua. Nëse mungon diçka, kontrollo te Health që {app_name} të ketë leje të lexojë stërvitjet.",
     webTitle: "Apple Health ndodhet në iPhone-in tënd",
     webBody: "Lidhe te aplikacioni për iPhone dhe stërvitjet e tua shfaqen këtu.",
+    scanWithIphone: "Skanoje me iPhone-in tënd",
     kinds: {
       americanFootball: "Futboll amerikan", archery: "Harkëtari", australianFootball: "Futboll australian", badminton: "Badminton",
       baseball: "Bejsboll", basketball: "Basketboll", bowling: "Bouling", boxing: "Boks",
