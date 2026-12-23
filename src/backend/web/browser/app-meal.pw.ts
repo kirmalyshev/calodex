@@ -436,25 +436,22 @@ test("⋯ → Share card previews the server's Story/Post PNGs and shares the fi
 });
 
 
+
 test("a macro word too long for its tile stays one line, shrunk like the iPhone's (#1254)", async ({ inWebApp: page }) => {
   // German's "Kohlenhydrate" used to wrap mid-word under hyphens:auto, pushing that tile's ring
   // below its neighbours'. The label is now one line shrunk to fit (to 0.6, the iPhone's floor),
   // so every ring stands at one height — checked in the languages whose words overflow a tile.
-
   await page.setViewportSize({ width: 390, height: 844 });
   await logMeal(page);
   const token = await sessionToken(page);
   const { id } = (await day(page)).meals[0]!;
-
   const sizes: Record<string, number> = {};
   for (const lang of ["de", "no", "el", "pl", "sl"]) {
-
     const patch = await page.request.patch("/v1/profile", {
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       data: { lang },
     });
     expect(patch.status()).toBe(200);
-
     await page.reload(); // the profile is read at boot — a hash change would keep the old lang
     await page.goto(`/#/meal/${id}`);
     const tiles = page.locator(".mcards .mcard");
@@ -497,14 +494,14 @@ test("a macro word too long for its tile stays one line, shrunk like the iPhone'
   expect(Math.min(...Object.values(sizes))).toBeLessThan(1);
   expect(sizes.de!).toBeLessThan(1); // Kohlenhydrate, the word this was filed on
   expect(sizes.de!).toBeGreaterThanOrEqual(0.6); // the iPhone's floor
-
 });
 
 test("the wide view's macro cards are at least the phone's width (#1273)", async ({ inWebApp: page }) => {
   test.setTimeout(120000);
   // The two-column view starts at 961 px. Its `1fr 1fr` split once gave each card ~88 px —
   // narrower than the ~98 the phone gets at 390 — so the word shrank to ~0.7. The sheet now takes
-  // the column's own width; the card must not fall under the width the phone measures.
+  // ~60% of the column at 1101 up (its tightest side-by-side width) and stacks below; the card
+  // must not fall under the width the phone measures anywhere in the band.
   await page.setViewportSize({ width: 390, height: 844 });
   await logMeal(page);
   const token = await sessionToken(page);
@@ -521,7 +518,7 @@ test("the wide view's macro cards are at least the phone's width (#1273)", async
       data: { lang },
     });
     expect(patch.status()).toBe(200);
-    for (const width of [961, 1440]) {
+    for (const width of [961, 1101, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
       await page.goto(`/#/meal/${id}`);
