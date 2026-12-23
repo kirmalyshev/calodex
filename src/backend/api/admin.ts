@@ -172,6 +172,26 @@ function editorMeta() {
 }
 
 /**
+ * The page's Content-Security-Policy — exported so the admin browser specs serve `adminPage()`
+ * under the SAME policy instead of a copy that drifts from this one (an icon link once loaded
+ * fine here and was CSP-refused under every spec's stale `img-src data:`).
+ *
+ * A NONCE, NOT 'unsafe-inline' (#391b): the page holds a bearer for a real account on an origin
+ * that also serves the web application and the API, so an injected script here is worth every
+ * credential at once. `img-src 'self'` for the head's icon links — the mark is served on this
+ * origin — and `blob:` for the photographs (#375). The photos stay unaddressable exactly as
+ * before: the panel fetches one with the bearer it already holds and renders the bytes it got
+ * back. An `<img src>` on this origin could not carry the credential anyway, and the alternative —
+ * a signed URL — would put a second credential for the most sensitive thing this product holds
+ * into a query string, which is where #372 measured one being written into a log in full.
+ */
+export function adminCsp(nonce: string): string {
+  return `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; `
+    + "connect-src 'self'; font-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; "
+    + "frame-ancestors 'none'";
+}
+
+/**
  * @param userId The account behind the request's bearer, or null if there is no valid one.
  *   Resolved by `routes.ts` — this module never reads a credential itself, and there is no second
  *   path from a request to an identity in this process.
@@ -200,17 +220,7 @@ export async function adminRoutes(
         // on an origin that also serves the web application and the API, so an injected script here
         // is worth every credential at once. The policy names the same nonce the page's one script
         // and one style carry, and nothing else can run.
-        "content-security-policy":
-          `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; `
-          // `img-src 'self'` for the head's icon links — the mark is served on this origin — and
-          // `blob:` for the photographs (#375). The photos stay unaddressable exactly as before:
-          // the panel fetches one with the bearer it already holds and renders the bytes it got
-          // back. An `<img src>` on this origin could not carry the credential anyway, and the
-          // alternative — a signed URL — would put a second credential for the most sensitive
-          // thing this product holds into a query string, which is where #372 measured one being
-          // written into a log in full.
-          + "connect-src 'self'; font-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; "
-          + "frame-ancestors 'none'",
+        "content-security-policy": adminCsp(nonce),
         "referrer-policy": "no-referrer",
         "x-frame-options": "DENY",
       },

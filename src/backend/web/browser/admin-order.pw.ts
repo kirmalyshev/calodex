@@ -8,12 +8,10 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { DEFAULT_ORDER, REMOVABLE_PLACES } from "@eait/shared";
 import { adminPage } from "../../api/admin.page.ts";
+import { adminCsp } from "../../api/admin.ts";
 
 const NONCE = "pw-nonce";
-const CSP =
-  `default-src 'none'; style-src 'nonce-${NONCE}'; script-src 'nonce-${NONCE}'; `
-  + "connect-src 'self'; font-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
-  + "frame-ancestors 'none'";
+const CSP = adminCsp(NONCE);
 const RANGE = { from: null, to: null, days: null };
 const STATS = { assigned: 0, sessions: 0, completed: 0, completed_users: 0, fell_back: 0, rate: null, ci: null };
 const TAIL = ["country", "health", "streak"];

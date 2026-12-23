@@ -25,14 +25,12 @@ import {
   notificationCopyFor, pushRowsFromCopy, screenIsOptional,
 } from "@eait/shared";
 import { adminPage } from "../../api/admin.page.ts";
+import { adminCsp } from "../../api/admin.ts";
 
 const NONCE = "pw-nonce";
 
 /** The policy `adminRoutes` serves the page under. Copied so a CSP violation still fails here. */
-const CSP =
-  `default-src 'none'; style-src 'nonce-${NONCE}'; script-src 'nonce-${NONCE}'; `
-  + "connect-src 'self'; font-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
-  + "frame-ancestors 'none'";
+const CSP = adminCsp(NONCE);
 
 /** `editorMeta()` in `api/admin.ts`, which is not exported. Same constants, same shape. */
 const EDITOR_META = {

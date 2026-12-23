@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LANGS, ROUTES } from "@eait/shared";
 import { adminPage } from "../../api/admin.page.ts";
+import { adminCsp } from "../../api/admin.ts";
 import { configDefaults } from "../../config.ts";
 import { demoPorts } from "../../llm/demo.ts";
 import { memoryStore } from "../../store.memory.ts";
@@ -12,10 +13,7 @@ import { logMail } from "../../mail/log.ts";
 import type { Verifier } from "../../auth/verify.ts";
 
 const NONCE = "pw-nonce";
-const CSP =
-  `default-src 'none'; style-src 'nonce-${NONCE}'; script-src 'nonce-${NONCE}'; `
-  + "connect-src 'self'; font-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
-  + "frame-ancestors 'none'";
+const CSP = adminCsp(NONCE);
 
 const verifier: Verifier = {
   async verify() { throw new Error("unused"); },
