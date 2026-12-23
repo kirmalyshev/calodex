@@ -665,14 +665,137 @@ export function buildRouteText(input: {
  * language they asked the APP for, not necessarily the one they are writing in: prod 21 Nov
  * (ieat-app#3310) had a trial user ask every question in Arabic on an `en` profile — set by the
  * phone's locale, not by them — and get twenty-four English replies in a row. The message's own
- * language is the stronger signal when it is clearly one, and the model reads that better than
- * any script table could: Latin letters alone cannot tell English from Portuguese, and the Arabic
- * alphabet spells Farsi and Urdu too, so what reads "clearly" is left to the model and the profile
- * stays the named fallback for what is not.
+ * language is the stronger signal when it is clearly one.
+ *
+ * What "clearly one" means is decided HERE, in code, when the scripts differ — measured on
+ * qwen3-vl (calodex#1248), the model left to that judgment fires the override only toward German:
+ * an English list on a `de` profile stays German 10/10 whatever the prompt says, while Arabic,
+ * Cyrillic and Japanese lists on an `en` profile stay English. The script of a message is
+ * computable, so when its letters are clearly not the script of the profile language the override
+ * is stated as a fact — and by SCRIPT, not by a guessed language: Cyrillic is Russian or Ukrainian
+ * or Bulgarian, the Arabic alphabet spells Farsi and Urdu too, and Kana alone is what makes a
+ * message certainly Japanese. Same-script cases keep the anchored form: Latin letters cannot tell
+ * English from Portuguese, so an English message on a `de` profile stays German — the known limit.
  */
+type LetterScript =
+  | "latin" | "cyrillic" | "arabic" | "hebrew" | "greek" | "kana" | "han" | "hangul"
+  | "thai" | "lao" | "khmer" | "myanmar" | "devanagari" | "bengali" | "gurmukhi"
+  | "gujarati" | "odia" | "tamil" | "telugu" | "kannada" | "malayalam" | "sinhala"
+  | "armenian" | "georgian" | "ethiopic";
+
+const SCRIPT_LETTERS: [LetterScript, RegExp][] = [
+  ["latin", /\p{Script=Latin}/gu],
+  ["cyrillic", /\p{Script=Cyrillic}/gu],
+  ["arabic", /\p{Script=Arabic}/gu],
+  ["hebrew", /\p{Script=Hebrew}/gu],
+  ["greek", /\p{Script=Greek}/gu],
+  ["kana", /\p{Script=Hiragana}|\p{Script=Katakana}/gu],
+  ["han", /\p{Script=Han}/gu],
+  ["hangul", /\p{Script=Hangul}/gu],
+  ["thai", /\p{Script=Thai}/gu],
+  ["lao", /\p{Script=Lao}/gu],
+  ["khmer", /\p{Script=Khmer}/gu],
+  ["myanmar", /\p{Script=Myanmar}/gu],
+  ["devanagari", /\p{Script=Devanagari}/gu],
+  ["bengali", /\p{Script=Bengali}/gu],
+  ["gurmukhi", /\p{Script=Gurmukhi}/gu],
+  ["gujarati", /\p{Script=Gujarati}/gu],
+  ["odia", /\p{Script=Oriya}/gu],
+  ["tamil", /\p{Script=Tamil}/gu],
+  ["telugu", /\p{Script=Telugu}/gu],
+  ["kannada", /\p{Script=Kannada}/gu],
+  ["malayalam", /\p{Script=Malayalam}/gu],
+  ["sinhala", /\p{Script=Sinhala}/gu],
+  ["armenian", /\p{Script=Armenian}/gu],
+  ["georgian", /\p{Script=Georgian}/gu],
+  ["ethiopic", /\p{Script=Ethiopic}/gu],
+];
+
+/** What the override names. Scripts one language writes get the language; scripts several
+ * languages share get the script's name — never a guessed one. */
+const SCRIPT_WORD: Record<LetterScript, string> = {
+  latin: "Latin letters",
+  cyrillic: "Cyrillic letters",
+  arabic: "the Arabic script",
+  hebrew: "Hebrew",
+  greek: "Greek",
+  kana: "Japanese",
+  han: "Han characters",
+  hangul: "Korean",
+  thai: "Thai",
+  lao: "Lao",
+  khmer: "Khmer",
+  myanmar: "the Myanmar script",
+  devanagari: "the Devanagari script",
+  bengali: "the Bengali script",
+  gurmukhi: "the Gurmukhi script",
+  gujarati: "Gujarati",
+  odia: "the Odia script",
+  tamil: "Tamil",
+  telugu: "Telugu",
+  kannada: "Kannada",
+  malayalam: "Malayalam",
+  sinhala: "Sinhala",
+  armenian: "Armenian",
+  georgian: "Georgian",
+  ethiopic: "Ethiopic letters",
+};
+
+/** Every language a profile can hold that is not written in Latin letters. Anything unmapped —
+ * including a stored code this binary does not know — reads as Latin, which is the safer error:
+ * the anchor stays and the model's own "clearly another language" reading decides instead. */
+const LANG_SCRIPT: Record<string, LetterScript> = {
+  bg: "cyrillic", ru: "cyrillic", uk: "cyrillic", be: "cyrillic", sr: "cyrillic",
+  mk: "cyrillic", kk: "cyrillic", ky: "cyrillic", mn: "cyrillic", tg: "cyrillic",
+  el: "greek",
+  ja: "kana",
+  ko: "hangul",
+  zh: "han",
+  th: "thai",
+  hi: "devanagari", mr: "devanagari", ne: "devanagari", sa: "devanagari",
+  bn: "bengali", as: "bengali",
+  pa: "gurmukhi",
+  gu: "gujarati",
+  or: "odia",
+  ta: "tamil",
+  te: "telugu",
+  kn: "kannada",
+  ml: "malayalam",
+  si: "sinhala",
+  ar: "arabic", fa: "arabic", ur: "arabic", ps: "arabic", sd: "arabic", ks: "arabic", ug: "arabic",
+  he: "hebrew",
+  hy: "armenian",
+  ka: "georgian",
+  am: "ethiopic", ti: "ethiopic",
+  km: "khmer",
+  lo: "lao",
+  my: "myanmar",
+};
+
+/** The dominant script of the message's letters, or null when it carries none. Kana wins any
+ * count it joins — it exists in no other language, so "サーモン150g、ご飯" is Japanese even where
+ * Han outnumbers it. */
+const messageScript = (message: string): LetterScript | null => {
+  let best: LetterScript | null = null;
+  let bestCount = 0;
+  let kana = 0;
+  for (const [script, re] of SCRIPT_LETTERS) {
+    const count = (message.match(re) ?? []).length;
+    if (script === "kana") kana = count;
+    if (count > bestCount) { best = script; bestCount = count; }
+  }
+  return kana > 0 ? "kana" : best;
+};
+
 export function languageLine(lang: string, message?: string): string {
   const code = narrowLang(lang);
   if (message !== undefined && /\p{L}/u.test(message)) {
+    const written = messageScript(message);
+    if (written !== null && written !== (LANG_SCRIPT[code] ?? "latin")) {
+      // The scripts differ — the override is a fact, not the model's judgment (calodex#1248).
+      return `Reply in the language of the user's message — it is written in ` +
+        `${SCRIPT_WORD[written]}, not ${LANG_LABEL[code]} (${code}).`;
+    }
     // The profile language is NAMED FIRST on purpose (calodex#1245): the conditional form this
     // replaced asked the model to judge whether the message is "clearly in one" language first,
     // and qwen3-vl answered that question with the country hint — a `country: de` account got

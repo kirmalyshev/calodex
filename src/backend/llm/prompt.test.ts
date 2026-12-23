@@ -493,6 +493,34 @@ test("the reply language is anchored by name, not left for the model to classify
   expect(line).toContain("another language");
 });
 
+test("a different script overrides the anchor in code — and names the script, not a guessed language (calodex#1248)", () => {
+  // Measured on the production pin: left to judge "clearly another language" itself, qwen fires
+  // the override only toward German. Letters are computable, so the scripts-differ case is
+  // decided here — and by script, because Cyrillic is Russian or Ukrainian or Bulgarian and the
+  // Arabic alphabet spells Farsi and Urdu too.
+  for (const [message, named] of [
+    ["150 г лосося, 150 г риса и 100 г брокколи", "Cyrillic"],
+    ["سمك السلمون 150 غرام، أرز 150 غرام وبروكلي 100 غرام", "the Arabic script"],
+    ["サーモン150g、ご飯150g、ブロッコリー100g", "Japanese"],   // kana marks it, the Han outnumbers
+    ["오늘 단백질 얼마나 먹었어?", "Korean"],
+    ["三文鱼150克、米饭150克", "Han characters"],
+    ["πόση πρωτεΐνη έφαγα σήμερα;", "Greek"],
+    ["כמה חלבון אכלתי היום?", "Hebrew"],
+    ["วันนี้กินโปรตีนไปเท่าไหร่", "Thai"],
+    ["how much protein have I had today?", "Latin letters"],   // on a non-Latin profile, below
+  ] as const) {
+    const lang = named === "Latin letters" ? "ru" : "en";
+    const line = languageLine(lang, message);
+    expect(line).toContain("Reply in the language of the user's message");
+    expect(line).toContain(named);
+  }
+  // Same script keeps the anchor: an English list on a de profile stays German — the known
+  // limit, since Latin letters cannot tell English from Portuguese.
+  expect(languageLine("de", "salmon 150 g, rice 150 g and broccoli 100 g")).toMatch(/^Reply in Deutsch \(de\)/);
+  expect(languageLine("bg", "150 г лосося, 150 г риса")).not.toContain("language of the user's message");
+  expect(languageLine("en", "latte")).toMatch(/^Reply in English \(en\)/);
+});
+
 test("a country is never sent as a language instruction, wherever it is sent (calodex#1245)", () => {
   const p: Profile = { ...PROFILE, country: "de", lang: "en" };
   for (const built of [
@@ -546,8 +574,8 @@ describe("the language line, which is the only thing steering the largest text s
       buildTextCorrectionText({ text: arabic, profile: en, targets, focusMeal: {} }),
       buildUserText(en, targets, { caption: arabic }),
     ]) {
-      expect(built).toContain("reply in the language of the message");
-      expect(built).toContain("English (en)");
+      expect(built).toContain("Reply in the language of the user's message");
+      expect(built).toContain("the Arabic script");
       expect(built).not.toContain("Reply in this language: English (en).");
     }
   });
