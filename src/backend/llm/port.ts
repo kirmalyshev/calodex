@@ -5,7 +5,7 @@
 // engine's tests bind fakes to the same four signatures — which is what lets cap enforcement,
 // verdict gating, the correction loop and the coach's tools be tested without a billed call.
 
-import type { ChatSpeaker, DayCalories, DayTotals, FoodTargets, IntakeDay, MealAnalysis, MealItem, Profile, TargetBasis } from "@eait/shared";
+import type { ChatSpeaker, DayCalories, DayResponse, DayTotals, FoodTargets, IntakeDay, MealAnalysis, MealItem, Profile, TargetBasis } from "@eait/shared";
 import { words } from "../food-index.ts";
 import type { PortionPrior } from "../store.ts";
 
@@ -461,6 +461,8 @@ export interface CoachContext {
   targets: FoodTargets;
   calories: DayCalories;
   basis: TargetBasis;
+  /** How today's goal was reached — the exact `DayResponse.goal` figures from `dayLedger`. */
+  goal: DayResponse["goal"];
   /** The server's calendar date and local time — "tonight" has to mean something. */
   today: string;
   localTime: string;

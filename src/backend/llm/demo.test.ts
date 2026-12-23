@@ -141,6 +141,7 @@ test("a canned plate's items still add up to its totals", async () => {
 const COACH = {
   context: {
     profile: PROFILE, targets: explainTargets(PROFILE).targets, basis: explainTargets(PROFILE).basis, calories: cal(0, explainTargets(PROFILE).targets.kcal),
+    goal: { plan: explainTargets(PROFILE).targets.kcal, burned: 0, rollover: 0, active: null, usual: explainTargets(PROFILE).basis.activityDeltaKcal, floor: explainTargets(PROFILE).basis.floorKcal },
     today: "2026-09-02", localTime: "12:00", todayMeals: [], week: [], projection: null,
   },
   history: [],

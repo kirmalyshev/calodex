@@ -10,7 +10,7 @@ import { workoutDayMinutes,
 import type { EngineDeps } from "./deps.ts";
 import { sumTotals } from "./meals.ts";
 import { checkCaps } from "./caps.ts";
-import { dayLedger, judged } from "./day-ledger.ts";
+import { dayGoal, dayLedger, judged } from "./day-ledger.ts";
 
 /**
  * Longest window the week view will return.
@@ -59,7 +59,8 @@ export async function day(
     dayLedger(deps, userId, profile, on),
     deps.store.healthWorkoutsForDate(userId, on),
   ]);
-  const { calories, targets, basis, activeKcal } = ledger(on, totals);
+  const todayLedger = ledger(on, totals);
+  const { calories, targets } = todayLedger;
   const durations = workoutRows.map((w) => Date.parse(w.end) - Date.parse(w.start));
   const longest = durations.reduce((best, ms, i) => ms > durations[best]! ? i : best, 0);
   return {
@@ -68,7 +69,7 @@ export async function day(
       minutes: workoutDayMinutes(workoutRows),
       kind: workoutRows[longest]!.kind,
     },
-    goal: { plan: calories.plan, burned: calories.burned, rollover: calories.rollover, active: activeKcal, usual: basis.activityDeltaKcal, floor: basis.floorKcal },
+    goal: dayGoal(todayLedger),
     // The day's score is the kcal-weighted mean of the meals' own — the store attached those on
     // the read, so a meal nobody scored leaves this null rather than a six nobody earned.
     healthScore: dayHealthScore(meals),
