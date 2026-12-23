@@ -456,19 +456,31 @@ test("a macro word too long for its tile stays one line, shrunk like the iPhone'
     await expect(tiles).toHaveCount(3);
     await page.evaluate("document.fonts.ready");
     // Strings, because this file is typechecked without the DOM (app-a11y.pw.ts's convention).
-    // The shrink is a paint-only transform: the LAYOUT box may still overflow — what must hold is
-    // the painted rect staying inside the card's padding, on one line.
-    const bad = await page.evaluate<number>(`(() => {
+    // The word is measured by a RANGE over its text — the element's own box was the stretched
+    // card width in the first version, whose rect stayed inside the card wherever the word was
+    // painted. The word must be one line, inside the card's padding, and centred on its figure
+    // and ring: a word shrinking about the wrong origin still fits but drifts off centre.
+    const bad = await page.evaluate<string>(`(() => {
       const g = globalThis.getComputedStyle;
-      return [...document.querySelectorAll(".mcards .mcard small")].filter((e) => {
-        const lh = parseFloat(g(e).lineHeight);
-        const r = e.getBoundingClientRect();
-        const card = e.closest(".mcard").getBoundingClientRect();
-        const pad = parseFloat(g(e.closest(".mcard")).paddingLeft);
-        return r.height > lh * 1.3 || r.left < card.left + pad - 1 || r.right > card.right - pad + 1;
-      }).length;
+      const out = [];
+      for (const e of document.querySelectorAll(".mcards .mcard")) {
+        const small = e.querySelector("small");
+        const word = document.createRange();
+        word.selectNodeContents(small);
+        const r = word.getBoundingClientRect();
+        const card = e.getBoundingClientRect();
+        const pad = parseFloat(g(e).paddingLeft);
+        const lh = parseFloat(g(small).lineHeight);
+        if (r.height > lh * 1.3 || r.left < card.left + pad - 1 || r.right > card.right - pad + 1) { out.push("wrapped-or-spilled"); continue; }
+        const cx = r.left + r.width / 2;
+        for (const s of ["b", ".mring"]) {
+          const t = e.querySelector(s).getBoundingClientRect();
+          if (Math.abs(t.left + t.width / 2 - cx) > 1) out.push("off-centre:" + s);
+        }
+      }
+      return out.join(",");
     })()`);
-    expect(bad, `${lang}: a label wrapped or spilled its card`).toBe(0);
+    expect(bad, `${lang}: ${bad}`).toBe("");
     // the rings stand at one height — the wrapped label is what pushed them apart
     const tops = await page.evaluate<number[]>(`[...document.querySelectorAll(".mcards .mcard .mring")]
       .map((e) => Math.round(e.getBoundingClientRect().y))`);

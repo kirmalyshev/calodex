@@ -70,8 +70,8 @@ export const gramMacsEl = (grams: { protein: number; carbs: number; fat: number 
 
 /** The card's word is ONE line, shrunk to fit — the iPhone `numberOfLines={1} fit` rule
  *  (calodex#1254) AND the boards' own script: a `scale()` transform (paint-only, so the line
- *  box keeps its height and the rings stand at one height), floored at 0.6, the CSS ellipsis
- *  the floor's backstop. The observer refires on card resize; `document.fonts.ready` covers the
+ *  box keeps its height and the rings stand at one height), floored at 0.6, the iPhone's
+ *  minimumFontScale. The observer refires on card resize; `document.fonts.ready` covers the
  *  word measured in a fallback face. */
 const fitMcardLabel = (card: Element): void => {
   const small = card.querySelector("small");
