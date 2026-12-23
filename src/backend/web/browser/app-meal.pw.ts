@@ -500,9 +500,9 @@ test("the wide view's macro cards are at least the phone's width (#1273)", async
   test.setTimeout(120000);
   // The two-column view starts at 961 px. Its `1fr 1fr` split once gave each card ~88 px —
   // narrower than the ~98 the phone gets at 390 — so the word shrank to ~0.7. The sheet now takes
-  // ~60% of the column at every two-column width; a card must not fall under the phone's width at
-  // the widths it can (1101 up), and at the band's tightest (961) the word's fit scale must not
-  // fall under the iPhone's 0.6 floor.
+  // ~60% of the column from 1101 up (the split's tightest width) and stacks below it, where the
+  // photo crops to 280 px so the tiles stay above the fold. No card may fall under the width the
+  // phone measures, and nothing in the card may run past its edge.
   await page.setViewportSize({ width: 390, height: 844 });
   await logMeal(page);
   const token = await sessionToken(page);
@@ -519,18 +519,28 @@ test("the wide view's macro cards are at least the phone's width (#1273)", async
       data: { lang },
     });
     expect(patch.status()).toBe(200);
-    for (const width of [961, 1101, 1440]) {
+    for (const width of [961, 1100, 1101, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.reload();
       await page.goto(`/#/meal/${id}`);
       await expect(cards).toHaveCount(3);
       const min = await page.evaluate<number>(cardWidth);
-      if (width === 961) {
-        const scale = await page.evaluate<number>(`Math.min(...[...document.querySelectorAll(".mcards .mcard small")]
-          .map((e) => { const m = globalThis.getComputedStyle(e).transform.match(/matrix\\(([-0-9.]+)/); return m ? parseFloat(m[1]) : 1; }))`);
-        expect(scale, `${lang}@961: a word shrank under the 0.6 floor`).toBeGreaterThanOrEqual(0.6);
-      } else {
-        expect(min, `${lang}@${width}: a card is narrower than the phone's ${phone.toFixed(0)} px`).toBeGreaterThanOrEqual(phone - 1);
+      expect(min, `${lang}@${width}: a card is narrower than the phone's ${phone.toFixed(0)} px`).toBeGreaterThanOrEqual(phone - 1);
+      if (width <= 1100) {
+        // The stacked band's rules: photo capped at 280, every tile fully above the fold, and
+        // no control clipped by the card's right edge (961 once cut the + and the score arrow).
+        const hero = await page.evaluate<number>(`document.querySelector(".msplit .hero").getBoundingClientRect().height`);
+        expect(hero, `${lang}@${width}: photo taller than its 280 cap`).toBeLessThanOrEqual(281);
+        const tilesBottom = await page.evaluate<number>(`Math.max(...[...document.querySelectorAll(".mcards .mcard")].map((e) => e.getBoundingClientRect().bottom))`);
+        expect(tilesBottom, `${lang}@${width}: a tile is under the fold`).toBeLessThanOrEqual(900);
+        const spilled = await page.evaluate<number>(`(() => {
+          const edge = document.querySelector(".mdet").getBoundingClientRect().right;
+          return [...document.querySelectorAll(".msheet *")].filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.width > 0 && r.right > edge + 1;
+          }).length;
+        })()`);
+        expect(spilled, `${lang}@${width}: ${spilled} element(s) run past the card's edge`).toBe(0);
       }
     }
   }
