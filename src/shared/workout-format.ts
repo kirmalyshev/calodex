@@ -1,6 +1,6 @@
 // The figures and lines the workout screens show, on every surface (calodex_app#4959).
 import { dateMinus, localTime, weekStart } from "./dates.ts";
-import type { HealthWorkout, HealthWorkoutDay } from "./health.ts";
+import { workoutDayMinutes, type HealthWorkout, type HealthWorkoutDay } from "./health.ts";
 import { HEALTH_SCREEN_COPY } from "./health-copy.ts";
 import { dayLabel, kcalNumbers, t, UNIT_KCAL, weekdayLong, type Lang } from "./lang.ts";
 
@@ -24,7 +24,7 @@ export function workoutWeek(days: readonly HealthWorkoutDay[], today: string) {
     const date = dateMinus(monday, -i);
     if (date === today) todayIndex = i;
     const items = days.find((d) => d.date === date)?.items ?? [];
-    if (items.length > 0) perDay[i] = items.reduce((sum, w) => sum + workoutMinutes(w), 0);
+    if (items.length > 0) perDay[i] = workoutDayMinutes(items);
   }
   return { perDay, total: perDay.reduce<number>((a, b) => a + (b ?? 0), 0), todayIndex };
 }

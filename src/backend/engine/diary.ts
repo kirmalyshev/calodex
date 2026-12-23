@@ -2,7 +2,7 @@
 // Register P boards draw: Home's week strip, Progress's "This week" bars, and the streak.
 
 import { evaluateClosedDayBadgesOnce, unseenBadges } from "./milestones.ts";
-import {
+import { workoutDayMinutes,
   dateMinus, dayHealthScore, weekAverage, weekStart, forgivingStreak, DIARY_WINDOW_DAYS, explainTargets, localDate, localTime, microGoals, verdictInlineText,
   verdictLabels, windowStart,
   type AverageResponse, type DayResponse, type DiaryDay, type DaysResponse, type IntakeDay,
@@ -65,7 +65,7 @@ export async function day(
   return {
     date: on, meals, totals, targets, calories, goals: microGoals(profile, targets),
     workouts: workoutRows.length === 0 ? null : {
-      minutes: Math.round(durations.reduce((sum, ms) => sum + ms, 0) / 60_000),
+      minutes: workoutDayMinutes(workoutRows),
       kind: workoutRows[longest]!.kind,
     },
     goal: { plan: calories.plan, burned: calories.burned, rollover: calories.rollover, active: activeKcal, usual: basis.activityDeltaKcal, floor: basis.floorKcal },
