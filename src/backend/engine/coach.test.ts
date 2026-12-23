@@ -144,6 +144,33 @@ describe("the coach turn", () => {
     expect(seen[0]!.input.context.focusMeal).toMatchObject({ kcal: 300 });
   });
 
+  it("names the thread's last-shown meal the correction speculation's target (calodex#1258)", async () => {
+    const { llm, routed } = recordingCoach();
+    const d = makeDeps(llm);
+    const userId = await onboard();
+    const earlier = meal(userId, { kcal: 300 });
+    const latest = meal(userId, { kcal: 816 });
+    const gone = meal(userId, { date: dateMinus(today(), 1), kcal: 400 });
+    await store.insertMeal(earlier);
+    await store.insertMeal(latest);
+    await store.insertMeal(gone);
+    await store.appendChat(userId, [
+      { role: "assistant", kind: "meal", mealId: earlier.id, event: "logged" },
+      { role: "assistant", kind: "meal", mealId: latest.id, event: "logged" },
+    ]);
+    await handleText(d, userId, { text: "half of that" });
+    // The newest card wins, as an index into today's rows — earlier is 0, latest is 1.
+    expect(routed[0]!.specCorrectionIndex).toBe(1);
+    // A pinned focus names the target itself, so no index is handed over to guess at.
+    await handleText(d, userId, { text: "half of that", focusMealId: earlier.id });
+    expect(routed[1]!.specCorrectionIndex).toBeUndefined();
+    // And a meal the thread shows but the day no longer holds is no target either — the router's
+    // `mealIndex` could never name it.
+    await store.appendChat(userId, [{ role: "assistant", kind: "meal", mealId: gone.id, event: "logged" }]);
+    await handleText(d, userId, { text: "half of that" });
+    expect(routed[2]!.specCorrectionIndex).toBeUndefined();
+  });
+
   it("hands the coach the live proposal the thread last offered (#3309)", async () => {
     const { llm, seen } = recordingCoach();
     const d = makeDeps(llm);

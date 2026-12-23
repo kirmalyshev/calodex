@@ -293,9 +293,10 @@ export function demoPorts(): LlmPorts {
 
     // NO MEAL IN FOCUS: the same words can still mean the day's last logged meal — what a real
     // router reads from the thread context and `todayMeals` (#1347, `mealIndex`). The demo picks
-    // the newest; a correction of nothing logged stays a new meal below.
+    // the engine's speculation target when it named one (calodex#1258), else the newest; a
+    // correction of nothing logged stays a new meal below.
     if (!input.focusMeal && input.todayMeals.length > 0 && /half|половин/.test(text)) {
-      const n = input.todayMeals.length - 1;
+      const n = input.specCorrectionIndex ?? input.todayMeals.length - 1;
       const base = input.todayMeals[n]!;
       const cut = (v?: number) => (v === undefined ? undefined : Math.round(v / 2 * 10) / 10);
       const items = base.items.map((i, ix) => ({

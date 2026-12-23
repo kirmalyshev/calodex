@@ -389,8 +389,10 @@ export interface TextInput {
   focusMealNote?: boolean;
   /**
    * Loads the focus meal's stored photos; present only when it has some. A loader rather than the
-   * bytes because the port attaches them to the CORRECTION call only — a question asked while a
-   * meal stands in focus must not read a row of them.
+   * bytes because only the CORRECTION call carries them — and since calodex#1258 that call fires
+   * speculatively beside the router, so a question asked while a meal stands in focus reads the
+   * row and sends it on a call that is then thrown away: the price of a correction not waiting
+   * on the router.
    */
   loadFocusImages?: () => Promise<Uint8Array[]>;
   /**
@@ -399,6 +401,13 @@ export interface TextInput {
    * index does not land on a logged row.
    */
   resolveMeal?: (index: number) => Promise<{ analysis: MealAnalysis; loadImages: () => Promise<Uint8Array[]> } | null>;
+  /**
+   * The `todayMeals` index the engine believes a correction would target on a send that names no
+   * meal — the one the thread last showed (calodex#1258). Lets the correction call fire beside
+   * the router instead of after it; a router `mealIndex` naming a different row discards the
+   * speculation and resolves that one serially.
+   */
+  specCorrectionIndex?: number;
   /**
    * The question Calodex asked about that meal, still unanswered.
    *

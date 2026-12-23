@@ -2,7 +2,8 @@
 // (calodex_app#4899). A port brings only the call: `ask` runs one step on its provider.
 
 import type { z } from "zod";
-import type { AnalyzedMeal, RouteResult, RouteText } from "./port.ts";
+import type { MealAnalysis } from "@eait/shared";
+import type { AnalyzedMeal, CorrectedMeal, RouteResult, RouteText } from "./port.ts";
 import { clampDayOffset, degenerateEstimate } from "./port.ts";
 import {
   CorrectionAnalysisSchema, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
@@ -49,8 +50,10 @@ export async function routeTurn(
   // analysis the intent never uses, aborted the moment the router says so (a few cents of a cent).
   //
   // Not with a focus meal: the parallel call would be the CORRECTION prompt, which attaches the
-  // meal's stored photographs — and a question asked over a meal in focus must not read a row of
-  // them, let alone pay to send them (see `loadFocusImages`). Those turns stay sequential.
+  // meal's stored photographs. calodex#1258 measured that sequential wait as the whole of a typed
+  // correction's 28–40 s, so the correction call now joins the speculation below — and a question
+  // asked over a meal in focus pays for one thrown-away call carrying the photos (see
+  // `loadFocusImages`), the price of the wait it removes.
   //
   // Its deltas are BUFFERED until the router confirms the intent: an `answer` turn must not
   // stream the items of a meal that does not exist. On confirm they replay in order and the
@@ -80,6 +83,48 @@ export async function routeTurn(
     : null;
   // Settled either way: an intent that does not use it must not leave a rejection unlistened.
   spec?.catch(() => {});
+
+  // THE CORRECTION CALL JOINS THE SPECULATION (calodex#1258). Its whole input is known before the
+  // router answers whenever the turn already names its target: the meal in focus, or
+  // `specCorrectionIndex` — the engine's pick of the `todayMeals` row the thread is about. Prod's
+  // `llm_calls` measured the sequential shape: ~4 s routing, then ~15 s correction strictly after
+  // it — a typed correction paid both waits end to end. Fired beside the router it pays the longer
+  // of the two; a router answer that does not take it aborts it, metered `unused` like the meal
+  // speculation above. `mayCorrect === false` means the words cannot be one — the speculation
+  // would only ever be thrown away. Its deltas are buffered like the meal speculation's.
+  const specCorrBuffered: string[] = [];
+  let specCorrConfirmed = false;
+  const specCorrDelta = input.onDelta === undefined ? undefined
+    : (d: string) => { if (specCorrConfirmed) input.onDelta!(d); else specCorrBuffered.push(d); };
+  /** The speculation's resolved target — kept so a confirmed `mealIndex` never resolves the row twice. */
+  const specTarget: Promise<{ analysis: MealAnalysis; loadImages?: (() => Promise<Uint8Array[]>) | undefined } | null> =
+    input.mayCorrect === false
+      ? Promise.resolve(null)
+      : input.focusMeal !== undefined
+        ? Promise.resolve({ analysis: input.focusMeal, loadImages: input.loadFocusImages })
+        : input.specCorrectionIndex !== undefined && input.resolveMeal !== undefined
+          ? input.resolveMeal(input.specCorrectionIndex)
+          : Promise.resolve(null);
+  const specCorr: Promise<{ analysis: CorrectedMeal; user: string; images: Uint8Array[] } | null> =
+    specTarget.then(async (target) => {
+      if (target === null || specCutoff.aborted) return null;
+      const images = target.loadImages === undefined ? [] : await target.loadImages();
+      if (specCutoff.aborted) return null;
+      const user = buildTextCorrectionText({
+        text: input.text, profile: input.profile, targets: input.targets,
+        focusMeal: target.analysis,
+        ...(input.question !== undefined ? { question: input.question } : {}),
+        ...(images.length ? { photos: images.length } : {}),
+      });
+      const analysis = await ask({
+        name: "text-correction", prompt: "text_correction", user, images,
+        schema: CorrectionAnalysisSchema, deadline,
+        onDelta: specCorrDelta, signal: specCutoff,
+        abortedStatus: () => specCutoff.reason === speculationUnused ? "unused" : "aborted",
+      });
+      return { analysis, user, images };
+    });
+  specCorr.catch(() => {});
 
   let out: (Awaited<typeof routing> & { analysis?: AnalyzedMeal | undefined }) | undefined;
   try {
@@ -135,19 +180,33 @@ export async function routeTurn(
   // row's analysis and stored photos to the same correction call the focus path makes.
   const mealIndex = typeof out.mealIndex === "number" && Number.isInteger(out.mealIndex) && out.mealIndex >= 0 && out.mealIndex < input.todayMeals.length
     ? out.mealIndex : undefined;
+  // The speculation's resolved row is reused when the router agrees with its guess — the row is
+  // read once, not twice. When the speculation never resolved it (`mayCorrect` gated it off, or
+  // the row was already gone) the serial resolve stands in for it, as before.
   const resolved = input.focusMeal === undefined && mealIndex !== undefined && input.resolveMeal !== undefined
-    ? await input.resolveMeal(mealIndex) : null;
+    ? await (mealIndex === input.specCorrectionIndex ? specTarget : Promise.resolve(null))
+      ?? await input.resolveMeal(mealIndex)
+    : null;
   const correctionFocus = input.focusMeal ?? resolved?.analysis;
   // The gate is handed the stored items it answers over: a row matched to one — by `from_index`
   // or the merge's name match — is the person's own arithmetic and skips the impossibility
   // checks; only a row answering over nothing stored is judged on its numbers (calodex#1213).
   const kept = correctionFocus?.items ?? [];
   if (out.intent === "correction" && correctionFocus) {
+    // A speculation aimed at THIS target is the call itself, in flight since the turn began —
+    // confirm it (replaying what streamed early) instead of buying a second. Its own failure
+    // lands `null` here and the serial call below is the retry it earned.
+    const specHit = input.focusMeal !== undefined || mealIndex === input.specCorrectionIndex
+      ? await specCorr.catch(() => null)
+      : null;
+    specCorrConfirmed = specHit !== null;
+    if (specHit !== null && input.onDelta !== undefined) for (const d of specCorrBuffered) input.onDelta(d);
     // The stored photographs ride along as image parts, and ONLY here: the routing call above
     // runs on every text turn from a meal screen and must not pay for images. A meal with none
     // sends the plain string it always did.
-    const images = input.loadFocusImages ? await input.loadFocusImages() : (await resolved?.loadImages() ?? []);
-    const correction = buildTextCorrectionText({
+    const images = specHit?.images
+      ?? (input.loadFocusImages ? await input.loadFocusImages() : (await resolved?.loadImages?.() ?? []));
+    const correction = specHit?.user ?? buildTextCorrectionText({
       text: input.text, profile: input.profile, targets: input.targets,
       focusMeal: correctionFocus,
       ...(input.question !== undefined ? { question: input.question } : {}),
@@ -157,7 +216,7 @@ export async function routeTurn(
       name: "text-correction", prompt: "text_correction", images, schema: CorrectionAnalysisSchema, deadline,
       onDelta: input.onDelta, signal: input.signal,
     } as const;
-    let analysis = await ask({ ...step, user: correction });
+    let analysis = specHit?.analysis ?? await ask({ ...step, user: correction });
     // One more draw on the degenerate answer — see the meal branch below.
     if (degenerateEstimate(analysis, kept)) {
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
@@ -180,7 +239,7 @@ export async function routeTurn(
   // The speculation the intent did not take is done here: a question, a re-date, a correction
   // the CORRECTION prompt answers for itself all stop its fetch — what it generated so far was
   // already billed either way.
-  if (!specConfirmed) specAbort.abort(speculationUnused);
+  if (!specConfirmed || !specCorrConfirmed) specAbort.abort(speculationUnused);
 
   // The one place a `RouteResult` is constructed. Every dayOffset-bearing branch clamps, and a
   // branch that claims something this call cannot do — a correction or a re-date with no focus
