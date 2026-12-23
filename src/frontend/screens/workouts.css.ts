@@ -1,6 +1,6 @@
 // The Workouts screen: one phone-width column under the top bar, the rows and card the app's own.
 export const workoutsCss = `
-.wks { max-width: 390px; margin: 0 auto; }
+.wks { width: 100%; max-width: 390px; margin: 0 auto; }
 .wks .wkt { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
 .wks .wkt h1 { margin: 0; }
 .wks .ib.ghost { visibility: hidden; }
