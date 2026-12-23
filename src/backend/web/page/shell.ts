@@ -391,10 +391,12 @@ export function shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${escape(title)}</title>${head}
-<!-- Empty data: icon. An anonymous request for an unknown path on this origin is answered 401
-     by resolveUserId before anything can 404 it, so /favicon.ico logged a console error on every
-     page load. A console that always has an error in it is a console nobody reads. -->
-<link rel="icon" href="data:,">
+<!-- The mark, served from this origin: api/routes.ts answers /icon.svg, /apple-touch-icon.png and
+     /favicon.ico before resolveUserId, so none of these is a 401 the way an unlinked
+     /favicon.ico request once was. -->
+<link rel="icon" href="/favicon.ico" sizes="64x64">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>${STYLES}</style>
 </head><body><main${mainClass ? ` class="${escape(mainClass)}"` : ""}>${body}</main><script>${CONTROL_SCRIPT}</script></body></html>`;
 }

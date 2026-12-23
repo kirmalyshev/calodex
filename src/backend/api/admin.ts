@@ -202,16 +202,14 @@ export async function adminRoutes(
         // and one style carry, and nothing else can run.
         "content-security-policy":
           `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; `
-          // `img-src data:` for the empty favicon in the head, and `blob:` for the photographs
-          // (#375) — without the first, `default-src 'none'` refuses even the favicon, which is one
-          // console error per page load.
-          //
-          // `blob:` AND NOT `'self'`: the panel fetches a photo with the bearer it already holds and
-          // renders the bytes it got back, so nothing addressable ever exists. An `<img src>` on
-          // this origin could not carry the credential anyway, and the alternative — a signed URL —
-          // would put a second credential for the most sensitive thing this product holds into a
-          // query string, which is where #372 measured one being written into a log in full.
-          + "connect-src 'self'; font-src 'self'; img-src data: blob:; base-uri 'none'; form-action 'none'; "
+          // `img-src 'self'` for the head's icon links — the mark is served on this origin — and
+          // `blob:` for the photographs (#375). The photos stay unaddressable exactly as before:
+          // the panel fetches one with the bearer it already holds and renders the bytes it got
+          // back. An `<img src>` on this origin could not carry the credential anyway, and the
+          // alternative — a signed URL — would put a second credential for the most sensitive
+          // thing this product holds into a query string, which is where #372 measured one being
+          // written into a log in full.
+          + "connect-src 'self'; font-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; "
           + "frame-ancestors 'none'",
         "referrer-policy": "no-referrer",
         "x-frame-options": "DENY",

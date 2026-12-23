@@ -34,6 +34,7 @@ import { AuthError, type Verifier } from "../auth/verify.ts";
 import { emailSignInEnabled } from "../mail/choose.ts";
 import { ONBOARDING_ORDER_VERSION, isCalendarDate } from "@eait/shared";
 import type { Store } from "../store.ts";
+import { iconAsset } from "../icon.ts";
 import {
   forAccount,
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabledFor, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
@@ -439,6 +440,16 @@ export function createRouter(
       if (!asset) return json({ error: "not-found" }, 404);
       return new Response(asset.bytes, {
         headers: { "content-type": asset.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" },
+      });
+    }
+
+    // The mark every head links (calodex#1255). Unauthenticated like the assets above: a tab bar
+    // and Add to Home Screen fetch it with no session — and a 401 here is exactly what the heads'
+    // old `data:,` icon existed to suppress.
+    if (req.method === "GET" && (pathname === "/icon.svg" || pathname === "/apple-touch-icon.png" || pathname === "/favicon.ico")) {
+      const icon = await iconAsset(pathname);
+      if (icon) return new Response(icon.body, {
+        headers: { "content-type": icon.mime, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" },
       });
     }
 

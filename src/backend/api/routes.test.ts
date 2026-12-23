@@ -140,6 +140,39 @@ describe("auth", () => {
     expect(res.status).toBe(200);
   });
 
+  it("serves the mark's three icon paths without a token — a tab bar is not a session", async () => {
+    // calodex#1255: every head links /favicon.ico, /icon.svg and /apple-touch-icon.png. Any of them
+    // answering 401 puts a console error on every page load — the empty `data:` icon that used to
+    // suppress it is gone.
+    const svg = await get("/icon.svg");
+    expect(svg.status).toBe(200);
+    expect(svg.headers.get("content-type")).toContain("image/svg+xml");
+    expect(await svg.text()).toContain('id="eait-a1-bg"'); // the same drawing the heads interpolate
+
+    const touch = await get("/apple-touch-icon.png");
+    expect(touch.status).toBe(200);
+    expect(touch.headers.get("content-type")).toBe("image/png");
+    const png = new Uint8Array(await touch.arrayBuffer());
+    expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    const view = new DataView(png.buffer);
+    expect([view.getUint32(16), view.getUint32(20)]).toEqual([180, 180]); // IHDR
+
+    const ico = await get("/favicon.ico");
+    expect(ico.status).toBe(200);
+    const ib = new Uint8Array(await ico.arrayBuffer());
+    expect([...ib.subarray(0, 4)]).toEqual([0, 0, 1, 0]);  // ICO magic, one entry
+    expect([ib[6], ib[7]]).toEqual([64, 64]);
+    expect([...ib.subarray(22, 26)]).toEqual([0x89, 0x50, 0x4e, 0x47]); // a PNG inside
+  });
+
+  it("has every head linking the mark — one that drops it gets a 401 favicon back", () => {
+    for (const file of ["../web/page/shell.ts", "./admin.page.ts", "../index.ts", "../../frontend/server/index.ts"]) {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      expect(source).toContain('href="/icon.svg"');
+      expect(source).not.toContain('href="data:,"');
+    }
+  });
+
   it("says the analyzer is canned only when the canned PORTS are the ones answering", async () => {
     // THE FIELD THIS ONCE READ WAS DECORATIVE. It was `config.llmProvider`, which `demoConfig()`
     // writes and nothing in `src/` reads — `index.ts` chooses the ports from `process.argv` alone.
