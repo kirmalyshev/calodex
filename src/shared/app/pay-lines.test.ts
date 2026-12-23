@@ -54,7 +54,7 @@ describe("welcomePlateAlt", () => {
     expect(welcomePlateAlt(WELCOME_PLATES["grain-bowl"], "en"))
       .toBe("Protein 8 g, Carbs 50 g, Fat 12 g, 345 kcal");
     expect(welcomePlateAlt(WELCOME_PLATES["french-toast"], "ru"))
-      .toContain("365");
+      .toContain(String(WELCOME_PLATES["french-toast"].kcal));
   });
 });
 

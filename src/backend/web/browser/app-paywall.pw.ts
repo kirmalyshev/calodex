@@ -10,7 +10,7 @@
 // computes a number the server did not already compute.
 
 import type { Page } from "@playwright/test";
-import type { WebPaywall } from "@eait/shared";
+import { welcomePlateAlt, WELCOME_PLATES, type WebPaywall } from "@eait/shared";
 import { offer } from "../page/offer.ts";
 import { expect, test, signIn } from "./fixtures.ts";
 
@@ -70,7 +70,7 @@ test("A · the plans on Cal AI's flow: the trial title, Yearly over Monthly, Con
   // The welcome plate the phone's sheet draws, read aloud by its figures (#3465).
   const img = page.locator(".pay .hero img");
   await expect(img).toHaveAttribute("src", "/start/assets/img/frenchtoast.webp");
-  await expect(img).toHaveAttribute("alt", "Protein 10 g, Carbs 53 g, Fat 13 g, 365 kcal");
+  await expect(img).toHaveAttribute("alt", welcomePlateAlt(WELCOME_PLATES["french-toast"], "en"));
 
   // The phone's sheet: no nav while it is up, a phone-width column centred, the × at ITS
   // top-left (on a desktop viewport the sheet is centred, so the × is measured against it).
