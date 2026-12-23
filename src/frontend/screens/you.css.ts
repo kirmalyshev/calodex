@@ -68,6 +68,7 @@ export const youCss = `
 .you .refcard .asrows .opt { width: 100%; padding: 12px 0; font: inherit; font-size: 15px; align-items: center; color: inherit;
   text-align: left; background: none; border: 0; border-top: 1px solid var(--hair); border-radius: 0; cursor: pointer; }
 .you .refcard .asrows .opt .ico { margin-left: auto; width: 16px; height: 16px; flex: 0 0 16px; color: var(--muted); }
+.you .refcard .asrows .asfail { color: var(--warn); }
 .panel .asline { margin: 0; }
 .panel .asline:empty { display: none; }
 .panel button.cta.s.asoff { color: var(--bad); }
