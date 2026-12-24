@@ -20,7 +20,7 @@ const KEYS = [
   "giftTitle", "giftAlt", "giftNote", "giftOpen",
   "offerTitle", "offerAlt", "offerOff", "offerPrice", "offerPerMonth",
   "offerClaim", "offerDecline", "offerNote",
-  "storeThanks", "storeThanksAndroid", "catchingUp",
+  "storeThanks", "catchingUp",
   "welcomeTitle", "welcomeSub", "welcomeBack",
   "subscribingPhone",
   "goalCtaPhone", "subscribePhone", "seePlansPhone", "declinedNotePhone",
@@ -29,7 +29,7 @@ const KEYS = [
   "closeLabel", "restoreLink", "redeemLink", "termsLink", "privacyLink",
   "plansFreeTitle", "plansUnlockTitle", "planSave", "billedYearly", "perMonthShort",
   "tryTitle", "tryToday", "tryDay", "tryRemind", "tryBill", "tryThenBilled", "noPaymentDue",
-  "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerTrialNoteAndroid", "offerVsMonthly",
+  "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerVsMonthly",
   "promoBand", "promoFooter", "offerTrialFoot",
 ] as const;
 
@@ -75,7 +75,6 @@ describe("PAY_COPY", () => {
       tryThenBilled: ["{renewal}", "{date}"],
       tryCta: ["{price}"],
       offerTrialNote: ["{days}", "{renewal}"],
-      offerTrialNoteAndroid: ["{days}", "{renewal}"],
       offerTrialFoot: ["{days}", "{price}"],
       offerVsMonthly: ["{percent}"],
       promoBand: ["{percent}"],
@@ -285,55 +284,51 @@ describe("trial-day counts agree with the noun after them (ieat-app#3628)", () =
 // the copy is built (payCopyFor), never where it is drawn, so an .tsx cannot pick the wrong
 // store by forgetting to branch.
 describe("payCopyFor store surface (calodex_app#5201)", () => {
-  it("android swaps exactly the store-naming keys, ios is what it always drew", () => {
+  it("android swaps exactly storeThanks, and only where it differs (it, id)", () => {
     // `t` brands the table at runtime, so the ios contract is the surfaced copy itself: android
-    // must differ from ios in exactly the two store-naming keys and nothing else.
+    // must differ from ios in storeThanks for Italian and Indonesian and in NOTHING anywhere else.
     for (const lang of LANGS_READY) {
       const ios = payCopyFor(lang, "ios");
       const android = payCopyFor(lang, "android");
-      expect(android.offerTrialNote, `${lang} android note`).toBe(ios.offerTrialNoteAndroid);
-      expect(android.storeThanks, `${lang} android thanks`).toBe(ios.storeThanksAndroid);
+      if (lang === "it" || lang === "id") {
+        expect(android.storeThanks, `${lang} android thanks`).toBe(ios.storeThanksAndroid!);
+        expect(android.storeThanks, `${lang} android names the store`).toContain("Google Play");
+        expect(android.storeThanks, `${lang} android`).not.toContain("App Store");
+        expect(ios.storeThanks, `${lang} ios keeps its store`).toContain("App Store");
+      } else {
+        expect((ios as { storeThanksAndroid?: string }).storeThanksAndroid, `${lang} carries no android key`).toBeUndefined();
+        expect(android.storeThanks, `${lang} android thanks`).toBe(ios.storeThanks);
+      }
       for (const key of Object.keys(ios) as (keyof typeof ios)[]) {
-        if (key === "offerTrialNote" || key === "storeThanks" || key === "offerTrialNoteAndroid" || key === "storeThanksAndroid") continue;
+        if (key === "storeThanks" || key === "storeThanksAndroid") continue;
         expect(android[key], `${lang} android ${key}`).toEqual(ios[key]);
       }
     }
-    expect(payCopyFor("en", "ios").offerTrialNote).toContain("the App Store");
-    expect(payCopyFor("en", "android").offerTrialNote).toContain("Google Play");
   });
 
-  it("no android store string names the App Store, in any language", () => {
+  it("no ios store string names Google Play, in any language", () => {
     for (const lang of LANGS_READY) {
-      const copy = PAY_COPY[lang]!;
-      expect(copy.offerTrialNoteAndroid, `${lang}.offerTrialNoteAndroid`).not.toContain("App Store");
-      expect(copy.storeThanksAndroid, `${lang}.storeThanksAndroid`).not.toContain("App Store");
-      expect(copy.offerTrialNoteAndroid, `${lang}.offerTrialNoteAndroid names the store`).toContain("Google Play");
+      expect(payCopyFor(lang, "ios").storeThanks, `${lang} ios thanks`).not.toContain("Google Play");
     }
-  });
-
-  it("every ios store string the App Store variant had keeps its own store name", () => {
-    // The direction matters both ways: an android string bleeding into ios is the same bug
-    // with the signs flipped.
-    for (const lang of LANGS_READY) {
-      expect(payCopyFor(lang, "ios").offerTrialNote, `${lang} ios note`).not.toContain("Google Play");
-    }
-  });
-
-  it("en android note reads as the board's words with Google Play", () => {
-    expect(PAY_COPY.en.offerTrialNoteAndroid).toBe(
-      "{days} days free, then {renewal}. Billed yearly, renews automatically unless cancelled in Google Play.");
-    expect(PAY_COPY.en.storeThanksAndroid).toBe(PAY_COPY.en.storeThanks);
-  });
-
-  it("thanks names Google Play where the ios string names the App Store (it, id)", () => {
-    expect(PAY_COPY.it!.storeThanks).toContain("App Store");
-    expect(PAY_COPY.it!.storeThanksAndroid).toContain("Google Play");
-    expect(PAY_COPY.id!.storeThanks).toContain("App Store");
-    expect(PAY_COPY.id!.storeThanksAndroid).toContain("Google Play");
   });
 
   it("the default surface is ios everywhere but an Android runtime", () => {
     expect(payCopyFor("en").offerTrialNote).toBe(PAY_COPY.en.offerTrialNote);
+  });
+
+  it("detects the Android runtime with no surface argument (v-rv1309)", () => {
+    // The one test that fails when DETECTION breaks — a default of ios or a misspelt comparison
+    // both stay green under every other test here, because they all pass the surface explicitly.
+    const before = process.env.EXPO_OS;
+    try {
+      process.env.EXPO_OS = "android";
+      expect(payCopyFor("id").storeThanks).toBe(PAY_COPY.id!.storeThanksAndroid!);
+      process.env.EXPO_OS = "ios";
+      expect(payCopyFor("id").storeThanks).toBe(PAY_COPY.id!.storeThanks);
+    } finally {
+      if (before === undefined) delete process.env.EXPO_OS;
+      else process.env.EXPO_OS = before;
+    }
   });
 
   it("the EXPO_OS read is a plain member expression, or babel never inlines it", async () => {
