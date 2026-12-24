@@ -20,7 +20,7 @@ const KEYS = [
   "giftTitle", "giftAlt", "giftNote", "giftOpen",
   "offerTitle", "offerAlt", "offerOff", "offerPrice", "offerPerMonth",
   "offerClaim", "offerDecline", "offerNote",
-  "storeThanks", "catchingUp",
+  "storeThanks", "storeThanksAndroid", "catchingUp",
   "welcomeTitle", "welcomeSub", "welcomeBack",
   "subscribingPhone",
   "goalCtaPhone", "subscribePhone", "seePlansPhone", "declinedNotePhone",
@@ -29,7 +29,7 @@ const KEYS = [
   "closeLabel", "restoreLink", "redeemLink", "termsLink", "privacyLink",
   "plansFreeTitle", "plansUnlockTitle", "planSave", "billedYearly", "perMonthShort",
   "tryTitle", "tryToday", "tryDay", "tryRemind", "tryBill", "tryThenBilled", "noPaymentDue",
-  "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerVsMonthly",
+  "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerTrialNoteAndroid", "offerVsMonthly",
   "promoBand", "promoFooter", "offerTrialFoot",
 ] as const;
 
@@ -75,6 +75,7 @@ describe("PAY_COPY", () => {
       tryThenBilled: ["{renewal}", "{date}"],
       tryCta: ["{price}"],
       offerTrialNote: ["{days}", "{renewal}"],
+      offerTrialNoteAndroid: ["{days}", "{renewal}"],
       offerTrialFoot: ["{days}", "{price}"],
       offerVsMonthly: ["{percent}"],
       promoBand: ["{percent}"],
@@ -277,4 +278,61 @@ describe("trial-day counts agree with the noun after them (ieat-app#3628)", () =
       }
     });
   }
+});
+
+// calodex_app#5201: on Android the exit offer's renewal text and the purchase thanks name
+// Google Play, not the App Store — in every language, in one table. The surface is chosen where
+// the copy is built (payCopyFor), never where it is drawn, so an .tsx cannot pick the wrong
+// store by forgetting to branch.
+describe("payCopyFor store surface (calodex_app#5201)", () => {
+  it("android swaps exactly the store-naming keys, ios is what it always drew", () => {
+    // `t` brands the table at runtime, so the ios contract is the surfaced copy itself: android
+    // must differ from ios in exactly the two store-naming keys and nothing else.
+    for (const lang of LANGS_READY) {
+      const ios = payCopyFor(lang, "ios");
+      const android = payCopyFor(lang, "android");
+      expect(android.offerTrialNote, `${lang} android note`).toBe(ios.offerTrialNoteAndroid);
+      expect(android.storeThanks, `${lang} android thanks`).toBe(ios.storeThanksAndroid);
+      for (const key of Object.keys(ios) as (keyof typeof ios)[]) {
+        if (key === "offerTrialNote" || key === "storeThanks" || key === "offerTrialNoteAndroid" || key === "storeThanksAndroid") continue;
+        expect(android[key], `${lang} android ${key}`).toEqual(ios[key]);
+      }
+    }
+    expect(payCopyFor("en", "ios").offerTrialNote).toContain("the App Store");
+    expect(payCopyFor("en", "android").offerTrialNote).toContain("Google Play");
+  });
+
+  it("no android store string names the App Store, in any language", () => {
+    for (const lang of LANGS_READY) {
+      const copy = PAY_COPY[lang]!;
+      expect(copy.offerTrialNoteAndroid, `${lang}.offerTrialNoteAndroid`).not.toContain("App Store");
+      expect(copy.storeThanksAndroid, `${lang}.storeThanksAndroid`).not.toContain("App Store");
+      expect(copy.offerTrialNoteAndroid, `${lang}.offerTrialNoteAndroid names the store`).toContain("Google Play");
+    }
+  });
+
+  it("every ios store string the App Store variant had keeps its own store name", () => {
+    // The direction matters both ways: an android string bleeding into ios is the same bug
+    // with the signs flipped.
+    for (const lang of LANGS_READY) {
+      expect(payCopyFor(lang, "ios").offerTrialNote, `${lang} ios note`).not.toContain("Google Play");
+    }
+  });
+
+  it("en android note reads as the board's words with Google Play", () => {
+    expect(PAY_COPY.en.offerTrialNoteAndroid).toBe(
+      "{days} days free, then {renewal}. Billed yearly, renews automatically unless cancelled in Google Play.");
+    expect(PAY_COPY.en.storeThanksAndroid).toBe(PAY_COPY.en.storeThanks);
+  });
+
+  it("thanks names Google Play where the ios string names the App Store (it, id)", () => {
+    expect(PAY_COPY.it!.storeThanks).toContain("App Store");
+    expect(PAY_COPY.it!.storeThanksAndroid).toContain("Google Play");
+    expect(PAY_COPY.id!.storeThanks).toContain("App Store");
+    expect(PAY_COPY.id!.storeThanksAndroid).toContain("Google Play");
+  });
+
+  it("the default surface is ios everywhere but an Android runtime", () => {
+    expect(payCopyFor("en").offerTrialNote).toBe(PAY_COPY.en.offerTrialNote);
+  });
 });
