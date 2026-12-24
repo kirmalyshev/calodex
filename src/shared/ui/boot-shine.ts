@@ -18,9 +18,12 @@ export const BOOT_SHINE = {
   angle: 24,
   center: [512, 540],
   /** `x` runs `from` → `to`; both ends are off the apple, so a loop starts on the still tile. */
-  band: { from: -16, to: 760, width: 260, y: -100, height: 1250, opacity: 0.7 },
+  band: { from: -16, to: 760, width: 260, y: -100, height: 1250 },
   /** The apple's own highlight, swelling once as the band passes. */
   spot: { cx: 396, cy: 450, rx: 120, ry: 150, opacity: 0.9 },
+  /** Each gradient as `[offset, opacity]`: across the band, and out from the highlight's middle. */
+  bandStops: [[0, 0], [0.5, 0.7], [1, 0]],
+  spotStops: [[0, 1], [0.35, 0.7], [1, 0]],
   /** The light itself, and the mask's two values: artwork, the same in both themes. */
   light: "#fff",
   mask: { show: "#fff", hide: "#000" },
@@ -38,13 +41,15 @@ export const FRUIT_TRANSFORM = `translate(${S.fruit.to.join(" ")}) scale(${S.fru
 
 /** The overlay the web lays over the mark. `scope` keeps its ids apart from another copy's. */
 export function bootShineSvg(scope: string): string {
+  const stops = (all: readonly (readonly [number, number])[]) =>
+    all.map(([at, opacity]) => `<stop offset="${at}" stop-color="${S.light}" stop-opacity="${opacity}"/>`).join("");
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" class="boot-shine" viewBox="0 0 ${S.viewBox} ${S.viewBox}" width="${S.size}" height="${S.size}" aria-hidden="true" focusable="false">` +
     `<defs><mask id="${scope}-apple" maskUnits="userSpaceOnUse" x="0" y="0" width="${S.viewBox}" height="${S.viewBox}"><g transform="${FRUIT_TRANSFORM}">` +
-    `<path d="${S.apple}" fill="#fff"/><path d="${S.stem.d}" fill="none" stroke="#000" stroke-width="${S.stem.width}" stroke-linecap="round"/>` +
-    S.leaves.map((d) => `<path d="${d}" fill="#000"/>`).join("") +
-    `</g></mask><linearGradient id="${scope}-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="${S.band.opacity}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
-    `<radialGradient id="${scope}-spot"><stop offset="0" stop-color="#fff"/><stop offset="0.35" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>` +
+    `<path d="${S.apple}" fill="${S.mask.show}"/><path d="${S.stem.d}" fill="none" stroke="${S.mask.hide}" stroke-width="${S.stem.width}" stroke-linecap="round"/>` +
+    S.leaves.map((d) => `<path d="${d}" fill="${S.mask.hide}"/>`).join("") +
+    `</g></mask><linearGradient id="${scope}-band" x1="0" y1="0" x2="1" y2="0">${stops(S.bandStops)}</linearGradient>` +
+    `<radialGradient id="${scope}-spot">${stops(S.spotStops)}</radialGradient></defs>` +
     `<g mask="url(#${scope}-apple)"><g transform="rotate(${S.angle} ${S.center.join(" ")})">` +
     `<rect class="boot-band" x="0" y="${S.band.y}" width="${S.band.width}" height="${S.band.height}" fill="url(#${scope}-band)"/></g>` +
     `<ellipse class="boot-spot" cx="${S.spot.cx}" cy="${S.spot.cy}" rx="${S.spot.rx}" ry="${S.spot.ry}" fill="url(#${scope}-spot)"/></g></svg>`
