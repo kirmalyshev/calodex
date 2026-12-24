@@ -70,6 +70,15 @@ describe("YOU_COPY", () => {
     }
   }, 30_000);
 
+  it("names Google Play, never the App Store, in Android's manage button in every language", () => {
+    for (const lang of LANGS_READY) {
+      const android = YOU_COPY[lang]?.phone.manageStoreAndroid;
+      expect(typeof android, lang).toBe("string");
+      expect(android, lang).toContain("Google Play");
+      expect(android, lang).not.toContain("App Store");
+    }
+  });
+
   it("draws the boards' words in English", () => {
     const en = youCopyFor("en" as Lang);
     // web/you.html + phone/you.html — the screen itself.
@@ -131,6 +140,7 @@ describe("YOU_COPY", () => {
     expect(en.phone.weRemind).toBe("We remind you");
     expect(en.phone.thenLabel).toBe("Then");
     expect(en.phone.manageStore).toBe("Manage in the App Store");
+    expect(en.phone.manageStoreAndroid).toBe("Manage in Google Play");
     expect(en.phone.restore).toBe("Restore");
     expect(en.phone.termsLink).toBe("Terms");
     expect(en.phone.privacyLink).toBe("Privacy");
