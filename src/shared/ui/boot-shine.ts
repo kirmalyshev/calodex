@@ -21,6 +21,9 @@ export const BOOT_SHINE = {
   band: { from: -16, to: 760, width: 260, y: -100, height: 1250, opacity: 0.7 },
   /** The apple's own highlight, swelling once as the band passes. */
   spot: { cx: 396, cy: 450, rx: 120, ry: 150, opacity: 0.9 },
+  /** The light itself, and the mask's two values: artwork, the same in both themes. */
+  light: "#fff",
+  mask: { show: "#fff", hide: "#000" },
   cycleMs: 1200,
   /** The share of a cycle the band travels; it rests for the remainder. */
   sweep: 0.6,
