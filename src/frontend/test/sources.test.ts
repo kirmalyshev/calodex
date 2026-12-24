@@ -33,7 +33,7 @@ describe("How we calculate · Sources on the web (#4013)", () => {
   test("the four scoped plan surfaces carry the row (#4185)", async () => {
     const you = await read("screens/you.ts");
     expect(you).toContain("const src = sourcesRow();");
-    expect(you).toContain('src.className = "ph-src-quiet";');
+    expect(await read("screens/plan.ts")).toContain('src.className = "ph-src-quiet";');
     expect(you).toContain('optRow(sourcesCopyFor(lang).settingsEntry, "", () => { location.hash = "#/sources"; })');
   });
 

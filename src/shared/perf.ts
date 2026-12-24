@@ -65,7 +65,7 @@ export const PERF_SCREENS = [
   "settings",
   "you-weight",
   "you-profile",
-  "you-basis",
+  "you-plan",
   "you-account",
   "you-subscription",
   "you-milestones",
@@ -218,7 +218,7 @@ export const SCREEN_BUDGETS: Record<PerfScreen, ScreenBudget> = {
   // to wait on — readyMs === paintMs, the same answer "settings" gives.
   "you-weight": { paintMs: 100, readyMs: 100 },
   "you-profile": { paintMs: 100, readyMs: 100 },
-  "you-basis": { paintMs: 100, readyMs: 100 },
+  "you-plan": { paintMs: 100, readyMs: 100 },
   "you-account": { paintMs: 100, readyMs: 100 },
   "you-subscription": { paintMs: 100, readyMs: 100 },
   // Profile › Milestones: two switches read off the profile already in the session.
