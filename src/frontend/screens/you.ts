@@ -28,8 +28,6 @@ import {
 } from "../../shared/ui/units.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { payCopyFor } from "../../shared/app/pay-copy.ts";
-import { planCopyFor } from "../../shared/app/plan-copy.ts";
-import { planHowBars, planPaceLine } from "../../shared/plan-reveal.ts";
 import { shellCopyFor } from "../../shared/app/shell-copy.ts";
 import { signupCopyFor } from "../../shared/app/signup-copy.ts";
 import { youCopyFor, youFacts } from "../../shared/app/you-copy.ts";
@@ -44,7 +42,6 @@ import { assistantsCard } from "./you-assistants.ts";
 import { pushRows } from "./you-push.ts";
 import { mealReminderRows } from "./you-reminders.ts";
 import { milestonesCopyFor } from "../../shared/app/milestones-copy.ts";
-import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import { microGoalsCopyFor } from "../../shared/app/micro-goals-copy.ts";
 import { MICRO_GOAL_MAX } from "../../shared/micro-goals.ts";
 import { api, apiSend, ApiError, recentWorkoutDays, signOut, Unauthenticated } from "../api.ts";
@@ -56,6 +53,8 @@ import { kitEl, macEl } from "../kit.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import { outbox } from "../outbox.ts";
 import { closeAllPanels, openDialog, openPanel, toast } from "../panel.ts";
+import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
+import { renderPlan } from "./plan.ts";
 import { openWeighIn } from "../weigh.ts";
 import * as analytics from "../analytics.ts";
 import {
@@ -166,8 +165,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     for (const c of chips) macrow.append(macEl(c.name, c.text));
     const foot = el("span", "row between");
     foot.append(macrow);
-    // The figures are the door to "How we got there" — the plan's arithmetic as a panel, the
-    // same tap the phone's plan card takes to /you/basis. One button over the figure and the
+    // The figures are the door to "Your plan", a panel, the
+    // same tap the phone's plan card takes to /you/plan. One button over the figure and the
     // macros, so the target is discoverable rather than a corner of it.
     const door = el("button", "planhit") as HTMLButtonElement;
     door.type = "button";
@@ -175,7 +174,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       label: you.planLabel,
       value: fill(you.kcalADay, { kcal: kcalNumbers(lang)(t.kcal) }),
     }));
-    door.addEventListener("click", () => openBasis());
+    door.addEventListener("click", () => void openPlan());
     door.append(fig, foot);
     card.append(door);
     return card;
@@ -937,93 +936,24 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   };
 
   /**
-   * "How we got there" (calodex_app#4213, B2a) — thin burn bar (Rest + Activity) directly over the
-   * green target bar and recessed hatched not-eaten gap on one shared scale, pace caption right-
-   * aligned under the gap, floor marker, and the quiet muted Sources row. EVERY FIGURE IS `basis`'s
-   * (`explainTargets`), never invented on the client; a null basis (incomplete anthropometrics)
-   * falls back to the plan total row without fabricating a breakdown.
+   * "Your plan": the weight curve, the daily targets, "How we got there" and "Your info", the
+   * phone's screen as a panel. What it says is `planScreen`'s; the weight arc is the server's.
    */
-  function openBasis(): void {
-    const b = me!.basis;
-    const { body } = openPanel(you.phone.basisTitle);
-    const bars = planHowBars(b, b.planKcal);
-    const planCopy = planCopyFor(lang);
-    const kcalUnit = spellUnit(lang, "kcal");
-    const kn = kcalNumbers(lang);
-
-    if (bars !== null) {
-      const burnHead = el("div", "ph-burn-head");
-      const burnTxt = el("span", "t12 m");
-      const burnVal = el("b", "ph-ink");
-      burnVal.append(el("span", "num", kn(bars.burnKcal)), ` ${kcalUnit}`);
-      burnTxt.append(`${planCopy.youBurn} `, burnVal);
-      burnHead.append(burnTxt);
-
-      const segLbls = el("div", "ph-seg-lbls");
-      const restLbl = el("span", "");
-      restLbl.style.flex = String(bars.restKcal);
-      restLbl.append(`${planCopy.rest} `, el("b", "num ph-ink", kn(bars.restKcal)));
-      const actLbl = el("span", "ph-seg-r");
-      actLbl.style.flex = String(bars.activityKcal);
-      actLbl.append(`${planCopy.activity} `, el("b", "num ph-acc", `+${kn(bars.activityKcal)}`));
-      segLbls.append(restLbl, actLbl);
-
-      const burnTrack = el("div", "ph-burn-track");
-      burnTrack.setAttribute("aria-hidden", "true");
-      const restBar = el("i", "ph-rest-bar");
-      restBar.style.flex = String(bars.restKcal);
-      const actBar = el("i", "ph-act-bar");
-      actBar.style.flex = String(bars.activityKcal);
-      burnTrack.append(restBar, actBar);
-
-      if (bars.burnShare < 1) {
-        const w = `${+(bars.burnShare * 100).toFixed(2)}%`;
-        segLbls.style.width = w;
-        burnTrack.style.width = w;
-      }
-
-      const mainBar = el("div", "ph-main-bar");
-      const eatBar = el("div", `ph-eat-bar${bars.kind === "lose" ? "" : " ph-eat-full"}${bars.kind === "gain" ? " ph-eat-gain" : ""}`);
-      eatBar.style.flex = bars.kind === "lose" ? String(bars.targetKcal) : "1";
-      const eatV = el("span", "ph-eat-v");
-      eatV.append(el("b", "num", kn(bars.targetKcal)), el("span", "", kcalUnit));
-      eatBar.append(eatV);
-      if (bars.kind === "gain") {
-        eatBar.append(el("b", "num ph-surplus", `+${kn(bars.surplusKcal)}`));
-        mainBar.append(eatBar);
-      } else if (bars.kind === "lose") {
-        const gapBar = el("div", "ph-gap-bar");
-        gapBar.style.flex = String(bars.gapKcal);
-        gapBar.append(el("b", "num", `−${kn(bars.gapKcal)}`));
-        mainBar.append(eatBar, gapBar);
-      } else {
-        mainBar.append(eatBar);
-      }
-
-      const visual = el("div", "ph-visual");
-      visual.append(burnHead, segLbls, burnTrack, mainBar);
-      const paceLine = planPaceLine(bars.deltaKcal, me!.profile.units, lang);
-      if (paceLine !== null) {
-        visual.append(el("div", `ph-pace-cap${bars.kind === "gain" ? " ph-pace-gain" : ""}`, paceLine));
-      }
-      body.append(visual);
-    } else {
-      body.append(statRow(you.planLabel, fill(you.kcalADay, { kcal: kn(b.planKcal) }), true));
-    }
-
+  async function openPlan(): Promise<void> {
+    const { body } = openPanel(you.planLabel);
+    // No weights answer draws the plan without its curve, never a guessed one.
+    const weights = await api<WeightsResponse>("/weights?range=all").catch(() => null);
+    if (!body.isConnected) return;
     const src = sourcesRow();
-    src.className = "ph-src-quiet";
-    src.replaceChildren(el("span", "", sourcesCopyFor(lang).entry), kitEl(ico("chevron-right")));
-
-    body.append(
-      el("span", "pest", fill(you.floorMarker, { floor: kn(b.floorKcal) })),
-      el("div", "ph-hr"),
-      src,
-    );
-    const change = el("button", "cta s", you.phone.changeAnswer) as HTMLButtonElement;
-    change.type = "button";
-    change.addEventListener("click", () => openEditor());
-    body.append(change);
+    renderPlan(body, {
+      profile: me!.profile,
+      targets: me!.targets,
+      basis: me!.basis,
+      projection: weights?.projection ?? null,
+      content: content ?? onboardingContentFor(lang),
+      lang,
+      today: new Date(),
+    }, src, () => openEditor());
   }
 
   /**

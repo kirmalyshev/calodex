@@ -298,7 +298,8 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .opt.acc { color: var(--accent); font-weight: 600; }
 /* The Basis floor marker — the boards' .est, muted. The class is panel-scoped because chat's
    own unscoped .est is the warn amber, a different register entirely. */
-.panel .pest { align-self: flex-start; font-size: 12px; font-weight: 600; color: var(--muted); }
+.panel .pest { display: flex; align-items: center; gap: 8px; align-self: flex-start; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--care); }
+.panel .pest::before { content: ""; width: 16px; height: 2px; border-radius: 1px; background: var(--care); }
 /* "How we got there" B2a one-scale breakdown (calodex_app#4213) — Register P tokens only. */
 .panel .ph-visual { display: flex; flex-direction: column; }
 .panel .ph-burn-head { display: flex; justify-content: flex-end; margin-bottom: 10px; }
@@ -326,6 +327,31 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .ph-src-quiet { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 12px; font-weight: 500; color: var(--muted); text-decoration: none; }
 .panel .ph-src-quiet:hover { color: var(--ink); }
 .panel .ph-src-quiet .ico { width: 14px; height: 14px; color: var(--faint); flex: none; }
+/* "Your plan": the goal line, the curve, the daily targets and the info rows. A figure never
+   leaves its tile's padding: it shrinks with the tile. */
+.panel .yp-title { display: block; white-space: pre-line; }
+.panel .yp-range { display: block; margin-top: 4px; }
+.panel .yp-card { display: flex; flex-direction: column; gap: 6px; }
+.panel .yp-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.panel .yp-area { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.panel .yp-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
+.panel .yp-start { fill: var(--ink); stroke: var(--surface); stroke-width: 2.5; }
+.panel .yp-end { fill: var(--accent); stroke: var(--surface); stroke-width: 3; }
+.panel .yp-pill { fill: var(--accent); }
+.panel .yp-pill-text { fill: var(--accent-ink); font-size: 15px; font-weight: 700; }
+.panel .yp-label { fill: var(--ink); font-size: 15px; font-weight: 700; }
+.panel .yp-tick { stroke: var(--line); stroke-width: 1; }
+.panel .yp-axis { fill: var(--muted); font-size: 12px; font-weight: 600; }
+.panel .yp-axis-end { fill: var(--ink); font-weight: 700; }
+.panel .yp-kcal { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-ctl); background: var(--bg); }
+.panel .yp-kcal .ico { width: 28px; height: 28px; flex: none; }
+.panel .yp-figure { display: flex; flex-direction: column; min-width: 0; }
+.panel .yp-figure b { font-size: 34px; font-weight: 700; line-height: 1.05; }
+.panel .yp-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.panel .yp-macro { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--r-ctl); background: var(--bg); container-type: inline-size; overflow-wrap: anywhere; }
+.panel .yp-macro .ico { width: 20px; height: 20px; }
+.panel .yp-macro b { font-size: min(20px, 24cqi); white-space: nowrap; }
+.panel .yp-row { font-size: 15px; }
 /* The Subscription panel's inner flat card (the trial) and its progress bar — the board's
    14/16 padding and 8px track. */
 .panel .card.flat { margin: 0; padding: 14px 16px; }

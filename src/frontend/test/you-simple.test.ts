@@ -78,22 +78,63 @@ test("the units/language picker marks its held row sel", () => {
   expect(src).toContain('const b = el("button", `opt pickrow${held ? " sel" : ""}`)');
 });
 
-// calodex_app#4213: Profile › "How we got there" uses the same B2a one-scale bars and quiet muted
-// Sources row as /start/plan and iOS (one product, one design) — no four-row list, no retired
-// "Your days" / "Your pace" labels, and zero raw hexes in the bar CSS.
-test("How we got there panel renders B2a bars from planHowBars and quiet Sources row (#4213)", () => {
-  expect(src).toContain("planHowBars(b, b.planKcal)");
-  expect(src).toContain("planPaceLine(bars.deltaKcal, me!.profile.units, lang)");
-  expect(src).not.toContain("you.phone.yourDays");
-  expect(src).not.toContain("you.phone.yourPace");
-  expect(src).toContain('src.className = "ph-src-quiet"');
+// Profile › "Your plan": what planScreen says, with the same B2a one-scale bars and quiet muted
+// Sources row as /start/plan and iOS (one product, one design).
+test("the Your plan panel draws planScreen, planHowBars and the quiet Sources row", async () => {
+  const plan = await Bun.file(new URL("../screens/plan.ts", import.meta.url)).text();
+  expect(src).toContain("openPanel(you.planLabel)");
+  expect(src).not.toContain("openBasis");
+  expect(plan).toContain("planScreen(input)");
+  expect(plan).toContain("planHowBars(basis, basis.planKcal)");
+  expect(plan).toContain("planPaceLine(bars.deltaKcal");
+  expect(plan).toContain('src.className = "ph-src-quiet"');
   expect(rule(".panel .ph-rest-bar")).toContain("background: var(--line);");
   expect(rule(".panel .ph-act-bar")).toContain("var(--accent)");
   expect(rule(".panel .ph-eat-bar")).toContain("background: var(--accent);");
   expect(rule(".panel .ph-gap-bar")).toContain("var(--care)");
   expect(rule(".panel .ph-src-quiet")).toContain("color: var(--muted);");
+  expect(rule(".panel .yp-title")).toContain("white-space: pre-line;");
 });
 
+// calodex_app#4128: the units/language picker's held row is `.sel` like the editor's, so it is
+// drawn 600 by the same rule instead of staying 500.
+test("the units/language picker marks its held row sel", () => {
+  expect(src).toContain('const b = el("button", `opt pickrow${held ? " sel" : ""}`)');
+});
+
+// calodex_app#4128: the units/language picker's held row is `.sel` like the editor's, so it is
+// drawn 600 by the same rule instead of staying 500.
+test("the units/language picker marks its held row sel", () => {
+  expect(src).toContain('const b = el("button", `opt pickrow${held ? " sel" : ""}`)');
+});
+
+// Profile › "Your plan": what planScreen says, with the same B2a one-scale bars and quiet muted
+// Sources row as /start/plan and iOS (one product, one design).
+test("the Your plan panel draws planScreen, planHowBars and the quiet Sources row", async () => {
+  const plan = await Bun.file(new URL("../screens/plan.ts", import.meta.url)).text();
+  expect(src).toContain("openPanel(you.planLabel)");
+  expect(src).not.toContain("openBasis");
+  expect(plan).toContain("planScreen(input)");
+  expect(plan).toContain("planHowBars(basis, basis.planKcal)");
+  expect(plan).toContain("planPaceLine(bars.deltaKcal");
+  expect(plan).toContain('src.className = "ph-src-quiet"');
+  expect(rule(".panel .ph-rest-bar")).toContain("background: var(--line);");
+  expect(rule(".panel .ph-act-bar")).toContain("var(--accent)");
+  expect(rule(".panel .ph-eat-bar")).toContain("background: var(--accent);");
+  expect(rule(".panel .ph-gap-bar")).toContain("var(--care)");
+  expect(rule(".panel .ph-src-quiet")).toContain("color: var(--muted);");
+  expect(rule(".panel .yp-title")).toContain("white-space: pre-line;");
+});
+
+// calodex_app#4128: the units/language picker's held row is `.sel` like the editor's, so it is
+// drawn 600 by the same rule instead of staying 500.
+test("the units/language picker marks its held row sel", () => {
+  expect(src).toContain('const b = el("button", `opt pickrow${held ? " sel" : ""}`)');
+});
+
+// calodex_app#4213: Profile › "How we got there" uses the same B2a one-scale bars and quiet muted
+// Sources row as /start/plan and iOS (one product, one design) — no four-row list, no retired
+// "Your days" / "Your pace" labels, and zero raw hexes in the bar CSS.
 // calodex_app#4128: a single pick is a radio in a radiogroup named by its row — one held, and
 // choosing another is how it changes; `aria-pressed` would promise a toggle the user cannot undo.
 // A multi pick IS a toggle and keeps `aria-pressed`.
