@@ -46,6 +46,15 @@ import { milestonesCss } from "../screens/milestones.css.ts";
 import { streakAskCss } from "../screens/streak-ask.css.ts";
 import { workoutsCss } from "../screens/workouts.css.ts";
 
+/**
+ * The loading screen never outlives the app (calodex_app#5236): a bundle that did not load, or threw
+ * before its first frame, leaves the page as it was without the tile. Inline, because the failure
+ * it answers is the bundle's.
+ */
+const BOOT_GUARD =
+  `document.documentElement.classList.add("js");const gone=(e)=>{if(e.target===window||e.target instanceof HTMLScriptElement||e.type==="unhandledrejection")document.getElementById("boot")?.remove()};` +
+  `addEventListener("error",gone,true);addEventListener("unhandledrejection",gone)`;
+
 /** Where `bun run build` in this workspace puts the bundle. The only default; tests pass their own. */
 export const DEFAULT_BUNDLE_PATH = new URL("../dist/main.js", import.meta.url);
 
@@ -135,6 +144,7 @@ ${bootShineCss()}
 </head>
 <body>
 <div id="boot" aria-hidden="true"><div>${brandSvg("eait", { size: BOOT_SHINE.size })}${bootShineSvg("boot")}</div></div>
+<script nonce="${nonce}">${BOOT_GUARD}</script>
 <div id="app"></div>
 <script nonce="${nonce}" src="${BUNDLE_PATH}" type="module"></script>
 </body>

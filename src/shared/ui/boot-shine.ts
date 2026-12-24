@@ -52,8 +52,8 @@ export function bootShineSvg(scope: string): string {
 export function bootShineCss(): string {
   const pct = (share: number) => `${Math.round(share * 100)}%`;
   return (
-    `#boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg)}` +
-    `#boot>div{display:grid}#boot>div>svg{grid-area:1/1}` +
+    `#boot{position:fixed;inset:0;display:none;place-items:center;background:var(--bg)}` +
+    `html.js #boot{display:grid}#boot>div{display:grid}#boot>div>svg{grid-area:1/1}` +
     `.boot-band{transform:translateX(${S.band.from}px);animation:k-boot-band ${S.cycleMs}ms linear infinite}` +
     `.boot-spot{opacity:0;animation:k-boot-spot ${S.cycleMs}ms linear infinite}` +
     `@keyframes k-boot-band{0%{transform:translateX(${S.band.from}px);animation-timing-function:cubic-bezier(${S.ease.join(",")})}${pct(S.sweep)},100%{transform:translateX(${S.band.to}px)}}` +
