@@ -1,15 +1,22 @@
 // "Your plan" — the panel behind the plan card's figures, the phone's `/you/plan` in the browser.
 // Words and figures are `planScreen`'s and `explainTargets`'; this file only draws them.
 
+import type { PlanProjection, ProfileResponse } from "@eait/shared/contract";
 import { planCopyFor } from "../../shared/app/plan-copy.ts";
 import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import { youCopyFor } from "../../shared/app/you-copy.ts";
 import { kcalNumbers, spellUnit, UNIT_KCAL } from "../../shared/lang.ts";
-import { balancedLines, planScreen, type PlanScreen, type PlanScreenInput } from "../../shared/plan-screen.ts";
+import { balancedLines, heldArc, planScreen, type PlanScreen, type PlanScreenInput } from "../../shared/plan-screen.ts";
 import { planHowBars, planPaceLine } from "../../shared/plan-reveal.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import { kitEl } from "../kit.ts";
 import { el } from "../shell.ts";
+
+/** The last weights answer for this account, so the next opening draws its curve at once. */
+let held: { userId: string; projection: PlanProjection | null } | null = null;
+export const holdPlanArc = (userId: string, projection: PlanProjection | null): void => { held = { userId, projection }; };
+export const heldPlanArc = (me: ProfileResponse): PlanProjection | null =>
+  held?.userId === me.profile.user_id ? heldArc(held.projection, me.profile) : null;
 
 export function renderPlan(body: HTMLElement, input: PlanScreenInput, src: HTMLElement, onChange: () => void): void {
   const view = planScreen(input);
@@ -17,6 +24,8 @@ export function renderPlan(body: HTMLElement, input: PlanScreenInput, src: HTMLE
   const you = youCopyFor(lang);
 
   const nodes: Node[] = [];
+  // The goal line and the curve keep their places while the weights are on their way.
+  if (view.waiting) nodes.push(el("b", "d d22 yp-title", "\u00a0\n\u00a0"));
   if (view.title !== null) {
     const head = el("div", "");
     head.append(el("b", "d d22 yp-title", balancedLines(view.title)));
@@ -24,6 +33,7 @@ export function renderPlan(body: HTMLElement, input: PlanScreenInput, src: HTMLE
     nodes.push(head);
   }
   if (view.curve !== null) nodes.push(card(view.curve.heading, null, chart(view.curve, planCopyFor(lang).today)));
+  if (view.waiting) nodes.push(card(input.content.plan.weightTitle, null, el("div", "yp-wait")));
   nodes.push(card(view.daily.heading, view.daily.sub, ...daily(view, input)));
   nodes.push(card(you.phone.basisTitle, null, ...how(input, src)));
   nodes.push(card(view.infoHeading, view.infoSub, ...view.info.map((r) => {
@@ -51,7 +61,9 @@ function daily(view: PlanScreen, { lang }: PlanScreenInput): Node[] {
   const kcal = el("div", "yp-kcal");
   const figure = el("span", "yp-figure");
   figure.append(el("b", "num", kcalNumbers(lang)(view.daily.kcal)), el("span", "t13 m", UNIT_KCAL[lang]));
-  kcal.append(kitEl(`<i class="ico i-kcal" aria-hidden="true"></i>`), figure);
+  const flame = el("span", "yp-flame");
+  flame.append(kitEl(`<i class="ico i-kcal" aria-hidden="true"></i>`));
+  kcal.append(flame, figure);
   const macros = el("div", "yp-macros");
   for (const m of view.daily.macros) {
     const tile = el("div", "yp-macro");

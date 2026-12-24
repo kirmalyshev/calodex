@@ -332,6 +332,7 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .yp-title { display: block; white-space: pre-line; }
 .panel .yp-range { display: block; margin-top: 4px; }
 .panel .yp-card { display: flex; flex-direction: column; gap: 6px; }
+.panel .yp-wait { aspect-ratio: 320 / 172; }
 .panel .yp-chart { display: block; width: 100%; height: auto; overflow: visible; }
 .panel .yp-area { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
 .panel .yp-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
@@ -344,7 +345,8 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel .yp-axis { fill: var(--muted); font-size: 12px; font-weight: 600; }
 .panel .yp-axis-end { fill: var(--ink); font-weight: 700; }
 .panel .yp-kcal { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-ctl); background: var(--bg); }
-.panel .yp-kcal .ico { width: 28px; height: 28px; flex: none; }
+.panel .yp-flame { width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; flex: none; background: var(--macro-carbs-t); }
+.panel .yp-flame .ico { width: 26px; height: 26px; color: var(--macro-carbs); }
 .panel .yp-figure { display: flex; flex-direction: column; min-width: 0; }
 .panel .yp-figure b { font-size: 34px; font-weight: 700; line-height: 1.05; }
 .panel .yp-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }

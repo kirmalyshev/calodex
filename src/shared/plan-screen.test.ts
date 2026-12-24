@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { PlanProjection } from "./contract.ts";
 import { LANGS_READY } from "./lang.ts";
 import { onboardingContentFor } from "./onboarding-content.ts";
-import { balancedLines, planScreen, type PlanScreenInput } from "./plan-screen.ts";
+import { balancedLines, heldArc, planScreen, type PlanScreenInput } from "./plan-screen.ts";
 import { explainTargets } from "./targets.ts";
 import type { Lang, Profile } from "./types.ts";
 
@@ -92,6 +92,36 @@ describe("planScreen", () => {
         expect(all, lang).not.toMatch(/\{\w+\}|undefined|null|NaN/);
       }
     }
+  });
+});
+
+describe("before the weights answer", () => {
+  const pending = (over: Partial<Profile> = {}) => {
+    const p = profile(over);
+    const { targets, basis } = explainTargets(p);
+    return planScreen({ profile: p, targets, basis, projection: null, pending: true, content: onboardingContentFor("en"), lang: "en", today: NOW });
+  };
+
+  test("the curve and its goal line wait; everything else is already said", () => {
+    const v = pending();
+    expect(v.waiting).toBe(true);
+    expect([v.title, v.curve]).toEqual([null, null]);
+    expect(v.daily.kcal).toBeGreaterThan(0);
+    expect(v.info.length).toBeGreaterThan(2);
+  });
+
+  test("keeping the weight, or with nothing to draw toward, nothing waits", () => {
+    expect(pending({ goal: "maintain" }).waiting).toBe(false);
+    expect(pending({ goal: "maintain" }).title).toBe("Goal: stay around 74kg");
+    expect(pending({ target_weight_kg: null }).waiting).toBe(false);
+    expect(pending({ weight_kg: null }).waiting).toBe(false);
+  });
+
+  test("a held arc seeds the curve only while it starts at the profile's weight", () => {
+    expect(heldArc(arc(), profile())).toEqual(arc());
+    expect(heldArc(arc(), profile({ weight_kg: 73.4 }))).toBeNull();
+    expect(heldArc(arc(), profile({ target_weight_kg: 65 }))).toBeNull();
+    expect(heldArc(null, profile())).toBeNull();
   });
 });
 

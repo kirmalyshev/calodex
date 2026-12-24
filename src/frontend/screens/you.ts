@@ -36,7 +36,7 @@ import type {
 } from "@eait/shared";
 import type {
   IdentitiesResponse, OnboardingContentResponse, PairCodeResponse,
-  ProfileRejected, ProfileResponse, WeightsResponse,
+  PlanProjection, ProfileRejected, ProfileResponse, WeightsResponse,
 } from "@eait/shared/contract";
 import { assistantsCard } from "./you-assistants.ts";
 import { pushRows } from "./you-push.ts";
@@ -54,7 +54,7 @@ import { ico } from "../../shared/ui/kit.ts";
 import { outbox } from "../outbox.ts";
 import { closeAllPanels, openDialog, openPanel, toast } from "../panel.ts";
 import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
-import { renderPlan } from "./plan.ts";
+import { heldPlanArc, holdPlanArc, renderPlan } from "./plan.ts";
 import { openWeighIn } from "../weigh.ts";
 import * as analytics from "../analytics.ts";
 import {
@@ -941,19 +941,29 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
    */
   async function openPlan(): Promise<void> {
     const { body } = openPanel(you.planLabel);
-    // No weights answer draws the plan without its curve, never a guessed one.
-    const weights = await api<WeightsResponse>("/weights?range=all").catch(() => null);
-    if (!body.isConnected) return;
     const src = sourcesRow();
-    renderPlan(body, {
+    const draw = (projection: PlanProjection | null, pending: boolean): void => renderPlan(body, {
       profile: me!.profile,
       targets: me!.targets,
       basis: me!.basis,
-      projection: weights?.projection ?? null,
+      projection,
+      pending,
       content: content ?? onboardingContentFor(lang),
       lang,
       today: new Date(),
     }, src, () => openEditor());
+    draw(heldPlanArc(me!), heldPlanArc(me!) === null);
+    try {
+      // Together, so a weigh-in made elsewhere moves the targets and the curve in one draw.
+      const [res, weights] = await Promise.all([api<ProfileResponse>("/profile"), api<WeightsResponse>("/weights?range=all")]);
+      if (!body.isConnected) return;
+      me = res;
+      holdPlanArc(res.profile.user_id, weights.projection);
+      draw(weights.projection, false);
+    } catch {
+      // No answer: what is held stays, and with nothing held the curve's place closes.
+      if (body.isConnected) draw(heldPlanArc(me!), false);
+    }
   }
 
   /**

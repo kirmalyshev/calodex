@@ -18,12 +18,16 @@ export interface PlanScreenInput {
   basis: TargetBasis;
   /** `null` while the weights are loading, and whenever the server has no honest arc. */
   projection: PlanProjection | null;
+  /** The weights have not answered and nothing is held for them. */
+  pending?: boolean;
   content: OnboardingContent;
   lang: Lang;
   today: Date;
 }
 
 export interface PlanScreen {
+  /** The goal line and the curve are still to come: a client keeps their place. */
+  waiting: boolean;
   title: string | null;
   /** Under the title when keeping the weight. */
   range: string | null;
@@ -49,6 +53,11 @@ export function balancedLines(line: string, oneLine = 24): string {
     if (at === -1 || Math.abs(i - mid) < Math.abs(at - mid)) at = i;
   }
   return at === -1 ? line : `${line.slice(0, at)}\n${line.slice(at + 1)}`;
+}
+
+/** A held arc stands in for the answer only while the profile it was drawn for has not moved. */
+export function heldArc(held: PlanProjection | null, p: Profile): PlanProjection | null {
+  return held && held.currentKg === p.weight_kg && held.targetKg === p.target_weight_kg ? held : null;
 }
 
 export function planScreen(input: PlanScreenInput): PlanScreen {
@@ -103,6 +112,7 @@ export function planScreen(input: PlanScreenInput): PlanScreen {
     ({ kind, label: content.summary.macros[kind], text: `${n(value)}${gram}` });
 
   return {
+    waiting: input.pending === true && !maintain && p.weight_kg !== null && p.target_weight_kg !== null,
     title,
     range,
     curve,

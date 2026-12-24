@@ -85,6 +85,9 @@ test("the Your plan panel draws planScreen, planHowBars and the quiet Sources ro
   expect(src).toContain("openPanel(you.planLabel)");
   expect(src).not.toContain("openBasis");
   expect(plan).toContain("planScreen(input)");
+  // The panel is drawn before the network answers, then again with the profile and the weights read together.
+  expect(src).toContain('const [res, weights] = await Promise.all([api<ProfileResponse>("/profile"), api<WeightsResponse>("/weights?range=all")]);');
+  expect(src.indexOf("draw(heldPlanArc(me!), heldPlanArc(me!) === null);")).toBeLessThan(src.indexOf("await Promise.all([api<ProfileResponse>"));
   expect(plan).toContain("planHowBars(basis, basis.planKcal)");
   expect(plan).toContain("planPaceLine(bars.deltaKcal");
   expect(plan).toContain('src.className = "ph-src-quiet"');
