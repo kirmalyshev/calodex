@@ -3940,10 +3940,15 @@ export type StoreSurface = "ios" | "android";
  * — where nothing inlines it and no shim exists — the typeof guard short-circuits before the read.
  * The declaration is module-scoped because the browser workspaces compile this file without node types.
  */
-declare const process: { env?: Partial<Record<string, string | undefined>> } | undefined;
+declare const process: { env: Partial<Record<string, string | undefined>> } | undefined;
 
+// The access is a PLAIN member expression, never `process.env?.EXPO_OS`: expo's define-plugin
+// visits `MemberExpression` only, so an optional-chained read survives the transform, finds the
+// runtime shim empty and silently reports ios on every Android phone — the bug this key exists to
+// fix. Every runtime that has `process` has `process.env` (node, bun, RN's setUpGlobals), so the
+// typeof guard is the whole safety the browser case needs.
 export const storeSurface = (): StoreSurface =>
-  typeof process !== "undefined" && process.env?.EXPO_OS === "android" ? "android" : "ios";
+  typeof process !== "undefined" && process.env.EXPO_OS === "android" ? "android" : "ios";
 
 /**
  * The paywall copy for a language ON A STORE SURFACE. The Android variants ride in the one table so

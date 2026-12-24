@@ -335,4 +335,15 @@ describe("payCopyFor store surface (calodex_app#5201)", () => {
   it("the default surface is ios everywhere but an Android runtime", () => {
     expect(payCopyFor("en").offerTrialNote).toBe(PAY_COPY.en.offerTrialNote);
   });
+
+  it("the EXPO_OS read is a plain member expression, or babel never inlines it", async () => {
+    // expo's define-plugin visits MemberExpression only: `process.env?.EXPO_OS` would survive the
+    // transform unread, and Android would silently draw the ios copy — with every test here green,
+    // because no test runtime is Metro. The pin reads the source the transform reads.
+    const source = await Bun.file(new URL("./pay-copy.ts", import.meta.url).pathname).text();
+    const impl = source.split("\n").filter((l) => l.includes("EXPO_OS") && l.includes("typeof process"));
+    expect(impl.length).toBe(1);
+    expect(impl[0]).toContain("process.env.EXPO_OS");
+    expect(impl[0]).not.toContain("env?.");
+  });
 });
