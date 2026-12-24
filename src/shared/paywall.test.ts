@@ -1,18 +1,9 @@
 import { describe, expect, it, test } from "bun:test";
-import { APPLE_STANDARD_EULA_URL, afterDecline, exitOfferOn, offerMath, paywallChain, paywallPercent, paywallPrice, perMonth, swapCurrencySign, termsUrlForPlatform, zeroLike } from "./paywall.ts";
+import { afterDecline, exitOfferOn, offerMath, paywallChain, paywallPercent, paywallPrice, perMonth, swapCurrencySign, zeroLike } from "./paywall.ts";
 
 // The one arithmetic the web paywall (#96) and the native one (#928) share: the exit offer's
 // percent off and its per-month equivalent, derived from the two prices that were actually
 // configured — never a percentage typed by hand.
-
-
-describe("termsUrlForPlatform", () => {
-  it("keeps iOS on Apple's standard EULA and sends Android to the operator's published terms", () => {
-    expect(termsUrlForPlatform("ios", "https://calodex.app/terms/", "https://calodex.app/terms/")).toBe(APPLE_STANDARD_EULA_URL);
-    expect(termsUrlForPlatform("android", "https://calodex.app/terms/", "https://calodex.app/terms/")).toBe("https://calodex.app/terms/");
-    expect(termsUrlForPlatform("android", "", "https://calodex.app/terms/")).toBe("https://calodex.app/terms/");
-  });
-});
 
 describe("offerMath", () => {
   it("derives the offer card's figures from the two prices", () => {

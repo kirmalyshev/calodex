@@ -13,20 +13,6 @@ import type { Lang } from "./types.ts";
 export type PaywallStep = "plans" | "try" | "offer";
 const PAYWALL_ORDER: readonly PaywallStep[] = ["plans", "try", "offer"];
 
-/** Apple's standard EULA — the agreement "Terms" means on iOS while Apple sells the subscription. */
-export const APPLE_STANDARD_EULA_URL = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
-
-/**
- * The Terms href a phone opens. iOS stays on Apple's EULA; Android's subscription is not Apple's,
- * so it opens the operator's own published terms (`ProfileResponse.paywall.termsUrl`). Before the
- * profile lands, `fallbackTermsUrl` is the brand's already-published terms page, so the footer does
- * not pop a link in seconds later.
- */
-export function termsUrlForPlatform(platform: string, publishedTermsUrl: string, fallbackTermsUrl: string): string {
-  if (platform !== "android") return APPLE_STANDARD_EULA_URL;
-  return publishedTermsUrl === "" ? fallbackTermsUrl : publishedTermsUrl;
-}
-
 /**
  * Where a decline of `step` leads, or null when it closes. The ONE order the phone, the web app and
  * `/start/offer` walk (calodex_app#4899); each says only what it sells and has not shown yet.
