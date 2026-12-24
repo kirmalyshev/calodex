@@ -135,6 +135,8 @@ export interface PayCopy {
   offerNote: string;
   /** pay-catching-up (web + phone): after the store or checkout confirms. */
   storeThanks: string;
+  /** The same line for an Android phone (calodex_app#5201), present only where it DIFFERS from the base — the languages whose thanks name the App Store (it, id). `payCopyFor` swaps it in by surface; it is never drawn directly. */
+  storeThanksAndroid?: string;
   /** pay-catching-up (web + phone): the line under it while the entitlement lands. */
   catchingUp: string;
   /** pay-welcome (web + phone): the entitled screen's headline. */
@@ -515,6 +517,7 @@ export const PAY_COPY: Localized<PayCopy> = {
     offerDecline: "No grazie",
     offerNote: "Addebito annuale. Disdici quando vuoi",
     storeThanks: "Grazie, acquisto ricevuto dall'App Store",
+    storeThanksAndroid: "Grazie, acquisto ricevuto da Google Play",
     catchingUp: "Il tuo account si sta aggiornando. Pochi secondi.",
     welcomeTitle: "È tutto pronto",
     welcomeSub: "Ora ogni pasto riceve una risposta onesta, e il tuo piano si adatta al tuo peso.",
@@ -761,6 +764,7 @@ export const PAY_COPY: Localized<PayCopy> = {
     offerDecline: "Tidak, terima kasih",
     offerNote: "Ditagih per tahun. Batal kapan saja",
     storeThanks: "Terima kasih, App Store sudah menerimanya",
+    storeThanksAndroid: "Terima kasih, Google Play sudah menerimanya",
     catchingUp: "Akunmu sedang diperbarui. Tunggu beberapa detik.",
     welcomeTitle: "Semua sudah siap",
     welcomeSub: "Sekarang setiap makanan dapat jawaban jujur, dan rencanamu ikut menyesuaikan saat berat badanmu berubah.",
@@ -3837,4 +3841,34 @@ export const PAY_COPY: Localized<PayCopy> = {
   },
 };
 
-export const payCopyFor = (lang: Lang): PayCopy => t(lang)(PAY_COPY);
+/** The store a surface's purchase copy names (calodex_app#5201). */
+export type StoreSurface = "ios" | "android";
+
+/**
+ * The surface this runtime draws for. babel-preset-expo inlines the exact member expression
+ * `process.env.EXPO_OS` as the platform literal in every Expo runtime (dev, OTA, production), so on
+ * a phone the read never reaches `process` at all; every React Native runtime carries a `process`
+ * shim (`setUpGlobals`), so `typeof process` does not gate the detection away. In a browser bundle
+ * — where nothing inlines it and no shim exists — the typeof guard short-circuits before the read.
+ * The declaration is module-scoped because the browser workspaces compile this file without node types.
+ */
+declare const process: { env: Partial<Record<string, string | undefined>> } | undefined;
+
+// The access is a PLAIN member expression, never `process.env?.EXPO_OS`: expo's define-plugin
+// visits `MemberExpression` only, so an optional-chained read survives the transform, finds the
+// runtime shim empty and silently reports ios on every Android phone — the bug this key exists to
+// fix. Every runtime that has `process` has `process.env` (node, bun, RN's setUpGlobals), so the
+// typeof guard is the whole safety the browser case needs.
+export const storeSurface = (): StoreSurface =>
+  typeof process !== "undefined" && process.env.EXPO_OS === "android" ? "android" : "ios";
+
+/**
+ * The paywall copy for a language ON A STORE SURFACE. The Android variants ride in the one table so
+ * completeness, placeholders and the claims gate cover them like every other key; the swap happens
+ * here — where the copy is built — so the screens drawing it never branch on a store.
+ */
+export const payCopyFor = (lang: Lang, surface: StoreSurface = storeSurface()): PayCopy => {
+  const copy = t(lang)(PAY_COPY);
+  if (surface !== "android") return copy;
+  return { ...copy, storeThanks: copy.storeThanksAndroid ?? copy.storeThanks };
+};

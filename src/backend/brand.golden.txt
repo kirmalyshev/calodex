@@ -856,10 +856,10 @@ shared.onboardingContentFor sq dc6466c71e5e9f47
 shared.payCopyFor en e105850ff2ea5b01
 shared.payCopyFor fr 692a43628c9f4097
 shared.payCopyFor de 54d3c37cf7a788c3
-shared.payCopyFor it 40e39a41e9b8b775
+shared.payCopyFor it 847ef4606585c6d6
 shared.payCopyFor es 87ab12b4ccf649d0
 shared.payCopyFor vi a3d3b66f46fa3cdc
-shared.payCopyFor id 448ac0067cd62b88
+shared.payCopyFor id 919963306c31e0d5
 shared.payCopyFor ru 3064c8df53ce331f
 shared.payCopyFor pt-BR 46ffc8af0b062037
 shared.payCopyFor ja 124bdf60520707f3

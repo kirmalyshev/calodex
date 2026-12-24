@@ -278,3 +278,67 @@ describe("trial-day counts agree with the noun after them (ieat-app#3628)", () =
     });
   }
 });
+
+// calodex_app#5201: on Android the exit offer's renewal text and the purchase thanks name
+// Google Play, not the App Store — in every language, in one table. The surface is chosen where
+// the copy is built (payCopyFor), never where it is drawn, so an .tsx cannot pick the wrong
+// store by forgetting to branch.
+describe("payCopyFor store surface (calodex_app#5201)", () => {
+  it("android swaps exactly storeThanks, and only where it differs (it, id)", () => {
+    // `t` brands the table at runtime, so the ios contract is the surfaced copy itself: android
+    // must differ from ios in storeThanks for Italian and Indonesian and in NOTHING anywhere else.
+    for (const lang of LANGS_READY) {
+      const ios = payCopyFor(lang, "ios");
+      const android = payCopyFor(lang, "android");
+      if (lang === "it" || lang === "id") {
+        expect(android.storeThanks, `${lang} android thanks`).toBe(ios.storeThanksAndroid!);
+        expect(android.storeThanks, `${lang} android names the store`).toContain("Google Play");
+        expect(android.storeThanks, `${lang} android`).not.toContain("App Store");
+        expect(ios.storeThanks, `${lang} ios keeps its store`).toContain("App Store");
+      } else {
+        expect((ios as { storeThanksAndroid?: string }).storeThanksAndroid, `${lang} carries no android key`).toBeUndefined();
+        expect(android.storeThanks, `${lang} android thanks`).toBe(ios.storeThanks);
+      }
+      for (const key of Object.keys(ios) as (keyof typeof ios)[]) {
+        if (key === "storeThanks" || key === "storeThanksAndroid") continue;
+        expect(android[key], `${lang} android ${key}`).toEqual(ios[key]);
+      }
+    }
+  });
+
+  it("no ios store string names Google Play, in any language", () => {
+    for (const lang of LANGS_READY) {
+      expect(payCopyFor(lang, "ios").storeThanks, `${lang} ios thanks`).not.toContain("Google Play");
+    }
+  });
+
+  it("the default surface is ios everywhere but an Android runtime", () => {
+    expect(payCopyFor("en").offerTrialNote).toBe(PAY_COPY.en.offerTrialNote);
+  });
+
+  it("detects the Android runtime with no surface argument (v-rv1309)", () => {
+    // The one test that fails when DETECTION breaks — a default of ios or a misspelt comparison
+    // both stay green under every other test here, because they all pass the surface explicitly.
+    const before = process.env.EXPO_OS;
+    try {
+      process.env.EXPO_OS = "android";
+      expect(payCopyFor("id").storeThanks).toBe(PAY_COPY.id!.storeThanksAndroid!);
+      process.env.EXPO_OS = "ios";
+      expect(payCopyFor("id").storeThanks).toBe(PAY_COPY.id!.storeThanks);
+    } finally {
+      if (before === undefined) delete process.env.EXPO_OS;
+      else process.env.EXPO_OS = before;
+    }
+  });
+
+  it("the EXPO_OS read is a plain member expression, or babel never inlines it", async () => {
+    // expo's define-plugin visits MemberExpression only: `process.env?.EXPO_OS` would survive the
+    // transform unread, and Android would silently draw the ios copy — with every test here green,
+    // because no test runtime is Metro. The pin reads the source the transform reads.
+    const source = await Bun.file(new URL("./pay-copy.ts", import.meta.url).pathname).text();
+    const impl = source.split("\n").filter((l) => l.includes("EXPO_OS") && l.includes("typeof process"));
+    expect(impl.length).toBe(1);
+    expect(impl[0]).toContain("process.env.EXPO_OS");
+    expect(impl[0]).not.toContain("env?.");
+  });
+});
