@@ -26,7 +26,8 @@
 import { currentBrand } from "../../shared/brand.ts";
 import { lightVars } from "../../shared/palette.ts";
 import { fontFaces, motionCss } from "../../shared/design.ts";
-import { iconCss } from "../../shared/ui/icons.ts";
+import { brandSvg, iconCss } from "../../shared/ui/icons.ts";
+import { BOOT_SHINE, bootShineCss, bootShineSvg } from "../../shared/ui/boot-shine.ts";
 import { kitCss } from "../../shared/ui/kit.ts";
 // The one `<style>` block is COMPOSED (#87): the shell's own styles in `../shell.css.ts`, then one
 // string per surface from `screens/<surface>.css.ts`, so a W-package owns its surface's CSS the way
@@ -129,9 +130,11 @@ ${iconCss()}
 /* The W1 component kit (#88): one generated string, the same one /start interpolates. */
 ${kitCss()}
 ${motionCss()}
+${bootShineCss()}
 </style>
 </head>
 <body>
+<div id="boot" aria-hidden="true"><div>${brandSvg("eait", { size: BOOT_SHINE.size })}${bootShineSvg("boot")}</div></div>
 <div id="app"></div>
 <script nonce="${nonce}" src="${BUNDLE_PATH}" type="module"></script>
 </body>

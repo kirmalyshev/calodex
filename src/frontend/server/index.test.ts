@@ -301,3 +301,21 @@ describe("the development proxy, which production does not have", () => {
     expect((await app.fetch(new Request("http://127.0.0.1:8485/health"))).status).toBe(200);
   });
 });
+
+describe("the boot state (calodex_app#5236)", () => {
+  it("is in the served page, so it shows before the bundle runs", async () => {
+    const html = await (await get(built, SHELL_PATH)).text();
+    const boot = html.slice(html.indexOf('<div id="boot"'), html.indexOf('<div id="app">'));
+    expect(boot).toContain('aria-hidden="true"');
+    expect(boot).toContain('viewBox="0 0 1024 1024" width="180"');
+    expect(boot).toContain('class="boot-shine"');
+    expect(html).toContain("@keyframes k-boot-band");
+  });
+
+  it("is removed by the frame the app draws first", async () => {
+    // `chrome()` is what every first paint of the app appends, signed in or not.
+    const shell = await Bun.file(new URL("../shell.ts", import.meta.url)).text();
+    const chrome = shell.slice(shell.indexOf("function chrome("), shell.indexOf("function chrome(") + 300);
+    expect(chrome).toContain('document.getElementById("boot")?.remove();');
+  });
+});

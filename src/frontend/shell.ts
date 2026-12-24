@@ -245,6 +245,8 @@ export const profileBar = (frame: Frame, zone: string): { cal: HTMLElement; stri
  * signed-out screen's bar: the mark alone, because the row's destinations are all behind a session.
  */
 function chrome(route: string | null, right?: HTMLElement): HTMLElement {
+  // The loading screen in the served page (calodex_app#5236) ends with the first frame the app draws.
+  document.getElementById("boot")?.remove();
   const bar = el("header", "wtop");
   const brand = el("span", "brand");
   const wm = el("span", "wm");
