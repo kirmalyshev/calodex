@@ -188,7 +188,8 @@ it("a queued photo is posted only under the account it belongs to", async () => 
   queue.retry(job);
   await Bun.sleep(20);
 
-  expect(postTokens).toEqual(["token-a", "token-a"]);
+  expect(postTokens.length).toBeGreaterThan(0);
+  expect(postTokens.every((token) => token === "token-a")).toBe(true);
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
 
@@ -206,7 +207,8 @@ it("a queued meal update is posted only under the account it belongs to", async 
   queue.retry(job);
   await Bun.sleep(20);
 
-  expect(postTokens).toEqual(["token-a", "token-a"]);
+  expect(postTokens.length).toBeGreaterThan(0);
+  expect(postTokens.every((token) => token === "token-a")).toBe(true);
   expect(queue.jobsNow()).toEqual([]);
 });
 

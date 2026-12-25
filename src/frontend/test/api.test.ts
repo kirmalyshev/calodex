@@ -74,7 +74,7 @@ describe("a bearer that has expired is replaced, not surfaced", () => {
     expect(calls.filter((c) => c.method === "POST" && c.url === "/api/v1/messages")).toHaveLength(2);
   });
 
-  it("replays an account-scoped call when the new bearer is the same account", async () => {
+  it("sends an account-scoped call when the new bearer is the same account", async () => {
     const owners = new Map([["new-a", "account-a"]]);
     answer = (call, n) => {
       if (call.url === MINT) return json({ token: n === 1 ? "old-a" : "new-a" });
@@ -86,7 +86,7 @@ describe("a bearer that has expired is replaced, not surfaced", () => {
 
     expect(await apiForAccount<{ sent: boolean }>("/messages", { method: "POST", body: "{}" }, "account-a"))
       .toEqual({ sent: true });
-    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["old-a", "new-a"]);
+    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["new-a"]);
   });
 
   it("does not replay an account-scoped call under another account", async () => {
@@ -98,7 +98,7 @@ describe("a bearer that has expired is replaced, not surfaced", () => {
     await signIn();
 
     await expect(apiForAccount("/messages", { method: "POST", body: "{}" }, "account-a")).rejects.toBeInstanceOf(WrongAccount);
-    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["old-a"]);
+    expect(calls.filter((c) => c.url === "/api/v1/messages")).toEqual([]);
   });
 
   it("gives up after ONE re-mint, so a dead session cannot spin", async () => {

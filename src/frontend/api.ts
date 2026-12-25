@@ -119,9 +119,31 @@ const accountOf = async (token: string): Promise<string | null> => {
   return userId;
 };
 
-const accountAllows = async (token: string, account: string): Promise<boolean> => {
-  const owner = await accountOf(token);
-  return owner === null || owner === account;
+const remint = async (): Promise<string> => {
+  try {
+    await signIn();
+  } catch (e) {
+    // No session either — the browser was closed and reopened, or signed out elsewhere. That IS a
+    // sign-in screen, and `signIn` says so itself (#505). ANYTHING ELSE IS THE NETWORK and stays
+    // the network (#529): read as signed out, it showed "Sign in" over a live session and wiped a
+    // held proposal. The expired bearer is kept, so the next call asks for a fresh one again.
+    if (e instanceof Unauthenticated) { forget(); revokedListener?.(); }
+    throw e;
+  }
+  if (bearer === null) throw new Unauthenticated();
+  return bearer;
+};
+
+/** The bearer to send for `account`: re-minted when the current one cannot prove its owner. */
+const tokenForAccount = async (token: string, account: string): Promise<string> => {
+  let owner = await accountOf(token);
+  if (owner === null) {
+    token = await remint();
+    owner = await accountOf(token);
+  }
+  if (owner === null) throw new Unauthenticated();
+  if (owner !== account) throw new WrongAccount();
+  return token;
 };
 
 /** The account the current bearer belongs to, or null when the bearer cannot produce one. */
@@ -158,21 +180,15 @@ const QUIET_WRITES = /^\/(milestones|push|analytics)/;
 async function call(path: string, init: RequestInit, account?: string): Promise<Response> {
   if (bearer === null) throw new Unauthenticated();
   let token = bearer;
-  if (account !== undefined && !(await accountAllows(token, account))) throw new WrongAccount();
+  if (account !== undefined) token = await tokenForAccount(token, account);
   let res = await send(path, init, token);
   if (res.status === 401) {
-    try {
-      await signIn();
-    } catch (e) {
-      // No session either — the browser was closed and reopened, or signed out elsewhere. That IS a
-      // sign-in screen, and `signIn` says so itself (#505). ANYTHING ELSE IS THE NETWORK and stays
-      // the network (#529): read as signed out, it showed "Sign in" over a live session and wiped a
-      // held proposal. The expired bearer is kept, so the next call asks for a fresh one again.
-      if (e instanceof Unauthenticated) { forget(); revokedListener?.(); }
-      throw e;
+    token = await remint();
+    if (account !== undefined) {
+      const owner = await accountOf(token);
+      if (owner === null) throw new Unauthenticated();
+      if (owner !== account) throw new WrongAccount();
     }
-    token = bearer;
-    if (account !== undefined && !(await accountAllows(token, account))) throw new WrongAccount();
     res = await send(path, init, token);
     if (res.status === 401) { forget(); revokedListener?.(); throw new Unauthenticated(); }
   }
