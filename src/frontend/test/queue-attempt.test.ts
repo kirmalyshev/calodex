@@ -193,6 +193,22 @@ it("a queued photo is posted only under the account it belongs to", async () => 
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
 
+it("a photo whose account was never proven is not posted after the bearer changes", async () => {
+  profileAnswer = (token) => token === "token-b" ? json(profileFor("account-b")) : json({ error: "unauthenticated" }, 401);
+  answer = (method) => method === "POST" ? json({}, 202) : settled({ kind: "outcome-unknown" });
+  mints = ["token-a"]; forget(); await signIn();
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect([queue.jobsNow()[0].state, posts]).toEqual(["waiting", []]);
+
+  mints = ["token-b"];
+  await queue.flushQueue();
+  await Bun.sleep(20);
+
+  expect(posts).toEqual([]);
+  expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
+});
+
 it("a queued meal update is posted only under the account it belongs to", async () => {
   const accounts = twoAccountAnswers();
   answer = accounts.answer;

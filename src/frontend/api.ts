@@ -23,6 +23,7 @@ import { HEALTH_RETENTION_DAYS, TIMEZONE_HEADER } from "../shared/contract.ts";
 import type { ErrorResponse, HealthWorkoutsResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
 
 let bearer: string | null = null;
+let bearerEpoch = 0;
 const bearerAccounts = new Map<string, string>();
 
 export class Unauthenticated extends Error {}
@@ -62,10 +63,14 @@ export async function signIn(): Promise<void> {
   if (token === null) throw new Unauthenticated();
   if (bearer !== null) bearerAccounts.delete(bearer);
   bearer = token;
+  bearerEpoch += 1;
   bearerAccounts.delete(token);
 }
 
 export const signedIn = (): boolean => bearer !== null;
+
+/** A number that changes with the bearer, so a row made under one is never resolved under another. */
+export const bearerEpochNow = (): number => bearerEpoch;
 
 /**
  * End the session — on the SERVER, and then here.
@@ -83,6 +88,7 @@ export async function signOut(): Promise<void> {
     // signed in when the person has asked not to be.
     if (bearer !== null) bearerAccounts.delete(bearer);
     bearer = null;
+    bearerEpoch += 1;
   }
 }
 
@@ -94,6 +100,7 @@ export const onRevoked = (fn: () => void): void => { revokedListener = fn; };
 export const forget = (): void => {
   if (bearer !== null) bearerAccounts.delete(bearer);
   bearer = null;
+  bearerEpoch += 1;
 };
 
 /** Read once per page load: `me.timezone` answers it, and the page dates everything by that. */

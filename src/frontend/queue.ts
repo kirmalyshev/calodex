@@ -9,7 +9,7 @@ import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
 import { MEAL_UPDATE_STEPS } from "../shared/contract.ts";
 import type { JobsResponse, ProfileResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
-import { ApiError, WrongAccount, api, apiBlob, apiForAccount, apiStream, currentBearerAccount, signedIn } from "./api.ts";
+import { ApiError, WrongAccount, api, apiBlob, apiForAccount, apiStream, bearerEpochNow, currentBearerAccount, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
 import {
@@ -53,6 +53,8 @@ interface Job {
   key?: string;
   /** The account it was made under; it is never sent under another. Empty before a profile landed. */
   userId: string;
+  /** The bearer generation the row was made under; an empty account can be resolved only while it holds. */
+  bearerEpoch?: number;
   photos: File[];
   /** The JPEG quality `photos` were encoded at (ieat-app#3421), sent on the form so the meal records it. `undefined` when anything went up untouched — claimed only for bytes it was applied to. */
   compress: number | undefined;
@@ -146,7 +148,7 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   if (photos.length === 0) return;
   const id = crypto.randomUUID();
   const job: Job = {
-    id, key: id, userId: accountNow(), photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
+    id, key: id, userId: accountNow(), bearerEpoch: bearerEpochNow(), photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null,
     flyFrom: from === undefined ? null : { ...from, at: Date.now() }, update: null,
   };
@@ -171,7 +173,7 @@ const drop = (job: Job) => {
 /** A change to a logged meal joins the queue (#1347); its row stays where the meal is. */
 export function enqueueUpdate(meal: MealRecord, body: MealUpdateBody, grams?: { index: number; value: string }): void {
   const job: Job = {
-    id: crypto.randomUUID(), userId: accountNow(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: new Date().toISOString(),
+    id: crypto.randomUUID(), userId: accountNow(), bearerEpoch: bearerEpochNow(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null, flyFrom: null,
     update: { kind: body.kind, mealId: meal.id, steps: MEAL_UPDATE_STEPS[body.kind], body, name: names(meal.items), kcal: meal.kcal, ...(grams ? { grams } : {}) },
   };
@@ -264,7 +266,13 @@ export async function flushQueue(): Promise<void> {
     const me = await api<ProfileResponse>("/profile").catch(() => null);
     if (me === null) return;
     for (const j of [...jobs]) {
-      if (j.userId === "") { j.userId = me.profile.user_id; keep(j); }
+      if (j.userId === "") {
+        if (j.state !== "waiting") continue;
+        move(j, "reading");
+        changed();
+        void run(j);
+        continue;
+      }
       if (j.userId !== me.profile.user_id) { drop(j); continue; }
       // THE PURCHASE CARRIES OUT WHAT THE ASK INTERRUPTED (ieat-app#662), as the outbox does.
       if (j.paywalled && me.entitlement.active) { retry(j); continue; }
@@ -353,6 +361,7 @@ export const updateWords = (job: Job): { title: string; line: string; pct: numbe
 
 async function run(job: Job): Promise<void> {
   if (job.userId === "") {
+    if (job.bearerEpoch !== bearerEpochNow()) { drop(job); redrawScreen(); return; }
     const owner = await currentBearerAccount().catch(() => null);
     if (!jobs.includes(job)) return;
     if (owner === null) {
