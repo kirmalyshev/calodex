@@ -22,7 +22,7 @@ import type {
 import type { FoodRef, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
 import type { ArmScreens, FunnelDimensions, FunnelFilters, MealItem, ScreenTemplate, ScreenTemplateDraft, TemplateSlot } from "@eait/shared";
 import type { RouteResult } from "./llm/port.ts";
-import { ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { ONBOARDING_EVENT_CONTEXT_KEYS, entitlementActive } from "@eait/shared";
 
 /**
  * The turn's cutoff, when a call is part of one — carried as async context because adding it to
@@ -3038,6 +3038,58 @@ export interface Store {
 export interface ClockedEntitlement extends StoredEntitlement {
   expiresEventAt: string | null;
   lifetimeEventAt: string | null;
+}
+
+export interface FreeDaysState {
+  subscriptionExpiresAt: string | null;
+  bonusUntil: string | null;
+  bankedDays: number;
+}
+
+export type FreeDaysAction =
+  | { kind: "credit"; days: number; at: number }
+  | { kind: "subscription"; eventAt: string; expiresAt: string; at: number };
+
+/**
+ * The ONE rule both stores apply to free days: they never run inside a subscription period, paid
+ * or trial. A credit while one is live waits in the bank. When a live period is written over a
+ * dated week, the part still unused AT THE PERIOD'S START moves to the same bank and the date is
+ * cleared, so a redelivery cannot move it again. Banked days are whole days: spending floors them
+ * (a part-day lapse costs nothing), and banking an unused part rounds up (a part-day the person
+ * had left is not lost). Pure, so the memory and Postgres stores cannot drift.
+ */
+export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysState {
+  const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
+  const spent = (s: FreeDaysState, at: number): FreeDaysState => {
+    const subscription = ms(s.subscriptionExpiresAt);
+    const bonus = ms(s.bonusUntil);
+    const lapseAt = Math.max(Number.isFinite(subscription) ? subscription : -Infinity, Number.isFinite(bonus) ? bonus : -Infinity);
+    if (s.bankedDays <= 0 || !Number.isFinite(lapseAt) || lapseAt >= at) return s;
+    return { ...s, bankedDays: Math.max(0, s.bankedDays - Math.floor((at - lapseAt) / 86_400_000)) };
+  };
+
+  if (action.kind === "credit") {
+    if (entitlementActive(state.subscriptionExpiresAt, action.at)) {
+      return { ...state, bankedDays: state.bankedDays + action.days };
+    }
+    const s = spent(state, action.at);
+    const bonus = ms(s.bonusUntil);
+    return {
+      ...s,
+      bonusUntil: new Date(Math.max(action.at, Number.isFinite(bonus) ? bonus : 0) + action.days * 86_400_000).toISOString(),
+    };
+  }
+
+  if (!entitlementActive(action.expiresAt, action.at)) return state;
+  const s = spent(state, action.at);
+  const start = ms(action.eventAt);
+  const bonus = ms(s.bonusUntil);
+  if (!Number.isFinite(start) || !Number.isFinite(bonus) || bonus <= start) return s;
+  return {
+    ...s,
+    bonusUntil: null,
+    bankedDays: s.bankedDays + Math.ceil((bonus - start) / 86_400_000),
+  };
 }
 
 /**

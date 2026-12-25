@@ -19,7 +19,7 @@ import { buildFoodIndex } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, freeDays, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
   type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
@@ -319,12 +319,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     if (banked > 0 && Number.isFinite(lapsedAt) && lapsedAt < at) bankedDays.set(id, Math.max(0, banked - Math.floor((at - lapsedAt) / DAY_MS)));
   };
   const creditDays = (id: string, days: number, at: number): void => {
-    if (entitlementActive(entitlements.get(id)?.expiresAt, at)) {
-      bankedDays.set(id, (bankedDays.get(id) ?? 0) + days);
-      return;
-    }
-    spendBank(id, at);
-    bonusUntil.set(id, new Date(Math.max(at, Date.parse(bonusUntil.get(id) ?? "") || 0) + days * DAY_MS).toISOString());
+    const next = freeDays({
+      subscriptionExpiresAt: entitlements.get(id)?.expiresAt ?? null,
+      bonusUntil: bonusUntil.get(id) ?? null,
+      bankedDays: bankedDays.get(id) ?? 0,
+    }, { kind: "credit", days, at });
+    bankedDays.set(id, next.bankedDays);
+    if (next.bonusUntil === null) bonusUntil.delete(id);
+    else bonusUntil.set(id, next.bonusUntil);
   };
   /**
    * Per-user push state kept beside the profile (`users.timezone`, `push_slot`, `send_log`). Maps for the same reason
@@ -1413,7 +1415,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (hasPaid(userId)) return "paid";
       referredBy.set(userId, owner);
       referredAt.set(userId, now());
-      bonusUntil.set(userId, extend(days, bonusUntil.get(userId)));
+      creditDays(userId, days, now());
       return "ok";
     },
 
@@ -1775,12 +1777,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // to and against no other, or a late renewal would be refused by an unrelated unlock.
       if (patch.expiresAt !== undefined) {
         if (current && current.expiresEventAt !== null && Date.parse(current.expiresEventAt) >= at) return false;
-        // BANKED REFERRAL DAYS ran from the lapse: a new period after one shows how many were used,
-        // and only what is left waits behind it. Postgres does the same in the same statement.
-        // The bank started running at the later of the subscription's end and the dated week's —
-        // a missing end ignored the way Postgres's `greatest` ignores the null (`bankedLapseAt`),
-        // so there is a lapse to spend from whenever at least one end exists.
-        if (Date.parse(patch.expiresAt) > now()) spendBank(userId, now());
+        // `freeDays` is the one decider: it spends what the lapse used and moves the unused part
+        // of a dated week into the bank before this new period replaces the record. Postgres makes
+        // the same decision on the row it has locked inside its clock-guarded write.
+        const free = freeDays({
+          subscriptionExpiresAt: current?.expiresAt ?? null,
+          bonusUntil: bonusUntil.get(userId) ?? null,
+          bankedDays: bankedDays.get(userId) ?? 0,
+        }, { kind: "subscription", eventAt: patch.eventAt, expiresAt: patch.expiresAt, at: now() });
+        bankedDays.set(userId, free.bankedDays);
+        if (free.bonusUntil === null) bonusUntil.delete(userId);
+        else bonusUntil.set(userId, free.bonusUntil);
         entitlements.set(userId, {
           ...blank(current),
           expiresAt: patch.expiresAt,
