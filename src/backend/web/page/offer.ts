@@ -120,11 +120,11 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
     ].join("\n");
     // The footer follows the pick like the title: the offer's renewal or the promotion's terms while
     // yearly is checked, A's price-free line while Monthly is.
-    const note = o !== null ? `<p class="note t-y">${escape(fill(pay.renewNoteYearly, { price: o.price }))}</p>
-<p class="note t-m">${escape(pay.renewsPlain)}</p>`
+    const notes = (yearly: string): string => `<div class="same"><p class="note t-y">${escape(yearly)}</p>
+<p class="note t-m">${escape(pay.renewsPlain)}</p></div>`;
+    const note = o !== null ? notes(fill(pay.renewNoteYearly, { price: o.price }))
       : ny === null || w.yearly === null ? `<p class="note">${escape(pay.renewsPlain)}</p>`
-      : `<p class="note t-y">${escape(fill(pay.promoFooter, { price: ny.price, regular: w.yearly.price }))}</p>
-<p class="note t-m">${escape(pay.renewsPlain)}</p>`;
+      : notes(fill(pay.promoFooter, { price: ny.price, regular: w.yearly.price }));
     const { plate, image = "french-toast" } = v.hero ?? {};
     const heroSrc = plate ? `/api${ROUTES.onboardingAsset(plate.photo)}` : `${IMG_URL_DIR}/${WELCOME_IMAGE_FILES[image]}`;
     const heroAlt = welcomePlateAlt(plate ?? WELCOME_PLATES[image], v.lang);
@@ -132,8 +132,10 @@ ${trial === null ? "" : `<div class="band">${escape(trial)}</div>`}
 <form class="offer" action="${escape(v.checkoutUrl)}" method="get">
 ${code === null ? "" : `<input type="hidden" name="code" value="${escape(code)}">\n`}<img class="heroimg" src="${escape(heroSrc)}" alt="${escape(heroAlt)}">
 ${x}
+<div class="same title">
 <h1 class="t-y">${escape(fill(days > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(days) }))}</h1>
 <h1 class="t-m">${escape(fill(monthlyDays > 0 ? pay.plansFreeTitle : pay.plansUnlockTitle, { days: String(monthlyDays) }))}</h1>
+</div>
 <div class="pwp2" role="radiogroup" aria-label="${escape(PAGE_COPY.titlePlan)}">
 ${rows}
 </div>

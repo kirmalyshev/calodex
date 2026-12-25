@@ -24,10 +24,16 @@ body:has(.pay) .wtop { display: none; }
 .pay .sheet:has(.hero) .pane { margin-top: -32px; padding-top: 0; position: relative; }
 .pay .sheet:not(:has(.hero)) .pane { flex: 1; padding-top: 76px; }
 .pay .pcol { display: flex; flex-direction: column; gap: 16px; flex: 1; }
-.pay .pcol h1 { margin: 0 0 6px; text-align: center; font-weight: 600; }
-.pay .pcol h1.plans-title { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
+.pay .pcol h1, .pay .pcol .same.title > .off { margin: 0 0 6px; text-align: center; font-weight: 600; }
+.pay .pcol .same.title > .off, .pay .pcol h1.plans-title { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .pay .pcol > p { margin: 0; }
-.pay .pcol > .t12, .pay .pcol > .t13 { text-align: center; }
+/* #5356: both plans' words in one grid cell, the picked one seen: a pick moves nothing. */
+.pay .pcol .same { display: grid; }
+.pay .pcol .same > * { grid-area: 1 / 1; margin: 0; }
+.pay .pcol .same.title { margin-bottom: 6px; }
+.pay .pcol .same.title > * { align-self: end; }
+.pay .pcol .same > .off { visibility: hidden; }
+.pay .pcol > .t12, .pay .pcol > .t13, .pay .pcol .same > .t12 { text-align: center; }
 .pay .paylinks { display: flex; justify-content: center; align-items: center; min-height: 32px; }
 .pay .paylinks a { color: inherit; text-decoration: underline; }
 .pay .paylinks { flex-wrap: wrap; gap: 0 .4em; }

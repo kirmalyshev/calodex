@@ -109,6 +109,23 @@ test("A and C use the 26px plan title on both web surfaces", () => {
   expect(shell).toMatch(/form\.offer h1 \{[^}]*font-size: 26px/);
 });
 
+// calodex_app#5356: both plans' words share one grid cell, so a pick moves nothing.
+describe("a plan change moves nothing", () => {
+  test("/start/offer: the other plan's words keep their place, unseen", () => {
+    expect(shell).toMatch(/\.offer \.same > \* \{ grid-area: 1 \/ 1; \}/);
+    expect(shell).toMatch(/\.offer \.same\.title > \* \{ align-self: end; \}/);
+    expect(shell).toContain(".offer .same > .t-y, .offer .same > .t-m { display: block; }");
+    expect(shell).toContain("visibility: hidden");
+  });
+  test("#/pay: the title and the line under the button are same-boxed", () => {
+    expect(css).toMatch(/\.same > \* \{ grid-area: 1 \/ 1;/);
+    expect(css).toMatch(/\.same\.title > \* \{ align-self: end; \}/);
+    expect(src).toContain("sameBox(titleBox, title, plans.cards.map(titleOf))");
+    expect(src).toContain("sameBox(noteBox, note, plans.cards.map(noteOf))");
+    expect(src).toContain("sameBox(lineBox, line, pair.cards.map(lineOf))");
+  });
+});
+
 // C has no card on any surface (ieat-app#3617): it is A with the offer's values.
 describe("no special-offer card is left", () => {
   test("#/pay and /start/offer carry no card styles", () => {
