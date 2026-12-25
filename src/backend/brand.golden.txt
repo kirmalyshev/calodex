@@ -859,14 +859,14 @@ shared.payCopyFor de ae672e4b697aba83
 shared.payCopyFor it 0bde94f21ea9142f
 shared.payCopyFor es e1b015d7a5762660
 shared.payCopyFor vi d3645e8d78f0b33c
-shared.payCopyFor id 888682a1f9f356c0
+shared.payCopyFor id ec1978bb5c8cf5f0
 shared.payCopyFor ru b79ee0fce56e2f06
 shared.payCopyFor pt-BR 19ec0ab05f2d5b05
 shared.payCopyFor ja 2e742788c0bb0703
 shared.payCopyFor ko ff6df358226f4a00
 shared.payCopyFor zh-Hans 8d9ab8bc17bb5ca7
 shared.payCopyFor zh-Hant 076610553d4bd24e
-shared.payCopyFor tr a423f9554bb4d15a
+shared.payCopyFor tr ed9361e53aeffa6e
 shared.payCopyFor pl 221c2d89e8fe8f49
 shared.payCopyFor nl 84968a9623daac6b
 shared.payCopyFor uk 7bb756cf54f3ee82
