@@ -133,6 +133,8 @@ const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) =
 
 /** Photos (angles of one meal) join the queue; `from` is where the image flies in from, omitted = the row just arrives. */
 export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
+  const userId = accountNow();
+  const bearerEpoch = bearerEpochNow();
   // The coefficient the bytes are encoded at, kept on the job: the form reports what WAS APPLIED,
   // whatever the admin has set by the time the send lands — and nothing when a pick went up
   // untouched (`appliedAt`).
@@ -148,7 +150,7 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   if (photos.length === 0) return;
   const id = crypto.randomUUID();
   const job: Job = {
-    id, key: id, userId: accountNow(), bearerEpoch: bearerEpochNow(), photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
+    id, key: id, userId, bearerEpoch, photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null,
     flyFrom: from === undefined ? null : { ...from, at: Date.now() }, update: null,
   };
