@@ -659,8 +659,8 @@ export interface Config {
   posthogKey: string;
   posthogHost: string;
   /**
-   * The From the sign-in mail carries. `eait <login@eait.fit>` is the default — the sender
-   * fooddb's portal already delivers from, so SPF and DKIM on the domain already cover it.
+   * The From the sign-in mail carries. `Calodex <login@calodex.app>` is the default brand's
+   * sender; a non-default brand sends as its own `BRANDS` entry.
    */
   mailFrom: string;
   /**
