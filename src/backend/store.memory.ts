@@ -178,6 +178,14 @@ export function bankedRunningEnd(bonusUntil: string | null, bankedDays: number, 
   return referralBonusEnd(bonusUntil, bankedDays, expiresAt ?? EPOCH);
 }
 
+/**
+ * TEST HOOK, memory store only: write the legacy free-day shape no current Store method can —
+ * banked days whose subscription clock is gone. Rows like it are what the first entitlement
+ * transfers left behind, and the contract suite reproduces them rather than pretending the port
+ * can mint them. The symbol never widens the Store port.
+ */
+export const SEED_CLOCKLESS_FREE_DAYS = Symbol("memoryStore.seedClocklessFreeDays");
+
 export function memoryStore(opts: StoreOptions = {}): Store {
   const sessionTtlMs = opts.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
   const now = opts.now ?? Date.now;
@@ -732,7 +740,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     };
   };
 
-  return {
+  const store: Store = {
     async upsertDeviceUser(deviceId, lang: Lang) {
       const existing = devices.get(deviceId);
       const userId = existing ?? crypto.randomUUID();
@@ -3630,4 +3638,15 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       listeners.clear();
     },
   };
+
+  Object.assign(store, {
+    [SEED_CLOCKLESS_FREE_DAYS]: (userId: string, state: { bonusUntil: string | null; bankedDays: number }) => {
+      if (!users.has(userId)) throw new Error("seedClocklessFreeDays: no such user");
+      entitlements.delete(userId);
+      bankedDays.set(userId, state.bankedDays);
+      if (state.bonusUntil === null) bonusUntil.delete(userId);
+      else bonusUntil.set(userId, state.bonusUntil);
+    },
+  });
+  return store;
 }

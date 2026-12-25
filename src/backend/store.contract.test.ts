@@ -36,7 +36,7 @@ import { SQL } from "bun";
 import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, referralBonusEnd, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { hashToken } from "./auth/tokens.ts";
-import { memoryStore } from "./store.memory.ts";
+import { memoryStore, SEED_CLOCKLESS_FREE_DAYS } from "./store.memory.ts";
 import { configDefaults } from "./config.ts";
 import { demoPorts } from "./llm/demo.ts";
 import { logMail } from "./mail/log.ts";
@@ -6576,6 +6576,79 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       return { owner, friend, transactionId };
     };
 
+    /** Write the legacy rows the first transfers left behind: banked days whose subscription clock is gone. */
+    const seedClocklessFreeDays = async (s: Store, userId: string, bonusUntil: string | null, banked: number): Promise<void> => {
+      if (name === "memory") {
+        const seed = (s as unknown as Record<symbol, ((id: string, state: { bonusUntil: string | null; bankedDays: number }) => void) | undefined>)[SEED_CLOCKLESS_FREE_DAYS];
+        if (seed === undefined) throw new Error("memory store without its clockless free-day test hook");
+        seed(userId, { bonusUntil, bankedDays: banked });
+        return;
+      }
+      const sql = await rawSql();
+      await sql`update users set
+        entitlement_expires_at = null,
+        bonus_until = ${bonusUntil === null ? null : new Date(bonusUntil)},
+        referral_banked_days = ${banked}::int
+        where id = ${userId}`;
+      await sql.end();
+    };
+
+    it("keeps a clockless bank whole when a merge leaves no live period", async () => {
+      const s = await open();
+      for (const bonus of [null, at(-3)]) {
+        const legacy = await s.createUser("en");
+        await seedClocklessFreeDays(s, legacy, bonus, 7);
+        const into = (await s.upsertDeviceUser(device(), "en")).userId;
+
+        expect(typeof (await s.mergeUsers(legacy, into))).toBe("number");
+        expect(await s.bankedDays(into)).toBe(0);
+        expect(await s.bonusUntil(into)).toBe(at(7));
+        expect(await accessEnd(s, into)).toBe(at(7));
+
+        expect(await s.putEntitlement(into, { expiresAt: at(30), productId: "monthly", eventAt: at(1), trial: false })).toBe(true);
+        expect(await s.bankedDays(into)).toBe(7);
+        expect(await s.bonusUntil(into)).toBeNull();
+      }
+    });
+
+    it("keeps a clockless bank whole when a lapsed period is transferred onto it", async () => {
+      const s = await open();
+      for (const bonus of [null, at(-3)]) {
+        const into = await s.createUser("en");
+        await seedClocklessFreeDays(s, into, bonus, 7);
+        const source = (await s.upsertDeviceUser(device(), "en")).userId;
+        expect(await s.putEntitlement(source, { expiresAt: at(-2), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+
+        expect(await s.moveEntitlement(source, into, at(1))).toBe(true);
+        expect(await s.bankedDays(into)).toBe(0);
+        expect(await s.bonusUntil(into)).toBe(at(7));
+        expect(await accessEnd(s, into)).toBe(at(7));
+
+        expect(await s.putEntitlement(into, { expiresAt: at(30), productId: "monthly", eventAt: at(2), trial: false })).toBe(true);
+        expect(await s.bankedDays(into)).toBe(7);
+        expect(await s.bonusUntil(into)).toBeNull();
+      }
+    });
+
+    it("does not spend a clockless bank when a live period arrives", async () => {
+      const s = await open();
+      for (const bonus of [null, at(-3)]) {
+        const legacy = await s.createUser("en");
+        await seedClocklessFreeDays(s, legacy, bonus, 7);
+        const into = (await s.upsertDeviceUser(device(), "en")).userId;
+        expect(await s.putEntitlement(into, { expiresAt: at(30), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+        expect(typeof (await s.mergeUsers(legacy, into))).toBe("number");
+        expect(await s.bankedDays(into)).toBe(7);
+
+        const transferredInto = await s.createUser("en");
+        await seedClocklessFreeDays(s, transferredInto, bonus, 7);
+        const source = (await s.upsertDeviceUser(device(), "en")).userId;
+        expect(await s.putEntitlement(source, { expiresAt: at(30), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+        expect(await s.moveEntitlement(source, transferredInto, at(1))).toBe(true);
+        expect(await s.bankedDays(transferredInto)).toBe(7);
+      }
+    });
+
     it("settles each bank before adding them in a merge with no live period", async () => {
       const s = await open();
       const lapsedBank = async (days: number, lapseDay: number, label: string): Promise<string> =>
@@ -6762,6 +6835,33 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.bankedDays(source)).toBe(0);
       expect(await s.bonusUntil(source)).toBe(at(0));
       expect(await accessEnd(s, source)).toBe(at(0));
+    });
+
+    it("takes a refund back off the date a merge made of a bank", async () => {
+      const s = await open();
+      const { owner, friend, transactionId } = await bankedThenLapsed(s, 10, -2, "mrf");
+      const into = (await s.upsertDeviceUser(device(), "en")).userId;
+
+      expect(typeof (await s.mergeUsers(owner, into))).toBe("number");
+      expect(await accessEnd(s, into)).toBe(at(8));
+      expect(await s.revokeReferralWeek(friend, transactionId)).toBe(true);
+      expect(await s.bankedDays(into)).toBe(0);
+      expect(await s.bonusUntil(into)).toBe(at(0));
+      expect(await accessEnd(s, into)).toBe(at(0));
+    });
+
+    it("takes a refund back off the date a lapsed transfer left of a bank", async () => {
+      const s = await open();
+      const { owner: into, friend, transactionId } = await bankedThenLapsed(s, 10, -2, "ltr");
+      const source = (await s.upsertDeviceUser(device(), "en")).userId;
+      expect(await s.putEntitlement(source, { expiresAt: at(-20), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+
+      expect(await s.moveEntitlement(source, into, at(1))).toBe(true);
+      expect(await accessEnd(s, into)).toBe(at(8));
+      expect(await s.revokeReferralWeek(friend, transactionId)).toBe(true);
+      expect(await s.bankedDays(into)).toBe(0);
+      expect(await s.bonusUntil(into)).toBe(at(0));
+      expect(await accessEnd(s, into)).toBe(at(0));
     });
 
     it("banks the date a transfer source kept exactly once when a purchase arrives", async () => {

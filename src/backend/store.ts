@@ -3073,9 +3073,11 @@ export type FreeDaysAction =
  * A bank exists only beside a live period. When a merge or transfer leaves a row with none, the
  * unused part of its bank becomes a date instead: `referralBonusEnd` already says where that bank
  * runs out on its own clock, and the unused part is what remains after `now`, the subscription end
- * and any dated week. Because the answer is a date it keeps part days exactly and needs no lapse
- * clock. A merge still keeps only the later of two dated weeks; unused bank time is added after
- * `now` or that date, whichever is later. A lapsed period arriving by a transfer is not a clock of
+ * and any dated week. A bank whose subscription end is missing never started running — rows left
+ * by the first transfers can still have that shape — so all of it is unused and none of it spends.
+ * Because the answer is a date it keeps part days exactly and needs no lapse clock. A merge still
+ * keeps only the later of two dated weeks; unused bank time is added after `now` or that date,
+ * whichever is later. A lapsed period arriving by a transfer is not a clock of
  * the destination's, so it cannot move that access end. A live period written by merge or transfer
  * banks what remains of the one surviving date.
  */
@@ -3086,7 +3088,8 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     const subscription = ms(s.subscriptionExpiresAt);
     const bonus = ms(s.bonusUntil);
     const lapseAt = Math.max(finite(subscription) ? subscription : -Infinity, finite(bonus) ? bonus : -Infinity);
-    if (s.bankedDays <= 0 || !finite(lapseAt) || lapseAt >= at) return s;
+    // No subscription end means this bank's clock never started, whatever a legacy dated week says.
+    if (s.bankedDays <= 0 || !finite(subscription) || lapseAt >= at) return s;
     return { ...s, bankedDays: Math.max(0, s.bankedDays - Math.floor((at - lapseAt) / 86_400_000)) };
   };
   const bankDated = (s: FreeDaysState, at: number): FreeDaysState => {
@@ -3101,11 +3104,15 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
   /** The part of a row's bank still unused at `at`, in milliseconds, on the row's own clock. */
   const unusedBankMs = (s: FreeDaysState, at: number): number => {
     if (s.bankedDays <= 0) return 0;
+    const subscription = ms(s.subscriptionExpiresAt);
+    // A bank without the subscription end it waits behind never started running: the dated week
+    // is free time of its own, not that clock. Legacy transfer rows can still hold this shape, and
+    // every day in such a bank is unused no matter what `bonusUntil` says.
+    if (!finite(subscription)) return s.bankedDays * 86_400_000;
     const end = ms(referralBonusEnd(s.bonusUntil, s.bankedDays, s.subscriptionExpiresAt));
     if (!finite(end)) return 0;
-    const subscription = ms(s.subscriptionExpiresAt);
     const bonus = ms(s.bonusUntil);
-    const started = Math.max(at, finite(subscription) ? subscription : -Infinity, finite(bonus) ? bonus : -Infinity);
+    const started = Math.max(at, subscription, finite(bonus) ? bonus : -Infinity);
     return Math.max(0, end - started);
   };
   /** The row-end rule: no live period, so whatever the bank still owes becomes a date and the bank empties. */
