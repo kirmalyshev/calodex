@@ -3,14 +3,16 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "bun:test";
 
 // Browser modules, loaded by a computed path: this tsconfig has no DOM, and a literal import would pull them into it.
 const load = (name: string) => import(`../${name}.ts`);
-const [{ forget, signIn }, queue, { setRedraw }, { keeper }] = await Promise.all(["api", "queue", "shell", "queue-keep"].map(load));
+const [{ forget, signIn }, queue, { forgetProfile, refreshProfile, setRedraw }, { keeper }] = await Promise.all(["api", "queue", "shell", "queue-keep"].map(load));
 
 const real = { fetch: globalThis.fetch, FileReader: (globalThis as Record<string, unknown>).FileReader };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 /** Every request the queue made, and the script that answers it. */
 let posts: string[] = [];
-let answer: (method: string, url: string, id: string | null) => Response | Promise<Response> = () => json({});
+let postTokens: (string | null)[] = [];
+let mints: string[] = [];
+let answer: (method: string, url: string, id: string | null, token: string | null) => Response | Promise<Response> = () => json({});
 
 /** What the browser holds at rest: the rows a reload brings back. */
 const rest = new Map<string, Record<string, unknown>>();
@@ -27,21 +29,48 @@ beforeAll(async () => {
     readAsDataURL() { this.result = "data:,"; queueMicrotask(() => this.onload?.()); }
   };
   globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
-    if (url === "/start/session/token") return json({ token: "t" });
+    if (url === "/start/session/token") return json({ token: mints.shift() ?? "t" });
     const method = init?.method ?? "GET";
-    const id = init?.body instanceof FormData ? String(init.body.get("clientId")) : null;
-    if (method === "POST" && id !== null) posts.push(id);
-    return await answer(method, String(url), id);
+    const auth = new Headers(init?.headers).get("authorization");
+    const token = auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : null;
+    const id = init?.body instanceof FormData ? String(init.body.get("clientId"))
+      : typeof init?.body === "string" ? String((JSON.parse(init.body) as { clientId?: string }).clientId ?? "") || null
+      : null;
+    if (method === "POST" && id !== null) { posts.push(id); postTokens.push(token); }
+    return await answer(method, String(url), id, token);
   }) as unknown as typeof fetch;
   setRedraw(async () => {});
   await signIn();
 });
-beforeEach(() => { posts = []; rest.clear(); for (const j of queue.jobsNow()) queue.dropJob(j); });
+beforeEach(() => { posts = []; postTokens = []; mints = []; rest.clear(); forgetProfile(); for (const j of queue.jobsNow()) queue.dropJob(j); });
 afterAll(() => { globalThis.fetch = real.fetch; (globalThis as Record<string, unknown>).FileReader = real.FileReader; setRedraw(null); forget(); });
 
 const photo = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
 const PROFILE = { profile: { user_id: "" }, entitlement: { active: false } };
 const settled = (result: unknown) => json({ kind: "settled", jobId: "j", result });
+const profileFor = (userId: string) => ({ ...PROFILE, profile: { user_id: userId }, limits: { maxPhotosPerMeal: 4, maxUploadBytes: 1_000_000, freeAnalysesLeft: 0 } });
+
+/** A server that knows which account each bearer belongs to. */
+const twoAccountAnswers = () => {
+  const owners = new Map([["token-a", "account-a"], ["token-b", "account-b"]]);
+  let firstLive = true;
+  const ownerOf = (token: string | null): string | undefined =>
+    token === "token-a" && !firstLive ? undefined : owners.get(token ?? "");
+  return {
+    answer: (method: string, url: string, _id: string | null, token: string | null) => {
+      const owner = ownerOf(token);
+      if (url.endsWith("/profile")) return owner === undefined ? json({ error: "unauthenticated" }, 401) : json(profileFor(owner));
+      if (method === "POST") {
+        if (owner === undefined) return json({ error: "unauthenticated" }, 401);
+        if (token === "token-a") { firstLive = false; return new Response("", { status: 502 }); }
+        return json({}, 202);
+      }
+      return settled({ kind: "outcome-unknown" });
+    },
+    signInFirst: async () => { mints = ["token-a"]; forget(); await signIn(); },
+    mintSecond: () => { mints = ["token-b"]; },
+  };
+};
 
 it("F1: a photo whose outcome is unknown stays, whatever other meal the day holds near it", async () => {
   answer = (method, url) => method === "POST" ? json({}, 202)
@@ -129,6 +158,42 @@ it("F16: a photo picked before the profile loaded is kept under its account, so 
   await queue.enqueue([photo()]);
   await Bun.sleep(20);
   expect([...rest.values()].map((r) => r.userId)).toEqual(["me"]);
+});
+
+it("a queued photo is posted only under the account it belongs to", async () => {
+  const accounts = twoAccountAnswers();
+  answer = accounts.answer;
+  await accounts.signInFirst();
+  await refreshProfile();
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  const job = queue.jobsNow()[0];
+  expect([job.state, postTokens]).toEqual(["waiting", ["token-a"]]);
+
+  accounts.mintSecond();
+  queue.retry(job);
+  await Bun.sleep(20);
+
+  expect(postTokens).toEqual(["token-a", "token-a"]);
+  expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
+});
+
+it("a queued meal update is posted only under the account it belongs to", async () => {
+  const accounts = twoAccountAnswers();
+  answer = accounts.answer;
+  await accounts.signInFirst();
+  await refreshProfile();
+  queue.enqueueUpdate({ id: "m1", items: [], kcal: 100 }, { kind: "reread" });
+  await Bun.sleep(20);
+  const job = queue.jobsNow()[0];
+  expect([job.state, postTokens]).toEqual(["failed", ["token-a"]]);
+
+  accounts.mintSecond();
+  queue.retry(job);
+  await Bun.sleep(20);
+
+  expect(postTokens).toEqual(["token-a", "token-a"]);
+  expect(queue.jobsNow()).toEqual([]);
 });
 
 it("F4: a photo the paywall refused goes once the account has paid, from the send and from the queue", async () => {
