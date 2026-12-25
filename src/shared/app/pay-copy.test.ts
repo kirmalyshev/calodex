@@ -119,6 +119,13 @@ describe("PAY_COPY", () => {
     expect(PAY_COPY.id!.purchasePendingNote).not.toContain("Anda");
     expect(PAY_COPY.tr!.purchasePendingNote).toContain("satın almaya gerek yok");
     expect(PAY_COPY.tr!.purchasePendingNote).not.toContain("satın almanız");
+    expect(PAY_COPY.es!.purchasePendingNote).toContain("El acceso se abrirá cuando se complete");
+    expect(PAY_COPY.de!.purchasePendingNote).toContain("Der Zugriff wird freigeschaltet");
+    expect(PAY_COPY.fr!.purchasePendingNote).toContain("Le paiement est toujours en attente de confirmation");
+    expect(PAY_COPY.vi!.purchasePendingNote).toContain("Bạn sẽ có quyền truy cập");
+    expect(PAY_COPY.nl!.purchasePendingNote).toContain("Je krijgt toegang zodra deze is gelukt");
+    expect(PAY_COPY["zh-Hans"]!.purchasePendingNote).toContain("即可解锁访问权限");
+    expect(PAY_COPY["zh-Hant"]!.purchasePendingNote).toContain("即可解鎖存取權限");
   });
 
   it("draws C's footer as the book does (pay-cal-c, ieat-app#3617)", () => {
