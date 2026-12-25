@@ -41,27 +41,36 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /**
  * CLDR's own unit words for the language, in every plural form `Intl` exposes here. The product
  * deliberately never formats measurements through `Intl` (lang.ts); this is a test oracle, not
- * product formatting. Matching from a word's start rather than its end lets the same words catch
+ * product formatting. Matching a full word from its start rather than its end lets the same word catch
  * ordinary case inflections — Hindi `मिनटों`, Russian `минут` — without a per-language grammar.
  */
-const localizedTimeWords = (lang: Lang): string[] => {
+const localizedTimeWords = (lang: Lang): { word: string; exact: boolean }[] => {
   const tag = LANG_TAG[lang];
-  const words = new Set<string>();
+  const words = new Map<string, boolean>();
   for (const unit of TIME_UNITS) {
     const formatted = new Intl.NumberFormat(tag, { style: "unit", unit, unitDisplay: "long" });
     for (const n of [0, 1, 2, 5, 11]) {
-      const word = formatted.format(n).replace(/[\p{Nd}\s\p{P}]+/gu, "").toLocaleLowerCase(tag);
-      if (word) words.add(word);
+      // ICU may give the long form as an abbreviation (`ம.` in Tamil before ICU 79). The dot is
+      // stripped from the oracle word, so whether the raw CLDR form ended in one has to be kept here.
+      const raw = formatted.format(n).toLocaleLowerCase(tag).replace(/[\p{Nd}\s]+/gu, "");
+      const word = raw.replace(/[\p{P}]+/gu, "");
+      if (!word) continue;
+      const exact = raw.endsWith(".") || (word.match(/\p{L}/gu) ?? []).length === 1;
+      words.set(word, (words.get(word) ?? true) && exact);
     }
   }
-  return [...words];
+  return [...words].map(([word, exact]) => ({ word, exact }));
 };
 
 const hasLocalizedTimeWord = (lang: Lang, text: string): boolean => {
   const lower = text.toLocaleLowerCase(LANG_TAG[lang]);
-  return localizedTimeWords(lang).some((word) => NO_SPACES.includes(lang)
-    ? lower.includes(word)
-    : new RegExp(`(?<![\\p{L}\\p{M}])${escapeRe(word)}`, "u").test(lower));
+  return localizedTimeWords(lang).some(({ word, exact }) => {
+    if (NO_SPACES.includes(lang)) return lower.includes(word);
+    // Full unit words keep prefix matching for inflections. Abbreviations and one-letter forms do not:
+    // Tamil `ம.` must catch `ம.` without calling the ordinary word `மீண்டும்` a duration.
+    const end = exact ? `(?![\\p{L}\\p{M}])` : "";
+    return new RegExp(`(?<![\\p{L}\\p{M}])${escapeRe(word)}${end}`, "u").test(lower);
+  });
 };
 
 describe("PAY_COPY", () => {
@@ -153,6 +162,8 @@ describe("PAY_COPY", () => {
     expect(hasLocalizedTimeWord("de", "Der Zugriff wird innerhalb weniger Minuten freigeschaltet.")).toBe(true);
     expect(hasLocalizedTimeWord("ja", "数分以内にアクセスが開きます。")).toBe(true);
     expect(hasLocalizedTimeWord("hi", "कुछ मिनटों में एक्सेस खुल जाएगा।")).toBe(true);
+    // ICU 78 abbreviates Tamil `hour` to `ம.`; that letter must not make `மீண்டும்` ("again") a time promise.
+    expect(hasLocalizedTimeWord("ta", PAY_COPY.ta!.purchasePendingNote)).toBe(false);
 
     // The alert keeps each language's own paywall register: Indonesian speaks to `kamu`, Turkish to informal `sen`.
     expect(PAY_COPY.id!.purchasePendingNote).toContain("kamu");
