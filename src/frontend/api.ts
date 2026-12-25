@@ -116,7 +116,7 @@ const send = (path: string, init: RequestInit, token: string): Promise<Response>
 const accountOf = async (token: string): Promise<string | null> => {
   const known = bearerAccounts.get(token);
   if (known !== undefined) return known;
-  const res = await send("/profile", { method: "GET" }, token);
+  const res = await send("/profile", { method: "GET", cache: "no-store" }, token);
   if (res.status === 401) return null;
   if (!res.ok) throw new Error(`GET /profile: ${res.status}`);
   const body = await res.json().catch(() => null) as { profile?: { user_id?: unknown } } | null;
