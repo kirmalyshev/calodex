@@ -21,6 +21,7 @@
 import { join } from "node:path";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { parseWorktrees, planFor, readEnvFile, SLOT_FILE, testDbNameFor, type WorktreeEntry } from "./dev-env.ts";
+import { readProcessScan } from "./dev-procs.ts";
 
 const SERVICES = ["backend", "web"] as const;
 type Service = (typeof SERVICES)[number];
@@ -66,29 +67,6 @@ export function sh(cmd: string[], cwd?: string): string | null {
   return r.success ? r.stdout.toString() : null;
 }
 
-/** pid → the command it is running. One `ps` for the whole machine rather than one per pidfile. */
-function processCommands(): Map<number, string> {
-  const out = new Map<number, string>();
-  for (const line of (sh(["ps", "-eo", "pid=,command="]) ?? "").split("\n")) {
-    const m = /^\s*(\d+)\s+(.*)$/.exec(line);
-    if (m) out.set(Number(m[1]), m[2]!);
-  }
-  return out;
-}
-
-/** pid → its working directory, which is what tells two worktrees' identical commands apart. */
-function processCwds(pids: number[]): Map<number, string> {
-  const out = new Map<number, string>();
-  if (pids.length === 0) return out;
-  const text = sh(["lsof", "-a", "-d", "cwd", "-p", pids.join(","), "-Fpn"]) ?? "";
-  let pid: number | null = null;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("p")) pid = Number(line.slice(1));
-    else if (line.startsWith("n") && pid !== null && !out.has(pid)) out.set(pid, line.slice(1));
-  }
-  return out;
-}
-
 /** Every TCP port something is LISTENing on, machine-wide. */
 function listeningPorts(): Set<number> {
   const out = new Set<number>();
@@ -104,6 +82,8 @@ export interface Row {
   branch: string;
   slot: number | null;
   exists: boolean;
+  /** `git worktree lock`'s reason — `""` when locked without one, undefined when not locked. */
+  locked: string | undefined;
   ports: Record<Service, number | undefined>;
   states: Record<Service, ServiceState>;
 }
@@ -156,14 +136,14 @@ function portsOf(path: string, slot: number | null, branch: string): Record<Serv
 }
 
 export function build(entries: WorktreeEntry[]): Row[] {
-  const commands = processCommands();
+  // THE MACHINE-WIDE SCAN, not `lsof -p` on the pidfiles' pids: `-p` exits 1 when ANY pid in the
+  // list is dead and answers NOTHING, so one stale pidfile in any checkout read every live stack
+  // here as "stale" — and a stale reading makes `retire` refuse a worktree over its own stack and
+  // `clean` keep everything.
+  const scan = readProcessScan();
+  const cwds = new Map<number, string>();
+  for (const d of scan.dirs ?? []) if (!cwds.has(d.pid)) cwds.set(d.pid, d.dir);
   const listening = listeningPorts();
-  const pids: number[] = [];
-  for (const e of entries) for (const s of SERVICES) {
-    const pid = pidIn(e.path, s);
-    if (pid !== null) pids.push(pid);
-  }
-  const cwds = processCwds(pids);
 
   return entries.map((e, i) => {
     const slot = slotOf(e.path, i === 0);
@@ -174,7 +154,7 @@ export function build(entries: WorktreeEntry[]): Row[] {
       const port = ports[s];
       const bound = port !== undefined && listening.has(port);
       if (pid === null) { states[s] = bound ? "other" : "down"; continue; }
-      const command = commands.get(pid) ?? null;
+      const command = scan.ps.get(pid)?.command ?? null;
       const dir = cwds.get(pid) ?? null;
       // ALL THREE, the same question `dev.sh` asks: alive, running THIS service, and running it out
       // of THIS worktree. A pidfile alone is a recycled pid waiting to be mistaken for a service.
@@ -182,7 +162,7 @@ export function build(entries: WorktreeEntry[]): Row[] {
         && (dir === e.path || dir.startsWith(e.path + "/"));
       states[s] = ours ? (bound ? "up" : "starting") : "stale";
     }
-    return { path: e.path, branch: e.branch, slot, exists: existsSync(e.path), ports, states };
+    return { path: e.path, branch: e.branch, slot, exists: existsSync(e.path), locked: e.locked, ports, states };
   });
 }
 
@@ -297,6 +277,24 @@ function facts(rows: Row[]): [string, string] {
 // ── Acting on a row ──────────────────────────────────────────────────────────────────────────
 
 export interface Step { label: string; cmd: string[]; cwd: string }
+
+/**
+ * The one way a plan's steps run, here, in `./dev retire` and in `./dev clean`: in order, each in
+ * the worktree it belongs to, stopping at the first failure — the recoverable half of a sequence
+ * that ends in something irreversible must not run when an earlier step did not do what it said.
+ * Each result line goes to `emit`, so a terminal pane and a plain stream can dress it their own
+ * way; the boolean is whether the plan ran to its end.
+ */
+export function runSteps(name: string, steps: Step[], emit: (line: string, ok: boolean) => void): boolean {
+  for (const s of steps) {
+    const r = Bun.spawnSync({ cmd: s.cmd, cwd: s.cwd, stdout: "pipe", stderr: "pipe" });
+    if (r.success) { emit(`✓ ${name}: ${s.label}`, true); continue; }
+    const why = (r.stderr.toString() || r.stdout.toString()).trim().split("\n").pop() ?? "failed";
+    emit(`✗ ${name}: ${s.label} — ${why}`, false);
+    return false;
+  }
+  return true;
+}
 
 /** The directory stands but its `.git` is gone — git refuses to remove such an entry by name. */
 const isHusk = (r: Row) => r.exists && !existsSync(join(r.path, ".git"));
@@ -437,6 +435,11 @@ export function localRetireBlocker(r: Row, mainPath: string, cwd: string): strin
   // ("'<path>/.git' does not exist"), and deleting it is not a step this view can run — nothing
   // here runs anything that is not the target's own command.
   if (isHusk(r)) return "its .git file is gone, so git cannot remove it; delete the directory by hand, then clear the entry";
+  // A LOCK IS THE OWNER'S OWN "DO NOT TOUCH", and it has to be read HERE, not left to git: `git
+  // worktree remove` refuses a locked worktree too, but only after the plan has already dropped
+  // its databases and env files — a gutted tree left standing. Refuse before any step runs, and
+  // say the lock's reason so a lock somebody else took still explains itself.
+  if (r.locked !== undefined) return `it is locked${r.locked === "" ? "" : ` — ${r.locked}`}`;
   // A missing directory is NOT a refusal: clearing that entry is the one useful thing left.
   if (!r.exists) return null;
   return retireDatabases(r.path).blocker;
@@ -567,16 +570,8 @@ async function interactive(initial: Row[], mainPath: string): Promise<void> {
     return k === "\r" || k === "\n" || k === "y" || k === "Y";
   };
 
-  const runPlan = async (name: string, steps: Step[]): Promise<void> => {
-    for (const step of steps) {
-      const r = Bun.spawnSync({ cmd: step.cmd, cwd: step.cwd, stdout: "pipe", stderr: "pipe" });
-      if (r.success) { log.push(`${GREEN}✓${RESET} ${name}: ${step.label}`); continue; }
-      // STOPS AT ITS OWN FIRST FAILURE. The recoverable half of a sequence that ends in something
-      // irreversible must not run when an earlier step did not do what it said.
-      const why = (r.stderr.toString() || r.stdout.toString()).trim().split("\n").pop() ?? "failed";
-      log.push(`${RED}✗${RESET} ${name}: ${step.label} — ${why}`);
-      return;
-    }
+  const runPlan = (name: string, steps: Step[]): void => {
+    runSteps(name, steps, (text, ok) => log.push(`${ok ? GREEN : RED}${text.slice(0, 1)}${RESET}${text.slice(1)}`));
   };
 
   const act = async (kind: "stop" | "clean" | "retire"): Promise<void> => {
@@ -603,7 +598,7 @@ async function interactive(initial: Row[], mainPath: string): Promise<void> {
     }
     log = refused;
     // Per worktree, so one that fails halfway does not cancel the others.
-    for (const [r, steps] of plans) await runPlan(r.branch, steps);
+    for (const [r, steps] of plans) runPlan(r.branch, steps);
   };
 
   process.stdout.write(ALT_ON);

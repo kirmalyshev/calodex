@@ -8,6 +8,7 @@ import { test, expect, describe, beforeAll, beforeEach, afterAll } from "bun:tes
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync, mkdirSync, cpSync, readFileSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { build } from "./dev-ls.ts";
 
 const HAS_PROC_TOOLS = Boolean(Bun.which("lsof")) && Boolean(Bun.which("ps")) && Boolean(Bun.which("bash")) && Boolean(Bun.which("nohup"));
 
@@ -235,6 +236,21 @@ exit $code
     expect(r.out).toContain("clear the stale worktree entry");
   });
 
+  test("a locked worktree is refused with the lock's reason, before anything irreversible", () => {
+    const w = addWt("locked");
+    mkdirSync(join(w, ".dev"));
+    derive(w, "locked");
+    git(main, "worktree", "lock", "--reason", "an agent is working here", w);
+    const r = retire([w]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("locked");
+    expect(r.out).toContain("an agent is working here");
+    expect(calls()).not.toContain(`${w}: dev down`);
+    expect(calls()).not.toContain("db.sh drop");
+    expect(existsSync(w)).toBe(true);
+    git(main, "worktree", "unlock", w);
+  });
+
   test("--decide=delete takes a tree with uncommitted changes", () => {
     const w = addWt("decide");
     writeFileSync(join(w, "new"), "x\n");
@@ -449,10 +465,10 @@ describe(".agent-fleet/ready.sh on a real repository", () => {
     writeFileSync(join(main, "src", "scripts", "db.sh"),
       `#!/bin/sh\necho "db.sh $@" >> "${log}"\n[ -f "${dir}/db-fail" ] && exit 1\nexit 0\n`);
     chmodSync(join(main, "src", "scripts", "db.sh"), 0o755);
-    cpSync(join(import.meta.dir, "dev-ready.sh"), join(main, "src", "scripts", "dev-ready.sh"));
+    cpSync(join(import.meta.dir, "dev.sh"), join(main, "src", "scripts", "dev.sh"));
     writeFileSync(join(main, "dev"), `#!/bin/sh
-if [ "$1" = "ready" ]; then shift; exec sh src/scripts/dev-ready.sh "$@"; fi
 echo "dev $@" >> "${log}"
+if [ "$1" = "ready" ]; then exec sh src/scripts/dev.sh "$@"; fi
 exit 0
 `);
     chmodSync(join(main, "dev"), 0o755);
@@ -512,6 +528,125 @@ exit 0
   });
 });
 
+// `seed` and `prompts` write into whatever database the environment names — and bun ranks the
+// CALLER's environment above `.env`, so a shell carrying another worktree's `EAIT__BACKEND__*`
+// aims them there. The command must clear the derived keys first. Real `dev.sh`, real
+// `dev-env.ts` and real `worktree.sh`; `bun` is a stand-in that answers `dev-env.ts` for real and
+// records the environment the seeder would have seen.
+describe("./dev seed and ./dev prompts cannot inherit another worktree's settings", () => {
+  let dir = "", main = "", log = "", stubbin = "";
+  const git = (cwd: string, ...args: string[]) => {
+    const r = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd, stdout: "pipe", stderr: "pipe" });
+    if (!r.success) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  };
+  const dev = (args: string[], cwd: string, env: Record<string, string>) => {
+    const r = Bun.spawnSync({ cmd: ["./dev", ...args], cwd, stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, ...env, PATH: `${stubbin}:${process.env.PATH}` } });
+    return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+  };
+  const calls = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+
+  beforeAll(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "dev-envleak-")));
+    main = join(dir, "main");
+    log = join(dir, "calls.log");
+    stubbin = join(dir, "stubbin");
+    git(dir, "init", "-q", "--bare", "-b", "main", "origin.git");
+    git(dir, "clone", "-q", "origin.git", "main");
+    writeFileSync(join(main, ".gitignore"), ".env\n.env.worktree\n.eait-slot\n.dev/\nnode_modules/\n");
+    mkdirSync(join(main, "src", "scripts"), { recursive: true });
+    for (const f of ["dev.sh", "dev-env.ts", "worktree.sh"]) {
+      cpSync(join(import.meta.dir, f), join(main, "src", "scripts", f));
+    }
+    writeFileSync(join(main, "dev"), `#!/bin/sh
+exec sh "$(dirname "$0")/src/scripts/dev.sh" "$@"
+`);
+    chmodSync(join(main, "dev"), 0o755);
+    mkdirSync(stubbin, { recursive: true });
+    // `dev-env.ts` runs for real — `setup` derives the worktree and `derived-keys` names the list
+    // `load_env` clears. Anything writing rows records what it inherited instead of writing.
+    const realBun = process.execPath.replaceAll("'", "'\\''");
+    writeFileSync(join(stubbin, "bun"), `#!/bin/sh
+echo "bun $*" >> "${log}"
+case "$1" in
+  src/scripts/dev-env.ts) exec '${realBun}' "$@" ;;
+  src/scripts/seed.ts | src/scripts/prompts.ts)
+    echo "$1: EAIT__BACKEND__DATABASE_URL=[\${EAIT__BACKEND__DATABASE_URL-UNSET}] EAIT_DB_NAME=[\${EAIT_DB_NAME-UNSET}]" >> "${log}"
+    ;;
+esac
+exit 0
+`);
+    chmodSync(join(stubbin, "bun"), 0o755);
+    git(main, "add", "-A");
+    git(main, "commit", "-qm", "init");
+    git(main, "push", "-q", "origin", "main");
+  });
+  afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
+  beforeEach(() => { if (existsSync(log)) rmSync(log); });
+
+  // `w-env`'s own `.env.worktree` derives `eait_w_env`; the calling shell carries ANOTHER
+  // worktree's `EAIT__BACKEND__DATABASE_URL` and `EAIT_DB_NAME`. The seeder must see neither.
+  const inherited = {
+    EAIT__BACKEND__DATABASE_URL: "postgres://eait_app:eait@127.0.0.1:5433/eait_other",
+    EAIT_DB_NAME: "eait_other",
+  };
+
+  test("a shell carrying another worktree's keys still seeds THIS worktree's database", () => {
+    const w = join(dir, "w-env-seed");
+    git(main, "worktree", "add", "-q", "-b", "w-env-seed", w);
+    const r = dev(["seed"], w, inherited);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toContain("eait_other");
+    expect(calls()).toContain("src/scripts/seed.ts: EAIT__BACKEND__DATABASE_URL=[UNSET] EAIT_DB_NAME=[eait_w_env_seed]");
+  });
+
+  test("./dev prompts clears the same inherited keys", () => {
+    const w = join(dir, "w-env-prompts");
+    git(main, "worktree", "add", "-q", "-b", "w-env-prompts", w);
+    const r = dev(["prompts", "list"], w, inherited);
+    expect(r.code).toBe(0);
+    expect(calls()).toContain("src/scripts/prompts.ts: EAIT__BACKEND__DATABASE_URL=[UNSET] EAIT_DB_NAME=[eait_w_env_prompts]");
+  });
+});
+
+// A pidfile names a process; the scan asks lsof for every process's cwd rather than handing it a
+// list — `lsof -p` exits 1 when ANY pid in the list is dead, and `build` then read nothing, so one
+// stale pidfile in any checkout made every live stack read "stale" and `retire`/`clean` misjudge.
+describe("dev-ls build beside a dead pidfile", () => {
+  let dir = "";
+  const entries = (...names: string[]) => names.map((n, i) => ({ path: join(dir, n), branch: n }));
+
+  beforeAll(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "dev-ls-scan-")));
+  });
+  afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
+
+  (HAS_PROC_TOOLS ? test : test.skip)("one dead pid in the list leaves a live stack recognised", async () => {
+    const dead = join(dir, "dead"), live = join(dir, "live");
+    for (const w of [dead, live]) mkdirSync(join(w, ".dev"), { recursive: true });
+    // A pidfile naming a pid that already exited.
+    const gone = Bun.spawn(["true"], { stdout: "ignore", stderr: "ignore" });
+    await gone.exited;
+    writeFileSync(join(dead, ".dev", "backend.pid"), `${gone.pid}\n`);
+    // A live "backend" out of `live`: pidfile names the launching shell, whose command carries the
+    // needle — the same shape ./dev up writes.
+    const started = Bun.spawnSync({
+      cmd: ["sh", "-c", "nohup bash -c 'exec -a \"bun src/backend/index.ts\" sleep 60' >/dev/null 2>&1 & echo $! > .dev/backend.pid"],
+      cwd: live, stdout: "pipe", stderr: "pipe",
+    });
+    expect(started.success).toBe(true);
+    const pid = Number(readFileSync(join(live, ".dev", "backend.pid"), "utf8").trim());
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const rows = build(entries("dead", "live"));
+      expect(rows[1]!.states.backend).toBe("starting");
+      expect(rows[0]!.states.backend).toBe("stale");
+    } finally {
+      try { process.kill(pid, "SIGTERM"); } catch {}
+    }
+  });
+});
+
 // `left.sh` only prints — the asserts are on WHICH lines, never on a deletion.
 describe(".agent-fleet/left.sh on a real repository", () => {
   let dir = "", main = "";
@@ -531,9 +666,9 @@ describe(".agent-fleet/left.sh on a real repository", () => {
     git(dir, "clone", "-q", "origin.git", "main");
     writeFileSync(join(main, "a"), "a\n");
     mkdirSync(join(main, "src", "scripts"), { recursive: true });
-    cpSync(join(import.meta.dir, "dev-left.sh"), join(main, "src", "scripts", "dev-left.sh"));
+    cpSync(join(import.meta.dir, "dev.sh"), join(main, "src", "scripts", "dev.sh"));
     writeFileSync(join(main, "dev"), `#!/bin/sh
-if [ "$1" = "left" ]; then shift; exec sh src/scripts/dev-left.sh "$@"; fi
+if [ "$1" = "left" ]; then exec sh src/scripts/dev.sh "$@"; fi
 exit 0
 `);
     chmodSync(join(main, "dev"), 0o755);
