@@ -44,7 +44,21 @@ if [ "$decide" != "--decide=delete" ]; then
   dirty=$(git -C "$tree" -c status.showUntrackedFiles=normal status --porcelain --ignore-submodules=none)
   [ -z "$dirty" ] || die "refusing: $tree has uncommitted changes"
   unpushed=$(git -C "$tree" rev-list --count HEAD --not --remotes)
-  [ "$unpushed" = "0" ] || die "refusing: $tree has $unpushed unpushed commit(s)"
+  if [ "$unpushed" != "0" ]; then
+    # UNPUSHED IS NOT UNMERGED. This repository squash-merges and deletes the branch, so after a
+    # pruning fetch the commits sit on no remote while every patch is in origin/main — the normal
+    # end of a fleet worktree. Prove it the way dev-clean.ts's mergedReason does: ancestry, then
+    # patch-ids. A stale origin/main can only REFUSE wrongly, never accept wrongly — ancestry and
+    # patch-id against a subset of main stay true against the whole of it.
+    git -C "$tree" fetch -q origin 2>/dev/null || true
+    if git -C "$tree" rev-parse -q --verify refs/remotes/origin/main >/dev/null 2>&1 &&
+       { git -C "$tree" merge-base --is-ancestor HEAD origin/main ||
+         ! git -C "$tree" cherry origin/main HEAD | grep -q '^+'; }; then
+      echo "retire: $unpushed commit(s) on no remote, but every patch is in origin/main — merged"
+    else
+      die "refusing: $tree has $unpushed unpushed commit(s) not in origin/main"
+    fi
+  fi
 fi
 
 # A tree somebody is working in is refused BEFORE its stack is stopped — checking afterwards would
@@ -59,6 +73,13 @@ for s in backend web; do
   [ -f "$f" ] || continue
   p=$(cat "$f")
   case "$p" in ''|*[!0-9]*) continue ;; esac
+  # Alive AND running THIS service AND rooted in the tree — the same three questions dev.sh asks.
+  # Without the middle one a recycled pid under a stale pidfile masks a stranger's process as ours.
+  case "$s" in
+    backend) needle='src/backend/index\.ts' ;;
+    web)     needle='src/frontend/server/index\.ts' ;;
+  esac
+  ps -o command= -p "$p" 2>/dev/null | grep -qE "$needle" || continue
   d=$(lsof -a -d cwd -p "$p" -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)
   case "$d" in "$tree"|"$tree"/*) own="$own $p" ;; esac
 done
@@ -95,11 +116,33 @@ if [ -f "$tree/dev" ] && [ -d "$tree/.dev" ]; then
   (cd "$tree" && ./dev down)
 fi
 
-# The databases exist only where a derivation happened. Without `.env.worktree` their names are
-# unknown — db.sh falls back to slot 0's `eait`/`eait__test`, and running it then would drop the
-# MAIN checkout's data. retirePlan skips the step for exactly this reason.
+# The databases exist only where a derivation happened — and only when `.env.worktree` NAMES
+# them. dev-env.ts writes that file in place, so a full disk can leave it empty or cut short;
+# db.sh then falls back to slot 0's `eait`/`eait__test` and the drop would take the MAIN
+# checkout's data. The name is read exactly as dev-ls.ts's dbNamesOf reads it: required, and
+# refused when it names something this repository cannot derive — slot 0's names above all. A
+# derived name is `eait_<branch>` and never contains `__test` (the test suffix), which a branch
+# cannot produce.
 if [ -f "$tree/.env.worktree" ]; then
-  (cd "$tree" && sh src/scripts/db.sh drop --yes)
+  db=$(sed -n 's/^EAIT_DB_NAME=//p' "$tree/.env.worktree" | head -1)
+  testdb=$(sed -n 's/^EAIT_TEST_DB_NAME=//p' "$tree/.env.worktree" | head -1)
+  case "$testdb" in
+    "") : ;;
+    eait__test) die "refusing: $tree/.env.worktree names slot 0's test database" ;;
+    eait_*) ;;
+    *) die "refusing: $tree/.env.worktree names a test database that is not this repo's: $testdb" ;;
+  esac
+  case "$db" in
+    "")
+      echo "retire: $tree/.env.worktree names no database — dropping nothing; its databases, if any, stay" >&2 ;;
+    *__test*|eait__test)
+      die "refusing: $tree/.env.worktree names '$db' — not a dev database name this repository derives" ;;
+    eait_*)
+      [ -f "$tree/src/scripts/db.sh" ] || die "refusing: $tree has no src/scripts/db.sh to drop $db"
+      (cd "$tree" && sh src/scripts/db.sh drop --yes) ;;
+    *)
+      die "refusing: $tree/.env.worktree names '$db' — not a database name this repository derives" ;;
+  esac
 fi
 
 # The slot claim and the generated env go back; `clean` refuses on its own if a stack is somehow

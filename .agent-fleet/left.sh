@@ -36,9 +36,12 @@ done | sort -u | while IFS= read -r parent; do
   for d in "$parent"/*/; do
     d=${d%/}
     echo "$registered" | grep -qxF "$d" && continue
-    if [ -f "$d/.eait-slot" ] || [ -f "$d/.env.worktree" ] ||
+    # `.eait-slot` or the `dev` + `dev-env.ts` pair: marks only this repository writes. A bare
+    # `.env.worktree` is not — another project can generate a file of that name.
+    if [ -f "$d/.eait-slot" ] ||
        { [ -f "$d/dev" ] && [ -f "$d/src/scripts/dev-env.ts" ]; }; then
-      du -sk "$d" 2>/dev/null | awk '{ printf "%s %s\n", $1 * 1024, $2 }' || printf -- "- %s\n" "$d"
+      # $1 *= 1024 rather than printing $2: a path with a space must not lose its tail.
+      du -sk "$d" 2>/dev/null | awk '{ $1 *= 1024; print }' || printf -- "- %s\n" "$d"
     fi
   done
 done
