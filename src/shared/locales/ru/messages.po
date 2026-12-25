@@ -346,7 +346,7 @@ msgstr "Определяем продукты"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Нет камеры — не беда. Выбери фото из галереи или просто скажи, что было на тарелке, — макросы будут в обоих случаях."
+msgstr "Нет камеры — не беда. Выбери фото из галереи или просто расскажи, что было на тарелке, — калории и БЖУ будут в любом случае."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

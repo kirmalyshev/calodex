@@ -835,7 +835,7 @@ const RU: WebCopy = {
   analyseMeal: "Проанализировать",
   firstTypeAsk: "Что было на тарелке?",
   yourMeal: "Твой приём пищи",
-  firstVerdictBeat: "Твои первые макросы",
+  firstVerdictBeat: "Первый пошёл",
   correctBeat: "Хорошо замечено. Пересчитаю цифры.",
   correctAsk: "Где я ошибся?",
   correctWhat: "Что это было",

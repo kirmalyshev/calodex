@@ -850,7 +850,7 @@ export const LOG_COPY: Localized<LogCopy> = {
     roughMore: "Скорее {grams}г",
     roughSent: "{item} — примерно {grams}г",
     agree: "Подтвердить",
-    firstVerdict: "Твои первые макросы",
+    firstVerdict: "Первый пошёл",
     correct: "Исправить",
     continueCta: "Продолжить",
     analysisFailedNote: "Ничего не записано. Фото сохранено.",
