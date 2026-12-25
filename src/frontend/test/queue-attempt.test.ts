@@ -209,6 +209,26 @@ it("a photo whose account was never proven is not posted after the bearer change
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
 
+it("a photo whose account proof was interrupted goes again under the same bearer", async () => {
+  let proofs = 0;
+  profileAnswer = () => {
+    proofs += 1;
+    if (proofs === 1) throw new Error("network down");
+    return json(profileFor("account-a"));
+  };
+  answer = (method) => method === "POST" ? json({}, 202) : settled({ kind: "outcome-unknown", mealId: "m1" });
+  mints = ["token-a"]; forget(); await signIn();
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  expect([queue.jobsNow()[0].state, posts]).toEqual(["waiting", []]);
+
+  await queue.flushQueue();
+  await Bun.sleep(20);
+
+  expect(postTokens).toEqual(["token-a"]);
+  expect(queue.jobsNow()).toEqual([]);
+});
+
 it("a queued meal update is posted only under the account it belongs to", async () => {
   const accounts = twoAccountAnswers();
   answer = accounts.answer;
