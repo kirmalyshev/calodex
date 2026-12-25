@@ -1,4 +1,4 @@
-// The screen after payment (#5251): thanks, and this person's road from today's weight to the
+// The screen after payment: thanks, and this person's road from today's weight to the
 // target, with up to three stops from their own answers. Pure: no clock, no React Native. The words
 // are `personal-road-copy.ts`; the answers are quoted from the onboarding content.
 //
@@ -20,7 +20,7 @@ import { BARRIERS, SITUATIONS, type Barrier, type Lang, type Profile, type Situa
 export type StopId = Barrier | Situation | "review";
 
 export interface PersonalRoad {
-  /** `open`: no weight or no target known. No date does not change the shape. */
+  /** `open`: no weight or no target known, or the target is already reached. No date does not change the shape. */
   shape: "lose" | "gain" | "keep" | "open";
   title: string;
   start: { weight: string; label: string } | null;
@@ -42,9 +42,6 @@ export interface PersonalRoadInput {
   reminders: MealReminders;
   /** iOS said no: every stop that needs a push is left out. */
   pushRefused: boolean;
-  hasMeals: boolean;
-  /** The server's evening line, `HH:MM`. */
-  eveningTime?: string;
 }
 
 /** The order of the day along the road: two stops are sorted by it, and two never share one. */
@@ -73,7 +70,7 @@ const OWN: ReadonlySet<Barrier> = new Set(["creeping", "not_enough"]);
 /**
  * One answer from each question. The second place is not left empty while a chosen answer has
  * another moment, whichever question it came from. On one moment twice the situation stays, except
- * against the goal's own barrier. `product/design/prototypes/post-purchase/stops.js` is the rule.
+ * against the goal's own barrier.
  */
 function pick(barriers: Barrier[], situations: Situation[]): (Barrier | Situation)[] {
   const moment = (x: Barrier | Situation): Moment => ANSWERS[x].moment;
@@ -98,14 +95,16 @@ export function personalRoad(input: PersonalRoadInput): PersonalRoad {
   const goal = p.goal ?? "maintain";
   const current = p.weight_kg;
   const target = goal === "maintain" ? current : p.target_weight_kg;
-  const shape = current === null || target === null ? "open" : goal === "maintain" ? "keep" : goal;
+  // Already at or past the target: no road, so none can run the wrong way.
+  const arrived = current !== null && target !== null
+    && (goal === "lose" ? current <= target : goal === "gain" && current >= target);
+  const shape = current === null || target === null || arrived ? "open" : goal === "maintain" ? "keep" : goal;
 
   // Calendar days in the account's zone, held at noon UTC so no offset moves the date.
   const today = localDate(zone, now);
   const dayLabel = (days: number) => dayMonthLong(lang).format(new Date(`${dateMinus(today, -days)}T12:00:00Z`));
 
-  const evening = input.eveningTime
-    ?? `${String(REMINDER_TIME.hour).padStart(2, "0")}:${String(REMINDER_TIME.minute).padStart(2, "0")}`;
+  const evening = `${String(REMINDER_TIME.hour).padStart(2, "0")}:${String(REMINDER_TIME.minute).padStart(2, "0")}`;
   // A line that needs a push is left out before the rule picks, so the next answer takes its place.
   const can = (x: Barrier | Situation) => {
     const { moment } = ANSWERS[x];
@@ -137,7 +136,7 @@ export function personalRoad(input: PersonalRoadInput): PersonalRoad {
     first: null,
     end: null,
   };
-  if (current === null || target === null) return road;
+  if (current === null || target === null || shape === "open") return road;
 
   if (shape === "keep") {
     road.title = fill(say.titleKeep, "weight", weight(current));

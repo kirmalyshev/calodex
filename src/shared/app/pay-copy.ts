@@ -871,7 +871,7 @@ export const PAY_COPY: Localized<PayCopy> = {
     welcomeTitle: "Всё готово",
     welcomeSub: "Теперь честно посчитаем каждый приём пищи, а план будет меняться вместе с весом.",
     welcomeBack: "К сегодняшнему дню",
-    subscribingPhone: "Оформление подписки",
+    subscribingPhone: "Подключаем подписку",
     goalCtaPhone: { lose: "Начать худеть", gain: "Начать набирать вес", maintain: "Удержать вес", none: "Считать калории" },
     subscribePhone: "Подписаться",
     seePlansPhone: "Посмотреть тарифы",

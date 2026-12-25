@@ -21,7 +21,7 @@ const road = (p: Partial<Profile> = {}, over: Partial<PersonalRoadInput> = {}) =
   const who = profile(p);
   return personalRoad({
     profile: who, basis: explainTargets(who, NOW).basis, lang: "ru", now: NOW, zone: "Europe/Berlin",
-    reminders: DEFAULT_MEAL_REMINDERS, pushRefused: false, hasMeals: false, ...over,
+    reminders: DEFAULT_MEAL_REMINDERS, pushRefused: false, ...over,
   });
 };
 const ids = (p: Partial<Profile>, over: Partial<PersonalRoadInput> = {}) => road(p, over).stops.map((s) => s.id);
@@ -41,7 +41,7 @@ describe("the three goals", () => {
   it("lose", () => {
     const r = road();
     expect(r.shape).toBe("lose");
-    expect(r.title).toBe("Спасибо! Идём к 68кг");
+    expect(r.title).toBe("Спасибо!\nИдём к 68кг");
     expect(r.start).toEqual({ weight: "74кг", label: "сегодня" });
     expect(r.first?.weight).toBe("73кг");
     expect(r.first?.label).toMatch(/^около \d+ (декабря|января|февраля)$/);
@@ -52,11 +52,11 @@ describe("the three goals", () => {
   it("gain goes up", () => {
     const r = road(GAIN);
     expect([r.shape, r.title, r.start?.weight, r.first?.weight, r.end?.weight])
-      .toEqual(["gain", "Спасибо! Идём к 70кг", "64кг", "65кг", "70кг"]);
+      .toEqual(["gain", "Спасибо!\nИдём к 70кг", "64кг", "65кг", "70кг"]);
   });
   it("keep has the corridor and the week stop a week from today", () => {
     const r = road(KEEP);
-    expect(r).toMatchObject({ shape: "keep", title: "Спасибо! Держим 61кг", first: null, end: { weight: "60–62кг", label: "" } });
+    expect(r).toMatchObject({ shape: "keep", title: "Спасибо!\nДержим 61кг", first: null, end: { weight: "60–62кг", label: "" } });
     expect(r.stops).toEqual([{ id: "review", label: "31 декабря", text: "Взвесься" }]);
   });
   it("counts the week in the account's zone", () => {
@@ -91,7 +91,7 @@ describe("what is missing", () => {
     for (const over of [{ height_cm: null }, { weight_kg: 74, target_weight_kg: 30 }]) {
       const r = road(over);
       expect(r.shape).toBe("lose");
-      expect(r.title).toStartWith("Спасибо! Идём к ");
+      expect(r.title).toStartWith("Спасибо!\nИдём к ");
       expect(r.first).toBeNull();
       expect(r.end?.label).toBe("");
     }
@@ -115,9 +115,9 @@ describe("imperial", () => {
 describe("reminders", () => {
   const set = (over: Partial<MealReminders>): MealReminders => ({ ...DEFAULT_MEAL_REMINDERS, ...over });
   const forgot = answers("lose", ["forgot"]);
-  it("writes the person's lunch time and the server's evening time", () => {
+  it("writes the person's lunch time and the evening line's own time", () => {
     expect(road(forgot, { reminders: set({ lunch: { on: true, time: "14:15" } }) }).stops[0]!.text).toBe("В 14:15 напомним записать обед");
-    expect(road(answers("lose", ["invisible"]), { eveningTime: "21:05" }).stops[0]!.text).toBe("Итог дня каждый вечер в 21:05");
+    expect(road(answers("lose", ["invisible"])).stops[0]!.text).toBe("Итог дня каждый вечер в 20:30");
   });
   it("lunch off: the next answer takes the place", () => {
     const off = { reminders: set({ lunch: { on: false, time: "12:30" } }) };
@@ -162,5 +162,50 @@ it("every language says a road that passes the claims lint", async () => {
         for (const [i, line] of text.entries()) expect(lintCopy({ [`${lang}.${i}`]: line })).toEqual([]);
       }
     }
+  }
+});
+
+// Every language of the product, `ar` included: a gap would put an English line on the road.
+it("every language has every line, with the English placeholders and no full stop", async () => {
+  const { LANGS } = await import("./types.ts");
+  const { PERSONAL_ROAD_COPY } = await import("./personal-road-copy.ts");
+  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+  for (const lang of LANGS) {
+    const copy = PERSONAL_ROAD_COPY[lang];
+    expect(copy, lang).toBeDefined();
+    expect(Object.keys(copy!).sort(), lang).toEqual(Object.keys(PERSONAL_ROAD_COPY.en).sort());
+    for (const [key, en] of Object.entries(PERSONAL_ROAD_COPY.en)) {
+      const line = copy![key as keyof typeof copy];
+      expect(holes(line!), `${lang}.${key}`).toEqual(holes(en));
+      expect(line, `${lang}.${key}`).not.toMatch(/[.。।]$|\s[—–-](\s|$)/);
+    }
+  }
+});
+
+it("breaks the title once, after the thanks, and nowhere else", async () => {
+  const { LANGS } = await import("./types.ts");
+  const { PERSONAL_ROAD_COPY } = await import("./personal-road-copy.ts");
+  for (const lang of LANGS) {
+    for (const [key, line] of Object.entries(PERSONAL_ROAD_COPY[lang] ?? {})) {
+      expect(line.split("\n").length, `${lang}.${key}`).toBe(key === "titleReach" || key === "titleKeep" ? 2 : 1);
+    }
+  }
+});
+
+it("writes the first of a French month as 1er", () => {
+  expect(road(KEEP, { lang: "fr", now: new Date("2026-12-25T12:00:00Z") }).stops[0]!.label).toBe("1er janvier");
+});
+
+describe("already at or past the target", () => {
+  for (const [name, over] of [
+    ["lose, at it", { weight_kg: 68 }], ["lose, past it", { weight_kg: 66 }],
+    ["gain, at it", { ...GAIN, weight_kg: 70 }], ["gain, past it", { ...GAIN, weight_kg: 72 }],
+  ] as [string, Partial<Profile>][]) {
+    it(`${name}: no road in the wrong direction`, () => {
+      const r = road({ ...over, barriers: ["too_long"] });
+      expect(r).toMatchObject({ shape: "open", title: "Спасибо!", first: null, end: null });
+      expect(r.start?.label).toBe("сегодня");
+      expect(r.stops.map((s) => s.id)).toEqual(["too_long"]);
+    });
   }
 });

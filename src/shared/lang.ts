@@ -487,9 +487,11 @@ export const monthYear = (lang: Lang, at: Date): string =>
 export const monthLabel = (lang: Lang, month: string): string =>
   monthYear(lang, new Date(`${month}-01T12:00:00Z`));
 
-/** "31 December" in the reader's language: a date on the road after payment. */
-export const dayMonthLong = (lang: Lang) =>
-  df(lang, { timeZone: "UTC", day: "numeric", month: "long" });
+/** "31 December" in the reader's language: a date on the road after payment. French writes the first as "1er", which `Intl` does not. */
+export const dayMonthLong = (lang: Lang) => {
+  const f = df(lang, { timeZone: "UTC", day: "numeric", month: "long" });
+  return { format: (d: Date): string => (lang === "fr" ? f.format(d).replace(/^1 /, "1er ") : f.format(d)) };
+};
 
 /** "24 Aug" in the reader's language — the day-of-month axes (trend charts, the weight chart). */
 export const dayMonth = (lang: Lang) =>
