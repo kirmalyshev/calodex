@@ -43,7 +43,7 @@ export interface MergeProfileWeightInput {
  *
  * The sign-in overlay is the gate: an account that finished onboarding sends none, and its pair is
  * exactly as it was. With an overlay the newer measurement wins by `weight_measured_at` — except on
- * a day both sides weighed in, where the merge's log already keeps the surviving account's own row.
+ * a shared day whose merged-log entry is the surviving account's own.
  */
 export function mergeProfileWeight(input: MergeProfileWeightInput): ProfileWeightPair | null {
   const { overlay, account, session } = input;
@@ -51,11 +51,18 @@ export function mergeProfileWeight(input: MergeProfileWeightInput): ProfileWeigh
   if (account.weight_kg === null) return overlay;
 
   const held = new Set([...account.manualWeightDates, ...account.healthWeightDates]);
-  const sameDay = [...session.manualWeightDates, ...session.healthWeightDates].some((date) => held.has(date));
+  const accountManual = new Set(account.manualWeightDates);
+  const sessionManual = new Set(session.manualWeightDates);
+  const overlaps = [...session.manualWeightDates, ...session.healthWeightDates].filter((date) => held.has(date));
+  // The exception is for a shared day whose LOG entry is the account's. A typed account entry
+  // always is; with no typed entry on either side, the imported rows collide and the account's
+  // survives. A typed session entry over an imported account one is the opposite case: the log's
+  // own manual-over-imported rule keeps the session's entry, so the measurement comparison decides.
+  const sameDayHeldByAccount = overlaps.some((date) => accountManual.has(date) || !sessionManual.has(date));
   const kept: ProfileWeightPair = {
     weight_kg: account.weight_kg,
     weight_measured_at: account.weight_measured_at,
   };
-  if (sameDay) return kept;
+  if (sameDayHeldByAccount) return kept;
   return isNewerMeasurement(overlay.weight_measured_at ?? "", account.weight_measured_at) ? overlay : kept;
 }

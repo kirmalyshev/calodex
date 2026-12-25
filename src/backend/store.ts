@@ -1726,8 +1726,8 @@ export interface Store {
    *
    * When the overlay carries a weight, both implementations apply `mergeProfileWeight` rather than
    * copying it blindly: `weight_kg` and `weight_measured_at` survive as one pair, the newer
-   * measurement wins, and a shared weigh-in day keeps the surviving account's pair because the
-   * merged log keeps its row. Without an overlay weight neither column is touched.
+   * measurement wins, and on a shared weigh-in day whose merged-log entry is the
+   * surviving account's, that account's pair stays. Without an overlay weight neither column is touched.
    */
   mergeUsers(
     fromUserId: string, intoUserId: string, overlay?: ProfilePatch,

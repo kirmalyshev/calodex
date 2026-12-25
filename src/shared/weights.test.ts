@@ -56,11 +56,20 @@ describe("mergeProfileWeight", () => {
     })).toEqual(account);
   });
 
-  it("an imported weigh-in is part of the same-day rule too", () => {
+  it("an imported collision is part of the same-day rule too", () => {
     expect(mergeProfileWeight({
       overlay: at(76, "2026-08-01T09:00:00.000Z"),
       account: { ...account, ...log([], ["2026-08-01"]) },
-      session: log(["2026-08-01"]),
+      session: log([], ["2026-08-01"]),
     })).toEqual(account);
+  });
+
+  it("does not call an imported account row the log's keeper when the session typed that day", () => {
+    const newerSession = at(76, "2026-08-01T09:00:00.000Z");
+    expect(mergeProfileWeight({
+      overlay: newerSession,
+      account: { ...account, ...log([], ["2026-08-01"]) },
+      session: log(["2026-08-01"]),
+    })).toEqual(newerSession);
   });
 });
