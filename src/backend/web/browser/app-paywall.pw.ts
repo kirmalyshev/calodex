@@ -10,7 +10,7 @@
 // computes a number the server did not already compute.
 
 import type { Page } from "@playwright/test";
-import { welcomePlateAlt, WELCOME_PLATES, type WebPaywall } from "@eait/shared";
+import { payCopyFor, welcomePlateAlt, WELCOME_PLATES, type WebPaywall } from "@eait/shared";
 import { offer } from "../page/offer.ts";
 import { expect, test, signIn } from "./fixtures.ts";
 
@@ -44,7 +44,7 @@ const PAYWALL = {
 
 /** Sign in, arm the profile answer with the paywall block, and open `#/pay` on it. */
 async function selling(page: Page, subject: string, patch: Partial<typeof PAYWALL> | Record<string, unknown> = {},
-    promo?: Record<string, unknown>): Promise<void> {
+    promo?: Record<string, unknown>, lang?: string): Promise<void> {
   await page.route("**/v1/profile", async (route) => {
     const res = await route.fetch();
     const body = await res.json();
@@ -58,6 +58,7 @@ async function selling(page: Page, subject: string, patch: Partial<typeof PAYWAL
     }
     body.paywall = JSON.parse(JSON.stringify(merged).replaceAll("{userId}", uid));
     if (promo !== undefined) body.promo = promo;
+    if (lang !== undefined) body.profile.lang = lang;
     await route.fulfill({ response: res, json: body });
   });
   await signIn(page, subject);
@@ -189,12 +190,12 @@ test("A · no promotion figures from the server: today's plans, no promotion any
 
 /** `/start/offer`'s A, rendered by its own module into this origin — the browser suite's backends
     sell nothing, so the page is served the way admin-order.pw.ts serves the admin's. */
-async function startOffer(page: Page, patch: Record<string, unknown>): Promise<void> {
+async function startOffer(page: Page, patch: Record<string, unknown>, lang: "en" | "ru" = "en"): Promise<void> {
   const paywall = { ...PAYWALL, ...patch } as unknown as WebPaywall;
   await page.route("**/start/offer", (r) => r.fulfill({
     status: 200, contentType: "text/html; charset=utf-8",
     body: offer({ step: "plans", paywall, checkoutUrl: "/start/checkout", privacyHref: null, termsHref: null,
-      closeHref: "/start/offer?step=try", timezone: "UTC", now: new Date(), lang: "en" }),
+      closeHref: "/start/offer?step=try", timezone: "UTC", now: new Date(), lang }),
   }));
   await page.goto("/start/offer");
 }
@@ -273,7 +274,7 @@ test("× walks A → B (try for free) → C (the special offer) → closes (#344
   const claim = page.locator(".pay .cta.p").first();
   await expect(claim).toHaveText("Claim");
   await expect(claim).toHaveAttribute("href", /pay\.example\/u\//);
-  const line = page.locator(".pay .pcol > p.t12.m").first();
+  const line = page.locator(".pay .pcol .same > p:not(.off)");
   await expect(line).toHaveText("€19.99 a year. Renews automatically. Cancel any time.");
   // Monthly stays a choice: the regular monthly, the store's own Subscribe, A's price-free line.
   await page.locator(".pay .plan2").nth(1).click();
@@ -468,4 +469,30 @@ test("free analyses on Home · N left, post-analysis paywall sheet, subscribe do
   await expect(page.locator(".paydock")).toHaveAttribute("href", "#/pay?blocked");
   await expect(page.locator(".free-left")).toHaveCount(0);
   await expect(page.locator(".cta.p", { hasText: /Upload a photo/i })).toHaveCount(0);
+});
+
+/** calodex_app#5356: Yearly, Monthly, Yearly — every box named stays where it was. */
+async function expectStill(page: Page, selectors: string[]): Promise<void> {
+  const boxes = () => Promise.all(selectors.map((s) => page.locator(s).boundingBox()));
+  const rows = page.locator(".plan2");
+  await rows.nth(0).click();
+  const yearly = await boxes();
+  expect(yearly).not.toContain(null);
+  for (const n of [1, 0]) {
+    await rows.nth(n).click();
+    expect(await boxes()).toEqual(yearly);
+  }
+}
+
+test("#/pay · another plan moves nothing, in Russian at 390 (calodex_app#5356)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await selling(page, "paywall-still", {}, undefined, "ru");
+  await expect(page.locator(".pay h1")).toHaveText(payCopyFor("ru").plansFreeTitle);
+  await expectStill(page, [".pay .hero", ".pay .pwp2", ".pay .cta.p", ".pay .paylinks"]);
+});
+
+test("/start/offer · another plan moves nothing, in Russian at 390 (calodex_app#5356)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startOffer(page, {}, "ru");
+  await expectStill(page, [".offer .heroimg", ".offer .pwp2", ".offer button.primary:visible", ".offer .fine"]);
 });
