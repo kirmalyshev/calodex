@@ -19,7 +19,7 @@
 // process tree, so this view does not have to know either rule and cannot get it wrong.
 
 import { join } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { parseWorktrees, planFor, readEnvFile, SLOT_FILE, testDbNameFor, type WorktreeEntry } from "./dev-env.ts";
 
 const SERVICES = ["backend", "web"] as const;
@@ -334,17 +334,55 @@ function cleanPlan(r: Row): Step[] {
     : [];
 }
 
+export interface RetireDatabases {
+  /** The dev and test names `db.sh drop` is expected to drop, or empty when there is nothing safe to drop. */
+  names: string[];
+  /** Why the retire must refuse before any irreversible step, or null. */
+  blocker: string | null;
+  /** A corruption the retire may carry on past because it means no drop is run at all, or null. */
+  warning: string | null;
+}
+
 /**
- * This worktree's own databases, or empty when it has never been given any. Never a default.
+ * This worktree's own databases, as a retire may act on them. Never a default.
  *
  * BOTH, because `db.sh drop` drops both — and a confirmation that names one of two databases is a
  * confirmation for a different operation than the one that runs. The test name is DERIVED from the
  * dev one rather than read, so a `.env.worktree` written before that key existed is named here
  * exactly as `worktree.sh` will fall back to it.
+ *
+ * THE NAMES ARE PROVEN, NOT TRUSTED. `db.sh` falls back to slot 0's `eait` and `eait__test` when a
+ * key is missing, which is correct only in the main checkout; in a linked worktree a full disk can
+ * leave `.env.worktree` empty or cut short, and a hand-written one can name anything. A missing dev
+ * name means NO DROP, never the fallback. A present dev name must be a derived-looking `eait_*`
+ * name, never slot 0's and never a test database, and a present test key must be exactly the test
+ * name derived from it — otherwise the drop could take another worktree's data.
  */
-function dbNamesOf(path: string): string[] {
-  const dev = readEnvFile(join(path, ".env.worktree")).EAIT_DB_NAME;
-  return dev === undefined ? [] : [dev, testDbNameFor(dev)];
+export function retireDatabases(path: string): RetireDatabases {
+  const none = { names: [], blocker: null, warning: null } satisfies RetireDatabases;
+  const envFile = join(path, ".env.worktree");
+  if (!existsSync(envFile)) return none;
+  const env = readEnvFile(envFile);
+  const dev = env.EAIT_DB_NAME;
+  const test = env.EAIT_TEST_DB_NAME;
+  if (dev === undefined || dev === "") {
+    return { ...none, warning: ".env.worktree names no database — dropping nothing; its databases, if any, stay" };
+  }
+  const blocker = (why: string): RetireDatabases => ({ ...none, blocker: why });
+  if (dev === "eait") return blocker(".env.worktree names slot 0's dev database");
+  if (!dev.startsWith("eait_") || dev.includes("__test")) {
+    return blocker(`.env.worktree names '${dev}' — not a dev database name this repository derives`);
+  }
+  const expectedTest = testDbNameFor(dev);
+  if (test !== undefined && test !== "") {
+    if (test === "eait__test") return blocker(".env.worktree names slot 0's test database");
+    if (!test.startsWith("eait_")) return blocker(`.env.worktree names a test database that is not this repo's: ${test}`);
+    if (test !== expectedTest) {
+      return blocker(`.env.worktree names test database '${test}', not '${expectedTest}' derived from its dev database`);
+    }
+  }
+  if (!existsSync(join(path, "src", "scripts", "db.sh"))) return blocker(`${path} has no src/scripts/db.sh to drop ${dev}`);
+  return { names: [dev, expectedTest], blocker: null, warning: null };
 }
 
 /**
@@ -358,21 +396,50 @@ function dbNamesOf(path: string): string[] {
  * `eait__test` without a `.env.worktree` to read — correct for slot 0, which IS those databases,
  * and catastrophic here.
  */
-export function retirePlan(r: Row, here: string): Step[] {
+export function retirePlan(r: Row, here: string, force = false): Step[] {
   // A worktree whose directory is gone has nothing to stop, drop or clean, and git will not remove
   // a registration whose tree is missing without being told to force it. One step, aimed at this
   // entry — not `git worktree prune`, which would also clear everyone else's.
   if (!r.exists) {
     return [{ label: "clear the stale worktree entry", cmd: ["git", "worktree", "remove", "--force", r.path], cwd: here }];
   }
-  const dbs = dbNamesOf(r.path);
+  const dbs = retireDatabases(r.path).names;
   return [
     ...stopPlan(r),
     // BEFORE `clean`, which removes the `.env.worktree` that names the databases.
     ...(dbs.length === 0 ? [] : [{ label: `drop the databases ${dbs.join(" and ")}`, cmd: ["sh", "src/scripts/db.sh", "drop", "--yes"], cwd: r.path }]),
     ...cleanPlan(r),
-    { label: "remove the worktree", cmd: ["git", "worktree", "remove", r.path], cwd: here },
+    // Plain by default: git itself refuses a tree that changed since the verdict. `force` is for
+    // a caller that has already judged and accepted that work, never for this plan to decide alone.
+    { label: "remove the worktree", cmd: force ? ["git", "worktree", "remove", "--force", r.path] : ["git", "worktree", "remove", r.path], cwd: here },
   ];
+}
+
+/** The physical path when there is one; the input when the directory is already gone. */
+function physical(path: string): string {
+  try { return realpathSync(path); } catch { return path; }
+}
+
+/**
+ * The refusals that belong to THIS repository even when its caller has already judged the work:
+ * which checkout the target is, whether it can be removed at all, and whether its env file can
+ * name databases that are safe to drop. Uncommitted work, unpushed commits and occupants are the
+ * caller's question — `./dev clean` asks them through `retireBlocker`, and agent-fleet asks them
+ * before it ever runs the hook.
+ */
+export function localRetireBlocker(r: Row, mainPath: string, cwd: string): string | null {
+  const target = physical(r.path);
+  const main = physical(mainPath);
+  const here = physical(cwd);
+  if (target === main) return "it is the main worktree";
+  if (target === here || here.startsWith(target + "/")) return "you are standing in it";
+  // A husk IS a refusal: `git worktree remove --force` fails validation while the directory stands
+  // ("'<path>/.git' does not exist"), and deleting it is not a step this view can run — nothing
+  // here runs anything that is not the target's own command.
+  if (isHusk(r)) return "its .git file is gone, so git cannot remove it; delete the directory by hand, then clear the entry";
+  // A missing directory is NOT a refusal: clearing that entry is the one useful thing left.
+  if (!r.exists) return null;
+  return retireDatabases(r.path).blocker;
 }
 
 /**
@@ -383,13 +450,8 @@ export function retirePlan(r: Row, here: string): Step[] {
  * work is the one case where the loss is unrecoverable and invisible from this table.
  */
 export function retireBlocker(r: Row, mainPath: string, cwd: string): string | null {
-  if (r.path === mainPath) return "it is the main worktree";
-  if (r.path === cwd || cwd.startsWith(r.path + "/")) return "you are standing in it";
-  // A husk IS a refusal: `git worktree remove --force` fails validation while the directory stands
-  // ("'<path>/.git' does not exist"), and deleting it is not a step this view can run — nothing
-  // here runs anything that is not the target's own command.
-  if (isHusk(r)) return "its .git file is gone, so git cannot remove it; delete the directory by hand and x clears the entry";
-  // A missing directory is NOT a refusal: clearing that entry is the one useful thing left.
+  const local = localRetireBlocker(r, mainPath, cwd);
+  if (local) return local;
   if (!r.exists) return null;
   // AN UNANSWERABLE GUARD IS A REFUSAL, never a pass: "git did not say" and "nothing to lose"
   // cannot resolve the same way when the next step drops a database and removes a directory.

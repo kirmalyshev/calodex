@@ -7,6 +7,13 @@
 #   ./dev restart [same flags]       bare: whatever `up` last asked for, including what has crashed
 #   ./dev status                     this worktree
 #   ./dev ls [--plain]               EVERY worktree on this machine, and what each is running
+#   ./dev retire <worktree>          retire one registered worktree: stop its stack, drop its
+#                                    two databases, clean its env files, remove the worktree.
+#                                    `--decide=delete` forces the removal for a caller that has
+#                                    already decided its uncommitted work may go.
+#   ./dev ready <worktree>           prepare a new worktree: copy the main checkout's `.env`,
+#                                    install, derive its slot, create its two databases, seed.
+#   ./dev left                       list provable leftovers of worktrees that are gone; delete nothing.
 #   ./dev clean                      retire every finished worktree: merged (or its PR merged or
 #                                    closed), clean, pushed, nothing running in it but its own
 #                                    stack, never the main checkout. Stops its stack, drops its two
@@ -541,6 +548,9 @@ case "${1:-}" in
   status)  cmd_status ;;
   ls)      shift; exec bun src/scripts/dev-ls.ts "$@" ;;
   clean)   shift; exec bun src/scripts/dev-clean.ts "$@" ;;
+  retire)  shift; exec bun src/scripts/dev-retire.ts "$@" ;;
+  ready)   shift; exec sh src/scripts/dev-ready.sh "$@" ;;
+  left)    shift; exec sh src/scripts/dev-left.sh "$@" ;;
   logs)    shift; cmd_logs "$@" ;;
   db)      shift; exec sh src/scripts/db.sh "$@" ;;
   # BEFORE `ensure_env`, deliberately: this is what puts bun on the machine, so it cannot be a
