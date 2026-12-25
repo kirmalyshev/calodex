@@ -385,28 +385,36 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
             priorRewardDays,
           );
           const moving = mutation.step.kind === "transfer" || mutation.step.kind === "merge";
-          for (let account = 0; account < accountCount; account++) {
-            const beforeCount = freeDayCount(before.mem[account]!, stores.clock.now);
-            const afterCount = freeDayCount(after.mem[account]!, stores.clock.now);
-            const growth = afterCount - beforeCount;
-            if (growth > 0 && !moving && (allowance === 0 || growth > allowance)) {
-              return { ok: false, failure: {
-                kind: "free-growth", stepIndex: index, step,
-                message: `account ${account} gained ${growth} free day(s) outside a gift of at most ${allowance}`,
-                memory: { before: before.mem[account], after: after.mem[account] },
-              } };
+          const sides = [
+            { name: "memory", beforeRows: before.mem, afterRows: after.mem },
+            ...(before.pg !== undefined && after.pg !== undefined ? [{ name: "postgres", beforeRows: before.pg, afterRows: after.pg }] : []),
+          ];
+          for (const side of sides) {
+            for (let account = 0; account < accountCount; account++) {
+              const beforeCount = freeDayCount(side.beforeRows[account]!, stores.clock.now);
+              const afterCount = freeDayCount(side.afterRows[account]!, stores.clock.now);
+              const growth = afterCount - beforeCount;
+              if (growth > 0 && !moving && (allowance === 0 || growth > allowance)) {
+                return { ok: false, failure: {
+                  kind: "free-growth", stepIndex: index, step,
+                  message: `${side.name}: account ${account} gained ${growth} free day(s) outside a gift of at most ${allowance}`,
+                  memory: { before: before.mem[account], after: after.mem[account] },
+                  postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg[account], after: after.pg[account] },
+                } };
+              }
             }
-          }
-          if (moving) {
-            const sum = (rows: AccountSnapshot[]): number => rows.reduce((n, row) => n + freeDayCount(row, stores.clock.now), 0);
-            const beforeSum = sum(before.mem);
-            const afterSum = sum(after.mem);
-            if (afterSum > beforeSum) {
-              return { ok: false, failure: {
-                kind: "move-growth", stepIndex: index, step,
-                message: `a ${mutation.step.kind} grew the two sides' free days together from ${beforeSum} to ${afterSum}`,
-                memory: { before: before.mem, after: after.mem },
-              } };
+            if (moving) {
+              const sum = (rows: AccountSnapshot[]): number => rows.reduce((n, row) => n + freeDayCount(row, stores.clock.now), 0);
+              const beforeSum = sum(side.beforeRows);
+              const afterSum = sum(side.afterRows);
+              if (afterSum > beforeSum) {
+                return { ok: false, failure: {
+                  kind: "move-growth", stepIndex: index, step,
+                  message: `${side.name}: a ${mutation.step.kind} grew the accounts' free days together from ${beforeSum} to ${afterSum}`,
+                  memory: { before: before.mem, after: after.mem },
+                  postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg, after: after.pg },
+                } };
+              }
             }
           }
         }
