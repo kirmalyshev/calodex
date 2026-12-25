@@ -8,6 +8,9 @@ import { MERGE_COLUMNS, MERGE_TABLES, RLS_TABLES } from "./store.pg.ts";
 const src = readFileSync(join(import.meta.dir, "store.pg.ts"), "utf8");
 const merge = src.slice(src.indexOf("    async mergeUsers("), src.indexOf("    async getProfile("));
 const paid = src.slice(src.indexOf("async function writeEntitlement("), src.indexOf("async function writeEntitlement(") + 1500);
+const free = merge.includes("writeFreeDays")
+  ? src.slice(src.indexOf("async function writeFreeDays("), src.indexOf("async function writeFreeDays(") + 1000)
+  : "";
 
 it("has a merge rule for every user-scoped table, and a statement for every rule of its own", () => {
   expect(Object.keys(MERGE_TABLES).sort()).toEqual(Object.keys(RLS_TABLES).sort());
@@ -25,6 +28,6 @@ it("has a merge rule for every column of users the schema adds, and writes the o
   ]);
   expect(Object.keys(MERGE_COLUMNS).sort()).toEqual([...columns].sort());
   for (const [column, rule] of Object.entries(MERGE_COLUMNS)) {
-    if (rule === "own") expect([column, (merge + paid).includes(column)]).toEqual([column, true]);
+    if (rule === "own") expect([column, (merge + paid + free).includes(column)]).toEqual([column, true]);
   }
 });

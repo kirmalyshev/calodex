@@ -1,15 +1,15 @@
 // The memory store's own units — the shapes the contract suite cannot reach through the port.
 //
-// `bankedRunningEnd` and `bankedLapseAt` exist because Postgres's `greatest` IGNORES a null
-// subscription end while the shapes `referralBonusEnd` and `Math.max` were called with did not —
-// `referralBonusEnd` needs a finite end to run the bank at all, and `Math.max(NaN, x)` is NaN.
-// The state that needs it (`referral_banked_days > 0` beside a null `entitlement_expires_at`,
-// e.g. a merged account's bank on a survivor with no subscription) is unreachable through the
-// Store port today — the bank moves with the clock pair — so this is parity hardening pinned at
-// the level where the two implementations can actually disagree.
+// `bankedRunningEnd` exists because Postgres's `greatest` IGNORES a null subscription end while
+// the shapes `referralBonusEnd` and `Math.max` were called with did not — `referralBonusEnd` needs
+// a finite end to run the bank at all, and `Math.max(NaN, x)` is NaN. The state that needs it
+// (`referral_banked_days > 0` beside a null `entitlement_expires_at`, e.g. a merged account's bank
+// on a survivor with no subscription) is unreachable through the Store port today — the bank moves
+// with the clock pair — so this is parity hardening pinned at the level where the two
+// implementations can actually disagree.
 
 import { describe, expect, it } from "bun:test";
-import { bankedLapseAt, bankedRunningEnd } from "./store.memory.ts";
+import { bankedRunningEnd } from "./store.memory.ts";
 
 const day = (n: number, from = 0) => new Date(from + n * 86_400_000).toISOString();
 
@@ -35,24 +35,5 @@ describe("bankedRunningEnd", () => {
     const end = bankedRunningEnd(null, 7, null);
     expect(end).not.toBeNull();
     expect(Date.parse(end!)).toBeLessThan(Date.now());
-  });
-});
-
-describe("bankedLapseAt", () => {
-  // The spend's lapse instant: `greatest(entitlement_expires_at, bonus_until)` in `store.pg.ts`.
-  it("is the dated week's end when the subscription end is missing", () => {
-    expect(bankedLapseAt(null, day(5))).toBe(Date.parse(day(5)));
-    expect(bankedLapseAt(undefined, day(5))).toBe(Date.parse(day(5)));
-  });
-
-  it("is the later of the two when both exist, and the subscription's when no dated week does", () => {
-    expect(bankedLapseAt(day(9), day(5))).toBe(Date.parse(day(9)));
-    expect(bankedLapseAt(day(2), day(5))).toBe(Date.parse(day(5)));
-    expect(bankedLapseAt(day(9), null)).toBe(Date.parse(day(9)));
-  });
-
-  it("is -Infinity — no lapse — when neither exists, the all-null `greatest` failing its `< now()`", () => {
-    expect(bankedLapseAt(null, null)).toBe(-Infinity);
-    expect(bankedLapseAt(undefined, undefined)).toBe(-Infinity);
   });
 });

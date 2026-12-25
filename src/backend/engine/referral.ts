@@ -3,8 +3,9 @@
 //
 // THE FRIEND'S WEEK is granted HERE, by redemption, because joining is the thing it rewards. THE
 // REFERRER'S is not, and no route grants it: it comes from `applyRevenueCatEvent`, at the friend's
-// first paid period, because a sign-up is free to farm and a payment is not. Both weeks land in
-// `users.bonus_until`, the third grant `entitlementLive` counts.
+// first paid period, because a sign-up is free to farm and a payment is not. A week is dated in
+// `users.bonus_until` when no live subscription is in the way, and waits in
+// `users.referral_banked_days` when there is one; `entitlementLive` counts either.
 
 import { currentBrand, DEFAULT_APP, normalizeReferralCode, type AdminWindowEcho, type ProfileResponse, type ReferralView } from "@eait/shared";
 import type { Config } from "../config.ts";

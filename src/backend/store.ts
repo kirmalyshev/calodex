@@ -22,7 +22,7 @@ import type {
 import type { FoodRef, MealReminders, OffProduct, SavedMeal } from "@eait/shared";
 import type { ArmScreens, FunnelDimensions, FunnelFilters, MealItem, ScreenTemplate, ScreenTemplateDraft, TemplateSlot } from "@eait/shared";
 import type { RouteResult } from "./llm/port.ts";
-import { ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { ONBOARDING_EVENT_CONTEXT_KEYS, entitlementActive, referralBonusEnd } from "@eait/shared";
 
 /**
  * The turn's cutoff, when a call is part of one — carried as async context because adding it to
@@ -1965,20 +1965,22 @@ export interface Store {
   /** The referral week's end, or null when there has never been one. Past dates are returned as they are. */
   bonusUntil(userId: string): Promise<string | null>;
   /**
-   * `users.referral_banked_days`: a PAYING referrer's reward, in days, waiting behind their
-   * subscription rather than dated — a date set past this period's end would be overtaken by the
-   * next renewal. They run from the subscription's end (`referralBonusEnd`); a new period written
-   * after a lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
-   * part-day lapse spends nothing of that day. 0 when none.
+   * `users.referral_banked_days`: free days waiting behind a live subscription rather than dated —
+   * a paying referrer's reward, an invited friend's week redeemed during one, or a free code's
+   * days. They run from the subscription's end (`referralBonusEnd`); a new period written after a
+   * lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
+   * part-day lapse spends nothing of that day. A merge or transfer that leaves the row without a
+   * live period turns the unused bank into `bonus_until` instead, so no bank is stranded without
+   * the clock it runs from. 0 when none.
    */
   bankedDays(userId: string): Promise<number>;
   /**
-   * Apply somebody's code to this account, and start ITS week: `bonus_until` becomes
-   * `greatest(now, bonus_until) + days`, in the same statement that sets `referred_by` — and that
-   * statement only matches while `referred_by` is still null, so two racing redemptions apply one.
-   * The other answers are read after the guarded write found nothing to do, and wrote nothing.
-   * The same statement refuses an account that has ever paid (`paid`), and stamps `referred_at` —
-   * what `grantReferralWeek` compares a payment's time against.
+   * Apply somebody's code to this account and credit ITS week in the same transaction. The guarded
+   * statement sets `referred_by` only while it is still null, so two racing redemptions apply one;
+   * `freeDays` then decides whether the days wait in the bank behind a live period or extend
+   * `bonus_until`. The other answers are read after the guarded write found nothing to do, and
+   * wrote nothing. The same statement refuses an account that has ever paid (`paid`), and stamps
+   * `referred_at` — what `grantReferralWeek` compares a payment's time against.
    */
   redeemReferral(userId: string, code: string, days: number): Promise<RedeemOutcome>;
   /** A campaign code by its (upper-case) text, or null. */
@@ -2000,10 +2002,11 @@ export interface Store {
    */
   disablePromoCode(code: string, nowMs: number): Promise<PromoCode | null>;
   /**
-   * Redeem a FREE or TRIAL code for this account: one guarded write that checks the end date and the cap,
-   * records the redemption (one campaign redemption per account, ever — the primary key) and, only for
-   * FREE, moves `bonus_until` to `greatest(now, bonus_until) + days`, together. Racing redemptions of the
-   * last slot apply one. A TRIAL redeems the account for its checkout link but grants nothing here.
+   * Redeem a FREE or TRIAL code for this account: one guarded write that checks the end date and the cap
+   * and records the redemption (one campaign redemption per account, ever — the primary key). Only for
+   * FREE it also credits the days, and `freeDays` decides whether they wait in the bank behind a live
+   * period or extend `bonus_until`. Racing redemptions of the last slot apply one. A TRIAL redeems the
+   * account for its checkout link but grants nothing here.
    */
   redeemPromoCampaign(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
   /**
@@ -2016,9 +2019,9 @@ export interface Store {
   /**
    * The referrer's reward for `referredId`'s first paid period: record the grant (once per friend,
    * ever — the insert is `on conflict do nothing`; only a payment at or after `referred_at`, compared
-   * inside that insert) and, only if it inserted, move the REFERRER's
-   * `bonus_until` to `greatest(now, bonus_until, their subscription's expiry) + days`. False when
-   * nothing was granted: nobody referred this account, or its referrer was already paid for it.
+   * inside that insert) and, only if it inserted, credit the REFERRER's days to the bucket the rule
+   * below names. False when nothing was granted: nobody referred this account, or its referrer was
+   * already paid for it.
    *
    * THE EARLIEST PAID PERIOD DECIDES. Deliveries are not ordered: a paid event OLDER than the one
    * the grant was made from re-sizes it to its own length and transaction, moving the referrer's
@@ -2057,7 +2060,7 @@ export interface Store {
   sponsorCodeSent(code: string, sentTo: string): Promise<void>;
   /** Every sponsor code, oldest first. */
   sponsorCodes(): Promise<SponsorCode[]>;
-  /** Redeem once, moving `bonus_until` in the same step. `unknown` when no sponsor code is `code`. */
+  /** Redeem once, crediting its days in the same step. `freeDays` decides whether they are banked or dated; `unknown` when no sponsor code is `code`. */
   redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown">;
   /** Count one referral redemption refusal. Names no account: the reason and the instant. */
   recordReferralRefusal(reason: ReferralRefusal): Promise<void>;
@@ -3038,6 +3041,147 @@ export interface Store {
 export interface ClockedEntitlement extends StoredEntitlement {
   expiresEventAt: string | null;
   lifetimeEventAt: string | null;
+}
+
+export interface FreeDaysState {
+  subscriptionExpiresAt: string | null;
+  bonusUntil: string | null;
+  bankedDays: number;
+}
+
+export interface FreeDaysResult extends FreeDaysState {
+  /** True when unused banked time became part of `bonusUntil` because the row was left without a live period. */
+  bankedBecameDate: boolean;
+}
+
+export type FreeDaysAction =
+  | { kind: "credit"; days: number; at: number }
+  | { kind: "subscription"; expiresAt: string; at: number }
+  | { kind: "transfer"; expiresAt: string | null; at: number }
+  | { kind: "transfer-source"; at: number }
+  | { kind: "merge"; other: FreeDaysState; expiresAt: string | null; at: number };
+
+/**
+ * The ONE rule both stores apply to free days: they never run inside a subscription period, paid
+ * or trial. A credit while one is live waits in the bank. When a live period is written over a
+ * dated week, the part still unused WHEN THE WRITE IS MADE moves to the same bank and the date is
+ * cleared, so a redelivery cannot move it again. The period's own start is deliberately not the
+ * measure: a notice arriving days late loses the overlap rather than inventing free time nobody
+ * was given. Banked days are whole days while they wait behind a live period: spending floors
+ * them, and banking an unused part rounds up. Pure, so the memory and Postgres stores cannot drift.
+ *
+ * A bank exists only beside a live period. When a merge or transfer leaves a row with none, the
+ * unused part of its bank becomes a date instead: `referralBonusEnd` already says where that bank
+ * runs out on its own clock, and the unused part is what remains after `now`, the subscription end
+ * and any dated week. A bank whose subscription end is missing never started running — rows left
+ * by the first transfers can still have that shape — so all of it is unused and none of it spends.
+ * Because the answer is a date it keeps part days exactly and needs no lapse clock. A merge still
+ * keeps only the later of two dated weeks; unused bank time is added after `now` or that date,
+ * whichever is later. A lapsed period arriving by a transfer is not a clock of
+ * the destination's, so it cannot move that access end. A live period written by merge or transfer
+ * banks what remains of the one surviving date.
+ */
+export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysResult {
+  const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
+  const finite = (v: number): boolean => Number.isFinite(v);
+  const spent = (s: FreeDaysState, at: number): FreeDaysState => {
+    const subscription = ms(s.subscriptionExpiresAt);
+    const bonus = ms(s.bonusUntil);
+    const lapseAt = Math.max(finite(subscription) ? subscription : -Infinity, finite(bonus) ? bonus : -Infinity);
+    // No subscription end means this bank's clock never started, whatever a legacy dated week says.
+    if (s.bankedDays <= 0 || !finite(subscription) || lapseAt >= at) return s;
+    return { ...s, bankedDays: Math.max(0, s.bankedDays - Math.floor((at - lapseAt) / 86_400_000)) };
+  };
+  const bankDated = (s: FreeDaysState, at: number): FreeDaysState => {
+    const bonus = ms(s.bonusUntil);
+    if (!finite(bonus) || bonus <= at) return s;
+    return {
+      ...s,
+      bonusUntil: null,
+      bankedDays: s.bankedDays + Math.ceil((bonus - at) / 86_400_000),
+    };
+  };
+  /** The part of a row's bank still unused at `at`, in milliseconds, on the row's own clock. */
+  const unusedBankMs = (s: FreeDaysState, at: number): number => {
+    if (s.bankedDays <= 0) return 0;
+    const subscription = ms(s.subscriptionExpiresAt);
+    // A bank without the subscription end it waits behind never started running: the dated week
+    // is free time of its own, not that clock. Legacy transfer rows can still hold this shape, and
+    // every day in such a bank is unused no matter what `bonusUntil` says.
+    if (!finite(subscription)) return s.bankedDays * 86_400_000;
+    const end = ms(referralBonusEnd(s.bonusUntil, s.bankedDays, s.subscriptionExpiresAt));
+    if (!finite(end)) return 0;
+    const bonus = ms(s.bonusUntil);
+    const started = Math.max(at, subscription, finite(bonus) ? bonus : -Infinity);
+    return Math.max(0, end - started);
+  };
+  /** The row-end rule: no live period, so whatever the bank still owes becomes a date and the bank empties. */
+  const endRow = (s: FreeDaysState, at: number): FreeDaysResult => {
+    const unused = unusedBankMs(s, at);
+    if (unused === 0) return { ...s, bankedDays: 0, bankedBecameDate: false };
+    const bonus = ms(s.bonusUntil);
+    const base = Math.max(at, finite(bonus) ? bonus : -Infinity);
+    return {
+      ...s,
+      bonusUntil: new Date(base + unused).toISOString(),
+      bankedDays: 0,
+      bankedBecameDate: true,
+    };
+  };
+  const laterDate = (a: string | null, b: string | null): string | null => {
+    const ams = ms(a);
+    const bms = ms(b);
+    if (!finite(ams)) return b;
+    if (!finite(bms) || ams >= bms) return a;
+    return b;
+  };
+
+  if (action.kind === "credit") {
+    if (entitlementActive(state.subscriptionExpiresAt, action.at)) {
+      return { ...state, bankedDays: state.bankedDays + action.days, bankedBecameDate: false };
+    }
+    const s = spent(state, action.at);
+    const bonus = ms(s.bonusUntil);
+    return {
+      ...s,
+      bonusUntil: new Date(Math.max(action.at, finite(bonus) ? bonus : 0) + action.days * 86_400_000).toISOString(),
+      bankedBecameDate: false,
+    };
+  }
+
+  if (action.kind === "merge") {
+    if (!entitlementActive(action.expiresAt, action.at)) {
+      const bonusUntil = laterDate(state.bonusUntil, action.other.bonusUntil);
+      const unused = unusedBankMs(state, action.at) + unusedBankMs(action.other, action.at);
+      if (unused === 0) return { ...state, bonusUntil, bankedDays: 0, bankedBecameDate: false };
+      const bonus = ms(bonusUntil);
+      const base = Math.max(action.at, finite(bonus) ? bonus : -Infinity);
+      return {
+        ...state,
+        bonusUntil: new Date(base + unused).toISOString(),
+        bankedDays: 0,
+        bankedBecameDate: true,
+      };
+    }
+    const here = spent(state, action.at);
+    const there = spent(action.other, action.at);
+    const merged = {
+      ...state,
+      bonusUntil: laterDate(here.bonusUntil, there.bonusUntil),
+      bankedDays: here.bankedDays + there.bankedDays,
+    };
+    return { ...bankDated(merged, action.at), bankedBecameDate: false };
+  }
+
+  if (action.kind === "transfer-source") return endRow(state, action.at);
+
+  if (action.kind === "transfer") {
+    if (!entitlementActive(action.expiresAt, action.at)) return endRow(state, action.at);
+    return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
+  }
+
+  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, bankedBecameDate: false };
+  return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
 }
 
 /**

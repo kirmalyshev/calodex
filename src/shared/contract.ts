@@ -1154,10 +1154,10 @@ export interface ReferralView {
   /** Weeks those rewards added: one per monthly friend, two per yearly one. */
   weeksEarned: number;
   /**
-   * Whole days of referral bonus BANKED past a live subscription's end (Kirill, 10 Oct): a paying
-   * referrer's weeks queue after the period they paid for and are used only if they stop — "N free
-   * weeks banked, used if you stop". Computed here from `bonus_until` and the subscription's expiry;
-   * 0 with no live subscription (the weeks are then in use, and `Entitlement.bonusUntil` says until
+   * Whole days of free time BANKED past a live subscription's end (Kirill, 10 Oct): a referrer's
+   * rewards, an invited friend's week redeemed during one, and free-code days queue after the
+   * period paid for and are used only if it stops — "N free weeks banked, used if you stop".
+   * 0 with no live subscription (the days are then in use, and `Entitlement.bonusUntil` says until
    * when), for a lifetime holder (nothing to stop), and when nothing is banked.
    */
   bankedDays: number;

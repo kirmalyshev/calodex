@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, entitlementActive, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -19,7 +19,7 @@ import { buildFoodIndex } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, freeDays, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
   type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
@@ -179,16 +179,12 @@ export function bankedRunningEnd(bonusUntil: string | null, bankedDays: number, 
 }
 
 /**
- * When a lapsed bank started running, as `greatest(entitlement_expires_at, bonus_until)` in
- * `store.pg.ts`'s spend: a null argument is ignored rather than poisoning the max, so a missing end
- * is -Infinity — and with both absent there is no lapse at all (`greatest(null, null)` is null,
- * which fails the `< now()` the same way `Number.isFinite` fails this).
+ * TEST HOOK, memory store only: write the legacy free-day shape no current Store method can —
+ * banked days whose subscription clock is gone. Rows like it are what the first entitlement
+ * transfers left behind, and the contract suite reproduces them rather than pretending the port
+ * can mint them. The symbol never widens the Store port.
  */
-export function bankedLapseAt(expiresAt: string | null | undefined, bonusUntil: string | null | undefined): number {
-  const ended = Date.parse(expiresAt ?? "");
-  const dated = Date.parse(bonusUntil ?? "");
-  return Math.max(Number.isFinite(ended) ? ended : -Infinity, Number.isFinite(dated) ? dated : -Infinity);
-}
+export const SEED_CLOCKLESS_FREE_DAYS = Symbol("memoryStore.seedClocklessFreeDays");
 
 export function memoryStore(opts: StoreOptions = {}): Store {
   const sessionTtlMs = opts.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
@@ -274,7 +270,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     revoked: boolean; bucket: "bonus" | "banked";
   };
   const referralGrants = new Map<string, Grant>();
-  /** `users.referral_banked_days` — a paying referrer's reward, waiting behind their subscription. */
+  /** `users.referral_banked_days` — free days waiting behind a live subscription. */
   const bankedDays = new Map<string, number>();
   const DAY_MS = 86_400_000;
   /** Move a grant's bucket by `delta` days: the dated week never below now (unset stays unset), the bank never below 0. */
@@ -312,19 +308,16 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `greatest(now, …dates) + days`, ignoring absent dates the way Postgres's `greatest` ignores nulls. */
   const extend = (days: number, ...from: (string | null | undefined)[]): string =>
     new Date(Math.max(now(), ...from.filter((d): d is string => !!d).map(Date.parse)) + days * 86_400_000).toISOString();
-  /** `spendBank` and `creditDays` in store.pg.ts: the same two rules. */
-  const spendBank = (id: string, at: number): void => {
-    const banked = bankedDays.get(id) ?? 0;
-    const lapsedAt = bankedLapseAt(entitlements.get(id)?.expiresAt, bonusUntil.get(id));
-    if (banked > 0 && Number.isFinite(lapsedAt) && lapsedAt < at) bankedDays.set(id, Math.max(0, banked - Math.floor((at - lapsedAt) / DAY_MS)));
-  };
+  /** `creditDays` in store.pg.ts: free days are the pure decider's answer in both stores. */
   const creditDays = (id: string, days: number, at: number): void => {
-    if (entitlementActive(entitlements.get(id)?.expiresAt, at)) {
-      bankedDays.set(id, (bankedDays.get(id) ?? 0) + days);
-      return;
-    }
-    spendBank(id, at);
-    bonusUntil.set(id, new Date(Math.max(at, Date.parse(bonusUntil.get(id) ?? "") || 0) + days * DAY_MS).toISOString());
+    const next = freeDays({
+      subscriptionExpiresAt: entitlements.get(id)?.expiresAt ?? null,
+      bonusUntil: bonusUntil.get(id) ?? null,
+      bankedDays: bankedDays.get(id) ?? 0,
+    }, { kind: "credit", days, at });
+    bankedDays.set(id, next.bankedDays);
+    if (next.bonusUntil === null) bonusUntil.delete(id);
+    else bonusUntil.set(id, next.bonusUntil);
   };
   /**
    * Per-user push state kept beside the profile (`users.timezone`, `push_slot`, `send_log`). Maps for the same reason
@@ -747,7 +740,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     };
   };
 
-  return {
+  const store: Store = {
     async upsertDeviceUser(deviceId, lang: Lang) {
       const existing = devices.get(deviceId);
       const userId = existing ?? crypto.randomUUID();
@@ -1225,9 +1218,20 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       for (const m of chat) if (m.userId === fromUserId) m.userId = intoUserId;
       // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
-      // The paid tier moves too: `mergeEntitlements`, the rule both stores apply.
+      // The paid tier moves too: `mergeEntitlements`, the rule both stores apply. The free-day
+      // decision is taken before either side's referral state is combined: without a live period
+      // each bank's unused remainder becomes a date, two dates keep only the later one, and a live
+      // period banks that date.
       const paid = mergeEntitlements(entitlements.get(fromUserId) ?? null, entitlements.get(intoUserId) ?? null, now());
-      if (paid && entitlementActive(paid.expiresAt, now())) for (const id of [fromUserId, intoUserId]) spendBank(id, now());
+      const freeState = (id: string) => ({
+        subscriptionExpiresAt: entitlements.get(id)?.expiresAt ?? null,
+        bonusUntil: bonusUntil.get(id) ?? null,
+        bankedDays: bankedDays.get(id) ?? 0,
+      });
+      const free = freeDays(freeState(intoUserId), {
+        kind: "merge", other: freeState(fromUserId), expiresAt: paid?.expiresAt ?? null, at: now(),
+      });
+      const movedDatedWeek = free.bonusUntil === null && (bonusUntil.has(fromUserId) || bonusUntil.has(intoUserId));
       if (paid) entitlements.set(intoUserId, paid);
       entitlements.delete(fromUserId);
       // The admin's grant moves the same way: into a gap, never over the survivor's own.
@@ -1305,10 +1309,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         referredBy.set(intoUserId, fromReferrer);
         referredAt.set(intoUserId, referredAt.get(fromUserId)!);
       }
-      const fromBanked = bankedDays.get(fromUserId);
-      if (fromBanked !== undefined) bankedDays.set(intoUserId, (bankedDays.get(intoUserId) ?? 0) + fromBanked);
-      const fromBonus = bonusUntil.get(fromUserId);
-      if (fromBonus !== undefined) bonusUntil.set(intoUserId, newest(bonusUntil.get(intoUserId), fromBonus));
+      bankedDays.set(intoUserId, free.bankedDays);
+      if (free.bonusUntil === null) bonusUntil.delete(intoUserId);
+      else bonusUntil.set(intoUserId, free.bonusUntil);
       const fromPromo = promoRedemptions.get(fromUserId);
       if (fromPromo !== undefined && !promoRedemptions.has(intoUserId)) promoRedemptions.set(intoUserId, fromPromo);
       promoRedemptions.delete(fromUserId);
@@ -1319,6 +1322,14 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         if (referrer === fromUserId && friend !== intoUserId) referredBy.set(friend, intoUserId);
       }
       for (const [friend, g] of referralGrants) if (g.referrerId === fromUserId && friend !== intoUserId) g.referrerId = intoUserId;
+      // Reward rows say where their days are held after the grants have followed the person: a
+      // dated week banked by a live period, or a bank turned back into a date when no period remains.
+      if (movedDatedWeek) {
+        for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
+      }
+      if (free.bankedBecameDate) {
+        for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
+      }
       for (const e of referralShares) if (e.referrerId === fromUserId) e.referrerId = intoUserId;
       for (const [t, owner] of referralRefunds) if (owner === fromUserId) referralRefunds.set(t, intoUserId);
       eraseReferrals(fromUserId);
@@ -1413,7 +1424,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (hasPaid(userId)) return "paid";
       referredBy.set(userId, owner);
       referredAt.set(userId, now());
-      bonusUntil.set(userId, extend(days, bonusUntil.get(userId)));
+      creditDays(userId, days, now());
       return "ok";
     },
 
@@ -1628,7 +1639,39 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!from || fromUserId === intoUserId || !users.has(intoUserId)) return false;
       const plan = planTransfer(from, entitlements.get(intoUserId) ?? null, eventAt, now());
       if (plan === null) return false;
-      if (entitlementActive(plan.into.expiresAt, now())) spendBank(intoUserId, now());
+      const writeFree = (userId: string, free: { bonusUntil: string | null; bankedDays: number }): void => {
+        bankedDays.set(userId, free.bankedDays);
+        if (free.bonusUntil === null) bonusUntil.delete(userId);
+        else bonusUntil.set(userId, free.bonusUntil);
+      };
+      const bankedToBonus = (userId: string): void => {
+        for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
+      };
+      if (plan.into.expiresAt !== null) {
+        const before = {
+          subscriptionExpiresAt: entitlements.get(intoUserId)?.expiresAt ?? null,
+          bonusUntil: bonusUntil.get(intoUserId) ?? null,
+          bankedDays: bankedDays.get(intoUserId) ?? 0,
+        };
+        const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
+        writeFree(intoUserId, free);
+        if (before.bonusUntil !== null && free.bonusUntil === null) {
+          for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
+        }
+        if (free.bankedBecameDate) bankedToBonus(intoUserId);
+      }
+      // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
+      // becomes the date that keeps the unused free time on the account the period left.
+      if (from.expiresAt !== null && plan.from.expiresAt === null) {
+        const before = {
+          subscriptionExpiresAt: from.expiresAt,
+          bonusUntil: bonusUntil.get(fromUserId) ?? null,
+          bankedDays: bankedDays.get(fromUserId) ?? 0,
+        };
+        const free = freeDays(before, { kind: "transfer-source", at: now() });
+        writeFree(fromUserId, free);
+        if (free.bankedBecameDate) bankedToBonus(fromUserId);
+      }
       entitlements.set(intoUserId, plan.into);
       entitlements.set(fromUserId, plan.from);
       return true;
@@ -1775,12 +1818,23 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // to and against no other, or a late renewal would be refused by an unrelated unlock.
       if (patch.expiresAt !== undefined) {
         if (current && current.expiresEventAt !== null && Date.parse(current.expiresEventAt) >= at) return false;
-        // BANKED REFERRAL DAYS ran from the lapse: a new period after one shows how many were used,
-        // and only what is left waits behind it. Postgres does the same in the same statement.
-        // The bank started running at the later of the subscription's end and the dated week's —
-        // a missing end ignored the way Postgres's `greatest` ignores the null (`bankedLapseAt`),
-        // so there is a lapse to spend from whenever at least one end exists.
-        if (Date.parse(patch.expiresAt) > now()) spendBank(userId, now());
+        // `freeDays` is the one decider: it spends what the lapse used and moves the unused part
+        // of a dated week into the bank before this new period replaces the record. Postgres makes
+        // the same decision on the row it has locked inside its clock-guarded write.
+        const before = {
+          subscriptionExpiresAt: current?.expiresAt ?? null,
+          bonusUntil: bonusUntil.get(userId) ?? null,
+          bankedDays: bankedDays.get(userId) ?? 0,
+        };
+        const free = freeDays(before, { kind: "subscription", expiresAt: patch.expiresAt, at: now() });
+        bankedDays.set(userId, free.bankedDays);
+        if (free.bonusUntil === null) bonusUntil.delete(userId);
+        else bonusUntil.set(userId, free.bonusUntil);
+        // Dated referral rewards moved with the date: their rows say where a refund or a late
+        // re-size takes its days back, exactly as the fold into a dated week relabels them there.
+        if (before.bonusUntil !== null && free.bonusUntil === null) {
+          for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
+        }
         entitlements.set(userId, {
           ...blank(current),
           expiresAt: patch.expiresAt,
@@ -3584,4 +3638,15 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       listeners.clear();
     },
   };
+
+  Object.assign(store, {
+    [SEED_CLOCKLESS_FREE_DAYS]: (userId: string, state: { bonusUntil: string | null; bankedDays: number }) => {
+      if (!users.has(userId)) throw new Error("seedClocklessFreeDays: no such user");
+      entitlements.delete(userId);
+      bankedDays.set(userId, state.bankedDays);
+      if (state.bonusUntil === null) bonusUntil.delete(userId);
+      else bonusUntil.set(userId, state.bonusUntil);
+    },
+  });
+  return store;
 }
