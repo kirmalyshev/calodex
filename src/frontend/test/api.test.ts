@@ -89,6 +89,23 @@ describe("a bearer that has expired is replaced, not surfaced", () => {
     expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["old-a", "new-a"]);
   });
 
+  it("re-mints only once for an account-scoped call", async () => {
+    let minted = 0;
+    answer = (call) => {
+      if (call.url === MINT) { minted += 1; return json({ token: minted === 1 ? "old-a" : minted === 2 ? "new-a" : "newer-a" }); }
+      if (call.url === "/api/v1/profile") {
+        if (call.token === "new-a" || call.token === "newer-a") return json({ profile: { user_id: "account-a" } });
+        return json({ error: "unauthenticated" }, 401);
+      }
+      return json({ error: "unauthenticated" }, 401);
+    };
+    await signIn();
+
+    await expect(apiForAccount("/messages", { method: "POST", body: "{}" }, "account-a")).rejects.toBeInstanceOf(Unauthenticated);
+    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["new-a"]);
+    expect(calls.filter((c) => c.url === MINT)).toHaveLength(2);
+  });
+
   it("does not replay an account-scoped call under another account", async () => {
     answer = (call, n) => {
       if (call.url === MINT) return json({ token: n === 1 ? "old-a" : "new-b" });

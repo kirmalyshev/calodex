@@ -142,15 +142,17 @@ const remint = async (): Promise<string> => {
 };
 
 /** The bearer to send for `account`: re-minted when the current one cannot prove its owner. */
-const tokenForAccount = async (token: string, account: string): Promise<string> => {
+const tokenForAccount = async (token: string, account: string): Promise<{ token: string; reminted: boolean }> => {
+  let reminted = false;
   let owner = await accountOf(token);
   if (owner === null) {
     token = await remint();
+    reminted = true;
     owner = await accountOf(token);
   }
   if (owner === null) throw new Unauthenticated();
   if (owner !== account) throw new WrongAccount();
-  return token;
+  return { token, reminted };
 };
 
 /** The account the current bearer belongs to, or null when the bearer cannot produce one. */
@@ -187,9 +189,11 @@ const QUIET_WRITES = /^\/(milestones|push|analytics)/;
 async function call(path: string, init: RequestInit, account?: string): Promise<Response> {
   if (bearer === null) throw new Unauthenticated();
   let token = bearer;
-  if (account !== undefined) token = await tokenForAccount(token, account);
+  let reminted = false;
+  if (account !== undefined) ({ token, reminted } = await tokenForAccount(token, account));
   let res = await send(path, init, token);
   if (res.status === 401) {
+    if (reminted) { forget(); revokedListener?.(); throw new Unauthenticated(); }
     token = await remint();
     if (account !== undefined) {
       const owner = await accountOf(token);
