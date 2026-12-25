@@ -3063,9 +3063,10 @@ export type FreeDaysAction =
  * memory and Postgres stores cannot drift.
  *
  * A merge first settles each account's bank against its OWN lapse clock: two clocks cannot survive
- * in one row, and each bank owes the days already run. The banks then add, while two dated weeks
- * keep the later one only — the rule the merge already had — never both. A live period written by
- * that merge banks what remains of that one surviving date.
+ * in one row, and each bank owes the days already run. The unused parts add, moving onto the
+ * surviving clock with its elapsed whole days carried once so the access end does not move. Two
+ * dated weeks keep the later one only — the rule the merge already had — never both. A live period
+ * written by that merge banks what remains of that one surviving date.
  */
 export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysState {
   const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
@@ -3106,11 +3107,20 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     const bonusUntil = !Number.isFinite(hereBonus) ? there.bonusUntil
       : !Number.isFinite(thereBonus) || hereBonus >= thereBonus ? here.bonusUntil
       : there.bonusUntil;
-    const merged = {
-      ...state,
-      bonusUntil,
-      bankedDays: here.bankedDays + there.bankedDays,
-    };
+    const unused = here.bankedDays + there.bankedDays;
+    let bankedDays = unused;
+    if (unused === 0) {
+      bankedDays = 0;
+    } else {
+      // The one row keeps only the surviving lapse clock, while the bank has already been running
+      // on it. `referralBonusEnd` starts the stored count at that clock, so the count must carry
+      // the whole elapsed days once; the next spend takes them off, leaving exactly the unused sum.
+      const expiryMs = ms(action.expiresAt);
+      const bonusMs = ms(bonusUntil);
+      const lapseAt = Math.max(Number.isFinite(expiryMs) ? expiryMs : -Infinity, Number.isFinite(bonusMs) ? bonusMs : -Infinity);
+      if (Number.isFinite(lapseAt) && lapseAt < action.at) bankedDays = unused + Math.floor((action.at - lapseAt) / 86_400_000);
+    }
+    const merged = { ...state, bonusUntil, bankedDays };
     if (!entitlementActive(action.expiresAt, action.at)) return merged;
     return bankDated(merged, action.at);
   }

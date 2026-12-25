@@ -33,4 +33,27 @@ describe("freeDays merge", () => {
     expect(merged.bonusUntil).toBe(day(14));
     expect(merged.bankedDays).toBe(0);
   });
+
+  it("carries the elapsed days once when unused banks move onto a surviving lapse clock", () => {
+    const merged = freeDays(state({ subscriptionExpiresAt: day(-9), bankedDays: 10 }), {
+      kind: "merge",
+      other: state({ subscriptionExpiresAt: day(-2), bankedDays: 5 }),
+      expiresAt: day(-2),
+      at: Date.parse(day(0)),
+    });
+    // One and three days are unused; the stored six are those four plus the two days the surviving
+    // clock has already run, so `referralBonusEnd` ends the access four days from now.
+    expect(merged.bankedDays).toBe(6);
+  });
+
+  it("does not carry elapsed days while a dated week still runs", () => {
+    const merged = freeDays(state({ bankedDays: 3, bonusUntil: day(5) }), {
+      kind: "merge",
+      other: state({ bankedDays: 2 }),
+      expiresAt: day(-1),
+      at: Date.parse(day(0)),
+    });
+    expect(merged.bonusUntil).toBe(day(5));
+    expect(merged.bankedDays).toBe(5);
+  });
 });

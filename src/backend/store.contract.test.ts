@@ -33,7 +33,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
-import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
+import { DEFAULT_EXAMPLE_TABLE, DEFAULT_NOTIFICATION_COPY, DEFAULT_ONBOARDING_CONTENT, LANGS, ONBOARDING_PLACES, ONBOARDING_CONTENT, emptyHealthDay, referralBonusEnd, type ActivityLevel, type FoodRef, type FunnelFilters, type MealRecord, type OffProduct } from "@eait/shared";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { hashToken } from "./auth/tokens.ts";
 import { memoryStore } from "./store.memory.ts";
@@ -6557,6 +6557,9 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       return friend;
     };
     const paid = { expiresAt: at(30), productId: "monthly", eventAt: at(-1), trial: false };
+    const accessEnd = async (s: Store, id: string): Promise<string | null> => referralBonusEnd(
+      await s.bonusUntil(id), await s.bankedDays(id), (await s.getEntitlement(id))?.expiresAt,
+    );
 
     it("settles each bank before adding them in a merge with no live period", async () => {
       const s = await open();
@@ -6570,13 +6573,54 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
         expect(await s.putEntitlement(owner, { expiresAt: at(lapseDay), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
         return owner;
       };
-
       // Nine whole lapse days have used nine of ten; two have used two of five. Neither account is
-      // live, and the merge may not resurrect what already ran: one plus three, never fifteen.
+      // live, and the merge may not resurrect what already ran: one plus three are unused. The
+      // surviving lapse is two days old, so the stored bank carries those two days for the access
+      // end to be now + four; a purchase at once spends them back off and banks exactly four.
       const from = await lapsedBank(10, -9, "la");
       const into = await lapsedBank(5, -2, "lb");
       expect(typeof (await s.mergeUsers(from, into))).toBe("number");
+      expect(await s.bankedDays(into)).toBe(6);
+      expect(await accessEnd(s, into)).toBe(at(4));
+      expect(await s.putEntitlement(into, { expiresAt: at(30), productId: "monthly", eventAt: at(1), trial: false })).toBe(true);
       expect(await s.bankedDays(into)).toBe(4);
+    });
+
+    it("ends a merged bank after only its unused days when another lapse clock survives", async () => {
+      const s = await open();
+      const owner = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putEntitlement(owner, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+      const friend = await s.createUser("en");
+      expect(await s.redeemReferral(friend, await codeOf(s, owner), 7)).toBe("ok");
+      expect(await s.grantReferralWeek(friend, at(0), 5, `t-one-${RUN}`, "")).toBe(true);
+      expect(await s.putEntitlement(owner, { expiresAt: at(-2), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+
+      const survivor = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putEntitlement(survivor, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+      expect(await s.putEntitlement(survivor, { expiresAt: at(-1), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+
+      // Three of the five are unused. They end three days from now, not two days after the
+      // one-day-old lapse clock they have been moved onto.
+      expect(typeof (await s.mergeUsers(owner, survivor))).toBe("number");
+      expect(await accessEnd(s, survivor)).toBe(at(3));
+    });
+
+    it("leaves nothing to spend when the merged banks had already run out", async () => {
+      const s = await open();
+      const owner = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putEntitlement(owner, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+      const friend = await s.createUser("en");
+      expect(await s.redeemReferral(friend, await codeOf(s, owner), 7)).toBe("ok");
+      expect(await s.grantReferralWeek(friend, at(0), 10, `t-out-${RUN}`, "")).toBe(true);
+      expect(await s.putEntitlement(owner, { expiresAt: at(-20), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+
+      const survivor = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.putEntitlement(survivor, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+      expect(await s.putEntitlement(survivor, { expiresAt: at(-1), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+
+      expect(typeof (await s.mergeUsers(owner, survivor))).toBe("number");
+      expect(await s.bankedDays(survivor)).toBe(0);
+      expect(await accessEnd(s, survivor)).toBeNull();
     });
 
     it("adds two live banks in a merge", async () => {
