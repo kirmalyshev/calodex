@@ -15,28 +15,16 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { build, localRetireBlocker, retireDatabases, retirePlan, sh, type Row, type Step } from "./dev-ls.ts";
+import { build, localRetireBlocker, retireDatabases, retirePlan, runSteps, sh, type Row } from "./dev-ls.ts";
 import { parseWorktrees } from "./dev-env.ts";
 import { foreignProcesses, readProcessScan } from "./dev-procs.ts";
 import { mergedInOriginMain, mergedPrForHead, slugOf, unpushedCount } from "./dev-work.ts";
-
-/** Run a retire plan exactly as `./dev clean` does: stop the tree at its first failed step. */
-export function runSteps(name: string, steps: Step[]): boolean {
-  for (const s of steps) {
-    const res = Bun.spawnSync({ cmd: s.cmd, cwd: s.cwd, stdout: "pipe", stderr: "pipe" });
-    if (res.success) { console.log(`✓ ${name}: ${s.label}`); continue; }
-    const why = (res.stderr.toString() || res.stdout.toString()).trim().split("\n").pop() ?? "failed";
-    console.log(`✗ ${name}: ${s.label} — ${why}`);
-    return false;
-  }
-  return true;
-}
 
 /** The one shared retire execution: the plan, its database warning, then the steps. */
 export function runRetire(r: Row, here: string, force = false): boolean {
   const warning = retireDatabases(r.path).warning;
   if (warning) console.error(`${r.branch}: ${warning}`);
-  return runSteps(r.branch, retirePlan(r, here, force));
+  return runSteps(r.branch, retirePlan(r, here, force), (line) => console.log(line));
 }
 
 function physical(path: string): string {

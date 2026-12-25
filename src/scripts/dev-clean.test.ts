@@ -68,6 +68,9 @@ describe("./dev clean on a real repository", () => {
     git(wt("unmerged"), "add", "b");
     git(wt("unmerged"), "commit", "-qm", "b");
     git(wt("unmerged"), "push", "-q", "origin", "unmerged");
+    // Merged, clean and pushed but LOCKED — a deliberate "do not touch" that outranks finished work.
+    git(main, "worktree", "add", "-q", "-b", "locked", wt("locked"));
+    git(main, "worktree", "lock", "--reason", "an agent is working here", wt("locked"));
   });
   afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
 
@@ -79,6 +82,8 @@ describe("./dev clean on a real repository", () => {
     expect(out).toContain("✓ done: remove the worktree");
     expect(out).toContain(`KEEP  ${wt("dirty")}  it has 1 uncommitted change`);
     expect(out).toContain(`KEEP  ${wt("unmerged")}  unmerged`);
+    expect(out).toContain(`KEEP  ${wt("locked")}  it is locked — an agent is working here`);
+    expect(existsSync(wt("locked"))).toBe(true);
     expect(out).not.toContain("dry run");
     expect(existsSync(wt("done"))).toBe(false);
     expect(existsSync(join(wt("dirty"), "new"))).toBe(true);

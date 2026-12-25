@@ -64,6 +64,11 @@ export const SLOT_FILE = ".eait-slot";
 export interface WorktreeEntry {
   path: string;
   branch: string;
+  /**
+   * `git worktree lock`'s reason, when the entry is locked. `""` is a lock without a reason —
+   * locked is locked, the reason only explains it. Absent when the entry is not locked.
+   */
+  locked?: string;
 }
 
 /**
@@ -81,6 +86,8 @@ export function parseWorktrees(porcelain: string): WorktreeEntry[] {
       current.branch = line.slice("branch ".length).trim().replace(/^refs\/heads\//, "");
     } else if (line === "bare" && current) {
       current.branch = "main";
+    } else if (line.startsWith("locked") && current) {
+      current.locked = line === "locked" ? "" : line.slice("locked ".length);
     }
   }
   if (current) out.push(current);

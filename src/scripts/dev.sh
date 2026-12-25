@@ -541,6 +541,89 @@ cmd_logs() {
   exec tail -f "$@"
 }
 
+# Prepare a NEW worktree before work starts. $1 is the worktree. Writes only inside $1.
+#
+# Every value here is the repository's own derivation — `src/scripts/dev-env.ts` computes the
+# slot, the ports and both database names, and this function computes none of them.
+cmd_ready() {
+  [ $# -eq 1 ] || { echo "usage: ./dev ready <worktree>" >&2; exit 2; }
+  cd "$1"
+
+  # `.env` carries what the checkout cannot — API keys and anything put there by hand. The main
+  # worktree's copy is the source; it is copied BEFORE `dev-env.ts setup`, because setup rewrites
+  # only the keys it derives and carries everything else across. Copying afterwards would put slot
+  # 0's derived values back on top of this worktree's.
+  _main=$(main_worktree)
+  if [ ! -f .env ] && [ -f "$_main/.env" ] && [ "$(pwd -P)" != "$_main" ]; then
+    echo '→ .env from the main worktree (keys; ./dev env setup rewrites the derived ones)'
+    cp "$_main/.env" .env
+  fi
+
+  # Dependencies, then this worktree's own slot — the same two steps `./dev up` runs as
+  # `ensure_env`, spelled out so a failure here names what failed.
+  [ -d node_modules ] || { echo '→ bun install'; bun install; }
+  bun src/scripts/dev-env.ts setup
+
+  # And this worktree's two databases, so the first `./dev up` or `./dev test` does not wait on
+  # them. The Postgres is one shared container (`name: eait-dev` in docker-compose.yml); what this
+  # creates is only this worktree's pair. A machine without Docker still gets a ready checkout —
+  # every command that needs the databases creates them.
+  if sh src/scripts/db.sh up; then
+    # The development accounts, including the admin one that opens /admin. Idempotent.
+    ./dev seed || echo 'ready: `./dev seed` failed — run it again once the stack is up' >&2
+  else
+    echo 'ready: Postgres did not come up — databases were not created; `./dev up` does that on first start' >&2
+  fi
+}
+
+# List what stayed behind: one line for each thing that belongs to NO existing worktree, as
+# "<bytes or -> <name>". Prints nothing when nothing is left. Deletes nothing.
+#
+# Two provable leftovers:
+#   - a worktree registration whose directory is gone, or whose .git is (a husk — git cannot
+#     remove it; `git worktree prune` clears the entry once the directory is gone);
+#   - a directory sitting next to a registered worktree that this repository marked as its own —
+#     it holds `.eait-slot` or `.env.worktree` (both written only by src/scripts/dev-env.ts) or
+#     the `dev` + `src/scripts/dev-env.ts` pair — yet no registration names.
+#
+# Databases are NOT listed: the Postgres container is shared with the sibling monorepo and its
+# worktree databases carry the same `eait_<branch>` naming, so a name cannot say whose it is —
+# dev-clean.ts declines the same sweep for the same reason. The shared container and volume are
+# infra, not leftovers.
+cmd_left() {
+  [ $# -eq 0 ] || { echo "usage: ./dev left" >&2; exit 2; }
+  _registered=$(git worktree list --porcelain | sed -n 's/^worktree //p')
+
+  # Registered paths that no longer stand, or stand without their .git.
+  echo "$_registered" | while IFS= read -r w; do
+    [ -n "$w" ] || continue
+    if [ ! -d "$w" ]; then printf -- "- %s\n" "$w"
+    elif [ ! -e "$w/.git" ]; then printf -- "- %s (no .git — a husk)\n" "$w"
+    fi
+  done
+
+  # Directories beside linked worktrees that carry this repository's mark but no registration.
+  # Only parents that hold a linked worktree are scanned — the main checkout's parent is other
+  # projects.
+  echo "$_registered" | tail -n +2 | while IFS= read -r w; do
+    [ -n "$w" ] || continue
+    dirname "$w"
+  done | sort -u | while IFS= read -r parent; do
+    [ -d "$parent" ] || continue
+    for d in "$parent"/*/; do
+      d=${d%/}
+      echo "$_registered" | grep -qxF "$d" && continue
+      # `.eait-slot` or the `dev` + `dev-env.ts` pair: marks only this repository writes. A bare
+      # `.env.worktree` is not — another project can generate a file of that name.
+      if [ -f "$d/.eait-slot" ] ||
+         { [ -f "$d/dev" ] && [ -f "$d/src/scripts/dev-env.ts" ]; }; then
+        # $1 *= 1024 rather than printing $2: a path with a space must not lose its tail.
+        du -sk "$d" 2>/dev/null | awk '{ $1 *= 1024; print }' || printf -- "- %s\n" "$d"
+      fi
+    done
+  done
+}
+
 case "${1:-}" in
   up)      shift; cmd_up "$@" ;;
   down)    cmd_down ;;
@@ -549,19 +632,21 @@ case "${1:-}" in
   ls)      shift; exec bun src/scripts/dev-ls.ts "$@" ;;
   clean)   shift; exec bun src/scripts/dev-clean.ts "$@" ;;
   retire)  shift; exec bun src/scripts/dev-retire.ts "$@" ;;
-  ready)   shift; exec sh src/scripts/dev-ready.sh "$@" ;;
-  left)    shift; exec sh src/scripts/dev-left.sh "$@" ;;
+  ready)   shift; cmd_ready "$@" ;;
+  left)    shift; cmd_left "$@" ;;
   logs)    shift; cmd_logs "$@" ;;
   db)      shift; exec sh src/scripts/db.sh "$@" ;;
   # BEFORE `ensure_env`, deliberately: this is what puts bun on the machine, so it cannot be a
   # command that needs bun to have been there already.
   install) shift; exec sh src/scripts/install.sh "$@" ;;
   # NOT a service: it writes rows and exits. `ensure_env` first, because the database name is
-  # derived from this worktree's slot and the seeder would otherwise write into slot 0's.
-  seed)    shift; ensure_env; exec bun src/scripts/seed.ts "$@" ;;
-  # Also not a service, and `ensure_env` for the same reason: a prompt is global to a database, so
-  # running this against slot 0's would edit what the MAIN checkout sends.
-  prompts) shift; ensure_env; exec bun src/scripts/prompts.ts "$@" ;;
+  # derived from this worktree's slot and the seeder would otherwise write into slot 0's — and
+  # `load_env` for the OTHER half of that aim: bun ranks the caller's environment above `.env`,
+  # so an inherited `EAIT__BACKEND__DATABASE_URL` would otherwise write into ANOTHER worktree's.
+  seed)    shift; ensure_env; load_env; exec bun src/scripts/seed.ts "$@" ;;
+  # Also not a service, and `ensure_env` + `load_env` for the same reason: a prompt is global to a
+  # database, so an inherited key here edits what another worktree sends.
+  prompts) shift; ensure_env; load_env; exec bun src/scripts/prompts.ts "$@" ;;
   # THE ONLY PLACE `TEST_DATABASE_URL` IS SET, and it is set from the derivation, so the contract
   # suite cannot run against a database that missed the slot. It is deliberately not in
   # `package.json`: `bun run test` must keep passing with no Postgres — `bun run check` runs it, and

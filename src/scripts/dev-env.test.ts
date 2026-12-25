@@ -301,6 +301,13 @@ describe("git plumbing", () => {
   test("a detached worktree still parses, as HEAD", () => {
     expect(parseWorktrees("worktree /wt/d\nHEAD abc\ndetached\n")[0]!.branch).toBe("HEAD");
   });
+
+  test("a locked worktree carries the lock's reason; a bare `locked` carries none", () => {
+    const out = parseWorktrees(
+      "worktree /wt/l\nHEAD abc\nbranch refs/heads/x\nlocked an agent is working here\n\nworktree /wt/m\nHEAD def\nlocked\n\nworktree /wt/n\nHEAD ghi\n",
+    );
+    expect(out.map((e) => e.locked)).toEqual(["an agent is working here", "", undefined]);
+  });
 });
 
 describe("branch drift", () => {
