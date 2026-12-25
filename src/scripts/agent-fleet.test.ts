@@ -15,6 +15,7 @@ describe("./dev retire on a real repository", () => {
   const git = (cwd: string, ...args: string[]) => {
     const r = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd, stdout: "pipe", stderr: "pipe" });
     if (!r.success) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+    return r.stdout.toString().trim();
   };
   const retire = (args: string[], opts: { cwd?: string } = {}) => {
     const r = Bun.spawnSync({ cmd: ["./dev", "retire", ...args], cwd: opts.cwd ?? main, stdout: "pipe", stderr: "pipe",
@@ -46,7 +47,7 @@ describe("./dev retire on a real repository", () => {
 
     // The real dispatch and the real implementation under test. `dev` itself gains one logging
     // line so the suite can prove order; it still delegates to the real `dev.sh` unchanged.
-    for (const f of ["dev.sh", "dev-retire.ts", "dev-ls.ts", "dev-env.ts", "worktree.sh"]) {
+    for (const f of ["dev.sh", "dev-retire.ts", "dev-ls.ts", "dev-env.ts", "dev-procs.ts", "dev-work.ts", "worktree.sh"]) {
       cpSync(join(import.meta.dir, f), join(main, "src", "scripts", f));
     }
     writeFileSync(join(main, "dev"), `#!/bin/sh
@@ -201,14 +202,54 @@ exit 0
     expect(existsSync(w)).toBe(false);
   });
 
-  test("unpushed work is not re-judged here, and neither gh nor docker is asked", () => {
-    const w = addWt("unpushed-ok");
+  test("a foreign process rooted in the tree is refused before even the stack is stopped", async () => {
+    const w = addWt("occupied");
+    mkdirSync(join(w, ".dev"));
+    derive(w, "occupied");
+    const proc = Bun.spawn(["sleep", "30"], { cwd: w, stdout: "ignore", stderr: "ignore" });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const r = retire([w]);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("live process:");
+      expect(r.out).toContain("sleep");
+      expect(calls()).not.toContain(`${w}: dev down`);
+      expect(calls()).not.toContain("db.sh drop");
+      expect(existsSync(w)).toBe(true);
+    } finally {
+      proc.kill();
+      await proc.exited;
+    }
+  });
+
+  test("unpushed unmerged commits are refused before anything irreversible", () => {
+    const w = addWt("unpushed-no");
     writeFileSync(join(w, "b"), "b\n");
     git(w, "add", "b");
     git(w, "commit", "-qm", "b");
-    derive(w, "unpushed_ok");
+    derive(w, "unpushed_no");
+    const r = retire([w]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("1 unpushed commit(s)");
+    expect(calls()).not.toContain(`${w}: dev down`);
+    expect(calls()).not.toContain("db.sh drop");
+    expect(existsSync(w)).toBe(true);
+    expect(forbiddenCalls()).toBe("");
+  });
+
+  test("unpushed commits whose patch is proven in origin/main retire", () => {
+    const w = addWt("merged-patch");
+    writeFileSync(join(w, "merged-patch"), "b\n");
+    git(w, "add", "merged-patch");
+    git(w, "commit", "-qm", "merged patch");
+    const head = git(w, "rev-parse", "HEAD");
+    // A cherry-pick is the squash-merge shape: the patch is upstream, the commit itself is not.
+    git(main, "cherry-pick", "-x", head);
+    git(main, "push", "-q", "origin", "main");
+    derive(w, "merged_patch");
     const r = retire([w]);
     expect(r.code).toBe(0);
+    expect(r.out).toContain("every commit is in origin/main");
     expect(existsSync(w)).toBe(false);
     expect(forbiddenCalls()).toBe("");
   });

@@ -22,11 +22,11 @@
 // NOT an orphan-database sweep: the Postgres container is `eait-dev`, which the monorepo's stack
 // shares, and its worktree databases are `eait_<branch>` too — a name here cannot tell whose it is.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { build, retireBlocker, sh, type Row } from "./dev-ls.ts";
 import { parseWorktrees } from "./dev-env.ts";
 import { runRetire } from "./dev-retire.ts";
+import { foreignProcesses, readProcessScan } from "./dev-procs.ts";
+import { mergedReason, prStates, slugOf, unpushedCount } from "./dev-work.ts";
 
 export interface Facts {
   /** `retireBlocker`: main checkout, the cwd, a husk, unsafe database names, a dirty or unreadable tree. */
@@ -53,83 +53,6 @@ export function verdict(f: Facts): { stale: boolean; reason: string } {
   return { stale: true, reason: f.merged };
 }
 
-/** Every process's working directory, machine-wide; null when `lsof` cannot answer. */
-function cwds(): Array<{ pid: number; dir: string }> | null {
-  // Not `sh`: `lsof` exits 1 whenever one process may not be inspected, with the rest answered.
-  // An EMPTY answer is the failure — this very process always has a cwd.
-  const text = Bun.spawnSync({ cmd: ["lsof", "-a", "-d", "cwd", "-Fpn"], stdout: "pipe", stderr: "ignore" }).stdout.toString();
-  const out: Array<{ pid: number; dir: string }> = [];
-  let pid = 0;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("p")) pid = Number(line.slice(1));
-    else if (line.startsWith("n") && pid) out.push({ pid, dir: line.slice(1) });
-  }
-  return out.length > 0 ? out : null;
-}
-
-function processTable(): Map<number, { ppid: number; command: string }> {
-  const out = new Map<number, { ppid: number; command: string }>();
-  for (const line of (sh(["ps", "-eo", "pid=,ppid=,command="]) ?? "").split("\n")) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-    if (m) out.set(Number(m[1]), { ppid: Number(m[2]), command: m[3]! });
-  }
-  return out;
-}
-
-/** The row's live `./dev` services and everything under them: `./dev down` stops those. */
-function ownServicePids(r: Row, ps: Map<number, { ppid: number; command: string }>): Set<number> {
-  const own = new Set<number>();
-  for (const s of ["backend", "web"] as const) {
-    if (r.states[s] !== "up" && r.states[s] !== "starting") continue;
-    const pid = Number(readFileSync(join(r.path, ".dev", `${s}.pid`), "utf8").trim());
-    if (pid > 0) own.add(pid);
-  }
-  // Descendants, to a fixed point: the launching `sh -c` and the `bun` under it.
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const [pid, p] of ps) if (own.has(p.ppid) && !own.has(pid)) { own.add(pid); grew = true; }
-  }
-  return own;
-}
-
-const inside = (dir: string, root: string) => dir === root || dir.startsWith(root + "/");
-
-/** `owner/name` of a GitHub origin, or null. */
-function slugOf(path: string): string | null {
-  const url = sh(["git", "-C", path, "remote", "get-url", "origin"])?.trim() ?? "";
-  const m = /github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/.exec(url);
-  return m ? m[1]! : null;
-}
-
-/** branch → "PR #n merged|closed", for every PR of the repo. Merged wins over closed. */
-function prStates(slug: string | null): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!slug) return out;
-  const json = sh(["gh", "pr", "list", "-R", slug, "--state", "all", "--limit", "1000", "--json", "headRefName,state,number"]);
-  for (const pr of JSON.parse(json ?? "[]") as Array<{ headRefName: string; state: string; number: number }>) {
-    if (pr.state !== "MERGED" && pr.state !== "CLOSED") continue;
-    if (out.get(pr.headRefName)?.includes("merged")) continue;
-    out.set(pr.headRefName, `PR #${pr.number} ${pr.state.toLowerCase()}`);
-  }
-  return out;
-}
-
-function mergedReason(path: string, branch: string, prs: Map<string, string>): string | null {
-  const b = branch === "HEAD" ? "" : ` (${branch})`;
-  const pr = prs.get(branch);
-  if (pr) return `${pr}${b}`;
-  if (Bun.spawnSync({ cmd: ["git", "-C", path, "merge-base", "--is-ancestor", "HEAD", "origin/main"] }).success) return `on origin/main${b}`;
-  // A squash or rebase merge leaves no ancestry; `git cherry` still sees every patch upstream.
-  const cherry = sh(["git", "-C", path, "cherry", "origin/main", "HEAD"]);
-  if (cherry !== null && !cherry.split("\n").some((l) => l.startsWith("+"))) return `every commit is in origin/main${b}`;
-  return null;
-}
-
-function unpushedCount(path: string): number | null {
-  const n = sh(["git", "-C", path, "rev-list", "--count", "HEAD", "--not", "--remotes"]);
-  return n === null ? null : Number(n.trim());
-}
-
 if (import.meta.main) {
   const bad = process.argv.slice(2).filter((a) => a !== "--yes");
   if (bad.length > 0) { console.error(`dev clean: unknown argument ${bad[0]} (usage: ./dev clean)`); process.exit(2); }
@@ -144,19 +67,15 @@ if (import.meta.main) {
     process.exit(1);
   }
   const prs = prStates(slugOf(mainPath));
-  const ps = processTable();
-  const dirs = cwds();
+  const scan = readProcessScan();
 
   const plans: Row[] = [];
   for (const r of build(entries)) {
-    const own = ownServicePids(r, ps);
     const blocker = retireBlocker(r, mainPath, cwd);
     const v = verdict({
       blocker,
       exists: r.exists,
-      procs: blocker || !r.exists ? [] : dirs === null ? null : dirs
-        .filter((d) => inside(d.dir, r.path) && d.pid !== process.pid && !own.has(d.pid))
-        .map((d) => `pid ${d.pid} ${(ps.get(d.pid)?.command ?? "?").split(" ")[0]!.split("/").pop()}`),
+      procs: blocker || !r.exists ? [] : foreignProcesses(r, scan),
       merged: blocker || !r.exists ? null : mergedReason(r.path, r.branch, prs),
       unpushed: blocker || !r.exists ? 0 : unpushedCount(r.path),
     });

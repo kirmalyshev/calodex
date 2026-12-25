@@ -4,17 +4,21 @@
 // `./dev clean` runs for a stale tree and `./dev ls` runs on `x` — the target's own `./dev down`,
 // its `db.sh drop --yes`, its `dev-env.ts clean`, then `git worktree remove`.
 //
-// WHAT THIS COMMAND DOES NOT JUDGE is just as deliberate: uncommitted work, unpushed commits,
-// occupants and fleet-wide locking are the caller's guards. Agent-fleet runs them before it calls
-// `.agent-fleet/retire.sh`; `./dev clean` runs its own merged/pushed/idle verdict. What stays here
-// is what neither caller can know better than the repository: the target must be one of this
-// repo's registered worktrees, never the main checkout or the checkout you stand in, never a
-// husk git cannot remove, and its `.env.worktree` must not name slot 0's or another database.
+// UNPUSHED COMMITS AND OCCUPANTS ARE JUDGED HERE, before `down`: agent-fleet's repository scan
+// does not cover the tree's own HEAD, and its `stands_in` covers agents and shells rather than
+// every editor or test run. Uncommitted work and fleet-wide locking remain the caller's guards —
+// the fleet re-reads dirt immediately before this hook and passes `--decide=delete` only after a
+// decision. What also stays here is what neither caller can know better than the repository: the
+// target must be one of this repo's registered worktrees, never the main checkout or the checkout
+// you stand in, never a husk git cannot remove, and its `.env.worktree` must not name slot 0's or
+// another database.
 
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { build, localRetireBlocker, retireDatabases, retirePlan, sh, type Row, type Step } from "./dev-ls.ts";
 import { parseWorktrees } from "./dev-env.ts";
+import { foreignProcesses, readProcessScan } from "./dev-procs.ts";
+import { mergedInOriginMain, mergedPrForHead, slugOf, unpushedCount } from "./dev-work.ts";
 
 /** Run a retire plan exactly as `./dev clean` does: stop the tree at its first failed step. */
 export function runSteps(name: string, steps: Step[]): boolean {
@@ -66,6 +70,35 @@ export function retireTarget(input: string, decideDelete: boolean, cwd = process
   if (blocker) {
     console.error(`dev retire: refusing — ${blocker}`);
     return 1;
+  }
+
+  if (row.exists) {
+    const procs = foreignProcesses(row, readProcessScan());
+    if (procs === null) {
+      console.error("dev retire: refusing — its processes could not be listed");
+      return 1;
+    }
+    if (procs.length > 0) {
+      console.error(`dev retire: refusing — live process: ${procs.join(", ")}`);
+      return 1;
+    }
+
+    const unpushed = unpushedCount(row.path);
+    if (unpushed === null) {
+      console.error("dev retire: refusing — its unpushed commits could not be counted");
+      return 1;
+    }
+    if (unpushed > 0) {
+      // Best-effort: a stale origin/main can only refuse wrongly through ancestry or patch-id,
+      // never accept wrongly — what is in a subset of main is in the whole of it.
+      Bun.spawnSync({ cmd: ["git", "-C", row.path, "fetch", "-q", "origin"], stdout: "ignore", stderr: "ignore" });
+      const merged = mergedInOriginMain(row.path, row.branch) ?? mergedPrForHead(row.path, slugOf(mainPath));
+      if (!merged) {
+        console.error(`dev retire: refusing — ${unpushed} unpushed commit(s) not in origin/main and no merged PR names this HEAD`);
+        return 1;
+      }
+      console.error(`dev retire: ${unpushed} commit(s) on no remote, but ${merged} — merged`);
+    }
   }
   if (!runRetire(row, mainPath, decideDelete)) return 1;
   console.log(`dev retire: ${row.path} is gone`);
