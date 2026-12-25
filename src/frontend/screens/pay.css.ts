@@ -29,11 +29,11 @@ body:has(.pay) .wtop { display: none; }
 .pay .pcol .same.title > .off, .pay .pcol h1.plans-title { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .pay .pcol > p { margin: 0; }
 /* #5356: both plans' words in one grid cell, the picked one seen: a pick moves nothing. */
-.pay .pcol .same { display: block; }
+.pay .pcol .same { display: grid; }
 .pay .pcol .same > * { grid-area: 1 / 1; margin: 0; }
 .pay .pcol .same.title { margin-bottom: 6px; }
 .pay .pcol .same.title > * { align-self: end; }
-.pay .pcol .same > .off { display: none; }
+.pay .pcol .same > .off { visibility: hidden; }
 .pay .pcol > .t12, .pay .pcol > .t13, .pay .pcol .same > .t12 { text-align: center; }
 .pay .paylinks { display: flex; justify-content: center; align-items: center; min-height: 32px; }
 .pay .paylinks a { color: inherit; text-decoration: underline; }
