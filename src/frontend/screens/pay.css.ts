@@ -24,7 +24,8 @@ body:has(.pay) .wtop { display: none; }
 .pay .sheet:has(.hero) .pane { margin-top: -32px; padding-top: 0; position: relative; }
 .pay .sheet:not(:has(.hero)) .pane { flex: 1; padding-top: 76px; }
 .pay .pcol { display: flex; flex-direction: column; gap: 16px; flex: 1; }
-.pay .pcol h1, .pay .pcol .same.title > .off { margin: 0 0 6px; text-align: center; font-weight: 600; }
+.pay .pcol h1 { margin: 0 0 6px; }
+.pay .pcol h1, .pay .pcol .same.title > .off { text-align: center; font-weight: 600; }
 .pay .pcol .same.title > .off, .pay .pcol h1.plans-title { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .pay .pcol > p { margin: 0; }
 /* #5356: both plans' words in one grid cell, the picked one seen: a pick moves nothing. */
