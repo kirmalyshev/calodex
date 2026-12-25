@@ -849,7 +849,12 @@ export function compareChart(
     }),
     runs,
     dots: line.flatMap((v, i) => (v === null || b === null ? [] : [{ x: xOf(i), y: Math.round(yOf(b, v) * 10) / 10, r: 3.5 }])),
-    labels: labels.map((text, i) => ({ x: Math.round(xOf(i) * 10) / 10, y: CMP.xLabelY, text, ...skip(i, labels.length) })),
+    labels: labels.map((text, i) => {
+      // An end caption wider than its slot would be cut at the frame's edge.
+      const half = Math.ceil((text.length * CMP.font * 0.66) / 2);
+      const x = Math.max(half, Math.min(xOf(i), CMP.frame - half));
+      return { x: Math.round(x * 10) / 10, y: CMP.xLabelY, text, ...skip(i, labels.length) };
+    }),
   };
 }
 
