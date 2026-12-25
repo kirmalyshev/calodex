@@ -26,7 +26,8 @@
 import { currentBrand } from "../../shared/brand.ts";
 import { lightVars } from "../../shared/palette.ts";
 import { fontFaces, motionCss } from "../../shared/design.ts";
-import { iconCss } from "../../shared/ui/icons.ts";
+import { brandSvg, iconCss } from "../../shared/ui/icons.ts";
+import { BOOT_SHINE, bootShineCss, bootShineSvg } from "../../shared/ui/boot-shine.ts";
 import { kitCss } from "../../shared/ui/kit.ts";
 // The one `<style>` block is COMPOSED (#87): the shell's own styles in `../shell.css.ts`, then one
 // string per surface from `screens/<surface>.css.ts`, so a W-package owns its surface's CSS the way
@@ -44,6 +45,15 @@ import { payCss } from "../screens/pay.css.ts";
 import { milestonesCss } from "../screens/milestones.css.ts";
 import { streakAskCss } from "../screens/streak-ask.css.ts";
 import { workoutsCss } from "../screens/workouts.css.ts";
+
+/**
+ * The loading screen never outlives the app (calodex_app#5236): a bundle that did not load, or threw
+ * before its first frame, leaves the page as it was without the tile. Inline, because the failure
+ * it answers is the bundle's.
+ */
+const BOOT_GUARD =
+  `document.documentElement.classList.add("js");const gone=(e)=>{if(e.target===window||e.target instanceof HTMLScriptElement||e.type==="unhandledrejection")document.getElementById("boot")?.remove()};` +
+  `addEventListener("error",gone,true);addEventListener("unhandledrejection",gone)`;
 
 /** Where `bun run build` in this workspace puts the bundle. The only default; tests pass their own. */
 export const DEFAULT_BUNDLE_PATH = new URL("../dist/main.js", import.meta.url);
@@ -129,9 +139,12 @@ ${iconCss()}
 /* The W1 component kit (#88): one generated string, the same one /start interpolates. */
 ${kitCss()}
 ${motionCss()}
+${bootShineCss()}
 </style>
 </head>
 <body>
+<div id="boot" aria-hidden="true"><div>${brandSvg("eait", { size: BOOT_SHINE.size })}${bootShineSvg("boot")}</div></div>
+<script nonce="${nonce}">${BOOT_GUARD}</script>
 <div id="app"></div>
 <script nonce="${nonce}" src="${BUNDLE_PATH}" type="module"></script>
 </body>

@@ -301,3 +301,53 @@ describe("the development proxy, which production does not have", () => {
     expect((await app.fetch(new Request("http://127.0.0.1:8485/health"))).status).toBe(200);
   });
 });
+
+describe("the boot state (calodex_app#5236)", () => {
+  it("is in the served page, so it shows before the bundle runs", async () => {
+    const html = await (await get(built, SHELL_PATH)).text();
+    const boot = html.slice(html.indexOf('<div id="boot"'), html.indexOf('<div id="app">'));
+    expect(boot).toContain('aria-hidden="true"');
+    expect(boot).toContain('viewBox="0 0 1024 1024" width="180"');
+    expect(boot).toContain('class="boot-shine"');
+    expect(html).toContain("@keyframes k-boot-band");
+  });
+
+  it("steps aside when the bundle fails to load or throws, and when there is no script", async () => {
+    const res = await get(built, SHELL_PATH);
+    const nonce = /script-src 'nonce-([^']+)'/.exec(res.headers.get("content-security-policy")!)![1]!;
+    const html = await res.text();
+    // Without script the tile is never shown.
+    expect(html).toContain("display:none;");
+    expect(html).toContain("html.js #boot{display:grid}");
+    const guard = html.split(`<script nonce="${nonce}">`)[1]!.split("</script>")[0]!;
+    expect(html.indexOf(guard)).toBeLessThan(html.indexOf(BUNDLE_PATH));
+
+    class Script {}
+    const win = {};
+    const removedBy = (type: string, target: unknown): boolean => {
+      let removed = false;
+      const listeners = new Map<string, (e: unknown) => void>();
+      const classes: string[] = [];
+      new Function("addEventListener", "document", "window", "HTMLScriptElement", guard)(
+        (name: string, f: (e: unknown) => void) => listeners.set(name, f),
+        { getElementById: () => ({ remove: () => { removed = true; } }), documentElement: { classList: { add: (c: string) => classes.push(c) } } },
+        win,
+        Script,
+      );
+      expect(classes).toEqual(["js"]);
+      listeners.get(type)!({ type, target });
+      return removed;
+    };
+    expect(removedBy("error", new Script())).toBe(true); // the bundle did not load
+    expect(removedBy("error", win)).toBe(true); // it threw
+    expect(removedBy("unhandledrejection", win)).toBe(true); // the first render threw
+    expect(removedBy("error", { tagName: "IMG" })).toBe(false); // a picture is not the app
+  });
+
+  it("is removed by the frame the app draws first", async () => {
+    // `chrome()` is what every first paint of the app appends, signed in or not.
+    const shell = await Bun.file(new URL("../shell.ts", import.meta.url)).text();
+    const chrome = shell.slice(shell.indexOf("function chrome("), shell.indexOf("function chrome(") + 300);
+    expect(chrome).toContain('document.getElementById("boot")?.remove();');
+  });
+});
