@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "bun:test";
 
 // Browser modules, loaded by a computed path: this tsconfig has no DOM, and a literal import would pull them into it.
 const load = (name: string) => import(`../${name}.ts`);
-const [{ forget, signIn }, queue, { forgetProfile, refreshProfile, setRedraw }, { keeper }] = await Promise.all(["api", "queue", "shell", "queue-keep"].map(load));
+const [{ api, forget, signIn }, queue, { forgetProfile, refreshProfile, setRedraw }, { keeper }] = await Promise.all(["api", "queue", "shell", "queue-keep"].map(load));
 
 const real = { fetch: globalThis.fetch, FileReader: (globalThis as Record<string, unknown>).FileReader };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -190,6 +190,25 @@ it("a queued photo is posted only under the account it belongs to", async () => 
 
   expect(postTokens.length).toBeGreaterThan(0);
   expect(postTokens.every((token) => token === "token-a")).toBe(true);
+  expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
+});
+
+it("a replaced bearer is proven before a queued photo goes again", async () => {
+  const accounts = twoAccountAnswers();
+  answer = accounts.answer;
+  await accounts.signInFirst();
+  await refreshProfile();
+  await queue.enqueue([photo()]);
+  await Bun.sleep(20);
+  const job = queue.jobsNow()[0];
+  expect([job.state, postTokens]).toEqual(["waiting", ["token-a"]]);
+
+  accounts.mintSecond();
+  await api("/messages", { method: "POST", body: "{}" });
+  queue.retry(job);
+  await Bun.sleep(20);
+
+  expect(postTokens).toEqual(["token-a"]);
   expect([queue.jobsNow().length, rest.size]).toEqual([0, 0]);
 });
 

@@ -122,6 +122,18 @@ describe("a bearer that has expired is replaced, not surfaced", () => {
     expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["old-a"]);
   });
 
+  it("refuses before the first send when the bearer belongs to another account", async () => {
+    answer = (call) => {
+      if (call.url === MINT) return json({ token: "token-b" });
+      if (call.url === "/api/v1/profile") return json({ profile: { user_id: "account-b" } });
+      return json({ sent: true });
+    };
+    await signIn();
+
+    await expect(apiForAccount("/messages", { method: "POST", body: "{}" }, "account-a")).rejects.toBeInstanceOf(WrongAccount);
+    expect(calls.filter((c) => c.url === "/api/v1/messages")).toEqual([]);
+  });
+
   it("gives up after ONE re-mint, so a dead session cannot spin", async () => {
     // A session that is genuinely over answers 401 again with the new token. Retrying on that is an
     // endless pair of requests against a server that has already said no.
