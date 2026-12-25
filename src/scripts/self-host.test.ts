@@ -131,6 +131,9 @@ describe("the installer warns about mail settings that do not do what they seem 
     expect(r.code).toBe(0);
     expect(r.out).toContain(SENDER);
     expect(r.out).not.toContain("re_not_real");
+    for (const from of ["Calodex <login@calodex.app>", "eait <login@eait.fit>"]) {
+      expect(install("200", {}, env({ ...key, EAIT__BACKEND__MAIL_FROM: from })).out).toContain(SENDER);
+    }
     expect(install("200", {}, env({ ...key, EAIT__BACKEND__MAIL_FROM: "me <login@example.com>" })).out).not.toContain(SENDER);
     expect(install("200", {}, env(DOMAIN)).out).not.toContain(SENDER);
   });

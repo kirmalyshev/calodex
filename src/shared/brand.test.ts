@@ -14,6 +14,11 @@ test("a binary that names eait keeps eait", () => {
   expect(branded("{app_name}", BRANDS.eait)).toBe("eait");
 });
 
+test("each brand keeps its own sign-in sender", () => {
+  expect(BRANDS.calodex.mailFrom).toBe("Calodex <login@calodex.app>");
+  expect(BRANDS.eait.mailFrom).toBe("eait <login@eait.fit>");
+});
+
 test("outside a request, with no source installed, the brand is Calodex", () => {
   const out = Bun.spawnSync(["bun", "-e", `import { currentBrand } from "${import.meta.dir}/brand.ts"; console.log(currentBrand().app)`]);
   expect(out.stdout.toString().trim()).toBe("calodex");

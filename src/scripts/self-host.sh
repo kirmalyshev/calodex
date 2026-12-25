@@ -194,7 +194,7 @@ main() {
   esac
   if [ "$mail" = resend ] && [ -n "$(get "$ENVF" EAIT__BACKEND__RESEND_API_KEY)" ]; then
     case "$(get "$ENVF" EAIT__BACKEND__MAIL_FROM)" in
-      ''|*@eait.fit*) echo "self-host: WARNING: EAIT__BACKEND__MAIL_FROM is still the shipped sender at eait.fit, a domain your Resend key cannot send from. Set it to an address on your own verified domain in $EAIT_DIR/$ENVF, or no code will arrive" >&2 ;;
+      ''|*@calodex.app*|*@eait.fit*) echo "self-host: WARNING: EAIT__BACKEND__MAIL_FROM is still the shipped sender at calodex.app, or the old one at eait.fit; your Resend key cannot send from either domain. Set it to an address on your own verified domain in $EAIT_DIR/$ENVF, or no code will arrive" >&2 ;;
     esac
   fi
   echo "    logs:    $compose logs -f"
