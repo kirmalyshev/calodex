@@ -2688,6 +2688,24 @@ async function writeFreeDays(tx: TransactionSQL, id: string, state: FreeDaysStat
     where id = ${id}`;
 }
 
+/**
+ * The rows that say where a referral reward lives, locked BEFORE the account row so this method
+ * and a refund or re-size take the two in one order. `putEntitlement` relabels them only when the
+ * date they lived in moved to the bank; the reverse fold in `grantReferralWeek` already relabels.
+ */
+async function lockDatedReferralGrants(tx: TransactionSQL, id: string): Promise<void> {
+  await tx`
+    select referred_id from referral_grants
+    where referrer_id = ${id} and bucket = 'bonus' and revoked_at is null
+    order by referred_id for update`;
+}
+
+async function bankDatedReferralGrants(tx: TransactionSQL, id: string): Promise<void> {
+  await tx`
+    update referral_grants set bucket = 'banked'
+    where referrer_id = ${id} and bucket = 'bonus' and revoked_at is null`;
+}
+
 /** Free days from a code. `freeDays` decides whether they wait in the bank or are a dated week. */
 async function creditDays(tx: TransactionSQL, id: string, days: number, at: Date): Promise<void> {
   const state = await lockFreeDays(tx, id);
@@ -4472,6 +4490,7 @@ export async function postgresStore(
       const subscriptionExpiresAt = patch.expiresAt;
       if (subscriptionExpiresAt !== undefined) {
         return await inTx(async (tx) => {
+          await lockDatedReferralGrants(tx, userId);
           const free = await lockFreeDays(tx, userId);
           if (free === null) return false;
           if (free.expiresEventAt !== null && Date.parse(free.expiresEventAt) >= eventAt.getTime()) return false;
@@ -4492,6 +4511,7 @@ export async function postgresStore(
             where id = ${userId}
               and (entitlement_expires_event_at is null or entitlement_expires_event_at < ${eventAt})
             returning id`;
+          if (rows.length > 0 && free.bonusUntil !== null && next.bonusUntil === null) await bankDatedReferralGrants(tx, userId);
           return rows.length > 0;
         });
       }

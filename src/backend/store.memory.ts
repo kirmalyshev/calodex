@@ -1780,14 +1780,20 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         // `freeDays` is the one decider: it spends what the lapse used and moves the unused part
         // of a dated week into the bank before this new period replaces the record. Postgres makes
         // the same decision on the row it has locked inside its clock-guarded write.
-        const free = freeDays({
+        const before = {
           subscriptionExpiresAt: current?.expiresAt ?? null,
           bonusUntil: bonusUntil.get(userId) ?? null,
           bankedDays: bankedDays.get(userId) ?? 0,
-        }, { kind: "subscription", eventAt: patch.eventAt, expiresAt: patch.expiresAt, at: now() });
+        };
+        const free = freeDays(before, { kind: "subscription", eventAt: patch.eventAt, expiresAt: patch.expiresAt, at: now() });
         bankedDays.set(userId, free.bankedDays);
         if (free.bonusUntil === null) bonusUntil.delete(userId);
         else bonusUntil.set(userId, free.bonusUntil);
+        // Dated referral rewards moved with the date: their rows say where a refund or a late
+        // re-size takes its days back, exactly as the fold into a dated week relabels them there.
+        if (before.bonusUntil !== null && free.bonusUntil === null) {
+          for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
+        }
         entitlements.set(userId, {
           ...blank(current),
           expiresAt: patch.expiresAt,

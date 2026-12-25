@@ -6508,6 +6508,30 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       }
     });
 
+    it("takes a refunded reward back out of the bank after a purchase moved it there", async () => {
+      const s = await open();
+      const referrer = await s.createUser("en");
+      const friend = await s.createUser("en");
+      expect(await s.redeemReferral(friend, await codeOf(s, referrer), 7)).toBe("ok");
+      expect(await s.putEntitlement(friend, { expiresAt: at(30), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+      expect(await s.grantReferralWeek(friend, at(0), 7, `t-rm-${RUN}`, `otx-rm-${RUN}`)).toBe(true);
+      expect(await s.bonusUntil(referrer)).toBe(at(7));
+
+      // The referrer's own paid month moves their dated reward into the bank. A free code then
+      // adds three unrelated days there, so the refund proves which bucket the reward is in.
+      expect(await s.putEntitlement(referrer, { expiresAt: at(30), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+      expect(await s.bonusUntil(referrer)).toBeNull();
+      expect(await s.bankedDays(referrer)).toBe(7);
+      const code = `RM${RUN.toUpperCase()}`;
+      await s.putPromoCode({ code, kind: "free", days: 3, discountCode: null, percent: null, checkoutUrl: null, expiresAt: null, maxRedemptions: null });
+      expect(await s.redeemPromoCampaign(referrer, code, clock)).toBe("ok");
+      expect(await s.bankedDays(referrer)).toBe(10);
+
+      expect(await s.revokeReferralWeek(friend, `t-rm-${RUN}`)).toBe(true);
+      expect(await s.bankedDays(referrer)).toBe(3);
+      expect(await s.bonusUntil(referrer)).toBeNull();
+    });
+
     (name === "postgres" ? it : it.skip)("moves the week once when one webhook delivery races itself", async () => {
       let atNow = clock;
       const a = await make({ now: () => atNow });
