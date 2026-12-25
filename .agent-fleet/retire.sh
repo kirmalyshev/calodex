@@ -47,16 +47,37 @@ if [ "$decide" != "--decide=delete" ]; then
   if [ "$unpushed" != "0" ]; then
     # UNPUSHED IS NOT UNMERGED. This repository squash-merges and deletes the branch, so after a
     # pruning fetch the commits sit on no remote while every patch is in origin/main — the normal
-    # end of a fleet worktree. Prove it the way dev-clean.ts's mergedReason does: ancestry, then
-    # patch-ids. A stale origin/main can only REFUSE wrongly, never accept wrongly — ancestry and
-    # patch-id against a subset of main stay true against the whole of it.
+    # end of a fleet worktree. Prove it the way dev-clean.ts's mergedReason does, in the same
+    # order: a merged PR, ancestry, then patch-ids. The PR check is LAST only because it is the
+    # one that can fail — a network answer is asked after git's own. `git cherry` compares each
+    # commit's patch alone, so a squash of TWO OR MORE commits matches none: that is where the PR
+    # check earns its place. A stale origin/main can only REFUSE wrongly, never accept wrongly —
+    # ancestry and patch-id against a subset of main stay true against the whole of it, and the
+    # PR's head must equal this HEAD, so commits added after the merge still refuse.
     git -C "$tree" fetch -q origin 2>/dev/null || true
+    merged=1
     if git -C "$tree" rev-parse -q --verify refs/remotes/origin/main >/dev/null 2>&1 &&
        { git -C "$tree" merge-base --is-ancestor HEAD origin/main ||
          ! git -C "$tree" cherry origin/main HEAD | grep -q '^+'; }; then
-      echo "retire: $unpushed commit(s) on no remote, but every patch is in origin/main — merged"
+      merged=0
+      how="every patch is in origin/main"
+    fi
+    if [ "$merged" != 0 ] && command -v gh >/dev/null 2>&1; then
+      head=$(git -C "$tree" rev-parse HEAD)
+      slug=$(cd "$tree" && gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>/dev/null) || slug=""
+      if [ -n "$slug" ]; then
+        n=$(gh api "repos/$slug/commits/$head/pulls" \
+          --jq 'map(select(.merged_at != null and .head.sha == "'"$head"'")) | length' 2>/dev/null) || n=0
+        if [ "$n" -gt 0 ] 2>/dev/null; then
+          merged=0
+          how="a merged PR names this HEAD"
+        fi
+      fi
+    fi
+    if [ "$merged" = 0 ]; then
+      echo "retire: $unpushed commit(s) on no remote, but $how — merged"
     else
-      die "refusing: $tree has $unpushed unpushed commit(s) not in origin/main"
+      die "refusing: $tree has $unpushed unpushed commit(s) not in origin/main and no merged PR names this HEAD"
     fi
   fi
 fi
