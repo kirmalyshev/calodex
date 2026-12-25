@@ -165,9 +165,11 @@ export async function completeSignIn(
       outcome = "merged";
       mergedMeals = moved;
       deps.analytics?.merge(existing, currentUserId);
-      // The session's weigh-ins moved into the log. When the newest one is theirs, the profile the
-      // plan is computed from follows it. The merge is committed, so a failure here is a log line.
-      if (brought && (!held || brought.date > held.date)) {
+      // The session's weigh-ins moved into the log, and the profile the plan is computed from
+      // follows the newest trusted one. Run even when the session's entry is not newer: its overlay
+      // answer may already have overwritten the surviving profile with an older or same-day weight,
+      // and the merged log is the arbiter. The merge is committed, so a failure here is a log line.
+      if (brought && (overlay?.weight_kg != null || !held || brought.date > held.date)) {
         await followNewestWeighIn(deps, existing).catch((e: unknown) => {
           console.error(`[eait] merged weight not followed: ${(e as Error)?.message ?? e}`);
         });
