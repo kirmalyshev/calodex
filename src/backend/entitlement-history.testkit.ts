@@ -292,6 +292,19 @@ function expiryTarget(snapshots: AccountSnapshot[], account: number, paidOnly: b
   return Math.min(...ends);
 }
 
+function growthRecipient(step: HistoryStep, beforeRows: AccountSnapshot[]): number | null {
+  if (step.kind === "free-code" || step.kind === "sponsor-code") return step.account;
+  if (step.kind === "invite") return step.friend;
+  if (step.kind === "reward" || step.kind === "resize-reward") {
+    const reward = beforeRows[step.friend]?.reward;
+    if (reward !== null && typeof reward === "object" && "referredBy" in reward) {
+      const referrer = (reward as { referredBy?: unknown }).referredBy;
+      if (typeof referrer === "number" && referrer >= 0) return referrer;
+    }
+  }
+  return null;
+}
+
 function growthAllowance(step: HistoryStep, outcome: unknown, priorRewardDays: number | undefined): number {
   if (step.kind === "free-code") return outcome === "ok" ? step.days : 0;
   if (step.kind === "sponsor-code") return outcome === "ok" ? step.days : 0;
@@ -427,23 +440,38 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
             priorRewardDays,
           );
           const moving = mutation.step.kind === "transfer" || mutation.step.kind === "merge";
+          const recipient = growthRecipient(mutation.step, before.mem);
           const sides = [
             { name: "memory", beforeRows: before.mem, afterRows: after.mem },
             ...(before.pg !== undefined && after.pg !== undefined ? [{ name: "postgres", beforeRows: before.pg, afterRows: after.pg }] : []),
           ];
           for (const side of sides) {
+            let gains = 0;
             for (let account = 0; account < accountCount; account++) {
               const beforeCount = freeDayCount(side.beforeRows[account]!, stores.clock.now);
               const afterCount = freeDayCount(side.afterRows[account]!, stores.clock.now);
               const growth = afterCount - beforeCount;
-              if (growth > 0 && !moving && (allowance === 0 || growth > allowance)) {
+              if (growth <= 0) continue;
+              gains += growth;
+              const wrongAccount = recipient !== null && account !== recipient;
+              if (!moving && (allowance === 0 || growth > allowance || wrongAccount)) {
                 return { ok: false, failure: {
                   kind: "free-growth", stepIndex: index, step,
-                  message: `${side.name}: account ${account} gained ${growth} free day(s) outside a gift of at most ${allowance}`,
+                  message: wrongAccount
+                    ? `${side.name}: account ${account} gained ${growth} free day(s); only account ${recipient} was entitled`
+                    : `${side.name}: account ${account} gained ${growth} free day(s) outside a gift of at most ${allowance}`,
                   memory: { before: before.mem[account], after: after.mem[account] },
                   postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg[account], after: after.pg[account] },
                 } };
               }
+            }
+            if (!moving && gains > allowance) {
+              return { ok: false, failure: {
+                kind: "free-growth", stepIndex: index, step,
+                message: `${side.name}: free-day gains over all accounts total ${gains}, above a gift of at most ${allowance}`,
+                memory: { before: before.mem, after: after.mem },
+                postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg, after: after.pg },
+              } };
             }
             if (moving) {
               const sum = (rows: AccountSnapshot[]): number => rows.reduce((n, row) => n + freeDayCount(row, stores.clock.now), 0);
