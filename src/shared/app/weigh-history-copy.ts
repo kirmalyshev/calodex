@@ -45,7 +45,7 @@ const RU: WeighHistoryCopy = {
   change3: "3 дня", change7: "7 дней", change14: "14 дней", change30: "30 дней", change90: "90 дней", changeAll: "Всё время",
   historyTitle: "Все взвешивания",
   sourceHealth: "Из «Здоровья»",
-  sourceYou: "Ты",
+  sourceYou: "Вручную",
   historyEmptyTitle: "Пока нет взвешиваний",
   historyEmptyNote: "Взвешивания из «Здоровья» тоже появятся здесь.",
   rowWeight: { metric: "{n} кг", imperial: "{n} фунт." },

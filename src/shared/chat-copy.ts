@@ -81,8 +81,8 @@ export interface ThreadCopy {
   /**
    * #130's logged-meal verdict line — computed, never the model's. One per cap verdict that is
    * not on plan (saturated fat, sodium), said under the card it belongs to: "{nutrient} is high
-   * for one meal: {eaten} of your {target}{unit}." `{nutrient}` is `verdictNoun` in
-   * sentence-start case, `{unit}` the amount's symbol via `spellUnit` (g for saturated fat, mg
+   * for one meal: {eaten} of your {target}{unit}." `{nutrient}` is `verdictOverNoun` in
+   * sentence-start case (Russian: the genitive after «Много»), `{unit}` the amount's symbol via `spellUnit` (g for saturated fat, mg
    * for sodium). `easyTail` is appended when the day's remaining share is small — the rule is
    * written down beside `capVerdictLines`.
    */

@@ -114,8 +114,8 @@ describe("score copy (#118)", () => {
     expect(say("en", 3)).toBe("From today's 3 meals");
     expect(say("de", 1)).toBe("Aus der heutigen Mahlzeit");
     expect(say("ru", 1)).toBe("По сегодняшнему приёму пищи");
-    expect(say("ru", 4)).toBe("Из 4 сегодняшних приёмов пищи");
-    expect(say("ru", 5)).toBe("Из 5 сегодняшних приёмов пищи");
+    expect(say("ru", 4)).toBe("По 4 сегодняшним приёмам пищи");
+    expect(say("ru", 5)).toBe("По 5 сегодняшним приёмам пищи");
     expect(say("ru", 21)).toBe("По сегодняшнему приёму пищи");
     // Languages without plural marking still fill the count.
     expect(say("vi", 2)).toBe("Từ 2 bữa hôm nay");

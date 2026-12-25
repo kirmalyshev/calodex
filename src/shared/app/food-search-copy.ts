@@ -189,7 +189,7 @@ export const FOOD_SEARCH_COPY: Localized<FoodSearchCopy> = {
     hundredGrams: "100 г",
     logFailed: "Не получилось записать. Нажми +, чтобы попробовать ещё раз.",
     logFailedWeb: "Не получилось записать. Нажми +, чтобы попробовать ещё раз.",
-    searchFailed: "Поиск не удался. Твои слова на месте —",
+    searchFailed: "Поиск не удался. Запрос на месте —",
     retry: "Ещё раз",
     noMatch: "В списке продуктов нет «{q}».",
     tell: "Разобрать в чате: «{q}»",

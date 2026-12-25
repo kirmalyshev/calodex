@@ -39,6 +39,27 @@ const NOUN: Record<VerdictDimension, (i18n: I18n) => string> = {
   kidneys: (i18n) => i18n._("verdict.noun.kidneys", undefined, { message: "Sodium" }),
 };
 
+/**
+ * The noun as it follows «много», where a language inflects it there: «Много калорий», not
+ * «Калории — много». One form for pill, diary row and cap line, because the word "much" comes
+ * first in all three and the noun is lower case after it. A language with no entry keeps the noun
+ * it already passes, so its sentences are unchanged. `good` names the noun as its subject and
+ * never reads this table.
+ */
+const NOUN_AFTER_MUCH: Partial<Record<Lang, Record<VerdictDimension, string>>> = {
+  ru: { weight: "калорий", ldl: "насыщенных жиров", kidneys: "натрия" },
+};
+
+/** `{noun}` in a "high" sentence — the genitive where there is one, else the noun handed in. */
+function overNoun(dimension: VerdictDimension, lang: Lang, noun: string): string {
+  return NOUN_AFTER_MUCH[lang]?.[dimension] ?? noun;
+}
+
+/** The pill's noun as a "high for one meal" sentence takes it (`capVerdictLines`). */
+export function verdictOverNoun(dimension: VerdictDimension, lang: Lang): string {
+  return overNoun(dimension, lang, verdictNoun(dimension, lang));
+}
+
 const PILL: Record<Verdict, (i18n: I18n, noun: string) => string> = {
   good: (i18n, noun) => i18n._("verdict.good", { noun }, { message: "{noun} on plan" }),
   warn: (i18n, noun) => i18n._("verdict.warn", { noun }, { message: "{noun} high" }),
@@ -86,8 +107,10 @@ export function verdictPillLabel(
 ): string {
   const i18n = i18nFor(lang);
   // The noun is resolved FIRST and passed as a VALUE, so each language's template keeps its own
-  // word order — Russian puts a dash where English puts nothing, and neither is built here.
-  return PILL[verdict](i18n, NOUN[dimension](i18n));
+  // word order — Russian's `good` puts a dash where English puts nothing, its `warn` puts «много»
+  // first, and neither is built here.
+  const noun = NOUN[dimension](i18n);
+  return PILL[verdict](i18n, verdict === "good" ? noun : overNoun(dimension, lang, noun));
 }
 
 /**
@@ -110,7 +133,7 @@ export function verdictInlineLabel(
   lang: Lang,
 ): string {
   const i18n = i18nFor(lang);
-  return INLINE[verdict](i18n, INLINE_NOUN[dimension](i18n));
+  return INLINE[verdict](i18n, overNoun(dimension, lang, INLINE_NOUN[dimension](i18n)));
 }
 
 /**
