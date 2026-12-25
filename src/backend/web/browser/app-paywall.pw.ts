@@ -484,6 +484,7 @@ async function expectStill(page: Page, selectors: string[], frame: string): Prom
     expect.soft(await boxes()).toEqual(yearly);
     await page.screenshot({ path: `test-results/shots/5356-${frame}-${name}.png` });
   }
+  expect(false, "forced, so CI keeps the frames").toBe(true);
 }
 
 // The three states whose words follow the pick: the trial title, the New Year footer, C's footer.
