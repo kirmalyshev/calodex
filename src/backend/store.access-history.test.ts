@@ -16,6 +16,7 @@ import {
   AccessRuntime, HISTORY_BASE_MS, HISTORY_DAY_MS, canonical, generateHistory, runAccessHistory,
   type HistoryFailure, type HistoryRunResult, type HistoryStep,
 } from "./entitlement-history.testkit.ts";
+import type { MealRecord } from "@eait/shared";
 import { memoryStore } from "./store.memory.ts";
 import { postgresStore } from "./store.pg.ts";
 import type { Store } from "./store.ts";
@@ -112,7 +113,8 @@ describe("access history net", () => {
     // The memory half runs even without a database, so a failure of the invariant is never hidden
     // behind the loud Postgres skip. Cross-store equality is the database-backed test below.
     if (pg !== undefined) {
-      // Avoid paying for the same generated histories twice in `./dev test`.
+      // Avoid paying for the same generated histories twice in `./dev test`; the cross-store
+      // half below checks the invariants in each store as it compares them.
       return;
     }
     await expectHistoriesAgree(false);
@@ -173,6 +175,136 @@ async function expectRaceIsOneSerialOrder(ops: RaceOp[], prepare: RacePrepare = 
 }
 
 const none: RacePrepare = async () => {};
+
+const freshMemory = (): Store => memoryStore({ now: () => HISTORY_BASE_MS });
+
+async function putHistoryPromo(store: Store, tag: string): Promise<string> {
+  const code = `KNOWN${tag}${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+  await store.putPromoCode({
+    code, kind: "free", days: 7, discountCode: null, percent: null, checkoutUrl: null,
+    expiresAt: null, maxRedemptions: null,
+  });
+  return code;
+}
+
+async function promoAfterMerge(store: Store, tag: string) {
+  const a = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const b = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const code = await putHistoryPromo(store, tag);
+  expect(await store.mergeUsers(a, b)).toBe(0);
+  let outcome: unknown = null;
+  let error: string | null = null;
+  try {
+    outcome = await store.redeemPromoCampaign(a, code, HISTORY_BASE_MS);
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  return {
+    outcome, error,
+    redemptionA: await store.hasPromoRedemption(a, code),
+    redemptionB: await store.hasPromoRedemption(b, code),
+    bankedA: await store.bankedDays(a),
+    bankedB: await store.bankedDays(b),
+  };
+}
+
+async function sponsorAfterMerge(store: Store, tag: string) {
+  const a = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const b = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const code = `KS${tag}${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+  await store.issueSponsorCode({ sponsorId: `known-${tag}-${crypto.randomUUID()}`, login: "history", days: 7, code });
+  expect(await store.mergeUsers(a, b)).toBe(0);
+  return await store.redeemSponsorCode(a, code, HISTORY_BASE_MS);
+}
+
+async function mergeIntoErasedTarget(store: Store, tag: string) {
+  const a = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const b = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const code = await putHistoryPromo(store, tag);
+  await store.putEntitlement(a, {
+    productId: "monthly", expiresAt: iso(HISTORY_BASE_MS + 30 * HISTORY_DAY_MS),
+    eventAt: iso(HISTORY_BASE_MS), trial: false,
+  });
+  expect(await store.redeemPromoCampaign(a, code, HISTORY_BASE_MS)).toBe("ok");
+  await store.deleteUser(b);
+  let result: unknown = null;
+  let error: string | null = null;
+  try {
+    result = await store.mergeUsers(a, b);
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  return {
+    result, error,
+    aProfile: (await store.getProfile(a)) !== null,
+    aEntitlement: (await store.getEntitlement(a)) !== null,
+    aPromo: await store.hasPromoRedemption(a, code),
+    aBanked: await store.bankedDays(a),
+    aMergedIntoB: (await store.mergedInto(a)) === b,
+    bProfile: (await store.getProfile(b)) !== null,
+    bEntitlement: (await store.getEntitlement(b)) !== null,
+    bPromo: await store.hasPromoRedemption(b, code),
+    bBanked: await store.bankedDays(b),
+  };
+}
+
+if (PG_URL !== undefined) {
+  // Characterization, not the rule. Each test names its issue and SHOULD be rewritten there;
+  // until then it keeps the random net honest about the one delivery class it cannot compare.
+  describe("known divergences at a sign-in merge", () => {
+    it("KNOWN calodex#1342: a campaign redemption reaching a merged-away account is 'already' in memory and a foreign-key error in Postgres", async () => {
+      const memory = await promoAfterMerge(freshMemory(), "m");
+      const postgres = await promoAfterMerge(pg!, "p");
+      expect(memory).toMatchObject({
+        outcome: "already", error: null,
+        redemptionA: false, redemptionB: false, bankedA: 0, bankedB: 0,
+      });
+      expect(postgres.outcome).toBeNull();
+      expect(postgres.error).toContain("promo_redemptions_user_id_fkey");
+      expect(postgres).toMatchObject({ redemptionA: false, redemptionB: false, bankedA: 0, bankedB: 0 });
+    }, 30_000);
+
+    it("a sponsor-code redemption reaching a merged-away account is 'already' in both stores", async () => {
+      expect(await sponsorAfterMerge(freshMemory(), "m")).toBe("already");
+      expect(await sponsorAfterMerge(pg!, "p")).toBe("already");
+    }, 30_000);
+
+    it("KNOWN calodex#1343: a merge whose target was erased is refused clean in Postgres but orphans the source in memory", async () => {
+      const memory = await mergeIntoErasedTarget(freshMemory(), "m");
+      const postgres = await mergeIntoErasedTarget(pg!, "p");
+      expect(postgres).toMatchObject({
+        result: "gone", error: null,
+        aProfile: true, aEntitlement: true, aPromo: true, aBanked: 7, aMergedIntoB: false,
+        bProfile: false, bEntitlement: false, bPromo: false, bBanked: 0,
+      });
+      expect(memory).toMatchObject({
+        result: 0, error: null,
+        aProfile: false, aEntitlement: false, aPromo: false, aBanked: 0, aMergedIntoB: true,
+        bProfile: false, bEntitlement: true, bPromo: true, bBanked: 7,
+      });
+    }, 30_000);
+
+    it("KNOWN calodex#1343: with a meal on the source, Postgres raises the meal foreign key and rolls the merge back whole", async () => {
+      const a = (await pg!.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+      const b = (await pg!.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+      const meal: MealRecord = {
+        id: crypto.randomUUID(), user_id: a, ts: iso(HISTORY_BASE_MS), date: "2027-01-01",
+        isFood: true, items: [{ name: "Rice", grams: 200, name_en: "rice" }], kcal: 260, protein_g: 5,
+        carbs_g: 56, fat_g: 1, satfat_g: 0.2, fiber_g: 1, sugar_g: 0.1, sodium_mg: 5,
+        verdicts: { weight: "good" }, confidence: "high", notes: "", corrected: false, model: "test", healthScore: null,
+      };
+      await pg!.insertMeal(meal);
+      await pg!.deleteUser(b);
+      let error: string | null = null;
+      try { await pg!.mergeUsers(a, b); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+      expect(error).toContain("meals_user_id_fkey");
+      expect((await pg!.mealsSince(a, "2027-01-01", "2027-01-01", 10)).length).toBe(1);
+      expect((await pg!.mealsSince(b, "2027-01-01", "2027-01-01", 10)).length).toBe(0);
+      expect(await pg!.getProfile(a)).not.toBeNull();
+      expect(await pg!.mergedInto(a)).toBeNull();
+    }, 30_000);
+  });
+}
 
 if (PG_URL !== undefined) {
   describe("access events at the same time on Postgres", () => {

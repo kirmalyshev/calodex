@@ -17,7 +17,9 @@ export type BoundaryOffset = -1 | 0 | 1;
 export type HistoryStep = { id: number } & (
   | { kind: "advance"; ms: number }
   | { kind: "boundary"; account: number; offset: BoundaryOffset; paidOnly: boolean }
+  | { kind: "lapse"; account: number }
   | { kind: "purchase"; account: number; product: string; durationDays: number; trial: boolean; eventOffsetMs: number }
+  | { kind: "renewal"; account: number; product: string; durationDays: number; trial: boolean; eventOffsetMs: number }
   | { kind: "lifetime"; account: number; product: string; eventOffsetMs: number }
   | { kind: "refund-lifetime"; account: number; product: string; eventOffsetMs: number }
   | { kind: "transfer"; from: number; to: number; eventOffsetMs: number }
@@ -32,6 +34,8 @@ export type HistoryStep = { id: number } & (
 );
 
 type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
+type NonMutationKind = "repeat" | "advance" | "boundary" | "lapse";
+type MutationStep = Exclude<HistoryStep, { kind: NonMutationKind }>;
 
 export interface AccountSnapshot {
   entitlement: unknown;
@@ -143,9 +147,9 @@ export class AccessRuntime {
   }
 
   /** Apply one mutation through the public port. `eventAt` is materialised by the player, so a repeat is byte-for-byte the same delivery. */
-  async apply(step: Exclude<HistoryStep, { kind: "repeat" | "advance" | "boundary" }>, eventAt?: string): Promise<unknown> {
+  async apply(step: MutationStep, eventAt?: string): Promise<unknown> {
     const at = eventAt ?? iso(this.clock.now + ("eventOffsetMs" in step ? step.eventOffsetMs : 0));
-    if (step.kind === "purchase") {
+    if (step.kind === "purchase" || step.kind === "renewal") {
       const eventMs = Date.parse(at);
       return await this.store.putEntitlement(await this.id(step.account), {
         expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
@@ -164,26 +168,29 @@ export class AccessRuntime {
     }
     if (step.kind === "transfer") return await this.store.moveEntitlement(await this.id(step.from), await this.id(step.to), at);
     if (step.kind === "merge") {
-      // The survivor is the account somebody signed into, so it exists by construction. A logical
-      // history may still name a merged-away slot there; that is outside the event universe. The
-      // SOURCE may be gone — a retried sign-in merge is a real delivery both stores answer.
+      // A target that is itself merged away cannot be the account a real sign-in resolved: that
+      // target is always the surviving, already-identified account. A target can still be erased
+      // between that resolution and this write; memory and Postgres diverge there, and
+      // store.access-history.test.ts names that reachable race as a known divergence. This random
+      // universe has no deletion event, so an absent target here is the generator-only shape.
+      // The SOURCE may be gone — a retried sign-in merge is a real delivery both stores answer.
       const to = await this.id(step.to);
       if ((await this.store.referralOf(to)) === null) return "invalid";
       return await this.store.mergeUsers(await this.id(step.from), to);
     }
     if (step.kind === "free-code") {
-      // A campaign redemption is an authenticated act, so a merged-away account is outside the
-      // event universe rather than a delivery the store has to answer. (Postgres otherwise raises
-      // the redemption row's foreign key where memory answers "already"; no product path can issue it.)
+      // KNOWN DIVERGENCE, characterized in store.access-history.test.ts: an authenticated request
+      // can resolve this account before a sign-in merge and reach the store after it. Memory then
+      // answers "already" while Postgres raises the redemption row's foreign key. Until that issue
+      // is fixed this driver does not compare the delivery; the exclusion is not unreachability.
       const userId = await this.id(step.account);
       if ((await this.store.referralOf(userId)) === null) return "already";
       return await this.store.redeemPromoCampaign(userId, this.promoCode(step.days), this.clock.now);
     }
     if (step.kind === "sponsor-code") {
-      // Same authenticated-act precondition as a campaign code.
-      const userId = await this.id(step.account);
-      if ((await this.store.referralOf(userId)) === null) return "already";
-      return await this.store.redeemSponsorCode(userId, this.sponsorCode(step.days), this.clock.now);
+      // Unlike a campaign redemption, both stores answer "already" for a merged-away account:
+      // the Postgres update is guarded on the users row. No precondition is needed here.
+      return await this.store.redeemSponsorCode(await this.id(step.account), this.sponsorCode(step.days), this.clock.now);
     }
     if (step.kind === "invite") {
       const referrer = await this.store.referralOf(await this.id(step.referrer));
@@ -256,12 +263,12 @@ interface StoresForHistory {
 }
 
 interface Materialized {
-  step: Exclude<HistoryStep, { kind: "repeat" | "advance" | "boundary" }>;
+  step: MutationStep;
   eventAt?: string;
 }
 
-const isMutation = (step: HistoryStep): step is Exclude<HistoryStep, { kind: "repeat" | "advance" | "boundary" }> =>
-  step.kind !== "repeat" && step.kind !== "advance" && step.kind !== "boundary";
+const isMutation = (step: HistoryStep): step is MutationStep =>
+  step.kind !== "repeat" && step.kind !== "advance" && step.kind !== "boundary" && step.kind !== "lapse";
 
 const timed = (step: HistoryStep): step is Extract<HistoryStep, { eventOffsetMs: number }> =>
   "eventOffsetMs" in step;
@@ -334,10 +341,12 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
 
       if (step.kind === "advance") {
         stores.clock.now += step.ms;
-      } else if (step.kind === "boundary") {
+      } else if (step.kind === "boundary" || step.kind === "lapse") {
         const state = await mem.snapshotAccounts(accountCount);
-        const target = expiryTarget(state, step.account, step.paidOnly, stores.clock.now);
-        const at = target === null ? stores.clock.now + HISTORY_DAY_MS : Math.max(stores.clock.now, target + step.offset);
+        const paidOnly = step.kind === "lapse" ? true : step.paidOnly;
+        const offset = step.kind === "lapse" ? 1 : step.offset;
+        const target = expiryTarget(state, step.account, paidOnly, stores.clock.now);
+        const at = target === null ? stores.clock.now + HISTORY_DAY_MS : Math.max(stores.clock.now, target + offset);
         stores.clock.now = at;
       } else {
         let mutation: Materialized | null = null;
@@ -479,11 +488,12 @@ export function generateHistory(seed: number, index: number, length: number): Hi
     if (x < 0.09) {
       add({ kind: "advance", ms: pick(r, [0, 1, 999, 3_600_000, HISTORY_DAY_MS, 3 * HISTORY_DAY_MS, 10 * HISTORY_DAY_MS]) });
     } else if (x < 0.17) {
-      add({ kind: "boundary", account: account(), offset: pick(r, [-1, 0, 1] as const), paidOnly: r() < 0.55 });
+      if (r() < 0.35) add({ kind: "lapse", account: account() });
+      else add({ kind: "boundary", account: account(), offset: pick(r, [-1, 0, 1] as const), paidOnly: r() < 0.55 });
     } else if (x < 0.34) {
       const durationDays = pick(r, [7, 30, 30, 365]);
       add({
-        kind: "purchase", account: account(), product: durationDays === 365 ? "yearly" : "monthly",
+        kind: r() < 0.45 ? "renewal" : "purchase", account: account(), product: durationDays === 365 ? "yearly" : "monthly",
         durationDays, trial: durationDays === 7 && r() < 0.7, eventOffsetMs: eventOffset(),
       });
     } else if (x < 0.40) {
@@ -509,7 +519,7 @@ export function generateHistory(seed: number, index: number, length: number): Hi
     } else if (x < 0.92) {
       add({ kind: "refund-reward", friend: account(), series: int(r, 0, 2), tx: int(r, 0, 9) });
     } else {
-      const targets = out.filter((s) => s.kind !== "repeat" && s.kind !== "advance" && s.kind !== "boundary");
+      const targets = out.filter((s) => s.kind !== "repeat" && s.kind !== "advance" && s.kind !== "boundary" && s.kind !== "lapse");
       if (targets.length > 1 && r() < 0.75) {
         add({ kind: "repeat", targetId: pick(r, targets).id });
       } else {
