@@ -13,8 +13,8 @@
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
-  AccessRuntime, HISTORY_BASE_MS, HISTORY_DAY_MS, canonical, generateHistory, runAccessHistory,
-  type HistoryFailure, type HistoryRunResult, type HistoryStep,
+  AccessRuntime, HISTORY_BASE_MS, HISTORY_DAY_MS, canonical, freeDayCount, generateHistory, runAccessHistory,
+  type AccountSnapshot, type HistoryFailure, type HistoryRunResult, type HistoryStep,
 } from "./entitlement-history.testkit.ts";
 import type { MealRecord } from "@eait/shared";
 import { memoryStore } from "./store.memory.ts";
@@ -119,6 +119,72 @@ async function expectHistoriesAgree(withPostgres: boolean): Promise<void> {
 }
 
 describe("access history net", () => {
+  const snapshot = (patch: Partial<AccountSnapshot>): AccountSnapshot => ({
+    entitlement: null,
+    paidEnd: null,
+    bonusUntil: null,
+    bankedDays: 0,
+    freeEnd: null,
+    accessEnd: null,
+    accessLive: false,
+    reward: null,
+    mergedInto: null,
+    ...patch,
+  });
+
+  it("counts only banked free time still ahead, and keeps a clockless bank whole", () => {
+    const paidEnd = iso(HISTORY_BASE_MS + 30 * HISTORY_DAY_MS);
+    const now = HISTORY_BASE_MS + 40 * HISTORY_DAY_MS + 1;
+    expect(freeDayCount(snapshot({ paidEnd, bankedDays: 7 }), now)).toBe(0);
+    expect(freeDayCount(snapshot({ paidEnd: null, bankedDays: 7 }), now)).toBe(7);
+  });
+
+  it("plays the lapsed-bank purchase history without free-time growth", async () => {
+    const result = await check([
+      { id: 1, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 },
+      { id: 2, kind: "free-code", account: 0, days: 7 },
+      { id: 3, kind: "lapse", account: 0 },
+      { id: 4, kind: "advance", ms: 10 * HISTORY_DAY_MS },
+      { id: 5, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 },
+    ]);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("leaves no bank when a purchase follows ten lapsed days", async () => {
+    const clocked = { now: HISTORY_BASE_MS };
+    const store = memoryStore({ now: () => clocked.now });
+    const userId = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+    const code = `LAPSED${crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+    await store.putPromoCode({
+      code, kind: "free", days: 7, discountCode: null, percent: null, checkoutUrl: null,
+      expiresAt: null, maxRedemptions: null,
+    });
+    expect(await store.putEntitlement(userId, {
+      productId: "monthly", expiresAt: iso(HISTORY_BASE_MS + 30 * HISTORY_DAY_MS),
+      eventAt: iso(HISTORY_BASE_MS), trial: false,
+    })).toBe(true);
+    expect(await store.redeemPromoCampaign(userId, code, HISTORY_BASE_MS)).toBe("ok");
+    expect(await store.bankedDays(userId)).toBe(7);
+
+    clocked.now = HISTORY_BASE_MS + 40 * HISTORY_DAY_MS + 1;
+    expect(await store.putEntitlement(userId, {
+      productId: "monthly", expiresAt: iso(clocked.now + 30 * HISTORY_DAY_MS),
+      eventAt: iso(clocked.now), trial: false,
+    })).toBe(true);
+    expect(await store.bankedDays(userId)).toBe(0);
+    expect((await store.getEntitlement(userId))?.expiresAt).toBe("2027-03-12T00:00:00.001Z");
+    await store.close();
+  });
+
+  it("lets a repeated delivery apply when its first delivery was refused", async () => {
+    const result = await check([
+      { id: 1, kind: "refund-lifetime", account: 0, product: "lifetime", eventOffsetMs: HISTORY_DAY_MS },
+      { id: 2, kind: "lifetime", account: 0, product: "lifetime", eventOffsetMs: 0 },
+      { id: 3, kind: "repeat", targetId: 1 },
+    ]);
+    expect(result).toEqual({ ok: true });
+  });
+
   it("memory obeys the free-time invariants over seeded histories", async () => {
     // The memory half runs even without a database, so a failure of the invariant is never hidden
     // behind the loud Postgres skip. Cross-store equality is the database-backed test below.
