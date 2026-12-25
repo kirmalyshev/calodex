@@ -340,7 +340,7 @@ msgstr "Duke emëruar çfarë ka në të"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "S'ka kamerë, s'ka problem. Zgjidh një foto nga galeria ose thjesht trego çfarë kishte në pjatë — të dyja japin makrot."
+msgstr "S'ka kamerë, s'ka problem. Zgjidh një foto nga galeria ose thjesht trego çfarë kishte në pjatë — në të dyja rastet merr kaloritë, proteinat, karbohidratet dhe yndyrnat."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

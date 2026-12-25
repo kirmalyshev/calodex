@@ -340,7 +340,7 @@ msgstr "Pojmenovávám, co na něm je"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Bez kamery to taky jde. Vyber fotku z knihovny, nebo mi jen řekni, co bylo k jídlu — makra dostaneš v obou případech."
+msgstr "Bez kamery to taky jde. Vyber fotku z knihovny, nebo mi jen řekni, co bylo k jídlu — kalorie, bílkoviny, sacharidy a tuky dostaneš v obou případech."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

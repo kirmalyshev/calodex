@@ -340,7 +340,7 @@ msgstr "Mengenal pasti isinya"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Tiada kamera, tiada masalah. Pilih foto daripada pustaka anda, atau beritahu saja apa yang anda makan — kedua-duanya memberi makro."
+msgstr "Tiada kamera, tiada masalah. Pilih foto daripada pustaka anda, atau beritahu saja apa yang anda makan — kedua-duanya memberi kalori, protein, karbohidrat dan lemak."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

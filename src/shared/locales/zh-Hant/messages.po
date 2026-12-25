@@ -340,7 +340,7 @@ msgstr "正在辨識盤中內容"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "沒有相機也沒關係。從照片圖庫選一張照片，或直接告訴我你吃了什麼，兩種方式都能得到營養素分析。"
+msgstr "沒有相機也沒關係。從照片圖庫選一張照片，或直接告訴我你吃了什麼，兩種方式都能算出熱量和蛋白質、碳水、脂肪。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

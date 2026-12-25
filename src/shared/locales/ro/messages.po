@@ -340,7 +340,7 @@ msgstr "Identific ce e pe ea"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Fără cameră, nicio problemă. Alege o fotografie din galerie sau spune-mi pur și simplu ce ai mâncat — în ambele cazuri primești macronutrienții."
+msgstr "Fără cameră, nicio problemă. Alege o fotografie din galerie sau spune-mi pur și simplu ce ai mâncat — în ambele cazuri afli caloriile, proteinele, carbohidrații și grăsimile."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

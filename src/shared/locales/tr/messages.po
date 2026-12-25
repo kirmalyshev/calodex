@@ -340,7 +340,7 @@ msgstr "İçindekiler adlandırılıyor"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Kamera yoksa sorun yok. Arşivden bir fotoğraf seç ya da ne yediğini anlat — ikisinde de makrolar gelir."
+msgstr "Kamera yoksa sorun yok. Arşivden bir fotoğraf seç ya da ne yediğini anlat — iki durumda da kalori, protein, karbonhidrat ve yağ gelir."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

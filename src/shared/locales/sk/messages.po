@@ -340,7 +340,7 @@ msgstr "Pomenúvam, čo je na tanieri"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Bez kamery? Žiadny problém. Vyber fotku z knižnice alebo mi len napíš, čo bolo na tanieri — makrá budú v oboch prípadoch."
+msgstr "Bez kamery? Žiadny problém. Vyber fotku z knižnice alebo mi len napíš, čo bolo na tanieri — kalórie, bielkoviny, sacharidy a tuky budú v oboch prípadoch."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

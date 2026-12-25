@@ -305,7 +305,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   kn: {
     plusNumbers: "ಸಂಖ್ಯೆಗಳು",
     enter: "ಸಂಖ್ಯೆಗಳನ್ನು ನಮೂದಿಸಿ",
-    rowEmpty: "ಹೆಸರು, ಕ್ಯಾಲೊರಿ ಮತ್ತು ಮ್ಯಾಕ್ರೋಗಳು, ಟೈಪ್ ಮಾಡಿ.",
+    rowEmpty: "ಹೆಸರು, ಕ್ಯಾಲೊರಿ, ಪ್ರೋಟೀನ್, ಕಾರ್ಬ್ಸ್ ಮತ್ತು ಕೊಬ್ಬು, ಟೈಪ್ ಮಾಡಿ.",
     rowNamed: "“{q}”, ಅದರ ಸಂಖ್ಯೆಗಳನ್ನು ಟೈಪ್ ಮಾಡಿ.",
     name: "ಹೆಸರು",
     calories: "ಕ್ಯಾಲೊರಿ",
@@ -343,7 +343,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   bn: {
     plusNumbers: "সংখ্যা",
     enter: "সংখ্যা লিখুন",
-    rowEmpty: "নাম, ক্যালরি ও ম্যাক্রো, টাইপ করে।",
+    rowEmpty: "নাম, ক্যালরি, প্রোটিন, কার্বস ও ফ্যাট, টাইপ করে।",
     rowNamed: "“{q}”, টাইপ করা সংখ্যাসহ।",
     name: "নাম",
     calories: "ক্যালরি",
@@ -381,7 +381,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   ms: {
     plusNumbers: "Angka",
     enter: "Masukkan angka",
-    rowEmpty: "Nama, kalori dan makro, ditaip.",
+    rowEmpty: "Nama, kalori, protein, karbohidrat dan lemak, ditaip.",
     rowNamed: "“{q}”, dengan angkanya ditaip.",
     name: "Nama",
     calories: "Kalori",
@@ -419,7 +419,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   sl: {
     plusNumbers: "Številke",
     enter: "Vnesi številke",
-    rowEmpty: "Ime, kalorije in makrohranila, ročno vneseni.",
+    rowEmpty: "Ime, kalorije, beljakovine, ogljikovi hidrati in maščobe, ročno.",
     rowNamed: "»{q}« z ročno vnesenimi številkami.",
     name: "Ime",
     calories: "Kalorije",
@@ -438,7 +438,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   hr: {
     plusNumbers: "Brojke",
     enter: "Unesi brojke",
-    rowEmpty: "Naziv, kalorije i makronutrijenti, utipkani.",
+    rowEmpty: "Naziv, kalorije, proteini, ugljikohidrati i masti, ručno.",
     rowNamed: "„{q}”, s utipkanim brojkama.",
     name: "Naziv",
     calories: "Kalorije",
@@ -457,7 +457,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   sk: {
     plusNumbers: "Čísla",
     enter: "Zadať čísla",
-    rowEmpty: "Názov, kalórie a makrá, ručne.",
+    rowEmpty: "Názov, kalórie, bielkoviny, sacharidy a tuky, ručne.",
     rowNamed: "„{q}“ s ručne zadanými číslami.",
     name: "Názov",
     calories: "Kalórie",
@@ -495,7 +495,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   fi: {
     plusNumbers: "Luvut",
     enter: "Syötä luvut",
-    rowEmpty: "Nimi, kalorit ja makrot käsin syötettyinä.",
+    rowEmpty: "Nimi, kalorit ja ravintoarvot käsin syötettyinä.",
     rowNamed: "”{q}” käsin syötetyin luvuin.",
     name: "Nimi",
     calories: "Kalorit",
@@ -533,7 +533,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   hu: {
     plusNumbers: "Számok",
     enter: "Számok megadása",
-    rowEmpty: "Név, kalória és makrók, begépelve.",
+    rowEmpty: "Név, kalória és tápértékek, begépelve.",
     rowNamed: "„{q}”, begépelt számokkal.",
     name: "Név",
     calories: "Kalória",
@@ -552,7 +552,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   el: {
     plusNumbers: "Αριθμοί",
     enter: "Εισαγωγή αριθμών",
-    rowEmpty: "Όνομα, θερμίδες και μακροθρεπτικά, πληκτρολογημένα.",
+    rowEmpty: "Όνομα, θερμίδες, πρωτεΐνη, υδατάνθρακες και λιπαρά, πληκτρολογημένα.",
     rowNamed: "«{q}», με πληκτρολογημένους αριθμούς.",
     name: "Όνομα",
     calories: "Θερμίδες",
@@ -571,7 +571,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   ro: {
     plusNumbers: "Cifre",
     enter: "Introdu cifrele",
-    rowEmpty: "Nume, calorii și macronutrienți, tastate.",
+    rowEmpty: "Nume, calorii, proteine, carbohidrați și grăsimi, tastate.",
     rowNamed: "„{q}”, cu cifrele tastate.",
     name: "Nume",
     calories: "Calorii",
@@ -590,7 +590,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   cs: {
     plusNumbers: "Čísla",
     enter: "Zadat čísla",
-    rowEmpty: "Název, kalorie a makra ručně.",
+    rowEmpty: "Název, kalorie, bílkoviny, sacharidy a tuky ručně.",
     rowNamed: "„{q}“ s ručně zadanými čísly.",
     name: "Název",
     calories: "Kalorie",
@@ -609,7 +609,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   hi: {
     plusNumbers: "आँकड़े",
     enter: "आँकड़े डालें",
-    rowEmpty: "नाम, कैलोरी और मैक्रो, टाइप किए हुए।",
+    rowEmpty: "नाम, कैलोरी, प्रोटीन, कार्ब्स और फ़ैट, टाइप किए हुए।",
     rowNamed: "“{q}”, अपने टाइप किए आँकड़ों के साथ।",
     name: "नाम",
     calories: "कैलोरी",
@@ -628,7 +628,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   th: {
     plusNumbers: "ตัวเลข",
     enter: "ใส่ตัวเลข",
-    rowEmpty: "พิมพ์ชื่อ แคลอรี และมาโครเอง",
+    rowEmpty: "พิมพ์ชื่อ แคลอรี โปรตีน คาร์บ และไขมันเอง",
     rowNamed: "“{q}” พร้อมตัวเลขที่พิมพ์เอง",
     name: "ชื่อ",
     calories: "แคลอรี",
@@ -647,7 +647,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   sv: {
     plusNumbers: "Siffror",
     enter: "Ange siffror",
-    rowEmpty: "Namn, kalorier och makron, inskrivna.",
+    rowEmpty: "Namn, kalorier och näringsvärden, inskrivna.",
     rowNamed: "”{q}”, med siffrorna inskrivna.",
     name: "Namn",
     calories: "Kalorier",
@@ -666,7 +666,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   uk: {
     plusNumbers: "Цифри",
     enter: "Ввести цифри",
-    rowEmpty: "Назва, калорії та макроси — вручну.",
+    rowEmpty: "Назва, калорії та БЖВ — вручну.",
     rowNamed: "«{q}», цифри вручну.",
     name: "Назва",
     calories: "Калорії",
@@ -685,7 +685,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   id: {
     plusNumbers: "Angka",
     enter: "Masukkan angka",
-    rowEmpty: "Nama, kalori, dan makro, diketik sendiri.",
+    rowEmpty: "Nama, kalori, protein, karbohidrat, dan lemak, diketik sendiri.",
     rowNamed: "“{q}”, dengan angka yang diketik.",
     name: "Nama",
     calories: "Kalori",
@@ -704,7 +704,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   vi: {
     plusNumbers: "Số liệu",
     enter: "Nhập số liệu",
-    rowEmpty: "Tên, calo và macro, tự nhập.",
+    rowEmpty: "Tên, calo, đạm, tinh bột và chất béo, tự nhập.",
     rowNamed: "“{q}”, tự nhập số liệu.",
     name: "Tên",
     calories: "Calo",
@@ -761,7 +761,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   "ko": {
     plusNumbers: "숫자",
     enter: "숫자 입력",
-    rowEmpty: "이름, 칼로리, 영양소를 직접 입력해요.",
+    rowEmpty: "이름, 칼로리, 탄단지를 직접 입력해요.",
     rowNamed: "“{q}”, 숫자를 직접 입력해요.",
     name: "이름",
     calories: "칼로리",
@@ -818,7 +818,7 @@ export const NUMBERS_COPY: Localized<NumbersCopy> = {
   "tr": {
     plusNumbers: "Sayılar",
     enter: "Sayıları gir",
-    rowEmpty: "Ad, kalori ve makrolar, elle yazılır.",
+    rowEmpty: "Ad, kalori, protein, karbonhidrat ve yağ, elle yazılır.",
     rowNamed: "“{q}”, sayıları elle girilir.",
     name: "Ad",
     calories: "Kalori",
