@@ -15,8 +15,7 @@ import { AuthError, type IdentityVerifier, type VerifiedIdentity } from "../auth
 import { blankProfile, type ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { claimCode } from "./pairing.ts";
-import { evaluateMilestones } from "./milestones.ts";
-import { newestWeighIn } from "./weights.ts";
+import { followNewestWeighIn, newestWeighIn } from "./weights.ts";
 
 /**
  * An account is anonymous while `device` is the only thing that SIGNS ANYBODY IN to it.
@@ -121,9 +120,7 @@ export async function completeSignIn(
     // questions they answered a minute ago — so each answered field overwrites, while a field
     // only the stale account has stays. An ONBOARDED existing account wins wholesale instead
     // (§F 8): its answers are complete and the session's are dropped. The overlay is applied by
-    // `mergeUsers` inside its own transaction, so a merge that is refused overlays nothing. The
-    // overlay's weight pair is adjudicated there against the account's own pair and log days —
-    // after the rows move, the merged log no longer remembers which side a day came from.
+    // `mergeUsers` inside its own transaction, so a merge that is refused overlays nothing.
     let overlay: ProfilePatch | undefined;
     const stale = await deps.store.getProfile(existing);
     if (stale !== null && stale.onboarded_at === null) {
@@ -168,9 +165,13 @@ export async function completeSignIn(
       outcome = "merged";
       mergedMeals = moved;
       deps.analytics?.merge(existing, currentUserId);
-      // The weight decision itself is inside `mergeUsers` now; this preserves the badge
-      // recomputation `followNewestWeighIn` used to reach on the same merge path.
-      if (brought && (!held || brought.date > held.date)) await evaluateMilestones(deps, existing);
+      // The session's weigh-ins moved into the log. When the newest one is theirs, the profile the
+      // plan is computed from follows it. The merge is committed, so a failure here is a log line.
+      if (brought && (overlay?.weight_kg != null || !held || brought.date > held.date)) {
+        await followNewestWeighIn(deps, existing).catch((e: unknown) => {
+          console.error(`[eait] merged weight not followed: ${(e as Error)?.message ?? e}`);
+        });
+      }
     }
   } else {
     // Two accounts that both have real identities. Merging them is a decision with no safe

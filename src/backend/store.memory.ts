@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, mergeProfileWeight, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -1129,27 +1129,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       }
       const into = users.get(intoUserId);
       if (overlay !== undefined && into) {
-        // Capture both halves of the weigh-in log BEFORE rows move: the shared rule needs to know
-        // whether the two sides weighed in on one day, and after the merge that provenance is gone.
-        const logOf = (userId: string) => ({
-          manualWeightDates: [...weights.values()].filter((w) => w.userId === userId).map((w) => w.date),
-          healthWeightDates: [...healthDays.values()].filter((d) => d.userId === userId && d.weight_kg !== null).map((d) => d.date),
-        });
-        const weight = overlay.weight_kg == null ? null : mergeProfileWeight({
-          overlay: {
-            weight_kg: overlay.weight_kg,
-            weight_measured_at: overlay.weight_measured_at ?? null,
-          },
-          account: {
-            weight_kg: into.weight_kg,
-            weight_measured_at: into.weight_measured_at,
-            ...logOf(intoUserId),
-          },
-          session: logOf(fromUserId),
-        });
-        const effective = weight === null ? overlay : { ...overlay, ...weight };
         const next: Profile = { ...into };
-        for (const [k, v] of Object.entries(effective)) {
+        for (const [k, v] of Object.entries(overlay)) {
           if (v !== undefined && k in into) (next as unknown as Record<string, unknown>)[k] = v;
         }
         users.set(intoUserId, next);

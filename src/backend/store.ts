@@ -1723,11 +1723,6 @@ export interface Store {
    * Called in exactly one situation: an ANONYMOUS session signs in with an identity that already
    * has an account. Merging two real accounts is a different problem and is not attempted — the
    * engine checks that first and the store re-checks it under the row lock.
-   *
-   * When the overlay carries a weight, both implementations apply `mergeProfileWeight` rather than
-   * copying it blindly: `weight_kg` and `weight_measured_at` survive as one pair, the newer
-   * measurement wins, and on a shared weigh-in day whose merged-log entry is the
-   * surviving account's, that account's pair stays. Without an overlay weight neither column is touched.
    */
   mergeUsers(
     fromUserId: string, intoUserId: string, overlay?: ProfilePatch,

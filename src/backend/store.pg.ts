@@ -20,7 +20,7 @@ import type {
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, mergeProfileWeight, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -3675,46 +3675,7 @@ export async function postgresStore(
           limit 1`;
         if (real.length > 0) return "not-anonymous" as const;
         // The sign-in's profile overlay rides this transaction, so a refused merge overlays nothing.
-        // The weight pair is the exception inside it: capture both sides' pre-merge log days and
-        // the surviving account's pair before the overlay lands, then let the one shared rule say
-        // which side's `(weight_kg, weight_measured_at)` survives. After the rows move, the log no
-        // longer remembers which side a day came from.
-        let effectiveOverlay = overlay;
-        if (overlay?.weight_kg != null) {
-          const held = await tx`
-            select weight_kg, weight_measured_at from users where id = ${intoUserId} for update`;
-          const manual = await tx`
-            select user_id, date from weights
-            where user_id = any(${uuidArray([fromUserId, intoUserId])}::uuid[])`;
-          const imported = await tx`
-            select user_id, date from health_days
-            where user_id = any(${uuidArray([fromUserId, intoUserId])}::uuid[])
-              and weight_kg is not null`;
-          const account = held[0] as Record<string, unknown> | undefined;
-          if (account !== undefined) {
-            const dates = (rows: Record<string, unknown>[], userId: string) =>
-              rows.filter((r) => String(r.user_id) === userId).map((r) => String(r.date));
-            const weight = mergeProfileWeight({
-              overlay: {
-                weight_kg: overlay.weight_kg,
-                weight_measured_at: overlay.weight_measured_at ?? null,
-              },
-              account: {
-                weight_kg: account.weight_kg === null || account.weight_kg === undefined ? null : Number(account.weight_kg),
-                weight_measured_at: account.weight_measured_at === null || account.weight_measured_at === undefined
-                  ? null : new Date(account.weight_measured_at as string | Date).toISOString(),
-                manualWeightDates: dates(manual, intoUserId),
-                healthWeightDates: dates(imported, intoUserId),
-              },
-              session: {
-                manualWeightDates: dates(manual, fromUserId),
-                healthWeightDates: dates(imported, fromUserId),
-              },
-            });
-            if (weight !== null) effectiveOverlay = { ...overlay, ...weight };
-          }
-        }
-        if (effectiveOverlay !== undefined && Object.keys(effectiveOverlay).length > 0) await applyProfilePatch(intoUserId, effectiveOverlay);
+        if (overlay !== undefined && Object.keys(overlay).length > 0) await applyProfilePatch(intoUserId, overlay);
         const moved = await tx`
           update meals set user_id = ${intoUserId} where user_id = ${fromUserId} returning id`;
         // Table names come from the frozen list, never from a caller.

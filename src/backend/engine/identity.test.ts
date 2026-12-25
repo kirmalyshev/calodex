@@ -7,6 +7,7 @@
 // nothing, answers 200, and the session the user revoked stays alive with nothing in any log.
 
 import { beforeEach, describe, expect, it } from "bun:test";
+import { emptyHealthDay } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { fakePush } from "../push/fake.ts";
@@ -475,80 +476,81 @@ describe("the consent the sign-up collected", () => {
     expect(await store.getProfile(real)).toMatchObject({ goal: "gain", restrictions: ["celiac"], streak_on_home: false });
   });
 
-  it("leaves an ONBOARDED account's weight pair unchanged when the session's weigh-in is newer (calodex_app#5246)", async () => {
-    const real = await store.createUser("en");
-    await store.addIdentity(real, "apple", "weights");
-    await store.patchProfile(real, {
-      weight_kg: 80,
-      weight_measured_at: "2026-06-01T08:00:00.000Z",
-      onboarded_at: "2026-01-01T00:00:00.000Z",
-    });
-    await store.putWeight(real, "2026-06-01", 80);
-    const anon = (await store.upsertDeviceUser(device(), "en")).userId;
-    await store.patchProfile(anon, {
-      weight_kg: 76,
-      weight_measured_at: "2026-07-01T08:00:00.000Z",
-    });
-    await store.putWeight(anon, "2026-07-01", 76);
-
-    await signInWithProvider(depsFor(store), verifier, "apple", "weights", undefined, anon, "en", CONSENT);
-
-    // No overlay exists for an onboarded survivor. Its newer log entry is the session's 76, but
-    // the profile pair is the account's own 80 until the person weighs in there again.
-    expect((await store.getProfile(real))!).toMatchObject({
-      weight_kg: 80,
-      weight_measured_at: "2026-06-01T08:00:00.000Z",
-    });
-    expect((await store.weightsSince(real, "2026-01-01"))[0]).toEqual({ date: "2026-07-01", kg: 76 });
-  });
-
-  it("keeps the surviving account's weight pair when both sides weighed in on one day (calodex_app#5246)", async () => {
+  it("follows the surviving account's weigh-in when both sides weighed in on one day (calodex_app#5246)", async () => {
     const real = await store.createUser("en");
     await store.addIdentity(real, "apple", "same-day-weight");
-    await store.patchProfile(real, {
-      weight_kg: 80,
-      weight_measured_at: "2026-06-01T08:00:00.000Z",
-    });
+    await store.patchProfile(real, { weight_kg: 80 });
     await store.putWeight(real, "2026-06-01", 80);
     const anon = (await store.upsertDeviceUser(device(), "en")).userId;
-    await store.patchProfile(anon, {
-      weight_kg: 76,
-      weight_measured_at: "2026-06-01T09:00:00.000Z",
-    });
+    await store.patchProfile(anon, { weight_kg: 76 });
     await store.putWeight(anon, "2026-06-01", 76);
 
     const out = await signInWithProvider(depsFor(store), verifier, "apple", "same-day-weight", undefined, anon, "en", CONSENT);
 
     expect(out.outcome).toBe("merged");
-    expect((await store.getProfile(real))!).toMatchObject({
-      weight_kg: 80,
-      weight_measured_at: "2026-06-01T08:00:00.000Z",
-    });
+    expect((await store.getProfile(real))!.weight_kg).toBe(80);
     expect(await store.weightsSince(real, "2026-01-01")).toEqual([{ date: "2026-06-01", kg: 80 }]);
   });
 
-  it("follows the session overlay's weight pair when its measurement is newer (calodex_app#5246)", async () => {
+  it("follows the surviving account's weigh-in when it is newer than the session's (calodex_app#5246)", async () => {
     const real = await store.createUser("en");
-    await store.addIdentity(real, "apple", "newer-session-weight");
-    await store.patchProfile(real, {
-      weight_kg: 80,
-      weight_measured_at: "2026-06-01T08:00:00.000Z",
-    });
-    await store.putWeight(real, "2026-06-01", 80);
+    await store.addIdentity(real, "apple", "account-newer-weight");
+    await store.patchProfile(real, { weight_kg: 80 });
+    await store.putWeight(real, "2026-07-01", 80);
     const anon = (await store.upsertDeviceUser(device(), "en")).userId;
-    await store.patchProfile(anon, {
-      weight_kg: 76,
-      weight_measured_at: "2026-07-01T09:00:00.000Z",
-    });
-    await store.putWeight(anon, "2026-07-01", 76);
+    await store.patchProfile(anon, { weight_kg: 76 });
+    await store.putWeight(anon, "2026-06-01", 76);
 
-    const out = await signInWithProvider(depsFor(store), verifier, "apple", "newer-session-weight", undefined, anon, "en", CONSENT);
+    const out = await signInWithProvider(depsFor(store), verifier, "apple", "account-newer-weight", undefined, anon, "en", CONSENT);
 
     expect(out.outcome).toBe("merged");
-    expect((await store.getProfile(real))!).toMatchObject({
-      weight_kg: 76,
-      weight_measured_at: "2026-07-01T09:00:00.000Z",
-    });
+    expect((await store.getProfile(real))!.weight_kg).toBe(80);
+  });
+
+  it("follows the surviving account's newer Apple Health weight (calodex_app#5246)", async () => {
+    const real = await store.createUser("en");
+    await store.addIdentity(real, "apple", "account-health-weight");
+    await store.patchProfile(real, { weight_kg: 80 });
+    await store.putHealthDays(real, [{ ...emptyHealthDay("2026-07-01"), weight_kg: 80 }]);
+    const anon = (await store.upsertDeviceUser(device(), "en")).userId;
+    await store.patchProfile(anon, { weight_kg: 76 });
+    await store.putWeight(anon, "2026-06-01", 76);
+
+    const out = await signInWithProvider(depsFor(store), verifier, "apple", "account-health-weight", undefined, anon, "en", CONSENT);
+
+    expect(out.outcome).toBe("merged");
+    expect((await store.getProfile(real))!.weight_kg).toBe(80);
+  });
+
+  it("follows the session's weigh-in when it is newer than the account's (calodex_app#5246)", async () => {
+    const real = await store.createUser("en");
+    await store.addIdentity(real, "apple", "session-newer-weight");
+    await store.patchProfile(real, { weight_kg: 80 });
+    await store.putWeight(real, "2026-06-01", 80);
+    const anon = (await store.upsertDeviceUser(device(), "en")).userId;
+    await store.patchProfile(anon, { weight_kg: 76 });
+    await store.putWeight(anon, "2026-07-01", 76);
+
+    const out = await signInWithProvider(depsFor(store), verifier, "apple", "session-newer-weight", undefined, anon, "en", CONSENT);
+
+    expect(out.outcome).toBe("merged");
+    expect((await store.getProfile(real))!.weight_kg).toBe(76);
+  });
+
+  it("moves the plan's weight with the newest weigh-in, and not with an older one (calodex_app#4899)", async () => {
+    const real = await store.createUser("en");
+    await store.addIdentity(real, "apple", "weights");
+    await store.patchProfile(real, { weight_kg: 80, onboarded_at: "2026-01-01T00:00:00.000Z" });
+    await store.putWeight(real, "2026-06-01", 80);
+    const session = async (date: string, kg: number) => {
+      const anon = (await store.upsertDeviceUser(device(), "en")).userId;
+      await store.patchProfile(anon, { weight_kg: kg });
+      await store.putWeight(anon, date, kg);
+      await signInWithProvider(depsFor(store), verifier, "apple", "weights", undefined, anon, "en", CONSENT);
+      return (await store.getProfile(real))!.weight_kg;
+    };
+    expect(await session("2026-05-01", 90)).toBe(80);
+    expect(await session("2026-07-01", 76)).toBe(76);
   });
 
   it("lets an ONBOARDED existing account keep its own answers wholesale (§F 8)", async () => {
