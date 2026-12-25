@@ -5035,8 +5035,15 @@ describe("refer a friend", () => {
     expect(out.headers.get("location")).toBe(`https://pay.example/y?u=${userId}`);
     expect(out.headers.getSetCookie().some((c) => c.startsWith("eait_ref=;"))).toBe(true);
     expect((await store.referralOf(userId))!.applied).toBe(true);
-    // The payment lands after the code: the friend counts, and the referrer is rewarded.
-    expect(await store.grantReferralWeek(userId, new Date(Date.now() + 1000).toISOString(), 7, "tx-e1", "otx-e1")).toBe(true);
+    // The payment lands after the code: the friend's unused week waits in the bank behind the paid
+    // year, the friend counts, and the referrer is rewarded.
+    const purchaseAt = new Date(Date.now() + 1000).toISOString();
+    expect(await store.putEntitlement(userId, {
+      expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(), productId: "yearly", eventAt: purchaseAt, trial: false,
+    })).toBe(true);
+    expect(await store.bankedDays(userId)).toBe(7);
+    expect(await store.bonusUntil(userId)).toBeNull();
+    expect(await store.grantReferralWeek(userId, purchaseAt, 7, "tx-e1", "otx-e1")).toBe(true);
     expect(await store.bonusUntil(referrer)).not.toBeNull();
   });
 
