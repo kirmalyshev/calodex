@@ -6,12 +6,14 @@
 
 import { test, expect, describe, beforeAll, beforeEach, afterAll } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync, mkdirSync, cpSync, readFileSync, chmodSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+
+const HAS_PROC_TOOLS = Boolean(Bun.which("lsof")) && Boolean(Bun.which("ps")) && Boolean(Bun.which("bash")) && Boolean(Bun.which("nohup"));
 
 
 describe("./dev retire on a real repository", () => {
-  let dir = "", main = "", log = "", forbidden = "", stubbin = "";
+  let dir = "", main = "", log = "", forbidden = "", ghlog = "", stubbin = "";
   const git = (cwd: string, ...args: string[]) => {
     const r = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd, stdout: "pipe", stderr: "pipe" });
     if (!r.success) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
@@ -29,6 +31,7 @@ describe("./dev retire on a real repository", () => {
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
   const forbiddenCalls = () => (existsSync(forbidden) ? readFileSync(forbidden, "utf8") : "");
+  const ghCalls = () => (existsSync(ghlog) ? readFileSync(ghlog, "utf8") : "");
   const derive = (w: string, name: string) => {
     writeFileSync(join(w, ".env.worktree"), `EAIT_DB_NAME=eait_${name}\nEAIT_TEST_DB_NAME=eait_${name}__test\n`);
   };
@@ -39,9 +42,14 @@ describe("./dev retire on a real repository", () => {
     main = join(dir, "main");
     log = join(dir, "calls.log");
     forbidden = join(dir, "forbidden.log");
+    ghlog = join(dir, "gh.log");
     stubbin = join(dir, "stubbin");
-    git(dir, "init", "-q", "--bare", "-b", "main", "origin.git");
-    git(dir, "clone", "-q", "origin.git", "main");
+    // A LOCAL bare repository whose path is GitHub-shaped: `git remote get-url` therefore gives
+    // `slugOf` a real owner/name answer while every fetch and push stays on this machine.
+    const bare = join(dir, "github.com", "kirmalyshev", "calodex.git");
+    mkdirSync(dirname(bare), { recursive: true });
+    git(dir, "init", "-q", "--bare", "-b", "main", bare);
+    git(dir, "clone", "-q", bare, "main");
     writeFileSync(join(main, ".gitignore"), ".env\n.env.worktree\n.eait-slot\n.dev/\nnode_modules/\n");
     mkdirSync(join(main, "src", "scripts"), { recursive: true });
 
@@ -80,12 +88,45 @@ fi
 exit 0
 `);
     chmodSync(join(stubbin, "bun"), 0o755);
-    // These two must never be asked at all: Docker is beneath db.sh, and GitHub is the fleet's
-    // proof, not this command's. Their stand-ins leave a line behind if that changes.
-    for (const tool of ["docker", "gh"]) {
-      writeFileSync(join(stubbin, tool), `#!/bin/sh\necho "${tool} $@" >> "${forbidden}"\nexit 1\n`);
-      chmodSync(join(stubbin, tool), 0o755);
-    }
+    // Docker is beneath db.sh and must never be asked. `gh` is the opposite: the merged-PR proof
+    // must ask it, so this stand-in records the call, can be made to fail, and applies the real
+    // `--jq` selection to a fixture response instead of answering from the URL alone.
+    writeFileSync(join(stubbin, "docker"), `#!/bin/sh
+echo "docker $@" >> "${forbidden}"
+exit 1
+`);
+    chmodSync(join(stubbin, "docker"), 0o755);
+    writeFileSync(join(dir, "gh-stub.js"), `import { existsSync, readFileSync } from "node:fs";
+const fixtureDir = ${JSON.stringify(dir)};
+const args = process.argv.slice(2);
+const endpoint = args[args.indexOf("api") + 1] ?? "";
+const sha = /\\/commits\\/([0-9a-f]{40})\\/pulls/.exec(endpoint)?.[1];
+if (!sha || endpoint !== "repos/kirmalyshev/calodex/commits/" + sha + "/pulls") process.exit(2);
+const jq = args.indexOf("--jq");
+if (jq < 0 || !args[jq + 1]) process.exit(2);
+const filter = args[jq + 1];
+if (!filter.includes("map(select(") || !filter.includes("| length")) process.exit(2);
+// Every commit query carries an UNMERGED exact-head PR. A correct merged_at select drops it; if
+// that half of the filter is lost, the refusals below turn into accepts and the tests fail.
+const rows = [{ merged_at: null, head: { sha } }];
+const mergedFile = fixtureDir + "/merged.sha";
+if (existsSync(mergedFile)) rows.push({ merged_at: "2026-01-01T00:00:00Z", head: { sha: readFileSync(mergedFile, "utf8").trim() } });
+let selected = rows;
+if (filter.includes(".merged_at != null")) selected = selected.filter((pr) => pr.merged_at !== null);
+const wanted = /\\.head\\.sha == "([0-9a-f]{40})"/.exec(filter);
+if (wanted) selected = selected.filter((pr) => pr.head.sha === wanted[1]);
+console.log(selected.length);
+`);
+    writeFileSync(join(stubbin, "gh"), `#!/bin/sh
+echo "gh $@" >> "${ghlog}"
+[ -f "${dir}/gh-fail" ] && exit 1
+out=$('${realBun}' '${join(dir, "gh-stub.js").replaceAll("'", "'\\''")}' "$@" 2>&1)
+code=$?
+echo "gh-stub status $code out $out" >> "${ghlog}"
+printf '%s\n' "$out"
+exit $code
+`);
+    chmodSync(join(stubbin, "gh"), 0o755);
 
     writeFileSync(join(main, "a"), "a\n");
     git(main, "add", "-A");
@@ -94,7 +135,7 @@ exit 0
   });
   afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
   beforeEach(() => {
-    for (const f of [log, forbidden, join(dir, "dev-fail"), join(dir, "db-fail"), join(dir, "clean-fail")]) {
+    for (const f of [log, forbidden, ghlog, join(dir, "dev-fail"), join(dir, "db-fail"), join(dir, "clean-fail"), join(dir, "merged.sha"), join(dir, "gh-fail")]) {
       if (existsSync(f)) rmSync(f);
     }
   });
@@ -222,6 +263,32 @@ exit 0
     }
   });
 
+  (HAS_PROC_TOOLS ? test : test.skip)("a pidfile-verified own service does not block retire", async () => {
+    const w = addWt("svc");
+    mkdirSync(join(w, ".dev"));
+    derive(w, "svc");
+    // What a backend pidfile names: `bun src/backend/index.ts`. `nohup … &` detaches it from the
+    // test process, so `./dev down` can kill and reap it here rather than waiting on a zombie.
+    const started = Bun.spawnSync({
+      cmd: ["sh", "-c", "nohup bash -c 'exec -a \"bun src/backend/index.ts\" sleep 60' >/dev/null 2>&1 & echo $! > .dev/backend.pid"],
+      cwd: w,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(started.success).toBe(true);
+    const pid = Number(readFileSync(join(w, ".dev", "backend.pid"), "utf8").trim());
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const r = retire([w]);
+      expect(r.code).toBe(0);
+      expect(calls()).toContain(`${w}: dev down`);
+      expect(calls()).toContain(`${w}: db.sh drop --yes`);
+      expect(existsSync(w)).toBe(false);
+    } finally {
+      try { process.kill(pid, "SIGTERM"); } catch {}
+    }
+  });
+
   test("unpushed unmerged commits are refused before anything irreversible", () => {
     const w = addWt("unpushed-no");
     writeFileSync(join(w, "b"), "b\n");
@@ -251,6 +318,68 @@ exit 0
     expect(r.code).toBe(0);
     expect(r.out).toContain("every commit is in origin/main");
     expect(existsSync(w)).toBe(false);
+    expect(forbiddenCalls()).toBe("");
+  });
+
+  test("a two-commit squash merge retires through the merged-PR proof", () => {
+    const w = addWt("squash-pr");
+    // TWO commits, so neither patch-id can equal the combined squash commit on main: `git cherry`
+    // must fail here, leaving the exact-HEAD merged-PR proof as the only safe acceptance.
+    writeFileSync(join(w, "sq-a"), "sq-a\n");
+    git(w, "add", "sq-a");
+    git(w, "commit", "-qm", "sq a");
+    writeFileSync(join(w, "sq-b"), "sq-b\n");
+    git(w, "add", "sq-b");
+    git(w, "commit", "-qm", "sq b");
+    git(w, "push", "-q", "origin", "squash-pr");
+    writeFileSync(join(main, "sq-a"), "sq-a\n");
+    writeFileSync(join(main, "sq-b"), "sq-b\n");
+    git(main, "add", "sq-a", "sq-b");
+    git(main, "commit", "-qm", "squashed sq a+b");
+    git(main, "push", "-q", "origin", "main");
+    git(main, "push", "-q", "origin", "--delete", "squash-pr");
+    git(w, "fetch", "-q", "origin", "--prune");
+    const head = git(w, "rev-parse", "HEAD");
+    writeFileSync(join(dir, "merged.sha"), head);
+    derive(w, "squash_pr");
+    const r = retire([w]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("a merged PR names this HEAD");
+    expect(ghCalls()).toContain(`repos/kirmalyshev/calodex/commits/${head}/pulls`);
+    expect(calls()).toContain(`${w}: db.sh drop --yes`);
+    expect(existsSync(w)).toBe(false);
+    expect(forbiddenCalls()).toBe("");
+  });
+
+  test("when gh cannot answer, unpushed work is refused", () => {
+    const w = addWt("nogh");
+    writeFileSync(join(w, "nogh"), "c\n");
+    git(w, "add", "nogh");
+    git(w, "commit", "-qm", "nogh");
+    derive(w, "nogh");
+    writeFileSync(join(dir, "gh-fail"), "");
+    const r = retire([w]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("1 unpushed commit(s)");
+    expect(ghCalls()).toContain("gh api repos/kirmalyshev/calodex/commits/");
+    expect(calls()).not.toContain("db.sh drop");
+    expect(existsSync(w)).toBe(true);
+    expect(forbiddenCalls()).toBe("");
+  });
+
+  test("a merged PR naming another head sha does not prove this HEAD", () => {
+    const w = addWt("wrong-head");
+    writeFileSync(join(w, "wrong-head"), "c\n");
+    git(w, "add", "wrong-head");
+    git(w, "commit", "-qm", "wrong head");
+    derive(w, "wrong_head");
+    writeFileSync(join(dir, "merged.sha"), git(main, "rev-parse", "HEAD"));
+    const r = retire([w]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("1 unpushed commit(s)");
+    expect(ghCalls()).toContain("gh api repos/kirmalyshev/calodex/commits/");
+    expect(calls()).not.toContain("db.sh drop");
+    expect(existsSync(w)).toBe(true);
     expect(forbiddenCalls()).toBe("");
   });
 
