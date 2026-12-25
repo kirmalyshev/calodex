@@ -17,6 +17,7 @@ const KEYS = [
   "planYearly", "planMonthly", "trialBadge", "pricePerYear", "pricePerMonth",
   "yearlySub", "monthlySub", "perMonthSave", "benefitPhoto", "benefitPlan", "benefitChat",
   "startTrial", "trialNote", "trialNotePhone",
+  "purchaseFailedTitle", "purchaseFailedNote", "purchasePendingTitle", "purchasePendingNote",
   "giftTitle", "giftAlt", "giftNote", "giftOpen",
   "offerTitle", "offerAlt", "offerOff", "offerPrice", "offerPerMonth",
   "offerClaim", "offerDecline", "offerNote",
@@ -98,6 +99,20 @@ describe("PAY_COPY", () => {
       for (const key of ["promoBand", "promoFooter", "offerTrialFoot"] as const) {
         expect(placeholders(PAY_COPY[lang]![key]), `${lang}.${key}`).toEqual(placeholders(PAY_COPY.en[key]));
       }
+    }
+  });
+
+
+  it("words a pending payment as unfinished rather than failed, in every language (calodex_app#5243)", () => {
+    expect(PAY_COPY.en.purchasePendingTitle).toBe("Payment pending");
+    expect(PAY_COPY.en.purchasePendingNote).toBe("The payment is still waiting for confirmation. Access opens when it goes through — there is no need to buy again.");
+    for (const lang of LANGS_READY) {
+      const copy = PAY_COPY[lang]!;
+      expect(copy.purchasePendingTitle, `${lang}.purchasePendingTitle`).not.toMatch(/App Store|Google Play/i);
+      expect(copy.purchasePendingNote, `${lang}.purchasePendingNote`).not.toMatch(/App Store|Google Play/i);
+      // No clock is promised: the payment's own outcome decides, and the seven-day guard is a bound of ours,
+      // never a time the user is told to expect access by.
+      expect(copy.purchasePendingNote, `${lang}.purchasePendingNote timing`).not.toMatch(/\bseconds?\b|\bminutes?\b|\bhours?\b|\bdays?\b/i);
     }
   });
 
