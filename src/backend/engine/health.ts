@@ -12,7 +12,7 @@
 // `targets.ts` is untouched by this file.
 
 import {
-  HEALTH_RETENTION_DAYS, isAcceptableWeightKg, isCalendarDate, localDate, sanitizeHealthDay, windowStart,
+  HEALTH_RETENTION_DAYS, isAcceptableWeightKg, isCalendarDate, isNewerMeasurement, localDate, sanitizeHealthDay, windowStart,
   type HealthDay, type HealthDaysResponse, type HealthResponse, type HealthWorkout, type HealthWorkoutDay, type HealthWorkoutsResponse,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
@@ -313,11 +313,3 @@ function measurementInstant(claimed: string | undefined, date: string): string {
   return new Date(Math.min(at, now)).toISOString();
 }
 
-/** True when `incoming` is strictly newer. An unknown existing time loses — anything beats nothing. */
-function isNewerMeasurement(incoming: string, existing: string | null): boolean {
-  const at = Date.parse(incoming);
-  if (Number.isNaN(at)) return false;
-  if (existing === null) return true;
-  const prev = Date.parse(existing);
-  return Number.isNaN(prev) || at > prev;
-}

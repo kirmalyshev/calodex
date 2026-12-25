@@ -104,3 +104,5 @@ export * from "./analytics.ts";
 export * from "./voice.ts";
 export * from "./attempt.ts";
 export * from "./photo-queue.ts";
+
+export * from "./weights.ts";

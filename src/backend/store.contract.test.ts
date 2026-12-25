@@ -3113,84 +3113,140 @@ function contract(name: string, make: () => Promise<Store>) {
       ]);
     });
 
-    it("sets the profile weight from the merged log when both accounts weighed in on one day", async () => {
+    it("keeps the surviving account's weight pair when both accounts weighed in on one day", async () => {
       const s = await open();
       const anon = (await s.upsertDeviceUser(device(), "en")).userId;
       const real = (await s.upsertDeviceUser(device(), "en")).userId;
       await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z" });
       await s.putWeight(real, "2026-08-01", 80);
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
       await s.putWeight(anon, "2026-08-01", 76);
 
-      // The sign-in overlay is the session's 76, while the merge's never-overwrite rule keeps the
-      // surviving account's own 80 as the day's one log entry (calodex_app#5246).
+      // The sign-in overlay is the session's newer 76, while the merge's never-overwrite rule
+      // keeps the surviving account's own 80 as the day's one typed log entry (calodex_app#5246).
       await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
 
       expect(await s.weightsSince(real, "2026-07-01")).toEqual([{ date: "2026-08-01", kg: 80 }]);
-      expect((await s.getProfile(real))!.weight_kg).toBe(80);
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z",
+      });
     });
 
-    it("follows the session's weigh-in when it is the newest after a merge", async () => {
+    it("follows the session's weight pair when its measurement is newer", async () => {
       const s = await open();
       const anon = (await s.upsertDeviceUser(device(), "en")).userId;
       const real = (await s.upsertDeviceUser(device(), "en")).userId;
-      await s.patchProfile(real, { weight_kg: 80 });
+      await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z" });
       await s.putWeight(real, "2026-08-01", 80);
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
       await s.putWeight(anon, "2026-08-02", 76);
 
-      await s.mergeUsers(anon, real);
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
 
-      expect((await s.getProfile(real))!.weight_kg).toBe(76);
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z",
+      });
     });
 
-    it("keeps the account's weigh-in when it is the newest after a merge", async () => {
+    it("keeps the account's weight pair when its measurement is newer", async () => {
       const s = await open();
       const anon = (await s.upsertDeviceUser(device(), "en")).userId;
       const real = (await s.upsertDeviceUser(device(), "en")).userId;
-      await s.patchProfile(real, { weight_kg: 80 });
+      await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-02T08:00:00.000Z" });
       await s.putWeight(real, "2026-08-02", 80);
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
       await s.putWeight(anon, "2026-08-01", 76);
 
       await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
 
-      expect((await s.getProfile(real))!.weight_kg).toBe(80);
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 80, weight_measured_at: "2026-08-02T08:00:00.000Z",
+      });
     });
 
-    it("uses the only side's weigh-in when the other has no log", async () => {
+    it("keeps the account's newer imported weight over the session's older typed one", async () => {
       const s = await open();
-      const sessionOnly = {
-        anon: (await s.upsertDeviceUser(device(), "en")).userId,
-        real: (await s.upsertDeviceUser(device(), "en")).userId,
-      };
-      await s.putWeight(sessionOnly.anon, "2026-08-02", 76);
-      await s.mergeUsers(sessionOnly.anon, sessionOnly.real);
-      expect((await s.getProfile(sessionOnly.real))!.weight_kg).toBe(76);
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-02T08:00:00.000Z" });
+      await s.putHealthDays(real, [{ ...emptyHealthDay("2026-08-02"), weight_kg: 80 }]);
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
+      await s.putWeight(anon, "2026-08-01", 76);
 
-      const accountOnly = {
-        anon: (await s.upsertDeviceUser(device(), "en")).userId,
-        real: (await s.upsertDeviceUser(device(), "en")).userId,
-      };
-      await s.putWeight(accountOnly.real, "2026-08-01", 80);
-      await s.mergeUsers(accountOnly.anon, accountOnly.real);
-      expect((await s.getProfile(accountOnly.real))!.weight_kg).toBe(80);
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
+
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 80, weight_measured_at: "2026-08-02T08:00:00.000Z",
+      });
     });
 
-    it("still follows the newest merged weigh-in when the surviving account finished onboarding", async () => {
+    it("follows the session's newer imported weight over the account's older typed one", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z" });
+      await s.putWeight(real, "2026-08-01", 80);
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
+      await s.putHealthDays(anon, [{ ...emptyHealthDay("2026-08-02"), weight_kg: 76 }]);
+
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
+
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z",
+      });
+    });
+
+    it("takes the session's pair when the account has no weight", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
+      await s.putWeight(anon, "2026-08-02", 76);
+
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
+
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z",
+      });
+    });
+
+    it("uses measurement time when only the account has a log entry", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-02T08:00:00.000Z" });
+      await s.putWeight(real, "2026-08-02", 80);
+      // The overlay can carry a profile weight whose row predates the weigh-in log. It still
+      // competes by measurement time; the account's log entry does not win just by existing.
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
+
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
+
+      expect((await s.getProfile(real))!).toMatchObject({
+        weight_kg: 80, weight_measured_at: "2026-08-02T08:00:00.000Z",
+      });
+    });
+
+    it("leaves an onboarded account's weight pair untouched when the merge carries no overlay", async () => {
       const s = await open();
       const anon = (await s.upsertDeviceUser(device(), "en")).userId;
       const real = (await s.upsertDeviceUser(device(), "en")).userId;
       await s.patchProfile(real, {
-        sex: "male", weight_kg: 80, onboarded_at: "2026-01-01T00:00:00.000Z",
+        sex: "male", weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z",
+        onboarded_at: "2026-01-01T00:00:00.000Z",
       });
-      await s.putWeight(real, "2026-08-02", 80);
-      await s.putWeight(anon, "2026-08-01", 76);
+      await s.putWeight(real, "2026-08-01", 80);
+      await s.patchProfile(anon, { weight_kg: 76, weight_measured_at: "2026-08-02T09:00:00.000Z" });
+      await s.putWeight(anon, "2026-08-02", 76);
 
-      // An onboarded account keeps its own answers wholesale, so the engine sends no overlay. Its
-      // own newer weigh-in is already the profile weight today and must stay it after the fix.
+      // An onboarded account keeps its own answers wholesale, so the engine sends no overlay: the
+      // merge itself must not touch either half of its weight pair, even when the session's is newer.
       await s.mergeUsers(anon, real);
 
       const merged = (await s.getProfile(real))!;
-      expect(merged.weight_kg).toBe(80);
-      expect(merged.sex).toBe("male");
+      expect(merged).toMatchObject({
+        sex: "male", weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z",
+      });
     });
 
     it("erases the weigh-in log with the account", async () => {
