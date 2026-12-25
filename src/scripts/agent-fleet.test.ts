@@ -279,7 +279,12 @@ describe(".agent-fleet/ready.sh on a real repository", () => {
     writeFileSync(join(main, "src", "scripts", "db.sh"),
       `#!/bin/sh\necho "db.sh $@" >> "${log}"\n[ -f "${dir}/db-fail" ] && exit 1\nexit 0\n`);
     chmodSync(join(main, "src", "scripts", "db.sh"), 0o755);
-    writeFileSync(join(main, "dev"), `#!/bin/sh\necho "dev $@" >> "${log}"\nexit 0\n`);
+    cpSync(join(import.meta.dir, "dev-ready.sh"), join(main, "src", "scripts", "dev-ready.sh"));
+    writeFileSync(join(main, "dev"), `#!/bin/sh
+if [ "$1" = "ready" ]; then shift; exec sh src/scripts/dev-ready.sh "$@"; fi
+echo "dev $@" >> "${log}"
+exit 0
+`);
     chmodSync(join(main, "dev"), 0o755);
     mkdirSync(stubbin, { recursive: true });
     writeFileSync(join(stubbin, "bun"), `#!/bin/sh
@@ -355,6 +360,13 @@ describe(".agent-fleet/left.sh on a real repository", () => {
     git(dir, "init", "-q", "--bare", "-b", "main", "origin.git");
     git(dir, "clone", "-q", "origin.git", "main");
     writeFileSync(join(main, "a"), "a\n");
+    mkdirSync(join(main, "src", "scripts"), { recursive: true });
+    cpSync(join(import.meta.dir, "dev-left.sh"), join(main, "src", "scripts", "dev-left.sh"));
+    writeFileSync(join(main, "dev"), `#!/bin/sh
+if [ "$1" = "left" ]; then shift; exec sh src/scripts/dev-left.sh "$@"; fi
+exit 0
+`);
+    chmodSync(join(main, "dev"), 0o755);
     git(main, "add", "a");
     git(main, "commit", "-qm", "init");
     mkdirSync(join(main, ".agent-fleet"), { recursive: true });
