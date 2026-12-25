@@ -356,7 +356,7 @@ msgstr "Не торопись. План уже в дневнике, а еду с
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.notThis"
-msgstr "Не это"
+msgstr "Не то"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -501,7 +501,7 @@ msgstr "Этот приём пищи только что изменился. П�
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
 msgid "tg.tooLong"
-msgstr "Это сообщение слишком длинное, чтобы его отправить."
+msgstr "Сообщение слишком длинное."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

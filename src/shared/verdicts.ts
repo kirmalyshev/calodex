@@ -107,7 +107,8 @@ export function verdictPillLabel(
 ): string {
   const i18n = i18nFor(lang);
   // The noun is resolved FIRST and passed as a VALUE, so each language's template keeps its own
-  // word order — Russian puts a dash where English puts nothing, and neither is built here.
+  // word order — Russian's `good` puts a dash where English puts nothing, its `warn` puts «много»
+  // first, and neither is built here.
   const noun = NOUN[dimension](i18n);
   return PILL[verdict](i18n, verdict === "good" ? noun : overNoun(dimension, lang, noun));
 }
