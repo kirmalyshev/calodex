@@ -481,7 +481,7 @@ async function expectStill(page: Page, selectors: string[], frame: string): Prom
   await page.screenshot({ path: `test-results/shots/5356-${frame}-yearly.png` });
   for (const [n, name] of [[1, "monthly"], [0, "yearly-again"]] as const) {
     await rows.nth(n).click();
-    expect(await boxes()).toEqual(yearly);
+    expect.soft(await boxes()).toEqual(yearly);
     await page.screenshot({ path: `test-results/shots/5356-${frame}-${name}.png` });
   }
 }
