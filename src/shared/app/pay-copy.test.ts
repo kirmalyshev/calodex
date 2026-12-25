@@ -115,10 +115,10 @@ describe("PAY_COPY", () => {
       expect(copy.purchasePendingNote, `${lang}.purchasePendingNote timing`).not.toMatch(/\bseconds?\b|\bminutes?\b|\bhours?\b|\bdays?\b/i);
     }
     // The alert keeps each language's own paywall register: Indonesian speaks to `kamu`, Turkish to informal `sen`.
-    expect(PAY_COPY.id.purchasePendingNote).toContain("kamu");
-    expect(PAY_COPY.id.purchasePendingNote).not.toContain("Anda");
-    expect(PAY_COPY.tr.purchasePendingNote).toContain("satın almaya gerek yok");
-    expect(PAY_COPY.tr.purchasePendingNote).not.toContain("satın almanız");
+    expect(PAY_COPY.id!.purchasePendingNote).toContain("kamu");
+    expect(PAY_COPY.id!.purchasePendingNote).not.toContain("Anda");
+    expect(PAY_COPY.tr!.purchasePendingNote).toContain("satın almaya gerek yok");
+    expect(PAY_COPY.tr!.purchasePendingNote).not.toContain("satın almanız");
   });
 
   it("draws C's footer as the book does (pay-cal-c, ieat-app#3617)", () => {
