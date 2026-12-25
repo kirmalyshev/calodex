@@ -20,6 +20,7 @@ export type HistoryStep = { id: number } & (
   | { kind: "lapse"; account: number }
   | { kind: "purchase"; account: number; product: string; durationDays: number; trial: boolean; eventOffsetMs: number }
   | { kind: "renewal"; account: number; product: string; durationDays: number; trial: boolean; eventOffsetMs: number }
+  | { kind: "refund-subscription"; account: number; product: string; eventOffsetMs: number; endOffsetMs: number }
   | { kind: "lifetime"; account: number; product: string; eventOffsetMs: number }
   | { kind: "refund-lifetime"; account: number; product: string; eventOffsetMs: number }
   | { kind: "transfer"; from: number; to: number; eventOffsetMs: number }
@@ -154,6 +155,13 @@ export class AccessRuntime {
       return await this.store.putEntitlement(await this.id(step.account), {
         expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
         productId: step.product, eventAt: at, trial: step.trial,
+      });
+    }
+    if (step.kind === "refund-subscription") {
+      const eventMs = Date.parse(at);
+      return await this.store.putEntitlement(await this.id(step.account), {
+        expiresAt: iso(eventMs + step.endOffsetMs),
+        productId: step.product, eventAt: at, trial: false,
       });
     }
     if (step.kind === "lifetime") {
@@ -482,6 +490,7 @@ export function generateHistory(seed: number, index: number, length: number): Hi
   add({ kind: "invite", referrer: 0, friend: 1, days: 7 });
   add({ kind: "purchase", account: 1, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 });
   add({ kind: "reward", friend: 1, series: 0, days: pick(r, [7, 14]), eventOffsetMs: 0, tx: 0 });
+  add({ kind: "refund-subscription", account: 1, product: "monthly", eventOffsetMs: 1, endOffsetMs: -1 });
 
   while (out.length < length) {
     const x = r();
@@ -490,11 +499,16 @@ export function generateHistory(seed: number, index: number, length: number): Hi
     } else if (x < 0.17) {
       if (r() < 0.35) add({ kind: "lapse", account: account() });
       else add({ kind: "boundary", account: account(), offset: pick(r, [-1, 0, 1] as const), paidOnly: r() < 0.55 });
-    } else if (x < 0.34) {
+    } else if (x < 0.30) {
       const durationDays = pick(r, [7, 30, 30, 365]);
       add({
         kind: r() < 0.45 ? "renewal" : "purchase", account: account(), product: durationDays === 365 ? "yearly" : "monthly",
         durationDays, trial: durationDays === 7 && r() < 0.7, eventOffsetMs: eventOffset(),
+      });
+    } else if (x < 0.34) {
+      add({
+        kind: "refund-subscription", account: account(), product: r() < 0.8 ? "monthly" : "yearly",
+        eventOffsetMs: eventOffset(), endOffsetMs: pick(r, [0, -1, -999, -3_600_000, -HISTORY_DAY_MS]),
       });
     } else if (x < 0.40) {
       const a = account();
