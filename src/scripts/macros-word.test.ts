@@ -15,7 +15,7 @@ const MANUAL = ["vi", "id", "ko", "tr", "uk", "sv", "th", "hi", "cs", "ro", "el"
 
 describe("no literal «macros» where people do not say it", () => {
   it("first-meal title, app and web", () => {
-    const lines = TITLES.flatMap((l) => [[l, LOG_COPY[l].firstVerdict], [l, WEB_COPY[l].firstVerdictBeat]]);
+    const lines = TITLES.flatMap((l) => [[l, LOG_COPY[l]!.firstVerdict], [l, WEB_COPY[l]!.firstVerdictBeat]]);
     expect(lines.filter(([, text]) => LITERAL.test(text!))).toEqual([]);
   });
   it("camera-denied chat line", () => {
@@ -23,7 +23,7 @@ describe("no literal «macros» where people do not say it", () => {
     expect(lines.filter(([, text]) => text === "undefined" || LITERAL.test(text!))).toEqual([]);
   });
   it("manual-entry row", () => {
-    const lines = MANUAL.map((l) => [l, NUMBERS_COPY[l].rowEmpty]);
+    const lines = MANUAL.map((l) => [l, NUMBERS_COPY[l]!.rowEmpty]);
     expect(lines.filter(([, text]) => LITERAL.test(text!))).toEqual([]);
   });
 });
