@@ -54,7 +54,7 @@ export const AVERAGE_COPY: Localized<AverageCopy> = {
   ru: {
     title: "Среднее за день",
     thisWeek: "Эта нед.",
-    lastWeek: "Прошл. нед.",
+    lastWeek: "Прош. нед.",
     twoWeeksAgo: "2 нед. назад",
     threeWeeksAgo: "3 нед. назад",
     chartAria: "Среднее за день {kcal}: белки, углеводы и жиры по дням",
@@ -66,7 +66,7 @@ export const AVERAGE_COPY: Localized<AverageCopy> = {
     burned: "Сожжено",
     eaten: "Съедено",
     difference: "Разница",
-    needHealth: "Для «Сожжено» нужно «Здоровье». Оно есть на твоём iPhone.",
+    needHealth: "«Сожжено» считается по данным «Здоровья» с твоего iPhone.",
     energyAria: "Энергия, среднее за день на этой неделе: сожжено {b}, съедено {e}, разница {d}",
   },
   sq: {

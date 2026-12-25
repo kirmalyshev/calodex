@@ -132,9 +132,9 @@ export const PLAN_COPY: Localized<PlanCopy> = {
     satFat: "насыщ. жиры", youBurn: "Ты сжигаешь", rest: "Покой", pacePerWeek: "{rate} / нед.",
     building: "Составляю твой план", today: "Сегодня",
     goalLose: "Цель: −{kg} · ориентир — {month}", goalGain: "Цель: +{kg} · ориентир — {month}", startWeight: "Начальный вес", goalWeight: "Целевой вес", activity: "Активность", target: "Цель",
-    targetLose: "−{kg} · ориентир — {month}", targetGain: "+{kg} · ориентир — {month}", firstTitle: "Твой первый шаг", firstStep: "Сфотографируй следующий приём пищи. {app_name} сверит его с {kcal}ккал.",
+    targetLose: "−{kg} · ориентир — {month}", targetGain: "+{kg} · ориентир — {month}", firstTitle: "Твой первый шаг", firstStep: "Сфотографируй, что будешь есть. {app_name} сверит это с твоей нормой: {kcal}ккал.",
     yourGoal: "Твоя цель", loaderLose: "−{kg} · ориентир — {month}", loaderGain: "+{kg} · ориентир — {month}",
-    basedOn: "По твоим ответам", satFatAsked: "Насыщенные жиры · твой запрос", satFatPerDay: "≤ {g} в день",
+    basedOn: "По твоим ответам", satFatAsked: "Насыщенные жиры · по твоей просьбе", satFatPerDay: "≤ {g} в день",
   },
   sq: {
     goalLine: "Qëllimi: {kg}, rreth {month}", goalStay: "Qëllimi: mbaje rreth {kg}", goalRange: "Diapazoni: {range}",

@@ -368,9 +368,9 @@ const RU: ProgressCopy = {
   title: SHELL_COPY.ru!.navProgress,
   weightLabel: HEALTH_COPY.ru!.labels.weight_kg!,
   weightNow: { metric: "{n}кг", imperial: "{n}lb" },
-  ranges: { "90D": "90Д", "6M": "6М", "1Y": "1Г", all: "Все" },
+  ranges: { "90D": "90Д", "6M": "6М", "1Y": "1Г", all: "Всё" },
   goalLine: { metric: "{from} → {to}кг", imperial: "{from} → {to}lb" },
-  goalEstimate: "ориентир — {month} · оценка",
+  goalEstimate: "примерно {month} · прогноз",
   // The SYMBOL, as `planGoal` writes it: "кг" never declines, which is the whole point of
   // putting it beside a number. "lb" stays Latin for the same reason — "фунтов" is the
   // genitive plural and reads wrong beside 1 or 2–4.
@@ -389,14 +389,14 @@ const RU: ProgressCopy = {
     "90D": "Нет записей веса за последние 90 дней",
     "6M": "Нет записей веса за последние 6 месяцев",
     "1Y": "Нет записей веса за последний год",
-    all: "Веса пока нет",
+    all: "Записей веса пока нет",
   },
   weightNowTail: { metric: "кг", imperial: "lb" },
   weightLatestTail: { metric: "кг · {date}", imperial: "lb · {date}" },
   bmiEmpty: "Запиши вес, чтобы увидеть свой ИМТ",
-  bmiFrom: "Из {w} и {h}",
+  bmiFrom: "По весу {w} и росту {h}",
   bmiHelp: "Как считается ИМТ",
-  goalEstimateFar: "больше двух лет · оценка",
+  goalEstimateFar: "больше двух лет · прогноз",
   loadFailed: "Не удалось загрузить твой прогресс.",
   phone: { back: "Назад" },
 };
