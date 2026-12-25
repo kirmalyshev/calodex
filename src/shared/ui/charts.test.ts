@@ -446,6 +446,13 @@ describe("compareChart — two series on two axes", () => {
     expect(c.rightLabels[0]!.x).toBeGreaterThan(c.plotLeft + c.plotWidth);
   });
 
+  test("a long end caption is drawn inside the frame", () => {
+    const fr = compareChart([], [], [...labels.slice(0, 6), "Aujourd’hui"], fmt, fmt);
+    // Centred text reaches half its width either side, at 0.66 em a character in the 12 pt caption.
+    expect(fr.labels.at(-1)!.x + (11 * 12 * 0.66) / 2).toBeLessThanOrEqual(350);
+    expect(fr.labels.at(-2)!.x).toBe(compareChart([], [], labels, fmt, fmt).labels.at(-2)!.x);
+  });
+
   test("the bars floor at zero and the line floats in its own range", () => {
     const s = compareChart(intake, steps, labels, fmt, fmt);
     for (const b of s.bars) {
