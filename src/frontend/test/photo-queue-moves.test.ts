@@ -13,6 +13,6 @@ describe("web photo queue moves", () => {
   });
 
   test("every move goes through move()", () => {
-    expect(src.match(/\bmove\(/g)?.length ?? 0).toBe(7);
+    expect(src.match(/\bmove\(/g)?.length ?? 0).toBe(8);
   });
 });

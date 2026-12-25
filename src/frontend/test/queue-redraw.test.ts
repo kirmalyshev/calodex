@@ -17,7 +17,7 @@ async function redraws(outcome: Response): Promise<number> {
   let count = 0;
   setRedraw(async () => { count++; });
   globalThis.fetch = (async (url: unknown, init?: RequestInit) =>
-    url === "/start/session/token" ? json({ token: "t" }) : init?.method === "POST" ? json({}) : outcome) as unknown as typeof fetch;
+    url === "/start/session/token" ? json({ token: "t" }) : String(url).endsWith("/profile") ? json({ profile: { user_id: "account" } }) : init?.method === "POST" ? json({}) : outcome) as unknown as typeof fetch;
   await signIn();
   enqueueUpdate({ id: "m1", items: [], kcal: 100, photos: 0 } as unknown as MealRecord, { kind: "note", note: "x" } as never);
   await Bun.sleep(20);

@@ -9,7 +9,7 @@ import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
 import { MEAL_UPDATE_STEPS } from "../shared/contract.ts";
 import type { JobsResponse, ProfileResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
-import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
+import { ApiError, WrongAccount, api, apiBlob, apiForAccount, apiStream, currentBearerAccount, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
 import {
@@ -154,8 +154,6 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   // The diary's queue: the first meal has its own flow (`first-meal.ts`), through `sendOrKeep`.
   analytics.capture("meal_photo_queued", { is_first_meal: false, has_caption: false });
   keep(job);
-  // Picked before the profile loaded: a row at rest with no account is not given back to anybody.
-  if (job.userId === "") void api<ProfileResponse>("/profile").then((me) => { job.userId = me.profile.user_id; keep(job); }).catch(() => {});
   changed();
   redrawScreen();
   void run(job);
@@ -354,6 +352,17 @@ export const updateWords = (job: Job): { title: string; line: string; pct: numbe
 });
 
 async function run(job: Job): Promise<void> {
+  if (job.userId === "") {
+    const owner = await currentBearerAccount().catch(() => null);
+    if (!jobs.includes(job)) return;
+    if (owner === null) {
+      move(job, "waiting");
+      changed();
+      return;
+    }
+    job.userId = owner;
+    keep(job);
+  }
   const form = new FormData();
   for (const p of job.photos) form.append("photo", p);
   if (job.compress !== undefined) form.append("compression", String(job.compress));
@@ -361,13 +370,15 @@ async function run(job: Job): Promise<void> {
   form.append("clientId", job.id);
   form.append("capturedAt", job.capturedAt);
   try {
+    // The one send path checks the bearer against the row's account before every transmission.
     if (job.update) {
-      await api(`/meals/update/queue`, {
+      await apiForAccount(`/meals/update/queue`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...job.update.body, mealId: job.update.mealId, clientId: job.id, capturedAt: job.capturedAt }),
-      });
-    } else await api(`/meals/photo/queue`, { method: "POST", body: form });
+      }, job.userId);
+    } else await apiForAccount(`/meals/photo/queue`, { method: "POST", body: form }, job.userId);
   } catch (e) {
+    if (e instanceof WrongAccount) { drop(job); redrawScreen(); return; }
     const answered = e instanceof ApiError && answeredTurn(e.status, e.body?.error);
     // An update waits only for a connection, as on the phone: any status ends the wait that locks its meal's
     // composer, and one that did not answer the turn leaves the id good for Try again.
