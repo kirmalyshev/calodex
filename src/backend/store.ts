@@ -1965,20 +1965,20 @@ export interface Store {
   /** The referral week's end, or null when there has never been one. Past dates are returned as they are. */
   bonusUntil(userId: string): Promise<string | null>;
   /**
-   * `users.referral_banked_days`: a PAYING referrer's reward, in days, waiting behind their
-   * subscription rather than dated — a date set past this period's end would be overtaken by the
-   * next renewal. They run from the subscription's end (`referralBonusEnd`); a new period written
-   * after a lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
+   * `users.referral_banked_days`: free days waiting behind a live subscription rather than dated —
+   * a paying referrer's reward, an invited friend's week redeemed during one, or a free code's
+   * days. They run from the subscription's end (`referralBonusEnd`); a new period written after a
+   * lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
    * part-day lapse spends nothing of that day. 0 when none.
    */
   bankedDays(userId: string): Promise<number>;
   /**
-   * Apply somebody's code to this account, and start ITS week: `bonus_until` becomes
-   * `greatest(now, bonus_until) + days`, in the same statement that sets `referred_by` — and that
-   * statement only matches while `referred_by` is still null, so two racing redemptions apply one.
-   * The other answers are read after the guarded write found nothing to do, and wrote nothing.
-   * The same statement refuses an account that has ever paid (`paid`), and stamps `referred_at` —
-   * what `grantReferralWeek` compares a payment's time against.
+   * Apply somebody's code to this account and credit ITS week in the same transaction. The guarded
+   * statement sets `referred_by` only while it is still null, so two racing redemptions apply one;
+   * `freeDays` then decides whether the days wait in the bank behind a live period or extend
+   * `bonus_until`. The other answers are read after the guarded write found nothing to do, and
+   * wrote nothing. The same statement refuses an account that has ever paid (`paid`), and stamps
+   * `referred_at` — what `grantReferralWeek` compares a payment's time against.
    */
   redeemReferral(userId: string, code: string, days: number): Promise<RedeemOutcome>;
   /** A campaign code by its (upper-case) text, or null. */
@@ -2000,10 +2000,11 @@ export interface Store {
    */
   disablePromoCode(code: string, nowMs: number): Promise<PromoCode | null>;
   /**
-   * Redeem a FREE or TRIAL code for this account: one guarded write that checks the end date and the cap,
-   * records the redemption (one campaign redemption per account, ever — the primary key) and, only for
-   * FREE, moves `bonus_until` to `greatest(now, bonus_until) + days`, together. Racing redemptions of the
-   * last slot apply one. A TRIAL redeems the account for its checkout link but grants nothing here.
+   * Redeem a FREE or TRIAL code for this account: one guarded write that checks the end date and the cap
+   * and records the redemption (one campaign redemption per account, ever — the primary key). Only for
+   * FREE it also credits the days, and `freeDays` decides whether they wait in the bank behind a live
+   * period or extend `bonus_until`. Racing redemptions of the last slot apply one. A TRIAL redeems the
+   * account for its checkout link but grants nothing here.
    */
   redeemPromoCampaign(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
   /**
@@ -2016,9 +2017,9 @@ export interface Store {
   /**
    * The referrer's reward for `referredId`'s first paid period: record the grant (once per friend,
    * ever — the insert is `on conflict do nothing`; only a payment at or after `referred_at`, compared
-   * inside that insert) and, only if it inserted, move the REFERRER's
-   * `bonus_until` to `greatest(now, bonus_until, their subscription's expiry) + days`. False when
-   * nothing was granted: nobody referred this account, or its referrer was already paid for it.
+   * inside that insert) and, only if it inserted, credit the REFERRER's days to the bucket the rule
+   * below names. False when nothing was granted: nobody referred this account, or its referrer was
+   * already paid for it.
    *
    * THE EARLIEST PAID PERIOD DECIDES. Deliveries are not ordered: a paid event OLDER than the one
    * the grant was made from re-sizes it to its own length and transaction, moving the referrer's
@@ -2057,7 +2058,7 @@ export interface Store {
   sponsorCodeSent(code: string, sentTo: string): Promise<void>;
   /** Every sponsor code, oldest first. */
   sponsorCodes(): Promise<SponsorCode[]>;
-  /** Redeem once, moving `bonus_until` in the same step. `unknown` when no sponsor code is `code`. */
+  /** Redeem once, crediting its days in the same step. `freeDays` decides whether they are banked or dated; `unknown` when no sponsor code is `code`. */
   redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown">;
   /** Count one referral redemption refusal. Names no account: the reason and the instant. */
   recordReferralRefusal(reason: ReferralRefusal): Promise<void>;

@@ -262,7 +262,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     revoked: boolean; bucket: "bonus" | "banked";
   };
   const referralGrants = new Map<string, Grant>();
-  /** `users.referral_banked_days` — a paying referrer's reward, waiting behind their subscription. */
+  /** `users.referral_banked_days` — free days waiting behind a live subscription. */
   const bankedDays = new Map<string, number>();
   const DAY_MS = 86_400_000;
   /** Move a grant's bucket by `delta` days: the dated week never below now (unset stays unset), the bank never below 0. */

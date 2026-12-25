@@ -124,8 +124,8 @@ export interface YouCopy {
     /** The weeks the friends' payments added: "2 free weeks earned". */
     weeksEarned: CountForms;
     /**
-     * A paying referrer's bank (`ProfileResponse.referral.bankedDays`), in whole weeks when it is
-     * whole weeks, else in days (a lapse spends whole days, so a bank can be 10): Kirill's words,
+     * The bank behind a live subscription (`ProfileResponse.referral.bankedDays`), in whole weeks
+     * when it is whole weeks, else in days (a lapse spends whole days, so a bank can be 10): Kirill's words,
      * "2 free weeks banked, used if you stop", plural by `countText` like the friend counts.
      */
     bankedWeeks: CountForms;

@@ -758,9 +758,9 @@ begin
   end if;
 end
 $do$;
--- A paying referrer's reward, in days, waiting behind their subscription rather than dated: a date
--- past this period's end would be overtaken by the next renewal. They run from the subscription's
--- end (referralBonusEnd); a new period written after a lapse keeps only what the lapse left.
+-- Free days waiting behind a live subscription rather than dated: a date past this period's end
+-- would be overtaken by the next renewal. They run from the subscription's end (referralBonusEnd);
+-- a new period written after a lapse keeps only what the lapse left.
 alter table users add column if not exists referral_banked_days integer not null default 0;
 -- A refund can arrive before the payment it refunds. Every refunded transaction of a referred
 -- account is kept here, and grantReferralWeek refuses one, so the late payment earns nothing.
