@@ -25,7 +25,7 @@ export const MEAL_CARD_COPY: Localized<MealCardCopy> = {
   es: { basisMeal: "comida tal como se registró", shareCard: "Compartir tarjeta", showMealName: "Mostrar el nombre del plato", showFrame: "Marco", showCalories: "Calorías", yourText: "Tu texto (opcional)" },
   vi: { basisMeal: "bữa ăn như đã ghi", shareCard: "Chia sẻ thẻ", showMealName: "Hiện tên món ăn", showFrame: "Khung", showCalories: "Calo", yourText: "Văn bản của bạn (tùy chọn)" },
   id: { basisMeal: "makanan seperti dicatat", shareCard: "Bagikan kartu", showMealName: "Tampilkan nama hidangan", showFrame: "Bingkai", showCalories: "Kalori", yourText: "Teks Anda (opsional)" },
-  ru: { basisMeal: "записанный приём пищи", shareCard: "Поделиться карточкой", showMealName: "Показывать название блюда", showFrame: "Рамка", showCalories: "Калории", yourText: "Ваш текст (необязательно)" },
+  ru: { basisMeal: "записанный приём пищи", shareCard: "Поделиться карточкой", showMealName: "Показывать название блюда", showFrame: "Рамка", showCalories: "Калории", yourText: "Твой текст (необязательно)" },
   "pt-BR": { basisMeal: "refeição como registrada", shareCard: "Compartilhar cartão", showMealName: "Mostrar nome do prato", showFrame: "Moldura", showCalories: "Calorias", yourText: "Seu texto (opcional)" },
   ja: { basisMeal: "記録された食事", shareCard: "カードを共有", showMealName: "料理名を表示", showFrame: "フレーム", showCalories: "カロリー", yourText: "テキスト（任意）" },
   ko: { basisMeal: "기록된 식사", shareCard: "카드 공유", showMealName: "요리 이름 표시", showFrame: "프레임", showCalories: "칼로리", yourText: "내 문구 (선택)" },

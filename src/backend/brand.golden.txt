@@ -5,7 +5,7 @@ shared.averageCopyFor it dfca6c643d5fa1bc
 shared.averageCopyFor es c802b4d48e1bf586
 shared.averageCopyFor vi 02e51b68b79199e1
 shared.averageCopyFor id 7d0cacce74d24680
-shared.averageCopyFor ru 2c88aadc18a837bc
+shared.averageCopyFor ru 91351bda3dd7982b
 shared.averageCopyFor pt-BR 27415d5d34f146fe
 shared.averageCopyFor ja 6719bed8b98a4c32
 shared.averageCopyFor ko 07a762867a4d9a4b
@@ -95,7 +95,7 @@ shared.chatCopyFor it 1a1b88b9c1b9d787
 shared.chatCopyFor es 62ee1f895109ca4a
 shared.chatCopyFor vi 91563422cc87c4c3
 shared.chatCopyFor id 9e2f041054a85880
-shared.chatCopyFor ru 1d903cfee1383648
+shared.chatCopyFor ru 1beb1e93f468551a
 shared.chatCopyFor pt-BR 6d58cbcb5130f1a3
 shared.chatCopyFor ja 17da2e4335e5bcef
 shared.chatCopyFor ko 6f8d0cd697ac56c7
@@ -140,7 +140,7 @@ shared.chatScreenCopyFor it 2348153ac6356bdb
 shared.chatScreenCopyFor es ef9121c4e6ad7fdb
 shared.chatScreenCopyFor vi 69072eb84b1e9a3d
 shared.chatScreenCopyFor id a49621a13991e52a
-shared.chatScreenCopyFor ru ae2fe20df84f6f61
+shared.chatScreenCopyFor ru 2a3369ef82b309f0
 shared.chatScreenCopyFor pt-BR 590b43bfc0d31e9b
 shared.chatScreenCopyFor ja 8191150a8835a6a5
 shared.chatScreenCopyFor ko d5fd421550f8af18
@@ -230,7 +230,7 @@ shared.foodSearchCopyFor it 7c171ad02a3616c1
 shared.foodSearchCopyFor es a2c3931a335f4a98
 shared.foodSearchCopyFor vi 2daccfec960bd4d5
 shared.foodSearchCopyFor id 346d5efb7073b62c
-shared.foodSearchCopyFor ru ab5f2cffdb03331e
+shared.foodSearchCopyFor ru f1508a9905f5202e
 shared.foodSearchCopyFor pt-BR 1448132b050144a5
 shared.foodSearchCopyFor ja 0f60bde262f14d70
 shared.foodSearchCopyFor ko e4214e429f6bddfc
@@ -275,7 +275,7 @@ shared.goalCopyFor it 31d3cc6dbf9046b0
 shared.goalCopyFor es 4fa32e9f3b6bd07a
 shared.goalCopyFor vi 51a242f8ecc0c657
 shared.goalCopyFor id 2bf8d228015f32e3
-shared.goalCopyFor ru 8e224f162e0ee372
+shared.goalCopyFor ru 1045647b69992715
 shared.goalCopyFor pt-BR 5bb7c75696ec11e4
 shared.goalCopyFor ja d1c8db511bd7e5e9
 shared.goalCopyFor ko e6f2875aa2e9bcec
@@ -320,7 +320,7 @@ shared.healthScreenCopyFor it 1a4d0620c49db145
 shared.healthScreenCopyFor es 8fb0b5c6fc038885
 shared.healthScreenCopyFor vi 2ab17070a0e37d86
 shared.healthScreenCopyFor id ebf2464af0be91a8
-shared.healthScreenCopyFor ru 22f1461f6fa5d361
+shared.healthScreenCopyFor ru bbe8e1554e1a683d
 shared.healthScreenCopyFor pt-BR 641d7b3fc0888d92
 shared.healthScreenCopyFor ja a8dd1f714dcef4b7
 shared.healthScreenCopyFor ko 1338e3b3db44ed41
@@ -365,7 +365,7 @@ shared.homeCopyFor it ab98abd450d136a5
 shared.homeCopyFor es f8a4706b741d63c3
 shared.homeCopyFor vi a89d04a916d10788
 shared.homeCopyFor id dcaaecfcbe4313e4
-shared.homeCopyFor ru 557bcb252e8b37a3
+shared.homeCopyFor ru 62f5a5efe96b38af
 shared.homeCopyFor pt-BR 7877588d727a8d10
 shared.homeCopyFor ja 2bdfdd617be12892
 shared.homeCopyFor ko 672564ca714e0173
@@ -410,7 +410,7 @@ shared.logCopyFor it cfd290e106ab4e4a
 shared.logCopyFor es 3a9773f032601e4e
 shared.logCopyFor vi 3c7ce38656ce08fc
 shared.logCopyFor id 64baf3eba89ab74b
-shared.logCopyFor ru 909984bcf3946ce9
+shared.logCopyFor ru e51f846dd9ad9a24
 shared.logCopyFor pt-BR 0fa054af9ce90641
 shared.logCopyFor ja cbf59cf8441e8bbf
 shared.logCopyFor ko 27174ad8f24f606a
@@ -500,7 +500,7 @@ shared.mealCardCopyFor it ff1f38152f035cd7
 shared.mealCardCopyFor es 18213b11d1c93db0
 shared.mealCardCopyFor vi 7d4a7907afe7efa2
 shared.mealCardCopyFor id 15859160184ce226
-shared.mealCardCopyFor ru 81688349da77b1a8
+shared.mealCardCopyFor ru 3e2e37e3422edaa5
 shared.mealCardCopyFor pt-BR aa1374dc773b5b0a
 shared.mealCardCopyFor ja 4cfb7ffb9747fd2a
 shared.mealCardCopyFor ko 064badd29f504856
@@ -545,7 +545,7 @@ shared.mealCopyFor it 05ba7a95f7cdab1d
 shared.mealCopyFor es f9b4a413fd372537
 shared.mealCopyFor vi 9138d52aa8c4df43
 shared.mealCopyFor id f89d7d675478894a
-shared.mealCopyFor ru 5daa698d5f692ee7
+shared.mealCopyFor ru 405fd01ece347775
 shared.mealCopyFor pt-BR 0659b12d04725adc
 shared.mealCopyFor ja 699c7b88c28dd4ee
 shared.mealCopyFor ko dcc9e695fa19145b
@@ -635,7 +635,7 @@ shared.microGoalsCopyFor it 93d2923b1c20abbc
 shared.microGoalsCopyFor es a38cf76374977c78
 shared.microGoalsCopyFor vi 00086fa1ac0fa4ef
 shared.microGoalsCopyFor id 71f3574cfe8f57de
-shared.microGoalsCopyFor ru 2b824843a3e47db3
+shared.microGoalsCopyFor ru c959d8cd836db828
 shared.microGoalsCopyFor pt-BR 829c2f85cd2c3fd7
 shared.microGoalsCopyFor ja 746fec4585a4c235
 shared.microGoalsCopyFor ko 186a6ec9964ca0b4
@@ -680,7 +680,7 @@ shared.milestonesCopyFor it 8337a7fd36ddd454
 shared.milestonesCopyFor es 253dcdeaf59f42de
 shared.milestonesCopyFor vi c850783a7f01e332
 shared.milestonesCopyFor id 6f731fcb3e636a98
-shared.milestonesCopyFor ru 0ce948ce8690bf00
+shared.milestonesCopyFor ru 4b4fc419c2205ab0
 shared.milestonesCopyFor pt-BR e9353f5fdd20996a
 shared.milestonesCopyFor ja abb035313f998351
 shared.milestonesCopyFor ko e7021c46d7a2cae2
@@ -725,7 +725,7 @@ shared.notificationCopyFor it d3fdb5fcb2d9aabc
 shared.notificationCopyFor es 20d7a6f4689eac6e
 shared.notificationCopyFor vi e386b1ebe34d0472
 shared.notificationCopyFor id 244e8bf820092f58
-shared.notificationCopyFor ru 3e5070dd66d091fc
+shared.notificationCopyFor ru 358c654855896c6a
 shared.notificationCopyFor pt-BR bf1ff53c8f66522f
 shared.notificationCopyFor ja 3acc8495ccb81537
 shared.notificationCopyFor ko d4904845fc440dd9
@@ -815,7 +815,7 @@ shared.onboardingContentFor it 886455dc3945c2e1
 shared.onboardingContentFor es e59e7f6bc5ff77a1
 shared.onboardingContentFor vi 2af6178d43da21e3
 shared.onboardingContentFor id ef2a424d73c3ee07
-shared.onboardingContentFor ru bff07b9d09437770
+shared.onboardingContentFor ru d660e2602f3b93b6
 shared.onboardingContentFor pt-BR c3866736fd681451
 shared.onboardingContentFor ja 7023ac422b3a4b25
 shared.onboardingContentFor ko 5281c3b9bc1e906f
@@ -860,7 +860,7 @@ shared.payCopyFor it 0bde94f21ea9142f
 shared.payCopyFor es 26af567847686c52
 shared.payCopyFor vi 4dc093405138994c
 shared.payCopyFor id ec1978bb5c8cf5f0
-shared.payCopyFor ru b79ee0fce56e2f06
+shared.payCopyFor ru c01d6c9647645268
 shared.payCopyFor pt-BR 19ec0ab05f2d5b05
 shared.payCopyFor ja 2e742788c0bb0703
 shared.payCopyFor ko ff6df358226f4a00
@@ -905,7 +905,7 @@ shared.planCopyFor it ffb3e47fa016786e
 shared.planCopyFor es 3bf8d42d5223297d
 shared.planCopyFor vi 094a7a50807517cd
 shared.planCopyFor id deda63e34dcd428e
-shared.planCopyFor ru d9f9ed3897a42836
+shared.planCopyFor ru c08b83f0457f4232
 shared.planCopyFor pt-BR d2c6cc63a8cea272
 shared.planCopyFor ja 08027df1fd5a8a7a
 shared.planCopyFor ko 07bc7c72e5d7d5d8
@@ -950,7 +950,7 @@ shared.progressCopyFor it 34b6c25dc308a7a4
 shared.progressCopyFor es 3f9de08c25552178
 shared.progressCopyFor vi a96ba41fd513bfa5
 shared.progressCopyFor id f83264c17eec2126
-shared.progressCopyFor ru c20a3bce45eb0ac5
+shared.progressCopyFor ru 2663a8fdd05420f0
 shared.progressCopyFor pt-BR 5e5c3031b285c234
 shared.progressCopyFor ja 5636045f9d0a3f93
 shared.progressCopyFor ko ad34c8fc3dc01c27
@@ -995,7 +995,7 @@ shared.redeemCopyFor it bf5f81124f9df90b
 shared.redeemCopyFor es 48932a1a2c4623d6
 shared.redeemCopyFor vi f80d4335ef0e699e
 shared.redeemCopyFor id 02805b43fa7e819f
-shared.redeemCopyFor ru 135b1b123aa2b712
+shared.redeemCopyFor ru 529d5be42c3918ee
 shared.redeemCopyFor pt-BR 277af83059fa46f9
 shared.redeemCopyFor ja 8620d3b8903d1743
 shared.redeemCopyFor ko 3650f47cfe1dd31e
@@ -1040,7 +1040,7 @@ shared.scoresAppCopy it 3a195eab30c52f1e
 shared.scoresAppCopy es 73a557b237b43240
 shared.scoresAppCopy vi 2857c8b8f18e06d4
 shared.scoresAppCopy id 4cf574debb57d810
-shared.scoresAppCopy ru a00b4781af2fa528
+shared.scoresAppCopy ru c56e840cca0b70fa
 shared.scoresAppCopy pt-BR b86e49ed2f46f778
 shared.scoresAppCopy ja befd469f16c5e753
 shared.scoresAppCopy ko 1cf3cf05f06446bf
@@ -1130,7 +1130,7 @@ shared.signupCopyFor it 2c6046979424c868
 shared.signupCopyFor es c8c5f14a5438bb7d
 shared.signupCopyFor vi 4cc734b1283334a0
 shared.signupCopyFor id 66b33843bb8e56d4
-shared.signupCopyFor ru baed7d5fc0068423
+shared.signupCopyFor ru da56fb29587ff21d
 shared.signupCopyFor pt-BR e21d732a67e26d51
 shared.signupCopyFor ja 53533b4a427a0f8d
 shared.signupCopyFor ko f12607457bbdc7f6
@@ -1175,7 +1175,7 @@ shared.sourcesCopyFor it 253d4506bea0c1e1
 shared.sourcesCopyFor es 9c00409b30fc9993
 shared.sourcesCopyFor vi 8f77325e572a1d84
 shared.sourcesCopyFor id 63de935a393b59db
-shared.sourcesCopyFor ru a71cc7a0adc8f4f0
+shared.sourcesCopyFor ru 0a1eec33d1e44d32
 shared.sourcesCopyFor pt-BR 80fa3f082c3d41f0
 shared.sourcesCopyFor ja de2205a62be98a8e
 shared.sourcesCopyFor ko 66ac8eab6316b7a2
@@ -1265,7 +1265,7 @@ shared.threadCopyFor it 5b3075df4ab78fd8
 shared.threadCopyFor es d496fcd1c070fa33
 shared.threadCopyFor vi 49e8a5152373dd71
 shared.threadCopyFor id 5bf2ed2bfc9cb908
-shared.threadCopyFor ru 6db7e1c583ec6380
+shared.threadCopyFor ru aa576de770c42316
 shared.threadCopyFor pt-BR a15fdb757a11dc8a
 shared.threadCopyFor ja 1830f04a707c10cd
 shared.threadCopyFor ko a74054b6a4f05b84
@@ -1310,7 +1310,7 @@ shared.updateCopyFor it 3ff2ee154edcea51
 shared.updateCopyFor es 3d7e4ca14c6430da
 shared.updateCopyFor vi 5a659d03e91f1b14
 shared.updateCopyFor id fa00d75ffeed42b0
-shared.updateCopyFor ru 3a9bb4e4176e2d33
+shared.updateCopyFor ru 1542e5b706c636ab
 shared.updateCopyFor pt-BR 89c92da82695c29a
 shared.updateCopyFor ja 292d82821f4d0374
 shared.updateCopyFor ko f5da7e88d93e7415
@@ -1355,7 +1355,7 @@ shared.usableContentFor it 0214352387029314
 shared.usableContentFor es 30a67b7abfbdc05b
 shared.usableContentFor vi 63fe4043a5db9cce
 shared.usableContentFor id 7301376c0d3e72ad
-shared.usableContentFor ru 39b77c3330d86eaf
+shared.usableContentFor ru f87877f862cb8245
 shared.usableContentFor pt-BR 58356cc93b49c04f
 shared.usableContentFor ja 22a6f39e093ec88c
 shared.usableContentFor ko a1716514f5cef139
@@ -1400,7 +1400,7 @@ shared.weighHistoryCopyFor it a8c6cf223a0cac30
 shared.weighHistoryCopyFor es 38b093bd88a10604
 shared.weighHistoryCopyFor vi 95ffe859e8795ab2
 shared.weighHistoryCopyFor id 4f9e0e17caefedaa
-shared.weighHistoryCopyFor ru 4ce2e2a72d95a290
+shared.weighHistoryCopyFor ru 90a20695e93ad5bf
 shared.weighHistoryCopyFor pt-BR 6f61d3ff6cf2a293
 shared.weighHistoryCopyFor ja d77d9a70e87fba23
 shared.weighHistoryCopyFor ko 9932979c2631df5e
@@ -1445,7 +1445,7 @@ shared.youCopyFor it 713c66fa3172446c
 shared.youCopyFor es ebe111dcf7f46b8f
 shared.youCopyFor vi c1ce042c14d159ac
 shared.youCopyFor id 3b575ee01406b0fd
-shared.youCopyFor ru 0f32e68662b8c888
+shared.youCopyFor ru 77e6b850b1c91eb5
 shared.youCopyFor pt-BR 373584a64293d8fd
 shared.youCopyFor ja 0f4192dcac6ca38b
 shared.youCopyFor ko d4760cfb252c5064
@@ -1625,7 +1625,7 @@ telegram.telegramCopyFor it 6c4f4ef3ed9ffb3f
 telegram.telegramCopyFor es 66b047a9b2a06e21
 telegram.telegramCopyFor vi 17954d42b8f0b6ed
 telegram.telegramCopyFor id 9bcb8e5ef62e5a7a
-telegram.telegramCopyFor ru 958faa3a644db387
+telegram.telegramCopyFor ru f5fb5c6f67afba50
 telegram.telegramCopyFor pt-BR f5a7942978df5ea5
 telegram.telegramCopyFor ja aae67e008e5274f5
 telegram.telegramCopyFor ko 0699ce988d4efbea
@@ -1670,7 +1670,7 @@ front.webCopyFor it b52c038a19e85dd1
 front.webCopyFor es f85a8bdcc46c9e98
 front.webCopyFor vi af4718d0e0a529a0
 front.webCopyFor id 6f94ffa7b9be3840
-front.webCopyFor ru 85a87a051412eea4
+front.webCopyFor ru bb9a28a7ede34507
 front.webCopyFor pt-BR 179510fa23b45bd9
 front.webCopyFor ja 3f564013f704e4cc
 front.webCopyFor ko 1101d987c8bec416
@@ -1760,7 +1760,7 @@ scores.scoresCopy it 150fe92c898c08f7
 scores.scoresCopy es d651819518d5f25e
 scores.scoresCopy vi 585f1ee40d702357
 scores.scoresCopy id 73a67abb0c451477
-scores.scoresCopy ru b9cadfc036abf0a7
+scores.scoresCopy ru a69af76ce03d23e3
 scores.scoresCopy pt-BR 36d818f875c0facc
 scores.scoresCopy ja 908c3bc47794a75d
 scores.scoresCopy ko 8959d6bdc2d33a7a
@@ -1805,7 +1805,7 @@ onboarding.onboardingContentFor it 886455dc3945c2e1
 onboarding.onboardingContentFor es e59e7f6bc5ff77a1
 onboarding.onboardingContentFor vi 2af6178d43da21e3
 onboarding.onboardingContentFor id ef2a424d73c3ee07
-onboarding.onboardingContentFor ru bff07b9d09437770
+onboarding.onboardingContentFor ru d660e2602f3b93b6
 onboarding.onboardingContentFor pt-BR c3866736fd681451
 onboarding.onboardingContentFor ja 7023ac422b3a4b25
 onboarding.onboardingContentFor ko 5281c3b9bc1e906f
@@ -1850,7 +1850,7 @@ onboarding.usableContentFor it 0214352387029314
 onboarding.usableContentFor es 30a67b7abfbdc05b
 onboarding.usableContentFor vi 63fe4043a5db9cce
 onboarding.usableContentFor id 7301376c0d3e72ad
-onboarding.usableContentFor ru 39b77c3330d86eaf
+onboarding.usableContentFor ru f87877f862cb8245
 onboarding.usableContentFor pt-BR 58356cc93b49c04f
 onboarding.usableContentFor ja 22a6f39e093ec88c
 onboarding.usableContentFor ko a1716514f5cef139

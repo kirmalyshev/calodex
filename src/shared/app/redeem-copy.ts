@@ -78,7 +78,7 @@ export const REDEEM_COPY: Localized<RedeemCopy> = {
     redeemSubmit: "Применить",
     redeemUnknown: "Этот код недействителен.",
     redeemEnded: "Срок действия кода истёк.",
-    redeemAlready: "Вы уже использовали код.",
+    redeemAlready: "Один код у тебя уже применён.",
     redeemDiscount: "Скидка {percent} применится при оплате.",
   },
   "pt-BR": {

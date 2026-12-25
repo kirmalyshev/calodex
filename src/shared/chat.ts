@@ -10,7 +10,7 @@ import { BARRIERS, LANGS, SITUATIONS, STARTER_FOR_PICK, STARTER_KEYS } from "./t
 import type {
   Barrier, FoodTargets, Goal, Lang, MealVerdicts, Profile, Situation, StarterKey,
 } from "./types.ts";
-import { verdictNoun } from "./verdicts.ts";
+import { verdictOverNoun } from "./verdicts.ts";
 
 /**
  * Lines the APP may ask the server to append, BY ID. Never prose: the client names a line and the
@@ -254,7 +254,7 @@ export function capVerdictLines(
     .filter((c) => c.cap !== undefined && (i.verdicts[c.dim] === "warn" || i.verdicts[c.dim] === "bad"))
     .map((c) =>
       (i.verdicts[c.dim] === "bad" ? copy.veryHigh : copy.high)({
-        nutrient: verdictNoun(c.dim, lang),
+        nutrient: verdictOverNoun(c.dim, lang),
         eaten: n(c.eaten),
         target: n(c.cap!),
         unit: spellUnit(lang, c.unit),
