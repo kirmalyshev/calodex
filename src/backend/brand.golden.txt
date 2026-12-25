@@ -419,7 +419,7 @@ shared.logCopyFor zh-Hant 3c80f6c10931e04e
 shared.logCopyFor tr f568de48e0fdd66c
 shared.logCopyFor pl 07677900e29d998f
 shared.logCopyFor nl 39f96ca4dd6b854e
-shared.logCopyFor uk 36eed0932d1393ae
+shared.logCopyFor uk e9f0f54bafd480f6
 shared.logCopyFor sv 7b7f52cbeadcf7c8
 shared.logCopyFor th fdd70df6033d131a
 shared.logCopyFor hi 37e4f0d52b09d7ad
@@ -1679,7 +1679,7 @@ front.webCopyFor zh-Hant 818be30024d7d6d3
 front.webCopyFor tr 04655a839ca61a69
 front.webCopyFor pl 7e3d8e7dd8d8c917
 front.webCopyFor nl 6b7ef59b98092af9
-front.webCopyFor uk 037aaeb1baff6363
+front.webCopyFor uk 8b5a0532def3c802
 front.webCopyFor sv 05987d94497dc9c0
 front.webCopyFor th 89b9eb42ae9d4528
 front.webCopyFor hi 19a4c91ec84216cb

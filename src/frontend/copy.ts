@@ -3487,7 +3487,7 @@ const UK: WebCopy = {
   analyseMeal: "Проаналізувати їжу",
   firstTypeAsk: "Що було на тарілці?",
   yourMeal: "Твій прийом їжі",
-  firstVerdictBeat: "Перший прийом їжі записано",
+  firstVerdictBeat: "Перший запис зроблено",
   correctBeat: "Добре помічено. Перерахую цифри.",
   correctAsk: "Що тут не так?",
   correctWhat: "Що це було",
