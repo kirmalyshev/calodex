@@ -55,9 +55,19 @@ async function check(steps: HistoryStep[]): Promise<HistoryRunResult> {
   }
 }
 
-async function fails(steps: HistoryStep[]): Promise<boolean> {
-  return !(await check(steps)).ok;
+const sameFailureMode = (result: HistoryRunResult, first: HistoryFailure): boolean => {
+  if (result.ok) return false;
+  return result.failure.kind === first.kind && (result.failure.step?.kind ?? null) === (first.step?.kind ?? null);
+};
+
+async function fails(steps: HistoryStep[], first: HistoryFailure): Promise<boolean> {
+  return sameFailureMode(await check(steps), first);
 }
+
+const repeatsHaveTargets = (steps: HistoryStep[]): boolean => {
+  const ids = new Set(steps.map((step) => step.id));
+  return steps.every((step) => step.kind !== "repeat" || ids.has(step.targetId));
+};
 
 /**
  * A small greedy shrinker. It first drops everything after the failing step, then deletes blocks
@@ -67,7 +77,7 @@ async function fails(steps: HistoryStep[]): Promise<boolean> {
  */
 async function shrink(initial: HistoryStep[], first: HistoryFailure): Promise<HistoryStep[]> {
   let best = initial.slice(0, Math.max(0, first.stepIndex + 1));
-  if (!(await fails(best))) best = initial;
+  if (!(await fails(best, first))) best = initial;
   let replays = 0;
   const budget = 18;
   let size = Math.max(1, Math.floor(best.length / 2));
@@ -75,9 +85,9 @@ async function shrink(initial: HistoryStep[], first: HistoryFailure): Promise<Hi
     let removed = false;
     for (let at = 0; at < best.length && replays < budget; at++) {
       const candidate = [...best.slice(0, at), ...best.slice(at + size)];
-      if (candidate.length === best.length) continue;
+      if (candidate.length === best.length || !repeatsHaveTargets(candidate)) continue;
       replays++;
-      if (await fails(candidate)) {
+      if (await fails(candidate, first)) {
         best = candidate;
         removed = true;
         break;
@@ -217,6 +227,31 @@ async function sponsorAfterMerge(store: Store, tag: string) {
   return await store.redeemSponsorCode(a, code, HISTORY_BASE_MS);
 }
 
+async function rewardRefundAfterMergeIntoReferrer(store: Store) {
+  clock.now = HISTORY_BASE_MS;
+  const referrer = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const friend = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+  const code = (await store.referralOf(referrer))?.code;
+  expect(code).toBeString();
+  expect(await store.redeemReferral(friend, code!, 7)).toBe("ok");
+  expect(await store.putEntitlement(friend, {
+    productId: "monthly", expiresAt: iso(HISTORY_BASE_MS + 30 * HISTORY_DAY_MS),
+    eventAt: iso(HISTORY_BASE_MS), trial: false,
+  })).toBe(true);
+  const transaction = `refund-merge-${crypto.randomUUID()}`;
+  expect(await store.grantReferralWeek(
+    friend, iso(HISTORY_BASE_MS + 1_000), 14, transaction, `original-${transaction}`,
+  )).toBe(true);
+  expect(await store.mergeUsers(friend, referrer)).toBe(0);
+  const merged = (await store.mergedInto(friend)) === referrer;
+  const revoked = await store.revokeReferralWeek(referrer, transaction);
+  return {
+    merged, revoked,
+    daysEarned: (await store.referralOf(referrer))?.daysEarned ?? null,
+    subscribed: (await store.referralOf(referrer))?.subscribed ?? null,
+  };
+}
+
 async function mergeIntoErasedTarget(store: Store, tag: string) {
   const a = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
   const b = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
@@ -267,6 +302,13 @@ if (PG_URL !== undefined) {
     it("a sponsor-code redemption reaching a merged-away account is 'already' in both stores", async () => {
       expect(await sponsorAfterMerge(freshMemory(), "m")).toBe("already");
       expect(await sponsorAfterMerge(pg!, "p")).toBe("already");
+    }, 30_000);
+
+    it("KNOWN calodex#1345: a reward refund for a friend merged into the referrer is lost in memory and revoked in Postgres", async () => {
+      const memory = await rewardRefundAfterMergeIntoReferrer(freshMemory());
+      const postgres = await rewardRefundAfterMergeIntoReferrer(pg!);
+      expect(memory).toMatchObject({ merged: true, revoked: false, daysEarned: 14, subscribed: 1 });
+      expect(postgres).toMatchObject({ merged: true, revoked: true, daysEarned: 0, subscribed: 0 });
     }, 30_000);
 
     it("KNOWN calodex#1343: a merge whose target was erased is refused clean in Postgres but orphans the source in memory", async () => {

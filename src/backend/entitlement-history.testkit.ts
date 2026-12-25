@@ -94,7 +94,7 @@ export function freeDayCount(snapshot: AccountSnapshot, now: number): number {
 export class AccessRuntime {
   private readonly ids = new Map<number, string>();
   private readonly codeOwners = new Map<string, number>();
-  private readonly rewards = new Map<number, { transaction: string; original: string; days: number }>();
+  private readonly rewards = new Map<number, { transaction: string; original: string; days: number; friend: number; referrer: number | null }>();
 
   constructor(
     readonly store: Store,
@@ -210,8 +210,11 @@ export class AccessRuntime {
     if (step.kind === "reward" || step.kind === "resize-reward") {
       const transaction = this.tx(step.series, step.tx);
       const original = this.rewards.get(step.series)?.original ?? this.original(step.series);
-      const granted = await this.store.grantReferralWeek(await this.id(step.friend), at, step.days, transaction, original);
-      if (granted) this.rewards.set(step.series, { transaction, original, days: step.days });
+      const friendId = await this.id(step.friend);
+      const referral = await this.store.referralOf(friendId);
+      const referrer = referral?.referredBy == null ? null : (this.codeOwners.get(referral.referredBy) ?? null);
+      const granted = await this.store.grantReferralWeek(friendId, at, step.days, transaction, original);
+      if (granted) this.rewards.set(step.series, { transaction, original, days: step.days, friend: step.friend, referrer });
       return granted;
     }
     // A refund names one store transaction, exactly as the webhook does. Before that payment's
@@ -222,6 +225,22 @@ export class AccessRuntime {
   /** The length this run last successfully gave a reward series, for the re-size gift's delta. */
   rewardDays(series: number): number | undefined {
     return this.rewards.get(series)?.days;
+  }
+
+  async survivingSlot(slot: number): Promise<number> {
+    const id = await this.id(slot);
+    const survivor = await this.store.mergedInto(id);
+    if (survivor === null) return slot;
+    for (const [slotOfId, userId] of this.ids) if (userId === survivor) return slotOfId;
+    return -1;
+  }
+
+  async refundMergedIntoOwnReferrer(step: Extract<HistoryStep, { kind: "refund-reward" }>): Promise<boolean> {
+    const reward = this.rewards.get(step.series);
+    if (reward === undefined || reward.referrer === null || reward.transaction !== this.tx(step.series, step.tx)) return false;
+    const friend = await this.survivingSlot(reward.friend);
+    const referrer = await this.survivingSlot(reward.referrer);
+    return friend === step.friend && referrer === step.friend;
   }
 
   async snapshotAccount(slot: number): Promise<AccountSnapshot> {
@@ -407,9 +426,13 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
           const priorRewardDays = mutation.step.kind === "resize-reward" ? mem.rewardDays(mutation.step.series) : undefined;
           let memoryOutcome: unknown;
           let postgresOutcome: unknown;
+          const skipped1345 = mutation.step.kind === "refund-reward" && await mem.refundMergedIntoOwnReferrer(mutation.step);
           try {
-            memoryOutcome = await mem.apply(mutation.step, mutation.eventAt);
-            postgresOutcome = pg === undefined ? undefined : await pg.apply(mutation.step, mutation.eventAt);
+            if (skipped1345) memoryOutcome = postgresOutcome = "skipped calodex#1345";
+            else {
+              memoryOutcome = await mem.apply(mutation.step, mutation.eventAt);
+              postgresOutcome = pg === undefined ? undefined : await pg.apply(mutation.step, mutation.eventAt);
+            }
           } catch (error) {
             return { ok: false, failure: {
               kind: "error", stepIndex: index, step,
