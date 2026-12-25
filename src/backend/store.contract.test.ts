@@ -3113,6 +3113,86 @@ function contract(name: string, make: () => Promise<Store>) {
       ]);
     });
 
+    it("sets the profile weight from the merged log when both accounts weighed in on one day", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, { weight_kg: 80, weight_measured_at: "2026-08-01T08:00:00.000Z" });
+      await s.putWeight(real, "2026-08-01", 80);
+      await s.putWeight(anon, "2026-08-01", 76);
+
+      // The sign-in overlay is the session's 76, while the merge's never-overwrite rule keeps the
+      // surviving account's own 80 as the day's one log entry (calodex_app#5246).
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
+
+      expect(await s.weightsSince(real, "2026-07-01")).toEqual([{ date: "2026-08-01", kg: 80 }]);
+      expect((await s.getProfile(real))!.weight_kg).toBe(80);
+    });
+
+    it("follows the session's weigh-in when it is the newest after a merge", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, { weight_kg: 80 });
+      await s.putWeight(real, "2026-08-01", 80);
+      await s.putWeight(anon, "2026-08-02", 76);
+
+      await s.mergeUsers(anon, real);
+
+      expect((await s.getProfile(real))!.weight_kg).toBe(76);
+    });
+
+    it("keeps the account's weigh-in when it is the newest after a merge", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, { weight_kg: 80 });
+      await s.putWeight(real, "2026-08-02", 80);
+      await s.putWeight(anon, "2026-08-01", 76);
+
+      await s.mergeUsers(anon, real, { weight_kg: 76, weight_measured_at: "2026-08-01T09:00:00.000Z" });
+
+      expect((await s.getProfile(real))!.weight_kg).toBe(80);
+    });
+
+    it("uses the only side's weigh-in when the other has no log", async () => {
+      const s = await open();
+      const sessionOnly = {
+        anon: (await s.upsertDeviceUser(device(), "en")).userId,
+        real: (await s.upsertDeviceUser(device(), "en")).userId,
+      };
+      await s.putWeight(sessionOnly.anon, "2026-08-02", 76);
+      await s.mergeUsers(sessionOnly.anon, sessionOnly.real);
+      expect((await s.getProfile(sessionOnly.real))!.weight_kg).toBe(76);
+
+      const accountOnly = {
+        anon: (await s.upsertDeviceUser(device(), "en")).userId,
+        real: (await s.upsertDeviceUser(device(), "en")).userId,
+      };
+      await s.putWeight(accountOnly.real, "2026-08-01", 80);
+      await s.mergeUsers(accountOnly.anon, accountOnly.real);
+      expect((await s.getProfile(accountOnly.real))!.weight_kg).toBe(80);
+    });
+
+    it("still follows the newest merged weigh-in when the surviving account finished onboarding", async () => {
+      const s = await open();
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.patchProfile(real, {
+        sex: "male", weight_kg: 80, onboarded_at: "2026-01-01T00:00:00.000Z",
+      });
+      await s.putWeight(real, "2026-08-02", 80);
+      await s.putWeight(anon, "2026-08-01", 76);
+
+      // An onboarded account keeps its own answers wholesale, so the engine sends no overlay. Its
+      // own newer weigh-in is already the profile weight today and must stay it after the fix.
+      await s.mergeUsers(anon, real);
+
+      const merged = (await s.getProfile(real))!;
+      expect(merged.weight_kg).toBe(80);
+      expect(merged.sex).toBe("male");
+    });
+
     it("erases the weigh-in log with the account", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
