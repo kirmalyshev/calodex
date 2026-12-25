@@ -16,8 +16,8 @@ import {
   AccessRuntime, HISTORY_BASE_MS, HISTORY_DAY_MS, canonical, freeDayCount, generateHistory, runAccessHistory,
   type AccountSnapshot, type HistoryFailure, type HistoryRunResult, type HistoryStep,
 } from "./entitlement-history.testkit.ts";
-import type { MealRecord } from "@eait/shared";
-import { memoryStore } from "./store.memory.ts";
+import { referralBonusEnd, type MealRecord } from "@eait/shared";
+import { memoryStore, SEED_CLOCKLESS_FREE_DAYS } from "./store.memory.ts";
 import { postgresStore } from "./store.pg.ts";
 import type { Store } from "./store.ts";
 
@@ -174,6 +174,42 @@ describe("access history net", () => {
     expect(await store.bankedDays(userId)).toBe(0);
     expect((await store.getEntitlement(userId))?.expiresAt).toBe("2027-03-12T00:00:00.001Z");
     await store.close();
+  });
+
+  it("KNOWN calodex#1347: an already-over later paid end may restart the bank it re-dates", async () => {
+    const clocked = { now: Date.parse("2027-01-11T00:00:00.000Z") };
+    const store = memoryStore({ now: () => clocked.now });
+    const userId = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
+    const seed = (store as unknown as Record<symbol, ((id: string, state: { bonusUntil: string | null; bankedDays: number }) => void) | undefined>)[SEED_CLOCKLESS_FREE_DAYS];
+    if (seed === undefined) throw new Error("memory store without its clockless free-day test hook");
+    seed(userId, { bonusUntil: "2027-01-05T00:00:00.000Z", bankedDays: 6 });
+    expect(await store.putEntitlement(userId, {
+      productId: "monthly", expiresAt: "2027-01-01T00:00:00.000Z",
+      eventAt: "2027-01-01T00:00:00.000Z", trial: false,
+    })).toBe(true);
+    expect(await store.putEntitlement(userId, {
+      productId: "monthly", expiresAt: "2027-01-08T00:00:00.000Z",
+      eventAt: "2027-01-08T00:00:00.000Z", trial: false,
+    })).toBe(true);
+
+    expect(await store.bankedDays(userId)).toBe(6);
+    expect(await store.bonusUntil(userId)).toBe("2027-01-05T00:00:00.000Z");
+    expect((await store.getEntitlement(userId))?.expiresAt).toBe("2027-01-08T00:00:00.000Z");
+    expect(referralBonusEnd(
+      await store.bonusUntil(userId), await store.bankedDays(userId), (await store.getEntitlement(userId))?.expiresAt,
+    )).toBe("2027-01-14T00:00:00.000Z");
+    await store.close();
+  });
+
+  it("allows only the named calodex#1347 rewind shape", async () => {
+    const result = await check([
+      { id: 1, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 },
+      { id: 2, kind: "free-code", account: 0, days: 7 },
+      { id: 3, kind: "refund-subscription", account: 0, product: "monthly", eventOffsetMs: 1, endOffsetMs: -1 },
+      { id: 4, kind: "advance", ms: 10 * HISTORY_DAY_MS },
+      { id: 5, kind: "refund-subscription", account: 0, product: "monthly", eventOffsetMs: -3 * HISTORY_DAY_MS, endOffsetMs: 0 },
+    ]);
+    expect(result).toEqual({ ok: true });
   });
 
   it("lets a repeated delivery apply when its first delivery was refused", async () => {
