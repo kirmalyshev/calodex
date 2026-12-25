@@ -51,7 +51,7 @@ export interface AccountSnapshot {
 }
 
 export interface HistoryFailure {
-  kind: "store-divergence" | "outcome-divergence" | "free-growth" | "repeat-mutation" | "move-growth" | "error";
+  kind: "store-divergence" | "outcome-divergence" | "free-growth" | "repeat-mutation" | "move-growth" | "time-growth" | "error";
   stepIndex: number;
   step: HistoryStep | null;
   message: string;
@@ -347,15 +347,40 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
       const step = steps[index];
       if (step === undefined) continue;
 
-      if (step.kind === "advance") {
-        stores.clock.now += step.ms;
-      } else if (step.kind === "boundary" || step.kind === "lapse") {
-        const state = await mem.snapshotAccounts(accountCount);
-        const paidOnly = step.kind === "lapse" ? true : step.paidOnly;
-        const offset = step.kind === "lapse" ? 1 : step.offset;
-        const target = expiryTarget(state, step.account, paidOnly, stores.clock.now);
-        const at = target === null ? stores.clock.now + HISTORY_DAY_MS : Math.max(stores.clock.now, target + offset);
-        stores.clock.now = at;
+      if (step.kind === "advance" || step.kind === "boundary" || step.kind === "lapse") {
+        const before = await snapshots();
+        const freeCounts = (rows: AccountSnapshot[]): number[] => rows.map((row) => freeDayCount(row, stores.clock.now));
+        const beforeCounts = { mem: freeCounts(before.mem), pg: before.pg === undefined ? undefined : freeCounts(before.pg) };
+        if (step.kind === "advance") {
+          stores.clock.now += step.ms;
+        } else {
+          const paidOnly = step.kind === "lapse" ? true : step.paidOnly;
+          const offset = step.kind === "lapse" ? 1 : step.offset;
+          const target = expiryTarget(before.mem, step.account, paidOnly, stores.clock.now);
+          const at = target === null ? stores.clock.now + HISTORY_DAY_MS : Math.max(stores.clock.now, target + offset);
+          stores.clock.now = at;
+        }
+        const after = await snapshots();
+        const sides = [
+          { name: "memory", beforeRows: before.mem, afterRows: after.mem, beforeCounts: beforeCounts.mem },
+          ...(before.pg !== undefined && after.pg !== undefined && beforeCounts.pg !== undefined
+            ? [{ name: "postgres", beforeRows: before.pg, afterRows: after.pg, beforeCounts: beforeCounts.pg }]
+            : []),
+        ];
+        for (const side of sides) {
+          for (let account = 0; account < accountCount; account++) {
+            const beforeCount = side.beforeCounts[account]!;
+            const afterCount = freeDayCount(side.afterRows[account]!, stores.clock.now);
+            if (afterCount > beforeCount) {
+              return { ok: false, failure: {
+                kind: "time-growth", stepIndex: index, step,
+                message: `${side.name}: account ${account}'s free days grew from ${beforeCount} to ${afterCount} while only time moved`,
+                memory: { before: before.mem[account], after: after.mem[account] },
+                postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg[account], after: after.pg[account] },
+              } };
+            }
+          }
+        }
       } else {
         let mutation: Materialized | null = null;
         if (step.kind === "repeat") {
