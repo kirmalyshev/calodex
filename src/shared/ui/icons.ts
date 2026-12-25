@@ -28,6 +28,7 @@
 // NO RENDERER. The only import is `palette.ts` — one of the dependency-free token modules the
 // `src/shared/ui/` rule allows — and only `iconCss` reads it, for the macro inks.
 
+import { BOOT_SHINE } from "./boot-shine.ts";
 import { macro, type MacroName } from "../palette.ts";
 
 export type IconStyle = "line" | "solid";
@@ -388,14 +389,14 @@ export const BRAND_ICONS = {
       '<path d="M928 750V842A86 86 0 0 1 842 928H750" fill="none" stroke="#FFFFFF" stroke-width="46" stroke-linecap="round"/>' +
       '<ellipse cx="512" cy="880" rx="240" ry="21.6" fill="#000" fill-opacity="0.18"/>' +
       '<g transform="translate(512 540) scale(.82) translate(-512 -560)"><defs><radialGradient id="eait-a1-ap" cx="0.35" cy="0.3" r="0.75"><stop offset="0" stop-color="#ff8a74"/><stop offset="0.45" stop-color="#e8262f"/><stop offset="1" stop-color="#8d0b18"/></radialGradient><linearGradient id="eait-a1-lf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fe06f"/><stop offset="1" stop-color="#1a9a3a"/></linearGradient><radialGradient id="eait-a1-hla" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff" stop-opacity="0.85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><radialGradient id="eait-a1-sha" cx="0.6" cy="0.6" r="0.5"><stop offset="0" stop-color="#3a0006" stop-opacity="0.45"/><stop offset="0.6" stop-color="#3a0006" stop-opacity="0.18"/><stop offset="1" stop-color="#3a0006" stop-opacity="0"/></radialGradient><clipPath id="eait-a1-cl">' +
-      '<path d="M512 318C452 268 300 262 236 380C168 506 214 704 318 800C380 857 446 858 512 832C578 858 644 857 706 800C810 704 856 506 788 380C724 262 572 268 512 318Z"/></clipPath></defs>' +
-      '<path d="M512 318C452 268 300 262 236 380C168 506 214 704 318 800C380 857 446 858 512 832C578 858 644 857 706 800C810 704 856 506 788 380C724 262 572 268 512 318Z" fill="url(#eait-a1-ap)"/>' +
+      `<path d="${BOOT_SHINE.apple}"/></clipPath></defs>` +
+      `<path d="${BOOT_SHINE.apple}" fill="url(#eait-a1-ap)"/>` +
       '<g clip-path="url(#eait-a1-cl)">' +
       '<ellipse cx="760" cy="760" rx="380" ry="340" fill="url(#eait-a1-sha)"/></g>' +
       '<ellipse cx="350" cy="450" rx="70" ry="120" fill="url(#eait-a1-hla)" transform="rotate(28 350 450)"/>' +
-      '<path d="M512 330C512 292 520 254 545 212" fill="none" stroke="#5a2f15" stroke-width="30" stroke-linecap="round"/>' +
-      '<path d="M538 262C590 186 680 176 734 208C690 270 610 292 538 262Z" fill="url(#eait-a1-lf)"/>' +
-      '<path d="M500 270C458 214 392 204 352 226C386 276 448 292 500 270Z" fill="#1f9e3a"/></g>',
+      `<path d="${BOOT_SHINE.stem.d}" fill="none" stroke="#5a2f15" stroke-width="30" stroke-linecap="round"/>` +
+      `<path d="${BOOT_SHINE.leaves[0]}" fill="url(#eait-a1-lf)"/>` +
+      `<path d="${BOOT_SHINE.leaves[1]}" fill="#1f9e3a"/></g>`,
     "0 0 1024 1024",
   ),
 } satisfies Record<string, IconSpec>;
