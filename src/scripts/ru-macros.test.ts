@@ -7,9 +7,6 @@ import * as web from "../frontend/copy.ts";
 import * as page from "../backend/web/copy.ts";
 import * as connect from "../backend/web/connect-copy.ts";
 
-/** `offerPerkVerdict` is drawn nowhere and is removed in its own change, in every language. */
-const PENDING_REMOVAL = /\.offerPerkVerdict$/;
-
 function russian(node: unknown, at: string, inRu: boolean, out: [string, string][], seen: Set<unknown>): void {
   if (typeof node === "string" || typeof node === "function") {
     if (inRu) out.push([at, String(node)]);
@@ -34,6 +31,6 @@ describe("Russian copy", () => {
   });
 
   it("never says «макросы»", () => {
-    expect(lines.filter(([at, text]) => /макрос/i.test(text) && !PENDING_REMOVAL.test(at))).toEqual([]);
+    expect(lines.filter(([at, text]) => /макрос/i.test(text))).toEqual([]);
   });
 });
