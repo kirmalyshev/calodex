@@ -6548,6 +6548,93 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.bonusUntil(referrer)).toBeNull();
     });
 
+    /** A seven-day dated reward earned by `owner`; the refund proves which bucket it is in. */
+    const datedReward = async (s: Store, owner: string, label: string): Promise<string> => {
+      const friend = await s.createUser("en");
+      expect(await s.redeemReferral(friend, await codeOf(s, owner), 7)).toBe("ok");
+      expect(await s.grantReferralWeek(friend, at(0), 7, `t-${label}-${RUN}`, "")).toBe(true);
+      expect(await s.bonusUntil(owner)).toBe(at(7));
+      return friend;
+    };
+    const paid = { expiresAt: at(30), productId: "monthly", eventAt: at(-1), trial: false };
+
+    it("settles each bank before adding them in a merge with no live period", async () => {
+      const s = await open();
+      const lapsedBank = async (days: number, lapseDay: number, label: string): Promise<string> => {
+        const owner = (await s.upsertDeviceUser(device(), "en")).userId;
+        await s.putEntitlement(owner, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+        const friend = await s.createUser("en");
+        expect(await s.redeemReferral(friend, await codeOf(s, owner), 7)).toBe("ok");
+        expect(await s.grantReferralWeek(friend, at(0), days, `t-${label}-${RUN}`, "")).toBe(true);
+        expect(await s.bankedDays(owner)).toBe(days);
+        expect(await s.putEntitlement(owner, { expiresAt: at(lapseDay), productId: "monthly", eventAt: at(0), trial: false })).toBe(true);
+        return owner;
+      };
+
+      // Nine whole lapse days have used nine of ten; two have used two of five. Neither account is
+      // live, and the merge may not resurrect what already ran: one plus three, never fifteen.
+      const from = await lapsedBank(10, -9, "la");
+      const into = await lapsedBank(5, -2, "lb");
+      expect(typeof (await s.mergeUsers(from, into))).toBe("number");
+      expect(await s.bankedDays(into)).toBe(4);
+    });
+
+    it("adds two live banks in a merge", async () => {
+      const s = await open();
+      const payingBank = async (days: number, label: string): Promise<string> => {
+        const owner = (await s.upsertDeviceUser(device(), "en")).userId;
+        await s.putEntitlement(owner, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
+        const friend = await s.createUser("en");
+        expect(await s.redeemReferral(friend, await codeOf(s, owner), 7)).toBe("ok");
+        expect(await s.grantReferralWeek(friend, at(0), days, `t-${label}-${RUN}`, "")).toBe(true);
+        expect(await s.bankedDays(owner)).toBe(days);
+        return owner;
+      };
+
+      const from = await payingBank(10, "pa");
+      const into = await payingBank(5, "pb");
+      expect(typeof (await s.mergeUsers(from, into))).toBe("number");
+      expect(await s.bankedDays(into)).toBe(15);
+    });
+
+    it("banks a dated reward when a live period arrives in a merge, either way", async () => {
+      const s = await open();
+
+      const payingAnon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const survivor = (await s.upsertDeviceUser(device(), "en")).userId;
+      const intoFriend = await datedReward(s, survivor, "mi");
+      await s.putEntitlement(payingAnon, paid);
+      expect(typeof (await s.mergeUsers(payingAnon, survivor))).toBe("number");
+      expect(await s.bonusUntil(survivor)).toBeNull();
+      expect(await s.bankedDays(survivor)).toBe(7);
+      expect(await s.revokeReferralWeek(intoFriend, `t-mi-${RUN}`)).toBe(true);
+      expect(await s.bankedDays(survivor)).toBe(0);
+
+      const datedAnon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const payingSurvivor = (await s.upsertDeviceUser(device(), "en")).userId;
+      const fromFriend = await datedReward(s, datedAnon, "mf");
+      await s.putEntitlement(payingSurvivor, paid);
+      expect(typeof (await s.mergeUsers(datedAnon, payingSurvivor))).toBe("number");
+      expect(await s.bonusUntil(payingSurvivor)).toBeNull();
+      expect(await s.bankedDays(payingSurvivor)).toBe(7);
+      expect(await s.revokeReferralWeek(fromFriend, `t-mf-${RUN}`)).toBe(true);
+      expect(await s.bankedDays(payingSurvivor)).toBe(0);
+    });
+
+    it("banks a dated reward when a live period arrives in a transfer", async () => {
+      const s = await open();
+      const source = (await s.upsertDeviceUser(device(), "en")).userId;
+      const into = (await s.upsertDeviceUser(device(), "en")).userId;
+      const friend = await datedReward(s, into, "tr");
+      await s.putEntitlement(source, paid);
+
+      expect(await s.moveEntitlement(source, into, at(0))).toBe(true);
+      expect(await s.bonusUntil(into)).toBeNull();
+      expect(await s.bankedDays(into)).toBe(7);
+      expect(await s.revokeReferralWeek(friend, `t-tr-${RUN}`)).toBe(true);
+      expect(await s.bankedDays(into)).toBe(0);
+    });
+
     (name === "postgres" ? it : it.skip)("moves the week once when one webhook delivery races itself", async () => {
       let atNow = clock;
       const a = await make({ now: () => atNow });

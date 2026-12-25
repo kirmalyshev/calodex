@@ -3048,7 +3048,8 @@ export interface FreeDaysState {
 
 export type FreeDaysAction =
   | { kind: "credit"; days: number; at: number }
-  | { kind: "subscription"; expiresAt: string; at: number };
+  | { kind: "subscription"; expiresAt: string; at: number }
+  | { kind: "merge"; other: FreeDaysState; expiresAt: string | null; at: number };
 
 /**
  * The ONE rule both stores apply to free days: they never run inside a subscription period, paid
@@ -3059,6 +3060,11 @@ export type FreeDaysAction =
  * was given. Banked days are whole days: spending floors them (a part-day lapse costs nothing),
  * and banking an unused part rounds up (a part-day the person had left is not lost). Pure, so the
  * memory and Postgres stores cannot drift.
+ *
+ * A merge first settles each account's bank against its OWN lapse clock: two clocks cannot survive
+ * in one row, and each bank owes the days already run. The banks then add, while two dated weeks
+ * keep the later one only — the rule the merge already had — never both. A live period written by
+ * that merge banks what remains of that one surviving date.
  */
 export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysState {
   const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
@@ -3068,6 +3074,15 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     const lapseAt = Math.max(Number.isFinite(subscription) ? subscription : -Infinity, Number.isFinite(bonus) ? bonus : -Infinity);
     if (s.bankedDays <= 0 || !Number.isFinite(lapseAt) || lapseAt >= at) return s;
     return { ...s, bankedDays: Math.max(0, s.bankedDays - Math.floor((at - lapseAt) / 86_400_000)) };
+  };
+  const bankDated = (s: FreeDaysState, at: number): FreeDaysState => {
+    const bonus = ms(s.bonusUntil);
+    if (!Number.isFinite(bonus) || bonus <= at) return s;
+    return {
+      ...s,
+      bonusUntil: null,
+      bankedDays: s.bankedDays + Math.ceil((bonus - at) / 86_400_000),
+    };
   };
 
   if (action.kind === "credit") {
@@ -3082,15 +3097,25 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     };
   }
 
+  if (action.kind === "merge") {
+    const here = spent(state, action.at);
+    const there = spent(action.other, action.at);
+    const hereBonus = ms(here.bonusUntil);
+    const thereBonus = ms(there.bonusUntil);
+    const bonusUntil = !Number.isFinite(hereBonus) ? there.bonusUntil
+      : !Number.isFinite(thereBonus) || hereBonus >= thereBonus ? here.bonusUntil
+      : there.bonusUntil;
+    const merged = {
+      ...state,
+      bonusUntil,
+      bankedDays: here.bankedDays + there.bankedDays,
+    };
+    if (!entitlementActive(action.expiresAt, action.at)) return merged;
+    return bankDated(merged, action.at);
+  }
+
   if (!entitlementActive(action.expiresAt, action.at)) return state;
-  const s = spent(state, action.at);
-  const bonus = ms(s.bonusUntil);
-  if (!Number.isFinite(bonus) || bonus <= action.at) return s;
-  return {
-    ...s,
-    bonusUntil: null,
-    bankedDays: s.bankedDays + Math.ceil((bonus - action.at) / 86_400_000),
-  };
+  return bankDated(spent(state, action.at), action.at);
 }
 
 /**

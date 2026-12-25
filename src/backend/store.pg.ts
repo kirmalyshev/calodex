@@ -20,7 +20,7 @@ import type {
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, entitlementActive, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -2651,19 +2651,6 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
   }]));
 }
 
-/**
- * The banked days an account used since its paid period ended, taken off the bank (#899): the bank
- * runs from the later of the subscription's end and the dated week's. Called right BEFORE a write
- * that moves that end past now — a transfer or a merge — and never otherwise, or the same days are
- * spent twice. Free credits and subscription writes go through `freeDays` instead, on a locked row.
- */
-async function spendBank(tx: TransactionSQL, id: string, at: Date): Promise<void> {
-  await tx`
-    update users set referral_banked_days = greatest(0, referral_banked_days
-      - floor(extract(epoch from (${at}::timestamptz - greatest(entitlement_expires_at, bonus_until))) / 86400)::int)
-    where id = ${id} and referral_banked_days > 0 and greatest(entitlement_expires_at, bonus_until) < ${at}::timestamptz`;
-}
-
 /** The account's free-day state with its row locked for the decision. Absent is no account. */
 async function lockFreeDays(tx: TransactionSQL, id: string): Promise<(FreeDaysState & { expiresEventAt: string | null }) | null> {
   const rows = await tx`
@@ -2693,11 +2680,15 @@ async function writeFreeDays(tx: TransactionSQL, id: string, state: FreeDaysStat
  * and a refund or re-size take the two in one order. `putEntitlement` relabels them only when the
  * date they lived in moved to the bank; the reverse fold in `grantReferralWeek` already relabels.
  */
-async function lockDatedReferralGrants(tx: TransactionSQL, id: string): Promise<void> {
+async function lockDatedReferralGrantsFor(tx: TransactionSQL, ids: string[]): Promise<void> {
   await tx`
     select referred_id from referral_grants
-    where referrer_id = ${id} and bucket = 'bonus' and revoked_at is null
+    where referrer_id = any(${uuidArray(ids)}::uuid[]) and bucket = 'bonus' and revoked_at is null
     order by referred_id for update`;
+}
+
+async function lockDatedReferralGrants(tx: TransactionSQL, id: string): Promise<void> {
+  await lockDatedReferralGrantsFor(tx, [id]);
 }
 
 async function bankDatedReferralGrants(tx: TransactionSQL, id: string): Promise<void> {
@@ -3661,6 +3652,9 @@ export async function postgresStore(
         // merge that took them the other way round is half of a deadlock (40P01) against a charge
         // made while the anonymous session taps Sign in.
         await tx`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
+        // The merge can bank a dated reward and relabel its grant rows below. Take those rows
+        // before either account row, the order `putEntitlement` takes them in.
+        await lockDatedReferralGrantsFor(tx, [fromUserId, intoUserId]);
         const locked = await tx`select id from users where id = ${fromUserId} for update`;
         if (locked.length === 0) return "gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
@@ -3711,13 +3705,18 @@ export async function postgresStore(
         // common direction, not an exotic one: the paywall sells from onboarding and from the
         // camera refusal, both of which happen before anybody signs in.
         //
-        // `mergeEntitlements` is the rule, for both stores.
+        // `mergeEntitlements` is the rule, for both stores. `freeDays` decides the merge's free
+        // days on the same locked rows: each bank settles against its own lapse clock, two dates
+        // keep only the later one, and a live period written here banks what remains of it.
         const { [fromUserId]: fromPaid, [intoUserId]: intoPaid } = await lockEntitlements(tx, [fromUserId, intoUserId]);
+        const fromFree = await lockFreeDays(tx, fromUserId);
+        const intoFree = await lockFreeDays(tx, intoUserId);
+        if (fromFree === null || intoFree === null) return "gone" as const;
         const paid = mergeEntitlements(fromPaid ?? null, intoPaid ?? null, now());
-        // A live period stops both banks: each first pays for the days it already covered.
-        if (paid !== null && entitlementActive(paid.expiresAt, now())) {
-          for (const id of [fromUserId, intoUserId]) await spendBank(tx, id, new Date(now()));
-        }
+        const free = freeDays(intoFree, {
+          kind: "merge", other: fromFree, expiresAt: paid?.expiresAt ?? null, at: now(),
+        });
+        const movedDatedWeek = free.bonusUntil === null && (fromFree.bonusUntil !== null || intoFree.bonusUntil !== null);
         if (paid !== null) await writeEntitlement(tx, intoUserId, paid);
         // The admin's grants, which belong to no entitlement and always move.
         await tx`
@@ -3836,17 +3835,19 @@ export async function postgresStore(
             referred_by = coalesce(into_u.referred_by,
               case when from_u.referred_by <> into_u.id and not (into_u.entitlement_event_at is not null and not (into_u.entitlement_trial and into_u.entitlement_lifetime_product_id is null)) then from_u.referred_by end),
             referred_at = case when into_u.referred_by is null and from_u.referred_by <> into_u.id and not (into_u.entitlement_event_at is not null and not (into_u.entitlement_trial and into_u.entitlement_lifetime_product_id is null))
-              then from_u.referred_at else into_u.referred_at end,
-            bonus_until = greatest(into_u.bonus_until, from_u.bonus_until),
-            referral_banked_days = into_u.referral_banked_days + from_u.referral_banked_days
+              then from_u.referred_at else into_u.referred_at end
           from users from_u
           where into_u.id = ${intoUserId} and from_u.id = ${fromUserId}`;
+        await writeFreeDays(tx, intoUserId, free);
         await tx`
           update referral_grants set referred_id = ${intoUserId} where referred_id = ${fromUserId}
             and not exists (select 1 from referral_grants t where t.referred_id = ${intoUserId})`;
         await tx`
           update referral_grants set referrer_id = ${intoUserId}
           where referrer_id = ${fromUserId} and referred_id <> ${intoUserId}`;
+        // A dated reward whose week the live period banked is relabelled only after the grants
+        // have followed the person, so a refund takes its days out of the bucket they now occupy.
+        if (movedDatedWeek) await bankDatedReferralGrants(tx, intoUserId);
         await tx`update users set referred_by = ${intoUserId} where referred_by = ${fromUserId} and id <> ${intoUserId}`;
         await tx`update referral_events set referrer_id = ${intoUserId} where referrer_id = ${fromUserId}`;
         await tx`update referral_refunds set referred_id = ${intoUserId} where referred_id = ${fromUserId}`;
@@ -4279,13 +4280,20 @@ export async function postgresStore(
       // Both rows locked, the shared rule applied, both written back, all in one transaction: the
       // decision reads only rows this transaction holds, so a concurrent delivery waits for it.
       return await inTx(async (tx) => {
+        await lockDatedReferralGrants(tx, intoUserId);
         const held = await lockEntitlements(tx, [fromUserId, intoUserId]);
         const from = held[fromUserId];
         const into = held[intoUserId];
         if (!from || into === undefined) return false;
         const plan = planTransfer(from, into, eventAtIso, now());
         if (plan === null) return false;
-        if (entitlementActive(plan.into.expiresAt, now())) await spendBank(tx, intoUserId, new Date(now()));
+        if (plan.into.expiresAt !== null) {
+          const before = await lockFreeDays(tx, intoUserId);
+          if (before === null) return false;
+          const free = freeDays(before, { kind: "subscription", expiresAt: plan.into.expiresAt, at: now() });
+          await writeFreeDays(tx, intoUserId, free);
+          if (before.bonusUntil !== null && free.bonusUntil === null) await bankDatedReferralGrants(tx, intoUserId);
+        }
         await writeEntitlement(tx, intoUserId, plan.into);
         await writeEntitlement(tx, fromUserId, plan.from);
         return true;
