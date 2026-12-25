@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { lintCopy } from "../claims.ts";
-import { fill, LANGS_READY } from "../lang.ts";
+import { fill, LANG_TAG, LANGS_READY } from "../lang.ts";
 import { paywallPercent } from "../paywall.ts";
 import { LANGS, type Lang } from "../types.ts";
 import { PAY_COPY, payCopyFor } from "./pay-copy.ts";
@@ -33,6 +33,36 @@ const KEYS = [
   "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerVsMonthly",
   "promoBand", "promoFooter", "offerTrialFoot",
 ] as const;
+
+const TIME_UNITS = ["second", "minute", "hour", "day", "week", "month", "year"] as const;
+const NO_SPACES: readonly Lang[] = ["ja", "zh-Hans", "zh-Hant", "th"];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * CLDR's own unit words for the language, in every plural form `Intl` exposes here. The product
+ * deliberately never formats measurements through `Intl` (lang.ts); this is a test oracle, not
+ * product formatting. Matching from a word's start rather than its end lets the same words catch
+ * ordinary case inflections — Hindi `मिनटों`, Russian `минут` — without a per-language grammar.
+ */
+const localizedTimeWords = (lang: Lang): string[] => {
+  const tag = LANG_TAG[lang];
+  const words = new Set<string>();
+  for (const unit of TIME_UNITS) {
+    const formatted = new Intl.NumberFormat(tag, { style: "unit", unit, unitDisplay: "long" });
+    for (const n of [0, 1, 2, 5, 11]) {
+      const word = formatted.format(n).replace(/[\p{Nd}\s\p{P}]+/gu, "").toLocaleLowerCase(tag);
+      if (word) words.add(word);
+    }
+  }
+  return [...words];
+};
+
+const hasLocalizedTimeWord = (lang: Lang, text: string): boolean => {
+  const lower = text.toLocaleLowerCase(LANG_TAG[lang]);
+  return localizedTimeWords(lang).some((word) => NO_SPACES.includes(lang)
+    ? lower.includes(word)
+    : new RegExp(`(?<![\\p{L}\\p{M}])${escapeRe(word)}`, "u").test(lower));
+};
 
 describe("PAY_COPY", () => {
   it("has every key in every language", () => {
@@ -111,9 +141,19 @@ describe("PAY_COPY", () => {
       expect(copy.purchasePendingTitle, `${lang}.purchasePendingTitle`).not.toMatch(/App Store|Google Play/i);
       expect(copy.purchasePendingNote, `${lang}.purchasePendingNote`).not.toMatch(/App Store|Google Play/i);
       // No clock is promised: the payment's own outcome decides, and the seven-day guard is a bound of ours,
-      // never a time the user is told to expect access by.
-      expect(copy.purchasePendingNote, `${lang}.purchasePendingNote timing`).not.toMatch(/\bseconds?\b|\bminutes?\b|\bhours?\b|\bdays?\b/i);
+      // never a time the user is told to expect access by. A digit is a duration whatever the language, and
+      // the unit words are the language's own CLDR forms rather than English's four.
+      expect(copy.purchasePendingTitle, `${lang}.purchasePendingTitle digit`).not.toMatch(/\p{Nd}/u);
+      expect(copy.purchasePendingNote, `${lang}.purchasePendingNote digit`).not.toMatch(/\p{Nd}/u);
+      expect(hasLocalizedTimeWord(lang, copy.purchasePendingTitle), `${lang}.purchasePendingTitle timing`).toBe(false);
+      expect(hasLocalizedTimeWord(lang, copy.purchasePendingNote), `${lang}.purchasePendingNote timing`).toBe(false);
     }
+    // The oracle's own proof: these added no digit, so the English-only pattern this replaced passed all three.
+    expect(hasLocalizedTimeWord("ru", "Доступ откроется через несколько минут.")).toBe(true);
+    expect(hasLocalizedTimeWord("de", "Der Zugriff wird innerhalb weniger Minuten freigeschaltet.")).toBe(true);
+    expect(hasLocalizedTimeWord("ja", "数分以内にアクセスが開きます。")).toBe(true);
+    expect(hasLocalizedTimeWord("hi", "कुछ मिनटों में एक्सेस खुल जाएगा।")).toBe(true);
+
     // The alert keeps each language's own paywall register: Indonesian speaks to `kamu`, Turkish to informal `sen`.
     expect(PAY_COPY.id!.purchasePendingNote).toContain("kamu");
     expect(PAY_COPY.id!.purchasePendingNote).not.toContain("Anda");
