@@ -190,11 +190,11 @@ test("A · no promotion figures from the server: today's plans, no promotion any
 
 /** `/start/offer`'s A, rendered by its own module into this origin — the browser suite's backends
     sell nothing, so the page is served the way admin-order.pw.ts serves the admin's. */
-async function startOffer(page: Page, patch: Record<string, unknown>, lang: "en" | "ru" = "en"): Promise<void> {
+async function startOffer(page: Page, patch: Record<string, unknown>, lang: "en" | "ru" = "en", step: "plans" | "offer" = "plans"): Promise<void> {
   const paywall = { ...PAYWALL, ...patch } as unknown as WebPaywall;
   await page.route("**/start/offer", (r) => r.fulfill({
     status: 200, contentType: "text/html; charset=utf-8",
-    body: offer({ step: "plans", paywall, checkoutUrl: "/start/checkout", privacyHref: null, termsHref: null,
+    body: offer({ step, paywall, checkoutUrl: "/start/checkout", privacyHref: null, termsHref: null,
       closeHref: "/start/offer?step=try", timezone: "UTC", now: new Date(), lang }),
   }));
   await page.goto("/start/offer");
@@ -471,28 +471,44 @@ test("free analyses on Home · N left, post-analysis paywall sheet, subscribe do
   await expect(page.locator(".cta.p", { hasText: /Upload a photo/i })).toHaveCount(0);
 });
 
-/** calodex_app#5356: Yearly, Monthly, Yearly — every box named stays where it was. */
-async function expectStill(page: Page, selectors: string[]): Promise<void> {
+/** calodex_app#5356: Yearly, Monthly, Yearly — every box named stays where it was. Frames go to `test-results/shots`. */
+async function expectStill(page: Page, selectors: string[], frame: string): Promise<void> {
   const boxes = () => Promise.all(selectors.map((s) => page.locator(s).boundingBox()));
   const rows = page.locator(".plan2");
   await rows.nth(0).click();
   const yearly = await boxes();
   expect(yearly).not.toContain(null);
-  for (const n of [1, 0]) {
+  await page.screenshot({ path: `test-results/shots/5356-${frame}-yearly.png` });
+  for (const [n, name] of [[1, "monthly"], [0, "yearly-again"]] as const) {
     await rows.nth(n).click();
     expect(await boxes()).toEqual(yearly);
+    await page.screenshot({ path: `test-results/shots/5356-${frame}-${name}.png` });
   }
 }
 
-test("#/pay · another plan moves nothing, in Russian at 390 (calodex_app#5356)", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await selling(page, "paywall-still", {}, undefined, "ru");
-  await expect(page.locator(".pay h1")).toHaveText(payCopyFor("ru").plansFreeTitle);
-  await expectStill(page, [".pay .hero", ".pay .pwp2", ".pay .cta.p", ".pay .paylinks"]);
-});
+// The three states whose words follow the pick: the trial title, the New Year footer, C's footer.
+for (const width of [390, 1440]) {
+  for (const state of ["trial", "newyear", "offer"] as const) {
+    const patch = state === "newyear" ? NEWYEAR : {};
 
-test("/start/offer · another plan moves nothing, in Russian at 390 (calodex_app#5356)", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await startOffer(page, {}, "ru");
-  await expectStill(page, [".offer .heroimg", ".offer .pwp2", ".offer button.primary:visible", ".offer .fine"]);
-});
+    test(`#/pay ${state} · another plan moves nothing, in Russian at ${width} (calodex_app#5356)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await selling(page, `paywall-still-${state}-${width}`, patch, undefined, "ru");
+      await expect(page.locator(".pay .plan2")).toHaveCount(2);
+      if (state === "offer") {
+        // × walks A → B → C.
+        await page.locator(".pay .x").click();
+        await expect(page.locator(".pay .tl")).toBeVisible();
+        await page.locator(".pay .x").click();
+        await expect(page.locator(".pay .plan2 .billed s")).toBeVisible();
+      }
+      await expectStill(page, [".pay .hero", ".pay .pwp2", ".pay .cta.p", ".pay .paylinks"], `app-${state}-ru-${width}`);
+    });
+
+    test(`/start/offer ${state} · another plan moves nothing, in Russian at ${width} (calodex_app#5356)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await startOffer(page, patch, "ru", state === "offer" ? "offer" : "plans");
+      await expectStill(page, [".offer .heroimg", ".offer .pwp2", ".offer button.primary:visible", ".offer .fine"], `start-${state}-ru-${width}`);
+    });
+  }
+}
