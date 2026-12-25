@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "bun:test";
 import { lintCopy } from "../claims.ts";
-import { fill, LANGS_READY } from "../lang.ts";
+import { fill, LANG_TAG, LANGS_READY } from "../lang.ts";
 import { paywallPercent } from "../paywall.ts";
 import { LANGS, type Lang } from "../types.ts";
 import { PAY_COPY, payCopyFor } from "./pay-copy.ts";
@@ -17,6 +17,7 @@ const KEYS = [
   "planYearly", "planMonthly", "trialBadge", "pricePerYear", "pricePerMonth",
   "yearlySub", "monthlySub", "perMonthSave", "benefitPhoto", "benefitPlan", "benefitChat",
   "startTrial", "trialNote", "trialNotePhone",
+  "purchaseFailedTitle", "purchaseFailedNote", "purchasePendingTitle", "purchasePendingNote",
   "giftTitle", "giftAlt", "giftNote", "giftOpen",
   "offerTitle", "offerAlt", "offerOff", "offerPrice", "offerPerMonth",
   "offerClaim", "offerDecline", "offerNote",
@@ -32,6 +33,45 @@ const KEYS = [
   "tryCta", "offerSpecialTitle", "offerClaimTrial", "offerTrialNote", "offerVsMonthly",
   "promoBand", "promoFooter", "offerTrialFoot",
 ] as const;
+
+const TIME_UNITS = ["second", "minute", "hour", "day", "week", "month", "year"] as const;
+const NO_SPACES: readonly Lang[] = ["ja", "zh-Hans", "zh-Hant", "th"];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * CLDR's own unit words for the language, in every plural form `Intl` exposes here. The product
+ * deliberately never formats measurements through `Intl` (lang.ts); this is a test oracle, not
+ * product formatting. Matching a full word from its start rather than its end lets the same word catch
+ * ordinary case inflections — Hindi `मिनटों`, Russian `минут` — without a per-language grammar.
+ */
+const localizedTimeWords = (lang: Lang): { word: string; exact: boolean }[] => {
+  const tag = LANG_TAG[lang];
+  const words = new Map<string, boolean>();
+  for (const unit of TIME_UNITS) {
+    const formatted = new Intl.NumberFormat(tag, { style: "unit", unit, unitDisplay: "long" });
+    for (const n of [0, 1, 2, 5, 11]) {
+      // ICU may give the long form as an abbreviation (`ம.` in Tamil before ICU 79). The dot is
+      // stripped from the oracle word, so whether the raw CLDR form ended in one has to be kept here.
+      const raw = formatted.format(n).toLocaleLowerCase(tag).replace(/[\p{Nd}\s]+/gu, "");
+      const word = raw.replace(/[\p{P}]+/gu, "");
+      if (!word) continue;
+      const exact = raw.endsWith(".") || (word.match(/\p{L}/gu) ?? []).length === 1;
+      words.set(word, (words.get(word) ?? true) && exact);
+    }
+  }
+  return [...words].map(([word, exact]) => ({ word, exact }));
+};
+
+const hasLocalizedTimeWord = (lang: Lang, text: string): boolean => {
+  const lower = text.toLocaleLowerCase(LANG_TAG[lang]);
+  return localizedTimeWords(lang).some(({ word, exact }) => {
+    if (NO_SPACES.includes(lang)) return lower.includes(word);
+    // Full unit words keep prefix matching for inflections. Abbreviations and one-letter forms do not:
+    // Tamil `ம.` must catch `ம.` without calling the ordinary word `மீண்டும்` a duration.
+    const end = exact ? `(?![\\p{L}\\p{M}])` : "";
+    return new RegExp(`(?<![\\p{L}\\p{M}])${escapeRe(word)}${end}`, "u").test(lower);
+  });
+};
 
 describe("PAY_COPY", () => {
   it("has every key in every language", () => {
@@ -99,6 +139,44 @@ describe("PAY_COPY", () => {
         expect(placeholders(PAY_COPY[lang]![key]), `${lang}.${key}`).toEqual(placeholders(PAY_COPY.en[key]));
       }
     }
+  });
+
+
+  it("words a pending payment as unfinished rather than failed, in every language (calodex_app#5243)", () => {
+    expect(PAY_COPY.en.purchasePendingTitle).toBe("Payment pending");
+    expect(PAY_COPY.en.purchasePendingNote).toBe("The payment is still waiting for confirmation. Access opens when it goes through — there is no need to buy again.");
+    for (const lang of LANGS_READY) {
+      const copy = PAY_COPY[lang]!;
+      expect(copy.purchasePendingTitle, `${lang}.purchasePendingTitle`).not.toMatch(/App Store|Google Play/i);
+      expect(copy.purchasePendingNote, `${lang}.purchasePendingNote`).not.toMatch(/App Store|Google Play/i);
+      // No clock is promised: the payment's own outcome decides, and the seven-day guard is a bound of ours,
+      // never a time the user is told to expect access by. A digit is a duration whatever the language, and
+      // the unit words are the language's own CLDR forms rather than English's four.
+      expect(copy.purchasePendingTitle, `${lang}.purchasePendingTitle digit`).not.toMatch(/\p{Nd}/u);
+      expect(copy.purchasePendingNote, `${lang}.purchasePendingNote digit`).not.toMatch(/\p{Nd}/u);
+      expect(hasLocalizedTimeWord(lang, copy.purchasePendingTitle), `${lang}.purchasePendingTitle timing`).toBe(false);
+      expect(hasLocalizedTimeWord(lang, copy.purchasePendingNote), `${lang}.purchasePendingNote timing`).toBe(false);
+    }
+    // The oracle's own proof: these added no digit, so the English-only pattern this replaced passed all three.
+    expect(hasLocalizedTimeWord("ru", "Доступ откроется через несколько минут.")).toBe(true);
+    expect(hasLocalizedTimeWord("de", "Der Zugriff wird innerhalb weniger Minuten freigeschaltet.")).toBe(true);
+    expect(hasLocalizedTimeWord("ja", "数分以内にアクセスが開きます。")).toBe(true);
+    expect(hasLocalizedTimeWord("hi", "कुछ मिनटों में एक्सेस खुल जाएगा।")).toBe(true);
+    // ICU 78 abbreviates Tamil `hour` to `ம.`; that letter must not make `மீண்டும்` ("again") a time promise.
+    expect(hasLocalizedTimeWord("ta", PAY_COPY.ta!.purchasePendingNote)).toBe(false);
+
+    // The alert keeps each language's own paywall register: Indonesian speaks to `kamu`, Turkish to informal `sen`.
+    expect(PAY_COPY.id!.purchasePendingNote).toContain("kamu");
+    expect(PAY_COPY.id!.purchasePendingNote).not.toContain("Anda");
+    expect(PAY_COPY.tr!.purchasePendingNote).toContain("satın almaya gerek yok");
+    expect(PAY_COPY.tr!.purchasePendingNote).not.toContain("satın almanız");
+    expect(PAY_COPY.es!.purchasePendingNote).toContain("El acceso se abrirá cuando se complete");
+    expect(PAY_COPY.de!.purchasePendingNote).toContain("Der Zugriff wird freigeschaltet");
+    expect(PAY_COPY.fr!.purchasePendingNote).toContain("Le paiement est toujours en attente de confirmation");
+    expect(PAY_COPY.vi!.purchasePendingNote).toContain("Bạn sẽ có quyền truy cập");
+    expect(PAY_COPY.nl!.purchasePendingNote).toContain("Je krijgt toegang zodra deze is gelukt");
+    expect(PAY_COPY["zh-Hans"]!.purchasePendingNote).toContain("即可解锁访问权限");
+    expect(PAY_COPY["zh-Hant"]!.purchasePendingNote).toContain("即可解鎖存取權限");
   });
 
   it("draws C's footer as the book does (pay-cal-c, ieat-app#3617)", () => {
