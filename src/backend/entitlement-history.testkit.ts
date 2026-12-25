@@ -81,10 +81,22 @@ export function canonical(value: unknown): string {
   return JSON.stringify(write(value));
 }
 
-/** Free time in the whole-day unit the rules themselves use: dated days still ahead, plus the bank. */
+/**
+ * Free time in the whole-day unit the rules themselves use: dated days still ahead, plus the
+ * part of the bank still ahead at `now`. The bank's own end is `referralBonusEnd`'s answer; a
+ * bank with no subscription end has not started running and stays whole.
+ */
 export function freeDayCount(snapshot: AccountSnapshot, now: number): number {
-  const ahead = Number.isFinite(parse(snapshot.bonusUntil)) ? Math.max(0, parse(snapshot.bonusUntil) - now) : 0;
-  return Math.ceil(ahead / HISTORY_DAY_MS) + snapshot.bankedDays;
+  const bonus = parse(snapshot.bonusUntil);
+  const dated = Number.isFinite(bonus) ? Math.ceil(Math.max(0, bonus - now) / HISTORY_DAY_MS) : 0;
+  if (snapshot.bankedDays <= 0) return dated;
+  const subscription = parse(snapshot.paidEnd);
+  if (!Number.isFinite(subscription)) return dated + snapshot.bankedDays;
+  const end = parse(referralBonusEnd(snapshot.bonusUntil, snapshot.bankedDays, snapshot.paidEnd));
+  if (!Number.isFinite(end)) return dated;
+  const starts = Math.max(subscription, Number.isFinite(bonus) ? bonus : -Infinity);
+  const remaining = now < starts ? snapshot.bankedDays * HISTORY_DAY_MS : Math.max(0, end - now);
+  return dated + Math.ceil(remaining / HISTORY_DAY_MS);
 }
 
 /**
@@ -292,6 +304,7 @@ interface StoresForHistory {
 interface Materialized {
   step: MutationStep;
   eventAt?: string;
+  applied: boolean;
 }
 
 const isMutation = (step: HistoryStep): step is MutationStep =>
@@ -299,6 +312,13 @@ const isMutation = (step: HistoryStep): step is MutationStep =>
 
 const timed = (step: HistoryStep): step is Extract<HistoryStep, { eventOffsetMs: number }> =>
   "eventOffsetMs" in step;
+
+/** Whether this delivery itself wrote anything; only such a delivery must be a no-op when repeated. */
+const mutationApplied = (step: MutationStep, outcome: unknown): boolean => {
+  if (step.kind === "free-code" || step.kind === "sponsor-code" || step.kind === "invite") return outcome === "ok";
+  if (step.kind === "merge") return typeof outcome === "number";
+  return outcome === true;
+};
 
 function expiryTarget(snapshots: AccountSnapshot[], account: number, paidOnly: boolean, now: number): number | null {
   const s = snapshots[account];
@@ -418,11 +438,12 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
         if (step.kind === "repeat") {
           mutation = materialized.get(step.targetId) ?? null;
         } else if (isMutation(step)) {
-          mutation = { step, ...(timed(step) ? { eventAt: iso(stores.clock.now + step.eventOffsetMs) } : {}) };
+          mutation = { step, applied: false, ...(timed(step) ? { eventAt: iso(stores.clock.now + step.eventOffsetMs) } : {}) };
           materialized.set(step.id, mutation);
         }
         if (mutation !== null) {
           const before = await snapshots();
+          const wasApplied = mutation.applied;
           const priorRewardDays = mutation.step.kind === "resize-reward" ? mem.rewardDays(mutation.step.series) : undefined;
           let memoryOutcome: unknown;
           let postgresOutcome: unknown;
@@ -449,7 +470,9 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
             } };
           }
 
-          if (step.kind === "repeat" && (canonical(before.mem) !== canonical(after.mem) || (before.pg !== undefined && canonical(before.pg) !== canonical(after.pg)))) {
+          if (mutationApplied(mutation.step, memoryOutcome)) mutation.applied = true;
+
+          if (step.kind === "repeat" && wasApplied && (canonical(before.mem) !== canonical(after.mem) || (before.pg !== undefined && canonical(before.pg) !== canonical(after.pg)))) {
             return { ok: false, failure: {
               kind: "repeat-mutation", stepIndex: index, step,
               message: "a repeated delivery changed the exposed state",
