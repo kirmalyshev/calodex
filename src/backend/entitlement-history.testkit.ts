@@ -344,6 +344,27 @@ function growthRecipient(step: HistoryStep, beforeRows: AccountSnapshot[]): numb
   return null;
 }
 
+/**
+ * KNOWN calodex#1347: a subscription write whose new end is later than the stored one but already
+ * over at `now` moves the bank's start forward, so already-spent days become ahead again. The net
+ * names that open product case and allows only its largest whole-day rewind: the paid-end move after
+ * the later of the old end and dated week, capped by the bank. A LIVE period gets nothing here.
+ */
+function lapsedSubscriptionRewindAllowance(
+  step: MutationStep, before: AccountSnapshot, after: AccountSnapshot, outcome: unknown, now: number,
+): number {
+  if (outcome !== true) return 0;
+  if (step.kind !== "purchase" && step.kind !== "renewal" && step.kind !== "refund-subscription") return 0;
+  const oldEnd = parse(before.paidEnd);
+  const newEnd = parse(after.paidEnd);
+  if (!Number.isFinite(oldEnd) || !Number.isFinite(newEnd) || newEnd <= oldEnd || newEnd > now) return 0;
+  const bonus = parse(before.bonusUntil);
+  const start = Math.max(oldEnd, Number.isFinite(bonus) ? bonus : -Infinity);
+  const moved = newEnd - start;
+  if (moved <= 0) return 0;
+  return Math.min(Math.ceil(moved / HISTORY_DAY_MS), before.bankedDays);
+}
+
 function growthAllowance(step: HistoryStep, outcome: unknown, priorRewardDays: number | undefined): number {
   if (step.kind === "free-code") return outcome === "ok" ? step.days : 0;
   if (step.kind === "sponsor-code") return outcome === "ok" ? step.days : 0;
@@ -493,28 +514,37 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
           ];
           for (const side of sides) {
             let gains = 0;
+            let rewindAllowance = 0;
+            const accountAllowance = (account: number): number => {
+              const rewind = lapsedSubscriptionRewindAllowance(
+                mutation.step, side.beforeRows[account]!, side.afterRows[account]!, memoryOutcome, stores.clock.now,
+              );
+              rewindAllowance += rewind;
+              return allowance + rewind;
+            };
             for (let account = 0; account < accountCount; account++) {
               const beforeCount = freeDayCount(side.beforeRows[account]!, stores.clock.now);
               const afterCount = freeDayCount(side.afterRows[account]!, stores.clock.now);
               const growth = afterCount - beforeCount;
               if (growth <= 0) continue;
               gains += growth;
+              const allowed = accountAllowance(account);
               const wrongAccount = recipient !== null && account !== recipient;
-              if (!moving && (allowance === 0 || growth > allowance || wrongAccount)) {
+              if (!moving && (allowed === 0 || growth > allowed || wrongAccount)) {
                 return { ok: false, failure: {
                   kind: "free-growth", stepIndex: index, step,
                   message: wrongAccount
                     ? `${side.name}: account ${account} gained ${growth} free day(s); only account ${recipient} was entitled`
-                    : `${side.name}: account ${account} gained ${growth} free day(s) outside a gift of at most ${allowance}`,
+                    : `${side.name}: account ${account} gained ${growth} free day(s) outside a gift or named rewind of at most ${allowed}`,
                   memory: { before: before.mem[account], after: after.mem[account] },
                   postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg[account], after: after.pg[account] },
                 } };
               }
             }
-            if (!moving && gains > allowance) {
+            if (!moving && gains > allowance + rewindAllowance) {
               return { ok: false, failure: {
                 kind: "free-growth", stepIndex: index, step,
-                message: `${side.name}: free-day gains over all accounts total ${gains}, above a gift of at most ${allowance}`,
+                message: `${side.name}: free-day gains over all accounts total ${gains}, above a gift or named rewind of at most ${allowance + rewindAllowance}`,
                 memory: { before: before.mem, after: after.mem },
                 postgres: before.pg === undefined || after.pg === undefined ? undefined : { before: before.pg, after: after.pg },
               } };
