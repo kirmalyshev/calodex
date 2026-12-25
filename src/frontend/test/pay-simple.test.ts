@@ -114,7 +114,7 @@ describe("a plan change moves nothing", () => {
   test("/start/offer: the other plan's words keep their place, unseen", () => {
     expect(shell).toMatch(/\.offer \.same > \* \{ grid-area: 1 \/ 1; \}/);
     expect(shell).toMatch(/\.offer \.same\.title > \* \{ align-self: end; \}/);
-    expect(shell).toContain(".offer .same > .t-y, .offer .same > .t-m { display: block; }");
+    expect(shell).toContain(".offer:has(input[name=plan][value=monthly]:checked) .same > .t-y { display: block; }");
     expect(shell).toContain("visibility: hidden");
   });
   test("#/pay: the title and the line under the button are same-boxed", () => {

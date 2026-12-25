@@ -254,7 +254,9 @@ form.offer h1 { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .offer .same { display: grid; }
 .offer .same > * { grid-area: 1 / 1; }
 .offer .same.title > * { align-self: end; }
-.offer .same > .t-y, .offer .same > .t-m { display: block; }
+/* The last selector outranks the pick's display:none above, which would collapse the box. */
+.offer .same > .t-y, .offer .same > .t-m,
+.offer:has(input[name=plan][value=monthly]:checked) .same > .t-y { display: block; }
 .offer .same > .t-m, .offer:has(input[name=plan][value=monthly]:checked) .same > .t-y { visibility: hidden; }
 .offer:has(input[name=plan][value=monthly]:checked) .same > .t-m { visibility: visible; }
 .pwp2 { display: flex; flex-direction: column; gap: 10px; margin-bottom: 1.25rem; }
