@@ -403,3 +403,18 @@ describe("acceptLang", () => {
     expect(acceptLang(null)).toBe("en");
   });
 });
+
+describe("genderedRussian — a word that agrees with a thing", () => {
+  it("lets the plan, the limit, the code and the subscription have their own gender", () => {
+    expect(genderedRussian([
+      "План готов", "Дело не в тебе: лимит один на всех.", "Один код у тебя уже применён.",
+      "Иначе подписка продлится сама.",
+    ])).toEqual([]);
+  });
+
+  it("still catches the same words about the reader", () => {
+    for (const text of ["Ты готов?", "Ты один.", "Поправь граммы сама."]) {
+      expect(genderedRussian([text]).length, text).toBe(1);
+    }
+  });
+});

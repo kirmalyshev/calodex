@@ -1025,6 +1025,11 @@ const RU_FIRST = /(?<![а-яё])(?:я|мне|меня|мной|мой|моя|м�
  */
 const RU_WINDOW = 4;
 
+// A gendered word that agrees with a THING named right beside it: the plan is ready, there is one
+// limit, one code, the subscription renews by itself. Whole phrases rather than words, so the same
+// words about the reader («Ты готов?», «Ты один») are still caught.
+const RU_AGREES_WITH_THING = /(?<![а-яё])(?:план готов|лимит один|один код|подписка продлится сама)(?![а-яё])/giu;
+
 /** Every string under `root` that tells a Russian reader what gender they are. */
 export function genderedRussian(root: unknown): { at: string; text: string }[] {
   const found: { at: string; text: string }[] = [];
@@ -1034,7 +1039,7 @@ export function genderedRussian(root: unknown): { at: string; text: string }[] {
     if (!/[а-яё]/i.test(text)) return [];
     // Split into tokens ONCE and work in token indices, so a `{placeholder}`, a digit or a Latin
     // word costs exactly one step of the window rather than ending the match.
-    const tokens = text.split(/\s+/);
+    const tokens = text.replace(RU_AGREES_WITH_THING, "…").split(/\s+/);
     const at = (re: RegExp, i: number): boolean => { re.lastIndex = 0; return re.test(tokens[i] ?? ""); };
     const nearest = (re: RegExp, i: number): number => {
       for (let d = 1; d <= RU_WINDOW; d++) {
