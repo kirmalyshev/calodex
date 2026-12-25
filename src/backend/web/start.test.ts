@@ -2997,6 +2997,8 @@ describe("the soft offer after the plan", () => {
       expect(a).toContain('<input type="radio" name="plan" value="monthly">');
       expect(a).toContain('<div class="band">5 days free</div>');
       expect(a).toContain('<h1 class="t-m">Try it for free</h1>');
+      // calodex_app#5356: the two titles sit in one box.
+      expect(a).toMatch(/<div class="same title">\s*<h1 class="t-y">[^<]*<\/h1>\s*<h1 class="t-m">/);
       expect(a).toContain('<button class="button primary t-m" type="submit">Continue</button>');
     });
 

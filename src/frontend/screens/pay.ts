@@ -59,7 +59,7 @@ interface PlanPick { value: "yearly" | "monthly" | "newyear"; plan: PaywallPlan 
     band, its bare name, the regular price struck before its own, and `/start/checkout?plan=newyear`
     — the same link `/start/offer` submits to. */
 function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: string, offer: ExitOffer | null = null):
-    { group: HTMLElement; picked: () => PlanPick | null } | null {
+    { group: HTMLElement; cards: PlanPick[]; picked: () => PlanPick | null } | null {
   // C (ieat-app#3617, #3630): the exit offer takes Yearly's row — its percent in the band, the
   // regular struck before the billed price. No promotion and no trial on C.
   const ny = offer === null && w.yearly !== null ? w.promoYearly : null;
@@ -123,7 +123,18 @@ function planPair(w: WebPaywall, pay: ReturnType<typeof payCopyFor>, label: stri
     const sel = group.querySelector<HTMLInputElement>("input[name=plan]:checked");
     return cards.find((c) => c.value === sel?.value) ?? null;
   };
-  return { group, picked };
+  return { group, cards, picked };
+}
+
+/** #5356: `live` and, unseen in the same cell, the words the other picks would put there, so a pick moves nothing. */
+function sameBox(box: HTMLElement, live: HTMLElement, others: string[]): void {
+  const ghosts = others.filter((text) => text !== live.textContent).map((text) => {
+    // A hidden title is a div, not a second h1 on the screen.
+    const ghost = el(live.tagName === "H1" ? "div" : "p", `${live.className} off`, text);
+    ghost.setAttribute("aria-hidden", "true");
+    return ghost;
+  });
+  box.replaceChildren(live, ...ghosts);
 }
 
 export function payScreen(frame: Frame): HTMLElement {
@@ -189,10 +200,14 @@ export function payScreen(frame: Frame): HTMLElement {
   const col = el("div", "pcol");
   // Cal AI 04: the title promises the trial only while the picked plan carries one.
   const title = el("h1", "d plans-title");
-  col.append(title);
+  const titleBox = el("div", "same title");
+  titleBox.append(title);
+  col.append(titleBox);
 
   const go = el("a", "cta p") as HTMLAnchorElement;
   const note = el("p", "t12 m");
+  const noteBox = el("div", "same");
+  noteBox.append(note);
   if (w === undefined || plans === null) {
     col.append(kitEl(payPlansMarkup(
       [{ value: "monthly", name: pay.planMonthly, checked: true }], COPY.offerPlans)));
@@ -213,12 +228,17 @@ export function payScreen(frame: Frame): HTMLElement {
       // A discount overrides the trial at checkout (RevenueCat), so the sheet stops promising one.
       const days = discount === null ? sel.plan.trialDays : 0;
       const ny = sel.value === "newyear" && w.yearly !== null ? w.promoYearly : null;
-      title.textContent = days > 0 ? pay.plansFreeTitle : fill(pay.plansUnlockTitle, {});
-      go.textContent = days > 0 || ny !== null ? pay.continueCta : pay.subscribePhone;
+      const titleOf = (card: PlanPick): string => discount === null && card.plan.trialDays > 0
+        ? pay.plansFreeTitle : fill(pay.plansUnlockTitle, {});
       // #3465: the billed amount is said ONCE on this screen — the Yearly row's own line (3.1.2(c)).
       // The line under the CTA is the price-free renewsPlain, but for the promotion's own terms.
-      note.textContent = ny !== null && w.yearly !== null
-        ? fill(pay.promoFooter, { price: ny.price, regular: w.yearly.price }) : pay.renewsPlain;
+      const noteOf = (card: PlanPick): string => card.value === "newyear" && w.yearly !== null && w.promoYearly !== null
+        ? fill(pay.promoFooter, { price: w.promoYearly.price, regular: w.yearly.price }) : pay.renewsPlain;
+      title.textContent = titleOf(sel);
+      go.textContent = days > 0 || ny !== null ? pay.continueCta : pay.subscribePhone;
+      note.textContent = noteOf(sel);
+      sameBox(titleBox, title, plans.cards.map(titleOf));
+      sameBox(noteBox, note, plans.cards.map(noteOf));
     };
     plans.group.addEventListener("change", update);
     relink = update;
@@ -226,7 +246,7 @@ export function payScreen(frame: Frame): HTMLElement {
     update();
     col.append(plans.group);
   }
-  col.append(go, note);
+  col.append(go, noteBox);
   go.addEventListener("click", () => analytics.capture("paywall_purchase_started", sold()));
   // The footer — board you-subscription / pay-cal-a, web line (S4, #3695): `Redeem code` then
   // `Terms · Privacy`, two groups; no Restore (the web has no store to restore from; a purchase lands
@@ -403,13 +423,16 @@ export function payScreen(frame: Frame): HTMLElement {
     const pair = planPair(w!, pay, COPY.offerPlans, offer)!;
     const claim = el("a", "cta p") as HTMLAnchorElement;
     const line = el("p", "t12 m");
+    const lineBox = el("div", "same");
+    const lineOf = (card: PlanPick): string => card.plan === offer ? fill(pay.renewNoteYearly, { price: offer.price }) : pay.renewsPlain;
     const sync = (): void => {
       const sel = pair.picked();
       if (sel === null) return;
       const isOffer = sel.plan === offer;
       claim.href = buy(sel.plan.checkoutUrl);
       claim.textContent = isOffer ? pay.offerClaim : pay.subscribePhone;
-      line.textContent = isOffer ? fill(pay.renewNoteYearly, { price: offer.price }) : pay.renewsPlain;
+      line.textContent = lineOf(sel);
+      sameBox(lineBox, line, pair.cards.map(lineOf));
     };
     pair.group.addEventListener("change", sync);
     sync();
@@ -417,7 +440,7 @@ export function payScreen(frame: Frame): HTMLElement {
       if (pair.picked()?.plan === offer) analytics.capture("paywall_offer_step", { step: "claimed" });
       else analytics.capture("paywall_purchase_started", { plan: "monthly", trial_shown: false, storefront: null });
     });
-    const parts: HTMLElement[] = [el("h1", "d plans-title", fill(pay.plansUnlockTitle, {})), pair.group, claim, line];
+    const parts: HTMLElement[] = [el("h1", "d plans-title", fill(pay.plansUnlockTitle, {})), pair.group, claim, lineBox];
     parts.push(legal());
     col.replaceChildren(...parts);
     focusTitle();
