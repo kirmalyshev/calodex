@@ -23,8 +23,12 @@ import { HEALTH_RETENTION_DAYS, TIMEZONE_HEADER } from "../shared/contract.ts";
 import type { ErrorResponse, HealthWorkoutsResponse, MilestonesResponse, MilestonesSeenRequest, NDJSON, PromoRedeemResponse, PushConsentRequest, PushConsentResponse, PushOpenRequest, PushTokenRequest } from "@eait/shared/contract";
 
 let bearer: string | null = null;
+let bearerEpoch = 0;
+const bearerAccounts = new Map<string, string>();
 
 export class Unauthenticated extends Error {}
+/** The bearer that would send a queued row belongs to another account. */
+export class WrongAccount extends Error {}
 
 /**
  * A request the server ANSWERED with something other than a 2xx, carrying the body it said it with.
@@ -57,10 +61,16 @@ export async function signIn(): Promise<void> {
   // every anonymous visitor's console. `redirect: "manual"` stays for a server that still sends one.
   const { token } = await res.json() as { token: string | null };
   if (token === null) throw new Unauthenticated();
+  if (bearer !== null) bearerAccounts.delete(bearer);
   bearer = token;
+  bearerEpoch += 1;
+  bearerAccounts.delete(token);
 }
 
 export const signedIn = (): boolean => bearer !== null;
+
+/** A number that changes with the bearer, so a row made under one is never resolved under another. */
+export const bearerEpochNow = (): number => bearerEpoch;
 
 /**
  * End the session — on the SERVER, and then here.
@@ -76,7 +86,9 @@ export async function signOut(): Promise<void> {
   } finally {
     // Local state goes either way. A network failure must not leave the page believing it is still
     // signed in when the person has asked not to be.
+    if (bearer !== null) bearerAccounts.delete(bearer);
     bearer = null;
+    bearerEpoch += 1;
   }
 }
 
@@ -85,16 +97,69 @@ let revokedListener: (() => void) | null = null;
 export const onRevoked = (fn: () => void): void => { revokedListener = fn; };
 
 /** Drop only what this tab holds — for a 401, where the credential is already dead. */
-export const forget = (): void => { bearer = null; };
+export const forget = (): void => {
+  if (bearer !== null) bearerAccounts.delete(bearer);
+  bearer = null;
+  bearerEpoch += 1;
+};
 
 /** Read once per page load: `me.timezone` answers it, and the page dates everything by that. */
 const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
 
-const send = (path: string, init: RequestInit): Promise<Response> => fetch(`/api/v1${path}`, {
+const send = (path: string, init: RequestInit, token: string): Promise<Response> => fetch(`/api/v1${path}`, {
   ...init,
   credentials: "omit",
-  headers: { ...init.headers, [TIMEZONE_HEADER]: BROWSER_ZONE, authorization: `Bearer ${bearer}` },
+  headers: { ...init.headers, [TIMEZONE_HEADER]: BROWSER_ZONE, authorization: `Bearer ${token}` },
 });
+
+/** The account a bearer belongs to, remembered by token because a token's owner never changes. */
+const accountOf = async (token: string): Promise<string | null> => {
+  const known = bearerAccounts.get(token);
+  if (known !== undefined) return known;
+  const res = await send("/profile", { method: "GET", cache: "no-store" }, token);
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error(`GET /profile: ${res.status}`);
+  const body = await res.json().catch(() => null) as { profile?: { user_id?: unknown } } | null;
+  const userId = body?.profile?.user_id;
+  if (typeof userId !== "string" || userId === "") throw new Error("GET /profile: no account");
+  bearerAccounts.set(token, userId);
+  return userId;
+};
+
+const remint = async (): Promise<string> => {
+  try {
+    await signIn();
+  } catch (e) {
+    // No session either — the browser was closed and reopened, or signed out elsewhere. That IS a
+    // sign-in screen, and `signIn` says so itself (#505). ANYTHING ELSE IS THE NETWORK and stays
+    // the network (#529): read as signed out, it showed "Sign in" over a live session and wiped a
+    // held proposal. The expired bearer is kept, so the next call asks for a fresh one again.
+    if (e instanceof Unauthenticated) { forget(); revokedListener?.(); }
+    throw e;
+  }
+  if (bearer === null) throw new Unauthenticated();
+  return bearer;
+};
+
+/** The bearer to send for `account`: re-minted when the current one cannot prove its owner. */
+const tokenForAccount = async (token: string, account: string): Promise<{ token: string; reminted: boolean }> => {
+  let reminted = false;
+  let owner = await accountOf(token);
+  if (owner === null) {
+    token = await remint();
+    reminted = true;
+    owner = await accountOf(token);
+  }
+  if (owner === null) throw new Unauthenticated();
+  if (owner !== account) throw new WrongAccount();
+  return { token, reminted };
+};
+
+/** The account the current bearer belongs to, or null when the bearer cannot produce one. */
+export const currentBearerAccount = async (): Promise<string | null> => {
+  const token = bearer;
+  return token === null ? null : accountOf(token);
+};
 
 /**
  * A listener told after a WRITE succeeded (the awards check, #2148): the client cannot know which
@@ -121,21 +186,21 @@ const QUIET_WRITES = /^\/(milestones|push|analytics)/;
  * ONE re-mint and no more. A session that is genuinely over answers 401 again with the new token,
  * and retrying on that is an endless pair of requests against a server that has already said no.
  */
-async function call(path: string, init: RequestInit): Promise<Response> {
+async function call(path: string, init: RequestInit, account?: string): Promise<Response> {
   if (bearer === null) throw new Unauthenticated();
-  let res = await send(path, init);
+  let token = bearer;
+  let reminted = false;
+  if (account !== undefined) ({ token, reminted } = await tokenForAccount(token, account));
+  let res = await send(path, init, token);
   if (res.status === 401) {
-    try {
-      await signIn();
-    } catch (e) {
-      // No session either — the browser was closed and reopened, or signed out elsewhere. That IS a
-      // sign-in screen, and `signIn` says so itself (#505). ANYTHING ELSE IS THE NETWORK and stays
-      // the network (#529): read as signed out, it showed "Sign in" over a live session and wiped a
-      // held proposal. The expired bearer is kept, so the next call asks for a fresh one again.
-      if (e instanceof Unauthenticated) { forget(); revokedListener?.(); }
-      throw e;
+    if (reminted) { forget(); revokedListener?.(); throw new Unauthenticated(); }
+    token = await remint();
+    if (account !== undefined) {
+      const owner = await accountOf(token);
+      if (owner === null) throw new Unauthenticated();
+      if (owner !== account) throw new WrongAccount();
     }
-    res = await send(path, init);
+    res = await send(path, init, token);
     if (res.status === 401) { forget(); revokedListener?.(); throw new Unauthenticated(); }
   }
   if (!res.ok) {
@@ -167,6 +232,11 @@ export async function apiBlob(path: string): Promise<Blob> {
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return await (await call(path, init)).json() as T;
+}
+
+/** One call that may be sent only while its bearer belongs to `account`, before every transmission. */
+export async function apiForAccount<T>(path: string, init: RequestInit, account: string): Promise<T> {
+  return await (await call(path, init, account)).json() as T;
 }
 
 /** The streamed shape, spelled as the contract spells it — a type import, so nothing is bundled. */

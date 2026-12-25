@@ -10,9 +10,9 @@
 // sign-out every twelve hours is the retry below.
 
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { Unauthenticated, api, forget, signIn, signedIn } from "../api.ts";
+import { Unauthenticated, WrongAccount, api, apiForAccount, forget, signIn, signedIn } from "../api.ts";
 
-type Call = { url: string; method: string };
+type Call = { url: string; method: string; token: string | null };
 
 let calls: Call[] = [];
 let answer: (call: Call, n: number) => Response;
@@ -25,7 +25,8 @@ beforeEach(() => {
   globalThis.fetch = ((input: string | URL | Request, init: RequestInit = {}) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (!url.startsWith("/") || url.startsWith("//")) return realFetch(input as never, init);
-    const call = { url, method: init.method ?? "GET" };
+    const auth = new Headers(init.headers).get("authorization");
+    const call = { url, method: init.method ?? "GET", token: auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : null };
     calls.push(call);
     return Promise.resolve(answer(call, calls.length));
   }) as unknown as typeof fetch;
@@ -71,6 +72,66 @@ describe("a bearer that has expired is replaced, not surfaced", () => {
     expect(await api<{ sent: boolean }>("/messages", { method: "POST", body: "{}" }))
       .toEqual({ sent: true });
     expect(calls.filter((c) => c.method === "POST" && c.url === "/api/v1/messages")).toHaveLength(2);
+  });
+
+  it("sends an account-scoped call when the new bearer is the same account", async () => {
+    const owners = new Map([["old-a", "account-a"], ["new-a", "account-a"]]);
+    answer = (call, n) => {
+      if (call.url === MINT) return json({ token: n === 1 ? "old-a" : "new-a" });
+      const owner = owners.get(call.token ?? "");
+      if (call.url === "/api/v1/profile") return owner === undefined ? json({ error: "unauthenticated" }, 401) : json({ profile: { user_id: owner } });
+      return call.token === "new-a" ? json({ sent: true }) : json({ error: "unauthenticated" }, 401);
+    };
+    await signIn();
+
+    expect(await apiForAccount<{ sent: boolean }>("/messages", { method: "POST", body: "{}" }, "account-a"))
+      .toEqual({ sent: true });
+    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["old-a", "new-a"]);
+  });
+
+  it("re-mints only once for an account-scoped call", async () => {
+    let minted = 0;
+    answer = (call) => {
+      if (call.url === MINT) { minted += 1; return json({ token: minted === 1 ? "old-a" : minted === 2 ? "new-a" : "newer-a" }); }
+      if (call.url === "/api/v1/profile") {
+        if (call.token === "new-a" || call.token === "newer-a") return json({ profile: { user_id: "account-a" } });
+        return json({ error: "unauthenticated" }, 401);
+      }
+      return json({ error: "unauthenticated" }, 401);
+    };
+    await signIn();
+
+    await expect(apiForAccount("/messages", { method: "POST", body: "{}" }, "account-a")).rejects.toBeInstanceOf(Unauthenticated);
+    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["new-a"]);
+    expect(calls.filter((c) => c.url === MINT)).toHaveLength(2);
+  });
+
+  it("does not replay an account-scoped call under another account", async () => {
+    answer = (call, n) => {
+      if (call.url === MINT) return json({ token: n === 1 ? "old-a" : "new-b" });
+      if (call.url === "/api/v1/profile") {
+        if (call.token === "old-a") return json({ profile: { user_id: "account-a" } });
+        if (call.token === "new-b") return json({ profile: { user_id: "account-b" } });
+        return json({ error: "unauthenticated" }, 401);
+      }
+      return json({ error: "unauthenticated" }, 401);
+    };
+    await signIn();
+
+    await expect(apiForAccount("/messages", { method: "POST", body: "{}" }, "account-a")).rejects.toBeInstanceOf(WrongAccount);
+    expect(calls.filter((c) => c.url === "/api/v1/messages").map((c) => c.token)).toEqual(["old-a"]);
+  });
+
+  it("refuses before the first send when the bearer belongs to another account", async () => {
+    answer = (call) => {
+      if (call.url === MINT) return json({ token: "token-b" });
+      if (call.url === "/api/v1/profile") return json({ profile: { user_id: "account-b" } });
+      return json({ sent: true });
+    };
+    await signIn();
+
+    await expect(apiForAccount("/messages", { method: "POST", body: "{}" }, "account-a")).rejects.toBeInstanceOf(WrongAccount);
+    expect(calls.filter((c) => c.url === "/api/v1/messages")).toEqual([]);
   });
 
   it("gives up after ONE re-mint, so a dead session cannot spin", async () => {

@@ -9,7 +9,7 @@ import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
 import { MEAL_UPDATE_STEPS } from "../shared/contract.ts";
 import type { JobsResponse, ProfileResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
-import { ApiError, api, apiBlob, apiStream, signedIn } from "./api.ts";
+import { ApiError, WrongAccount, api, apiBlob, apiForAccount, apiStream, bearerEpochNow, currentBearerAccount, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
 import {
@@ -53,6 +53,8 @@ interface Job {
   key?: string;
   /** The account it was made under; it is never sent under another. Empty before a profile landed. */
   userId: string;
+  /** The bearer generation the row was made under; an empty account can be resolved only while it holds. */
+  bearerEpoch?: number;
   photos: File[];
   /** The JPEG quality `photos` were encoded at (ieat-app#3421), sent on the form so the meal records it. `undefined` when anything went up untouched — claimed only for bytes it was applied to. */
   compress: number | undefined;
@@ -131,6 +133,8 @@ const dataUrl = (file: File): Promise<string> => new Promise((resolve, reject) =
 
 /** Photos (angles of one meal) join the queue; `from` is where the image flies in from, omitted = the row just arrives. */
 export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
+  const userId = accountNow();
+  const bearerEpoch = bearerEpochNow();
   // The coefficient the bytes are encoded at, kept on the job: the form reports what WAS APPLIED,
   // whatever the admin has set by the time the send lands — and nothing when a pick went up
   // untouched (`appliedAt`).
@@ -146,7 +150,7 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   if (photos.length === 0) return;
   const id = crypto.randomUUID();
   const job: Job = {
-    id, key: id, userId: accountNow(), photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
+    id, key: id, userId, bearerEpoch, photos, compress, maxEdge, thumb: await dataUrl(photos[0]!), capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null,
     flyFrom: from === undefined ? null : { ...from, at: Date.now() }, update: null,
   };
@@ -154,8 +158,6 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   // The diary's queue: the first meal has its own flow (`first-meal.ts`), through `sendOrKeep`.
   analytics.capture("meal_photo_queued", { is_first_meal: false, has_caption: false });
   keep(job);
-  // Picked before the profile loaded: a row at rest with no account is not given back to anybody.
-  if (job.userId === "") void api<ProfileResponse>("/profile").then((me) => { job.userId = me.profile.user_id; keep(job); }).catch(() => {});
   changed();
   redrawScreen();
   void run(job);
@@ -173,7 +175,7 @@ const drop = (job: Job) => {
 /** A change to a logged meal joins the queue (#1347); its row stays where the meal is. */
 export function enqueueUpdate(meal: MealRecord, body: MealUpdateBody, grams?: { index: number; value: string }): void {
   const job: Job = {
-    id: crypto.randomUUID(), userId: accountNow(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: new Date().toISOString(),
+    id: crypto.randomUUID(), userId: accountNow(), bearerEpoch: bearerEpochNow(), photos: [], compress: undefined, maxEdge: undefined, thumb: "", capturedAt: new Date().toISOString(),
     step: 1, line: null, items: [], state: "reading", words: null, mealId: null, kcal: null, flyFrom: null,
     update: { kind: body.kind, mealId: meal.id, steps: MEAL_UPDATE_STEPS[body.kind], body, name: names(meal.items), kcal: meal.kcal, ...(grams ? { grams } : {}) },
   };
@@ -266,7 +268,13 @@ export async function flushQueue(): Promise<void> {
     const me = await api<ProfileResponse>("/profile").catch(() => null);
     if (me === null) return;
     for (const j of [...jobs]) {
-      if (j.userId === "") { j.userId = me.profile.user_id; keep(j); }
+      if (j.userId === "") {
+        if (j.state !== "waiting") continue;
+        move(j, "reading");
+        changed();
+        void run(j);
+        continue;
+      }
       if (j.userId !== me.profile.user_id) { drop(j); continue; }
       // THE PURCHASE CARRIES OUT WHAT THE ASK INTERRUPTED (ieat-app#662), as the outbox does.
       if (j.paywalled && me.entitlement.active) { retry(j); continue; }
@@ -354,6 +362,18 @@ export const updateWords = (job: Job): { title: string; line: string; pct: numbe
 });
 
 async function run(job: Job): Promise<void> {
+  if (job.userId === "") {
+    if (job.bearerEpoch !== bearerEpochNow()) { drop(job); redrawScreen(); return; }
+    const owner = await currentBearerAccount().catch(() => null);
+    if (!jobs.includes(job)) return;
+    if (owner === null) {
+      move(job, "waiting");
+      changed();
+      return;
+    }
+    job.userId = owner;
+    keep(job);
+  }
   const form = new FormData();
   for (const p of job.photos) form.append("photo", p);
   if (job.compress !== undefined) form.append("compression", String(job.compress));
@@ -361,13 +381,15 @@ async function run(job: Job): Promise<void> {
   form.append("clientId", job.id);
   form.append("capturedAt", job.capturedAt);
   try {
+    // The one send path checks the bearer against the row's account before every transmission.
     if (job.update) {
-      await api(`/meals/update/queue`, {
+      await apiForAccount(`/meals/update/queue`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...job.update.body, mealId: job.update.mealId, clientId: job.id, capturedAt: job.capturedAt }),
-      });
-    } else await api(`/meals/photo/queue`, { method: "POST", body: form });
+      }, job.userId);
+    } else await apiForAccount(`/meals/photo/queue`, { method: "POST", body: form }, job.userId);
   } catch (e) {
+    if (e instanceof WrongAccount) { drop(job); redrawScreen(); return; }
     const answered = e instanceof ApiError && answeredTurn(e.status, e.body?.error);
     // An update waits only for a connection, as on the phone: any status ends the wait that locks its meal's
     // composer, and one that did not answer the turn leaves the id good for Try again.
