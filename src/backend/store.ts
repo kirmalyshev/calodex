@@ -3048,15 +3048,17 @@ export interface FreeDaysState {
 
 export type FreeDaysAction =
   | { kind: "credit"; days: number; at: number }
-  | { kind: "subscription"; eventAt: string; expiresAt: string; at: number };
+  | { kind: "subscription"; expiresAt: string; at: number };
 
 /**
  * The ONE rule both stores apply to free days: they never run inside a subscription period, paid
  * or trial. A credit while one is live waits in the bank. When a live period is written over a
- * dated week, the part still unused AT THE PERIOD'S START moves to the same bank and the date is
- * cleared, so a redelivery cannot move it again. Banked days are whole days: spending floors them
- * (a part-day lapse costs nothing), and banking an unused part rounds up (a part-day the person
- * had left is not lost). Pure, so the memory and Postgres stores cannot drift.
+ * dated week, the part still unused WHEN THE WRITE IS MADE moves to the same bank and the date is
+ * cleared, so a redelivery cannot move it again. The period's own start is deliberately not the
+ * measure: a notice arriving days late loses the overlap rather than inventing free time nobody
+ * was given. Banked days are whole days: spending floors them (a part-day lapse costs nothing),
+ * and banking an unused part rounds up (a part-day the person had left is not lost). Pure, so the
+ * memory and Postgres stores cannot drift.
  */
 export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysState {
   const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
@@ -3082,13 +3084,12 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
 
   if (!entitlementActive(action.expiresAt, action.at)) return state;
   const s = spent(state, action.at);
-  const start = ms(action.eventAt);
   const bonus = ms(s.bonusUntil);
-  if (!Number.isFinite(start) || !Number.isFinite(bonus) || bonus <= start) return s;
+  if (!Number.isFinite(bonus) || bonus <= action.at) return s;
   return {
     ...s,
     bonusUntil: null,
-    bankedDays: s.bankedDays + Math.ceil((bonus - start) / 86_400_000),
+    bankedDays: s.bankedDays + Math.ceil((bonus - action.at) / 86_400_000),
   };
 }
 

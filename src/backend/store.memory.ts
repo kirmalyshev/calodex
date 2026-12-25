@@ -1785,7 +1785,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           bonusUntil: bonusUntil.get(userId) ?? null,
           bankedDays: bankedDays.get(userId) ?? 0,
         };
-        const free = freeDays(before, { kind: "subscription", eventAt: patch.eventAt, expiresAt: patch.expiresAt, at: now() });
+        const free = freeDays(before, { kind: "subscription", expiresAt: patch.expiresAt, at: now() });
         bankedDays.set(userId, free.bankedDays);
         if (free.bonusUntil === null) bonusUntil.delete(userId);
         else bonusUntil.set(userId, free.bonusUntil);

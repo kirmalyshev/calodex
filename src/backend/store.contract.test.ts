@@ -6492,19 +6492,35 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
         expect(await s.bonusUntil(friend)).toBe(at(7));
 
         // The purchase begins one day into the week; its webhook reaches this server two days later.
-        // What is banked is measured from the purchase, not from the delivery's arrival.
+        // What is banked is what is still unused when the write is made. The late delivery loses
+        // those two days rather than inventing paid-overlapping time the gift never had.
         const purchaseAt = at(1);
         atNow = clock + 3 * DAY;
         const patch = { expiresAt: at(31), productId: "yearly", eventAt: purchaseAt, trial: false };
         expect(await s.putEntitlement(friend, patch)).toBe(true);
-        expect(await s.bankedDays(friend)).toBe(6);
+        expect(await s.bankedDays(friend)).toBe(4);
         expect(await s.bonusUntil(friend)).toBeNull();
 
         expect(await s.putEntitlement(friend, patch)).toBe(false);
-        expect(await s.bankedDays(friend)).toBe(6);
+        expect(await s.bankedDays(friend)).toBe(4);
         expect(await s.bonusUntil(friend)).toBeNull();
       } finally {
         await s.close();
+      }
+    });
+
+    it("never grows the total free days through putEntitlement", async () => {
+      const s = await open();
+      const referrer = await s.createUser("en");
+      for (const daysAgo of [10, 40]) {
+        const friend = await s.createUser("en");
+        expect(await s.redeemReferral(friend, await codeOf(s, referrer), 7)).toBe("ok");
+        expect(await s.bonusUntil(friend)).toBe(at(7));
+        expect(await s.putEntitlement(friend, {
+          expiresAt: at(30), productId: "yearly", eventAt: at(-daysAgo), trial: false,
+        })).toBe(true);
+        expect(await s.bankedDays(friend)).toBe(7);
+        expect(await s.bonusUntil(friend)).toBeNull();
       }
     });
 
@@ -6548,7 +6564,7 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
           b.putEntitlement(friend, patch),
         ]);
         expect([...applied].sort()).toEqual([false, true]);
-        expect(await a.bankedDays(friend)).toBe(6);
+        expect(await a.bankedDays(friend)).toBe(4);
         expect(await a.bonusUntil(friend)).toBeNull();
       } finally {
         await a.close();
@@ -6904,7 +6920,7 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.bankedDays(referrer)).toBe(12);
     });
 
-    // A trial landing over a dated week moves what was still unused at the period's start into
+    // A trial landing over a dated week moves what is still unused when the write lands into
     // the bank. A reward earned after the lapse then folds that bank exactly as it always did.
     it("banks a dated week when a trial lands over it, then folds the bank in a lapse", async () => {
       const s = await open();
@@ -6915,12 +6931,12 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.bonusUntil(referrer)).toBe(at(14));
       await s.putEntitlement(referrer, { expiresAt: at(7), productId: "monthly", eventAt: at(-5), trial: true });
       expect(await s.bonusUntil(referrer)).toBeNull();
-      expect(await s.bankedDays(referrer)).toBe(19);
+      expect(await s.bankedDays(referrer)).toBe(14);
       await s.grantReferralWeek(b, at(0), 7, `t-fb-${RUN}`, "");
-      expect(await s.bankedDays(referrer)).toBe(26);
+      expect(await s.bankedDays(referrer)).toBe(21);
       await s.putEntitlement(referrer, { expiresAt: at(-2), productId: "monthly", eventAt: at(-1), trial: true });
       await s.grantReferralWeek(c, at(0), 7, `t-fc-${RUN}`, "");
-      expect(await s.bonusUntil(referrer)).toBe(at(31));
+      expect(await s.bonusUntil(referrer)).toBe(at(26));
       expect(await s.bankedDays(referrer)).toBe(0);
     });
 
@@ -6931,11 +6947,11 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       for (const f of [a, b]) await s.redeemReferral(f, await codeOf(s, referrer), 7);
       await s.grantReferralWeek(a, at(0), 14, `t-la-${RUN}`, "");
       await s.putEntitlement(referrer, { expiresAt: at(30), productId: "monthly", eventAt: at(-40), trial: false });
-      expect(await s.bankedDays(referrer)).toBe(54);
+      expect(await s.bankedDays(referrer)).toBe(14);
       await s.grantReferralWeek(b, at(0), 7, `t-lb-${RUN}`, "");
       await s.putEntitlement(referrer, { expiresAt: at(-3), productId: "monthly", eventAt: at(-2), trial: false });
       await s.putEntitlement(referrer, { expiresAt: at(30), productId: "monthly", eventAt: at(1), trial: false });
-      expect(await s.bankedDays(referrer)).toBe(58);
+      expect(await s.bankedDays(referrer)).toBe(18);
     });
 
     it("takes a reward into the dated week for a referrer who is not paying", async () => {

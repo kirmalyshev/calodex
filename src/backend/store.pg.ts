@@ -4495,7 +4495,7 @@ export async function postgresStore(
           if (free === null) return false;
           if (free.expiresEventAt !== null && Date.parse(free.expiresEventAt) >= eventAt.getTime()) return false;
           const next = freeDays(free, {
-            kind: "subscription", eventAt: patch.eventAt, expiresAt: subscriptionExpiresAt, at: now(),
+            kind: "subscription", expiresAt: subscriptionExpiresAt, at: now(),
           });
           const rows = await tx`
             update users set
