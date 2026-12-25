@@ -15,6 +15,8 @@ import { AuthError, type IdentityVerifier, type VerifiedIdentity } from "../auth
 import { blankProfile, type ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { claimCode } from "./pairing.ts";
+import { evaluateMilestones } from "./milestones.ts";
+import { newestWeighIn } from "./weights.ts";
 
 /**
  * An account is anonymous while `device` is the only thing that SIGNS ANYBODY IN to it.
@@ -148,6 +150,7 @@ export async function completeSignIn(
         if (kept.length !== staleFilled.length) overlay.filled_fields = kept;
       }
     }
+    const [brought, held] = [await newestWeighIn(deps, currentUserId), await newestWeighIn(deps, existing)];
     const moved = await deps.store.mergeUsers(currentUserId, existing, overlay);
     userId = existing;
     if (moved === "not-anonymous") {
@@ -165,6 +168,9 @@ export async function completeSignIn(
       outcome = "merged";
       mergedMeals = moved;
       deps.analytics?.merge(existing, currentUserId);
+      // The weight decision itself is inside `mergeUsers` now; this preserves the badge
+      // recomputation `followNewestWeighIn` used to reach on the same merge path.
+      if (brought && (!held || brought.date > held.date)) await evaluateMilestones(deps, existing);
     }
   } else {
     // Two accounts that both have real identities. Merging them is a decision with no safe
