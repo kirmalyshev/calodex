@@ -1211,8 +1211,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
       // The paid tier moves too: `mergeEntitlements`, the rule both stores apply. The free-day
-      // decision is taken before either side's referral state is combined: each bank settles
-      // against its own lapse clock, two dates keep only the later one, and a live period banks it.
+      // decision is taken before either side's referral state is combined: without a live period
+      // each bank's unused remainder becomes a date, two dates keep only the later one, and a live
+      // period banks that date.
       const paid = mergeEntitlements(entitlements.get(fromUserId) ?? null, entitlements.get(intoUserId) ?? null, now());
       const freeState = (id: string) => ({
         subscriptionExpiresAt: entitlements.get(id)?.expiresAt ?? null,
@@ -1313,10 +1314,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         if (referrer === fromUserId && friend !== intoUserId) referredBy.set(friend, intoUserId);
       }
       for (const [friend, g] of referralGrants) if (g.referrerId === fromUserId && friend !== intoUserId) g.referrerId = intoUserId;
-      // A dated reward whose week the live period banked is relabelled with it, after the grants
-      // have followed the person, so a refund takes its days out of the bucket they now occupy.
+      // Reward rows say where their days are held after the grants have followed the person: a
+      // dated week banked by a live period, or a bank turned back into a date when no period remains.
       if (movedDatedWeek) {
         for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
+      }
+      if (free.bankedBecameDate) {
+        for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
       }
       for (const e of referralShares) if (e.referrerId === fromUserId) e.referrerId = intoUserId;
       for (const [t, owner] of referralRefunds) if (owner === fromUserId) referralRefunds.set(t, intoUserId);
@@ -1627,19 +1631,38 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!from || fromUserId === intoUserId || !users.has(intoUserId)) return false;
       const plan = planTransfer(from, entitlements.get(intoUserId) ?? null, eventAt, now());
       if (plan === null) return false;
+      const writeFree = (userId: string, free: { bonusUntil: string | null; bankedDays: number }): void => {
+        bankedDays.set(userId, free.bankedDays);
+        if (free.bonusUntil === null) bonusUntil.delete(userId);
+        else bonusUntil.set(userId, free.bonusUntil);
+      };
+      const bankedToBonus = (userId: string): void => {
+        for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
+      };
       if (plan.into.expiresAt !== null) {
         const before = {
           subscriptionExpiresAt: entitlements.get(intoUserId)?.expiresAt ?? null,
           bonusUntil: bonusUntil.get(intoUserId) ?? null,
           bankedDays: bankedDays.get(intoUserId) ?? 0,
         };
-        const free = freeDays(before, { kind: "subscription", expiresAt: plan.into.expiresAt, at: now() });
-        bankedDays.set(intoUserId, free.bankedDays);
-        if (free.bonusUntil === null) bonusUntil.delete(intoUserId);
-        else bonusUntil.set(intoUserId, free.bonusUntil);
+        const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
+        writeFree(intoUserId, free);
         if (before.bonusUntil !== null && free.bonusUntil === null) {
           for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
         }
+        if (free.bankedBecameDate) bankedToBonus(intoUserId);
+      }
+      // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
+      // becomes the date that keeps the unused free time on the account the period left.
+      if (from.expiresAt !== null && plan.from.expiresAt === null) {
+        const before = {
+          subscriptionExpiresAt: from.expiresAt,
+          bonusUntil: bonusUntil.get(fromUserId) ?? null,
+          bankedDays: bankedDays.get(fromUserId) ?? 0,
+        };
+        const free = freeDays(before, { kind: "transfer-source", at: now() });
+        writeFree(fromUserId, free);
+        if (free.bankedBecameDate) bankedToBonus(fromUserId);
       }
       entitlements.set(intoUserId, plan.into);
       entitlements.set(fromUserId, plan.from);
