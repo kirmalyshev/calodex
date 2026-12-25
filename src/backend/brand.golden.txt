@@ -1625,7 +1625,7 @@ telegram.telegramCopyFor it 6c4f4ef3ed9ffb3f
 telegram.telegramCopyFor es 66b047a9b2a06e21
 telegram.telegramCopyFor vi 17954d42b8f0b6ed
 telegram.telegramCopyFor id 9bcb8e5ef62e5a7a
-telegram.telegramCopyFor ru 4b81840e8544dbaf
+telegram.telegramCopyFor ru f5fb5c6f67afba50
 telegram.telegramCopyFor pt-BR f5a7942978df5ea5
 telegram.telegramCopyFor ja aae67e008e5274f5
 telegram.telegramCopyFor ko 0699ce988d4efbea
