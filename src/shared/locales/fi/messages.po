@@ -340,7 +340,7 @@ msgstr "Nimetään, mitä lautasella on"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Ei kameraa, ei hätää. Valitse kuva kuvakirjastostasi tai kerro vain, mitä söit – kummastakin saat makrot."
+msgstr "Ei kameraa, ei hätää. Valitse kuva kuvakirjastostasi tai kerro vain, mitä söit – kummastakin saat kalorit, proteiinit, hiilarit ja rasvat."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

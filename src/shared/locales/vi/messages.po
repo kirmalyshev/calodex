@@ -346,7 +346,7 @@ msgstr "Gọi tên món trong đĩa"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Không có camera cũng không sao. Chọn ảnh từ thư viện, hoặc cứ kể mình nghe bạn đã ăn gì — cả hai đều có macro."
+msgstr "Không có camera cũng không sao. Chọn ảnh từ thư viện, hoặc cứ kể mình nghe bạn đã ăn gì — cách nào cũng có calo, đạm, tinh bột và chất béo."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

@@ -340,7 +340,7 @@ msgstr "Imenovanje onoga što je na tanjuru"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Bez kamere? Nema problema. Odaberi fotografiju iz medijateke ili mi samo opiši obrok — oboje daje makronutrijente."
+msgstr "Bez kamere? Nema problema. Odaberi fotografiju iz medijateke ili mi samo opiši obrok — u oba slučaja dobivaš kalorije, proteine, ugljikohidrate i masti."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

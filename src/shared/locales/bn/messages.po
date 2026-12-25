@@ -340,7 +340,7 @@ msgstr "প্লেটে কী আছে, চেনা হচ্ছে"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "ক্যামেরা নেই, সমস্যা নেই। লাইব্রেরি থেকে একটা ছবি বেছে নিন, অথবা শুধু বলুন কী খেয়েছেন — দুটোতেই ম্যাক্রো পাবেন।"
+msgstr "ক্যামেরা নেই, সমস্যা নেই। লাইব্রেরি থেকে একটা ছবি বেছে নিন, অথবা শুধু বলুন কী খেয়েছেন — দুটোতেই ক্যালরি, প্রোটিন, কার্বস আর ফ্যাট পাবেন।"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

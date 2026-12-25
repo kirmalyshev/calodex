@@ -340,7 +340,7 @@ msgstr "Ser vad som ligger på den"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Ingen kamera, inga problem. Välj ett foto från ditt bildbibliotek, eller berätta bara vad du åt — båda ger makron."
+msgstr "Ingen kamera, inga problem. Välj ett foto från ditt bildbibliotek, eller berätta bara vad du åt — båda ger kalorier, protein, kolhydrater och fett."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

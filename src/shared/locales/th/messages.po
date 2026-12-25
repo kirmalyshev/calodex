@@ -340,7 +340,7 @@ msgstr "กำลังระบุว่ามีอะไรบ้าง"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "ไม่มีกล้องก็ไม่เป็นไร เลือกรูปจากคลังรูปภาพ หรือบอกเราว่ากินอะไรไป — ทั้งสองแบบได้มาโครเหมือนกัน"
+msgstr "ไม่มีกล้องก็ไม่เป็นไร เลือกรูปจากคลังรูปภาพ หรือบอกเราว่ากินอะไรไป — ทั้งสองแบบได้แคลอรี โปรตีน คาร์บ และไขมันเหมือนกัน"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

@@ -73,6 +73,12 @@ names differ because they mean different things: `PATCH /v1/profile`
 accepts any `LANGS` code, because a phone in a language the browser pages have no words in still
 gets its meal names in that language.
 
+- **Never a literal «macros» in a language where people do not say it.** For protein, carbs and fat
+  write what people there say: the three words, or the everyday abbreviation (БЖУ, PFC, 탄단지).
+  Gym and tracker slang is not everyday speech, and a textbook word for «macronutrient» is not
+  either. A heading says what happened, not «your first macros» word for word.
+  `src/scripts/macros-word.test.ts` pins the lines this was fixed on; a language is added there when
+  its line changes.
 - **COPY IS MOVING INTO LINGUI CATALOGS (`src/shared/locales/*/messages.po`), TABLE BY TABLE.**
   A migrated string is `i18n._("<id>", values, { message: "<the English>" })` with a LITERAL id —
   `lingui extract` reads the source, so a computed id never reaches a translator and the only

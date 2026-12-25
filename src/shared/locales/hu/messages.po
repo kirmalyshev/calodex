@@ -340,7 +340,7 @@ msgstr "Ételek azonosítása"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Nincs kamera? Semmi gond. Válassz egy fotót a fotótárból, vagy csak mondd el, mit ettél — makrókat mindkét esetben kapsz."
+msgstr "Nincs kamera? Semmi gond. Válassz egy fotót a fotótárból, vagy csak mondd el, mit ettél — a kalóriát, a fehérjét, a szénhidrátot és a zsírt mindkét esetben megkapod."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

@@ -340,7 +340,7 @@ msgstr "प्लेट में क्या है, पहचाना जा
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "कैमरा नहीं, कोई बात नहीं। अपनी लाइब्रेरी से फ़ोटो चुनें, या बस बताएँ कि आपने क्या खाया — दोनों में मैक्रो मिलेंगे।"
+msgstr "कैमरा नहीं, कोई बात नहीं। अपनी लाइब्रेरी से फ़ोटो चुनें, या बस बताएँ कि आपने क्या खाया — दोनों में कैलोरी, प्रोटीन, कार्ब्स और फ़ैट मिलेंगे।"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

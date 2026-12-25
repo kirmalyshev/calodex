@@ -340,7 +340,7 @@ msgstr "料理を特定しています"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "カメラなしでも大丈夫です。ライブラリから写真を選ぶか、食べたものを教えてください。どちらでもマクロ栄養素が出ます。"
+msgstr "カメラなしでも大丈夫です。ライブラリから写真を選ぶか、食べたものを教えてください。どちらでもカロリーとPFCが出ます。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

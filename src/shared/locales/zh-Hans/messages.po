@@ -340,7 +340,7 @@ msgstr "正在识别食物名称"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "没有相机也没关系。从相册选一张照片，或直接告诉我你吃了什么——两种都能得到宏量营养素。"
+msgstr "没有相机也没关系。从相册选一张照片，或直接告诉我你吃了什么——两种都能算出热量和蛋白质、碳水、脂肪。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

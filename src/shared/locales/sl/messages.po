@@ -340,7 +340,7 @@ msgstr "Prepoznavanje sestavin"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-denied"
-msgstr "Brez kamere ni težav. Izberi fotografijo iz knjižnice ali mi kar povej, kaj je bilo na krožniku — oboje da makrohranila."
+msgstr "Brez kamere ni težav. Izberi fotografijo iz knjižnice ali mi kar povej, kaj je bilo na krožniku — v obeh primerih dobiš kalorije, beljakovine, ogljikove hidrate in maščobe."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
