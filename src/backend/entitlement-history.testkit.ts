@@ -1,0 +1,513 @@
+// Test harness for the access rules: paid periods, the dated free week and banked days.
+//
+// It is deliberately not part of the server. PRs that change those rules replay the same seeded
+// histories through both store implementations and compare what the public store port exposes
+// after every step. Everything a history needs is logical — account numbers, reward series and
+// transaction labels — so a failing history can be replayed or shortened without depending on the
+// UUIDs or referral codes one particular run minted.
+
+import { entitlementLive, referralBonusEnd } from "@eait/shared";
+import type { Store } from "./store.ts";
+
+export const HISTORY_DAY_MS = 86_400_000;
+export const HISTORY_BASE_MS = Date.parse("2027-01-01T00:00:00.000Z");
+
+export type BoundaryOffset = -1 | 0 | 1;
+
+export type HistoryStep = { id: number } & (
+  | { kind: "advance"; ms: number }
+  | { kind: "boundary"; account: number; offset: BoundaryOffset; paidOnly: boolean }
+  | { kind: "purchase"; account: number; product: string; durationDays: number; trial: boolean; eventOffsetMs: number }
+  | { kind: "lifetime"; account: number; product: string; eventOffsetMs: number }
+  | { kind: "refund-lifetime"; account: number; product: string; eventOffsetMs: number }
+  | { kind: "transfer"; from: number; to: number; eventOffsetMs: number }
+  | { kind: "merge"; from: number; to: number }
+  | { kind: "free-code"; account: number; days: 3 | 7 | 30 }
+  | { kind: "sponsor-code"; account: number; days: 3 | 7 | 30 }
+  | { kind: "invite"; referrer: number; friend: number; days: number }
+  | { kind: "reward"; friend: number; series: number; days: number; eventOffsetMs: number; tx: number }
+  | { kind: "resize-reward"; friend: number; series: number; days: number; eventOffsetMs: number; tx: number }
+  | { kind: "refund-reward"; friend: number; series: number; tx: number }
+  | { kind: "repeat"; targetId: number }
+);
+
+type WithoutId<T> = T extends unknown ? Omit<T, "id"> : never;
+
+export interface AccountSnapshot {
+  entitlement: unknown;
+  paidEnd: string | null;
+  bonusUntil: string | null;
+  bankedDays: number;
+  freeEnd: string | null;
+  accessEnd: string | "lifetime" | null;
+  accessLive: boolean;
+  reward: unknown;
+  mergedInto: number | null;
+}
+
+export interface HistoryFailure {
+  kind: "store-divergence" | "outcome-divergence" | "free-growth" | "repeat-mutation" | "move-growth" | "error";
+  stepIndex: number;
+  step: HistoryStep | null;
+  message: string;
+  memory?: unknown;
+  postgres?: unknown;
+}
+
+export type HistoryRunResult = { ok: true } | { ok: false; failure: HistoryFailure };
+
+const iso = (ms: number): string => new Date(ms).toISOString();
+const parse = (v: string | null): number => (v === null ? NaN : Date.parse(v));
+
+/** JSON with object keys in one order, so two semantically equal port answers compare byte-for-byte. */
+export function canonical(value: unknown): string {
+  const write = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(write);
+    if (v !== null && typeof v === "object") {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(v as Record<string, unknown>).sort()) {
+        const x = (v as Record<string, unknown>)[key];
+        if (x !== undefined) out[key] = write(x);
+      }
+      return out;
+    }
+    return v;
+  };
+  return JSON.stringify(write(value));
+}
+
+/** Free time in the whole-day unit the rules themselves use: dated days still ahead, plus the bank. */
+export function freeDayCount(snapshot: AccountSnapshot, now: number): number {
+  const ahead = Number.isFinite(parse(snapshot.bonusUntil)) ? Math.max(0, parse(snapshot.bonusUntil) - now) : 0;
+  return Math.ceil(ahead / HISTORY_DAY_MS) + snapshot.bankedDays;
+}
+
+/**
+ * One logical-account view of one store. Concrete user ids and referral codes are random in both
+ * implementations, so they never leave this class unnormalised: every snapshot names logical slots.
+ */
+export class AccessRuntime {
+  private readonly ids = new Map<number, string>();
+  private readonly codeOwners = new Map<string, number>();
+  private readonly rewards = new Map<number, { transaction: string; original: string; days: number }>();
+
+  constructor(
+    readonly store: Store,
+    readonly clock: { now: number },
+    readonly run: string,
+  ) {}
+
+  async createAccounts(count: number): Promise<void> {
+    for (let slot = 0; slot < count; slot++) {
+      if (this.ids.has(slot)) continue;
+      const { userId } = await this.store.upsertDeviceUser(`${crypto.randomUUID()}-${this.run}-${slot}`, "en");
+      this.ids.set(slot, userId);
+      const referral = await this.store.referralOf(userId);
+      if (referral !== null) this.codeOwners.set(referral.code, slot);
+    }
+  }
+
+  async preparePromoCodes(): Promise<void> {
+    for (const days of [3, 7, 30] as const) {
+      await this.store.putPromoCode({
+        code: this.promoCode(days), kind: "free", days,
+        discountCode: null, percent: null, checkoutUrl: null,
+        expiresAt: iso(this.clock.now + 400 * HISTORY_DAY_MS), maxRedemptions: null,
+      });
+      await this.store.issueSponsorCode({
+        sponsorId: `${this.run}-${days}`, login: "history", days, code: this.sponsorCode(days),
+      });
+    }
+  }
+
+  promoCode(days: 3 | 7 | 30): string {
+    return `H${days}${this.run.replaceAll("-", "").slice(0, 20).toUpperCase()}`;
+  }
+
+  sponsorCode(days: 3 | 7 | 30): string {
+    return `HS${days}${this.run.replaceAll("-", "").slice(0, 18).toUpperCase()}`;
+  }
+
+  async id(slot: number): Promise<string> {
+    const id = this.ids.get(slot);
+    if (id === undefined) throw new Error(`history names account ${slot}, which this run does not have`);
+    return id;
+  }
+
+  private tx(series: number, n: number): string {
+    return `${this.run}-s${series}-t${n}`;
+  }
+
+  private original(series: number): string {
+    return `${this.run}-s${series}-original`;
+  }
+
+  /** Apply one mutation through the public port. `eventAt` is materialised by the player, so a repeat is byte-for-byte the same delivery. */
+  async apply(step: Exclude<HistoryStep, { kind: "repeat" | "advance" | "boundary" }>, eventAt?: string): Promise<unknown> {
+    const at = eventAt ?? iso(this.clock.now + ("eventOffsetMs" in step ? step.eventOffsetMs : 0));
+    if (step.kind === "purchase") {
+      const eventMs = Date.parse(at);
+      return await this.store.putEntitlement(await this.id(step.account), {
+        expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
+        productId: step.product, eventAt: at, trial: step.trial,
+      });
+    }
+    if (step.kind === "lifetime") {
+      return await this.store.putEntitlement(await this.id(step.account), {
+        lifetimeProductId: step.product, productId: step.product, eventAt: at,
+      });
+    }
+    if (step.kind === "refund-lifetime") {
+      return await this.store.putEntitlement(await this.id(step.account), {
+        lifetimeProductId: null, productId: step.product, eventAt: at,
+      });
+    }
+    if (step.kind === "transfer") return await this.store.moveEntitlement(await this.id(step.from), await this.id(step.to), at);
+    if (step.kind === "merge") {
+      // The survivor is the account somebody signed into, so it exists by construction. A logical
+      // history may still name a merged-away slot there; that is outside the event universe. The
+      // SOURCE may be gone — a retried sign-in merge is a real delivery both stores answer.
+      const to = await this.id(step.to);
+      if ((await this.store.referralOf(to)) === null) return "invalid";
+      return await this.store.mergeUsers(await this.id(step.from), to);
+    }
+    if (step.kind === "free-code") {
+      // A campaign redemption is an authenticated act, so a merged-away account is outside the
+      // event universe rather than a delivery the store has to answer. (Postgres otherwise raises
+      // the redemption row's foreign key where memory answers "already"; no product path can issue it.)
+      const userId = await this.id(step.account);
+      if ((await this.store.referralOf(userId)) === null) return "already";
+      return await this.store.redeemPromoCampaign(userId, this.promoCode(step.days), this.clock.now);
+    }
+    if (step.kind === "sponsor-code") {
+      // Same authenticated-act precondition as a campaign code.
+      const userId = await this.id(step.account);
+      if ((await this.store.referralOf(userId)) === null) return "already";
+      return await this.store.redeemSponsorCode(userId, this.sponsorCode(step.days), this.clock.now);
+    }
+    if (step.kind === "invite") {
+      const referrer = await this.store.referralOf(await this.id(step.referrer));
+      if (referrer === null) return "unknown";
+      const friendId = await this.id(step.friend);
+      if ((await this.store.referralOf(friendId)) === null) return "already";
+      return await this.store.redeemReferral(friendId, referrer.code, step.days);
+    }
+    if (step.kind === "reward" || step.kind === "resize-reward") {
+      const transaction = this.tx(step.series, step.tx);
+      const original = this.rewards.get(step.series)?.original ?? this.original(step.series);
+      const granted = await this.store.grantReferralWeek(await this.id(step.friend), at, step.days, transaction, original);
+      if (granted) this.rewards.set(step.series, { transaction, original, days: step.days });
+      return granted;
+    }
+    // A refund names one store transaction, exactly as the webhook does. Before that payment's
+    // grant it is a well-formed delivery that simply matches nothing.
+    return await this.store.revokeReferralWeek(await this.id(step.friend), this.tx(step.series, step.tx));
+  }
+
+  /** The length this run last successfully gave a reward series, for the re-size gift's delta. */
+  rewardDays(series: number): number | undefined {
+    return this.rewards.get(series)?.days;
+  }
+
+  async snapshotAccount(slot: number): Promise<AccountSnapshot> {
+    const id = await this.id(slot);
+    const [entitlement, bonusUntil, bankedDays, reward, merged] = await Promise.all([
+      this.store.getEntitlement(id), this.store.bonusUntil(id), this.store.bankedDays(id),
+      this.store.referralOf(id), this.store.mergedInto(id),
+    ] as const);
+    const record = entitlement as { expiresAt: string | null; lifetimeProductId: string | null } | null;
+    const paidEnd = record?.expiresAt ?? null;
+    const freeEnd = referralBonusEnd(bonusUntil, bankedDays, paidEnd);
+    const ends = [paidEnd, freeEnd].filter((x): x is string => x !== null).sort();
+    const normalisedReward = reward === null ? null : {
+      applied: reward.applied,
+      referredBy: reward.referredBy === null ? null : (this.codeOwners.get(reward.referredBy) ?? -1),
+      joined: reward.joined,
+      subscribed: reward.subscribed,
+      daysEarned: reward.daysEarned,
+    };
+    let mergedInto: number | null = null;
+    if (merged !== null) {
+      mergedInto = -1;
+      for (const [slotOfId, userId] of this.ids) if (userId === merged) mergedInto = slotOfId;
+    }
+    return {
+      entitlement,
+      paidEnd,
+      bonusUntil,
+      bankedDays,
+      freeEnd,
+      accessEnd: record?.lifetimeProductId != null ? "lifetime" : (ends.at(-1) ?? null),
+      accessLive: entitlementLive(record, this.clock.now, freeEnd),
+      reward: normalisedReward,
+      mergedInto,
+    };
+  }
+
+  async snapshotAccounts(count: number): Promise<AccountSnapshot[]> {
+    return await Promise.all(Array.from({ length: count }, (_, slot) => this.snapshotAccount(slot)));
+  }
+}
+
+interface StoresForHistory {
+  clock: { now: number };
+  makeMemory: () => Store;
+  postgres?: Store;
+}
+
+interface Materialized {
+  step: Exclude<HistoryStep, { kind: "repeat" | "advance" | "boundary" }>;
+  eventAt?: string;
+}
+
+const isMutation = (step: HistoryStep): step is Exclude<HistoryStep, { kind: "repeat" | "advance" | "boundary" }> =>
+  step.kind !== "repeat" && step.kind !== "advance" && step.kind !== "boundary";
+
+const timed = (step: HistoryStep): step is Extract<HistoryStep, { eventOffsetMs: number }> =>
+  "eventOffsetMs" in step;
+
+function expiryTarget(snapshots: AccountSnapshot[], account: number, paidOnly: boolean, now: number): number | null {
+  const s = snapshots[account];
+  if (s === undefined) return null;
+  const ends = [s.paidEnd, ...(paidOnly ? [] : [s.freeEnd])]
+    .filter((x): x is string => x !== null)
+    .map(Date.parse)
+    .filter((x) => Number.isFinite(x) && x >= now);
+  if (ends.length === 0) return null;
+  return Math.min(...ends);
+}
+
+function growthAllowance(step: HistoryStep, outcome: unknown, priorRewardDays: number | undefined): number {
+  if (step.kind === "free-code") return outcome === "ok" ? step.days : 0;
+  if (step.kind === "sponsor-code") return outcome === "ok" ? step.days : 0;
+  if (step.kind === "invite") return outcome === "ok" ? step.days : 0;
+  if (step.kind === "reward") return outcome === true ? step.days : 0;
+  // A re-size is a gift only by its growth; a smaller or equal one is a reduction, never new time.
+  // With no earlier successful delivery it is the first grant, so its whole length is the gift.
+  if (step.kind === "resize-reward") return outcome === true ? Math.max(0, step.days - (priorRewardDays ?? 0)) : 0;
+  return 0;
+}
+
+/**
+ * Play one logical history on memory and, when supplied, real Postgres. Every step is followed by
+ * a complete public-port comparison; the free-time invariants are local to one store, so equally
+ * wrong implementations cannot hide behind equality.
+ */
+export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHistory, accountCount = 3): Promise<HistoryRunResult> {
+  const memory = stores.makeMemory();
+  const run = crypto.randomUUID();
+  const mem = new AccessRuntime(memory, stores.clock, run);
+  const pg = stores.postgres === undefined ? undefined : new AccessRuntime(stores.postgres, stores.clock, run);
+  const materialized = new Map<number, Materialized>();
+  try {
+    await mem.createAccounts(accountCount);
+    await mem.preparePromoCodes();
+    if (pg !== undefined) {
+      await pg.createAccounts(accountCount);
+      await pg.preparePromoCodes();
+    }
+
+    const snapshots = async (): Promise<{ mem: AccountSnapshot[]; pg?: AccountSnapshot[] }> => {
+      const memSnap = await mem.snapshotAccounts(accountCount);
+      const pgSnap = pg === undefined ? undefined : await pg.snapshotAccounts(accountCount);
+      return pgSnap === undefined ? { mem: memSnap } : { mem: memSnap, pg: pgSnap };
+    };
+    const compare = async (stepIndex: number, step: HistoryStep | null): Promise<HistoryFailure | null> => {
+      if (pg === undefined) return null;
+      const both = await snapshots();
+      if (canonical(both.mem) !== canonical(both.pg)) {
+        return {
+          kind: "store-divergence", stepIndex, step,
+          message: "memory and Postgres expose different access state",
+          memory: both.mem, postgres: both.pg,
+        };
+      }
+      return null;
+    };
+
+    const initialDivergence = await compare(-1, null);
+    if (initialDivergence !== null) return { ok: false, failure: initialDivergence };
+
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      if (step === undefined) continue;
+
+      if (step.kind === "advance") {
+        stores.clock.now += step.ms;
+      } else if (step.kind === "boundary") {
+        const state = await mem.snapshotAccounts(accountCount);
+        const target = expiryTarget(state, step.account, step.paidOnly, stores.clock.now);
+        const at = target === null ? stores.clock.now + HISTORY_DAY_MS : Math.max(stores.clock.now, target + step.offset);
+        stores.clock.now = at;
+      } else {
+        let mutation: Materialized | null = null;
+        if (step.kind === "repeat") {
+          mutation = materialized.get(step.targetId) ?? null;
+        } else if (isMutation(step)) {
+          mutation = { step, ...(timed(step) ? { eventAt: iso(stores.clock.now + step.eventOffsetMs) } : {}) };
+          materialized.set(step.id, mutation);
+        }
+        if (mutation !== null) {
+          const before = await snapshots();
+          const priorRewardDays = mutation.step.kind === "resize-reward" ? mem.rewardDays(mutation.step.series) : undefined;
+          let memoryOutcome: unknown;
+          let postgresOutcome: unknown;
+          try {
+            memoryOutcome = await mem.apply(mutation.step, mutation.eventAt);
+            postgresOutcome = pg === undefined ? undefined : await pg.apply(mutation.step, mutation.eventAt);
+          } catch (error) {
+            return { ok: false, failure: {
+              kind: "error", stepIndex: index, step,
+              message: error instanceof Error ? error.message : String(error),
+            } };
+          }
+          const after = await snapshots();
+
+          if (pg !== undefined && canonical(memoryOutcome) !== canonical(postgresOutcome)) {
+            return { ok: false, failure: {
+              kind: "outcome-divergence", stepIndex: index, step,
+              message: "the two stores answered the same delivery differently",
+              memory: memoryOutcome, postgres: postgresOutcome,
+            } };
+          }
+
+          if (step.kind === "repeat" && (canonical(before.mem) !== canonical(after.mem) || (before.pg !== undefined && canonical(before.pg) !== canonical(after.pg)))) {
+            return { ok: false, failure: {
+              kind: "repeat-mutation", stepIndex: index, step,
+              message: "a repeated delivery changed the exposed state",
+              memory: { before: before.mem, after: after.mem }, postgres: { before: before.pg, after: after.pg },
+            } };
+          }
+
+          const allowance = growthAllowance(
+            mutation.step,
+            memoryOutcome,
+            priorRewardDays,
+          );
+          const moving = mutation.step.kind === "transfer" || mutation.step.kind === "merge";
+          for (let account = 0; account < accountCount; account++) {
+            const beforeCount = freeDayCount(before.mem[account]!, stores.clock.now);
+            const afterCount = freeDayCount(after.mem[account]!, stores.clock.now);
+            const growth = afterCount - beforeCount;
+            if (growth > 0 && !moving && (allowance === 0 || growth > allowance)) {
+              return { ok: false, failure: {
+                kind: "free-growth", stepIndex: index, step,
+                message: `account ${account} gained ${growth} free day(s) outside a gift of at most ${allowance}`,
+                memory: { before: before.mem[account], after: after.mem[account] },
+              } };
+            }
+          }
+          if (moving) {
+            const sum = (rows: AccountSnapshot[]): number => rows.reduce((n, row) => n + freeDayCount(row, stores.clock.now), 0);
+            const beforeSum = sum(before.mem);
+            const afterSum = sum(after.mem);
+            if (afterSum > beforeSum) {
+              return { ok: false, failure: {
+                kind: "move-growth", stepIndex: index, step,
+                message: `a ${mutation.step.kind} grew the two sides' free days together from ${beforeSum} to ${afterSum}`,
+                memory: { before: before.mem, after: after.mem },
+              } };
+            }
+          }
+        }
+      }
+
+      const divergence = await compare(index, step);
+      if (divergence !== null) return { ok: false, failure: divergence };
+    }
+    return { ok: true };
+  } finally {
+    await memory.close();
+  }
+}
+
+/** A tiny deterministic generator. The seed is the whole input: no wall clock and no system randomness. */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a += 0x6D2B79F5;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const pick = <T>(r: () => number, values: readonly T[]): T => values[Math.floor(r() * values.length)]!;
+const int = (r: () => number, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
+
+/**
+ * One pseudo-random history. The first three steps are a deliberate spine — invite, first paid
+ * period, reward — so every seed exercises the reward path; everything after that is shuffled by
+ * the seed, including out-of-order event times, exact expiry boundaries, repeated deliveries and
+ * moves in both directions.
+ */
+export function generateHistory(seed: number, index: number, length: number): HistoryStep[] {
+  const r = rng((seed + index * 0x9E3779B9) >>> 0);
+  const out: HistoryStep[] = [];
+  const add = (step: WithoutId<HistoryStep>): void => {
+    out.push({ ...step, id: out.length + 1 } as HistoryStep);
+  };
+  const account = () => int(r, 0, 2);
+  const pair = (): [number, number] => {
+    const a = account();
+    let b = account();
+    while (b === a) b = account();
+    return [a, b];
+  };
+  const eventOffset = (): number => {
+    const x = r();
+    if (x < 0.08) return pick(r, [-1, 0, 1]);
+    if (x < 0.16) return int(r, 1, 3_600_000);
+    return -int(r, 0, 5 * HISTORY_DAY_MS);
+  };
+
+  add({ kind: "invite", referrer: 0, friend: 1, days: 7 });
+  add({ kind: "purchase", account: 1, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 });
+  add({ kind: "reward", friend: 1, series: 0, days: pick(r, [7, 14]), eventOffsetMs: 0, tx: 0 });
+
+  while (out.length < length) {
+    const x = r();
+    if (x < 0.09) {
+      add({ kind: "advance", ms: pick(r, [0, 1, 999, 3_600_000, HISTORY_DAY_MS, 3 * HISTORY_DAY_MS, 10 * HISTORY_DAY_MS]) });
+    } else if (x < 0.17) {
+      add({ kind: "boundary", account: account(), offset: pick(r, [-1, 0, 1] as const), paidOnly: r() < 0.55 });
+    } else if (x < 0.34) {
+      const durationDays = pick(r, [7, 30, 30, 365]);
+      add({
+        kind: "purchase", account: account(), product: durationDays === 365 ? "yearly" : "monthly",
+        durationDays, trial: durationDays === 7 && r() < 0.7, eventOffsetMs: eventOffset(),
+      });
+    } else if (x < 0.40) {
+      const a = account();
+      if (r() < 0.55) add({ kind: "lifetime", account: a, product: "lifetime", eventOffsetMs: eventOffset() });
+      else add({ kind: "refund-lifetime", account: a, product: "lifetime", eventOffsetMs: eventOffset() });
+    } else if (x < 0.50) {
+      const [from, to] = pair();
+      add({ kind: "transfer", from, to, eventOffsetMs: eventOffset() });
+    } else if (x < 0.59) {
+      const [from, to] = pair();
+      add({ kind: "merge", from, to });
+    } else if (x < 0.67) {
+      if (r() < 0.62) add({ kind: "free-code", account: account(), days: pick(r, [3, 7, 30] as const) });
+      else add({ kind: "sponsor-code", account: account(), days: pick(r, [3, 7, 30] as const) });
+    } else if (x < 0.74) {
+      const [referrer, friend] = pair();
+      add({ kind: "invite", referrer, friend, days: pick(r, [7, 14]) });
+    } else if (x < 0.81) {
+      add({ kind: "reward", friend: account(), series: int(r, 0, 2), days: pick(r, [7, 14]), eventOffsetMs: eventOffset(), tx: int(r, 0, 4) });
+    } else if (x < 0.87) {
+      add({ kind: "resize-reward", friend: account(), series: int(r, 0, 2), days: pick(r, [7, 14]), eventOffsetMs: eventOffset(), tx: int(r, 5, 9) });
+    } else if (x < 0.92) {
+      add({ kind: "refund-reward", friend: account(), series: int(r, 0, 2), tx: int(r, 0, 9) });
+    } else {
+      const targets = out.filter((s) => s.kind !== "repeat" && s.kind !== "advance" && s.kind !== "boundary");
+      if (targets.length > 1 && r() < 0.75) {
+        add({ kind: "repeat", targetId: pick(r, targets).id });
+      } else {
+        add({ kind: "advance", ms: int(r, 1, 2 * HISTORY_DAY_MS) });
+      }
+    }
+  }
+  return out;
+}

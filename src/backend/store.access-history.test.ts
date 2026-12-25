@@ -1,0 +1,227 @@
+// The access-history net.
+//
+// One seeded event history is played through the memory store and real Postgres, with one fixed
+// clock. After EVERY step the test compares the state an account can read through the store port:
+// the paid end, the dated week, the bank, the composed access end, and the public referral rows.
+// The stores may not agree by both being wrong, either: a mutation may not create free time unless
+// it is a declared gift, a transfer or merge may not grow the two sides together, and a repeated
+// delivery must be a no-op.
+//
+// The run is deterministic. A failure names the seed and a shortened history; raising
+// `EAIT_ACCESS_HISTORY_RUNS` / `EAIT_ACCESS_HISTORY_STEPS` widens the same search without editing
+// the test. Postgres is loud-skip outside `./dev test`, exactly like the store contract suite.
+
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  AccessRuntime, HISTORY_BASE_MS, HISTORY_DAY_MS, canonical, generateHistory, runAccessHistory,
+  type HistoryFailure, type HistoryRunResult, type HistoryStep,
+} from "./entitlement-history.testkit.ts";
+import { memoryStore } from "./store.memory.ts";
+import { postgresStore } from "./store.pg.ts";
+import type { Store } from "./store.ts";
+
+const PG_URL = process.env.TEST_DATABASE_URL;
+const TEST_POOL = 2;
+const HISTORY_RUNS = Math.max(1, Number.parseInt(process.env.EAIT_ACCESS_HISTORY_RUNS ?? "6", 10));
+const HISTORY_STEPS = Math.max(8, Number.parseInt(process.env.EAIT_ACCESS_HISTORY_STEPS ?? "20", 10));
+const HISTORY_SEED = Number.parseInt(process.env.EAIT_ACCESS_HISTORY_SEED ?? "20270101", 10);
+
+const clock = { now: HISTORY_BASE_MS };
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+let pg: Store | undefined;
+
+beforeAll(async () => {
+  if (PG_URL !== undefined) pg = await postgresStore(PG_URL, { maxConnections: TEST_POOL, now: () => clock.now });
+});
+
+afterAll(async () => {
+  await pg?.close();
+});
+
+const makeMemory = (): Store => memoryStore({ now: () => clock.now });
+
+async function check(steps: HistoryStep[]): Promise<HistoryRunResult> {
+  clock.now = HISTORY_BASE_MS;
+  try {
+    const input = { clock, makeMemory, ...(pg === undefined ? {} : { postgres: pg }) };
+    return await runAccessHistory(steps, input, 3);
+  } catch (error) {
+    return { ok: false, failure: {
+      kind: "error", stepIndex: steps.length - 1, step: steps.at(-1) ?? null,
+      message: error instanceof Error ? error.message : String(error),
+    } };
+  }
+}
+
+async function fails(steps: HistoryStep[]): Promise<boolean> {
+  return !(await check(steps)).ok;
+}
+
+/**
+ * A small greedy shrinker. It first drops everything after the failing step, then deletes blocks
+ * whenever the same failure mode still reproduces. Replays are capped: this output is a debugging
+ * aid, not a second test suite. Repeat steps name stable ids, so deleting a step never renumbers
+ * the deliveries that remain.
+ */
+async function shrink(initial: HistoryStep[], first: HistoryFailure): Promise<HistoryStep[]> {
+  let best = initial.slice(0, Math.max(0, first.stepIndex + 1));
+  if (!(await fails(best))) best = initial;
+  let replays = 0;
+  const budget = 18;
+  let size = Math.max(1, Math.floor(best.length / 2));
+  while (size >= 1 && replays < budget && best.length > 1) {
+    let removed = false;
+    for (let at = 0; at < best.length && replays < budget; at++) {
+      const candidate = [...best.slice(0, at), ...best.slice(at + size)];
+      if (candidate.length === best.length) continue;
+      replays++;
+      if (await fails(candidate)) {
+        best = candidate;
+        removed = true;
+        break;
+      }
+    }
+    if (!removed) size = Math.floor(size / 2);
+  }
+  return best;
+}
+
+async function expectHistoriesAgree(withPostgres: boolean): Promise<void> {
+  for (let index = 0; index < HISTORY_RUNS; index++) {
+    const steps = generateHistory(HISTORY_SEED, index, HISTORY_STEPS);
+    const result = await check(steps);
+    if (!result.ok) {
+      const short = await shrink(steps, result.failure);
+      const detail = [
+        `access history divergence`,
+        `seed: ${HISTORY_SEED}, history: ${index}, step: ${result.failure.stepIndex}, kind: ${result.failure.kind}`,
+        `message: ${result.failure.message}`,
+        `shrunk history (${short.length} steps): ${JSON.stringify(short)}`,
+        `memory: ${JSON.stringify(result.failure.memory)}`,
+        `postgres: ${JSON.stringify(result.failure.postgres)}`,
+        withPostgres ? "postgres: compared" : "postgres: not in this run",
+      ].join("\n");
+      throw new Error(detail);
+    }
+  }
+}
+
+describe("access history net", () => {
+  it("memory obeys the free-time invariants over seeded histories", async () => {
+    // The memory half runs even without a database, so a failure of the invariant is never hidden
+    // behind the loud Postgres skip. Cross-store equality is the database-backed test below.
+    if (pg !== undefined) {
+      // Avoid paying for the same generated histories twice in `./dev test`.
+      return;
+    }
+    await expectHistoriesAgree(false);
+  }, 120_000);
+
+  if (PG_URL === undefined) {
+    it.skip("SKIPPED: TEST_DATABASE_URL unset — memory and Postgres access histories not compared", () => {});
+  } else {
+    it("memory and Postgres agree after every step of the same seeded histories", async () => {
+      await expectHistoriesAgree(true);
+    }, 120_000);
+  }
+});
+
+type RaceOp = {
+  name: string;
+  run: (rt: AccessRuntime) => Promise<unknown>;
+};
+
+type RacePrepare = (rt: AccessRuntime) => Promise<void>;
+
+async function raceResult(ops: RaceOp[], order: number[], prepare: RacePrepare): Promise<string> {
+  clock.now = HISTORY_BASE_MS;
+  const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+  await rt.createAccounts(3);
+  await rt.preparePromoCodes();
+  await prepare(rt);
+  const outcomes: Record<string, unknown> = {};
+  for (const index of order) {
+    const op = ops[index]!;
+    outcomes[op.name] = await op.run(rt);
+  }
+  return canonical({ outcomes, state: await rt.snapshotAccounts(3) });
+}
+
+async function concurrentRaceResult(ops: RaceOp[], prepare: RacePrepare): Promise<string> {
+  clock.now = HISTORY_BASE_MS;
+  const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+  await rt.createAccounts(3);
+  await rt.preparePromoCodes();
+  await prepare(rt);
+  const pairs = await Promise.all(ops.map(async (op) => [op.name, await op.run(rt)] as const));
+  return canonical({ outcomes: Object.fromEntries(pairs), state: await rt.snapshotAccounts(3) });
+}
+
+/**
+ * Two deliveries at once. Postgres serialises them under the row lock by necessity; the net's
+ * question is which serial order, never a third state. Operation outcomes are compared with the
+ * state, because a no-op answer is itself part of the serial order the database chose.
+ */
+async function expectRaceIsOneSerialOrder(ops: RaceOp[], prepare: RacePrepare = async () => {}): Promise<void> {
+  const serial = [
+    await raceResult(ops, [0, 1], prepare),
+    await raceResult(ops, [1, 0], prepare),
+  ];
+  const concurrent = await concurrentRaceResult(ops, prepare);
+  expect(serial).toContain(concurrent);
+}
+
+const none: RacePrepare = async () => {};
+
+if (PG_URL !== undefined) {
+  describe("access events at the same time on Postgres", () => {
+    it("a free-code grant and a paid period resolve as one serial order", async () => {
+      const at = iso(HISTORY_BASE_MS);
+      await expectRaceIsOneSerialOrder([
+        { name: "gift", run: (rt) => rt.apply({ id: 1, kind: "free-code", account: 0, days: 7 }) },
+        { name: "purchase", run: (rt) => rt.apply({
+          id: 2, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0,
+        }, at) },
+      ], none);
+    }, 30_000);
+
+    it("a free-code grant and a sign-in merge resolve as one serial order", async () => {
+      const prepare: RacePrepare = async (rt) => {
+        await rt.apply({ id: 10, kind: "free-code", account: 0, days: 3 });
+        await rt.apply({
+          id: 11, kind: "purchase", account: 1, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0,
+        }, iso(clock.now));
+      };
+      await expectRaceIsOneSerialOrder([
+        { name: "gift", run: (rt) => rt.apply({ id: 1, kind: "free-code", account: 1, days: 7 }) },
+        { name: "merge", run: (rt) => rt.apply({ id: 2, kind: "merge", from: 0, to: 1 }) },
+      ], prepare);
+    }, 30_000);
+
+    it("a reward refund and a reward re-size resolve as one serial order", async () => {
+      const purchaseAt = iso(HISTORY_BASE_MS + 3_600_000);
+      const resizeAt = iso(HISTORY_BASE_MS);
+      const prepare: RacePrepare = async (rt) => {
+        await rt.apply({ id: 10, kind: "invite", referrer: 0, friend: 1, days: 7 });
+        await rt.apply({ id: 11, kind: "reward", friend: 1, series: 0, days: 14, eventOffsetMs: 0, tx: 0 }, purchaseAt);
+        clock.now += 2 * 3_600_000;
+      };
+      await expectRaceIsOneSerialOrder([
+        { name: "refund", run: (rt) => rt.apply({ id: 1, kind: "refund-reward", friend: 1, series: 0, tx: 0 }) },
+        { name: "resize", run: (rt) => rt.apply({ id: 2, kind: "resize-reward", friend: 1, series: 0, days: 7, eventOffsetMs: 0, tx: 1 }, resizeAt) },
+      ], prepare);
+    }, 30_000);
+
+    it("the same paid-period delivery twice resolves as one serial order", async () => {
+      const at = iso(HISTORY_BASE_MS);
+      const purchase = (id: number) => ({
+        id, kind: "purchase" as const, account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0,
+      });
+      await expectRaceIsOneSerialOrder([
+        { name: "first", run: (rt) => rt.apply(purchase(1), at) },
+        { name: "second", run: (rt) => rt.apply(purchase(2), at) },
+      ], none);
+    }, 30_000);
+  });
+}
