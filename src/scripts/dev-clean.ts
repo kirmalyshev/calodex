@@ -24,11 +24,12 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { build, retireBlocker, retirePlan, sh, type Row, type Step } from "./dev-ls.ts";
+import { build, retireBlocker, sh, type Row } from "./dev-ls.ts";
 import { parseWorktrees } from "./dev-env.ts";
+import { runRetire } from "./dev-retire.ts";
 
 export interface Facts {
-  /** `retireBlocker`: main checkout, the cwd, a husk, a dirty or unreadable tree. */
+  /** `retireBlocker`: main checkout, the cwd, a husk, unsafe database names, a dirty or unreadable tree. */
   blocker: string | null;
   exists: boolean;
   /** Processes rooted in the tree that are not its own `./dev` services; null = unreadable. */
@@ -146,7 +147,7 @@ if (import.meta.main) {
   const ps = processTable();
   const dirs = cwds();
 
-  const plans: Array<[Row, Step[]]> = [];
+  const plans: Row[] = [];
   for (const r of build(entries)) {
     const own = ownServicePids(r, ps);
     const blocker = retireBlocker(r, mainPath, cwd);
@@ -161,23 +162,15 @@ if (import.meta.main) {
     });
     console.log(`${v.stale ? "STALE" : "KEEP "} ${r.path}  ${v.reason}`);
     if (!v.stale) continue;
-    const steps = retirePlan(r, mainPath);
-    plans.push([r, steps]);
+    plans.push(r);
   }
 
   if (plans.length === 0) console.log("\nnothing to retire");
   let failed = 0;
-  for (const [r, steps] of plans) {
-    const name = r.branch;
-    for (const s of steps) {
-      const res = Bun.spawnSync({ cmd: s.cmd, cwd: s.cwd, stdout: "pipe", stderr: "pipe" });
-      if (res.success) { console.log(`✓ ${name}: ${s.label}`); continue; }
-      // Stop THIS worktree at its first failure: the steps end in something irreversible.
-      const why = (res.stderr.toString() || res.stdout.toString()).trim().split("\n").pop() ?? "failed";
-      console.log(`✗ ${name}: ${s.label} — ${why}`);
-      failed++;
-      break;
-    }
+  for (const r of plans) {
+    // Stop THIS worktree at its first failure: the steps end in something irreversible. The
+    // executor is `dev-retire.ts`'s, so clean and one-tree retire cannot drift apart.
+    if (!runRetire(r, mainPath)) failed++;
   }
   process.exit(failed ? 1 : 0);
 }
