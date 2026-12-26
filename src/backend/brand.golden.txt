@@ -860,7 +860,7 @@ shared.payCopyFor it 0bde94f21ea9142f
 shared.payCopyFor es 26af567847686c52
 shared.payCopyFor vi 4dc093405138994c
 shared.payCopyFor id ec1978bb5c8cf5f0
-shared.payCopyFor ru c01d6c9647645268
+shared.payCopyFor ru dec67eb9b7396c6b
 shared.payCopyFor pt-BR 19ec0ab05f2d5b05
 shared.payCopyFor ja 2e742788c0bb0703
 shared.payCopyFor ko ff6df358226f4a00
