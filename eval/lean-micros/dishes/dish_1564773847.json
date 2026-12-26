@@ -1,0 +1,132 @@
+{
+  "source_dish_id": "dish_1564773847",
+  "kcal": 238,
+  "total_grams": 161,
+  "fat_g": 15.7,
+  "carbs_g": 5.8,
+  "protein_g": 17.6,
+  "ingredients": [
+    {
+      "name": "garlic",
+      "grams": 0.6,
+      "kcal": 1,
+      "fat_g": 0,
+      "carbs_g": 0.2,
+      "protein_g": 0
+    },
+    {
+      "name": "shallots",
+      "grams": 0.6,
+      "kcal": 0.1,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "pepper",
+      "grams": 1.3,
+      "kcal": 0.5,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "salmon",
+      "grams": 64.6,
+      "kcal": 115,
+      "fat_g": 5.2,
+      "carbs_g": 0,
+      "protein_g": 15.5
+    },
+    {
+      "name": "cherry tomatoes",
+      "grams": 59.2,
+      "kcal": 10.7,
+      "fat_g": 0.1,
+      "carbs_g": 2.3,
+      "protein_g": 0.5
+    },
+    {
+      "name": "olive oil",
+      "grams": 2.6,
+      "kcal": 22.8,
+      "fat_g": 2.6,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "parsley",
+      "grams": 0.6,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "chive",
+      "grams": 0.2,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "lemon juice",
+      "grams": 0.6,
+      "kcal": 0.1,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "pickles",
+      "grams": 0.6,
+      "kcal": 0.1,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "mayonnaise",
+      "grams": 10.3,
+      "kcal": 70.3,
+      "fat_g": 7.8,
+      "carbs_g": 0.1,
+      "protein_g": 0.1
+    },
+    {
+      "name": "arugula",
+      "grams": 3.2,
+      "kcal": 0.8,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0.1
+    },
+    {
+      "name": "lentils",
+      "grams": 12.9,
+      "kcal": 14.7,
+      "fat_g": 0.1,
+      "carbs_g": 2.6,
+      "protein_g": 1.2
+    },
+    {
+      "name": "kale",
+      "grams": 3.2,
+      "kcal": 1.6,
+      "fat_g": 0,
+      "carbs_g": 0.3,
+      "protein_g": 0.1
+    },
+    {
+      "name": "salt",
+      "grams": 0.2,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1564773847/rgb.png",
+  "image_sha256": "a96572a57c178c164b24f7e08cf5c1bd8d8b5d4370fbc3269e88cbbc68a6c8e7"
+}

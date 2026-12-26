@@ -1,0 +1,36 @@
+{
+  "source_dish_id": "dish_1558725112",
+  "kcal": 554.1,
+  "total_grams": 330,
+  "fat_g": 39.6,
+  "carbs_g": 40.5,
+  "protein_g": 21.9,
+  "ingredients": [
+    {
+      "name": "almonds",
+      "grams": 79,
+      "kcal": 456.7,
+      "fat_g": 39.1,
+      "carbs_g": 17.9,
+      "protein_g": 17.7
+    },
+    {
+      "name": "brussels sprouts",
+      "grams": 100,
+      "kcal": 43,
+      "fat_g": 0.3,
+      "carbs_g": 9,
+      "protein_g": 3.4
+    },
+    {
+      "name": "honeydew melons",
+      "grams": 151,
+      "kcal": 54.4,
+      "fat_g": 0.2,
+      "carbs_g": 13.6,
+      "protein_g": 0.8
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1558725112/rgb.png",
+  "image_sha256": "b71d1c0b8dbd50c68ac20f87f824cce54cb0947f0773008d3566ef83b37757a0"
+}

@@ -1,0 +1,68 @@
+{
+  "source_dish_id": "dish_1567022338",
+  "kcal": 507.2,
+  "total_grams": 463,
+  "fat_g": 16.4,
+  "carbs_g": 19.3,
+  "protein_g": 69.2,
+  "ingredients": [
+    {
+      "name": "carrot",
+      "grams": 34,
+      "kcal": 13.9,
+      "fat_g": 0.1,
+      "carbs_g": 3.4,
+      "protein_g": 0.3
+    },
+    {
+      "name": "bell peppers",
+      "grams": 54,
+      "kcal": 21.6,
+      "fat_g": 0.1,
+      "carbs_g": 4.9,
+      "protein_g": 1.1
+    },
+    {
+      "name": "chicken",
+      "grams": 190,
+      "kcal": 313.5,
+      "fat_g": 6.8,
+      "carbs_g": 0,
+      "protein_g": 58.9
+    },
+    {
+      "name": "parmesan cheese",
+      "grams": 19,
+      "kcal": 81.8,
+      "fat_g": 5.4,
+      "carbs_g": 0.8,
+      "protein_g": 7.3
+    },
+    {
+      "name": "onions",
+      "grams": 57,
+      "kcal": 22.8,
+      "fat_g": 0.1,
+      "carbs_g": 5.1,
+      "protein_g": 0.6
+    },
+    {
+      "name": "cherry tomatoes",
+      "grams": 74,
+      "kcal": 13.3,
+      "fat_g": 0.1,
+      "carbs_g": 2.9,
+      "protein_g": 0.7
+    },
+    {
+      "name": "olives",
+      "grams": 35,
+      "kcal": 40.3,
+      "fat_g": 3.7,
+      "carbs_g": 2.2,
+      "protein_g": 0.3
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1567022338/rgb.png",
+  "image_sha256": "b51d11a71fc48f02519ae40d1d0fe92c0b3bd2a6bc77c4fc81dd024d14345125"
+}

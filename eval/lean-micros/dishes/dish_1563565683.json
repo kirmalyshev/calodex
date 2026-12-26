@@ -1,0 +1,108 @@
+{
+  "source_dish_id": "dish_1563565683",
+  "kcal": 65.7,
+  "total_grams": 63,
+  "fat_g": 7.6,
+  "carbs_g": 2.1,
+  "protein_g": 8.7,
+  "ingredients": [
+    {
+      "name": "olive oil",
+      "grams": 1.8,
+      "kcal": 15.6,
+      "fat_g": 1.8,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "chard",
+      "grams": 1.8,
+      "kcal": 0.3,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "cherry tomatoes",
+      "grams": 1.8,
+      "kcal": 0.3,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "fish",
+      "grams": 44.2,
+      "kcal": 39.8,
+      "fat_g": 5.7,
+      "carbs_g": 0,
+      "protein_g": 8.1
+    },
+    {
+      "name": "chive",
+      "grams": 0.1,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "shallots",
+      "grams": 0.9,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "garlic",
+      "grams": 0,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "parsley",
+      "grams": 0.4,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "lemon juice",
+      "grams": 0.9,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "kale",
+      "grams": 2.2,
+      "kcal": 1.1,
+      "fat_g": 0,
+      "carbs_g": 0.2,
+      "protein_g": 0.1
+    },
+    {
+      "name": "salt",
+      "grams": 0.1,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "wheat berry",
+      "grams": 8.8,
+      "kcal": 8,
+      "fat_g": 0,
+      "carbs_g": 1.7,
+      "protein_g": 0.4
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563565683/rgb.png",
+  "image_sha256": "98f03ffb0e30b4e0bee8eab5f6f624bd9970d377661f8d39cf03237845d2070d"
+}

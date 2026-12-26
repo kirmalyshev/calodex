@@ -1,0 +1,156 @@
+{
+  "source_dish_id": "dish_1560526552",
+  "kcal": 359.2,
+  "total_grams": 319,
+  "fat_g": 21.8,
+  "carbs_g": 28,
+  "protein_g": 14.6,
+  "ingredients": [
+    {
+      "name": "salt",
+      "grams": 0.2,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "sausage",
+      "grams": 18,
+      "kcal": 62,
+      "fat_g": 4.9,
+      "carbs_g": 0.8,
+      "protein_g": 3.5
+    },
+    {
+      "name": "pineapple",
+      "grams": 56,
+      "kcal": 28,
+      "fat_g": 0.1,
+      "carbs_g": 7.3,
+      "protein_g": 0.3
+    },
+    {
+      "name": "blueberries",
+      "grams": 6.6,
+      "kcal": 3.8,
+      "fat_g": 0,
+      "carbs_g": 1,
+      "protein_g": 0
+    },
+    {
+      "name": "spinach (raw)",
+      "grams": 42.9,
+      "kcal": 9.9,
+      "fat_g": 0.2,
+      "carbs_g": 1.5,
+      "protein_g": 1.2
+    },
+    {
+      "name": "parsley",
+      "grams": 0.3,
+      "kcal": 0.1,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "mustard greens",
+      "grams": 2.5,
+      "kcal": 0.7,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0.1
+    },
+    {
+      "name": "potatoes",
+      "grams": 54,
+      "kcal": 41.6,
+      "fat_g": 0.1,
+      "carbs_g": 9.2,
+      "protein_g": 1.1
+    },
+    {
+      "name": "berries",
+      "grams": 44,
+      "kcal": 25.1,
+      "fat_g": 0.1,
+      "carbs_g": 6.2,
+      "protein_g": 0.3
+    },
+    {
+      "name": "tomatoes",
+      "grams": 1.2,
+      "kcal": 0.4,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "scrambled eggs",
+      "grams": 77,
+      "kcal": 114,
+      "fat_g": 8.5,
+      "carbs_g": 1.2,
+      "protein_g": 7.7
+    },
+    {
+      "name": "vinegar",
+      "grams": 2.3,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "mustard",
+      "grams": 0.5,
+      "kcal": 0.3,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "cucumbers",
+      "grams": 2,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "almonds",
+      "grams": 1.3,
+      "kcal": 7.6,
+      "fat_g": 0.7,
+      "carbs_g": 0.3,
+      "protein_g": 0.3
+    },
+    {
+      "name": "olive oil",
+      "grams": 7.3,
+      "kcal": 64.3,
+      "fat_g": 7.3,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "garlic",
+      "grams": 0.2,
+      "kcal": 0.3,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "carrot",
+      "grams": 2.6,
+      "kcal": 1.1,
+      "fat_g": 0,
+      "carbs_g": 0.3,
+      "protein_g": 0
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560526552/rgb.png",
+  "image_sha256": "53b530e97b5b2a3156197af1e23e4cdf380a5af27c8d90ba75e68235d7d0f73f"
+}

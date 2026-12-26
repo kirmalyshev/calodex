@@ -1,0 +1,44 @@
+{
+  "source_dish_id": "dish_1564073716",
+  "kcal": 214.5,
+  "total_grams": 295,
+  "fat_g": 6.1,
+  "carbs_g": 11.2,
+  "protein_g": 24.8,
+  "ingredients": [
+    {
+      "name": "scrambled eggs",
+      "grams": 40,
+      "kcal": 59.2,
+      "fat_g": 4.4,
+      "carbs_g": 0.6,
+      "protein_g": 4
+    },
+    {
+      "name": "olive oil",
+      "grams": 1.3,
+      "kcal": 11.2,
+      "fat_g": 1.3,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "sweet potato",
+      "grams": 50.7,
+      "kcal": 38.6,
+      "fat_g": 0,
+      "carbs_g": 9.1,
+      "protein_g": 0.5
+    },
+    {
+      "name": "egg whites",
+      "grams": 203,
+      "kcal": 105.6,
+      "fat_g": 0.4,
+      "carbs_g": 1.4,
+      "protein_g": 20.3
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1564073716/rgb.png",
+  "image_sha256": "cddca33d5f066929798c17068134e0aa94ef41c2e57aa92d0ef4cfe0fa3e5d83"
+}
