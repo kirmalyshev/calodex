@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { lintCopy } from "./claims.ts";
 import { DEFAULT_MEAL_REMINDERS, type MealReminders } from "./meal-reminders.ts";
 import { barrierValues } from "./onboarding.ts";
-import { personalRoad, type PersonalRoadInput } from "./personal-road.ts";
+import { dropYearAbbrev, personalRoad, type PersonalRoadInput } from "./personal-road.ts";
 import cases from "./personal-road.stops.cases.json";
 import { explainTargets } from "./targets.ts";
 import { SITUATIONS, type Barrier, type Goal, type Profile, type Situation } from "./types.ts";
@@ -221,3 +221,12 @@ it("drops the year's abbreviation where ICU writes one", () => {
     expect(road({}, { lang }).end?.label, lang).toMatch(/ 202\d, /);
   }
 });
+
+// The space before "г."/"р." is whatever white space the runtime's ICU wrote: an ordinary one
+// in bun, U+00A0 or U+202F on a phone.
+for (const [name, space] of [["an ordinary space", " "], ["U+00A0", "\u00A0"], ["U+202F", "\u202F"]] as const) {
+  it(`drops the year's abbreviation after ${name}`, () => {
+    expect(dropYearAbbrev(`май 2027${space}г.`)).toBe("май 2027");
+    expect(dropYearAbbrev(`травень 2027${space}р.`)).toBe("травень 2027");
+  });
+}
