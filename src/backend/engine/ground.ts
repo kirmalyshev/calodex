@@ -403,65 +403,17 @@ export function recomputeFromSnapshot(item: MealItem, food: FoodSnapshot): MealI
 }
 
 /**
- * Per nutrient, what the items' catalog coverage says (#1363): `catalog` is
- * `Σ grams × per100 / 100` over the items whose snapshot carries it; `rest` is the share of the
- * plate the others hold — the kcal basis `widen` splits its macro pool by, grams standing in when
- * no item carries a positive kcal. An item the catalog cannot price keeps `rest` above zero even
- * at a nil share, so `rest === 0` is exactly "every item supplies the nutrient" — the certain
- * answer `verdictsOf` and the edit path read, and never a partial sum for a partly covered list.
- */
-function microSplit(items: readonly MealItem[]): Record<typeof SNAPSHOT_MICROS[number], { catalog: number; rest: number }> {
-  const kcal = items.map((i) => Math.max(0, i.kcal ?? 0));
-  const kcalSum = kcal.reduce((s, v) => s + v, 0);
-  const basis = kcalSum > 0 ? kcal : items.map((i) => Math.max(0, i.grams));
-  const total = basis.reduce((s, v) => s + v, 0);
-  const share = (n: number) => (total > 0 ? basis[n]! / total : 1 / items.length);
-  const out = {} as Record<typeof SNAPSHOT_MICROS[number], { catalog: number; rest: number }>;
-  for (const k of SNAPSHOT_MICROS) {
-    let catalog = 0, rest = 0;
-    items.forEach((i, n) => {
-      const per100 = i.food?.per100[k];
-      if (per100 !== undefined) catalog += (i.grams * per100) / 100;
-      else rest += Math.max(share(n), Number.EPSILON);
-    });
-    out[k] = { catalog, rest };
-  }
-  return out;
-}
-
-/**
- * The meal's satfat, fibre, sugar and sodium from the catalog, PER NUTRIENT (#566): the
- * `Σ grams × per100 / 100` only when the rest's share of the plate is zero — every item grounded
- * and its snapshot carrying that nutrient. Any other nutrient is absent, and the caller keeps the
- * model's (or the scaled stored) figure.
+ * The meal's satfat, fibre, sugar and sodium from the catalog, PER NUTRIENT (#566): a nutrient is
+ * `Σ grams × per100 / 100` only when every item is grounded and its snapshot carries that nutrient.
+ * Any other nutrient is absent, and the caller keeps the model's (or the scaled stored) figure.
  */
 export function catalogMicros(items: readonly MealItem[]): Partial<Record<typeof SNAPSHOT_MICROS[number], number>> {
   const out: Partial<Record<typeof SNAPSHOT_MICROS[number], number>> = {};
   if (items.length === 0) return out;
-  const split = microSplit(items);
   for (const k of SNAPSHOT_MICROS) {
-    if (split[k].rest === 0) out[k] = round1(split[k].catalog);
-  }
-  return out;
-}
-
-/**
- * The meal's four micros once grounding has run, PER NUTRIENT (#1363): the catalog's figure over
- * the items it covers, PLUS the model's meal-level figure for the rest's share of the plate. A
- * nutrient every item supplies is the catalog's alone; one no item supplies stays the model's
- * figure whole; a row silent on one nutrient costs that item's share alone, never the other
- * three. Never the model's whole-meal figure on top of the catalog's.
- */
-export function mergedMicros(
-  items: readonly MealItem[],
-  model: Pick<AnalyzedMeal, typeof SNAPSHOT_MICROS[number]>,
-): Record<typeof SNAPSHOT_MICROS[number], number> {
-  // A plate with no items is the model's whole answer: nothing is catalog-priced to split.
-  if (items.length === 0) return { ...model };
-  const split = microSplit(items);
-  const out = {} as Record<typeof SNAPSHOT_MICROS[number], number>;
-  for (const k of SNAPSHOT_MICROS) {
-    out[k] = round1(split[k].catalog + model[k] * split[k].rest);
+    if (items.every((i) => i.food?.per100[k] !== undefined)) {
+      out[k] = round1(items.reduce((s, i) => s + (i.grams * (i.food?.per100[k] ?? 0)) / 100, 0));
+    }
   }
   return out;
 }
@@ -495,7 +447,7 @@ export async function groundAnalysis(
     }
   }));
   console.error(`[eait] grounding: ${grounded}/${items.length} items from the catalog`);
-  return { analysis: { ...analysis, ...mergedMicros(items, analysis), items }, grounded };
+  return { analysis: { ...analysis, ...catalogMicros(items), items }, grounded };
 }
 
 /**
