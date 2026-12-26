@@ -418,6 +418,21 @@ function physical(path: string): string {
   try { return realpathSync(path); } catch { return path; }
 }
 
+const lockMessage = (reason: string) => `it is locked${reason === "" ? "" : ` — ${reason}`}`;
+
+/**
+ * Re-read THIS worktree's lock directly from git — never from a `Row` built when a table opened or
+ * a batch started. Refuses when locked, no longer registered, or git could not answer.
+ */
+export function liveLockBlocker(path: string, mainPath: string): string | null {
+  const out = sh(["git", "-C", mainPath, "worktree", "list", "--porcelain"]);
+  if (out === null) return "its git worktree list could not be read";
+  const target = physical(path);
+  const entry = parseWorktrees(out).find((e) => physical(e.path) === target);
+  if (!entry) return "it is no longer a registered worktree";
+  return entry.locked !== undefined ? lockMessage(entry.locked) : null;
+}
+
 /**
  * The refusals that belong to THIS repository even when its caller has already judged the work:
  * which checkout the target is, whether it can be removed at all, and whether its env file can
@@ -439,7 +454,7 @@ export function localRetireBlocker(r: Row, mainPath: string, cwd: string): strin
   // worktree remove` refuses a locked worktree too, but only after the plan has already dropped
   // its databases and env files — a gutted tree left standing. Refuse before any step runs, and
   // say the lock's reason so a lock somebody else took still explains itself.
-  if (r.locked !== undefined) return `it is locked${r.locked === "" ? "" : ` — ${r.locked}`}`;
+  if (r.locked !== undefined) return lockMessage(r.locked);
   // A missing directory is NOT a refusal: clearing that entry is the one useful thing left.
   if (!r.exists) return null;
   return retireDatabases(r.path).blocker;
@@ -462,6 +477,43 @@ export function retireBlocker(r: Row, mainPath: string, cwd: string): string | n
   if (dirty === null) return "its git status could not be read";
   if (dirty > 0) return `it has ${dirty} uncommitted change${dirty === 1 ? "" : "s"}`;
   return null;
+}
+
+export type ActionKind = "stop" | "clean" | "retire";
+
+/**
+ * Plan `stop`, `clean` or `retire` for the rows picked in `./dev ls` against git's LIVE worktree
+ * list rather than the snapshot drawn when the table opened. A lock taken, a branch switched or a
+ * worktree removed since the last redraw is seen before any confirmation modal or step.
+ */
+export function planAction(
+  kind: ActionKind,
+  chosen: Row[],
+  mainPath: string,
+  cwd: string,
+): { plans: Array<[Row, Step[]]>; refused: string[] } {
+  const porcelain = sh(["git", "-C", mainPath, "worktree", "list", "--porcelain"]);
+  if (porcelain === null) {
+    return { plans: [], refused: chosen.map((r) => `${r.branch}: its git worktree list could not be read`) };
+  }
+  const byPath = new Map(parseWorktrees(porcelain).map((e) => [physical(e.path), e]));
+  const plans: Array<[Row, Step[]]> = [];
+  const refused: string[] = [];
+  for (const stale of chosen) {
+    const entry = byPath.get(physical(stale.path));
+    if (!entry) {
+      if (kind === "retire") refused.push(`${stale.branch}: it is no longer a registered worktree`);
+      continue;
+    }
+    const r: Row = { ...stale, branch: entry.branch, locked: entry.locked, exists: existsSync(entry.path) };
+    if (kind === "retire") {
+      const why = retireBlocker(r, mainPath, cwd);
+      if (why) { refused.push(`${r.branch}: ${why}`); continue; }
+    }
+    const steps = kind === "stop" ? stopPlan(r) : kind === "clean" ? cleanPlan(r) : retirePlan(r, mainPath);
+    if (steps.length > 0) plans.push([r, steps]);
+  }
+  return { plans, refused };
 }
 
 /** A plan as the confirmation shows it: the path folded to `<worktree>` so the commands read. */
@@ -570,35 +622,32 @@ async function interactive(initial: Row[], mainPath: string): Promise<void> {
     return k === "\r" || k === "\n" || k === "y" || k === "Y";
   };
 
-  const runPlan = (name: string, steps: Step[]): void => {
-    runSteps(name, steps, (text, ok) => log.push(`${ok ? GREEN : RED}${text.slice(0, 1)}${RESET}${text.slice(1)}`));
+  const runPlan = (kind: ActionKind, r: Row, steps: Step[]): void => {
+    const emit = (text: string, ok: boolean) => log.push(`${ok ? GREEN : RED}${text.slice(0, 1)}${RESET}${text.slice(1)}`);
+    if (kind === "retire") {
+      const why = liveLockBlocker(r.path, mainPath);
+      if (why) { emit(`✗ ${r.branch}: ${why}`, false); return; }
+    }
+    runSteps(r.branch, steps, emit);
   };
 
-  const act = async (kind: "stop" | "clean" | "retire"): Promise<void> => {
+  const act = async (kind: ActionKind): Promise<void> => {
     const chosen = targets();
     if (chosen.length === 0) return;
-    const plans: Array<[Row, Step[]]> = [];
-    const refused: string[] = [];
-    for (const r of chosen) {
-      if (kind === "retire") {
-        const why = retireBlocker(r, mainPath, cwd);
-        if (why) { refused.push(`${YELLOW}·${RESET} ${r.branch}: ${why}`); continue; }
-      }
-      const steps = kind === "stop" ? stopPlan(r) : kind === "clean" ? cleanPlan(r) : retirePlan(r, mainPath);
-      if (steps.length > 0) plans.push([r, steps]);
-    }
-    if (plans.length === 0) { log = refused.length > 0 ? refused : [`${DIM}nothing to do${RESET}`]; return; }
+    const { plans, refused } = planAction(kind, chosen, mainPath, cwd);
+    const refusedStyled = refused.map((l) => `${YELLOW}·${RESET} ${l}`);
+    if (plans.length === 0) { log = refusedStyled.length > 0 ? refusedStyled : [`${DIM}nothing to do${RESET}`]; return; }
     const verb = kind === "retire" ? "Retire" : kind === "stop" ? "Stop" : "Clean";
     const tail = kind === "retire" ? " This cannot be undone." : "";
-    const detail = [...refused.map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")), ...(refused.length ? [""] : []),
+    const detail = [...refused.map((l) => `· ${l}`), ...(refused.length ? [""] : []),
       ...plans.flatMap(([r, st]) => planLines(r.path, st))];
     if (!await ask(`${verb} ${plans.map(([r]) => r.branch).join(", ")}?${tail}`, detail)) {
       log = [`${DIM}cancelled${RESET}`];
       return;
     }
-    log = refused;
+    log = refusedStyled;
     // Per worktree, so one that fails halfway does not cancel the others.
-    for (const [r, steps] of plans) runPlan(r.branch, steps);
+    for (const [r, steps] of plans) runPlan(kind, r, steps);
   };
 
   process.stdout.write(ALT_ON);

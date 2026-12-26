@@ -8,9 +8,11 @@ import { test, expect, describe, beforeAll, beforeEach, afterAll } from "bun:tes
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync, mkdirSync, cpSync, readFileSync, chmodSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { build } from "./dev-ls.ts";
+import { build, planAction, sh } from "./dev-ls.ts";
+import { parseWorktrees } from "./dev-env.ts";
 
 const HAS_PROC_TOOLS = Boolean(Bun.which("lsof")) && Boolean(Bun.which("ps")) && Boolean(Bun.which("bash")) && Boolean(Bun.which("nohup"));
+const HAS_PTY = Boolean(Bun.which("python3"));
 
 
 describe("./dev retire on a real repository", () => {
@@ -708,5 +710,197 @@ exit 0
     expect(out).not.toContain("env-only");
     rmSync(husk, { recursive: true, force: true });
     git(main, "worktree", "prune");
+  });
+});
+
+// An open `./dev ls` builds its table once at startup; a `git worktree lock` taken afterwards —
+// either before pressing `x` or while the confirmation modal is open — must stop the retire before
+// any step runs, rather than dropping databases and env files off the stale snapshot.
+describe("interactive ./dev ls sees a lock taken after the table was read", () => {
+  let dir = "", main = "", log = "";
+  const git = (cwd: string, ...args: string[]) => {
+    const r = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd, stdout: "pipe", stderr: "pipe" });
+    if (!r.success) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+  };
+  const calls = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
+  const ptyDriver = `
+import fcntl, os, pty, select, struct, subprocess, sys, termios, time
+
+cwd, stage, target, reason = sys.argv[1:5]
+cmd = sys.argv[5:]
+master, slave = pty.openpty()
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+env = dict(os.environ, NO_COLOR="1", TERM="xterm")
+proc = subprocess.Popen(cmd, cwd=cwd, stdin=slave, stdout=slave, stderr=slave, env=env, start_new_session=True)
+os.close(slave)
+
+buf = b""
+def wait_frames(n, timeout=10.0):
+    global buf
+    end = time.monotonic() + timeout
+    while buf.count(b"\\x1b[J") < n:
+        rem = end - time.monotonic()
+        if rem <= 0:
+            break
+        r, _, _ = select.select([master], [], [], min(rem, 0.2))
+        if r:
+            try:
+                chunk = os.read(master, 65536)
+                if not chunk:
+                    break
+                buf += chunk
+            except OSError:
+                break
+        elif proc.poll() is not None:
+            break
+
+wait_frames(1)
+os.write(master, b"j")
+wait_frames(2)
+if stage == "before_x":
+    subprocess.run(["git", "-C", cwd, "worktree", "lock", "--reason", reason, target], check=True)
+    os.write(master, b"x")
+    wait_frames(3)
+    last_frame = buf.split(b"\\x1b[J")[-2] if buf.count(b"\\x1b[J") >= 3 else buf
+    if b"confirm" in last_frame:
+        os.write(master, b"y")
+        wait_frames(4)
+elif stage == "during_modal":
+    os.write(master, b"x")
+    wait_frames(3)
+    subprocess.run(["git", "-C", cwd, "worktree", "lock", "--reason", reason, target], check=True)
+    os.write(master, b"y")
+    wait_frames(4)
+os.write(master, b"q")
+end = time.monotonic() + 5.0
+while proc.poll() is None and time.monotonic() < end:
+    r, _, _ = select.select([master], [], [], 0.1)
+    if r:
+        try:
+            chunk = os.read(master, 65536)
+            if not chunk:
+                break
+            buf += chunk
+        except OSError:
+            break
+if proc.poll() is None:
+    proc.kill()
+proc.wait()
+os.close(master)
+sys.stdout.write(buf.decode("utf-8", errors="replace"))
+sys.exit(proc.returncode)
+`;
+
+  const runInteractive = (stage: "before_x" | "during_modal", target: string, reason: string) => {
+    const r = Bun.spawnSync({
+      cmd: ["python3", "-c", ptyDriver, main, stage, target, reason, process.execPath, join(import.meta.dir, "dev-ls.ts")],
+      stdout: "pipe", stderr: "pipe",
+    });
+    return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+  };
+
+  beforeAll(() => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "dev-ls-lock-")));
+    main = join(dir, "main");
+    log = join(dir, "calls.log");
+    git(dir, "init", "-q", "--bare", "-b", "main", "origin.git");
+    git(dir, "clone", "-q", "origin.git", "main");
+    writeFileSync(join(main, ".gitignore"), ".env.worktree\n.eait-slot\n.dev/\n");
+    mkdirSync(join(main, "src", "scripts"), { recursive: true });
+    writeFileSync(join(main, "dev"), `#!/bin/sh
+echo "$(pwd -P): dev $@" >> "${log}"
+exit 0
+`);
+    chmodSync(join(main, "dev"), 0o755);
+    writeFileSync(join(main, "src", "scripts", "db.sh"), `#!/bin/sh
+echo "$(pwd -P): db.sh $@" >> "${log}"
+exit 0
+`);
+    chmodSync(join(main, "src", "scripts", "db.sh"), 0o755);
+    writeFileSync(join(main, "src", "scripts", "dev-env.ts"), `import { appendFileSync } from "node:fs";
+appendFileSync(${JSON.stringify(log)}, process.cwd() + ": dev-env.ts " + process.argv.slice(2).join(" ") + "\\n");
+`);
+    git(main, "add", "-A");
+    git(main, "commit", "-qm", "init");
+    git(main, "push", "-q", "origin", "main");
+  });
+  afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
+  beforeEach(() => { if (existsSync(log)) rmSync(log); });
+
+  const makeWt = (name: string) => {
+    const w = join(dir, name);
+    const db = name.replaceAll("-", "_");
+    git(main, "worktree", "add", "-q", "-b", name, w);
+    mkdirSync(join(w, ".dev"));
+    writeFileSync(join(w, ".env.worktree"), `EAIT_DB_NAME=eait_${db}\nEAIT_TEST_DB_NAME=eait_${db}__test\n`);
+    return w;
+  };
+
+  test("planAction re-reads git for retire, stop and clean instead of trusting stale rows", () => {
+    const bare = makeWt("bare-lock");
+    const gone = makeWt("removed-wt");
+    const moved = makeWt("moved-wt");
+    try {
+      const stale = build(parseWorktrees(sh(["git", "-C", main, "worktree", "list", "--porcelain"]) ?? ""));
+      const bareRow = stale.find((r) => r.path === bare)!;
+      const goneRow = stale.find((r) => r.path === gone)!;
+      const movedRow = stale.find((r) => r.path === moved)!;
+
+      // Mutate all three AFTER the snapshot was read.
+      git(main, "worktree", "lock", bare);
+      git(main, "worktree", "remove", "--force", gone);
+      git(moved, "checkout", "-q", "-b", "moved-now");
+
+      const retired = planAction("retire", [bareRow, goneRow], main, main);
+      expect(retired.plans).toEqual([]);
+      expect(retired.refused).toEqual([
+        "bare-lock: it is locked",
+        "removed-wt: it is no longer a registered worktree",
+      ]);
+
+      const stopped = planAction("stop", [goneRow, movedRow], main, main);
+      expect(stopped.refused).toEqual([]);
+      expect(stopped.plans.map(([r]) => r.branch)).toEqual(["moved-now"]);
+
+      const cleaned = planAction("clean", [goneRow, movedRow], main, main);
+      expect(cleaned.refused).toEqual([]);
+      expect(cleaned.plans.map(([r]) => r.branch)).toEqual(["moved-now"]);
+    } finally {
+      git(main, "worktree", "unlock", bare);
+      git(main, "worktree", "remove", "--force", bare);
+      git(main, "worktree", "remove", "--force", moved);
+    }
+  });
+
+  (HAS_PTY ? test : test.skip)("refuses x when locked after ./dev ls opened, before modal or any step", () => {
+    const w = makeWt("lock-open");
+    try {
+      const r = runInteractive("before_x", w, "locked while table open");
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("it is locked — locked while table open");
+      expect(r.out).not.toContain("Retire lock-open?");
+      expect(calls()).toBe("");
+      expect(existsSync(w)).toBe(true);
+      expect(existsSync(join(w, ".env.worktree"))).toBe(true);
+    } finally {
+      git(main, "worktree", "unlock", w);
+      git(main, "worktree", "remove", "--force", w);
+    }
+  });
+
+  (HAS_PTY ? test : test.skip)("refuses y when locked while the confirmation modal was open, before any step", () => {
+    const w = makeWt("lock-modal");
+    try {
+      const r = runInteractive("during_modal", w, "locked during modal");
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("Retire lock-modal?");
+      expect(r.out).toContain("it is locked — locked during modal");
+      expect(calls()).toBe("");
+      expect(existsSync(w)).toBe(true);
+      expect(existsSync(join(w, ".env.worktree"))).toBe(true);
+    } finally {
+      git(main, "worktree", "unlock", w);
+      git(main, "worktree", "remove", "--force", w);
+    }
   });
 });

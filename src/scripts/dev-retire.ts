@@ -15,13 +15,15 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { build, localRetireBlocker, retireDatabases, retirePlan, runSteps, sh, type Row } from "./dev-ls.ts";
+import { build, liveLockBlocker, localRetireBlocker, retireDatabases, retirePlan, runSteps, sh, type Row } from "./dev-ls.ts";
 import { parseWorktrees } from "./dev-env.ts";
 import { foreignProcesses, readProcessScan } from "./dev-procs.ts";
 import { mergedInOriginMain, mergedPrForHead, slugOf, unpushedCount } from "./dev-work.ts";
 
-/** The one shared retire execution: the plan, its database warning, then the steps. */
+/** The one shared retire execution: re-check the lock right before step 1, then run the plan. */
 export function runRetire(r: Row, here: string, force = false): boolean {
+  const why = liveLockBlocker(r.path, here);
+  if (why) { console.log(`✗ ${r.branch}: ${why}`); return false; }
   const warning = retireDatabases(r.path).warning;
   if (warning) console.error(`${r.branch}: ${warning}`);
   return runSteps(r.branch, retirePlan(r, here, force), (line) => console.log(line));

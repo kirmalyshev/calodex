@@ -3,7 +3,7 @@
 // dirty tree" is a question about git, not about a function's arguments.
 
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, existsSync, mkdirSync, chmodSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { verdict, type Facts } from "./dev-clean.ts";
@@ -95,5 +95,62 @@ describe("./dev clean on a real repository", () => {
     expect(code).toBe(0);
     expect(out).toContain("nothing to retire");
     expect(existsSync(wt("unmerged"))).toBe(true);
+  });
+
+  test("a lock taken while an earlier worktree is retiring stops the later one before any step", () => {
+    const raceDir = realpathSync(mkdtempSync(join(tmpdir(), "dev-clean-race-")));
+    try {
+      git(raceDir, "init", "-q", "--bare", "-b", "main", "origin.git");
+      git(raceDir, "clone", "-q", "origin.git", "main");
+      const main = join(raceDir, "main");
+      const log = join(raceDir, "calls.log");
+      const first = join(raceDir, "first");
+      const second = join(raceDir, "second");
+      writeFileSync(join(main, ".gitignore"), ".env.worktree\n.eait-slot\n.dev/\n");
+      mkdirSync(join(main, "src", "scripts"), { recursive: true });
+      // `first`'s stop step locks `second` mid-clean, after both were already judged STALE.
+      writeFileSync(join(main, "dev"), `#!/bin/sh
+here="$(pwd -P)"
+echo "$here: dev $@" >> "${log}"
+if [ "$here" = "${first}" ] && [ "$1" = "down" ]; then
+  git -C "${main}" worktree lock --reason "taken mid-clean" "${second}"
+fi
+exit 0
+`);
+      chmodSync(join(main, "dev"), 0o755);
+      writeFileSync(join(main, "src", "scripts", "db.sh"), `#!/bin/sh
+echo "$(pwd -P): db.sh $@" >> "${log}"
+exit 0
+`);
+      chmodSync(join(main, "src", "scripts", "db.sh"), 0o755);
+      writeFileSync(join(main, "src", "scripts", "dev-env.ts"), `import { appendFileSync } from "node:fs";
+appendFileSync(${JSON.stringify(log)}, process.cwd() + ": dev-env.ts " + process.argv.slice(2).join(" ") + "\\n");
+`);
+      git(main, "add", "-A");
+      git(main, "commit", "-qm", "init");
+      git(main, "push", "-q", "origin", "main");
+
+      for (const [name, p] of [["first", first], ["second", second]] as const) {
+        git(main, "worktree", "add", "-q", "-b", name, p);
+        mkdirSync(join(p, ".dev"));
+        writeFileSync(join(p, ".env.worktree"), `EAIT_DB_NAME=eait_${name}\nEAIT_TEST_DB_NAME=eait_${name}__test\n`);
+      }
+
+      const r = Bun.spawnSync({ cmd: ["bun", join(import.meta.dir, "dev-clean.ts")], cwd: main, stdout: "pipe", stderr: "pipe" });
+      const out = r.stdout.toString() + r.stderr.toString();
+      const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
+
+      expect(r.exitCode).toBe(1);
+      expect(out).toContain("✓ first: remove the worktree");
+      expect(out).toContain("second: it is locked — taken mid-clean");
+      expect(existsSync(first)).toBe(false);
+      expect(existsSync(second)).toBe(true);
+      expect(existsSync(join(second, ".env.worktree"))).toBe(true);
+      expect(calls).not.toContain(`${second}: dev down`);
+      expect(calls).not.toContain(`${second}: db.sh drop`);
+      expect(calls).not.toContain(`${second}: dev-env.ts clean`);
+    } finally {
+      rmSync(raceDir, { recursive: true, force: true });
+    }
   });
 });
