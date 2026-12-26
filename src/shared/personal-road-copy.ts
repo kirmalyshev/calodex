@@ -569,7 +569,7 @@ export const PERSONAL_ROAD_COPY: Localized<PersonalRoadCopy> = {
     titleOpen: "Kiitos!",
     today: "tänään",
     aroundDate: "noin {date}",
-    endByPlan: "{month}, suunnitelman mukaan",
+    endByPlan: "suunnitelmassa {month}",
     weighIn: "Käy vaa'alla",
     remindLunch: "Klo {time} muistutamme lounaasta",
     onePhoto: "Yksi kuva riittää",

@@ -54,6 +54,9 @@ describe("the three goals", () => {
     expect([r.shape, r.title, r.start?.weight, r.first?.weight, r.end?.weight])
       .toEqual(["gain", "Спасибо!\nИдём к 70кг", "64кг", "65кг", "70кг"]);
   });
+  it("puts the Finnish plan first in the end label", () => {
+    expect(road({}, { lang: "fi" }).end?.label).toMatch(/^suunnitelmassa \S+ 202\d$/);
+  });
   it("keep has the corridor and the week stop a week from today", () => {
     const r = road(KEEP);
     expect(r).toMatchObject({ shape: "keep", title: "Спасибо!\nДержим 61кг", first: null, end: { weight: "60–62кг", label: "" } });
