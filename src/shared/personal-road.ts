@@ -150,18 +150,18 @@ export function personalRoad(input: PersonalRoadInput): PersonalRoad {
   road.title = fill(say.titleReach, "weight", weight(target));
   road.end = {
     weight: weight(target),
-    // Russian ICU writes "апрель 2027 г."; the screen drops the "г.".
+    // ICU writes "апрель 2027 г." (ru, bg) and "квітень 2027 р." (uk); the screen drops the abbreviation.
     label: dated
-      ? fill(say.endByPlan, "month", projectionMonth(new Date(`${today}T12:00:00`), dated.weeks, lang).replace(/ г\.$/, ""))
+      ? fill(say.endByPlan, "month", projectionMonth(new Date(`${today}T12:00:00`), dated.weeks, lang).replace(/ [гр]\.$/, ""))
       : "",
   };
   const step = p.units === "imperial" ? 2 * KG_PER_LB : 1;
-  // Never the goal itself: that is the end of the road.
   if (dated && dated.kgToGo > step) {
-    road.first = {
-      weight: weight(current + Math.sign(target - current) * step),
-      label: fill(say.aroundDate, "date", dayLabel(Math.round((7 * step) / dated.kgPerWeek))),
-    };
+    const next = weight(current + Math.sign(target - current) * step);
+    // Never the goal or today's weight as SHOWN: whole pounds can round two weights into one.
+    if (next !== road.end.weight && next !== road.start!.weight) {
+      road.first = { weight: next, label: fill(say.aroundDate, "date", dayLabel(Math.round((7 * step) / dated.kgPerWeek))) };
+    }
   }
   return road;
 }

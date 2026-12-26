@@ -209,3 +209,15 @@ describe("already at or past the target", () => {
     });
   }
 });
+
+it("leaves the first stop out when in pounds it reads as the target", () => {
+  // 126lb to 124lb, stored to 0.1kg: 1kg apart, more than 2lb, and the first 2lb is the target.
+  const r = road({ units: "imperial", weight_kg: 57.2, target_weight_kg: 56.2 }, { lang: "en" });
+  expect([r.start?.weight, r.end?.weight, r.first]).toEqual(["126lb", "124lb", null]);
+});
+
+it("drops the year's abbreviation where ICU writes one", () => {
+  for (const lang of ["ru", "uk", "bg"] as const) {
+    expect(road({}, { lang }).end?.label, lang).toMatch(/ 202\d, /);
+  }
+});

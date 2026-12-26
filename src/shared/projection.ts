@@ -16,7 +16,7 @@
 // says sixty-five weeks and not ten, and that is the whole reason it exists.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 //
-// WHAT IT DELIBERATELY DOES NOT PRODUCE. No day-precise date and no weight curve. The incumbent's
+// WHAT IT DELIBERATELY DOES NOT PRODUCE. No day-precise date (one exception: `personal-road.ts` dates the first kilogram, days ahead, as "around") and no weight curve. The incumbent's
 // onboarding draws both; both are false precision on a horizon measured in months, and a curve
 // implies a smoothness that bodyweight does not have. Weeks and a month name is what the arithmetic
 // actually supports.
