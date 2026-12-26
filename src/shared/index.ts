@@ -6,6 +6,8 @@ export * from "./types.ts";
 export * from "./targets.ts";
 export * from "./restrictions.ts";
 export * from "./projection.ts";
+export * from "./personal-road.ts";
+export * from "./personal-road-copy.ts";
 export * from "./results.ts";
 export * from "./onboarding.ts";
 export * from "./onboarding-chat-copy.ts";

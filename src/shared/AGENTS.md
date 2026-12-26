@@ -21,6 +21,7 @@ a third implementation instead of the agreement between two.
 | `lang.ts` | `Localized<T>`, `t(lang)`, `LANGS_READY`, the two number formatters, and `localizedGaps`. |
 | `onboarding-content.ts`, `onboarding-chat-copy.ts`, `chat-copy.ts`, `health-copy.ts`, `verdicts.ts` | the WORDS, keyed by language. The rules stay in the file beside each. |
 | `perf.ts` | `PERF_SCREENS` and every screen's budget. |
+| `personal-road.ts`, `personal-road-copy.ts` | the screen after payment: which answers become stops, the road's weights and dates, and its words. |
 | `entitlement.ts`, `chat.ts`, `thread.ts`, `projection.ts`, `claims.ts`, `notifications.ts` | same rule: one definition, two consumers. |
 | `outbox.ts` | the turns a client could not send (#708): the order, the holds, and what is retried under the same id. The phone and the browser persist it; this decides it. |
 | `palette.ts`, `design.ts`, `assets/fonts/` | the Register P design tokens (#78): both palettes and the macro tones, the type ramp, radii, spacing, the motion vocabulary and its generated CSS, and the one typeface's files. `fontFaces()`/`motionCss()` emit the CSS so no surface retypes a value. |
