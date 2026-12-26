@@ -29,6 +29,12 @@ export const LeanSchema = z.object({
   protein_g: z.number().nonnegative(),
   carbs_g: z.number().nonnegative(),
   fat_g: z.number().nonnegative(),
+  // The four at meal level, next to the macros — sodium in milligrams (#1363). Required like the
+  // macros: a figure the model did not give is a schema retry, never a zero `widen` invents.
+  satfat_g: z.number().nonnegative(),
+  fiber_g: z.number().nonnegative(),
+  sugar_g: z.number().nonnegative(),
+  sodium_mg: z.number().nonnegative(),
   confidence: z.enum(["low", "medium", "high"]),
   notes: z.string(),
   question: MealAnalysisSchema.shape.question,
@@ -42,7 +48,6 @@ export function widen(l: z.infer<typeof LeanSchema>): z.infer<typeof MealAnalysi
   const share = (v: number, k: number) => Math.round(((v * k) / sum) * 10) / 10;
   return {
     ...l,
-    satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0,
     items: l.items.map((i, n) => ({
       ...i, kcal: Math.round(kc[n]!),
       protein_g: share(l.protein_g, kc[n]!), carbs_g: share(l.carbs_g, kc[n]!), fat_g: share(l.fat_g, kc[n]!),
@@ -64,9 +69,8 @@ export function leanStreamItem(i: z.infer<typeof LeanItemSchema>): MealItem {
  * asked for the lean one, so `--demo` walks the same item events a billed lean turn does.
  */
 export function toLean(analysis: AnalyzedMeal): z.infer<typeof LeanSchema> {
-  const { satfat_g: _s, fiber_g: _f, sugar_g: _u, sodium_mg: _n, ...rest } = analysis;
   return {
-    ...rest,
+    ...analysis,
     // `MealAnalysis.confidence` is a plain string; an analyzer's own values are the enum's three.
     confidence: analysis.confidence as z.infer<typeof LeanSchema>["confidence"],
     items: analysis.items.map((i) => ({

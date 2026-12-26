@@ -1297,6 +1297,28 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(meal.kcal).toBe(656); // 248 + 264 + 54 + 90 — salmon's slot went to the chicken.
   });
 
+  it("replaces the zeros an old lean write left on the four micros (#1363)", async () => {
+    // A meal written while the lean schema still hardcoded the four carries 0s. A correction
+    // that re-keys every item leaves nothing kept, so the answer's own figures land — the stored
+    // zeros scaled by the kcal move is only the estimate for a KEPT row's share.
+    const ZEROS: AnalyzedMeal = { ...PLATE, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 };
+    const ALL_KEYED: CorrectedMeal = {
+      ...PLATE,
+      items: PLATE.items.map((it, i) => ({ ...it, from_index: i })),
+    };
+    const d = makeDeps({}, { ...demoPorts(), analyzePhoto: async () => ZEROS,
+      routeText: async () => ({ intent: "correction" as const, analysis: ALL_KEYED }) });
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    expect(await store.getMeal(userId, first.mealId)).toMatchObject({ satfat_g: 0, sodium_mg: 0 });
+
+    const res = await handleText(d, userId, { text: "it was that plate", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    expect(await store.getMeal(userId, first.mealId)).toMatchObject({
+      satfat_g: 4, fiber_g: 6, sugar_g: 2, sodium_mg: 120,
+    });
+  });
+
   it("keys a correction to the right item when two share a name", async () => {
     // Rice AND fried rice on one plate, "the fried rice was 50 g": a first-match name merge handed
     // the answer to the plain rice and deleted the fried one. `from_index: 1` says which.
@@ -3901,7 +3923,9 @@ describe("the lean photo switch", () => {
   const LEAN_DOC = JSON.stringify({
     isFood: true, scale: { reference: "plate" },
     items: [{ name: "Rice", name_en: "white rice, cooked", grams: 200, kcal_per_100g: 130 }],
-    kcal: 400, protein_g: 30, carbs_g: 60, fat_g: 10, confidence: "high", notes: "", question: null,
+    kcal: 400, protein_g: 30, carbs_g: 60, fat_g: 10,
+    satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240,
+    confidence: "high", notes: "", question: null,
   });
   /** An analyzer answering the lean shape, which records whether it was asked for it. */
   const leanLlm = (seen: (boolean | undefined)[]): LlmPorts => ({
@@ -3949,6 +3973,45 @@ describe("the lean photo switch", () => {
     d.store.switchEnabled = async () => { throw new Error("db down"); };
     expect((await logPhotoMeal(d, await onboard(), photo())).kind).toBe("logged");
     expect(seen).toEqual([false]);
+  });
+
+  it("the lean answer's four meal-level micros land on the stored meal (#1363)", async () => {
+    const userId = await onboard();
+    await store.setSwitch("prompt.photo-lean", true, ADMIN);
+    const res = await logPhotoMeal(makeDeps({}, leanLlm([])), userId, photo());
+    if (res.kind !== "logged") throw new Error(`expected logged, got ${res.kind}`);
+    expect(await store.getMeal(userId, res.mealId)).toMatchObject({
+      satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240,
+    });
+  });
+
+  it("a label read takes the lean shape too, and keeps the printed per-serving figures (#1363)", async () => {
+    // The lean schema asks for the same four the label prints, so the carve-out that kept labels
+    // on the full prompt is gone: a label is the lean turn's cheapest plate.
+    const seen: (boolean | undefined)[] = [];
+    const labelDoc = JSON.stringify({
+      isFood: true,
+      items: [{ name: "Corn flakes", name_en: "corn flakes", grams: 30, kcal_per_100g: 379 }],
+      kcal: 114, protein_g: 2, carbs_g: 25, fat_g: 0.4,
+      satfat_g: 0.1, fiber_g: 1, sugar_g: 8, sodium_mg: 220,
+      confidence: "high", notes: "", question: null, labelRead: "read",
+    });
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      analyzePhoto: async (input) => {
+        seen.push(input.lean);
+        return widen(LeanSchema.parse(JSON.parse(labelDoc)));
+      },
+    };
+    const userId = await onboard();
+    await store.setSwitch("prompt.photo-lean", true, ADMIN);
+    const res = await logPhotoMeal(makeDeps({}, llm), userId, { ...photo(), label: true });
+    expect(res.kind).toBe("logged");
+    expect(seen).toEqual([true]);
+    if (res.kind !== "logged") throw new Error("unreachable");
+    expect(await store.getMeal(userId, res.mealId)).toMatchObject({
+      label: { servings: 1 }, satfat_g: 0.1, fiber_g: 1, sugar_g: 8, sodium_mg: 220,
+    });
   });
 });
 

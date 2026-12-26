@@ -14,6 +14,7 @@ const LEAN = {
     { name: "Olive oil (cooking)", name_en: "cooking oil", grams: 10, kcal_per_100g: 884, role: "cooking-fat" },
   ],
   kcal: 900, protein_g: 60, carbs_g: 80, fat_g: 30,
+  satfat_g: 8, fiber_g: 6, sugar_g: 21, sodium_mg: 420,
   confidence: "medium", notes: "estimated by eye", question: null,
 } as const;
 
@@ -34,8 +35,14 @@ describe("widen", () => {
     expect(out.items.reduce((s, i) => s + i.protein_g, 0)).toBeCloseTo(40, 0);
   });
 
-  test("the micros the lean schema does not ask for come back as zero, not absent", () => {
-    expect(out).toMatchObject({ satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 });
+  test("the four meal-level micros pass through untouched — never a per-item figure (#1363)", () => {
+    expect(out).toMatchObject({ satfat_g: 8, fiber_g: 6, sugar_g: 21, sodium_mg: 420 });
+    expect(out.items.every((i) => !("satfat_g" in i))).toBe(true);
+  });
+
+  test("a micro the model did not give is a schema failure, never a silent zero (#1363)", () => {
+    const { satfat_g: _s, ...missing } = LEAN;
+    expect(LeanSchema.safeParse(missing).success).toBe(false);
   });
 
   test("the role mark survives the widening", () => {

@@ -192,8 +192,9 @@ export async function analyzePhotos(
       // The model's own output, for the review row below (ieat-app#3422). It hears the accepted
       // reply once — a schema retry's text is a failed answer, not the one the meal was made from.
       onRaw: (a) => { rawAnswer.a = a; },
-      // A label is read for its sodium, sugar and fibre; the lean schema has no field for them.
-      lean: lean && !label,
+      // A label read asks for the same four micros the lean schema now carries (#1363), so the
+      // switch's shape covers labels too.
+      lean,
       ...(caption !== undefined ? { caption } : {}),
       ...(label !== undefined ? { label } : {}),
       localTime: localTime(zone, eaten),
@@ -235,8 +236,8 @@ export async function analyzePhotos(
     deps.store.recordRecognition(userId, {
       analysisId,
       model: rawAnswer.a?.modelServed ?? deps.config.llmModel,
-      // The port's own key: labels never read the lean shape, switch or no switch.
-      promptKey: rawAnswer.a?.promptKey ?? (lean && !label ? "analysis_lean" : "analysis"),
+      // The port's own key wins when it answered; the fallback mirrors the flag the call got.
+      promptKey: rawAnswer.a?.promptKey ?? (lean ? "analysis_lean" : "analysis"),
       promptVersion: rawAnswer.a?.promptVersion ?? null,
       raw: rawAnswer.a?.text ?? null,
       items: a.items,

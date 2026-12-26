@@ -97,7 +97,7 @@ describe("grounding items in the catalog", () => {
   });
 });
 
-describe("meal micronutrients from the catalog (#566)", () => {
+describe("meal micronutrients from the catalog and the model's share (#566, #1363)", () => {
   const micros = { satfat_g_per_100g: 2, fiber_g_per_100g: 3, sugar_g_per_100g: 4, sodium_mg_per_100g: 50 };
   const model2 = (name: string, grams: number) => ({ ...model(name, grams), name_en: name });
   const modelMeal = (items: AnalyzedMeal["items"]): AnalyzedMeal => ({
@@ -110,15 +110,25 @@ describe("meal micronutrients from the catalog (#566)", () => {
     expect(analysis).toMatchObject({ satfat_g: 2.5, fiber_g: 4.5, sugar_g: 6, sodium_mg: 75 });
   });
 
-  test("a miss keeps the model's values for the whole meal", async () => {
-    const { analysis } = await groundAnalysis(depsWith([ref("egg", 143, micros)]), modelMeal([model2("egg", 100), model2("mystery stew", 100)]));
+  test("nothing matched: the model's figures pass through whole", async () => {
+    const { analysis } = await groundAnalysis(depsWith([ref("chicken breast", 165)]), modelMeal([model2("mystery stew", 100)]));
     expect(analysis).toMatchObject({ satfat_g: 7, fiber_g: 7, sugar_g: 7, sodium_mg: 777 });
   });
 
-  test("the rule is per nutrient: a row without fibre leaves only fibre to the model", async () => {
+  test("a partly matched meal: the catalog's figure for the match, the model's share of the rest (#1363)", async () => {
+    const { analysis } = await groundAnalysis(depsWith([ref("egg", 143, micros)]), modelMeal([model2("egg", 100), model2("mystery stew", 100)]));
+    // The egg grounds at 143 kcal with the row's micros; the unmatched stew holds 150 of the
+    // plate's 293 kcal, so the model's meal-level figure covers that share only — never the
+    // whole figure stacked on the catalog's.
+    expect(analysis).toMatchObject({ satfat_g: 5.6, fiber_g: 6.6, sugar_g: 7.6, sodium_mg: 447.8 });
+  });
+
+  test("the rule is per nutrient: a row without fibre leaves the model's share for that item only", async () => {
     const catalog = [ref("egg", 143, micros), ref("toasted bread", 250, { ...micros, fiber_g_per_100g: null })];
     const { analysis } = await groundAnalysis(depsWith(catalog), modelMeal([model2("egg", 100), model2("toast", 100)]));
-    expect(analysis).toMatchObject({ satfat_g: 4, fiber_g: 7, sugar_g: 8, sodium_mg: 100 });
+    // Both rows answer satfat, sugar and sodium. For fibre the toast's row is silent, so the
+    // model's figure covers the toast's share of the kcal (250 of 393): 3 + 7 × 250/393.
+    expect(analysis).toMatchObject({ satfat_g: 4, fiber_g: 7.5, sugar_g: 8, sodium_mg: 100 });
   });
 });
 

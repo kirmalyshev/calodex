@@ -418,6 +418,41 @@ export function catalogMicros(items: readonly MealItem[]): Partial<Record<typeof
   return out;
 }
 
+/**
+ * The meal's four micros once grounding has run, PER NUTRIENT (#1363): the catalog's
+ * `Σ grams × per100 / 100` over the items whose snapshot carries it, PLUS the model's meal-level
+ * figure for the rest of the plate — the share of the kcal those items hold, the way `widen`
+ * shares the macros. A nutrient every item supplies is the catalog's alone; one no item supplies
+ * stays the model's figure whole; a row silent on one nutrient costs that item's share alone,
+ * never the other three. Never the model's whole-meal figure on top of the catalog's.
+ *
+ * `catalogMicros` stays the stricter question — "what does the catalog know with certainty" —
+ * which `verdictsOf` and the edit path read.
+ */
+export function mergedMicros(
+  items: readonly MealItem[],
+  model: Pick<AnalyzedMeal, typeof SNAPSHOT_MICROS[number]>,
+): Record<typeof SNAPSHOT_MICROS[number], number> {
+  // The split basis is each item's kcal, like `widen`'s pool — falling back to grams when no item
+  // carries a positive kcal, so an unmatched share is never lost to a plate that prices at zero.
+  const kcal = items.map((i) => Math.max(0, i.kcal ?? 0));
+  const kcalSum = kcal.reduce((s, v) => s + v, 0);
+  const basis = kcalSum > 0 ? kcal : items.map((i) => Math.max(0, i.grams));
+  const total = basis.reduce((s, v) => s + v, 0);
+  const share = (n: number) => (total > 0 ? basis[n]! / total : 1 / items.length);
+  const out = {} as Record<typeof SNAPSHOT_MICROS[number], number>;
+  for (const k of SNAPSHOT_MICROS) {
+    let catalog = 0, rest = 0;
+    items.forEach((i, n) => {
+      const per100 = i.food?.per100[k];
+      if (per100 !== undefined) catalog += (i.grams * per100) / 100;
+      else rest += share(n);
+    });
+    out[k] = round1(catalog + model[k] * rest);
+  }
+  return out;
+}
+
 /** The item with the catalog's nutrition and provenance for its grams. */
 function groundItem(item: MealItem, f: Complete): MealItem {
   // `ref` last: a stale one on the incoming item could never survive the row we just chose.
@@ -447,7 +482,7 @@ export async function groundAnalysis(
     }
   }));
   console.error(`[eait] grounding: ${grounded}/${items.length} items from the catalog`);
-  return { analysis: { ...analysis, ...catalogMicros(items), items }, grounded };
+  return { analysis: { ...analysis, ...mergedMicros(items, analysis), items }, grounded };
 }
 
 /**
