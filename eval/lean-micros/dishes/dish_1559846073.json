@@ -1,0 +1,28 @@
+{
+  "source_dish_id": "dish_1559846073",
+  "kcal": 39.3,
+  "total_grams": 85,
+  "fat_g": 0.3,
+  "carbs_g": 9.1,
+  "protein_g": 1.2,
+  "ingredients": [
+    {
+      "name": "mandarin oranges",
+      "grams": 53,
+      "kcal": 28.1,
+      "fat_g": 0.2,
+      "carbs_g": 6.9,
+      "protein_g": 0.4
+    },
+    {
+      "name": "broccoli",
+      "grams": 32,
+      "kcal": 11.2,
+      "fat_g": 0.1,
+      "carbs_g": 2.2,
+      "protein_g": 0.8
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1559846073/rgb.png",
+  "image_sha256": "f9d91986cad423c93f5f28fde601e5e0c19cd3b6036792a8f771f43f40d03089"
+}

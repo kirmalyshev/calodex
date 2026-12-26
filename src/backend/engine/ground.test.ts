@@ -110,6 +110,11 @@ describe("meal micronutrients from the catalog (#566)", () => {
     expect(analysis).toMatchObject({ satfat_g: 2.5, fiber_g: 4.5, sugar_g: 6, sodium_mg: 75 });
   });
 
+  test("nothing matched: the model's figures pass through whole (#1363)", async () => {
+    const { analysis } = await groundAnalysis(depsWith([ref("chicken breast", 165)]), modelMeal([model2("mystery stew", 100)]));
+    expect(analysis).toMatchObject({ satfat_g: 7, fiber_g: 7, sugar_g: 7, sodium_mg: 777 });
+  });
+
   test("a miss keeps the model's values for the whole meal", async () => {
     const { analysis } = await groundAnalysis(depsWith([ref("egg", 143, micros)]), modelMeal([model2("egg", 100), model2("mystery stew", 100)]));
     expect(analysis).toMatchObject({ satfat_g: 7, fiber_g: 7, sugar_g: 7, sodium_mg: 777 });

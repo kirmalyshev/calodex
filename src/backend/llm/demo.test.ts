@@ -253,4 +253,8 @@ test("input.lean streams the lean shape and answers the widened meal", async () 
   expect(items.every((i) => typeof i.kcal === "number")).toBe(true);
   // The returned meal is the full shape — every item priced, meal macros present.
   expect(meal.items.every((i) => typeof i.kcal === "number" && typeof i.protein_g === "number")).toBe(true);
+  // The lean shape carries the four meal-level micros now (#1363): the canned answer's stream
+  // shows them and the widened meal lands them, like a billed lean turn does.
+  expect((streamed as Record<string, unknown>).sodium_mg).toBe(meal.sodium_mg);
+  expect(meal.sodium_mg).toBeGreaterThan(0);
 });

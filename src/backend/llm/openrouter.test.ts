@@ -1810,7 +1810,9 @@ describe("the lean photo prompt", () => {
   const LEAN = {
     isFood: true, scale: { reference: "dinner plate", plate_diameter_cm: 26 },
     items: [{ name: "Rice", name_en: "white rice, cooked", grams: 200, kcal_per_100g: 130 }],
-    kcal: 400, protein_g: 30, carbs_g: 60, fat_g: 10, confidence: "high", notes: "", question: null,
+    kcal: 400, protein_g: 30, carbs_g: 60, fat_g: 10,
+    satfat_g: 3, fiber_g: 2, sugar_g: 1, sodium_mg: 180,
+    confidence: "high", notes: "", question: null,
   };
 
   test("input.lean sends the lean prompt and schema, and the answer is widened", async () => {
@@ -1825,7 +1827,8 @@ describe("the lean photo prompt", () => {
     expect(itemProps).not.toHaveProperty("protein_g");
     // Widened, never verbatim: the item carries kcal and the meal's macros split onto it.
     expect(out.items[0]).toMatchObject({ name: "Rice", grams: 200, kcal: 260, protein_g: 30, carbs_g: 60, fat_g: 10 });
-    expect(out.satfat_g).toBe(0);
+    // The four micros are the model's own meal-level figures, no longer written as zero (#1363).
+    expect(out).toMatchObject({ satfat_g: 3, fiber_g: 2, sugar_g: 1, sodium_mg: 180 });
   });
 
   test("without the flag the full prompt and schema go out as before", async () => {

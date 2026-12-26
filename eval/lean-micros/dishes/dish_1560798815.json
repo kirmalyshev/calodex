@@ -1,0 +1,76 @@
+{
+  "source_dish_id": "dish_1560798815",
+  "kcal": 405,
+  "total_grams": 341,
+  "fat_g": 15.4,
+  "carbs_g": 47,
+  "protein_g": 22.9,
+  "ingredients": [
+    {
+      "name": "cheese pizza",
+      "grams": 108,
+      "kcal": 287.2,
+      "fat_g": 10.2,
+      "carbs_g": 36.2,
+      "protein_g": 12.1
+    },
+    {
+      "name": "broccoli",
+      "grams": 31,
+      "kcal": 10.9,
+      "fat_g": 0.1,
+      "carbs_g": 2.2,
+      "protein_g": 0.7
+    },
+    {
+      "name": "kale",
+      "grams": 24.2,
+      "kcal": 11.9,
+      "fat_g": 0.2,
+      "carbs_g": 2.2,
+      "protein_g": 0.8
+    },
+    {
+      "name": "caesar dressing",
+      "grams": 4,
+      "kcal": 1.8,
+      "fat_g": 0.1,
+      "carbs_g": 0.2,
+      "protein_g": 0.1
+    },
+    {
+      "name": "tofu",
+      "grams": 81,
+      "kcal": 59.1,
+      "fat_g": 3.9,
+      "carbs_g": 1.5,
+      "protein_g": 6.5
+    },
+    {
+      "name": "parmesan cheese",
+      "grams": 2.5,
+      "kcal": 10.9,
+      "fat_g": 0.7,
+      "carbs_g": 0.1,
+      "protein_g": 1
+    },
+    {
+      "name": "croutons",
+      "grams": 0.2,
+      "kcal": 0.8,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "cauliflower",
+      "grams": 90,
+      "kcal": 22.5,
+      "fat_g": 0.3,
+      "carbs_g": 4.5,
+      "protein_g": 1.6
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1560798815/rgb.png",
+  "image_sha256": "06ef309a9249fc76c087eae315ca720a51521c7177669456bc4c18073375d57b"
+}

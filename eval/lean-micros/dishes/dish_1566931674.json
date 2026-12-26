@@ -1,0 +1,68 @@
+{
+  "source_dish_id": "dish_1566931674",
+  "kcal": 991,
+  "total_grams": 531,
+  "fat_g": 76.8,
+  "carbs_g": 23.1,
+  "protein_g": 58.4,
+  "ingredients": [
+    {
+      "name": "chicken",
+      "grams": 136,
+      "kcal": 224.4,
+      "fat_g": 4.9,
+      "carbs_g": 0,
+      "protein_g": 42.2
+    },
+    {
+      "name": "mixed greens",
+      "grams": 91,
+      "kcal": 25.5,
+      "fat_g": 0.4,
+      "carbs_g": 4.8,
+      "protein_g": 2
+    },
+    {
+      "name": "avocado",
+      "grams": 72,
+      "kcal": 115.2,
+      "fat_g": 10.8,
+      "carbs_g": 6.5,
+      "protein_g": 1.4
+    },
+    {
+      "name": "broccoli",
+      "grams": 71,
+      "kcal": 24.9,
+      "fat_g": 0.3,
+      "carbs_g": 5,
+      "protein_g": 1.7
+    },
+    {
+      "name": "parmesan cheese",
+      "grams": 27,
+      "kcal": 116.3,
+      "fat_g": 7.7,
+      "carbs_g": 1.1,
+      "protein_g": 10.4
+    },
+    {
+      "name": "olive oil",
+      "grams": 43,
+      "kcal": 380.1,
+      "fat_g": 43,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "olives",
+      "grams": 91,
+      "kcal": 104.7,
+      "fat_g": 9.7,
+      "carbs_g": 5.7,
+      "protein_g": 0.7
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1566931674/rgb.png",
+  "image_sha256": "27c9f0bebc8ec1a8d2b1c536e93ae85ce15e008bab2acc7150762a0ef428f4ad"
+}

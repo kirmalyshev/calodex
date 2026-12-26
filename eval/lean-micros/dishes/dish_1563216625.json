@@ -1,0 +1,84 @@
+{
+  "source_dish_id": "dish_1563216625",
+  "kcal": 171.5,
+  "total_grams": 109,
+  "fat_g": 4.3,
+  "carbs_g": 2.4,
+  "protein_g": 29.3,
+  "ingredients": [
+    {
+      "name": "salt",
+      "grams": 0.1,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "thyme",
+      "grams": 0.2,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0
+    },
+    {
+      "name": "olive oil",
+      "grams": 0.3,
+      "kcal": 3,
+      "fat_g": 0.3,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "wheat berry",
+      "grams": 9,
+      "kcal": 8.1,
+      "fat_g": 0,
+      "carbs_g": 1.7,
+      "protein_g": 0.4
+    },
+    {
+      "name": "parmesan cheese",
+      "grams": 2.2,
+      "kcal": 9.6,
+      "fat_g": 0.6,
+      "carbs_g": 0.1,
+      "protein_g": 0.9
+    },
+    {
+      "name": "spinach (raw)",
+      "grams": 2.2,
+      "kcal": 0.5,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0.1
+    },
+    {
+      "name": "cherry tomatoes",
+      "grams": 4.5,
+      "kcal": 0.8,
+      "fat_g": 0,
+      "carbs_g": 0.2,
+      "protein_g": 0
+    },
+    {
+      "name": "chicken breast",
+      "grams": 89.5,
+      "kcal": 147.9,
+      "fat_g": 3.2,
+      "carbs_g": 0,
+      "protein_g": 27.8
+    },
+    {
+      "name": "garlic",
+      "grams": 0.9,
+      "kcal": 1.3,
+      "fat_g": 0,
+      "carbs_g": 0.3,
+      "protein_g": 0.1
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563216625/rgb.png",
+  "image_sha256": "e1c8da38cc20bd69db348892c80c1a4b26b1b905d224b07f658e0d5dcdd219b9"
+}

@@ -1,0 +1,108 @@
+{
+  "source_dish_id": "dish_1563389114",
+  "kcal": 86.5,
+  "total_grams": 148,
+  "fat_g": 4.4,
+  "carbs_g": 11.3,
+  "protein_g": 2.6,
+  "ingredients": [
+    {
+      "name": "salt",
+      "grams": 0.4,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "carrot",
+      "grams": 61.1,
+      "kcal": 25.1,
+      "fat_g": 0.1,
+      "carbs_g": 6.1,
+      "protein_g": 0.6
+    },
+    {
+      "name": "broccoli",
+      "grams": 57,
+      "kcal": 20,
+      "fat_g": 0.2,
+      "carbs_g": 4,
+      "protein_g": 1.4
+    },
+    {
+      "name": "pecans",
+      "grams": 0.7,
+      "kcal": 4.8,
+      "fat_g": 0.5,
+      "carbs_g": 0.1,
+      "protein_g": 0.1
+    },
+    {
+      "name": "mustard",
+      "grams": 0.2,
+      "kcal": 0.1,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "olive oil",
+      "grams": 3.4,
+      "kcal": 30,
+      "fat_g": 3.4,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "blueberries",
+      "grams": 1.4,
+      "kcal": 0.8,
+      "fat_g": 0,
+      "carbs_g": 0.2,
+      "protein_g": 0
+    },
+    {
+      "name": "chard",
+      "grams": 3.5,
+      "kcal": 0.7,
+      "fat_g": 0,
+      "carbs_g": 0.1,
+      "protein_g": 0.1
+    },
+    {
+      "name": "arugula",
+      "grams": 19.5,
+      "kcal": 4.9,
+      "fat_g": 0.1,
+      "carbs_g": 0.7,
+      "protein_g": 0.5
+    },
+    {
+      "name": "vinegar",
+      "grams": 0.7,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "pepper",
+      "grams": 0,
+      "kcal": 0,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    },
+    {
+      "name": "garlic",
+      "grams": 0.1,
+      "kcal": 0.2,
+      "fat_g": 0,
+      "carbs_g": 0,
+      "protein_g": 0
+    }
+  ],
+  "image_url": "https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/imagery/realsense_overhead/dish_1563389114/rgb.png",
+  "image_sha256": "96ee2b8a149c58eb76ba56bda329db5c7a1bbb4b02128bfe3eb104e24a7decfd"
+}

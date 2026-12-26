@@ -1297,6 +1297,28 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(meal.kcal).toBe(656); // 248 + 264 + 54 + 90 — salmon's slot went to the chicken.
   });
 
+  it("replaces the zeros an old lean write left on the four micros (#1363)", async () => {
+    // A meal written while the lean schema still hardcoded the four carries 0s. A correction
+    // that re-keys every item leaves nothing kept, so the answer's own figures land — the stored
+    // zeros scaled by the kcal move is only the estimate for a KEPT row's share.
+    const ZEROS: AnalyzedMeal = { ...PLATE, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 };
+    const ALL_KEYED: CorrectedMeal = {
+      ...PLATE,
+      items: PLATE.items.map((it, i) => ({ ...it, from_index: i })),
+    };
+    const d = makeDeps({}, { ...demoPorts(), analyzePhoto: async () => ZEROS,
+      routeText: async () => ({ intent: "correction" as const, analysis: ALL_KEYED }) });
+    const userId = await onboard();
+    const first = await logged(d, userId);
+    expect(await store.getMeal(userId, first.mealId)).toMatchObject({ satfat_g: 0, sodium_mg: 0 });
+
+    const res = await handleText(d, userId, { text: "it was that plate", focusMealId: first.mealId });
+    if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
+    expect(await store.getMeal(userId, first.mealId)).toMatchObject({
+      satfat_g: 4, fiber_g: 6, sugar_g: 2, sodium_mg: 120,
+    });
+  });
+
   it("keys a correction to the right item when two share a name", async () => {
     // Rice AND fried rice on one plate, "the fried rice was 50 g": a first-match name merge handed
     // the answer to the plain rice and deleted the fried one. `from_index: 1` says which.
@@ -3818,6 +3840,38 @@ describe("text turns are grounded in the food catalog", () => {
     if (edited.kind !== "updated") throw new Error(`expected updated, got ${edited.kind}`);
     expect((await store.getMeal(userId, first.mealId))!).toMatchObject({ satfat_g: 1, fiber_g: 2, sugar_g: 3, sodium_mg: 40 });
   });
+
+  it("an edit over a partly grounded meal never presents a partial catalog sum as the total (#1363)", async () => {
+    await store.putFoodRefs([{ ...oats, satfat_g_per_100g: 1, fiber_g_per_100g: 2, sugar_g_per_100g: 3, sodium_mg_per_100g: 40 }]);
+    const userId = await onboard();
+    // A plate the catalog half-covers — the porridge grounds, the stew does not — keeps the
+    // model's own figures for the whole meal (#566's rule: the base only when all matched).
+    const half: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        item("oat porridge"),
+        { name: "stew", name_en: "mystery stew", grams: 100, kcal: 150, protein_g: 6, carbs_g: 10, fat_g: 9, kcal_per_100g: 150 },
+      ],
+      kcal: 290, protein_g: 11, carbs_g: 34, fat_g: 12, satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240,
+      confidence: "high", notes: "",
+    };
+    const res = await logPhotoMeal(makeDeps({}, { ...demoPorts(), analyzePhoto: async () => half }), userId, photo());
+    if (res.kind !== "logged") throw new Error(`expected logged, got ${res.kind}`);
+    const stored = (await store.getMeal(userId, res.mealId))!;
+    expect(stored).toMatchObject({ satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240 });
+
+    // Re-weighing the grounded item: the stew still carries no snapshot, so no nutrient is
+    // catalog-known — the stored figures scale by the kcal ratio (220/290), they do not become
+    // the porridge's 1/2/3/40 alone. A meal holding old zeros scales them the same way: an edit
+    // is not the fix for stored zeros, and it cannot make a partial sum look like the total.
+    const edited = await editMeal(deps, userId, res.mealId, {
+      items: stored.items.map((i) => (i.ref ? { ...i, grams: 100 } : i)),
+    });
+    if (edited.kind !== "updated") throw new Error(`expected updated, got ${edited.kind}`);
+    expect((await store.getMeal(userId, res.mealId))!).toMatchObject({
+      kcal: 220, satfat_g: 3, fiber_g: 3.8, sugar_g: 6.8, sodium_mg: 182.1,
+    });
+  });
 });
 
 // The admin's grounding switches (#563): separate per path, default on, read per request.
@@ -3901,7 +3955,9 @@ describe("the lean photo switch", () => {
   const LEAN_DOC = JSON.stringify({
     isFood: true, scale: { reference: "plate" },
     items: [{ name: "Rice", name_en: "white rice, cooked", grams: 200, kcal_per_100g: 130 }],
-    kcal: 400, protein_g: 30, carbs_g: 60, fat_g: 10, confidence: "high", notes: "", question: null,
+    kcal: 400, protein_g: 30, carbs_g: 60, fat_g: 10,
+    satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240,
+    confidence: "high", notes: "", question: null,
   });
   /** An analyzer answering the lean shape, which records whether it was asked for it. */
   const leanLlm = (seen: (boolean | undefined)[]): LlmPorts => ({
@@ -3949,6 +4005,68 @@ describe("the lean photo switch", () => {
     d.store.switchEnabled = async () => { throw new Error("db down"); };
     expect((await logPhotoMeal(d, await onboard(), photo())).kind).toBe("logged");
     expect(seen).toEqual([false]);
+  });
+
+  it("the lean answer's four meal-level micros land on the stored meal (#1363)", async () => {
+    const userId = await onboard();
+    await store.setSwitch("prompt.photo-lean", true, ADMIN);
+    const res = await logPhotoMeal(makeDeps({}, leanLlm([])), userId, photo());
+    if (res.kind !== "logged") throw new Error(`expected logged, got ${res.kind}`);
+    expect(await store.getMeal(userId, res.mealId)).toMatchObject({
+      satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240,
+    });
+  });
+
+  it("a scanned label stays on the full shape; a label the model finds itself reads the lean one (#1363)", async () => {
+    // label:true is a deliberate scan — its printed-figure read moves kcal and keeps the full
+    // prompt. An ordinary photo whose answer carries labelRead "read" is the lean turn, and its
+    // printed per-serving figures — the four included — land as the label read they are.
+    const seen: (boolean | undefined)[] = [];
+    const labelDoc = JSON.stringify({
+      isFood: true,
+      items: [{ name: "Corn flakes", name_en: "corn flakes", grams: 30, kcal_per_100g: 379 }],
+      kcal: 114, protein_g: 2, carbs_g: 25, fat_g: 0.4,
+      satfat_g: 0.1, fiber_g: 1, sugar_g: 8, sodium_mg: 220,
+      confidence: "high", notes: "", question: null, labelRead: "read",
+    });
+    const llm: LlmPorts = {
+      ...demoPorts(),
+      analyzePhoto: async (input) => {
+        seen.push(input.lean);
+        return widen(LeanSchema.parse(JSON.parse(labelDoc)));
+      },
+    };
+    const d = makeDeps({}, llm);
+    const userId = await onboard();
+    await store.setSwitch("prompt.photo-lean", true, ADMIN);
+    expect((await logPhotoMeal(d, userId, { ...photo(), label: true })).kind).toBe("logged");
+    const res = await logPhotoMeal(d, userId, photo());
+    expect(res.kind).toBe("logged");
+    expect(seen).toEqual([false, true]);
+    if (res.kind !== "logged") throw new Error("unreachable");
+    expect(await store.getMeal(userId, res.mealId)).toMatchObject({
+      label: { servings: 1 }, satfat_g: 0.1, fiber_g: 1, sugar_g: 8, sodium_mg: 220,
+    });
+  });
+
+  it("a declared ldl/kidneys verdict lands on the model's figures and stays absent on its zeros (#1363, #2190)", async () => {
+    const userId = await onboard({ restrictions: ["ldl", "kidneys"] });
+    await store.setSwitch("prompt.photo-lean", true, ADMIN);
+    const llm = (doc: string): LlmPorts => ({
+      ...demoPorts(),
+      analyzePhoto: async () => widen(LeanSchema.parse(JSON.parse(doc))),
+    });
+    const res = await logPhotoMeal(makeDeps({}, llm(LEAN_DOC)), userId, photo());
+    if (!isMeal(res)) throw new Error(`expected a meal, got ${res.kind}`);
+    expect(res.analysis.verdicts).toMatchObject({ ldl: "good", kidneys: "good" });
+
+    // The same lean answer with 0s is "unknown", never "none": nothing judges the plate.
+    const zeros = JSON.stringify({ ...JSON.parse(LEAN_DOC), satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0 });
+    const res0 = await logPhotoMeal(makeDeps({}, llm(zeros)), userId, photo());
+    if (!isMeal(res0)) throw new Error(`expected a meal, got ${res0.kind}`);
+    expect(res0.analysis.verdicts.ldl).toBeUndefined();
+    expect(res0.analysis.verdicts.kidneys).toBeUndefined();
+    expect(res0.analysis.verdicts.weight).toBeDefined();
   });
 });
 
