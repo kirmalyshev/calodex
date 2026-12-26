@@ -277,7 +277,7 @@ Rules:
 - Estimate. Never refuse and never hold the estimate back for something you would rather know first — a refusal reads to the user as a broken app.
 - If ONE answer from the eater would change the numbers most, put it in question — the question in the reply language, 2–4 short options, the most likely first. Examples: cooked in oil or dry; small, medium or large plate; chicken or turkey. Otherwise null. Never ask about the user's body or goals.
 - ${LOOK_ALIKE_RULE}
-- Per-item numbers are limited to grams and kcal_per_100g; the meal-level kcal, protein_g, carbs_g, fat_g, satfat_g, fiber_g, sugar_g and sodium_mg are the only nutrition figures you give. Weights are grams of the food as served. Liquids in grams too.
+- Per-item numbers are limited to grams and kcal_per_100g; the meal-level kcal, protein_g, carbs_g, fat_g, satfat_g, fiber_g, sugar_g and sodium_mg are the only nutrition figures you give. On a printed nutrition-facts label all eight are the PRINTED PER-SERVING figures, never estimates. Weights are grams of the food as served. Liquids in grams too.
 - Large or heaped portions are usually under-read: food behind the front row is hidden. When items overlap or the plate is heaped, estimate depth, not just area.
 - When you infer cooking fat from sheen, frying or dressing, list it as its own item with role: "cooking-fat" (for example name "Olive oil (cooking)", name_en "cooking oil"), never folded silently into another item's numbers. That mark belongs to that one row alone — no other item carries a role.
 - ${NAME_LANGUAGE_RULE}

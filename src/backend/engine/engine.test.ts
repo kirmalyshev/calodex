@@ -3840,6 +3840,39 @@ describe("text turns are grounded in the food catalog", () => {
     if (edited.kind !== "updated") throw new Error(`expected updated, got ${edited.kind}`);
     expect((await store.getMeal(userId, first.mealId))!).toMatchObject({ satfat_g: 1, fiber_g: 2, sugar_g: 3, sodium_mg: 40 });
   });
+
+  it("an edit over a partly grounded meal never presents a partial catalog sum as the total (#1363)", async () => {
+    await store.putFoodRefs([{ ...oats, satfat_g_per_100g: 1, fiber_g_per_100g: 2, sugar_g_per_100g: 3, sodium_mg_per_100g: 40 }]);
+    const userId = await onboard();
+    // A plate the catalog half-covers — the porridge grounds, the stew does not — stores the blend:
+    // the catalog's figure over the covered items plus the model's for the rest's share of the kcal.
+    const half: AnalyzedMeal = {
+      isFood: true,
+      items: [
+        item("oat porridge"),
+        { name: "stew", name_en: "mystery stew", grams: 100, kcal: 150, protein_g: 6, carbs_g: 10, fat_g: 9, kcal_per_100g: 150 },
+      ],
+      kcal: 290, protein_g: 11, carbs_g: 34, fat_g: 12, satfat_g: 4, fiber_g: 5, sugar_g: 9, sodium_mg: 240,
+      confidence: "high", notes: "",
+    };
+    const res = await logPhotoMeal(makeDeps({}, { ...demoPorts(), analyzePhoto: async () => half }), userId, photo());
+    if (res.kind !== "logged") throw new Error(`expected logged, got ${res.kind}`);
+    // 200 g porridge: 2/4/6/80 from the catalog; the stew holds 150 of the plate's 290 kcal.
+    const stored = (await store.getMeal(userId, res.mealId))!;
+    expect(stored).toMatchObject({ satfat_g: 4.1, fiber_g: 6.6, sugar_g: 10.7, sodium_mg: 204.1 });
+
+    // Re-weighing the grounded item: the stew still carries no snapshot, so no nutrient is
+    // catalog-known — the stored blend scales by the kcal ratio (220/290), it does not become the
+    // porridge's 1/2/3/40 alone. A meal holding old zeros scales them the same way: an edit is
+    // not the fix for stored zeros, and it cannot make a partial sum look like the total.
+    const edited = await editMeal(deps, userId, res.mealId, {
+      items: stored.items.map((i) => (i.ref ? { ...i, grams: 100 } : i)),
+    });
+    if (edited.kind !== "updated") throw new Error(`expected updated, got ${edited.kind}`);
+    expect((await store.getMeal(userId, res.mealId))!).toMatchObject({
+      kcal: 220, satfat_g: 3.1, fiber_g: 5, sugar_g: 8.1, sodium_mg: 154.8,
+    });
+  });
 });
 
 // The admin's grounding switches (#563): separate per path, default on, read per request.
@@ -3985,9 +4018,10 @@ describe("the lean photo switch", () => {
     });
   });
 
-  it("a label read takes the lean shape too, and keeps the printed per-serving figures (#1363)", async () => {
-    // The lean schema asks for the same four the label prints, so the carve-out that kept labels
-    // on the full prompt is gone: a label is the lean turn's cheapest plate.
+  it("a scanned label stays on the full shape; a label the model finds itself reads the lean one (#1363)", async () => {
+    // label:true is a deliberate scan — its printed-figure read moves kcal and keeps the full
+    // prompt. An ordinary photo whose answer carries labelRead "read" is the lean turn, and its
+    // printed per-serving figures — the four included — land as the label read they are.
     const seen: (boolean | undefined)[] = [];
     const labelDoc = JSON.stringify({
       isFood: true,
@@ -4003,11 +4037,13 @@ describe("the lean photo switch", () => {
         return widen(LeanSchema.parse(JSON.parse(labelDoc)));
       },
     };
+    const d = makeDeps({}, llm);
     const userId = await onboard();
     await store.setSwitch("prompt.photo-lean", true, ADMIN);
-    const res = await logPhotoMeal(makeDeps({}, llm), userId, { ...photo(), label: true });
+    expect((await logPhotoMeal(d, userId, { ...photo(), label: true })).kind).toBe("logged");
+    const res = await logPhotoMeal(d, userId, photo());
     expect(res.kind).toBe("logged");
-    expect(seen).toEqual([true]);
+    expect(seen).toEqual([false, true]);
     if (res.kind !== "logged") throw new Error("unreachable");
     expect(await store.getMeal(userId, res.mealId)).toMatchObject({
       label: { servings: 1 }, satfat_g: 0.1, fiber_g: 1, sugar_g: 8, sodium_mg: 220,
