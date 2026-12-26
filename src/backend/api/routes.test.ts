@@ -2602,10 +2602,23 @@ describe("GET /v1/meals/:id/card", () => {
     return { width: view.getUint32(16), height: view.getUint32(20) };
   };
 
-  it("returns the caller's rendered Story or Post, and no one else's meal", async () => {
+  // Every card is a full render, and a loaded machine makes each one several times slower. So the
+  // renders are spread over tests: one test holding all twelve ran into its limit on a busy host.
+  const loggedMeal = async () => {
     const token = await session();
-    const logged = await (await handle(photoRequest(token))).json() as { mealId: string };
-    const res = await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, token);
+    const { mealId } = await (await handle(photoRequest(token))).json() as { mealId: string };
+    const card = (query: string) => get(`${ROUTES.mealCard(mealId)}?format=${query}`, token);
+    const png = async (query: string) => {
+      const res = await card(query);
+      expect(res.status).toBe(200);
+      return Buffer.from(await res.arrayBuffer());
+    };
+    return { token, mealId, card, png };
+  };
+
+  it("returns the caller's rendered Story or Post, and no one else's meal", async () => {
+    const { mealId, card } = await loggedMeal();
+    const res = await card("story");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -2613,26 +2626,36 @@ describe("GET /v1/meals/:id/card", () => {
     expect(Array.from(bytes.slice(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     expect(pngSize(bytes)).toEqual({ width: 1080, height: 1920 });
 
-    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post`, token)).status).toBe(200);
-    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`, await session())).status).toBe(404);
-    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=story`)).status).toBe(401);
-    expect((await get(`/v1/meals/${logged.mealId}/card`, token)).status).toBe(400);
-    expect((await get(`/v1/meals/${logged.mealId}/card?format=square`, token)).status).toBe(400);
-    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&basis=plate`, token)).status).toBe(400);
-    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&basis=portion`, token)).status).toBe(200);
-    expect((await get(`/v1/meals/${logged.mealId}/card?format=post&name=2`, token)).status).toBe(400);
-    const unnamed = new Uint8Array(await (await get(`${ROUTES.mealCard(logged.mealId)}?format=post&name=0`, token)).arrayBuffer());
-    const namedRes = await get(`${ROUTES.mealCard(logged.mealId)}?format=post&name=1`, token);
-    expect(namedRes.status).toBe(200);
-    const named = new Uint8Array(await namedRes.arrayBuffer());
-    expect(Buffer.from(named).equals(Buffer.from(unnamed))).toBe(false);
-    const card = async (q: string) => new Uint8Array(await (await get(`${ROUTES.mealCard(logged.mealId)}?format=post${q}`, token)).arrayBuffer());
-    const plain = await card("");
-    for (const q of ["&frame=0", "&kcal=0", "&text=Sunday%20plate"]) expect(Buffer.from(await card(q)).equals(Buffer.from(plain))).toBe(false);
-    expect(Buffer.from(await card("&frame=1&kcal=1")).equals(Buffer.from(plain))).toBe(true);
-    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post&text=${encodeURIComponent("🍣".repeat(80))}`, token)).status).toBe(200);
-    expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post&text=a%EF%BF%BEb`, token)).status).toBe(200);
-    for (const q of ["&frame=2", "&kcal=no", `&text=${"x".repeat(81)}`]) expect((await get(`${ROUTES.mealCard(logged.mealId)}?format=post${q}`, token)).status).toBe(400);
+    expect((await card("post")).status).toBe(200);
+    expect((await get(`${ROUTES.mealCard(mealId)}?format=story`, await session())).status).toBe(404);
+    expect((await get(`${ROUTES.mealCard(mealId)}?format=story`)).status).toBe(401);
+  });
+
+  it("refuses a card request it cannot read", async () => {
+    const { token, mealId, card } = await loggedMeal();
+    expect((await get(`/v1/meals/${mealId}/card`, token)).status).toBe(400);
+    for (const q of ["square", "post&basis=plate", "post&name=2", "post&frame=2", "post&kcal=no", `post&text=${"x".repeat(81)}`]) {
+      expect((await card(q)).status).toBe(400);
+    }
+  });
+
+  it("draws the card for a portion, and with the name on or off", async () => {
+    const { png } = await loggedMeal();
+    await png("post&basis=portion");
+    expect((await png("post&name=1")).equals(await png("post&name=0"))).toBe(false);
+  });
+
+  it("changes the picture for each card option, and not for the defaults", async () => {
+    const { png } = await loggedMeal();
+    const plain = await png("post");
+    for (const q of ["&frame=0", "&kcal=0", "&text=Sunday%20plate"]) expect((await png(`post${q}`)).equals(plain)).toBe(false);
+    expect((await png("post&frame=1&kcal=1")).equals(plain)).toBe(true);
+  });
+
+  it("draws a text of eighty emoji, and one with a character XML forbids", async () => {
+    const { png } = await loggedMeal();
+    await png(`post&text=${encodeURIComponent("🍣".repeat(80))}`);
+    await png("post&text=a%EF%BF%BEb");
   });
 
   it("serves /health while Japanese photo cards render off the event loop", async () => {
