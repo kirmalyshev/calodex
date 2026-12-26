@@ -16,6 +16,7 @@ import { PERSONAL_ROAD_COPY, type PersonalRoadCopy } from "./personal-road-copy.
 import { projectGoal, projectionMonth } from "./projection.ts";
 import type { TargetBasis } from "./targets.ts";
 import { BARRIERS, SITUATIONS, type Barrier, type Lang, type Profile, type Situation } from "./types.ts";
+import { LB_PER_KG } from "./ui/units.ts";
 
 export type StopId = Barrier | Situation | "review";
 
@@ -84,7 +85,14 @@ function pick(barriers: Barrier[], situations: Situation[]): (Barrier | Situatio
   return out.filter((x) => x !== undefined).sort((x, y) => ROAD.indexOf(moment(x)) - ROAD.indexOf(moment(y)));
 }
 
-const KG_PER_LB = 1 / 2.20462;
+/**
+ * ICU writes "апрель 2027 г." (ru, bg) and "квітень 2027 р." (uk); the screen drops the
+ * abbreviation. The space before it is whatever white space the runtime's ICU wrote — an
+ * ordinary one in bun, U+00A0 or U+202F on a phone — so `\s`, not a literal.
+ */
+export function dropYearAbbrev(month: string): string {
+  return month.replace(/\s[гр]\.$/, "");
+}
 
 export function personalRoad(input: PersonalRoadInput): PersonalRoad {
   const { profile: p, basis, lang, now, zone, reminders } = input;
@@ -150,12 +158,11 @@ export function personalRoad(input: PersonalRoadInput): PersonalRoad {
   road.title = fill(say.titleReach, "weight", weight(target));
   road.end = {
     weight: weight(target),
-    // ICU writes "апрель 2027 г." (ru, bg) and "квітень 2027 р." (uk); the screen drops the abbreviation.
     label: dated
-      ? fill(say.endByPlan, "month", projectionMonth(new Date(`${today}T12:00:00`), dated.weeks, lang).replace(/ [гр]\.$/, ""))
+      ? fill(say.endByPlan, "month", dropYearAbbrev(projectionMonth(new Date(`${today}T12:00:00`), dated.weeks, lang)))
       : "",
   };
-  const step = p.units === "imperial" ? 2 * KG_PER_LB : 1;
+  const step = p.units === "imperial" ? 2 / LB_PER_KG : 1;
   if (dated && dated.kgToGo > step) {
     const next = weight(current + Math.sign(target - current) * step);
     // Never the goal or today's weight as SHOWN: whole pounds can round two weights into one.
