@@ -6111,6 +6111,17 @@
                   "waiting",
                   "failed"
                 ]
+              },
+              "capturedAt": {
+                "type": "string",
+                "description": "On a held line waiting or failed: when the words were typed, and the meal they named."
+              },
+              "focusMealId": {
+                "type": "string"
+              },
+              "focusMealNote": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -8987,6 +8998,11 @@
             "items": {
               "$ref": "#/components/schemas/VerdictLabel"
             }
+          },
+          "held": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present in the pending list when a message held for access made this offer; absent on every ordinary one."
           }
         },
         "required": [
@@ -9538,6 +9554,15 @@
           "focusMealId": {
             "type": "string",
             "description": "Safe to accept from the client because every engine read is user-scoped: naming someone else's meal resolves to nothing rather than to their row. Asserted by test in the backend."
+          },
+          "focusMealNote": {
+            "type": "boolean",
+            "const": true,
+            "description": "True when these words were typed in that meal's own correction box. It changes the correction prompt, so a resend of such a note must carry it; it counts only together with `focusMealId`."
+          },
+          "replacesLineId": {
+            "type": "string",
+            "description": "The failed held line this send stands in for. The server deletes that line only in the same write that keeps this send's own words; a turn that keeps no line deletes nothing."
           },
           "holdUnpaid": {
             "type": "boolean",

@@ -1281,6 +1281,7 @@ export async function pendingMeals(deps: EngineDeps, userId: string): Promise<Me
       // The card's words recomputed with it — a language change between proposal and read-back shows.
       verdictInline: verdictInlineText(verdicts, lang),
       verdictLabels: verdictLabels(verdicts, lang),
+      ...(p.heldClientId != null ? { held: true as const } : {}),
     } satisfies MealProposed;
   }));
 }

@@ -91,6 +91,8 @@ export interface HandleTextInput {
   job?: JobCharge;
   /** Server-internal: a row accepted before access, now being answered. Its user line is already in the thread. */
   held?: HeldMessage;
+  /** The failed held line this send stands in for; deleted only with the write that keeps this turn's own line. */
+  replacesLineId?: string;
 }
 
 export async function handleText(
@@ -320,7 +322,7 @@ export async function textTurn(
       }]);
     }
   }
-  await keep(deps, userId, input.text, result, input.clientId ?? null, { intent: routed.intent, model: answeredBy, analysisId }, focus, focusPending, profile, input.held);
+  await keep(deps, userId, input.text, result, input.clientId ?? null, { intent: routed.intent, model: answeredBy, analysisId }, focus, focusPending, profile, input.held, input.replacesLineId);
   return result;
 
   async function route(): Promise<HandleTextResult> {
@@ -572,7 +574,7 @@ async function keep(
   // the turn amended (so its line does not steal the offer's carrier line), and the profile for
   // its language and declared restrictions.
   before: MealRecord | null, amended: PendingMeal | null, profile: Profile,
-  held?: HeldMessage,
+  held?: HeldMessage, replacesLineId?: string,
 ): Promise<void> {
   const patch = {
     pendingId: result.kind === "proposed" && result.pendingId !== amended?.id ? result.pendingId : null,
@@ -660,5 +662,5 @@ async function keep(
     return;
   }
 
-  await remember(deps, userId, async () => await build(true));
+  await remember(deps, userId, async () => ({ ...(await build(true)), replaceFailedLineId: replacesLineId }));
 }

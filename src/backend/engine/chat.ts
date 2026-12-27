@@ -28,6 +28,8 @@ export interface Remembered {
   undo?: () => Promise<void>;
   /** A meal whose earlier comments these lines replace; they go only once the new lines are certain to be written (#1752). */
   supersede?: string | undefined;
+  /** A failed held line this turn's words replace; it is deleted only inside the same store write as these lines. */
+  replaceFailedLineId?: string | undefined;
 }
 
 // The only claim an `undo` hands back is the once-per-account greeting: a release that fails
@@ -63,7 +65,8 @@ export async function remember(
       return;
     }
     if (r.supersede) await deps.store.deleteMealComments(userId, r.supersede);
-    await deps.store.appendChat(userId, r.lines);
+    await deps.store.appendChat(userId, r.lines,
+      r.replaceFailedLineId === undefined ? undefined : { replaceFailedLineId: r.replaceFailedLineId });
   } catch (e) {
     console.error(`[eait] thread write failed: ${(e as Error)?.message ?? e}`);
     // The one thing a failed write must not keep: a claim on words that never landed.
@@ -337,7 +340,14 @@ function toEntry(m: ChatMessage, meals: Map<string, MealRecord>, lang: Lang): Ch
       : m.heldState === "failed" ? "failed" as const : undefined;
     return {
       ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId,
-      ...(held === undefined ? {} : { held }),
+      ...(held === undefined ? {} : {
+        held,
+        // The send context a Resend must reproduce. A held send that omitted capturedAt fell back
+        // to the server's receiving instant when it ran, so the line's own stamp is that instant here.
+        capturedAt: m.heldCapturedAt ?? m.ts,
+        ...(m.heldFocusMealId ? { focusMealId: m.heldFocusMealId } : {}),
+        ...(m.heldFocusMealNote === true ? { focusMealNote: true as const } : {}),
+      }),
     };
   }
   if (m.kind === "meal") {
