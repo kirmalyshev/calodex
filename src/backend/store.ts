@@ -3158,7 +3158,9 @@ export type FreeDaysAction =
   | { kind: "subscription"; expiresAt: string; at: number }
   | { kind: "transfer"; expiresAt: string | null; at: number }
   | { kind: "transfer-source"; at: number }
-  | { kind: "merge"; other: FreeDaysState; expiresAt: string | null; at: number };
+  | { kind: "merge"; other: FreeDaysState; expiresAt: string | null; at: number }
+  | { kind: "reward-grant"; days: number; bucket: "bonus" | "banked"; at: number }
+  | { kind: "reward-move"; bucket: "bonus" | "banked"; delta: number; at: number };
 
 /**
  * The ONE rule both stores apply to free days: they never run inside a subscription period, paid
@@ -3272,6 +3274,43 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     return { ...bankDated(merged, action.at), bankedBecameDate: false };
   }
 
+  if (action.kind === "reward-grant") {
+    // A referral week lands in the bucket the decider picked: 'banked' queues whole days behind the
+    // live period; 'bonus' is a dated week that FOLDS whatever the bank still holds into the same
+    // date — the bank runs out on its own clock (the later of the dated week and the subscription's
+    // end, Postgres's `greatest` ignoring a null) — and `bankedBecameDate` flags the relabel so the
+    // store can move the banked grants' bucket with it.
+    if (action.bucket === "banked") {
+      return { ...state, bankedDays: state.bankedDays + action.days, bankedBecameDate: false };
+    }
+    const bonus = ms(state.bonusUntil);
+    const expires = ms(state.subscriptionExpiresAt);
+    const running = state.bankedDays > 0
+      ? Math.max(finite(bonus) ? bonus : -Infinity, finite(expires) ? expires : -Infinity) + state.bankedDays * 86_400_000
+      : -Infinity;
+    return {
+      ...state,
+      bonusUntil: new Date(Math.max(action.at, finite(bonus) ? bonus : -Infinity, running) + action.days * 86_400_000).toISOString(),
+      bankedDays: 0,
+      bankedBecameDate: state.bankedDays > 0,
+    };
+  }
+
+  if (action.kind === "reward-move") {
+    // The grant's bucket moves by delta: the dated week never below now (an unset one stays unset),
+    // the bank never below 0.
+    if (action.bucket === "banked") {
+      return { ...state, bankedDays: Math.max(0, state.bankedDays + action.delta), bankedBecameDate: false };
+    }
+    const bonus = ms(state.bonusUntil);
+    if (!finite(bonus)) return { ...state, bankedBecameDate: false };
+    return {
+      ...state,
+      bonusUntil: new Date(Math.max(action.at, bonus + action.delta * 86_400_000)).toISOString(),
+      bankedBecameDate: false,
+    };
+  }
+
   if (action.kind === "transfer-source") return endRow(state, action.at);
 
   if (action.kind === "transfer") {
@@ -3281,6 +3320,211 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
 
   if (!entitlementActive(action.expiresAt, action.at)) return { ...state, bankedBecameDate: false };
   return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
+}
+
+/**
+ * The state of a friend's row in `referral_grants`. `none` holds no row; `void` is the terminal
+ * row a refund-before-payment or a pre-code payment leaves so nothing later earns; `live` earned
+ * and may still be re-sized or revoked; `revoked` was a live grant taken back. Void and revoked are
+ * both terminal — the distinction is how the row came to be, for readers of the transition table.
+ */
+export type ReferralGrantPhase = "none" | "void" | "live" | "revoked";
+
+/** The only moves a grant row may make. Re-size is `live` to `live` — an event on the row, not a state. */
+export const REFERRAL_GRANT_TRANSITIONS: Record<ReferralGrantPhase, readonly ReferralGrantPhase[]> = {
+  none: ["void", "live"],
+  void: [],
+  live: ["revoked", "live"],
+  revoked: [],
+};
+
+/** A `referral_grants` row as the decider needs it — `revokedAt` non-null covers both terminal shapes. */
+export interface ReferralGrantRow {
+  referrerId: string;
+  eventAt: string;
+  days: number;
+  transactionId: string;
+  originalTransactionId: string;
+  revokedAt: string | null;
+  bucket: "bonus" | "banked";
+}
+
+/**
+ * What `decideReferralReward` needs to see — the stores fetch it under their locks and nothing
+ * else decides. `friend.referredBy` and `grant.referrerId` are held separately ON PURPOSE: after a
+ * merge they can differ (a friend merged into an account somebody else referred carries its grant
+ * with its own referrer), and a new payment pays `friend.referredBy` while a revoke or re-size
+ * moves the days of `grant.referrerId`. `referrer` maps EITHER account id to its free-day state.
+ */
+export interface ReferralRewardView {
+  friend: { referredBy: string | null; referredAtMs: number | null } | null;
+  grant: ReferralGrantRow | null;
+  /** A `referral_refunds` row already stands for this store transaction. */
+  refunded: boolean;
+  /** A grant row already holds this subscription's `original_transaction_id`. */
+  subscriptionTaken: boolean;
+  referrer: Record<string, FreeDaysState>;
+  now: number;
+}
+
+export type ReferralRewardEvent =
+  | { kind: "payment"; eventAt: string; days: number; transactionId: string; originalTransactionId: string }
+  | { kind: "refund"; transactionId: string };
+
+export type ReferralGrantWrite =
+  | { kind: "insert-void"; referrerId: string; eventAt: string; transactionId: string; revokedAt: string }
+  | { kind: "insert-live"; referrerId: string; eventAt: string; days: number; transactionId: string; originalTransactionId: string; bucket: "bonus" | "banked" }
+  | { kind: "resize"; days: number; eventAt: string; transactionId: string }
+  | { kind: "revoke"; revokedAt: string };
+
+export type ReferralRewardOutcome = "nothing" | "void-friend" | "revoke" | "grant" | "resize";
+
+export interface ReferralRewardDecision {
+  /** What the grant row does; `writes.refund` can accompany `nothing` — a mismatched refund still writes its row. */
+  outcome: ReferralRewardOutcome;
+  /** The port's boolean: a payment answers it for `grant`/`resize`, a refund for `revoke`. */
+  applied: boolean;
+  writes: {
+    refund: { transactionId: string; at: string } | null;
+    grant: ReferralGrantWrite | null;
+    freeDays: { accountId: string; state: FreeDaysResult } | null;
+    /** `freeDays`'s `bankedBecameDate` lifted out: the store relabels the folded banked grants 'bonus'. */
+    relabelBanked: boolean;
+  };
+}
+
+/** The phase a row sits in, `void` the terminal shape a zero-day revoked row holds. */
+const referralGrantPhase = (grant: ReferralGrantRow | null): ReferralGrantPhase =>
+  grant === null ? "none" : grant.revokedAt !== null ? (grant.days === 0 ? "void" : "revoked") : "live";
+
+const PHASE_OF_WRITE: Record<ReferralGrantWrite["kind"], ReferralGrantPhase> = {
+  "insert-void": "void",
+  "insert-live": "live",
+  resize: "live",
+  revoke: "revoked",
+};
+
+/**
+ * The ONE referral-reward decision both stores apply (#1381): a payment or a refund names a friend,
+ * and this answers the grant row's move, where its days go, and the port's boolean. Pure, so the
+ * memory and Postgres stores cannot drift; every timestamp written is `view.now`'s.
+ *
+ * The rule in one pass. A payment before the code applied is not a referral: a live grant it
+ * contradicts is taken back (still answering false) and with none a void row takes the key so no
+ * renewal earns. A payment on time earns once: refunded or already-paid subscriptions earn nothing,
+ * a live grant re-sizes to an EARLIER period delivered late by the difference in its own bucket,
+ * and a new grant pays `friend.referredBy` — banked behind a live period, dated week otherwise.
+ * A refund writes its row whenever the friend is referred (a payment may still be on the way),
+ * voids a friend that never earned, and revokes the live grant naming its own transaction.
+ */
+export function decideReferralReward(view: ReferralRewardView, event: ReferralRewardEvent): ReferralRewardDecision {
+  const before = referralGrantPhase(view.grant);
+  const decision = decideReferralRewardIn(view, event);
+  const write = decision.writes.grant;
+  if (write !== null && !REFERRAL_GRANT_TRANSITIONS[before].includes(PHASE_OF_WRITE[write.kind])) {
+    throw new Error(`decideReferralReward: ${before} -> ${write.kind} is not a listed move`);
+  }
+  return decision;
+}
+
+function decideReferralRewardIn(view: ReferralRewardView, event: ReferralRewardEvent): ReferralRewardDecision {
+  const isoNow = new Date(view.now).toISOString();
+  const noWrites: ReferralRewardDecision["writes"] = { refund: null, grant: null, freeDays: null, relabelBanked: false };
+  const nothing = (writes = noWrites): ReferralRewardDecision => ({ outcome: "nothing", applied: false, writes });
+  const grant = view.grant;
+  const phase = referralGrantPhase(grant);
+  const liveGrant = phase === "live" ? grant : null;
+  const referrerOf = (id: string): FreeDaysState => {
+    const state = view.referrer[id];
+    if (state === undefined) throw new Error(`decideReferralReward: the view lacks ${id}'s free-day state`);
+    return state;
+  };
+  const moveDays = (g: ReferralGrantRow, delta: number): ReferralRewardDecision["writes"]["freeDays"] => ({
+    accountId: g.referrerId,
+    state: freeDays(referrerOf(g.referrerId), { kind: "reward-move", bucket: g.bucket, delta, at: view.now }),
+  });
+
+  if (event.kind === "refund") {
+    if (event.transactionId === "") return nothing();
+    const friend = view.friend;
+    // The refund row and the void stand-in are for a referred account; the REVOKE is not gated on
+    // `referred_by` — a friend merged into its own referrer carries a live grant while its
+    // `referred_by` is null, and that refund still takes the grant back (calodex#1345).
+    const referred = friend !== null && friend.referredBy !== null;
+    const refund = referred ? { transactionId: event.transactionId, at: isoNow } : null;
+    if (referred && phase === "none") {
+      // Refunded before any payment was granted: the friend is void, and nothing later earns.
+      return {
+        outcome: "void-friend", applied: false,
+        writes: { ...noWrites, refund,
+          grant: { kind: "insert-void", referrerId: friend!.referredBy!, eventAt: isoNow, transactionId: event.transactionId, revokedAt: isoNow } },
+      };
+    }
+    if (liveGrant !== null && liveGrant.transactionId === event.transactionId) {
+      return {
+        outcome: "revoke", applied: true,
+        writes: { ...noWrites, refund,
+          grant: { kind: "revoke", revokedAt: isoNow }, freeDays: moveDays(liveGrant, -liveGrant.days) },
+      };
+    }
+    // A refund naming another transaction than the live grant's writes the refund row only.
+    return nothing({ ...noWrites, refund });
+  }
+
+  const friend = view.friend;
+  if (friend === null) return nothing();
+  const atMs = Date.parse(event.eventAt);
+  if (friend.referredAtMs === null) return nothing();
+  if (friend.referredAtMs > atMs) {
+    // PAID BEFORE THE CODE APPLIED, delivered late: not a referral at all. A grant already made is
+    // taken back, from the bucket it went to — and still answers false; with none, a void row takes
+    // the key so no renewal earns.
+    if (liveGrant !== null) {
+      return {
+        outcome: "revoke", applied: false,
+        writes: { ...noWrites, grant: { kind: "revoke", revokedAt: isoNow }, freeDays: moveDays(liveGrant, -liveGrant.days) },
+      };
+    }
+    if (phase === "none" && friend.referredBy !== null) {
+      return {
+        outcome: "void-friend", applied: false,
+        writes: { ...noWrites,
+          grant: { kind: "insert-void", referrerId: friend.referredBy, eventAt: event.eventAt, transactionId: event.transactionId, revokedAt: isoNow } },
+      };
+    }
+    return nothing();
+  }
+  if (phase === "none") {
+    if (friend.referredBy === null) return nothing();
+    if (view.refunded) return nothing();
+    // '' is a delivery that named no subscription at all and so never collides.
+    if (event.originalTransactionId !== "" && view.subscriptionTaken) return nothing();
+    const referrer = view.referrer[friend.referredBy];
+    if (referrer === undefined) return nothing();
+    // WHERE IT GOES: a referrer paying for a live period banks the days behind it, any other gets a
+    // dated week from now.
+    const bucket = entitlementActive(referrer.subscriptionExpiresAt, view.now) ? "banked" as const : "bonus" as const;
+    const state = freeDays(referrer, { kind: "reward-grant", days: event.days, bucket, at: view.now });
+    return {
+      outcome: "grant", applied: true,
+      writes: { ...noWrites,
+        grant: { kind: "insert-live", referrerId: friend.referredBy, eventAt: event.eventAt, days: event.days,
+                 transactionId: event.transactionId, originalTransactionId: event.originalTransactionId, bucket },
+        freeDays: { accountId: friend.referredBy, state }, relabelBanked: state.bankedBecameDate },
+    };
+  }
+  if (liveGrant !== null) {
+    if (view.refunded) return nothing();
+    // An EARLIER paid period than the one granted from, delivered late, re-sizes it by the difference.
+    if (Date.parse(liveGrant.eventAt) <= atMs) return nothing();
+    return {
+      outcome: "resize", applied: true,
+      writes: { ...noWrites,
+        grant: { kind: "resize", days: event.days, eventAt: event.eventAt, transactionId: event.transactionId },
+        freeDays: moveDays(liveGrant, event.days - liveGrant.days) },
+    };
+  }
+  return nothing();
 }
 
 /**

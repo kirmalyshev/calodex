@@ -19,10 +19,10 @@ import { buildFoodIndex } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, freeDays, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, decideReferralReward, freeDays, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
   type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
-  type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
+  type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type FreeDaysState, type ReferralRefusal, type ReferralRewardDecision, type ReferralRewardEvent, type ReferralRewardView, type ReferralStats,
   HELD_ANSWER_SEQ_RESERVE, HELD_MESSAGE_TRANSITIONS, type HeldMessage, type NewHeldMessage, type HeldLinePatch,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
@@ -273,19 +273,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   const referralGrants = new Map<string, Grant>();
   /** `users.referral_banked_days` — free days waiting behind a live subscription. */
   const bankedDays = new Map<string, number>();
-  const DAY_MS = 86_400_000;
-  /** Move a grant's bucket by `delta` days: the dated week never below now (unset stays unset), the bank never below 0. */
-  const moveBucket = (g: Grant, delta: number): void => {
-    if (g.bucket === "banked") {
-      bankedDays.set(g.referrerId, Math.max(0, (bankedDays.get(g.referrerId) ?? 0) + delta));
-      return;
-    }
-    const until = bonusUntil.get(g.referrerId);
-    if (until !== undefined) bonusUntil.set(g.referrerId, new Date(Math.max(now(), Date.parse(until) + delta * DAY_MS)).toISOString());
-  };
-  /** A void grant: 0 days, revoked, holding the friend's key so nothing they pay later earns. */
-  const voidGrant = (referrerId: string, eventAt: string, transactionId: string): Grant =>
-    ({ referrerId, eventAt, days: 0, transactionId, originalTransactionId: "", revoked: true, bucket: "bonus" });
   /** `referral_refunds`: every refunded transaction of a referred account, so its payment, if late, earns nothing. */
   const referralRefunds = new Map<string, string>(); // transaction -> the friend's account
   /** `referral_events`: a share or an open is a label and an instant, nothing that names the person. */
@@ -301,14 +288,83 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!taken.has(code)) return code;
     }
   };
-  /** Revoke a grant: its days off the referrer's week, never below now; an unset week stays unset. */
-  const takeBack = (g: Grant): void => {
-    g.revoked = true;
-    moveBucket(g, -g.days);
+  /** The account a delivery for `id` decides on: itself, or the survivor a merge moved it to (#899).
+   * One hop is enough — a merge re-points every entry that named its `into`, as `merged_users` does. */
+  const referralTarget = (id: string): string => mergedAway.get(id) ?? id;
+
+  /**
+   * The view `decideReferralReward` decides on (#1381): both referrers by name — the friend's
+   * `referred_by` and the grant's own `referrer_id`, which a merge can leave different — plus the
+   * free-day state of each account the answer could pay or move.
+   */
+  const referralRewardView = (referredId: string, event: ReferralRewardEvent): ReferralRewardView => {
+    const held = referralGrants.get(referredId);
+    const friend = users.has(referredId)
+      ? { referredBy: referredBy.get(referredId) ?? null, referredAtMs: referredAt.get(referredId) ?? null }
+      : null;
+    const referrer: Record<string, FreeDaysState> = {};
+    for (const id of [friend?.referredBy, held?.referrerId]) {
+      if (id === undefined || id === null || !users.has(id)) continue;
+      referrer[id] = {
+        subscriptionExpiresAt: entitlements.get(id)?.expiresAt ?? null,
+        bonusUntil: bonusUntil.get(id) ?? null,
+        bankedDays: bankedDays.get(id) ?? 0,
+      };
+    }
+    return {
+      friend,
+      grant: held === undefined ? null : {
+        referrerId: held.referrerId, eventAt: held.eventAt, days: held.days,
+        transactionId: held.transactionId, originalTransactionId: held.originalTransactionId,
+        revokedAt: held.revoked ? held.eventAt : null, bucket: held.bucket,
+      },
+      refunded: event.kind === "payment" && referralRefunds.has(event.transactionId),
+      subscriptionTaken: event.kind === "payment" && event.originalTransactionId !== ""
+        && [...referralGrants.values()].some((o) => o.originalTransactionId === event.originalTransactionId),
+      referrer, now: now(),
+    };
   };
-  /** `greatest(now, …dates) + days`, ignoring absent dates the way Postgres's `greatest` ignores nulls. */
-  const extend = (days: number, ...from: (string | null | undefined)[]): string =>
-    new Date(Math.max(now(), ...from.filter((d): d is string => !!d).map(Date.parse)) + days * 86_400_000).toISOString();
+
+  /** The decision's writes, applied — the `on conflict do nothing`s are the same keys, in memory. */
+  const applyReferralReward = (referredId: string, d: ReferralRewardDecision): boolean => {
+    const w = d.writes;
+    if (w.refund !== null) referralRefunds.set(w.refund.transactionId, referredId);
+    const g = w.grant;
+    let landed = true;
+    if (g?.kind === "insert-void") {
+      if (!referralGrants.has(referredId)) {
+        referralGrants.set(referredId, {
+          referrerId: g.referrerId, eventAt: g.eventAt, days: 0,
+          transactionId: g.transactionId, originalTransactionId: "", revoked: true, bucket: "bonus",
+        });
+      }
+    } else if (g?.kind === "insert-live") {
+      if (!referralGrants.has(referredId)
+        && (g.originalTransactionId === "" || ![...referralGrants.values()].some((o) => o.originalTransactionId === g.originalTransactionId))) {
+        referralGrants.set(referredId, {
+          referrerId: g.referrerId, eventAt: g.eventAt, days: g.days,
+          transactionId: g.transactionId, originalTransactionId: g.originalTransactionId, revoked: false, bucket: g.bucket,
+        });
+      } else landed = false;
+    } else if (g?.kind === "resize") {
+      const held = referralGrants.get(referredId);
+      if (held !== undefined && !held.revoked) Object.assign(held, { eventAt: g.eventAt, days: g.days, transactionId: g.transactionId });
+    } else if (g?.kind === "revoke") {
+      const held = referralGrants.get(referredId);
+      if (held !== undefined && !held.revoked) held.revoked = true;
+    }
+    if (landed && w.relabelBanked && g?.kind === "insert-live") {
+      for (const o of referralGrants.values()) {
+        if (o.referrerId === g.referrerId && o.bucket === "banked" && !o.revoked) o.bucket = "bonus";
+      }
+    }
+    if (landed && w.freeDays !== null) {
+      bankedDays.set(w.freeDays.accountId, w.freeDays.state.bankedDays);
+      if (w.freeDays.state.bonusUntil === null) bonusUntil.delete(w.freeDays.accountId);
+      else bonusUntil.set(w.freeDays.accountId, w.freeDays.state.bonusUntil);
+    }
+    return landed && d.applied;
+  };
   /** `creditDays` in store.pg.ts: free days are the pure decider's answer in both stores. */
   const creditDays = (id: string, days: number, at: number): void => {
     const next = freeDays({
@@ -1534,48 +1590,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {
-      const referrerId = referredBy.get(referredId);
-      if (referrerId === undefined) return false;
-      const held = referralGrants.get(referredId);
-      if (Date.parse(eventAt) < referredAt.get(referredId)!) {
-        // Paid BEFORE the code applied: not a referral. Void the friend for good — a grant already
-        // made is taken back, and a void one stands in the key so no renewal can earn later.
-        if (held) { if (!held.revoked) takeBack(held); return false; }
-        referralGrants.set(referredId, voidGrant(referrerId, eventAt, transactionId));
-        return false;
-      }
-      if (referralRefunds.has(transactionId)) return false;
-      if (held) {
-        // An earlier paid period, delivered late: the grant becomes its, by the difference.
-        if (held.revoked || Date.parse(held.eventAt) <= Date.parse(eventAt)) return false;
-        moveBucket(held, days - held.days);
-        Object.assign(held, { eventAt, days, transactionId });
-        return true;
-      }
-      if (originalTransactionId !== "" && [...referralGrants.values()].some((g) => g.originalTransactionId === originalTransactionId)) {
-        return false;
-      }
-      // A referrer paying for a live period banks the days behind it; one who is not gets a dated week from now.
-      const paying = Date.parse(entitlements.get(referrerId)?.expiresAt ?? "") > now();
-      referralGrants.set(referredId, { referrerId, eventAt, days, transactionId, originalTransactionId, revoked: false, bucket: paying ? "banked" : "bonus" });
-      if (paying) {
-        bankedDays.set(referrerId, (bankedDays.get(referrerId) ?? 0) + days);
-        return true;
-      }
-      // Not paying: a dated week, after whatever is already running — the dated week, or the banked
-      // days running from a lapse — and the bank FOLDED into the date in the same write, its grants
-      // relabelled 'bonus' so a later revoke takes their days off the date they now live in.
-      const banked = bankedDays.get(referrerId) ?? 0;
-      const expires = entitlements.get(referrerId)?.expiresAt;
-      // The bank runs from the later of the dated week and the subscription's end, a missing end
-      // ignored the way Postgres's `greatest` ignores the null (`bankedRunningEnd`).
-      const running = bankedRunningEnd(bonusUntil.get(referrerId) ?? null, banked, expires);
-      bonusUntil.set(referrerId, extend(days, bonusUntil.get(referrerId), running));
-      if (banked > 0) {
-        bankedDays.set(referrerId, 0);
-        for (const g of referralGrants.values()) if (g.referrerId === referrerId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
-      }
-      return true;
+      const event: ReferralRewardEvent = { kind: "payment", eventAt, days, transactionId, originalTransactionId };
+      const target = referralTarget(referredId.toLowerCase());
+      return applyReferralReward(target, decideReferralReward(referralRewardView(target, event), event));
     },
 
     async recordReferralShare(userId, via) {
@@ -1633,14 +1650,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async revokeReferralWeek(referredId, transactionId) {
-      if (transactionId === "" || !referredBy.has(referredId)) return false;
-      referralRefunds.set(transactionId, referredId);
-      const g = referralGrants.get(referredId);
-      // Refunded before any payment was granted: the friend is void, and nothing later earns.
-      if (!g) { referralGrants.set(referredId, voidGrant(referredBy.get(referredId)!, new Date(now()).toISOString(), transactionId)); return false; }
-      if (g.revoked || g.transactionId !== transactionId) return false;
-      takeBack(g);
-      return true;
+      const event: ReferralRewardEvent = { kind: "refund", transactionId };
+      const target = referralTarget(referredId.toLowerCase());
+      return applyReferralReward(target, decideReferralReward(referralRewardView(target, event), event));
     },
 
     async referralOf(userId) {
