@@ -155,7 +155,7 @@ const HANDLERS: Record<JobKind, JobHandler> = {
           const textInput = held !== undefined ? {
             text: held.text, clientId,
             ...(held.focusMealId !== null ? { focusMealId: held.focusMealId, focusMealNote: held.focusMealNote } : {}),
-            ...(held.capturedAt !== null ? { capturedAt: held.capturedAt } : {}),
+            capturedAt: held.capturedAt ?? new Date(held.createdAt).toISOString(),
             job: charge, held,
           } : {
             text: input.text, ...(boundId !== undefined ? { focusMealId: boundId, focusMealNote: true } : {}), clientId,
@@ -203,10 +203,12 @@ const settledHeldState = (outcome: unknown): "answered" | "failed" =>
 
 
 /** Enqueue one released row as the note it was. The request carries the sending zone inside the job row. */
-async function enqueueHeldJob(deps: EngineDeps, userId: string, row: { clientId: string; text: string; capturedAt: string | null; timezone: string | null }): Promise<boolean> {
+async function enqueueHeldJob(deps: EngineDeps, userId: string, row: { clientId: string; text: string; capturedAt: string | null; createdAt: number; timezone: string | null }): Promise<boolean> {
   const request = {
     kind: "note", text: row.text, clientId: row.clientId,
-    ...(row.capturedAt !== null ? { capturedAt: row.capturedAt } : {}),
+    // The client may omit capturedAt; the row's own acceptance time is still the typing time the
+    // answer must date by, never the purchase or restart that released it.
+    capturedAt: row.capturedAt ?? new Date(row.createdAt).toISOString(),
     ...(row.timezone !== null ? { timezone: row.timezone } : {}),
   } as MealUpdateRequest & { timezone?: string };
   const queued = await deps.store.enqueueJob(userId, {
