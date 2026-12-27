@@ -328,7 +328,7 @@ describe("no day arithmetic in either store method (guard)", () => {
   it("store.pg.ts's referral methods compute no dates", () => {
     for (const name of ["grantReferralWeek", "revokeReferralWeek", "deliverReferralReward"]) {
       const body = method("store.pg.ts", name);
-      expect(body).not.toMatch(/make_interval|greatest\(|referral_banked_days\s*\+|bonus_until\s*\+/);
+      expect(body).not.toMatch(/make_interval|greatest\(|referral_banked_days\s*\+|bonus_until\s*\+|86_400_000|86400000|DAY_MS|\*\s*1000\s*\*\s*60/);
     }
   });
 
