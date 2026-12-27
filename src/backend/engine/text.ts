@@ -456,15 +456,17 @@ export async function textTurn(
           const fresh = await deps.store.getMealVersioned(userId, contextTarget.id);
           if (!fresh) return { kind: "target-gone", on: "correction" };
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
+          if (!(await heldStillReleased())) return { kind: "meal-changed" };
           return applyCorrection(deps, userId, fresh.id, corrected(fresh), fresh.version);
         }
         if (focus !== null) {
           // The version the focus was READ at: the model call between that read and the write is
           // the window a PATCH can land in (#2695), so the write must be held to it.
+          if (!(await heldStillReleased())) return { kind: "meal-changed" };
           return applyCorrection(deps, userId, focus.id, corrected(focus), focus.version);
         }
         if (!(await heldStillReleased())) return { kind: "meal-changed" };
-        return amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile);
+        return amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile, heldStillReleased);
       }
 
       case "redate": {
@@ -473,6 +475,7 @@ export async function textTurn(
         // an offset against the day the turn was TYPED — a queued turn sent tomorrow still means
         // its own "yesterday". Macros untouched; a manual edit cannot reach this field at all.
         if (focus !== null) {
+          if (!(await heldStillReleased())) return { kind: "meal-changed" };
           return redateMeal(deps, userId, focus.id, routed.dayOffset, { at: eatenAt(input.capturedAt) });
         }
         // Same move on an offer still standing: the pending's day shifts, nothing else. Settled
@@ -495,9 +498,9 @@ export async function textTurn(
           } satisfies MealProposed;
         }
         const meal = await deps.store.getMeal(userId, focusPending!.id);
-        return meal !== null
-          ? redateMeal(deps, userId, meal.id, routed.dayOffset, { at: eatenAt(input.capturedAt) })
-          : { kind: "target-gone", on: "redate" };
+        if (meal === null) return { kind: "target-gone", on: "redate" };
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
+        return redateMeal(deps, userId, meal.id, routed.dayOffset, { at: eatenAt(input.capturedAt) });
       }
     }
   }
@@ -518,6 +521,7 @@ function sameNumbers(a: MealRecord, b: MealRecord): boolean {
  */
 async function amendPending(
   deps: EngineDeps, userId: string, held: PendingMeal, reconciled: AnalyzedMeal, profile: Profile,
+  heldStillReleased: () => Promise<boolean>,
 ): Promise<HandleTextResult> {
   const verdicts = await gatedVerdicts(deps, userId, reconciled, held.date);
   const analysis: MealAnalysis = {
@@ -532,11 +536,11 @@ async function amendPending(
     // The offer settled while the turn ran: confirmed — and the meal carrying its id still owns
     // the correction — or expired or cancelled, which is the gone it honestly is.
     const meal = await deps.store.getMeal(userId, held.id);
-    return meal !== null
-      // Pinned to 0: the confirm's insert created the meal at version 0, and a manual edit since
-      // moved it, which makes this correction stale (#2695).
-      ? applyCorrection(deps, userId, held.id, reconciled, 0)
-      : { kind: "target-gone", on: "correction" };
+    if (meal === null) return { kind: "target-gone", on: "correction" };
+    if (!(await heldStillReleased())) return { kind: "meal-changed" };
+    // Pinned to 0: the confirm's insert created the meal at version 0, and a manual edit since
+    // moved it, which makes this correction stale (#2695).
+    return applyCorrection(deps, userId, held.id, reconciled, 0);
   }
   // The day is whatever the row holds NOW: `updatePending` never writes it, so a redate that landed
   // while this turn ran stands (#2695).
