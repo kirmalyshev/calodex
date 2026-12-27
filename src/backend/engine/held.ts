@@ -19,11 +19,15 @@ export type HoldOutcome = { kind: "held"; clientId: string } | { kind: "subscrip
  * Hold one typed message when the caller asked for it and this account is already behind the paywall.
  * An account with a free analysis left is not held: its words run now, as they always did.
  */
-export async function holdUnpaidText(deps: EngineDeps, userId: string, input: HoldTextInput): Promise<HoldOutcome> {
+export async function holdUnpaidText(deps: EngineDeps, userId: string, input: HoldTextInput, requested = true): Promise<HoldOutcome> {
   if (input.clientId === undefined) return null;
-  // A replay is the first send, whenever it arrives: access may have landed since the row was
-  // held, and running it as a new turn would make the release answer the same words a second time.
+  // A claimed turn is a replay before anything else is asked: access may have ended since its
+  // answer, and holding it here would write the same words as a second message.
+  if ((await deps.store.getTurn(userId, input.clientId)) !== null) return null;
+  // A replay is the first send, whenever it arrives and whether this request repeated the opt-in:
+  // running it as a new turn would make the release answer the same words a second time.
   if ((await deps.store.getHeldMessage(userId, input.clientId)) !== null) return { kind: "held", clientId: input.clientId };
+  if (!requested) return null;
   if ((await entitlementFor(deps, userId)).active) return null;
   if (!deps.config.paywall || !(await unpaidRefused(deps, userId))) return null;
   const row = await deps.store.holdMessage(userId, {

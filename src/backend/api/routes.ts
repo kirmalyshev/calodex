@@ -1067,12 +1067,12 @@ export function createRouter(
             }
           }
         }
-        if (body.kind === "note" && body.holdUnpaid === true) {
+        if (body.kind === "note") {
           const held = await holdUnpaidText(own, userId, {
             text: body.text, clientId: fields.clientId,
             ...(fields.capturedAt !== undefined ? { capturedAt: fields.capturedAt } : {}),
             ...("mealId" in body ? { focusMealId: body.mealId, focusMealNote: true } : {}),
-          });
+          }, body.holdUnpaid === true);
           if (held !== null) return held.kind === "held" ? json(held, 202) : refusal(held);
         }
         return json(await queueMealUpdate(own, userId, { ...body, ...fields, clientId: fields.clientId }), 202);
@@ -1212,12 +1212,10 @@ export function createRouter(
           ...(typeof body.focusMealId === "string" ? { focusMealId: body.focusMealId } : {}),
           ...turnFields(turnKey(req) ?? body.clientId, body.capturedAt),
         };
-        if (body.holdUnpaid === true) {
-          const held = await holdUnpaidText(own, userId, input);
-          if (held !== null) {
-            if (held.kind !== "held") return refusal(held);
-            return wantsStream(req) ? stream(req, pathname, async () => held) : json(held);
-          }
+        const held = await holdUnpaidText(own, userId, input, body.holdUnpaid === true);
+        if (held !== null) {
+          if (held.kind !== "held") return refusal(held);
+          return wantsStream(req) ? stream(req, pathname, async () => held) : json(held);
         }
         // THE STREAM, when asked (#508). A routed turn with the coach behind it can be silent for
         // longer than iOS keeps an idle request open (60 s), and it is billed either way: cut off
