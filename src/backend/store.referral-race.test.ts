@@ -472,6 +472,26 @@ if (PG_URL !== undefined) {
       );
     }, 60_000);
 
+    it("a redeem parked on the gate while the code's owner is deleted answers unknown", async () => {
+      // The gate can wait on a delete (or merge) of the code's owner: when it wakes, the update
+      // matches nothing — and without the owner re-read the refusal named "paid", where the
+      // ungated code answered "unknown" (#1390, round 2). The owner's key is held and its row
+      // deleted in the same transaction, so the park and the vanish line up exactly.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const owner = await rt.id(0), me = await rt.id(1);
+      const ref = await rt.store.referralOf(owner);
+      if (ref === null) throw new Error("owner has no referral code");
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`select pg_advisory_xact_lock(hashtext('account:' || ${owner}::uuid::text))`;
+      const redeem = rt.store.redeemReferral(me, ref.code, 7);
+      await waitAdvisoryPark(probe!, owner); // the redeem is parked on the owner's key
+      await mutator!`delete from users where id = ${owner}`; // the owner goes while it waits
+      await mutator!`commit`;
+      expect(await redeem).toBe("unknown");
+    }, 60_000);
+
     it("a delivery following a merge and the delete of the referrers' shared referrer", async () => {
       // #1390: the delivery locks its `needed` account rows in VIEW order — friend, referred_by,
       // grant referrer — and the last two differ once a merge repointed the grant: friend S=3 is
@@ -498,6 +518,28 @@ if (PG_URL !== undefined) {
           { name: "delete", run: deleteAccount(0) },
         ],
         prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("a sign-in merge and the delete of the accounts' shared referrer", async () => {
+      // #1390, round 2: mergeUsers(X->Z) took users(X) by role first and reached users(Z) late,
+      // while deleteUser(Y) takes the friends X and Z in one id order — no advisory key is
+      // shared. With Z.id < X.id the delete holds Z and wants X while the merge holds X and
+      // wants Z — a 40P01. The users(X) barrier parks the merge first in the queue; the delete
+      // takes Z and queues behind it — the release hands X to the merge and the cycle closes on
+      // Z. swapSlots imposes X=1 > Z=2 in id so the serial and concurrent runs agree on who
+      // merges into whom.
+      const prepare: RacePrepare = async (rt) => {
+        if ((await rt.id(1)) < (await rt.id(2))) await rt.swapSlots(1, 2); // slot 1 carries the LARGER id
+        await invite(0, 1)(rt); // X is referred by Y
+        await invite(0, 2)(rt); // Z is referred by Y
+      };
+      await expectRace(
+        [
+          { name: "merge", run: merge(1, 2) },
+          { name: "delete", run: deleteAccount(0) },
+        ],
+        prepare, 3, { user: 1 },
       );
     }, 60_000);
 
