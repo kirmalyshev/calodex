@@ -55,7 +55,7 @@ describe("decideReferralReward: payment", () => {
     expect(d.outcome).toBe("grant");
     expect(d.applied).toBe(true);
     expect(d.writes.grant).toMatchObject({ kind: "insert-live", referrerId: "R", bucket: "bonus", days: 7 });
-    expect(d.writes.freeDays).toMatchObject({ accountId: "R", state: { bonusUntil: day(7), bankedDays: 0, bankedBecameDate: false } });
+    expect(d.writes.freeDays).toMatchObject({ accountId: "R", state: { bonusUntil: day(7), bankedDays: 0, grants: "stay" } });
     expect(d.writes.relabelBanked).toBe(false);
   });
 
@@ -79,13 +79,13 @@ describe("decideReferralReward: payment", () => {
       pay({ days: 7 }),
     );
     expect(d.writes.grant).toMatchObject({ bucket: "bonus" });
-    expect(d.writes.freeDays).toMatchObject({ accountId: "R", state: { bonusUntil: day(12), bankedDays: 0, bankedBecameDate: true } });
+    expect(d.writes.freeDays).toMatchObject({ accountId: "R", state: { bonusUntil: day(12), bankedDays: 0, grants: "to-date" } });
     expect(d.writes.relabelBanked).toBe(true);
   });
 
   it("a bank with no subscription clock never started — the week still lands from now", () => {
     const d = decideReferralReward(view({ referrer: { R: free({ bankedDays: 10 }) } }), pay({ days: 7 }));
-    expect(d.writes.freeDays).toMatchObject({ accountId: "R", state: { bonusUntil: day(7), bankedDays: 0, bankedBecameDate: true } });
+    expect(d.writes.freeDays).toMatchObject({ accountId: "R", state: { bonusUntil: day(7), bankedDays: 0, grants: "to-date" } });
   });
 
   it("a payment before the code applied voids the friend for good", () => {

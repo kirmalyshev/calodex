@@ -1287,7 +1287,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const free = freeDays(freeState(intoUserId), {
         kind: "merge", other: freeState(fromUserId), expiresAt: paid?.expiresAt ?? null, at: now(),
       });
-      const movedDatedWeek = free.bonusUntil === null && (bonusUntil.has(fromUserId) || bonusUntil.has(intoUserId));
+      const movedDatedWeek = free.grants === "to-bank";
       if (paid) entitlements.set(intoUserId, paid);
       entitlements.delete(fromUserId);
       // The admin's grant moves the same way: into a gap, never over the survivor's own.
@@ -1383,7 +1383,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (movedDatedWeek) {
         for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
       }
-      if (free.bankedBecameDate) {
+      if (free.grants === "to-date") {
         for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
       }
       for (const e of referralShares) if (e.referrerId === fromUserId) e.referrerId = intoUserId;
@@ -1667,10 +1667,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         };
         const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
         writeFree(intoUserId, free);
-        if (before.bonusUntil !== null && free.bonusUntil === null) {
+        if (free.grants === "to-bank") {
           for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
         }
-        if (free.bankedBecameDate) bankedToBonus(intoUserId);
+        if (free.grants === "to-date") bankedToBonus(intoUserId);
       }
       // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
       // becomes the date that keeps the unused free time on the account the period left.
@@ -1682,7 +1682,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         };
         const free = freeDays(before, { kind: "transfer-source", at: now() });
         writeFree(fromUserId, free);
-        if (free.bankedBecameDate) bankedToBonus(fromUserId);
+        if (free.grants === "to-date") bankedToBonus(fromUserId);
       }
       entitlements.set(intoUserId, plan.into);
       entitlements.set(fromUserId, plan.from);
@@ -1844,7 +1844,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         else bonusUntil.set(userId, free.bonusUntil);
         // Dated referral rewards moved with the date: their rows say where a refund or a late
         // re-size takes its days back, exactly as the fold into a dated week relabels them there.
-        if (before.bonusUntil !== null && free.bonusUntil === null) {
+        if (free.grants === "to-bank") {
           for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
         }
         entitlements.set(userId, {

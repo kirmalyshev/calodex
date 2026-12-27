@@ -44,7 +44,7 @@ describe("freeDays merge", () => {
     // One and three days are unused. No live period survives, so the four are a date and no bank.
     expect(merged.bonusUntil).toBe(day(4));
     expect(merged.bankedDays).toBe(0);
-    expect(merged.bankedBecameDate).toBe(true);
+    expect(merged.grants).toBe("to-date");
   });
 
   it("adds unused banks after the later dated week while it still runs", () => {

@@ -3899,7 +3899,7 @@ export async function postgresStore(
         const free = freeDays(intoFree, {
           kind: "merge", other: fromFree, expiresAt: paid?.expiresAt ?? null, at: now(),
         });
-        const movedDatedWeek = free.bonusUntil === null && (fromFree.bonusUntil !== null || intoFree.bonusUntil !== null);
+        const movedDatedWeek = free.grants === "to-bank";
         if (paid !== null) await writeEntitlement(tx, intoUserId, paid);
         // The admin's grants, which belong to no entitlement and always move.
         await tx`
@@ -4031,7 +4031,7 @@ export async function postgresStore(
         // Reward rows say where their days are held only after the grants have followed the
         // person: a date banked behind a live period, or a bank folded back into a date.
         if (movedDatedWeek) await bankDatedReferralGrants(tx, intoUserId);
-        if (free.bankedBecameDate) await unbankReferralGrants(tx, intoUserId);
+        if (free.grants === "to-date") await unbankReferralGrants(tx, intoUserId);
         // The friends' rows in ONE id order before the repoint writes them — the order a
         // delivery locks its account set in and a shared referrer's delete takes them in
         // (#1390). Locked already, the repoint below never waits.
@@ -4377,8 +4377,8 @@ export async function postgresStore(
           if (before === null) return false;
           const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
           await writeFreeDays(tx, intoUserId, free);
-          if (before.bonusUntil !== null && free.bonusUntil === null) await bankDatedReferralGrants(tx, intoUserId);
-          if (free.bankedBecameDate) await unbankReferralGrants(tx, intoUserId);
+          if (free.grants === "to-bank") await bankDatedReferralGrants(tx, intoUserId);
+          if (free.grants === "to-date") await unbankReferralGrants(tx, intoUserId);
         }
         // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
         // becomes the date that keeps the unused free time on the account the period left.
@@ -4388,7 +4388,7 @@ export async function postgresStore(
           const before = { ...sourceFree, subscriptionExpiresAt: from.expiresAt };
           const free = freeDays(before, { kind: "transfer-source", at: now() });
           await writeFreeDays(tx, fromUserId, free);
-          if (free.bankedBecameDate) await unbankReferralGrants(tx, fromUserId);
+          if (free.grants === "to-date") await unbankReferralGrants(tx, fromUserId);
         }
         await writeEntitlement(tx, intoUserId, plan.into);
         await writeEntitlement(tx, fromUserId, plan.from);
@@ -4616,7 +4616,7 @@ export async function postgresStore(
             where id = ${userId}
               and (entitlement_expires_event_at is null or entitlement_expires_event_at < ${eventAt})
             returning id`;
-          if (rows.length > 0 && free.bonusUntil !== null && next.bonusUntil === null) await bankDatedReferralGrants(tx, userId);
+          if (rows.length > 0 && next.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
           return rows.length > 0;
         });
       }
