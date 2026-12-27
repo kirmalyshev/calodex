@@ -168,10 +168,10 @@ test("a late failure speaks only for the newest press of an assistant still ther
   await expect(card).not.toContainText(WRONG);
 });
 
-test("without a subscription the button is See plans", async ({ inWebApp: page }) => {
+test("without a subscription the button says what the dock says", async ({ inWebApp: page }) => {
   const card = await open(page, { url: null, connections: [] });
   await expect(card).toContainText("Part of the Calodex subscription.");
-  await card.getByRole("button", { name: "See plans" }).click();
+  await card.getByRole("button", { name: "Subscribe" }).click();
   await expect(page).toHaveURL(/#\/pay$/);
 });
 
@@ -179,5 +179,5 @@ test("after a subscription ends the assistants stay, paused", async ({ inWebApp:
   const card = await open(page, { url: null, connections: [chatgpt] });
   await expect(card).toContainText("Your assistants are paused. They work again when you subscribe.");
   await expect(card).toContainText(/Paused · used 18 Jan/);
-  await expect(card.getByRole("button", { name: "See plans" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Subscribe" })).toBeVisible();
 });

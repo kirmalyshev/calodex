@@ -1,4 +1,4 @@
-import { currentBrand, fill, payCopyFor, type Lang } from "@eait/shared";
+import { currentBrand, dockLabel, fill, payCopyFor, type FreeDays, type Lang } from "@eait/shared";
 import { connectCopyFor } from "../connect-copy.ts";
 import { pageCopyFor } from "../copy.ts";
 import { wtop } from "./board.ts";
@@ -47,7 +47,7 @@ ${v.account === null ? "" : `<p class="sub">${escape(fill(COPY.lead, { account: 
 }
 
 /** Asked by somebody without a subscription. No Allow, and nothing goes back to the assistant. `pay` is null where no web app is served. */
-export function connectSubscribe(client: string, pay: string | null, lang: Lang): string {
+export function connectSubscribe(client: string, pay: string | null, lang: Lang, free: FreeDays): string {
   const COPY = connectCopyFor(lang);
   const heading = COPY.subscribeHeading;
   return shell(heading, `${wtop()}
@@ -55,7 +55,7 @@ export function connectSubscribe(client: string, pay: string | null, lang: Lang)
 <div class="sup conn">
 <h1>${escape(heading)}</h1>
 <p class="sub">${escape(fill(COPY.subscribe, { brand: currentBrand().name, client }))}</p>
-${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(payCopyFor(lang).seePlansPhone)}</a>`}
+${pay === null ? "" : `<a class="cta p" href="${escape(pay)}">${escape(dockLabel(payCopyFor(lang), null, free))}</a>`}
 </div>
 </div></div>
 `, lang, "ob");
