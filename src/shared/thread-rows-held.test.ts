@@ -16,3 +16,11 @@ describe("a held message in the thread", () => {
   it("is a plain message while it waits", () => expect(state("waiting")).toBe("ok"));
   it("is a failed send when its turn ended without an answer", () => expect(state("failed")).toBe("failed"));
 });
+
+describe("what a client needs to act on a held line", () => {
+  it("carries which state it is in and when it was written", () => {
+    expect(fromHistory([line("waiting")])[0]).toMatchObject({ held: "waiting", at: "2026-05-01T10:00:00.000Z" });
+    expect(fromHistory([line("failed")])[0]).toMatchObject({ held: "failed", at: "2026-05-01T10:00:00.000Z" });
+    expect(fromHistory([line()])[0]).not.toHaveProperty("held");
+  });
+});

@@ -33,6 +33,8 @@ export type ThreadEntry =
       clientId?: string | null; pendingId?: string | null;
       /** A turn the outbox holds (#708): its photos on this phone, and the answer it is held on, if any. */
       queued?: { photos: string[]; held?: RefusedTurn };
+      /** A stored line the server holds or held without access, and when it was written: its Resend keeps that date. */
+      held?: "waiting" | "failed"; at?: string;
     }
   | {
       id: string; role: "assistant"; result: ChatResult; stored?: boolean;
@@ -65,7 +67,7 @@ export function fromHistory(entries: ChatEntry[]): ThreadEntry[] {
       return e.kind === "photo"
         ? { id: e.id, role: "user", text: e.text, photo: true, stored: true, mealId: e.mealId }
         // A held line waits as a plain message; one whose turn ended without an answer is a failed send.
-        : { id: e.id, role: "user", text: e.text, stored: true, clientId: e.clientId, pendingId: e.pendingId, ...(e.held === "failed" ? { failed: true } : {}) };
+        : { id: e.id, role: "user", text: e.text, stored: true, clientId: e.clientId, pendingId: e.pendingId, ...(e.held ? { held: e.held, at: e.ts } : {}), ...(e.held === "failed" ? { failed: true } : {}) };
     }
     if (e.kind === "meal") return { id: e.id, role: "card", event: e.event, mealId: e.mealId, meal: e.meal, stored: true, speaker: e.speaker };
     return { id: e.id, role: "assistant", result: { kind: "answered", text: e.text, speaker: e.speaker }, stored: true };
