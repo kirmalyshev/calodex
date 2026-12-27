@@ -88,7 +88,8 @@ test("Chat's kept line: a refused photo waits with Remove alone", async ({ inWeb
   expect(await left(line.getByRole("button", { name: "Remove" }))).toBe(await left(line.getByText(NOTE)));
   await expect(line.getByRole("button", { name: "Remove" })).toBeVisible();
   await expect(line.getByRole("button", { name: /again|Resend/i })).toHaveCount(0);
-  await expect(line.getByRole("button", { name: "Remove" })).toHaveCSS("color", MUTED);
+  // Her bubble has its own muted (`--me-muted`).
+  await expect(line.getByRole("button", { name: "Remove" })).toHaveCSS("color", "rgb(92, 97, 103)");
   await expect(line.locator(".i-alert-circle")).toHaveCount(0);
 
   account.sells = false;
