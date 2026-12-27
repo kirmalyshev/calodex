@@ -13,7 +13,7 @@ import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
-import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
+import { fromHistory, lineStillThere, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
 import { foodSearchSheet } from "./food-search.ts";
@@ -217,8 +217,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
             } catch (err) {
               // The copy goes only when her line is seen to be still there: a delete that ran and lost
               // its answer would otherwise leave her words nowhere.
-              const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`).catch(() => null);
-              if (page?.entries.some((e) => e.id === entry.id) === true) await outbox.discard(anew.id);
+              const there = await lineStillThere((before) => api<ChatHistoryResponse>(`${MESSAGES}?limit=30${before === undefined ? "" : `&before=${before}`}`), entry);
+              if (there === true) await outbox.discard(anew.id);
               throw err;
             }
             await outbox.resend(anew.id, uid ?? "");
