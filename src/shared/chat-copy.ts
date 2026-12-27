@@ -54,29 +54,9 @@ export interface ThreadCopy {
   coach: { name: string };
   /** One starter per `StarterKey`; `startersFor` in `chat.ts` picks and orders them for a profile. */
   coachStarters: Record<StarterKey, string>;
-  /**
-   * WHOLE SENTENCES, never fragments joined by code.
-   *
-   * The figures are bare; everything around them — "of your", "g protein", the word order — is in
-   * the template. The earlier shape built "930 of your 1,450" in TypeScript and handed it over as
-   * one parameter, which is an English genitive compiled into the code and unreachable by any
-   * translation.
-   */
+  /** The card's verdict in one sentence (`verdictHeadline`). */
   firstVerdict: {
-    /** A typed meal, where the portions are a guess. */
-    typed: (v: { kcal: string }) => string;
-    /** The analyzer could not read the plate. */
-    lowConfidence: (v: { kcal: string }) => string;
-    firstIn: (v: { kcal: string }) => string;
-    fixHint: string;
-    /**
-     * THE HEADLINE (#49): the pills' verdict in words, spoken first. `onPlan` only when every pill
-     * is on plan, `caloriesOnPlan` when the calories are and a declared marker is not (its own
-     * line follows), and the two share-of-day sentences for a calories pill that is high.
-     */
-    headline: { onPlan: string; caloriesOnPlan: string; caloriesHigh: string; caloriesVeryHigh: string; caloriesHighFirst: (v: { kcal: string; share: string }) => string };
-    /** The camera caption, quoted back. */
-    noted: (v: { note: string }) => string;
+    headline: { onPlan: string; caloriesOnPlan: string; caloriesHigh: string; caloriesVeryHigh: string };
   };
   /**
    * #130's logged-meal verdict line — computed, never the model's. One per cap verdict that is
@@ -117,18 +97,12 @@ const THREAD = (i18n: I18n): ThreadCopy => ({
     eatmore: i18n._("thread.coachStarters.eatmore", undefined, { message: "What's an easy way to eat more today?" }),
   },
   firstVerdict: {
-    typed: (v: { kcal: string }) => i18n._("thread.firstVerdict.typed", v, { message: "Typed, not photographed — so the portions are my guess. Take {kcal} as rough; if you know the grams, say so and I'll fix it." }),
-    lowConfidence: (v: { kcal: string }) => i18n._("thread.firstVerdict.lowConfidence", v, { message: "Honest answer: I couldn't read that plate well. Take {kcal} as a rough guess and check the grams before you trust the total. A second angle next time helps." }),
-    firstIn: (v: { kcal: string }) => i18n._("thread.firstVerdict.firstIn", v, { message: "First one in. {kcal}kcal." }),
-    fixHint: i18n._("thread.firstVerdict.fixHint", undefined, { message: "If anything's off, say so — \"half the rice\", \"no avocado\" — or tap the card and change the grams." }),
     headline: {
       onPlan: i18n._("thread.firstVerdict.headline.onPlan", undefined, { message: "On plan." }),
       caloriesOnPlan: i18n._("thread.firstVerdict.headline.caloriesOnPlan", undefined, { message: "Calories on plan." }),
       caloriesHigh: i18n._("thread.firstVerdict.headline.caloriesHigh", undefined, { message: "A big share of your day in one meal." }),
-      caloriesHighFirst: (v: { kcal: string; share: string }) => i18n._("thread.firstVerdict.headline.caloriesHighFirst", v, { message: "{kcal}kcal, about {share} of today. A lighter next meal evens it out." }),
       caloriesVeryHigh: i18n._("thread.firstVerdict.headline.caloriesVeryHigh", undefined, { message: "More than half your day in one meal." }),
     },
-    noted: (v: { note: string }) => i18n._("thread.firstVerdict.noted", v, { message: "“{note}” — noted, it's in the numbers." }),
   },
   capLine: {
     high: (v) => i18n._("thread.capLine.high", v, { message: "{nutrient} is high for one meal: {eaten} of your {target}{unit}." }),

@@ -377,8 +377,8 @@ naming it too.
   `logPhotoMeal`, `confirmPendingMeal`, `cancelPendingMeal`, `editMeal` via `engine/chat.ts`).
   The app may add ONLY through `POST /v1/messages/lines`: the user's own words, and the app's scripted
   lines BY ID (`SCRIPTED_LINES` in `src/shared/chat.ts`) — never assistant prose from a client,
-  because a phone must not be able to write an assistant line itself. The first verdict is
-  `firstVerdictLines`, deterministic and written once. The Chat tab (`GET /v1/messages`) is the
+  because a phone must not be able to write an assistant line itself. A logged meal is its card and no words of ours,
+  the first included; a declared cap that ran high adds `capVerdictLines`. The Chat tab (`GET /v1/messages`) is the
   thread's continuation, so it never shows a line the server does not have. A photo bubble carries
   the meal id and fetches the picture through the scoped route; no bytes travel in a line. A meal card stores the meal ID and is resolved on READ (`chatHistory`),
   so it shows the meal as it is now and a verdict never outlives its numbers. A proposal writes

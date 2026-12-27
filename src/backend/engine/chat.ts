@@ -8,7 +8,7 @@
 
 import {
   type AppendLine, type AppendLinesResponse, type ChatEntry, type ChatHistoryResponse, type Lang, type MealRecord, type Profile,
-  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines, firstVerdictLines,
+  type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines,
   isScriptedLineId, localDate, promptById, scriptedLine, scriptedParams, verdictInlineText, verdictLabels,
 } from "@eait/shared";
 import type { ChatAppend, ChatIntent, ChatMessage } from "../store.ts";
@@ -22,17 +22,12 @@ const PAGE_MAX = 100;
 /** Lines one account may hold. Append-only rows on a box that is dumped nightly; refused, never trimmed. */
 const MAX_THREAD_LINES = 10_000;
 
-/** What a thunk builds: the lines, and how to undo anything it claimed if they cannot be written. */
+/** What a thunk builds: the lines, and whose earlier comments they replace. */
 export interface Remembered {
   lines: ChatAppend[];
-  undo?: () => Promise<void>;
   /** A meal whose earlier comments these lines replace; they go only once the new lines are certain to be written (#1752). */
   supersede?: string | undefined;
 }
-
-// The only claim an `undo` hands back is the once-per-account greeting: a release that fails
-// spends it with nothing written, so it is the one failure here worth a line in the log.
-const release = (e: unknown) => console.error(`[eait] claim release failed: ${(e as Error)?.message ?? e}`);
 
 /**
  * Append lines in order. NEVER fails the turn that called it: the meal is written by then, and a
@@ -42,32 +37,25 @@ const release = (e: unknown) => console.error(`[eait] claim release failed: ${(e
 export async function remember(
   deps: EngineDeps,
   userId: string,
-  // A thunk when BUILDING the lines touches the store too (the first verdict takes a claim, a
-  // correction reads the profile): that work must sit inside the same guard as the write.
+  // A thunk when BUILDING the lines touches the store too (a correction reads the profile): that work must sit inside the same guard as the write.
   lines: ChatAppend[] | (() => Promise<ChatAppend[] | Remembered>),
 ): Promise<void> {
-  let undo: (() => Promise<void>) | undefined;
   try {
     const built = typeof lines === "function" ? await lines() : lines;
     const r: Remembered = Array.isArray(built) ? { lines: built } : built;
-    undo = r.undo;
-    // Nothing to write is an exit like any other: whatever the thunk claimed goes back.
-    if (r.lines.length === 0) { await undo?.().catch(release); return; }
+    if (r.lines.length === 0) return;
     // The bound is a property of the thread, so it holds on every path that writes one — the
     // editor's PATCH sits behind no cap and no limiter, and would otherwise grow it without end.
     // ponytail: count-then-write, so two concurrent turns can overshoot by one batch. The bound is
     // against runaway growth, not a quota; a count under the account lock if exactness ever matters.
     if ((await deps.store.countUserChat(userId)) + r.lines.length > MAX_THREAD_LINES) {
       console.error(`[eait] thread full for one account; ${r.lines.length} line(s) not kept`);
-      await undo?.().catch(release);
       return;
     }
     if (r.supersede) await deps.store.deleteMealComments(userId, r.supersede);
     await deps.store.appendChat(userId, r.lines);
   } catch (e) {
     console.error(`[eait] thread write failed: ${(e as Error)?.message ?? e}`);
-    // The one thing a failed write must not keep: a claim on words that never landed.
-    await undo?.().catch(release);
   }
 }
 
@@ -99,10 +87,6 @@ async function dayStanding(
  * What a landed meal still says under its card: the coach's computed cap lines (#130), one per
  * declared cap verdict that is not on plan. No day's standing — #1066 retired the running
  * arithmetic; the card already carries the numbers.
- *
- * NOT ON THE ACCOUNT'S FIRST MEAL: the greeting is speaking there. The callers pass this only when
- * the greeting produced no lines, which is exactly "the greeting is spent" — one condition, read
- * where it is already known, rather than a second claim lookup here.
  */
 export async function afterLog(
   deps: EngineDeps,
@@ -132,35 +116,6 @@ export async function afterCorrection(
   const change: ChatAppend[] = changeLine
     ? [{ role: "assistant", kind: "text", text: changeLine, speaker: "gabie", mealId: meal.id }] : [];
   return { lines: [...change, ...await afterLog(deps, userId, meal, totals)], supersede: meal.id };
-}
-
-/**
- * Calodex's first verdict, as lines for the thread. Spoken on the account's FIRST
- * meal only; every later meal is the card. `totals` are the day's after the meal.
- */
-export async function firstVerdict(
-  deps: EngineDeps,
-  userId: string,
-  profile: Profile,
-  meal: MealRecord,
-  totals: DailyTotals,
-  via: "photo" | "text",
-  caption: string | null = null,
-): Promise<Remembered> {
-  // "for the rest of today" — a first meal typed as "pizza yesterday" gets the card and no speech,
-  // and does NOT spend the greeting: the claim below is taken only for a meal that can be spoken about.
-  if (meal.date !== localDate(deps.config.timezone)) return { lines: [] };
-  // Built BEFORE the claim: `remember` can only hand a claim back once it holds `undo`, so a throw
-  // between claiming and returning would spend the greeting on words nobody ever read.
-  const { targets } = (await dayLedger(deps, userId, profile, meal.date))(meal.date, totals);
-  const lines: ChatAppend[] = firstVerdictLines({
-    goal: profile.goal ?? "maintain", targets, via, verdicts: meal.verdicts, caption,
-    meal: { kcal: meal.kcal, satfat_g: meal.satfat_g, sodium_mg: meal.sodium_mg, confidence: meal.confidence },
-    eatenToday: { kcal: totals.kcal, protein_g: totals.protein_g, satfat_g: totals.satfat_g, sodium_mg: totals.sodium_mg },
-  }, profile.lang).map((text) => ({ role: "assistant", kind: "text", text, speaker: "gabie" as const, mealId: meal.id }));
-  if (!(await deps.store.claimFirstVerdict(userId))) return { lines: [] };
-  // Spent only when the greeting lands; a failed write hands it back for the next meal.
-  return { lines, undo: () => deps.store.releaseFirstVerdict(userId) };
 }
 
 /**

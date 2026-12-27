@@ -235,9 +235,8 @@ describe("written into the thread", () => {
     if (out.kind !== "updated") throw new Error();
     expect(out.line).toBeNull();
     const t = await thread(userId);
-    expect(t.at(-1)!.role === "assistant" && t.at(-1)!.kind === "text").toBe(true);
-    // The line is the greeting/verdict text from logging — nothing new was appended for the re-read.
-    expect(text(t.at(-1)!)).not.toContain("→");
+    // The meal's card is still the last word: nothing was appended for the re-read.
+    expect(t.at(-1)!.kind).toBe("meal");
   });
 
   it("a rename writes the card and no line", async () => {

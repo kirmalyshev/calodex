@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — e shënova, hyn në llogari."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, rreth {share} të planit për sot. Një vakt tjetër pak më i lehtë e ekuilibron shumë mirë."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Duke gjetur ushqimin · 2 nga 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "I pari i ditës. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Shko lehtër me të për pjesën tjetër të ditës."
 
@@ -274,18 +259,8 @@ msgstr "Mirë. Jam këtu në Chat kurdo — një foto apo një fjali, të dyja r
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Përgjigje e sinqertë: pjatën s'e lexova mirë. Merre {kcal} si vlerësim të përafërt dhe kontrollo gramet para se t'i besosh totalit. Herën tjetër një kënd i dytë ndihmon."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Si po shkon java ime?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Nëse diçka s'shkon, thuaje — „gjysma e orizit“, „pa avokado“ — ose trokit kartën dhe ndrysho gramet."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Shumë përpjekje nga ky Telegram. Prit pak, pastaj shtype lidhjen sëri
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Prova nisi — {price} kur të mbarojë, nëse s'e ndal. Do të të kujtoj ditën para mbarimit, kurrë ditën pas."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "E shkruar, jo e fotografuar — pra porcionet janë hamendje e imja. Merre {kcal} si të përafërt; nëse i njeh gramet, thuaje dhe do ta rregulloj."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — รับทราบ รวมไว้ในตัวเลขแล้ว"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal ประมาณ {share} ของเป้าหมายวันนี้ มื้อถัดไปทานเบาๆ หน่อยก็บาลานซ์ได้สบาย"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "กำลังหาว่าเป็นอาหารอะไร ·
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "มื้อแรกเข้ามาแล้ว {kcal}kcal"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "ช่วงที่เหลือของวันนี้ลดตัวนี้ลงหน่อยนะ"
 
@@ -274,18 +259,8 @@ msgstr "ดีเลย เราอยู่ในแชทเสมอ — จ
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "บอกตรงๆ: เราอ่านจานนี้ได้ไม่ชัด ให้ถือว่า {kcal} เป็นค่าประมาณคร่าวๆ และเช็กกรัมก่อนจะเชื่อยอดรวม ครั้งหน้าถ่ายอีกมุมจะช่วยได้"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "สัปดาห์นี้ของฉันเป็นยังไงบ้าง?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "ถ้ามีอะไรไม่ตรง บอกได้เลย — \"ข้าวครึ่งเดียว\", \"ไม่มีอะโวคาโด\" — หรือแตะการ์ดแล้วแก้กรัม"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "ลองจาก Telegram นี้หลายครั้งเก�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ช่วงทดลองใช้ฟรีเริ่มแล้ว — เมื่อสิ้นสุดจะคิด {price} เว้นแต่คุณยกเลิก เราจะเตือนหนึ่งวันก่อนสิ้นสุด ไม่ใช่วันหลัง"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "พิมพ์มา ไม่ได้ถ่ายรูป — ปริมาณจึงเป็นการคาดเดาของเรา ให้ถือว่า {kcal} เป็นค่าคร่าวๆ ถ้ารู้กรัม บอกมาแล้วเราจะแก้ให้"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

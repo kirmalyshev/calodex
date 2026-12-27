@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — genoteerd, het zit in de cijfers."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, ongeveer {share} van je dag. Een wat lichtere volgende maaltijd brengt het weer mooi in balans."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Het eten herkennen · 2 van 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "De eerste staat erin. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Doe er de rest van vandaag rustig aan mee."
 
@@ -274,18 +259,8 @@ msgstr "Mooi. Ik ben er in Chat wanneer je wilt — een foto of een zin logt all
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Eerlijk antwoord: ik kon dat bord niet goed lezen. Zie {kcal} als een ruwe schatting en controleer de grammen voor je het totaal vertrouwt. Een tweede hoek helpt volgende keer."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Hoe gaat mijn week?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Klopt er iets niet, zeg het — “halve rijst”, “geen avocado” — of tik op de kaart en pas de grammen aan."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Te veel pogingen vanuit deze Telegram. Wacht even en druk dan opnieuw op
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trial loopt — daarna {price}, tenzij je stopt. Ik herinner je de dag voordat die eindigt, nooit de dag erna."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Getypt, niet gefotografeerd — de porties zijn dus mijn schatting. Zie {kcal} als ruw; weet je de grammen, zeg het en ik pas het aan."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -817,7 +817,7 @@ create table if not exists referral_refusals (
   reason text not null check (reason in ('unknown', 'own', 'already', 'paid')),
   at     timestamptz not null
 );
--- When Calodex spoke the first verdict. Null until then; the claim is one atomic update.
+-- When the first-meal message was written, while there was one. Nothing writes it now; kept as history.
 alter table users add column if not exists first_verdict_at timestamptz;
 alter table users add column if not exists entitlement_event_at   timestamptz;
 -- Whether the CURRENT period is a free trial. Defaults false, which is what a row written before
@@ -2636,8 +2636,6 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   deleteMealLines: 0,
   deleteMealComments: 0,
   updateLineText: 0,
-  claimFirstVerdict: 0,
-  releaseFirstVerdict: 0,
   getPending: 0,
   pendingsFor: 0,
   dropPending: 0,
@@ -3813,7 +3811,7 @@ export async function postgresStore(
         await tx`
           update saved_meals set user_id = ${intoUserId} where user_id = ${fromUserId}
             and source_meal_id not in (select source_meal_id from saved_meals where user_id = ${intoUserId})`;
-        // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
+        // Old rows keep their history through a merge.
         await tx`
           update users set first_verdict_at = coalesce(
             first_verdict_at, (select first_verdict_at from users where id = ${fromUserId}))
@@ -6819,17 +6817,6 @@ export async function postgresStore(
     async updateLineText(userId, lineId, text) {
       if (!UUID.test(lineId)) return false;
       const rows = await sql`update chat_messages set text = ${text} where id = ${lineId} and user_id = ${userId} returning id`;
-      return rows.length > 0;
-    },
-
-    async releaseFirstVerdict(userId) {
-      await sql`update users set first_verdict_at = null where id = ${userId}`;
-    },
-
-    async claimFirstVerdict(userId) {
-      const rows = await sql`
-        update users set first_verdict_at = ${new Date(now())}
-        where id = ${userId} and first_verdict_at is null returning id`;
       return rows.length > 0;
     },
 

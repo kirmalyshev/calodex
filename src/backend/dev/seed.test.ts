@@ -1,7 +1,7 @@
 // The seeder, against the memory store. No database, no docker, runs on every `bun test`.
 
 import { describe, expect, test } from "bun:test";
-import { FIXTURE_THREAD, HEALTH_FIELDS, ONBOARDING_ORDER_VERSION, dateMinus, firstVerdictLines, localDate, threadCopyFor } from "@eait/shared";
+import { FIXTURE_THREAD, HEALTH_FIELDS, ONBOARDING_ORDER_VERSION, dateMinus, localDate } from "@eait/shared";
 import { memoryStore } from "../store.memory.ts";
 import { DEFAULT_SEED_PERSONA, SEED_PERSONAS, seedDeviceId, seedDevData } from "./seed.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS, loadPrompts } from "../llm/prompt.ts";
@@ -35,7 +35,7 @@ describe("seedDevData", () => {
     }
   });
 
-  test("a persona's thread holds its meals, and its first verdict is already spoken", async () => {
+  test("a persona's thread holds its meals, and no words of ours under them", async () => {
     const store = memoryStore();
     const seeded = await seedDevData(store, { timezone: TZ, today: TODAY });
     for (const s of seeded) {
@@ -48,28 +48,8 @@ describe("seedDevData", () => {
       const meal = (await store.getMeals(s.userId, [newest.kind === "meal" ? newest.mealId! : cards[0]!.mealId!]))[0]!;
       expect(newest.kind).toBe("meal");
       expect(meal.date).toBe(TODAY);
-      // Calodex does not greet a week-old account as if this were its first meal — because the greeting
-      // is already IN the thread, at its oldest meal, not merely flagged as spoken.
-      expect(await store.claimFirstVerdict(s.userId)).toBe(false);
-      const oldestFirst = [...lines].reverse();
-      const greeting = oldestFirst.find((m) => m.role === "assistant" && m.kind === "text");
-      // IN THAT PERSONA'S OWN LANGUAGE. Asserting the English literals pinned the seeder to
-      // English — the Russian persona exists precisely so somebody can look at a translated app,
-      // and a test that demanded "First one in." would have made adding it a test edit.
-      const lang = SEED_PERSONAS.find((x) => x.key === s.key)?.profile?.lang ?? "en";
-      // #49: the verdict leads with the pills' headline when they produce one, else the arithmetic
-      // — so the greeting's first line is one of the headline strings or the "First one in" opener.
-      const openers = [
-        ...Object.values(threadCopyFor(lang).firstVerdict.headline).filter((h): h is string => typeof h === "string"),
-        firstVerdictLines({
-          goal: "lose", targets: { kcal: 2000, protein_g: 140, fat_g: 67, carbs_g: 230 },
-          via: "photo", verdicts: {}, meal: { kcal: 500, satfat_g: 2, sodium_mg: 300, confidence: "high" },
-          eatenToday: { kcal: 500, protein_g: 30, satfat_g: 2, sodium_mg: 300 },
-        }, lang)[0]!,
-      ];
-      // The first few words, which is what identifies the sentence without pinning its figures.
-      expect(openers.some((o) => greeting?.text?.startsWith(o.split(" ").slice(0, 2).join(" ")))).toBe(true);
-      expect(oldestFirst.indexOf(greeting!)).toBeLessThan(4);
+      // What a logged meal leaves in a real thread: its card, and no words of ours.
+      expect(lines.filter((m) => m.role === "assistant" && m.kind === "text")).toEqual([]);
     }
     expect(seeded.some((s) => s.meals > 0)).toBe(true);
   });

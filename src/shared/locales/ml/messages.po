@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — ശ്രദ്ധിച്ചു, അത് കണക്കുകളിൽ ഉൾപ്പെടുത്തി."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, ഇന്നത്തെ ലക്ഷ്യത്തിന്റെ ഏകദേശം {share}. അടുത്ത ഭക്ഷണം കുറച്ച് ലഘുവാക്കിയാൽ എല്ലാം എളുപ്പത്തിൽ ക്രമീകരിക്കാം."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "ആഹാരം കണ്ടെത്തുന്നു · 2 / 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "ആദ്യത്തേത് രേഖപ്പെടുത്തി. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "ഇന്നത്തെ ബാക്കി സമയം ഇത് കുറച്ചുമാത്രം മതി."
 
@@ -274,18 +259,8 @@ msgstr "കൊള്ളാം. ഞാൻ എപ്പോഴും ചാറ്�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "സത്യം പറഞ്ഞാൽ: ആ പ്ലേറ്റ് എനിക്ക് നന്നായി വായിക്കാനായില്ല. {kcal} ഒരു ഏകദേശ കണക്കായി എടുക്കൂ, ആകെ തുക വിശ്വസിക്കുന്നതിന് മുമ്പ് ഗ്രാമുകൾ പരിശോധിക്കൂ. അടുത്ത തവണ മറ്റൊരു ആംഗിൾ കൂടി സഹായിക്കും."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "എന്റെ ആഴ്ച എങ്ങനെ പോകുന്നു?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "എന്തെങ്കിലും തെറ്റാണെങ്കിൽ പറയൂ — \"ചോറ് പകുതി\", \"അവക്കാഡോ ഇല്ല\" — അല്ലെങ്കിൽ കാർഡിൽ ടാപ്പ് ചെയ്ത് ഗ്രാമുകൾ മാറ്റൂ."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "ഈ Telegram-ൽ നിന്ന് വളരെയധികം ശ്�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ട്രയൽ ആരംഭിച്ചു — നിങ്ങൾ നിർത്തിയില്ലെങ്കിൽ, അത് അവസാനിക്കുമ്പോൾ {price}. അവസാനിക്കുന്നതിന്റെ തലേദിവസം ഞാൻ ഓർമിപ്പിക്കും, പിറ്റേദിവസം ഒരിക്കലുമല്ല."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "ഫോട്ടോ അല്ല, ടൈപ്പ് ചെയ്തത് — അതിനാൽ പോർഷനുകൾ എന്റെ ഊഹമാണ്. {kcal} ഏകദേശമായി എടുക്കൂ; ഗ്രാമുകൾ അറിയാമെങ്കിൽ പറയൂ, ഞാൻ ശരിയാക്കാം."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

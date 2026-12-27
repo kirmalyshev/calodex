@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "”{note}” – huomioitu, se on luvuissa."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, noin {share} päivän tavoitteesta. Vähän kevyempi seuraava ateria tasoittaa tilanteen mukavasti."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Tunnistetaan ruokaa · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Ensimmäinen kirjattu. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Ota sen kanssa rauhallisesti loppupäivän ajan."
 
@@ -274,18 +259,8 @@ msgstr "Hyvä. Olen Chatissa milloin vain – sekä kuva että lause kirjaavat a
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Rehellisesti: en saanut lautasesta hyvää selvää. Pidä {kcal} karkeana arviona ja tarkista grammat ennen kuin luotat summaan. Ensi kerralla toinen kuvakulma auttaa."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Miten viikkoni sujuu?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Jos jokin on pielessä, kerro – \"puolet riisistä\", \"ei avokadoa\" – tai napauta korttia ja muuta grammoja."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Liian monta yritystä tästä Telegramista. Odota hetki ja paina linkki�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Kokeilu on alkanut – sen päätyttyä {price}, ellet lopeta sitä. Muistutan sinua päättymistä edeltävänä päivänä, en koskaan sen jälkeen."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Kirjoitettu, ei kuvattu – joten annokset ovat arvioni. Pidä {kcal} karkeana arviona; jos tiedät grammat, kerro, niin korjaan."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

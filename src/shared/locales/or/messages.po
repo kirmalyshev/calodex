@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — ନୋଟ୍ କଲି, ଏହା ସଂଖ୍ୟାରେ ଅଛି।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, ଆଜିର ଲକ୍ଷ୍ୟର ପ୍ରାୟ {share}। ପରବର୍ତ୍ତୀ ଖାଦ୍ୟ ଟିକେ ହାଲୁକା ରଖିଲେ ସବୁ ସହଜରେ ସନ୍ତୁଳିତ ହୋଇଯିବ।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "ଖାଦ୍ୟ ଚିହ୍ନଟ କରାଯାଉଛି · 4 ମଧ�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "ପ୍ରଥମଟି ଲଗ୍ ହେଲା। {kcal}kcal।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "ଆଜି ବାକି ସମୟରେ ଏହା କମ୍ ଖାଆନ୍ତୁ।"
 
@@ -274,18 +259,8 @@ msgstr "ବଢ଼ିଆ। ମୁଁ ଚାଟ୍‌ରେ ସବୁବେଳେ
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "ସତ କଥା: ମୁଁ ସେହି ପ୍ଲେଟ୍ ଭଲ ଭାବେ ପଢ଼ିପାରିଲି ନାହିଁ। {kcal} କୁ ଏକ ଆନୁମାନିକ ହିସାବ ଭାବେ ନିଅନ୍ତୁ ଏବଂ ମୋଟ ଉପରେ ଭରସା କରିବା ପୂର୍ବରୁ ଗ୍ରାମ୍ ଯାଞ୍ଚ କରନ୍ତୁ। ପରଥର ଅନ୍ୟ ଏକ କୋଣରୁ ଫଟୋ ସାହାଯ୍ୟ କରେ।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "ମୋ ସପ୍ତାହ କେମିତି ଚାଲିଛି?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "କିଛି ଭୁଲ୍ ଥିଲେ କୁହନ୍ତୁ — \"ଅଧା ଭାତ\", \"ଆଭୋକାଡୋ ନାହିଁ\" — କିମ୍ବା କାର୍ଡରେ ଟ୍ୟାପ୍ କରି ଗ୍ରାମ୍ ବଦଳାନ୍ତୁ।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "ଏହି Telegram ରୁ ବହୁତ ଥର ଚେଷ୍ଟା ହେ�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ଟ୍ରାଏଲ୍ ଚାଲୁ ହେଲା — ଶେଷ ହେଲେ {price}, ଯଦି ଆପଣ ବନ୍ଦ ନ କରନ୍ତି। ଶେଷ ହେବାର ଆଗଦିନ ମୁଁ ମନେ ପକାଇଦେବି, ପରଦିନ କେବେ ନୁହେଁ।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "ଲେଖାଯାଇଛି, ଫଟୋ ନୁହେଁ — ତେଣୁ ପରିମାଣ ମୋର ଅନୁମାନ। {kcal} କୁ ଆନୁମାନିକ ଭାବେ ନିଅନ୍ତୁ; ଗ୍ରାମ୍ ଜାଣିଥିଲେ କୁହନ୍ତୁ, ମୁଁ ଠିକ୍ କରିଦେବି।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

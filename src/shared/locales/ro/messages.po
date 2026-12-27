@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}” — notat, e inclus în cifre."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, în jur de {share} din planul pe azi. O masă următoare ceva mai ușoară va echilibra totul frumos."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Se identifică mâncarea · 2 din 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Prima masă a intrat. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Mergi mai ușor cu asta tot restul zilei."
 
@@ -274,18 +259,8 @@ msgstr "Bun. Sunt aici în Chat oricând — o fotografie sau o propoziție înr
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Sincer: n-am putut citi bine farfuria asta. Ia {kcal} ca estimare aproximativă și verifică gramajele înainte să te bazezi pe total. Data viitoare ajută un al doilea unghi."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Cum merge săptămâna mea?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Dacă ceva nu e în regulă, spune — „jumătate din orez”, „fără avocado” — sau atinge cardul și schimbă gramajele."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Prea multe încercări de pe acest Telegram. Așteaptă puțin, apoi apa
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Proba a început — {price} când se încheie, dacă nu o oprești. Îți amintesc cu o zi înainte să se încheie, niciodată a doua zi după."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Scris, nu fotografiat — deci porțiile sunt estimarea mea. Ia {kcal} ca aproximare; dacă știi gramajele, spune-mi și corectez."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

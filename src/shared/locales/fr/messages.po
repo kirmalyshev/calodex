@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "« {note} » — noté, c'est dans les chiffres."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, environ {share} de la journée. Un repas suivant un peu plus léger rééquilibre tout ça facilement."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -260,11 +250,6 @@ msgstr "Repérage des aliments · 2 sur 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Premier repas enregistré. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Vas-y doucement pour le reste de la journée."
 
@@ -280,18 +265,8 @@ msgstr "Bien. Je suis dans le chat quand tu veux — une photo ou une phrase, le
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Réponse honnête : je n'ai pas bien lu cette assiette. Considère {kcal} comme une estimation approximative et vérifie les grammes avant de faire confiance au total. Un deuxième angle aide, la prochaine fois."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Ma semaine se passe comment ?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Si quelque chose cloche, dis-le — \"la moitié du riz\", \"pas d'avocat\" — ou touche la fiche et change les grammes."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Trop d'essais depuis ce Telegram. Attends un peu, puis appuie de nouveau
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "L'essai est lancé — {price} à la fin, sauf si tu l'arrêtes. Je te préviendrai la veille de la fin, jamais le lendemain."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Écrit, pas photographié — les portions sont donc mon estimation. Prends {kcal} pour un ordre de grandeur ; si tu connais les grammes, dis-le et je corrige."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
