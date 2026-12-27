@@ -10,7 +10,7 @@ import { lintCopy } from "../claims.ts";
 import { fill, LANG_TAG, LANGS_READY } from "../lang.ts";
 import { paywallPercent } from "../paywall.ts";
 import { LANGS, type Lang } from "../types.ts";
-import { PAY_COPY, payCopyFor } from "./pay-copy.ts";
+import { PAY_COPY, payCopyFor, dockLabel, heldPhotoWords, offersFreeDays, webFreeDays } from "./pay-copy.ts";
 
 const KEYS = [
   "plansTitle", "plansHeroAlt",
@@ -24,7 +24,7 @@ const KEYS = [
   "storeThanks", "catchingUp",
   "welcomeTitle", "welcomeSub", "welcomeBack",
   "subscribingPhone",
-  "goalCtaPhone", "subscribePhone", "seePlansPhone", "declinedNotePhone",
+  "goalCtaPhone", "subscribePhone", "seePlansPhone", "heldTitle", "heldNote",
   "trialEnds", "trialEndsNote", "trialEndsCancel", "renewsLabelPhone",
   "lapsedTitlePhone",
   "closeLabel", "restoreLink", "redeemLink", "termsLink", "privacyLink",
@@ -273,7 +273,8 @@ describe("PAY_COPY", () => {
     expect(en.subscribePhone).toBe("Subscribe");
     // pay-var-c (#3443): after a decline Home shows one calm line over "See plans"
     expect(en.seePlansPhone).toBe("See plans");
-    expect(en.declinedNotePhone).toBe("Your plan is saved. Choose a plan to start logging.");
+    expect(en.heldTitle).toBe("Not logged yet");
+    expect(en.heldNote).toBe("We'll log it when you subscribe.");
     // pay-trial-ends (phone and web): the one reminder, named from the board
     expect(en.trialEnds).toBe("Your free trial ends tomorrow");
     expect(en.trialEndsNote).toBe("Then {renewal}. Cancel today and nothing is charged.");
@@ -418,5 +419,35 @@ describe("payCopyFor store surface (calodex_app#5201)", () => {
     expect(impl.length).toBe(1);
     expect(impl[0]).toContain("process.env.EXPO_OS");
     expect(impl[0]).not.toContain("env?.");
+  });
+});
+
+describe("the subscribe dock and a refused photo", () => {
+  const pay = payCopyFor("en");
+
+  it("the dock: the goal's words; with no goal, free days only when the store said so", () => {
+    for (const free of ["free", "used", "unknown", "promo"] as const) {
+      expect(dockLabel(pay, "lose", free)).toBe(pay.goalCtaPhone.lose);
+      expect(dockLabel(pay, null, free)).toBe(free === "free" ? pay.plansFreeTitle : pay.subscribePhone);
+    }
+  });
+
+  it("a refused photo: the note only while a subscription is needed, the title alone while the server catches up", () => {
+    expect(heldPhotoWords(pay, { blocked: true, paid: false })).toEqual({ title: pay.heldTitle, note: pay.heldNote });
+    expect(heldPhotoWords(pay, { blocked: true, paid: true })).toEqual({ title: pay.heldTitle, note: null });
+    expect(heldPhotoWords(pay, { blocked: false, paid: false })).toBeNull();
+    // Analyses granted while the store's money waits: no dock stands, so the row keeps Try again.
+    expect(heldPhotoWords(pay, { blocked: false, paid: true })).toBeNull();
+  });
+
+  it("the web's dock reads free days from the plans it sells, by the plans page's own rule", () => {
+    const yearly = (trialDays: number) => ({ yearly: { trialDays }, promoYearly: null });
+    expect(webFreeDays(yearly(3), false)).toBe("free");
+    expect(webFreeDays(yearly(0), false)).toBe("used");
+    expect(webFreeDays(yearly(3), true)).toBe("used");
+    expect(webFreeDays({ yearly: { trialDays: 3 }, promoYearly: { percent: 40 } }, false)).toBe("promo");
+    expect(webFreeDays({ yearly: null, promoYearly: null }, false)).toBe("unknown");
+    expect(webFreeDays(undefined, false)).toBe("unknown");
+    expect(offersFreeDays({ trialDays: 3 }, true)).toBe(false);
   });
 });

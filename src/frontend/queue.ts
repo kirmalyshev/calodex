@@ -3,6 +3,7 @@
 
 import { MAX_PHOTOS_PER_MEAL, MAX_UPLOAD_BYTES, PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../shared/contract.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
+import { heldPhotoWords, payCopyFor } from "../shared/app/pay-copy.ts";
 import { updateCopyFor, updateStepDisplay } from "../shared/app/update-copy.ts";
 import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
@@ -16,7 +17,7 @@ import {
   COPY, cachedProfile, el, flush, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords, toast,
   } from "./shell.ts";
 import { holdWhileUpdating, outboxOrder } from "./outbox.ts";
-import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
+import { markPostAnalysisPaywall, postAnalysisPaywallDue, webDockBlocked } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
 import { keeper, type KeptPhoto } from "./queue-keep.ts";
@@ -141,10 +142,10 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   const quality = PHOTO_KEEP_QUALITY;
   const images = files.filter((f) => f.type.startsWith("image/"));
   // Refused before anything uploads, as every other picker does (`photosMax`).
-  const max = cachedProfile()?.limits.maxPhotosPerMeal ?? MAX_PHOTOS_PER_MEAL;
+  const max = cachedProfile()?.limits?.maxPhotosPerMeal ?? MAX_PHOTOS_PER_MEAL;
   if (images.length > max) { toast(fill(COPY.photosMax, { n: wholeNumbers(lang)(max) })); return; }
   const edge = PHOTO_KEEP_MAX_EDGE;
-  const photos = await shrinkPhotos(images, quality, edge, cachedProfile()?.limits.maxUploadBytes ?? MAX_UPLOAD_BYTES);
+  const photos = await shrinkPhotos(images, quality, edge, cachedProfile()?.limits?.maxUploadBytes ?? MAX_UPLOAD_BYTES);
   const compress = appliedAt(images, photos, quality);
   const maxEdge = appliedAt(images, photos, edge);
   if (photos.length === 0) return;
@@ -488,6 +489,12 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
     ? words : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
   keep(job);
   changed();
+  // The page's profile still says analyses are left: read it again, then draw the row and the dock from it.
+  if (job.paywalled) {
+    await refreshProfile().catch(() => {});
+    changed();
+    redrawScreen();
+  }
 }
 
 function remove(job: Job): void {
@@ -712,6 +719,19 @@ function rowEl(job: Job): HTMLElement {
   }
   th.append(glyph("!"));
   const refused = job.state === "refused";
+  // A photo refused for no subscription goes again by itself after a purchase (`flushQueue`): the dock is the button.
+  const waits = job.paywalled
+    ? heldPhotoWords(payCopyFor(lang), { blocked: webDockBlocked(cachedProfile()), paid: false })
+    : null;
+  if (waits !== null) {
+    const only = el("div", "qact waits");
+    const gone = el("button", "", Q.remove);
+    gone.addEventListener("click", () => remove(job));
+    only.append(gone);
+    mm.append(el("b", "", waits.title), ...(waits.note === null ? [] : [step(waits.note, true, true)]), only);
+    row.append(th, mm);
+    return row;
+  }
   mm.append(
     el("b", "", refused ? Q.notMeal : job.down ? Q.downTitle : Q.unread),
     step(job.down ? Q.downNote : job.words !== null && !refused ? job.words : Q.nothingCounted, true, true),
