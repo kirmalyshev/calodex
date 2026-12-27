@@ -311,24 +311,29 @@ describe("referral grant phases", () => {
 });
 
 describe("no day arithmetic in either store method (guard)", () => {
+  // Finds either an `async name(` member or a `const name =` helper, then reads to the next
+  // sibling declaration at the SAME indent — the loaders/writers the delegates call are consts.
   const method = (file: string, name: string): string => {
     const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
-    const start = src.indexOf(`async ${name}`);
+    const start = src.search(new RegExp(`async ${name}\\s*\\(|const ${name}\\s*=`));
     expect(start, `${file} must still have ${name}`).toBeGreaterThan(-1);
+    const indent = src.slice(src.lastIndexOf("\n", start) + 1, start);
     const rest = src.slice(start);
-    const next = rest.slice(1).search(/\n\s+async [a-zA-Z]+\(/);
+    const next = rest.slice(1).search(
+      new RegExp(`\\n${indent}(?:async\\s+\\w+\\s*\\(|const\\s+\\w+\\s*=|class\\s+\\w+)`),
+    );
     return next === -1 ? rest : rest.slice(0, next + 1);
   };
 
   it("store.pg.ts's referral methods compute no dates", () => {
-    for (const name of ["grantReferralWeek", "revokeReferralWeek"]) {
+    for (const name of ["grantReferralWeek", "revokeReferralWeek", "deliverReferralReward"]) {
       const body = method("store.pg.ts", name);
       expect(body).not.toMatch(/make_interval|greatest\(|referral_banked_days\s*\+|bonus_until\s*\+/);
     }
   });
 
   it("store.memory.ts's referral methods compute no dates", () => {
-    for (const name of ["grantReferralWeek", "revokeReferralWeek"]) {
+    for (const name of ["grantReferralWeek", "revokeReferralWeek", "referralRewardView", "applyReferralReward"]) {
       const body = method("store.memory.ts", name);
       expect(body).not.toMatch(/86_400_000|86400000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(/);
     }

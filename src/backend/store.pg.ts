@@ -2679,9 +2679,18 @@ async function writeFreeDays(tx: SQL, id: string, state: FreeDaysState): Promise
  * The rows that say where a referral reward lives, locked BEFORE the account row so this method
  * and a refund or re-size take the two in one order. Both directions are writes now: a live period
  * can move a date into the bank, and a merge or transfer that leaves no live period folds the bank
- * back into a date.
+ * back into a date. With `orReferred` the lock names rows where the accounts are the FRIEND too —
+ * a merge repoints `referred_id`, so it must hold the account's own grant before any users row,
+ * exactly as a delivery locks `referred_id = friend or referrer_id = any(...)`.
  */
-async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[]): Promise<void> {
+async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[], orReferred = false): Promise<void> {
+  if (orReferred) {
+    await tx`
+      select referred_id from referral_grants
+      where referred_id = any(${uuidArray(ids)}::uuid[]) or referrer_id = any(${uuidArray(ids)}::uuid[])
+      order by referred_id for update`;
+    return;
+  }
   await tx`
     select referred_id from referral_grants
     where referrer_id = any(${uuidArray(ids)}::uuid[]) and revoked_at is null
@@ -3814,8 +3823,12 @@ export async function postgresStore(
         // made while the anonymous session taps Sign in.
         await tx`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
         // The merge can bank a dated reward and relabel its grant rows below. Take those rows
-        // before either account row, the order `putEntitlement` takes them in.
-        await lockReferralGrantsFor(tx, [fromUserId, intoUserId]);
+        // before either account row, the order `putEntitlement` takes them in. BOTH directions:
+        // the repoint below writes `referred_id` as well as `referrer_id`, and the survivor's
+        // `referred_by` update can take a foreign-key key-share on the referrer's users row before
+        // the grant repoint runs — a payment holding that grant and wanting that users row is a
+        // 40P01. One statement, one referred_id order, like the delivery's own grant lock.
+        await lockReferralGrantsFor(tx, [fromUserId, intoUserId], true);
         const locked = await tx`select id from users where id = ${fromUserId} for update`;
         if (locked.length === 0) return "gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an

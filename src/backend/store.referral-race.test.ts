@@ -397,6 +397,28 @@ if (PG_URL !== undefined) {
       );
     }, 60_000);
 
+    it("a payment and a merge of another rewarded friend into an unpaid account", async () => {
+      // R=0 referred BOTH A=2 (already rewarded — grant{A,R} exists) and F=1 (paying now). A signs
+      // in and merges into B=3, unpaid and unreferred, so the merge's `referred_by` coalesce writes
+      // B.referred_by = R — a foreign-key KEY SHARE on users(R) — BEFORE its `referred_id` repoint
+      // reaches grant{A,R}. The advisory keys {A,B} and {F,R} are disjoint, so the gate cannot
+      // order the pair; only locking A's own grant before any users row does. The users(F) barrier
+      // parks the payment after it holds the grants, so the merge reaches its repoint while the
+      // payment is mid-flight — the reviewer's measured 40P01 (merge was the victim).
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 2)(rt);       // A is referred by R
+        await reward(2, 0, 7, 0, t0)(rt); // grant{A,R} — A already earned R a reward
+        await invite(0, 1)(rt);       // F is referred by R
+      };
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "merge", run: merge(2, 3) },
+        ],
+        prepare, 4, { user: 1 },
+      );
+    }, 60_000);
+
     it("one store subscription paying two accounts' referrers", async () => {
       const shared = `shared-original-${crypto.randomUUID()}`;
       const prepare: RacePrepare = async (rt) => {
