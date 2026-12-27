@@ -332,8 +332,22 @@ describe("no day arithmetic in either store method (guard)", () => {
     }
   });
 
+  it("store.pg.ts's purchase and transfer methods compute no dates", () => {
+    for (const name of ["putEntitlement", "moveEntitlement"]) {
+      const body = method("store.pg.ts", name);
+      expect(body).not.toMatch(/make_interval|referral_banked_days\s*\+|bonus_until\s*\+|86_400_000|86400000|DAY_MS|\*\s*1000\s*\*\s*60|60\s*\*\s*60\s*\*\s*1000/);
+    }
+  });
+
   it("store.memory.ts's referral methods compute no dates", () => {
     for (const name of ["grantReferralWeek", "revokeReferralWeek", "referralRewardView", "applyReferralReward"]) {
+      const body = method("store.memory.ts", name);
+      expect(body).not.toMatch(/86_400_000|86400000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(/);
+    }
+  });
+
+  it("store.memory.ts's purchase and transfer methods compute no dates", () => {
+    for (const name of ["putEntitlement", "moveEntitlement"]) {
       const body = method("store.memory.ts", name);
       expect(body).not.toMatch(/86_400_000|86400000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(/);
     }

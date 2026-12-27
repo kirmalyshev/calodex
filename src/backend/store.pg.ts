@@ -29,7 +29,7 @@ import { syncShippedPrompts } from "./llm/prompt.ts";
 import { buildFoodIndex } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, decideReferralReward, freeDays, mergeEntitlements, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, mergeEntitlements, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
@@ -2634,6 +2634,19 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   putPending: (args) => (args[0] as { userId: string }).userId,
 };
 
+/** A selected users row as a `ClockedEntitlement`: null when the row holds no record. */
+function clockedEntitlement(r: Record<string, unknown>): ClockedEntitlement | null {
+  const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+  if (!r.entitlement_event_at) return null;
+  return {
+    expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
+    trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
+    lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
+    lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
+    sandbox: r.entitlement_sandbox === true, store: (r.entitlement_store as string | null) ?? null,
+  };
+}
+
 /** Each account's record with both grant clocks, its row locked: null holds none, absent is no account. */
 async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Record<string, ClockedEntitlement | null>> {
   const rows = await tx`
@@ -2641,14 +2654,7 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
            entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
            entitlement_event_at, entitlement_store
     from users where id = any(${uuidArray(ids)}::uuid[]) order by id for update`;
-  const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
-  return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), !r.entitlement_event_at ? null : {
-    expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
-    trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
-    lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
-    lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
-    sandbox: r.entitlement_sandbox === true, store: (r.entitlement_store as string | null) ?? null,
-  }]));
+  return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), clockedEntitlement(r)]));
 }
 
 /** The account's free-day state with its row locked for the decision. Absent is no account. */
@@ -4370,28 +4376,24 @@ export async function postgresStore(
         const from = held[fromUserId];
         const into = held[intoUserId];
         if (!from || into === undefined) return false;
-        const plan = planTransfer(from, into, eventAtIso, now());
-        if (plan === null) return false;
-        if (plan.into.expiresAt !== null) {
-          const before = await lockFreeDays(tx, intoUserId);
-          if (before === null) return false;
-          const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
-          await writeFreeDays(tx, intoUserId, free);
-          if (free.grants === "to-bank") await bankDatedReferralGrants(tx, intoUserId);
-          if (free.grants === "to-date") await unbankReferralGrants(tx, intoUserId);
+        const fromFree = await lockFreeDays(tx, fromUserId);
+        const intoFree = await lockFreeDays(tx, intoUserId);
+        if (fromFree === null || intoFree === null) return false;
+        const d = decideTransfer(from, into, fromFree, intoFree, eventAtIso, now());
+        if (d === null) return false;
+        if (d.into.freeDays !== null) {
+          await writeFreeDays(tx, intoUserId, d.into.freeDays);
+          if (d.into.freeDays.grants === "to-bank") await bankDatedReferralGrants(tx, intoUserId);
+          if (d.into.freeDays.grants === "to-date") await unbankReferralGrants(tx, intoUserId);
         }
         // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
         // becomes the date that keeps the unused free time on the account the period left.
-        if (from.expiresAt !== null && plan.from.expiresAt === null) {
-          const sourceFree = await lockFreeDays(tx, fromUserId);
-          if (sourceFree === null) return false;
-          const before = { ...sourceFree, subscriptionExpiresAt: from.expiresAt };
-          const free = freeDays(before, { kind: "transfer-source", at: now() });
-          await writeFreeDays(tx, fromUserId, free);
-          if (free.grants === "to-date") await unbankReferralGrants(tx, fromUserId);
+        if (d.from.freeDays !== null) {
+          await writeFreeDays(tx, fromUserId, d.from.freeDays);
+          if (d.from.freeDays.grants === "to-date") await unbankReferralGrants(tx, fromUserId);
         }
-        await writeEntitlement(tx, intoUserId, plan.into);
-        await writeEntitlement(tx, fromUserId, plan.from);
+        await writeEntitlement(tx, intoUserId, d.into.record);
+        await writeEntitlement(tx, fromUserId, d.from.record);
         return true;
       });
     },
@@ -4583,63 +4585,59 @@ export async function postgresStore(
     },
 
     async putEntitlement(userId, patch) {
-      const eventAt = new Date(patch.eventAt);
-      // EACH GRANT IS GUARDED BY ITS OWN CLOCK. A patch speaks for exactly one of them, so this is
-      // two statements rather than one with a cross-product of conditions — and each is ordered
-      // against the stream it belongs to. A renewal arriving late is stale only with respect to
-      // other subscription events; it says nothing about the unlock and must not be refused by it.
+      // EACH GRANT IS GUARDED BY ITS OWN CLOCK. A patch speaks for exactly one of them, and
+      // `decidePurchase` orders it against the stream it belongs to — a renewal arriving late is
+      // stale only with respect to other subscription events; it says nothing about the unlock
+      // and must not be refused by it. The row is locked before the decision reads it, so the
+      // condition the write's `where` used to carry now lives in the one pure function, and a
+      // second delivery waits on the lock and re-decides on the newest row (READ COMMITTED).
       //
       // `entitlement_event_at` is bumped by both and read by neither: it is the record's existence
       // marker, which is what tells "bought something once" apart from "never bought".
-      const subscriptionExpiresAt = patch.expiresAt;
-      if (subscriptionExpiresAt !== undefined) {
+      const noFree: FreeDaysState = { subscriptionExpiresAt: null, bonusUntil: null, bankedDays: 0 };
+      if (patch.expiresAt !== undefined) {
         return await inTx(async (tx) => {
           await lockAccounts(tx, [userId]);
           await lockReferralGrants(tx, userId);
+          const held = await lockEntitlements(tx, [userId]);
           const free = await lockFreeDays(tx, userId);
           if (free === null) return false;
-          if (free.expiresEventAt !== null && Date.parse(free.expiresEventAt) >= eventAt.getTime()) return false;
-          const next = freeDays(free, {
-            kind: "subscription", expiresAt: subscriptionExpiresAt, at: now(),
-          });
-          const rows = await tx`
-            update users set
-              referral_banked_days = ${next.bankedDays}::int,
-              bonus_until = ${next.bonusUntil === null ? null : new Date(next.bonusUntil)},
-              entitlement_expires_at       = ${new Date(subscriptionExpiresAt)},
-              entitlement_expires_event_at = ${eventAt},
-              entitlement_product_id       = ${patch.productId},
-              entitlement_trial            = ${patch.trial === true},
-              entitlement_store            = ${patch.store ?? null},
-              entitlement_sandbox          = ${patch.sandbox === true},
-              entitlement_event_at = greatest(coalesce(entitlement_event_at, ${eventAt}), ${eventAt})
-            where id = ${userId}
-              and (entitlement_expires_event_at is null or entitlement_expires_event_at < ${eventAt})
-            returning id`;
-          if (rows.length > 0 && next.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
-          return rows.length > 0;
+          const d = decidePurchase(held[userId] ?? null, free, patch, now());
+          if (!d.applied) return false;
+          await writeEntitlement(tx, userId, d.record);
+          if (d.freeDays !== null) {
+            await writeFreeDays(tx, userId, d.freeDays);
+            if (d.freeDays.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
+          }
+          return true;
         });
       }
       if (patch.lifetimeProductId === undefined) return false;
 
-      // Clearing is conditional on the stored unlock having come from this same product, checked
-      // inside the write rather than by the caller: a condition a caller checks with its own read
-      // is not a condition, because deliveries can be concurrent. Every call is its own transaction
-      // now, but that changes nothing here: two deliveries are two transactions, and READ COMMITTED
-      // lets each read before either writes. The condition belongs in the write either way.
-      const clearing = patch.lifetimeProductId === null;
-      const rows = await sql`
-        update users set
-          entitlement_lifetime_product_id = ${patch.lifetimeProductId},
-          entitlement_lifetime_event_at   = ${eventAt},
-          entitlement_sandbox             = ${patch.sandbox === true},
-          entitlement_event_at = greatest(coalesce(entitlement_event_at, ${eventAt}), ${eventAt})
-        where id = ${userId}
-          and (entitlement_lifetime_event_at is null or entitlement_lifetime_event_at < ${eventAt})
-          and (${clearing} = false
-               or entitlement_lifetime_product_id is not distinct from ${patch.productId})
-        returning id`;
-      return rows.length > 0;
+      // The ONE row is the only lock this path takes: NO KEY UPDATE, the strength today's UPDATE
+      // takes — FOR UPDATE would also wait on a foreign-key KEY SHARE holder, and one of those
+      // upgrading its lock is a possible new cycle. Clearing is conditional on the stored unlock
+      // having come from this same product; `decidePurchase` checks it on the locked read, and the
+      // write touches only the lifetime columns, never the subscription's.
+      return await inTx(async (tx) => {
+        const rows = await tx`
+          select entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
+                 entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
+                 entitlement_event_at, entitlement_store
+          from users where id = ${userId} for no key update`;
+        const r = rows[0] as Record<string, unknown> | undefined;
+        if (r === undefined) return false;
+        const d = decidePurchase(clockedEntitlement(r), noFree, patch, now());
+        if (!d.applied) return false;
+        await tx`
+          update users set
+            entitlement_lifetime_product_id = ${patch.lifetimeProductId},
+            entitlement_lifetime_event_at   = ${new Date(patch.eventAt)},
+            entitlement_sandbox             = ${patch.sandbox === true},
+            entitlement_event_at            = ${new Date(d.record.eventAt)}
+          where id = ${userId}`;
+        return true;
+      });
     },
 
     async getOnboardingContent() {
