@@ -287,12 +287,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!taken.has(code)) return code;
     }
   };
-  /** The account a delivery for `id` decides on: itself, or the survivor a merge moved it to (#899). */
-  const referralTarget = (id: string): string => {
-    let target = id;
-    for (let hops = 0; hops < 8 && mergedAway.has(target); hops++) target = mergedAway.get(target)!;
-    return target;
-  };
+  /** The account a delivery for `id` decides on: itself, or the survivor a merge moved it to (#899).
+   * One hop is enough — a merge re-points every entry that named its `into`, as `merged_users` does. */
+  const referralTarget = (id: string): string => mergedAway.get(id) ?? id;
 
   /**
    * The view `decideReferralReward` decides on (#1381): both referrers by name — the friend's
@@ -1557,7 +1554,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {
       const event: ReferralRewardEvent = { kind: "payment", eventAt, days, transactionId, originalTransactionId };
-      const target = referralTarget(referredId);
+      const target = referralTarget(referredId.toLowerCase());
       return applyReferralReward(target, decideReferralReward(referralRewardView(target, event), event));
     },
 
@@ -1617,7 +1614,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async revokeReferralWeek(referredId, transactionId) {
       const event: ReferralRewardEvent = { kind: "refund", transactionId };
-      const target = referralTarget(referredId);
+      const target = referralTarget(referredId.toLowerCase());
       return applyReferralReward(target, decideReferralReward(referralRewardView(target, event), event));
     },
 

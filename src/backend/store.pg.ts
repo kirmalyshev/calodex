@@ -2714,7 +2714,7 @@ async function unbankReferralGrants(tx: TransactionSQL, id: string): Promise<voi
 async function lockAccounts(tx: TransactionSQL, ids: string[]): Promise<void> {
   await tx`
     select pg_advisory_xact_lock(k) from (
-      select distinct hashtext('account:' || id) as k from unnest(${uuidArray(ids)}::text[]) as id order by k
+      select distinct hashtext('account:' || (id::uuid)::text) as k from unnest(${uuidArray(ids)}::text[]) as id order by k
     ) keys order by k`;
 }
 
@@ -2909,15 +2909,8 @@ export async function postgresStore(
    */
   const REFERRAL_LOCK_ATTEMPTS = 3;
   const deliverReferralReward = async (referredIdArg: string, event: ReferralRewardEvent): Promise<boolean> => {
-    let referredId = referredIdArg;
-    // The delivery names an account id, but a grant follows the PERSON (#899): a sign-in merge
-    // that already committed moved it — merged_users says where, as the engine's survivorOf does
-    // when it resolves before calling. A DELETED account is followed nowhere and decides for null.
-    for (let hops = 0; hops < REFERRAL_LOCK_ATTEMPTS; hops++) {
-      const into = (await sql`select into_id::text as into from merged_users where from_id = ${referredId}::uuid`)[0]?.into;
-      if (typeof into !== "string") break;
-      referredId = into;
-    }
+    // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account.
+    let referredId = referredIdArg.toLowerCase();
     const accounts = new Set<string>([referredId]);
     const hint = await sql`
       select u.referred_by::text as referrer,
@@ -7204,6 +7197,15 @@ export async function postgresStore(
       // instead of inserting a grant row into a vanishing parent.
       await inTx(async (tx) => {
         await lockAccounts(tx, [userId]);
+        // Grants before the account row, as every gated writer takes them: the delete's cascade
+        // reaches referral_grants on BOTH foreign keys — a payment of a friend of a referrer locks
+        // this account's grant under `referrer_id` while it waits on users rows the cascade's
+        // `set null` on referred_by already holds, and the pair deadlocks. One referred_id order.
+        // UNSCOPED: the policy keys grants on referrer_id, so the scoped read would never see the
+        // referred_id half — the rows the cascade is about to take.
+        await unscoped(async () => await tx`select referred_id from referral_grants
+          where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
+          order by referred_id for update`);
         await tx`delete from users where id = ${userId}`;
       });
     },
