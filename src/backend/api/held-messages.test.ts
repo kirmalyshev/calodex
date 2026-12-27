@@ -84,8 +84,8 @@ async function settledFor(rig: Rig, userId: string, jobId: string): Promise<Phot
   const until = Date.now() + 5_000;
   for (;;) {
     const job = await photoJob(rig.deps, userId, jobId);
-    if (job === null || job.kind === "settled" || job.kind === "removed") return job;
-    if (Date.now() > until) throw new Error(`job ${jobId} did not settle`);
+    if (job !== null && (job.kind === "settled" || job.kind === "removed")) return job;
+    if (Date.now() > until) throw new Error(job === null ? `job ${jobId} did not appear` : `job ${jobId} did not settle`);
     await new Promise((r) => setTimeout(r, 10));
   }
 }
@@ -227,6 +227,28 @@ describe("held unpaid messages", () => {
     expect((await postJson(rig, ROUTES.pendingConfirm(secondPending!), token, {})).status).toBe(200);
     expect(await rig.store.getMeal(userId, firstPending!)).not.toBeNull();
     expect(await rig.store.getMeal(userId, secondPending!)).not.toBeNull();
+  });
+
+  it("applies a held correction to the offer its own held meal made before it", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const mealId = crypto.randomUUID();
+    const correctionId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", mealId, { holdUnpaid: true })).status).toBe(202);
+    expect((await note(rig, token, "half that", correctionId, { holdUnpaid: true })).status).toBe(202);
+
+    await grantAccess(rig, userId);
+    startJobs(rig.deps);
+    const mealJob = await settledFor(rig, userId, mealId);
+    const correctionJob = await settledFor(rig, userId, correctionId);
+    await stop(rig);
+
+    if (mealJob?.kind !== "settled" || correctionJob?.kind !== "settled") throw new Error("both held turns must settle");
+    if (mealJob.result.kind !== "proposed") throw new Error(`expected the meal proposal, got ${mealJob.result.kind}`);
+    expect(correctionJob.result).toMatchObject({ kind: "proposed", pendingId: mealJob.result.pendingId });
+    expect(await rig.store.pendingsFor(userId)).toHaveLength(1);
+    expect((await rig.store.getPending(userId, mealJob.result.pendingId))?.analysis.kcal)
+      .toBeLessThan(mealJob.result.analysis.kcal);
   });
 
   it("answers a question in the positions reserved under its own message", async () => {

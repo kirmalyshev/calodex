@@ -138,7 +138,7 @@ export async function textTurn(
     focusPending = input.focusMealId !== undefined
       ? await deps.store.getPending(userId, input.focusMealId)
       : null;
-    focusPending ??= input.held === undefined ? (await deps.store.pendingsFor(userId)).at(-1) ?? null : null;
+    focusPending ??= (await deps.store.pendingsFor(userId)).at(-1) ?? null;
   }
   const focusAnalysis: MealAnalysis | null = focus !== null
     ? toAnalysis(focus)
