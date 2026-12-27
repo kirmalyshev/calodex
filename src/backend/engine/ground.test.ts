@@ -289,15 +289,21 @@ describe("matcher #637: pool eviction and foreign-head wins", () => {
     // …but not when a plain row is prepared as asked too.
     const plain = ref("Sprouts, boiled, without salt", 36), salted = src("bls", "Sprouts, boiled, with salt", 36);
     expect(pickFood("boiled sprouts", [salted, plain], preferredSources("de"))?.id).toBe(plain.id);
+    // …nor when neither is: the plain one stays.
+    const raw = ref("Sprouts, raw", 36), rawSalted = src("bls", "Sprouts, raw, with salt", 36);
+    expect(pickFood("fried sprouts", [raw, rawSalted], preferredSources("de"))?.id).toBe(raw.id);
   });
   test("truffles and fudge are chocolate, whatever the country (#1373)", () => {
     const rows = [src("bls", "Rum truffles", 380), src("matvaretabellen", "Chocolate truffles", 600)];
     expect(lookupWords("truffles")).toEqual(["chocolate", "truffle"]);
     for (const c of [null, "de"]) expect(pickFood("truffles", rows, preferredSources(c))?.id).toBe(rows[1]!.id);
+    expect(lookupWords("fudge")).toEqual(["chocolate", "fudge"]);
     expect(lookupWords("black truffle")).toEqual(["black", "truffle"]);
   });
-  test("chunks are a cut, not a food: the plain row is found (#1373)", () => {
-    expect(lookupWords("pineapple chunks")).toEqual(["pineapple"]);
+  test("fruit chunks find the plain fruit; other chunks keep the word (#1373)", () => {
+    for (const n of ["pineapple chunks", "pineapple chunk"]) expect(lookupWords(n)).toEqual(["pineapple"]);
+    expect(lookupWords("milk chocolate chunks")).toEqual(["milk", "chocolate", "chunk"]);
+    expect(lookupWords("cheese chunks")).toEqual(["cheese", "chunk"]);
     expect(pickId("pineapple chunks", [ref("Pineapple, frozen, chunks, sweetened", 86), ref("Pineapple, raw", 50)]))
       .toBe("usda-sr:Pineapple, raw");
   });

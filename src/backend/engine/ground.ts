@@ -33,7 +33,7 @@ import {
 const FLOOR = -6;
 
 /** Words in a recognised name that carry no food: dropped from the lookup, not required of the row. */
-const STOP = new Set(["with", "and", "in", "of", "the", "plain", "pieces", "piece", "slice", "slices", "chunk", "chunks", "whole", "cooking"]);
+const STOP = new Set(["with", "and", "in", "of", "the", "plain", "pieces", "piece", "slice", "slices", "whole", "cooking"]);
 /** What the model says about preparation -> the catalog's word for it. */
 const COOKED_AS: Record<string, string[]> = {
   roast: ["roasted"], roasted: ["roasted"], fried: ["fried"], fry: ["fried"],
@@ -81,6 +81,8 @@ const REWRITES: [RegExp, string][] = [
   [/^\s*(?:cooking\s+)?oil\s*$/gi, "vegetable oil"],
   // #1373: chocolate is what these are, not a flavor added to them.
   [/^\s*(truffles?|fudge)\s*$/gi, "chocolate $1"],
+  // #1373: only the sweetened row says "chunks". For fruit alone: "milk chocolate chunks" is no milk.
+  [/\b(pineapple|mango|papaya|melon|watermelon|cantaloupe|peach|apple|banana|strawberry)\s+chunks?\b/gi, "$1"],
   // The plate calls it "french fries"; the catalog calls it "potatoes, french fried". The rewrite
   // keeps "fried" as the wanted preparation and lets "potato" name the food (#615 review).
   [/\bfrench fries\b/gi, "french fried potatoes"], [/\bfries\b/gi, "french fried potatoes"],

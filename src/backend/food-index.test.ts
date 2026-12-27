@@ -125,16 +125,17 @@ describe("treatmentsOf reads what was added to the plain food (#1366)", () => {
     expect(new Set(seen).size).toBe(seen.length);
   });
   test("other words for the same treatment are the same", () => {
-    for (const n of ["Seeds, salted", "Peas, salt added", "Kale stewed (with fat and salt)"])
+    for (const n of ["Seeds, salted", "Peas, salt added", "Kale stewed (with fat and salt)", "Bread with (iodised) salt",
+      "Peas, with butter (margarine) and salt"])
       expect([n, treatmentsOf(n)]).toEqual([n, treatmentsOf("Peas, with salt")]);
-    for (const n of ["Lemonade, with sugar(s)", "Cereal, sugared"])
+    for (const n of ["Lemonade, with sugar(s)", "Cereal, sugared", "Porridge with milk (1,5 % fat) and sugar"])
       expect([n, treatmentsOf(n)]).toEqual([n, treatmentsOf("Oat drink, sweetened")]);
     expect(treatmentsOf("Yogurt, flavoured")).toBe(treatmentsOf("Yogurt, flavored"));
   });
   test("a name that denies the treatment has none", () => {
     for (const n of ["Peas, without salt", "Seeds, unsalted", "Peas, no salt added", "Peas, with no added salt",
       "Puree with carrots and fish (without salt, for babies)", "Rice with peas without salt", "Soup, with salt-reduced broth",
-      "Rice with sugar snap peas", "Cookies with sugar substitute", "Oat drink, unsweetened", "Oat drink, not sweetened", "Compote, without added sugar", "Peas, raw"])
+      "Rice with sugar snap peas", "Cookies with sugar substitute", "Cookies with sugar-free icing", "Soup with salt substitute", "Soup with salt-free stock", "Oat drink, unsweetened", "Oat drink, not sweetened", "Compote, without added sugar", "Peas, raw"])
       expect([n, treatmentsOf(n)]).toEqual([n, 0]);
   });
 });
