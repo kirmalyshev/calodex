@@ -513,7 +513,7 @@ export const ROUTES = {
   /**
    * POST, JSON {@link MealUpdateRequest} with `clientId` REQUIRED (the `idempotency-key` header or
    * the field): the job's id, followed and removed on {@link ROUTES.photoJob} like a photo's.
-   * Answers 202 {@link PhotoQueuedResponse}, or {@link HeldMessageResponse} when `holdUnpaid` held it; the change runs on server-side (ieat-app#1347).
+   * Answers 202 {@link PhotoQueuedResponse}, or {@link HeldMessageResponse} when `holdUnpaid` held it; the change runs on server-side.
    */
   mealUpdateQueue: "/v1/meals/update/queue",
   /**
