@@ -81,10 +81,13 @@ race("memory", async () => {
 });
 
 if (PG_URL !== undefined) {
-  race("postgres", async () => await Promise.all([
-    postgresStore(PG_URL, { maxConnections: TEST_POOL }),
-    postgresStore(PG_URL, { maxConnections: TEST_POOL }),
-  ]));
+  race("postgres", async () => {
+    // Boot one migrated pool before the other; the race under test is the two release callers,
+    // not two migrations of the same database.
+    const first = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+    const second = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+    return [first, second];
+  });
 } else {
   describe("held release race — postgres", () => {
     it.skip("SKIPPED: run `./dev test` to run against real Postgres", () => {});
