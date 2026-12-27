@@ -64,3 +64,8 @@ row still marked as running.
 The words in `held_messages.text` are working state, not history. They clear when the row settles,
 whatever terminal state it reaches; deleting its thread line moves a still-active row to `removed`
 and clears the copy on a terminal one without inventing a transition the table does not have.
+
+A released turn's past ends at its own user line, and its focus follows the same boundary. A pending
+offer may be that turn's focus only when `heldClientId` names a held message whose `lineSeq` is
+smaller than the turn's own; among those the newest line wins. An ordinary live offer, and an offer
+made by a later held line, are outside the turn's past even when they stand newer in `pendingsFor`.
