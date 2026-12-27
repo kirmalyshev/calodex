@@ -319,7 +319,8 @@ export function pickFood(
   nameEn: string, candidates: FoodRef[], sources: readonly string[] = SOURCE_ORDER,
 ): Complete | null {
   const hit = pickWith(nameEn, candidates, sources, UNASKED_TREATMENT);
-  const want = new Set(wantedStates(words(rewrite(nameEn))));
+  // "Raw" does not count: a plain row often names no state ("Yeast") and is raw all the same.
+  const want = new Set(wantedStates(words(rewrite(nameEn))).filter((t) => t !== "raw"));
   const prepared = (f: Complete | null) => f !== null && analyzeFoodRow(f).states.some((t) => want.has(t));
   if (hit && (want.size === 0 || prepared(hit))) return hit;
   if (!candidates.some((f) => analyzeFoodRow(f).treatments)) return hit;
