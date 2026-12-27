@@ -142,10 +142,10 @@ export async function enqueue(files: File[], from?: FlyFrom): Promise<void> {
   const quality = PHOTO_KEEP_QUALITY;
   const images = files.filter((f) => f.type.startsWith("image/"));
   // Refused before anything uploads, as every other picker does (`photosMax`).
-  const max = cachedProfile()?.limits.maxPhotosPerMeal ?? MAX_PHOTOS_PER_MEAL;
+  const max = cachedProfile()?.limits?.maxPhotosPerMeal ?? MAX_PHOTOS_PER_MEAL;
   if (images.length > max) { toast(fill(COPY.photosMax, { n: wholeNumbers(lang)(max) })); return; }
   const edge = PHOTO_KEEP_MAX_EDGE;
-  const photos = await shrinkPhotos(images, quality, edge, cachedProfile()?.limits.maxUploadBytes ?? MAX_UPLOAD_BYTES);
+  const photos = await shrinkPhotos(images, quality, edge, cachedProfile()?.limits?.maxUploadBytes ?? MAX_UPLOAD_BYTES);
   const compress = appliedAt(images, photos, quality);
   const maxEdge = appliedAt(images, photos, edge);
   if (photos.length === 0) return;
@@ -483,16 +483,18 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
   }
   analytics.capture("meal_photo_failed", { result: result === null ? "refused" : result.kind === "not-food" ? "refused" : result.kind });
   if ((result as { kind: string } | null)?.kind === "subscription-required") job.paywalled = true;
-  // The page's profile still says analyses are left; the row and the dock are drawn from a fresh one.
-  if (job.paywalled) await refreshProfile().catch(() => {});
   move(job, result?.kind === "not-food" ? "refused" : "failed");
   job.down = result?.kind === "provider-down";
   job.words = result === null || result.kind === "not-food" || result.kind === "analysis-failed" || result.kind === "outcome-unknown"
     ? words : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
   keep(job);
   changed();
-  // The dock stands on Home from this refusal on: the whole screen is drawn again, not the queue alone.
-  if (job.paywalled) redrawScreen();
+  // The page's profile still says analyses are left: read it again, then draw the row and the dock from it.
+  if (job.paywalled) {
+    await refreshProfile().catch(() => {});
+    changed();
+    redrawScreen();
+  }
 }
 
 function remove(job: Job): void {
