@@ -6,6 +6,7 @@ import { expect, test } from "./fixtures.ts";
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 const TITLE = "Not logged yet";
 const NOTE = "We'll log it when you subscribe.";
+const MUTED = "rgb(106, 111, 118)";
 
 const PLAN = { checkoutUrl: "https://pay.example/y/{userId}", price: "€39.99", pricePerMonth: "€3.33", perMonthSave: "€3.33/month", save: "save 33%", trialDays: 3 };
 
@@ -48,8 +49,7 @@ test("Home's row: a refused photo waits with Remove alone, and offers Try again 
   await expect(row).toContainText(NOTE);
   await expect(row.getByRole("button")).toHaveText(["Remove"]);
   // Quiet, not the accent of a first action: the dock is the one button.
-  const note = await row.getByText(NOTE).evaluate((n) => getComputedStyle(n).color);
-  await expect(row.getByRole("button", { name: "Remove" })).toHaveCSS("color", note);
+  await expect(row.getByRole("button", { name: "Remove" })).toHaveCSS("color", MUTED);
 
   // A host that sells no plans has no dock, so the row keeps a way to send.
   account.sells = false;
@@ -86,8 +86,9 @@ test("Chat's kept line: a refused photo waits with Remove alone", async ({ inWeb
 
   account.sells = false;
   await page.reload();
-  await expect(line).not.toContainText(NOTE);
-  await expect(line.getByRole("button", { name: /again|Resend/i })).toBeVisible();
+  // It reads as any other refusal again, under another title.
+  await expect(line).toHaveCount(0);
+  await expect(page.locator(".thread li.me").getByRole("button", { name: /again|Resend/i })).toBeVisible();
   account.sells = true;
   await page.reload();
 

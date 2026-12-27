@@ -75,7 +75,7 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* A photo waiting for the subscription: ink title, muted note, a small text Remove (#5529). */
 .me.waits > b { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; }
 .me.waits > p { margin: 0; font-size: 13px; color: var(--muted); }
-.me.waits .act { align-items: center; margin-top: 0; }
+.me.waits .act { align-items: center; margin-top: 0; padding: 0; }
 .me.waits .act button { font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); background: none;
   border: 0; padding: 0; min-height: 44px; cursor: pointer; }
 .me.mealb .card > .row.between > b:empty { display: none; }
