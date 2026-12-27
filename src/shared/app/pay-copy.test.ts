@@ -10,7 +10,7 @@ import { lintCopy } from "../claims.ts";
 import { fill, LANG_TAG, LANGS_READY } from "../lang.ts";
 import { paywallPercent } from "../paywall.ts";
 import { LANGS, type Lang } from "../types.ts";
-import { PAY_COPY, payCopyFor, dockLabel, heldPhotoWords } from "./pay-copy.ts";
+import { PAY_COPY, payCopyFor, dockLabel, heldPhotoWords, offersFreeDays, webFreeDays } from "./pay-copy.ts";
 
 const KEYS = [
   "plansTitle", "plansHeroAlt",
@@ -436,5 +436,16 @@ describe("the subscribe dock and a refused photo", () => {
     expect(heldPhotoWords(pay, { entitled: false, paid: false })).toEqual({ title: pay.heldTitle, note: pay.heldNote });
     expect(heldPhotoWords(pay, { entitled: false, paid: true })).toEqual({ title: pay.heldTitle, note: null });
     expect(heldPhotoWords(pay, { entitled: true, paid: false })).toBeNull();
+  });
+
+  it("the web's dock reads free days from the plans it sells, by the plans page's own rule", () => {
+    const yearly = (trialDays: number) => ({ yearly: { trialDays }, promoYearly: null });
+    expect(webFreeDays(yearly(3), false)).toBe("free");
+    expect(webFreeDays(yearly(0), false)).toBe("used");
+    expect(webFreeDays(yearly(3), true)).toBe("used");
+    expect(webFreeDays({ yearly: { trialDays: 3 }, promoYearly: { percent: 40 } }, false)).toBe("promo");
+    expect(webFreeDays({ yearly: null, promoYearly: null }, false)).toBe("unknown");
+    expect(webFreeDays(undefined, false)).toBe("unknown");
+    expect(offersFreeDays({ trialDays: 3 }, true)).toBe(false);
   });
 });

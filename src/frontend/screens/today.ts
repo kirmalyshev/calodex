@@ -17,7 +17,7 @@ import { countText, kcalNumbers, wholeNumbers } from "../../shared/lang.ts";
 import { goalLine } from "./goal.ts";
 import { presentAwards, typingDraft } from "./milestones.ts";
 import { homeCopyFor, macroTip, streakChip, type MacroTipKind } from "../../shared/app/home-copy.ts";
-import { dockLabel, payCopyFor } from "../../shared/app/pay-copy.ts";
+import { dockLabel, payCopyFor, webFreeDays } from "../../shared/app/pay-copy.ts";
 import { rollDay } from "../day-roll.ts";
 import { enqueue, inPlace, queueEl, queueLength, queuedMealIds } from "../queue.ts";
 import { scoresAppCopy } from "../../shared/app/scores-copy.ts";
@@ -1102,8 +1102,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       if (dockBlocked) {
         const pay = payCopyFor(lang);
         const dock = ctaEl({
-          // The web asks no store, so it never knows of free days: with no goal it says Subscribe.
-          text: dockLabel(pay, cur.profile.goal, "unknown"),
+          // With no goal known the words follow the plans page: free days only when it would offer them.
+          text: dockLabel(pay, cur.profile.goal, webFreeDays(cur.paywall, cur.entitlement.lapsed === true)),
           kind: "p",
           href: "#/pay?blocked",
         });

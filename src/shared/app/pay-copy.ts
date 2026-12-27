@@ -4036,3 +4036,16 @@ export function heldPhotoWords(
 ): { title: string; note: string | null } | null {
   return entitled ? null : { title: pay.heldTitle, note: paid ? null : pay.heldNote };
 }
+
+/** Whether a picked plan may be offered as free days: the web plans page's title and dock. A discount replaces the trial. */
+export const offersFreeDays = (plan: { trialDays: number }, discounted: boolean): boolean => !discounted && plan.trialDays > 0;
+
+/** The web dock's answer, from the plans this host sells. A subscription that ended gets no free days. */
+export function webFreeDays(
+  paywall: { yearly: { trialDays: number } | null; promoYearly: object | null } | undefined,
+  lapsed: boolean,
+): FreeDays {
+  if (!paywall?.yearly) return "unknown";
+  if (paywall.promoYearly) return "promo";
+  return !lapsed && offersFreeDays(paywall.yearly, false) ? "free" : "used";
+}

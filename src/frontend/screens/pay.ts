@@ -15,7 +15,7 @@ import { ROUTES } from "../../shared/contract.ts";
 import { fill } from "../../shared/lang.ts";
 import { WELCOME_IMAGE_FILES, WELCOME_PLATES } from "../../shared/onboarding.ts";
 import { afterDecline, paywallPercent, zeroLike, type ExitOffer, type PaywallPlan, type WebPaywall } from "../../shared/paywall.ts";
-import { payCopyFor } from "../../shared/app/pay-copy.ts";
+import { offersFreeDays, payCopyFor } from "../../shared/app/pay-copy.ts";
 import { redeemCopyFor } from "../../shared/app/redeem-copy.ts";
 import { billedAround, trialBillLine, welcomePlateAlt } from "../../shared/app/pay-lines.ts";
 import { ico, payPlans as payPlansMarkup } from "../../shared/ui/kit.ts";
@@ -228,7 +228,7 @@ export function payScreen(frame: Frame): HTMLElement {
       // A discount overrides the trial at checkout (RevenueCat), so the sheet stops promising one.
       const days = discount === null ? sel.plan.trialDays : 0;
       const ny = sel.value === "newyear" && w.yearly !== null ? w.promoYearly : null;
-      const titleOf = (card: PlanPick): string => discount === null && card.plan.trialDays > 0
+      const titleOf = (card: PlanPick): string => offersFreeDays(card.plan, discount !== null)
         ? pay.plansFreeTitle : fill(pay.plansUnlockTitle, {});
       // #3465: the billed amount is said ONCE on this screen — the Yearly row's own line (3.1.2(c)).
       // The line under the CTA is the price-free renewsPlain, but for the promotion's own terms.
