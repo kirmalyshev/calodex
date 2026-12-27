@@ -3,8 +3,8 @@ import { inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
-  CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, emptyHealthDay,
-  dateMinus, localDate, NDJSON, OUTCOME_UNKNOWN, type ChatHistoryResponse, type PairCodeResponse, type PhotoEvent, type MealLogged,
+  CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, TIMEZONE_HEADER, emptyHealthDay,
+  dateMinus, localDate, NDJSON, OUTCOME_UNKNOWN, type ChatHistoryResponse, type PairCodeResponse, type PhotoEvent, type MealLogged, type PhotoJob,
   type DaysResponse, type MealRecord, type ProfileResponse, type PromoRedeemResponse, type MealProposed, type PendingMealsResponse,
   type ChatEntry, type WeightsResponse,
 } from "@eait/shared";
@@ -13,6 +13,7 @@ import { configDefaults, type Config } from "../config.ts";
 import { DEMO_NOT_FOOD, demoPorts } from "../llm/demo.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store, SwitchKey } from "../store.ts";
+import { drainJobs, photoJob, startJobs } from "../engine/index.ts";
 import type { EngineDeps } from "../engine/index.ts";
 import type { LlmPorts } from "../llm/port.ts";
 import { AuthError, type Verifier } from "../auth/verify.ts";
@@ -2203,6 +2204,343 @@ describe("rate limits", () => {
     for (let i = 0; i < 25; i++) {
       expect((await registerFrom(h, "203.0.113.9")).status).toBe(200);
     }
+  });
+});
+
+// #1375: an account a PURCHASE keeps in the paid tier is neither refused by nor counted in the
+// per-address analysis limit — people behind one address share it, so a paying account would be
+// refused far below its own allowance. Photo roads take no counter for it (the paid daily photo
+// cap already bounds it); typed turns take a per-ACCOUNT counter at the same number, because the
+// spend caps do not bound a typed turn at all. Gifted days and the store-review comp are not a
+// purchase and are counted as ever.
+describe("the analysis limit and a paid account (#1375)", () => {
+  const ADDRESS = "203.0.113.50";
+  let lim: { store: Store; deps: EngineDeps; handle: (req: Request) => Promise<Response> };
+
+  const setup = (over: Partial<Config> = {}) => {
+    const s = grantEveryAccount(memoryStore(), 1_000_000);
+    const deps: EngineDeps = { store: s, config: { ...CONFIG, analysisRateLimitPerDay: 2, ...over }, llm: demoPorts(), push: fakePush(), mail: logMail() };
+    lim = { store: s, deps, handle: createRouter(deps, s, testVerifier) };
+  };
+
+  /** Register, sign in and onboard, every request from `address` — `session()`'s shape, addressed. */
+  const onboardAt = async (address: string) => {
+    const res = await lim.handle(new Request(url(ROUTES.authDevice), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": address },
+      body: JSON.stringify({ deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en" }),
+    }));
+    const { token } = await res.json() as { token: string };
+    const authed = { "content-type": "application/json", authorization: `Bearer ${token}`, "x-forwarded-for": address };
+    await lim.handle(new Request(url(ROUTES.authGoogle), {
+      method: "POST", headers: authed,
+      body: JSON.stringify({ idToken: `ok:google:ex-${crypto.randomUUID()}`, terms: true }),
+    }));
+    await lim.handle(new Request(url(ROUTES.profile), {
+      method: "PATCH", headers: authed,
+      body: JSON.stringify({
+        goal: "lose", sex: "female", birth_year: 1990, height_cm: 165, weight_kg: 70,
+        target_weight_kg: 65, activity: "some", pace: "steady", country: "gb",
+        restrictions: [], complete_onboarding: true,
+      }),
+    }));
+    return { token, userId: (await lim.store.userIdForToken(token))! };
+  };
+
+  /** Spend the address's allowance on fresh accounts until the next one is refused. */
+  const exhaust = async (address: string) => {
+    for (;;) {
+      const other = await onboardAt(address);
+      if ((await photo(other.token, address)).status === 429) return;
+    }
+  };
+
+  const headers = (token: string, address: string) =>
+    ({ authorization: `Bearer ${token}`, "x-forwarded-for": address });
+
+  const photo = (token: string, address: string) => {
+    const form = new FormData();
+    form.append("photo", new File([jpegBytes(7)], "m.jpg", { type: "image/jpeg" }));
+    return lim.handle(new Request(url(ROUTES.photo), {
+      method: "POST", headers: { ...headers(token, address), "content-length": DECLARED_LENGTH }, body: form,
+    }));
+  };
+  const photoQueue = (token: string, address: string) => {
+    const form = new FormData();
+    form.append("photo", new File([jpegBytes(8)], "m.jpg", { type: "image/jpeg" }));
+    form.append("clientId", crypto.randomUUID());
+    return lim.handle(new Request(url(ROUTES.photoQueue), {
+      method: "POST", headers: { ...headers(token, address), "content-length": DECLARED_LENGTH }, body: form,
+    }));
+  };
+  const say = (token: string, address: string, clientId = crypto.randomUUID()) =>
+    lim.handle(new Request(url(ROUTES.messages), {
+      method: "POST", headers: { ...headers(token, address), "content-type": "application/json", [IDEMPOTENCY_KEY]: clientId },
+      body: JSON.stringify({ text: "how much protein?", clientId }),
+    }));
+  const patchMessage = (token: string, address: string, lineId: string) => {
+    const form = new FormData();
+    form.append("text", "x");
+    return lim.handle(new Request(url(ROUTES.message(lineId)), {
+      method: "PATCH", headers: { ...headers(token, address), "content-length": DECLARED_LENGTH }, body: form,
+    }));
+  };
+  const updateQueue = (token: string, address: string, body: Record<string, unknown>) =>
+    lim.handle(new Request(url(ROUTES.mealUpdateQueue), {
+      method: "POST", headers: { ...headers(token, address), "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+
+  const sub = (userId: string, expiresAt: string, trial = false, eventAt = new Date().toISOString()) =>
+    lim.store.putEntitlement(userId, { expiresAt, productId: "yearly", eventAt, trial });
+  const gift = async (userId: string) => {
+    await lim.store.putPromoCode({
+      code: "GIFT7", kind: "free", days: 7, discountCode: null, percent: null, checkoutUrl: null,
+      expiresAt: null, maxRedemptions: null,
+    });
+    expect(await lim.store.redeemPromoCampaign(userId, "GIFT7", Date.now())).toBe("ok");
+  };
+
+  /** A photo line of the account's own, for the PATCH road — one setup turn, taken before the address is spent. */
+  const ownLine = async (token: string, address: string): Promise<string> => {
+    expect((await photo(token, address)).status).toBe(200);
+    const { entries } = await (await lim.handle(new Request(url(ROUTES.messages), { headers: headers(token, address) }))).json() as ChatHistoryResponse;
+    return entries.find((e) => e.role === "user" && e.kind === "photo")!.id;
+  };
+  /** A meal WITH a photo — a re-read needs one (`no-photo` is the answer without it). */
+  const ownMeal = async (token: string, address: string): Promise<string> => {
+    const res = await photo(token, address);
+    expect(res.status).toBe(200);
+    return (await res.json() as { mealId: string }).mealId;
+  };
+
+  // Every place that takes the allowance. `setup` is what the road needs beside the request itself;
+  // `ok` is the status the road answers when it goes through.
+  const ROADS: [string, (t: string, a: string, arg: string) => Promise<Response>, "line" | "meal" | null, number][] = [
+    ["POST /v1/meals/photo", (t, a) => photo(t, a), null, 200],
+    ["POST /v1/meals/photo/queue", (t, a) => photoQueue(t, a), null, 202],
+    ["POST /v1/meals/:id/reanalyze", (t, a, meal) => lim.handle(new Request(url(ROUTES.mealReanalyze(meal)), { method: "POST", headers: headers(t, a) })), "meal", 200],
+    ["POST /v1/meals/update/queue (reread)", (t, a, meal) => updateQueue(t, a, { kind: "reread", mealId: meal, clientId: crypto.randomUUID() }), "meal", 202],
+    ["POST /v1/messages", (t, a) => say(t, a), null, 200],
+    ["PATCH /v1/messages/:id", (t, a, line) => patchMessage(t, a, line), "line", 200],
+    ["POST /v1/meals/update/queue (note)", (t, a) => updateQueue(t, a, { kind: "note", text: "half of it", clientId: crypto.randomUUID() }), null, 202],
+  ];
+
+  const STATES: [string, (userId: string) => Promise<unknown>, boolean][] = [
+    ["free", async () => {}, false],
+    ["gifted days", gift, false],
+    ["trial", (u) => sub(u, new Date(Date.now() + 86_400_000).toISOString(), true), true],
+    ["subscription", (u) => sub(u, new Date(Date.now() + 86_400_000).toISOString()), true],
+    ["lapsed subscription", (u) => sub(u, new Date(Date.now() - 86_400_000).toISOString()), false],
+    ["lifetime", (u) => lim.store.putEntitlement(u, { lifetimeProductId: "life", productId: "life", eventAt: new Date().toISOString() }), true],
+  ];
+
+  for (const [road, run, needs, ok] of ROADS) {
+    for (const [state, apply, exempt] of STATES) {
+      it(`${exempt ? "does not count" : "counts"} a ${state} account on ${road}`, async () => {
+        setup();
+        const mine = await onboardAt(ADDRESS);
+        await apply(mine.userId);
+        const arg = needs === "line" ? await ownLine(mine.token, ADDRESS) : needs === "meal" ? await ownMeal(mine.token, ADDRESS) : "";
+        await exhaust(ADDRESS);
+        const res = await run(mine.token, ADDRESS, arg);
+        if (exempt) expect(res.status).toBe(ok);
+        else {
+          expect(res.status).toBe(429);
+          expect(await res.json()).toEqual({ error: "cap-exceeded", scope: "address" });
+        }
+      });
+    }
+  }
+
+  it("does not count a store-review account either — the comp is not a purchase", async () => {
+    const sent: { to: string; code: string }[] = [];
+    const s = grantEveryAccount(memoryStore(), 1_000_000);
+    const deps: EngineDeps = {
+      store: s, config: { ...CONFIG, analysisRateLimitPerDay: 1, storeReviewEmail: "review@eait.fit", storeReviewCode: "246810" },
+      llm: demoPorts(), push: fakePush(),
+      mail: { async sendSignInCode(to, code) { sent.push({ to, code }); }, async sendAlert() {} },
+    };
+    lim = { store: s, deps, handle: createRouter(deps, s, testVerifier) };
+    const free = await onboardAt(ADDRESS);
+    expect((await photo(free.token, ADDRESS)).status).toBe(200);
+    // The reviewer signs in over email and is comped (`entitlementFor`), which must not exempt it.
+    const res = await lim.handle(new Request(url(ROUTES.authEmailVerify), {
+      method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ADDRESS },
+      body: JSON.stringify({ email: "review@eait.fit", code: "246810", terms: true }),
+    }));
+    const { token } = await res.json() as { token: string };
+    const refused = await photo(token, ADDRESS);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "address" });
+  });
+
+  it("lets a subscriber's turns past the address and leaves it whole for a free account behind it", async () => {
+    setup({ analysisRateLimitPerDay: 1 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    for (let i = 0; i < 3; i++) expect((await photo(paid.token, ADDRESS)).status).toBe(200);
+    const free = await onboardAt(ADDRESS);
+    expect((await photo(free.token, ADDRESS)).status).toBe(200);
+    const next = await onboardAt(ADDRESS);
+    expect((await photo(next.token, ADDRESS)).status).toBe(429);
+  });
+
+  it("bounds a paid account's typed turns per account, at the photo cap's number, with scope user", async () => {
+    setup({ paidDailyPhotoCap: 2 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await say(paid.token, ADDRESS)).status).toBe(200);
+    expect((await say(paid.token, ADDRESS)).status).toBe(200);
+    const refused = await say(paid.token, ADDRESS);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    // The engine's own cap-exceeded sends no Retry-After; a scope-user refusal matches it.
+    expect(refused.headers.get("retry-after")).toBeNull();
+    // A second paid account at the same address has its own counter.
+    const other = await onboardAt(ADDRESS);
+    await sub(other.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await say(other.token, ADDRESS)).status).toBe(200);
+  });
+
+  it("takes the paid typed counter on a message edit and a queued note", async () => {
+    // Cap 2 with ONE photo spent: the edit would pass `checkCaps` if it ran as a photo road,
+    // so the counters stay distinguishable — a `typed` miss would let every step here through.
+    setup({ paidDailyPhotoCap: 2 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    const line = await ownLine(paid.token, ADDRESS); // a photo charge: 1 of 2
+    expect((await patchMessage(paid.token, ADDRESS, line)).status).toBe(200); // typed 1 of 2
+    expect((await say(paid.token, ADDRESS)).status).toBe(200); // typed 2 of 2 — only if the edit counted
+    const spent = await say(paid.token, ADDRESS);
+    expect(spent.status).toBe(429);
+    expect(await spent.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    // Exhausted, the edit and the note refuse at the gate rather than inside.
+    const refusedEdit = await patchMessage(paid.token, ADDRESS, line);
+    expect(refusedEdit.status).toBe(429);
+    expect(await refusedEdit.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    const refusedNote = await updateQueue(paid.token, ADDRESS, { kind: "note", text: "half of it", clientId: crypto.randomUUID() });
+    expect(refusedNote.status).toBe(429);
+    expect(await refusedNote.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+  });
+
+  it("counts a replayed turn in neither counter", async () => {
+    setup({ paidDailyPhotoCap: 1 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    const key = crypto.randomUUID();
+    const first = await say(paid.token, ADDRESS, key);
+    expect(first.status).toBe(200);
+    // The typed counter is spent; the replay is answered from the claim rather than counted.
+    const again = await say(paid.token, ADDRESS, key);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(await first.json());
+    const refused = await say(paid.token, ADDRESS);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+  });
+
+  it("still refuses a subscriber at the photo cap on every photo road", async () => {
+    setup({ analysisRateLimitPerDay: 100, paidDailyPhotoCap: 1 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    const logged = await photo(paid.token, ADDRESS);
+    expect(logged.status).toBe(200);
+    const { mealId } = await logged.json() as { mealId: string };
+    const refused = await photo(paid.token, ADDRESS);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    // A re-read of the logged meal meets the same cap, scope user, on the spot.
+    const reread = await lim.handle(new Request(url(ROUTES.mealReanalyze(mealId)), {
+      method: "POST", headers: headers(paid.token, ADDRESS),
+    }));
+    expect(reread.status).toBe(429);
+    expect(await reread.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+
+    // The queue roads settle the same refusal rather than refusing at enqueue — `drainJobs`
+    // stops the worker, so it runs once, after both jobs have settled.
+    startJobs(lim.deps);
+    const clientId = crypto.randomUUID();
+    const form = new FormData();
+    form.append("photo", new File([jpegBytes(9)], "m.jpg", { type: "image/jpeg" }));
+    form.append("clientId", clientId);
+    await lim.handle(new Request(url(ROUTES.photoQueue), {
+      method: "POST", headers: { ...headers(paid.token, ADDRESS), "content-length": DECLARED_LENGTH }, body: form,
+    }));
+    const rereadId = crypto.randomUUID();
+    await updateQueue(paid.token, ADDRESS, { kind: "reread", mealId, clientId: rereadId });
+    const settledFor = async (jobId: string): Promise<PhotoJob | null> => {
+      const until = Date.now() + 10_000;
+      let settled: PhotoJob | null = null;
+      while (Date.now() < until) {
+        settled = await photoJob(lim.deps, paid.userId, jobId);
+        if (settled === null || settled.kind === "settled") break;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return settled;
+    };
+    expect(await settledFor(clientId)).toMatchObject({ kind: "settled", result: { kind: "cap-exceeded", scope: "user" } });
+    expect(await settledFor(rereadId)).toMatchObject({ kind: "settled", result: { kind: "cap-exceeded", scope: "user" } });
+    await drainJobs(lim.deps, 1000);
+  });
+
+  it("takes a lapse on the next request, not at the next token", async () => {
+    setup({ analysisRateLimitPerDay: 1 });
+    const free = await onboardAt(ADDRESS);
+    expect((await photo(free.token, ADDRESS)).status).toBe(200);
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await photo(paid.token, ADDRESS)).status).toBe(200);
+    // `putEntitlement` orders a patch by `eventAt`, so the lapse stamps LATER than the grant —
+    // a write in the same millisecond is refused and the test would pass or fail on the clock.
+    await sub(paid.userId, new Date(Date.now() - 86_400_000).toISOString(), false, new Date(Date.now() + 60_000).toISOString());
+    const refused = await photo(paid.token, ADDRESS);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "address" });
+  });
+
+  it("resets a paid account's typed counter at the account's own midnight", async () => {
+    setup({ analysisRateLimitPerDay: 1, paidDailyPhotoCap: 2 });
+    // Kiritimati (UTC+14): at 09:30Z it is 23:30 THERE and mid-day at the instance's Berlin, so a
+    // counter that resets at 10:30Z read the account's zone — the instance's day has not ended.
+    const zoned = (token: string, clientId = crypto.randomUUID()) =>
+      lim.handle(new Request(url(ROUTES.messages), {
+        method: "POST",
+        headers: { ...headers(token, ADDRESS), "content-type": "application/json", [TIMEZONE_HEADER]: "Pacific/Kiritimati", [IDEMPOTENCY_KEY]: clientId },
+        body: JSON.stringify({ text: "how much protein?", clientId }),
+      }));
+    setSystemTime(new Date("2026-10-23T09:30:00Z"));
+    try {
+      const paid = await onboardAt(ADDRESS);
+      await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+      expect((await zoned(paid.token)).status).toBe(200);
+      expect((await zoned(paid.token)).status).toBe(200);
+      const refused = await zoned(paid.token);
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+      // The engine's own cap-exceeded sends no Retry-After; this scope's does not either.
+      expect(refused.headers.get("retry-after")).toBeNull();
+      setSystemTime(new Date("2026-10-23T10:30:00Z")); // 00:30 in Kiritimati — its next day
+      expect((await zoned(paid.token)).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it("takes no counter where a switch is off", async () => {
+    // The limit off lets even a paid typed turn past any count; a paid cap of 0 lifts the typed
+    // counter the way it lifts the photo one. Two sends each — one over where a count would bite.
+    setup({ analysisRateLimitPerDay: 0, paidDailyPhotoCap: 1 });
+    const unbounded = await onboardAt(ADDRESS);
+    await sub(unbounded.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await say(unbounded.token, ADDRESS)).status).toBe(200);
+    expect((await say(unbounded.token, ADDRESS)).status).toBe(200);
+
+    setup({ paidDailyPhotoCap: 0 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await say(paid.token, ADDRESS)).status).toBe(200);
+    expect((await say(paid.token, ADDRESS)).status).toBe(200);
   });
 });
 

@@ -57,7 +57,7 @@ import { inviteRoute, isInvitePath } from "../web/invite.ts";
 import { REVENUECAT_WEBHOOK_PATH, createRevenueCatWebhook } from "./revenuecat.ts";
 import { GITHUB_SPONSORS_PATH, handleGithubSponsors } from "./sponsors.ts";
 import { APPLE_NOTIFICATIONS_PATH, appleNotifications } from "./apple-notifications.ts";
-import { clientAddress, rateLimiter } from "./ratelimit.ts";
+import { analysisGate, clientAddress, rateLimiter } from "./ratelimit.ts";
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -554,9 +554,12 @@ export function createRouter(
           // the same allowance shape as `/v1/referral/redeem`, in the API route's own bucket, so
           // a shared address's sign-ins cannot cost a friend their credit.
           limitReferral: () => limit(req, peer, "referral", deps.config.authRateLimitPerHour, HOUR),
-          // And the BILLED allowance, for the chat turns that surface takes. The same bucket the
-          // message and photo routes below take, so a browser and a phone on one address share it.
-          limitAnalysis: () => limit(req, peer, "analysis", deps.config.analysisRateLimitPerDay, DAY),
+          // And the BILLED allowance, for the chat turns that surface takes — the one gate every
+          // road asks, so a paid account is exempt here exactly as on the routes below. The page's
+          // request carries no zone, so the account's own is read the way `forAccount` reads it —
+          // the stored one — for the counter's day.
+          limitAnalysis: async (userId, typed) =>
+            analysisGate(await forAccount(deps, userId), limiter, req, peer?.requestIP(req)?.address, userId, typed),
         });
       }
 
@@ -805,10 +808,13 @@ export function createRouter(
       //
       // This is the cap that closes the bypass. A per-account allowance is only a limit while
       // accounts are scarce, and they are not: the route above hands one to anybody. Counting per
-      // address instead means minting a hundred accounts buys nothing.
+      // address instead means minting a hundred accounts buys nothing. `analysisGate` decides it,
+      // ONCE for every road (#1375): an account a purchase keeps in the paid tier is exempt — no
+      // counter on a photo road, its own per-account-per-day counter on a typed turn — and a
+      // refusal from it names its scope.
       //
-      // Reported as `cap-exceeded` with `scope: "address"` rather than as a bare 429, so it travels
-      // the refusal path the app already renders — and is worded as what it is. Saying "your daily
+      // Reported as `cap-exceeded` rather than as a bare 429, so it travels the refusal path the app
+      // already renders — `scope: "address"` worded as what it is, because saying "your daily
       // allowance is spent" to somebody on a carrier network who has logged one meal would be a lie.
       if (req.method === "POST" && (pathname === ROUTES.photo || pathname === ROUTES.photoQueue || pathname === ROUTES.messages || REANALYZE_PATH.test(pathname))
         || (req.method === "PATCH" && MESSAGE_PATH.test(pathname))) {
@@ -819,9 +825,15 @@ export function createRouter(
         // so a claimed key there buys nothing.
         const key = req.method === "POST" && (pathname === ROUTES.photo || pathname === ROUTES.photoQueue || pathname === ROUTES.messages) ? turnKey(req) : undefined;
         const replay = key !== undefined && (await store.getTurn(userId, key)) !== null;
-        const wait = replay ? null : limit(req, peer, "analysis", own.config.analysisRateLimitPerDay, DAY);
-        if (wait !== null) {
-          return tooManyRequests(wait, { error: "cap-exceeded", scope: "address" });
+        // A chat send and a message edit are TYPED turns; every other road here is a photo one.
+        // A scope-"user" refusal answers through `refusal` — the engine's own `cap-exceeded` sends
+        // no Retry-After, so this one does not either.
+        const gate = replay ? null
+          : await analysisGate(own, limiter, req, peer?.requestIP(req)?.address, userId, pathname === ROUTES.messages || req.method === "PATCH");
+        if (gate !== null) {
+          return gate.scope === "user"
+            ? refusal({ kind: "cap-exceeded", scope: "user" })
+            : tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: "address" });
         }
       }
 
@@ -1039,13 +1051,21 @@ export function createRouter(
         if (!isMealUpdateRequest(body)) return json({ error: "bad-update" }, 400);
         const fields = turnFields(turnKey(req) ?? body.clientId, body.capturedAt);
         if (fields.clientId === undefined) return json({ error: "clientId required" }, 400);
-        // An ingredient edit is unbilled like its PATCH; the model-bound kinds take the analysis allowance, a replay excepted.
+        // An ingredient edit is unbilled like its PATCH; the model-bound kinds take the analysis allowance — `reread`
+        // as a photo road, `note` as a typed turn — through the one gate, a replay excepted.
         const replay = (await store.getTurn(userId, fields.clientId)) !== null;
-        const wait = replay ? null
-          : body.kind === "ingredients" ? limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR)
-          : limit(req, peer, "analysis", own.config.analysisRateLimitPerDay, DAY);
-        if (wait !== null) {
-          return body.kind === "ingredients" ? tooManyRequests(wait, { error: RATE_LIMITED }) : tooManyRequests(wait, { error: "cap-exceeded", scope: "address" });
+        if (!replay) {
+          if (body.kind === "ingredients") {
+            const wait = limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR);
+            if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
+          } else {
+            const gate = await analysisGate(own, limiter, req, peer?.requestIP(req)?.address, userId, body.kind === "note");
+            if (gate !== null) {
+              return gate.scope === "user"
+                ? refusal({ kind: "cap-exceeded", scope: "user" })
+                : tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: "address" });
+            }
+          }
         }
         return json(await queueMealUpdate(own, userId, { ...body, ...fields, clientId: fields.clientId }), 202);
       }

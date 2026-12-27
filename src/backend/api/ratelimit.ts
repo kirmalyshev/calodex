@@ -27,7 +27,19 @@
 // address, so a limit low enough to matter is a limit that can refuse a stranger who did nothing.
 // Every number here is therefore an environment variable with a generous default, and the analysis
 // limit is set well above one person's own daily allowance on purpose.
+//
+// THE PAID TIER'S ANSWER TO THAT COST (#1375): an account a PURCHASE keeps in the paid tier —
+// a live store subscription, the trial included, or the lifetime unlock — is neither refused by
+// nor counted in the per-address `analysis` limit, because the stranger it would otherwise lose
+// to is exactly who the address bucket exists for. `analysisGate` below decides it, ONCE, for
+// every road the limit guards. Days given rather than bought — the referral week, a promo or
+// sponsor code — hold no purchase and are counted as ever, or a minted account with a gifted week
+// would walk around the limit.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
+
+import { localDate } from "@eait/shared";
+import type { EngineDeps } from "../engine/deps.ts";
+import { dailyPhotoCap, purchasedLive } from "../engine/entitlement.ts";
 
 /** How many requests, over how long. */
 export interface RateRule {
@@ -194,4 +206,48 @@ export function rateLimiter(opts: RateLimiterOptions = {}): RateLimiter {
       return windows.size;
     },
   };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The one decision every road that takes the `analysis` allowance makes (#1375), given the account
+ * and whether the turn is TYPED. Null lets it through; the answer otherwise carries the refusal's
+ * scope — `"address"` for the shared bucket, `"user"` for the paid account's own typed counter. A
+ * replayed turn is answered before this runs and is counted in neither bucket.
+ *
+ * An account `purchasedLive` keeps in the paid tier is exempt from the address. On a photo road it
+ * takes NO counter at all — `checkCaps`' paid daily photo cap already bounds it. On a typed road it
+ * takes a counter per ACCOUNT per its own DAY at that same number, because the spend caps do not
+ * bound a typed turn of a paid account at all, so lifting the address limit alone would have left
+ * it unlimited. The day is `localDate` in the zone `deps` carries — `forAccount`'s answer — so the
+ * counter resets at the account's midnight, which is what the refusal's words promise.
+ * Everybody else is counted per address exactly as before: the limit is what makes minting free
+ * accounts worthless.
+ *
+ * Only the `"address"` refusal carries `Retry-After`: `checkCaps`' own `cap-exceeded` sends none,
+ * and this scope answers the same shape. An `analysisRateLimitPerDay` of 0 is OFF — for everybody,
+ * the typed counter included. A paid cap of 0 means no typed counter, as it means no photo cap.
+ */
+export async function analysisGate(
+  deps: EngineDeps,
+  limiter: RateLimiter,
+  req: Request,
+  socketPeer: string | undefined,
+  userId: string,
+  typed: boolean,
+): Promise<{ scope: "address"; retryAfter: number } | { scope: "user" } | null> {
+  const perDay = deps.config.analysisRateLimitPerDay;
+  if (perDay <= 0) return null;
+  if (await purchasedLive(deps, userId)) {
+    if (!typed) return null;
+    const cap = dailyPhotoCap(deps.config);
+    if (cap <= 0) return null;
+    const day = localDate(deps.config.timezone);
+    const wait = limiter.check(`typed:${userId}:${day}`, { limit: cap, windowMs: DAY_MS });
+    return wait === null ? null : { scope: "user" };
+  }
+  const address = clientAddress(req, socketPeer);
+  const wait = limiter.check(`analysis:${address}`, { limit: perDay, windowMs: DAY_MS });
+  return wait === null ? null : { scope: "address", retryAfter: wait };
 }
