@@ -29,12 +29,12 @@ import { syncShippedPrompts } from "./llm/prompt.ts";
 import { buildFoodIndex } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, freeDays, mergeEntitlements, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, decideReferralReward, freeDays, mergeEntitlements, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type OnboardingExperimentRules, type ScreenTemplateRecord, type OnboardingVariant, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type SendLogRow, type Store, type SwitchFlip, type SwitchKey, type AdminValueKey,
-  type ClockedEntitlement, type FreeDaysState, type StoreOptions, type StoredPhoto, type Acquisition, type PendingAttribution, type RevenueCatEventRow, type SponsorCode,
+  type ClockedEntitlement, type FreeDaysState, type ReferralRewardEvent, type ReferralRewardView, type StoreOptions, type StoredPhoto, type Acquisition, type PendingAttribution, type RevenueCatEventRow, type SponsorCode,
   type AdminRecognition, type AdminRecognitionListRow,
   PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
   MCP_USED_REFRESH_MS, type McpTokenPair,
@@ -2652,7 +2652,7 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
 }
 
 /** The account's free-day state with its row locked for the decision. Absent is no account. */
-async function lockFreeDays(tx: TransactionSQL, id: string): Promise<(FreeDaysState & { expiresEventAt: string | null }) | null> {
+async function lockFreeDays(tx: SQL, id: string): Promise<(FreeDaysState & { expiresEventAt: string | null }) | null> {
   const rows = await tx`
     select entitlement_expires_at, entitlement_expires_event_at, bonus_until, referral_banked_days
     from users where id = ${id} for update`;
@@ -2667,7 +2667,7 @@ async function lockFreeDays(tx: TransactionSQL, id: string): Promise<(FreeDaysSt
   };
 }
 
-async function writeFreeDays(tx: TransactionSQL, id: string, state: FreeDaysState): Promise<void> {
+async function writeFreeDays(tx: SQL, id: string, state: FreeDaysState): Promise<void> {
   await tx`
     update users set
       bonus_until = ${state.bonusUntil === null ? null : new Date(state.bonusUntil)},
@@ -2679,9 +2679,18 @@ async function writeFreeDays(tx: TransactionSQL, id: string, state: FreeDaysStat
  * The rows that say where a referral reward lives, locked BEFORE the account row so this method
  * and a refund or re-size take the two in one order. Both directions are writes now: a live period
  * can move a date into the bank, and a merge or transfer that leaves no live period folds the bank
- * back into a date.
+ * back into a date. With `orReferred` the lock names rows where the accounts are the FRIEND too —
+ * a merge repoints `referred_id`, so it must hold the account's own grant before any users row,
+ * exactly as a delivery locks `referred_id = friend or referrer_id = any(...)`.
  */
-async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[]): Promise<void> {
+async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[], orReferred = false): Promise<void> {
+  if (orReferred) {
+    await tx`
+      select referred_id from referral_grants
+      where referred_id = any(${uuidArray(ids)}::uuid[]) or referrer_id = any(${uuidArray(ids)}::uuid[])
+      order by referred_id for update`;
+    return;
+  }
   await tx`
     select referred_id from referral_grants
     where referrer_id = any(${uuidArray(ids)}::uuid[]) and revoked_at is null
@@ -2702,6 +2711,20 @@ async function unbankReferralGrants(tx: TransactionSQL, id: string): Promise<voi
   await tx`
     update referral_grants set bucket = 'bonus'
     where referrer_id = ${id} and bucket = 'banked' and revoked_at is null`;
+}
+
+/**
+ * ONE GATE BEFORE ANY ROW for every writer that spans accounts (#1381): transaction-scoped advisory
+ * locks on `account:`+id — the key `mergeUsers` and `chargeAnalysis` already use — taken in ONE
+ * order, by the hashed key, never by role. A first payment locks no grant row, and friend-then-
+ * referrer would cycle on two accounts that referred each other; only an order every writer shares
+ * cannot close a lock cycle. Row-order still holds under the gate: grant rows before account rows.
+ */
+async function lockAccounts(tx: SQL, ids: string[]): Promise<void> {
+  await tx`
+    select pg_advisory_xact_lock(k) from (
+      select distinct hashtext('account:' || (id::uuid)::text) as k from unnest(${uuidArray(ids)}::text[]) as id order by k
+    ) keys order by k`;
 }
 
 /** Free days from a code. `freeDays` decides whether they wait in the bank or are a dated week. */
@@ -2880,6 +2903,143 @@ export async function postgresStore(
     const current = active.getStore();
     if (current) return body(current);
     return pool.begin((tx) => active.run(tx, () => body(tx))) as Promise<T>;
+  };
+
+  /**
+   * The ONE referral decision, run under the account gate (#1381): read the view under the locks,
+   * `decideReferralReward` says what the grant row becomes and where its days move, and that is
+   * written — the methods hold no day arithmetic of their own, so memory and Postgres cannot drift.
+   *
+   * The referrer comes from an UNLOCKED read first: `mergeUsers` repoints `referred_by` and
+   * `referrer_id` under its own gate, so the set the decision names — friend, friend.referred_by,
+   * grant.referrer_id (the last two differ after a merge) — is re-checked under the locks and the
+   * try redone on the grown set, at most REFERRAL_LOCK_ATTEMPTS times. Each try is a SAVEPOINT of
+   * the wrapper's one transaction — `inTx` only JOINS it, so a bare redo would take the next
+   * `lockAccounts` while still holding the abandoned try's keys and rows, the out-of-order take
+   * the gate exists to exclude; `rollback to savepoint` gives them back. A delivery that still
+   * cannot settle throws: the webhook answers 500, and RevenueCat sends it again.
+   */
+  const REFERRAL_LOCK_ATTEMPTS = 3;
+  // Thrown to leave a try whose view outgrew the gated set — the savepoint rollback carries out
+  // every lock that try took; caught only by the loop below, never the caller.
+  class ReferralRetry extends Error {}
+  const deliverReferralReward = async (referredIdArg: string, event: ReferralRewardEvent): Promise<boolean> => {
+    // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account.
+    let referredId = referredIdArg.toLowerCase();
+    const accounts = new Set<string>([referredId]);
+    const hint = await sql`
+      select u.referred_by::text as referrer,
+             (select g.referrer_id::text from referral_grants g where g.referred_id = u.id) as granted
+        from users u where u.id = ${referredId}::uuid`;
+    for (const id of [hint[0]?.referrer, hint[0]?.granted]) if (typeof id === "string") accounts.add(id);
+    for (let attempt = 0; ; attempt++) {
+      let settled: { applied: boolean };
+      try {
+        settled = await inTx((tx) => tx.savepoint(async (sp) => {
+          await lockAccounts(sp, [...accounts]);
+          // EVERY grant row the decision may touch, BEFORE any users row, in ONE referred_id order:
+          // the friend's own AND the grants of every referrer the view may name — the banked-fold
+          // relabel writes other friends' grants, and taking one after a users row closes the cycle
+          // a merge opens when two friends referred each other (grants before users, always).
+          const referrerIds = [...accounts].filter((id) => id !== referredId);
+          const gRows = await sp`
+            select referred_id::text, referrer_id::text, event_at, days, transaction_id, original_transaction_id, revoked_at, bucket
+            from referral_grants
+            where referred_id = ${referredId}::uuid or referrer_id = any(${uuidArray(referrerIds)}::uuid[])
+            order by referred_id for update`;
+          const g = (gRows as Record<string, unknown>[]).find((r) => String(r.referred_id) === referredId);
+          const fRows = await sp`
+            select referred_by::text, referred_at from users where id = ${referredId}::uuid for update`;
+          const f = fRows[0] as Record<string, unknown> | undefined;
+          if (f === undefined) {
+            // The friend merged while the gate waited on its locks — follow the person it moved to;
+            // a row that was DELETED has no entry and the decision below answers for null.
+            const into = (await sp`select into_id::text as into from merged_users where from_id = ${referredId}::uuid`)[0]?.into;
+            if (typeof into === "string") {
+              referredId = into;
+              accounts.clear();
+              accounts.add(into);
+              throw new ReferralRetry();
+            }
+          }
+          const needed = new Set<string>([referredId]);
+          if (typeof f?.referred_by === "string") needed.add(f.referred_by as string);
+          if (g !== undefined) needed.add(String(g.referrer_id));
+          if (![...needed].every((id) => accounts.has(id))) {
+            for (const id of needed) accounts.add(id);
+            throw new ReferralRetry();
+          }
+          const referrer: Record<string, FreeDaysState> = {};
+          for (const id of needed) {
+            const state = await lockFreeDays(sp, id);
+            if (state !== null) referrer[id] = state;
+          }
+          const refunded = event.kind === "payment"
+            ? (await sp`select 1 from referral_refunds where transaction_id = ${event.transactionId}`).length > 0
+            : false;
+          const subscriptionTaken = event.kind === "payment" && event.originalTransactionId !== ""
+            ? (await sp`select 1 from referral_grants where original_transaction_id = ${event.originalTransactionId}`).length > 0
+            : false;
+          const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+          const view: ReferralRewardView = {
+            friend: f === undefined ? null : {
+              referredBy: (f.referred_by as string | null) ?? null,
+              referredAtMs: f.referred_at == null ? null : new Date(f.referred_at as string).getTime(),
+            },
+            grant: g === undefined ? null : {
+              referrerId: String(g.referrer_id), eventAt: iso(g.event_at)!, days: num(g.days),
+              transactionId: String(g.transaction_id), originalTransactionId: String(g.original_transaction_id),
+              revokedAt: iso(g.revoked_at), bucket: g.bucket as "bonus" | "banked",
+            },
+            refunded, subscriptionTaken, referrer, now: now(),
+          };
+          const d = decideReferralReward(view, event);
+          const w = d.writes;
+          if (w.refund !== null) {
+            await sp`insert into referral_refunds (transaction_id, referred_id, at)
+              values (${w.refund.transactionId}, ${referredId}::uuid, ${new Date(w.refund.at)})
+              on conflict do nothing`;
+          }
+          // A grant row that did not land — another friend's payment claimed this subscription's
+          // original first — means the reward is not written either: what the single-statement
+          // version answered with its empty `returning`, the gate still lets collide across friends.
+          let landed = true;
+          if (w.grant?.kind === "insert-void") {
+            await sp`insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, revoked_at)
+              values (${referredId}::uuid, ${w.grant.referrerId}::uuid, ${new Date(w.grant.eventAt)}, 0,
+                      ${w.grant.transactionId}, ${new Date(w.grant.revokedAt)}) on conflict do nothing`;
+          } else if (w.grant?.kind === "insert-live") {
+            const ins = await sp`insert into referral_grants
+              (referred_id, referrer_id, event_at, days, transaction_id, original_transaction_id, bucket)
+              values (${referredId}::uuid, ${w.grant.referrerId}::uuid, ${new Date(w.grant.eventAt)}, ${w.grant.days}::int,
+                      ${w.grant.transactionId}, ${w.grant.originalTransactionId}, ${w.grant.bucket})
+              on conflict do nothing returning referred_id`;
+            landed = ins.length > 0;
+          } else if (w.grant?.kind === "resize") {
+            await sp`update referral_grants g set resized_from = g.days, days = ${w.grant.days}::int,
+              event_at = ${new Date(w.grant.eventAt)}, transaction_id = ${w.grant.transactionId}
+              where g.referred_id = ${referredId}::uuid and g.revoked_at is null`;
+          } else if (w.grant?.kind === "revoke") {
+            await sp`update referral_grants set revoked_at = ${new Date(w.grant.revokedAt)}
+              where referred_id = ${referredId}::uuid and revoked_at is null`;
+          }
+          if (landed && w.relabelBanked && w.grant?.kind === "insert-live") {
+            // The banked days folded into the dated week — their grants live in it now.
+            await sp`update referral_grants o set bucket = 'bonus'
+              where o.referrer_id = ${w.grant.referrerId}::uuid and o.bucket = 'banked' and o.revoked_at is null`;
+          }
+          if (landed && w.freeDays !== null) await writeFreeDays(sp, w.freeDays.accountId, w.freeDays.state);
+          return { applied: landed && d.applied };
+        }));
+      } catch (e) {
+        if (!(e instanceof ReferralRetry)) throw e;
+        if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
+          throw new Error(`deliverReferralReward: ${event.kind} on ${referredId} — the referral's accounts changed under the gate`);
+        }
+        continue;
+      }
+      return settled.applied;
+    }
   };
 
   const insertMcpTokens = async (tx: TransactionSQL, userId: string, connectionId: string, t: McpTokenPair): Promise<void> => {
@@ -3650,18 +3810,25 @@ export async function postgresStore(
         // (a double tap, Apple and an email code in parallel) both pass the engine's "is this
         // anonymous" read; the second waits on the locks below, finds the users row deleted, and
         // returns "gone".
-        // ONE ADVISORY LOCK PER ACCOUNT, FIRST. A job enqueued after the next statement runs is not
-        // in its lock set, and a worker could claim it and charge (job row, then users row) while
-        // this holds the users row and wants that job row — a cycle. `chargeAnalysis` with a job
-        // takes the same lock first, so the two never interleave on one account.
-        await tx`select pg_advisory_xact_lock(hashtext(${"account:" + fromUserId}))`;
+        // ONE ADVISORY LOCK PER ACCOUNT, FIRST — BOTH accounts, one hashed order: a referral
+        // delivery on a friend of either takes the same keys and must not interleave (the merge
+        // repoints `referred_by` and `referrer_id` mid-transaction). A job enqueued after the next
+        // statement runs is not in its lock set, and a worker could claim it and charge (job row,
+        // then users row) while this holds the users row and wants that job row — a cycle.
+        // `chargeAnalysis` with a job takes the same lock first, so the two never interleave on
+        // one account.
+        await lockAccounts(tx, [fromUserId, intoUserId]);
         // JOB ROWS BEFORE THE USER ROW — `chargeAnalysis` takes `pgboss.job` and then `users`, and a
         // merge that took them the other way round is half of a deadlock (40P01) against a charge
         // made while the anonymous session taps Sign in.
         await tx`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
         // The merge can bank a dated reward and relabel its grant rows below. Take those rows
-        // before either account row, the order `putEntitlement` takes them in.
-        await lockReferralGrantsFor(tx, [fromUserId, intoUserId]);
+        // before either account row, the order `putEntitlement` takes them in. BOTH directions:
+        // the repoint below writes `referred_id` as well as `referrer_id`, and the survivor's
+        // `referred_by` update can take a foreign-key key-share on the referrer's users row before
+        // the grant repoint runs — a payment holding that grant and wanting that users row is a
+        // 40P01. One statement, one referred_id order, like the delivery's own grant lock.
+        await lockReferralGrantsFor(tx, [fromUserId, intoUserId], true);
         const locked = await tx`select id from users where id = ${fromUserId} for update`;
         if (locked.length === 0) return "gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
@@ -4051,129 +4218,14 @@ export async function postgresStore(
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {
       // RevenueCat can name an id that is not one of ours; a uuid column would throw on it.
       if (!UUID.test(referredId)) return false;
-      const at = new Date(eventAt);
-      const t = new Date(now());
-      // THE FRIEND'S ROW, LOCKED for the rest of this call, and by `revokeReferralWeek` too: a
-      // refund committing between this method's refund check and its insert would otherwise leave
-      // the grant standing over a refunded payment. Every statement below runs after it.
-      await sql`select 1 from users where id = ${referredId} for update`;
-      // PAID BEFORE THE CODE APPLIED, delivered late: not a referral at all, so the friend is voided
-      // for good. A grant already made is taken back, from the bucket it went to; with none, a void
-      // row takes the key so no renewal earns. Both guarded on `referred_at > eventAt` in the write.
-      await sql`
-        with g as (
-          update referral_grants g set revoked_at = ${t}
-          from users f
-          where g.referred_id = ${referredId} and g.revoked_at is null
-            and f.id = g.referred_id and f.referred_at > ${at}
-          returning g.referrer_id, g.bucket, -g.days as delta)
-        -- The grant's bucket moves by delta: the dated week never below now (an unset one stays
-        -- unset), the bank never below 0.
-        update users r set
-          bonus_until = case when g.bucket = 'bonus' and r.bonus_until is not null
-            then greatest(${t}::timestamptz, r.bonus_until + make_interval(days => g.delta)) else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then greatest(0, r.referral_banked_days + g.delta) else r.referral_banked_days end
-        from g where r.id = g.referrer_id`;
-      await sql`
-        insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, revoked_at)
-        select id, referred_by, ${at}, 0, ${transactionId}, ${t}
-          from users where id = ${referredId} and referred_by is not null and referred_at > ${at}
-        on conflict do nothing`;
-      // One statement: the insert is the once-per-friend guard (and once per store subscription),
-      // and the referrer's reward moves only when it inserted. WHERE IT GOES is decided in the same
-      // snapshot: a referrer paying for a live period banks the days behind it, any other gets a
-      // dated week from now.
-      const rows = await sql`
-        with g as (
-          insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, original_transaction_id, bucket)
-          select f.id, f.referred_by, ${at}, ${days}::int, ${transactionId}, ${originalTransactionId},
-                 case when r.entitlement_expires_at > ${t} then 'banked' else 'bonus' end
-            from users f join users r on r.id = f.referred_by
-           where f.id = ${referredId} and f.referred_at <= ${at}
-             and not exists (select 1 from referral_refunds x where x.transaction_id = ${transactionId})
-          -- Either key: this friend already granted, or this subscription already earned one.
-          on conflict do nothing
-          returning referrer_id, bucket, days),
-        -- A dated reward FOLDS a running bank into the date (below): the referrer's banked grants
-        -- move to 'bonus' with it, so a later revoke takes their days off the date they now live in.
-        relabel as (
-          update referral_grants o set bucket = 'bonus'
-          from g join users r on r.id = g.referrer_id
-          where g.bucket = 'bonus' and r.referral_banked_days > 0
-            and o.referrer_id = g.referrer_id and o.bucket = 'banked' and o.revoked_at is null
-          returning o.referred_id)
-        update users r set
-          -- Not paying: after whatever is already running — the dated week, or the banked days
-          -- running from the subscription's end — and the bank folded in.
-          bonus_until = case when g.bucket = 'bonus'
-            then greatest(${t}::timestamptz, r.bonus_until,
-                          -- the bank runs from the later of the dated week and the subscription's end
-                          case when r.referral_banked_days > 0
-                               then greatest(r.bonus_until, r.entitlement_expires_at) + make_interval(days => r.referral_banked_days) end)
-                 + make_interval(days => g.days)
-            else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then r.referral_banked_days + g.days else 0 end
-        from g where r.id = g.referrer_id
-        returning r.id`;
-      if (rows.length > 0) return true;
-      // Not a new grant. An EARLIER paid period than the one granted from, delivered late, re-sizes
-      // it — one guarded update: only an unrevoked grant whose own period is later than this one,
-      // and only a payment at or after the code applied — by the difference, in the grant's bucket.
-      const resized = await sql`
-        with g as (
-          update referral_grants g set
-            resized_from = g.days, days = ${days}::int, event_at = ${at}, transaction_id = ${transactionId}
-          from users f
-          where g.referred_id = ${referredId} and g.revoked_at is null and g.event_at > ${at}
-            and f.id = g.referred_id and f.referred_at <= ${at}
-            and not exists (select 1 from referral_refunds x where x.transaction_id = ${transactionId})
-          returning g.referrer_id, g.bucket, g.days - g.resized_from as delta)
-        -- The grant's bucket moves by delta: the dated week never below now (an unset one stays
-        -- unset), the bank never below 0.
-        update users r set
-          bonus_until = case when g.bucket = 'bonus' and r.bonus_until is not null
-            then greatest(${t}::timestamptz, r.bonus_until + make_interval(days => g.delta)) else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then greatest(0, r.referral_banked_days + g.delta) else r.referral_banked_days end
-        from g where r.id = g.referrer_id
-        returning r.id`;
-      return resized.length > 0;
+      return await deliverReferralReward(referredId, {
+        kind: "payment", eventAt, days, transactionId, originalTransactionId,
+      });
     },
 
     async revokeReferralWeek(referredId, transactionId) {
       if (!UUID.test(referredId) || transactionId === "") return false;
-      const t = new Date(now());
-      // The friend's row, locked — see `grantReferralWeek`.
-      await sql`select 1 from users where id = ${referredId} for update`;
-      // Kept first, whether or not there is a grant to revoke yet: its payment may still be on the way.
-      await sql`
-        insert into referral_refunds (transaction_id, referred_id, at)
-        select ${transactionId}, id, ${t} from users where id = ${referredId} and referred_by is not null
-        on conflict do nothing`;
-      // Refunded before any grant: the friend is void, so neither that payment nor a renewal earns.
-      await sql`
-        insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, revoked_at)
-        select id, referred_by, ${t}, 0, ${transactionId}, ${t} from users where id = ${referredId} and referred_by is not null
-        on conflict do nothing`;
-      // One statement: the grant is marked only while it is not already, and only for the
-      // transaction it was granted for; its days come out of the bucket they went to.
-      const rows = await sql`
-        with g as (
-          update referral_grants set revoked_at = ${t}
-          where referred_id = ${referredId} and transaction_id = ${transactionId} and revoked_at is null
-          returning referrer_id, bucket, -days as delta)
-        -- The grant's bucket moves by delta: the dated week never below now (an unset one stays
-        -- unset), the bank never below 0.
-        update users r set
-          bonus_until = case when g.bucket = 'bonus' and r.bonus_until is not null
-            then greatest(${t}::timestamptz, r.bonus_until + make_interval(days => g.delta)) else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then greatest(0, r.referral_banked_days + g.delta) else r.referral_banked_days end
-        from g where r.id = g.referrer_id
-        returning r.id`;
-      return rows.length > 0;
+      return await deliverReferralReward(referredId, { kind: "refund", transactionId });
     },
 
     async recordReferralShare(userId, via) {
@@ -4288,6 +4340,7 @@ export async function postgresStore(
       // Both rows locked, the shared rule applied, both written back, all in one transaction: the
       // decision reads only rows this transaction holds, so a concurrent delivery waits for it.
       return await inTx(async (tx) => {
+        await lockAccounts(tx, [fromUserId, intoUserId]);
         await lockReferralGrantsFor(tx, [fromUserId, intoUserId]);
         const held = await lockEntitlements(tx, [fromUserId, intoUserId]);
         const from = held[fromUserId];
@@ -4517,6 +4570,7 @@ export async function postgresStore(
       const subscriptionExpiresAt = patch.expiresAt;
       if (subscriptionExpiresAt !== undefined) {
         return await inTx(async (tx) => {
+          await lockAccounts(tx, [userId]);
           await lockReferralGrants(tx, userId);
           const free = await lockFreeDays(tx, userId);
           if (free === null) return false;
@@ -6896,7 +6950,7 @@ export async function postgresStore(
         let stamped: string | null = null;
         if (opts.job) {
           // The per-account lock `mergeUsers` takes first: see there.
-          await tx`select pg_advisory_xact_lock(hashtext(${"account:" + userId}))`;
+          await lockAccounts(tx, [userId]);
           const j = await tx`
             select data->>'analysisId' as analysis_id from pgboss.job
             where data->>'userId' = ${userId} and data->>'clientId' = ${opts.job.clientId}
@@ -7164,7 +7218,21 @@ export async function postgresStore(
     async deleteUser(userId) {
       // `on delete cascade` clears tokens, push tokens, meals, pendings, analyses, portion
       // corrections, the chat thread AND onboarding events with the row. The last one is deliberate — see the note on `deleteUser` in the port.
-      await sql`delete from users where id = ${userId}`;
+      // The gate first: a referral delivery gated on this account serializes against the cascade
+      // instead of inserting a grant row into a vanishing parent.
+      await inTx(async (tx) => {
+        await lockAccounts(tx, [userId]);
+        // Grants before the account row, as every gated writer takes them: the delete's cascade
+        // reaches referral_grants on BOTH foreign keys — a payment of a friend of a referrer locks
+        // this account's grant under `referrer_id` while it waits on users rows the cascade's
+        // `set null` on referred_by already holds, and the pair deadlocks. One referred_id order.
+        // UNSCOPED: the policy keys grants on referrer_id, so the scoped read would never see the
+        // referred_id half — the rows the cascade is about to take.
+        await unscoped(async () => await tx`select referred_id from referral_grants
+          where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
+          order by referred_id for update`);
+        await tx`delete from users where id = ${userId}`;
+      });
     },
 
     async pruneAbandonedAccounts(before) {
