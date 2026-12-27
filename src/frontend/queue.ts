@@ -483,12 +483,16 @@ async function settle(job: Job, result: PhotoLast | MealUpdateLast | null, words
   }
   analytics.capture("meal_photo_failed", { result: result === null ? "refused" : result.kind === "not-food" ? "refused" : result.kind });
   if ((result as { kind: string } | null)?.kind === "subscription-required") job.paywalled = true;
+  // The page's profile still says analyses are left; the row and the dock are drawn from a fresh one.
+  if (job.paywalled) await refreshProfile().catch(() => {});
   move(job, result?.kind === "not-food" ? "refused" : "failed");
   job.down = result?.kind === "provider-down";
   job.words = result === null || result.kind === "not-food" || result.kind === "analysis-failed" || result.kind === "outcome-unknown"
     ? words : refusalWords(new ApiError(0, { error: result.kind }, result.kind));
   keep(job);
   changed();
+  // The dock stands on Home from this refusal on: the whole screen is drawn again, not the queue alone.
+  if (job.paywalled) redrawScreen();
 }
 
 function remove(job: Job): void {

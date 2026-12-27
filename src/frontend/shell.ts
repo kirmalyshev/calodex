@@ -1149,7 +1149,10 @@ export async function render(): Promise<void> {
 export function start(): Promise<void> {
   outbox.subscribe((event) => {
     if (event?.kind === "sent") answered(event.result);
-    if (event !== undefined) void redraw?.().catch(() => {});
+    if (event === undefined) return;
+    // A refusal for no subscription makes the cached profile stale: the bubble and the dock read a fresh one.
+    const stale = event.kind === "held" && event.entry.held?.kind === "subscription-required";
+    void (stale ? refreshProfile().catch(() => {}) : Promise.resolve()).then(() => redraw?.()).catch(() => {});
   });
 
   // BACK ONLINE: the session first if this page lost it on the way (a bearer re-mint fails

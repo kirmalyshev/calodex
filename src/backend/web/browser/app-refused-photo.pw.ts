@@ -37,15 +37,18 @@ const refuse = { status: 402, contentType: "application/json", body: JSON.string
 test("Home's row: a refused photo waits with Remove alone, and offers Try again once analyses are back", async ({ inWebApp: page }) => {
   const account: Account = { left: 1, goal: "lose", trialDays: 3, lapsed: false };
   await unpaid(page, account);
-  await page.route("**/api/v1/meals/photo/queue", (r) => r.request().method() !== "POST" ? r.fallback() : r.fulfill(refuse));
+  await page.route("**/api/v1/meals/photo/queue", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    account.left = 0;
+    return r.fulfill(refuse);
+  });
   await page.goto("/#/");
   const picked = page.waitForResponse((r) => r.url().endsWith("/meals/photo/queue") && r.status() === 402);
   await page.locator('input[type="file"][aria-label="Upload a photo"]').setInputFiles(FIXTURE);
   await picked;
-  account.left = 0;
-  await page.reload();
   const row = page.locator(".meal.q");
   await expect(row).toContainText(TITLE);
+  await expect(page.locator(".paydock")).toHaveText("Start losing weight");
   await expect(row).toContainText(NOTE);
   await expect(row.getByRole("button")).toHaveText(["Remove"]);
   // Quiet, not the accent of a first action: the dock is the one button.
@@ -69,15 +72,20 @@ test("Chat's kept line: a refused photo waits with Remove alone", async ({ inWeb
   await unpaid(page, account);
   // The first send gets no answer, so the outbox keeps it; its own retry is the one refused.
   let posts = 0;
-  await page.route("**/api/v1/meals/photo", (r) => (++posts === 1 ? r.abort("connectionreset") : r.fulfill(refuse)));
+  await page.route("**/api/v1/meals/photo", (r) => {
+    if (++posts === 1) return r.abort("connectionreset");
+    account.left = 0;
+    return r.fulfill(refuse);
+  });
   await page.goto("/#/chat");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => posts).toBe(2);
-  account.left = 0;
-  await page.reload();
   const line = page.locator(".thread li.me", { hasText: TITLE });
   await expect(line).toContainText(NOTE);
+  // Remove stands flush with the words above it.
+  const left = async (l: ReturnType<typeof line.getByText>) => Math.round((await l.boundingBox())!.x);
+  expect(await left(line.getByRole("button", { name: "Remove" }))).toBe(await left(line.getByText(NOTE)));
   await expect(line.getByRole("button", { name: "Remove" })).toBeVisible();
   await expect(line.getByRole("button", { name: /again|Resend/i })).toHaveCount(0);
   const note = await line.getByText(NOTE).evaluate((n) => getComputedStyle(n).color);
