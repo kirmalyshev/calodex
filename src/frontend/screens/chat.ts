@@ -209,11 +209,19 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           const written = entry.ts;
           const forget = (): Promise<unknown> => api(MESSAGE(entry.id), { method: "DELETE" });
           const resend = (): void => turn(async () => {
-            // Kept BEFORE the line is deleted: whatever the new send meets, her words are still here.
+            // Kept BEFORE the line is deleted, and HELD so no drain sends it while the delete is out.
             const anew = { id: crypto.randomUUID(), userId: uid ?? "", kind: "text" as const, text: words, photos: [], capturedAt: written };
-            await outbox.add(anew);
-            try { await forget(); } catch (err) { await outbox.discard(anew.id); throw err; }
-            await flush();
+            await outbox.add({ ...anew, held: { kind: UNKNOWN } });
+            try {
+              await forget();
+            } catch (err) {
+              // The copy goes only when her line is seen to be still there: a delete that ran and lost
+              // its answer would otherwise leave her words nowhere.
+              const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`).catch(() => null);
+              if (page?.entries.some((e) => e.id === entry.id) === true) await outbox.discard(anew.id);
+              throw err;
+            }
+            await outbox.resend(anew.id, uid ?? "");
           }, false);
           const act = el("div", "act");
           act.append(smallCta(copy().resend, resend), ts);
