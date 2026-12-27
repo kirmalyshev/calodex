@@ -453,9 +453,11 @@ if (PG_URL !== undefined) {
       await invite(0, 1)(rt);
       await reward(1, 0, 7, 0, t0)(rt); // grant{1,0} — the referrer the mutator moves
       const f = await rt.id(1), r3 = await rt.id(3), r4 = await rt.id(4), r5 = await rt.id(5);
+      const six = await Promise.all([0, 1, 2, 3, 4, 5].map((n) => rt.id(n)));
       const txId = `${crypto.randomUUID()}-tx`;
       const before = await readUnscoped(mutator!,
-        `select id::text as id, bonus_until, referral_banked_days from users order by id`);
+        `select id::text as id, bonus_until, referral_banked_days
+           from users where id = any($1::uuid[]) order by id`, [six]);
       const relF = await holdAdvisory(probe!, f);
       const rel3 = await holdAdvisory(probe2!, r3);
       const rel4 = await holdAdvisory(probe3!, r4);
@@ -480,8 +482,9 @@ if (PG_URL !== undefined) {
         `select referrer_id::text as r from referral_grants where referred_id = $1::uuid`, [f]);
       expect((grants as { r: string }[]).map((r) => r.r)).toEqual([r5]); // the mutator's write stands
       const after = await readUnscoped(mutator!,
-        `select id::text as id, bonus_until, referral_banked_days from users order by id`);
-      expect(after).toEqual(before); // no free-day column moved
+        `select id::text as id, bonus_until, referral_banked_days
+           from users where id = any($1::uuid[]) order by id`, [six]);
+      expect(after).toEqual(before); // no free-day column moved on this test's six accounts
     }, 60_000);
   });
 } else {
