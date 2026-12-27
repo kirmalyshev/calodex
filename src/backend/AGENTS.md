@@ -346,6 +346,11 @@ naming it too.
   of it was written by the client. IPv6 keys on the /64. In memory — a restart forgives everyone,
   and so does the failover that moves the counting to the replica Caddy's `lb_policy first` had not
   been using; the day traffic splits across both replicas, the counting moves into the store.
+  ONE function takes the allowance on every road — `analysisGate` — and an account a PURCHASE
+  keeps in the paid tier (`purchasedLive` in `engine/entitlement.ts`: a live subscription, the
+  trial included, or the lifetime unlock; never gifted days or the store-review comp) is exempt
+  (#1375): no counter on a photo road, and a per-ACCOUNT counter at the photo cap's number on a
+  typed turn, refused with `cap-exceeded` scope `user`.
 - **A backup is scheduled and proven by the deploy, not by a comment.** An upload nobody has
   restored is not a backup, and a dump carries medical free text, so it is encrypted before it
   leaves the host.

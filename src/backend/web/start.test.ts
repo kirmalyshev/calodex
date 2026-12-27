@@ -3508,6 +3508,57 @@ describe("chat on the web: the address allowance", () => {
   });
 });
 
+// #1375: a purchase — a live subscription or the lifetime unlock — takes the account out of the
+// per-address count on this surface too, exactly as the API's routes treat it: photo roads take no
+// counter (the paid daily photo cap bounds them), `say` takes the per-account typed one.
+describe("chat on the web: a paid account and the address allowance (#1375)", () => {
+  const pay = (userId: string) => store.putEntitlement(userId, {
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    productId: "yearly", eventAt: new Date().toISOString(), trial: false,
+  });
+
+  it("is neither refused by nor counted in the address a free account has spent", async () => {
+    router({ ...CONFIG, analysisRateLimitPerDay: 1 });
+    const free = await onboarded("web-free");
+    expect((await post("/start/chat/say", { text: "how much protein?" }, free.session)).headers.get("location"))
+      .toBe("/start/chat");
+    const spent = await post("/start/chat/say", { text: "and yesterday?" }, free.session);
+    expect(spent.headers.get("location")).toBe("/start/chat?notice=cap-address");
+
+    const paid = await onboarded("web-paid");
+    await pay(paid.userId);
+    expect((await post("/start/chat/say", { text: "what about carbs?" }, paid.session)).headers.get("location"))
+      .toBe("/start/chat");
+    expect((await upload([jpegBytes(9)], paid.session)).headers.get("location")).toBe("/start/chat");
+  });
+
+  it("bounds a paid account's typed turns per account at the photo cap, with the account's own notice", async () => {
+    router({ ...CONFIG, paidDailyPhotoCap: 1 });
+    const paid = await onboarded("web-typed");
+    await pay(paid.userId);
+    expect((await post("/start/chat/say", { text: "how much protein?" }, paid.session)).headers.get("location"))
+      .toBe("/start/chat");
+    const refused = await post("/start/chat/say", { text: "and yesterday?" }, paid.session);
+    expect(refused.headers.get("location")).toBe("/start/chat?notice=cap-user");
+    expect(await (await get("/start/chat?notice=cap-user", paid.session)).text())
+      .toContain(PAGE_COPY.chatRefusalDay);
+  });
+
+  it("still counts gifted days against the address — a gift is not a purchase", async () => {
+    router({ ...CONFIG, analysisRateLimitPerDay: 1 });
+    const gifted = await onboarded("web-gifted");
+    await store.putPromoCode({
+      code: "GIFT7", kind: "free", days: 7, discountCode: null, percent: null, checkoutUrl: null,
+      expiresAt: null, maxRedemptions: null,
+    });
+    await store.redeemPromoCampaign(gifted.userId, "GIFT7", Date.now());
+    expect((await post("/start/chat/say", { text: "how much protein?" }, gifted.session)).headers.get("location"))
+      .toBe("/start/chat");
+    const refused = await post("/start/chat/say", { text: "and yesterday?" }, gifted.session);
+    expect(refused.headers.get("location")).toBe("/start/chat?notice=cap-address");
+  });
+});
+
 /** A JPEG's magic bytes and nothing else: the sniff in front of the charge is what reads them. */
 const jpegBytes = (fill: number) => { const b = new Uint8Array(64).fill(fill); b[0] = 0xff; b[1] = 0xd8; return b; };
 

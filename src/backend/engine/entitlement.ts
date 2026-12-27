@@ -286,6 +286,23 @@ export async function assistantsAllowed(deps: EngineDeps, userId: string): Promi
 }
 
 /**
+ * Whether a PURCHASE keeps this account in the paid tier right now (#1375): a live store
+ * subscription — the trial included — or the lifetime unlock, answered from the stored record by
+ * `userId` and nothing else. This is the answer the per-address analysis limit asks, read per
+ * request so a lapse takes effect on the next one.
+ *
+ * `entitlementFor(...).active` is NOT this answer and must never be asked here. `entitlementLive`
+ * counts a third grant beside the record — `bonus_until`, days GIVEN rather than bought (the
+ * referral week, a promo or sponsor code, days banked behind a lapsed subscription) — and the
+ * store-review comp lives in `entitlementFor` alone. Either being active must not exempt an
+ * account: a minted account holding a gifted week would walk around the limit, and the limit is
+ * what makes minting worthless.
+ */
+export async function purchasedLive(deps: EngineDeps, userId: string): Promise<boolean> {
+  return entitlementLive(await deps.store.getEntitlement(userId), Date.now(), null);
+}
+
+/**
  * The fields this server reads out of a RevenueCat webhook delivery.
  *
  * A SUBSET, deliberately. The payload carries price, currency, country, store, offer codes and the
