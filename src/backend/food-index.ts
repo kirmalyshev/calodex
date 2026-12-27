@@ -103,6 +103,20 @@ export const COMPOSITE = new Set([
 /** Never a match for a food that did not name it. */
 export const SUBSTITUTE = /\b(meatless|vegetarian|vegan|imitation|analog|substitute)\b/i;
 
+/**
+ * What was ADDED to the plain food: salt, sugar, a breadcrumb coat, a flavor. Read from the whole name, not word by word:
+ * "with salt" and "without salt" are the same words to the classes above, and "no salt added" adds none.
+ */
+const TREATMENTS = [
+  /(?<!\b(?:no|not|non)[ -])\b(?:salted|salt added)\b|\bwith\b(?! no\b)[^,;]*\bsalt\b/i,
+  /(?<!\b(?:not|non)[ -])\b(?:sweetened|sugared)\b|\bwith\b(?! no\b)[^,;]*\bsugar/i,
+  /\b(?:breaded|battered|crumbed|breadcrumbs)\b/i,
+  /\b(?:chocolate|flavou?red)\b/i,
+];
+/** The treatments a name states, one bit each. */
+export const treatmentsOf = (name: string): number =>
+  TREATMENTS.reduce((bits, re, i) => (re.test(name) ? bits | (1 << i) : bits), 0);
+
 /** A stem's word class, as a bit in `RowAnalysis.flags`. A stem may carry several classes. */
 export const CLS_OTHER = 1, CLS_FILLER = 2, CLS_PRODUCT = 4, CLS_COMPOSITE = 8,
   CLS_PORTION = 16, CLS_CAP = 32;
@@ -116,6 +130,8 @@ export interface RowAnalysis {
   /** Canonical stems of the row's non-state words, pre-classified for the scorer. */
   fillers: string[]; others: string[]; products: string[]; composites: string[]; portions: string[];
   substitute: boolean;
+  /** `treatmentsOf` the name. */
+  treatments: number;
   /**
    * Each non-state stem -> its CLS_* bits, and the DISTINCT stem count per class. The scorer
    * needs "how many of this class's stems did the query not say"; counting matches per query
@@ -173,6 +189,7 @@ export function analyzeFoodRow(f: FoodRef): RowAnalysis {
       .map((t) => norm(t.toLowerCase())),
     fillers: [], others: [], products: [], composites: [], portions: [],
     substitute: SUBSTITUTE.test(name),
+    treatments: treatmentsOf(name),
     flags: new Map(), nOthers: 0, nFillers: 0, nProducts: 0, nComposites: 0, nPortions: 0, nCaps: 0,
   };
   const flag = (t: string, cls: number) => a.flags.set(t, (a.flags.get(t) ?? 0) | cls);

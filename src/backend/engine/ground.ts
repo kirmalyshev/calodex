@@ -25,7 +25,7 @@ import type { EngineDeps } from "./deps.ts";
 import { switchOn } from "./switches.ts";
 import {
   analyzeFoodRow, norm, singular, words, STATES, SUBSTITUTE,
-  CLS_OTHER, CLS_FILLER, CLS_PRODUCT, CLS_COMPOSITE, CLS_PORTION, CLS_CAP,
+  CLS_OTHER, CLS_FILLER, CLS_PRODUCT, CLS_COMPOSITE, CLS_PORTION, CLS_CAP, treatmentsOf,
   type RowAnalysis,
 } from "../food-index.ts";
 
@@ -159,6 +159,8 @@ interface QueryContext {
   /** qAll as an array: iterated once per candidate's flags. */
   qArr: string[];
   wantState: Set<string>; servesCooked: boolean;
+  /** Salt, sugar, breading, a flavor the name itself asks for (`treatmentsOf`). */
+  treatments: number;
   /** Head noun after `lookupWords` rewrites and stripping (last word, normed); may not be in `qAll` when a rewrite changed it. */
   qHead: string | undefined;
 }
@@ -172,6 +174,7 @@ const queryContext = (nameEn: string): QueryContext => {
     qAll, qArr: [...qAll],
     qHead: ((w) => (w === undefined ? undefined : norm(w)))(lookupTokens(nameEn).at(-1)),
     wantState: new Set(wantedStates(q)),
+    treatments: treatmentsOf(nameEn),
     // The set holds plurals and words `singular` mangles ("couscous" -> "couscou"): test both forms.
     servesCooked: q.some((t) => SERVES_COOKED.has(t) || SERVES_COOKED.has(singular(t))),
   };
@@ -206,8 +209,11 @@ const namesAsModifier = (name: string, head: string, query: readonly string[]): 
   return segs.some(modifier) && !segs.some((x) => x.i > 0 && !x.qual && holdsAll(x));
 };
 
+/** What one treatment nobody asked for costs a row against its plain sibling. */
+const UNASKED_TREATMENT = 0.5;
+
 interface Scored { s: number; sHard: number; extras: number; headOk: boolean }
-function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored): void {
+function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored, unasked = UNASKED_TREATMENT): void {
   const { qAll, qArr, wantState, servesCooked, qHead } = ctx;
   // Matched stems per class, from ONE lookup per query stem (the row's tokens never re-enter the
   // loop — scoring the whole intersection stays under a millisecond, #637).
@@ -266,7 +272,12 @@ function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored
   // alone — a preferred source never decides who ties, only which tie it answers (#637 step 2).
   const usda = f.source === "usda-sr" ? 1 : 0;
   out.s = s + usda;
-  out.sHard = s + extrasTerm - Math.min(4, extraHard);
+  // Salt, sugar, breading or a flavor nobody named: the plain row answers first (#1366). Only `sHard` pays — it
+  // orders the rows, `s` meets the floor — so a food the catalog has only salted is still found.
+  // `pickFood` asks again without this cost when it ends in a miss.
+  let added = 0;
+  for (let b = a.treatments & ~ctx.treatments; b; b &= b - 1) added++;
+  out.sHard = s + extrasTerm - Math.min(4, extraHard) - unasked * added;
   out.extras = extraHard + extraSoft;
   out.headOk = headOk;
 }
@@ -303,6 +314,14 @@ export const preferredSources = (country: string | null | undefined): string[] =
 export function pickFood(
   nameEn: string, candidates: FoodRef[], sources: readonly string[] = SOURCE_ORDER,
 ): Complete | null {
+  const hit = pickWith(nameEn, candidates, sources, UNASKED_TREATMENT);
+  // A plain row that itself misses the floor must not hide a treated one above it (#1366).
+  return hit || !candidates.some((f) => analyzeFoodRow(f).treatments) ? hit : pickWith(nameEn, candidates, sources, 0);
+}
+
+function pickWith(
+  nameEn: string, candidates: FoodRef[], sources: readonly string[], unasked: number,
+): Complete | null {
   const raw = rewrite(nameEn.trim());
   if (!raw) return null;
   const name = isSushi(raw) ? sushiName(raw) : raw;
@@ -317,7 +336,7 @@ export function pickFood(
     if (!complete(f)) continue;
     const a = analyzeFoodRow(f);
     if (a.substitute && !nameIsSubstitute) continue;
-    scoreFoodIn(ctx, f, a, out);
+    scoreFoodIn(ctx, f, a, out, unasked);
     if (out.sHard > bestHard) {
       bestHard = out.sHard;
       for (let i = group.length - 1; i >= 0; i--)
