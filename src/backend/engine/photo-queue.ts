@@ -238,6 +238,10 @@ export async function releaseHeldMessages(deps: EngineDeps, ...named: string[]):
         const job = await deps.store.getJob(account, running.clientId);
         if (job === null) {
           if (await enqueueHeldJob(deps, account, running)) break;
+          // A false enqueue is a lost race before it is a failure: the other trigger's job is
+          // already there, and this row is theirs to run. Only a claimed id with NO job — an old
+          // direct turn or a tombstone — can never answer the row.
+          if ((await deps.store.getJob(account, running.clientId)) !== null) break;
           if (!(await deps.store.settleHeldMessage(account, running.clientId, "failed"))) break;
           continue;
         }
@@ -249,6 +253,9 @@ export async function releaseHeldMessages(deps: EngineDeps, ...named: string[]):
       if (next === "busy" || next === null) break;
       released++;
       if (await enqueueHeldJob(deps, account, next)) break;
+      // The same lost race as above: another trigger enqueued this row while this one was between
+      // its two writes. Leaving it released lets that worker answer it exactly once.
+      if ((await deps.store.getJob(account, next.clientId)) !== null) break;
       if (!(await deps.store.settleHeldMessage(account, next.clientId, "failed"))) break;
     }
   }
