@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — नोंद घेतली, हे आकड्यांमध्ये आहे."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, आजच्या लक्ष्याच्या सुमारे {share}. पुढचे जेवण थोडे हलके ठेवले की सहज समतोल साधता येईल."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "अन्न ओळखले जात आहे · 4 पैकी 2"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "पहिली नोंद झाली. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "आजच्या उरलेल्या दिवसात हे कमीच ठेवा."
 
@@ -274,18 +259,8 @@ msgstr "छान. मी चॅटमध्ये कधीही इथे आ
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "खरे सांगायचे तर: मला ती प्लेट नीट वाचता आली नाही. {kcal} हा ढोबळ अंदाज समजा आणि एकूण आकड्यावर विश्वास ठेवण्यापूर्वी ग्रॅम तपासा. पुढच्या वेळी दुसऱ्या कोनातून फोटो घेतल्यास मदत होते."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "माझा आठवडा कसा चालला आहे?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "काही चुकले असल्यास सांगा — \"अर्धा भात\", \"ॲव्होकॅडो नको\" — किंवा कार्डवर टॅप करून ग्रॅम बदला."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "या Telegram वरून खूप प्रयत्न झाल�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ट्रायल सुरू — ते संपल्यावर {price}, जोपर्यंत तुम्ही ते थांबवत नाही. संपण्याच्या आदल्या दिवशी मी आठवण करून देईन, नंतर कधीच नाही."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "फोटो नाही, टाइप केलेले — म्हणून प्रमाण माझा अंदाज आहे. {kcal} ढोबळ समजा; ग्रॅम माहीत असल्यास सांगा, मी ते दुरुस्त करीन."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

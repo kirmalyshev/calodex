@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — đã ghi nhận, nó nằm trong các con số rồi."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, khoảng {share} mục tiêu hôm nay. Bữa sau ăn nhẹ lại một chút là cân bằng ngay thôi."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -260,11 +250,6 @@ msgstr "Đang nhận diện món ăn · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Bữa đầu tiên đã vào. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Phần còn lại của hôm nay nên ăn bớt lại nhé."
 
@@ -280,18 +265,8 @@ msgstr "Tốt. Mình ở trong Chat bất cứ lúc nào — một tấm ảnh h
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Nói thật: đĩa đó mình đọc không rõ. Cứ xem {kcal} là ước lượng thô và kiểm lại số gam trước khi tin vào tổng. Lần sau chụp thêm một góc nữa sẽ dễ hơn."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Tuần này thế nào?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Có gì sai thì cứ nói — “một nửa cơm thôi”, “không có bơ” — hoặc chạm vào thẻ và đổi số gam."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Thử quá nhiều lần từ Telegram này. Chờ một lát rồi bấ
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Đã bật dùng thử — khi hết hạn thì {price}, trừ khi bạn dừng lại. Mình sẽ nhắc vào ngày trước khi kết thúc, không bao giờ nhắc sau đó."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Bạn gõ chứ không chụp — nên khẩu phần là mình đoán. Cứ xem {kcal} là con số áng chừng; nếu bạn biết số gam thì nói, mình sửa."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

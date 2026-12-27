@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — 알겠어요, 숫자에 반영했어요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, 오늘 목표의 약 {share}예요. 다음 식사를 조금 가볍게 챙기면 충분히 균형을 맞출 수 있어요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "음식 찾는 중 · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "첫 기록 완료. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "오늘 남은 시간엔 조금 줄여 보세요."
 
@@ -274,18 +259,8 @@ msgstr "좋아요. 저는 언제든 채팅에 있어요. 사진이든 한 문장
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "솔직히 말하면 이 접시는 잘 읽지 못했어요. 대략 {kcal} 정도로 보고, 합계를 믿기 전에 그램 수를 확인하세요. 다음엔 다른 각도에서 한 장 더 찍으면 도움이 돼요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "이번 주는 어떻게 가고 있나요?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "틀린 게 있으면 말해 주세요. “밥 절반”, “아보카도 빼기”처럼요. 아니면 카드를 탭해서 그램 수를 바꾸세요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "이 Telegram에서 시도 횟수가 너무 많아요. 잠시 기다린 �
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "무료 체험이 시작됐어요. 취소하지 않으면 종료 후 {price} 요금이 청구돼요. 종료 전날에 알려 드릴게요. 종료 다음 날이 아니라요."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "사진이 아니라 입력한 내용이라 양은 제 추정이에요. 대략 {kcal} 정도로 보세요. 그램 수를 알면 알려 주세요. 고칠게요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

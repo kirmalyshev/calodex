@@ -2707,27 +2707,6 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getTurn(real, id)).toBeNull();
     });
 
-    it("hands out the first verdict exactly once per account", async () => {
-      const s = await open();
-      const a = (await s.upsertDeviceUser(device(), "en")).userId;
-      const b = (await s.upsertDeviceUser(device(), "en")).userId;
-      expect(await s.claimFirstVerdict(a)).toBe(true);
-      expect(await s.claimFirstVerdict(a)).toBe(false);
-      expect(await s.claimFirstVerdict(b)).toBe(true);
-      // Released when the greeting could not be written: the next meal may take it again.
-      await s.releaseFirstVerdict(a);
-      expect(await s.claimFirstVerdict(a)).toBe(true);
-    });
-
-    it("carries the first-verdict claim through an anonymous → real merge", async () => {
-      const s = await open();
-      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
-      const real = (await s.upsertDeviceUser(device(), "en")).userId;
-      expect(await s.claimFirstVerdict(anon)).toBe(true);
-      await s.mergeUsers(anon, real);
-      expect(await s.claimFirstVerdict(real)).toBe(false);
-    });
-
     it("sweeps expired proposals, which carry the user's words", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;

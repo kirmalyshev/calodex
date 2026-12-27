@@ -2322,7 +2322,7 @@ export interface EveningInput {
  * The retention-bearing half of the 20:30 line: ONE concrete thing for tomorrow.
  *
  * R1 is explicit that totals alone are a diary — the prescription is what makes the message worth
- * receiving. Deterministic, like `firstVerdictLines`: the model is never asked for it, so it cannot
+ * receiving. Deterministic, like `capVerdictLines`: the model is never asked for it, so it cannot
  * invent a number, and it is compiled in rather than admin-editable for the same reason the
  * onboarding QUESTIONS are, since each branch is a claim about the user's own day.
  *

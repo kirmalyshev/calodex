@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — ಗಮನಿಸಲಾಗಿದೆ, ಇದು ಸಂಖ್ಯೆಗಳಲ್ಲಿ ಸೇರಿದೆ."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, ಇಂದಿನ ಗುರಿಯ ಸುಮಾರು {share}. ಮುಂದಿನ ಊಟವನ್ನು ಸ್ವಲ್ಪ ಹಗುರವಾಗಿರಿಸಿದರೆ ಸುಲಭವಾಗಿ ಸರಿದೂಗಿಸಬಹುದು."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "ಆಹಾರವನ್ನು ಗುರುತಿಸಲಾಗುತ್ತ�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "ಮೊದಲನೆಯದು ದಾಖಲಾಯಿತು. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "ಇಂದಿನ ಉಳಿದ ದಿನ ಇದನ್ನು ಕಡಿಮೆ ಮಾಡಿ."
 
@@ -274,18 +259,8 @@ msgstr "ಒಳ್ಳೆಯದು. ನಾನು ಯಾವಾಗಲೂ ಚಾಟ�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "ಪ್ರಾಮಾಣಿಕ ಉತ್ತರ: ಆ ತಟ್ಟೆಯನ್ನು ನನಗೆ ಸರಿಯಾಗಿ ಓದಲಾಗಲಿಲ್ಲ. {kcal} ಅನ್ನು ಸ್ಥೂಲ ಅಂದಾಜು ಎಂದು ತಿಳಿಯಿರಿ ಮತ್ತು ಒಟ್ಟು ಮೊತ್ತವನ್ನು ನಂಬುವ ಮೊದಲು ಗ್ರಾಂಗಳನ್ನು ಪರಿಶೀಲಿಸಿ. ಮುಂದಿನ ಬಾರಿ ಇನ್ನೊಂದು ಕೋನದ ಫೋಟೋ ಸಹಾಯ ಮಾಡುತ್ತದೆ."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "ನನ್ನ ವಾರ ಹೇಗೆ ಸಾಗುತ್ತಿದೆ?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "ಏನಾದರೂ ತಪ್ಪಿದ್ದರೆ, ಹೇಳಿ — \"ಅರ್ಧ ಅನ್ನ\", \"ಅವಕಾಡೊ ಇಲ್ಲ\" — ಅಥವಾ ಕಾರ್ಡ್ ಟ್ಯಾಪ್ ಮಾಡಿ ಗ್ರಾಂಗಳನ್ನು ಬದಲಿಸಿ."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "ಈ Telegram ನಿಂದ ತುಂಬಾ ಪ್ರಯತ್ನಗಳು
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ಟ್ರಯಲ್ ಶುರುವಾಗಿದೆ — ನೀವು ನಿಲ್ಲಿಸದಿದ್ದರೆ, ಅದು ಮುಗಿದಾಗ {price}. ಅದು ಮುಗಿಯುವ ಹಿಂದಿನ ದಿನ ನಾನು ನೆನಪಿಸುತ್ತೇನೆ, ಮರುದಿನ ಎಂದಿಗೂ ಅಲ್ಲ."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "ಫೋಟೋ ಅಲ್ಲ, ಟೈಪ್ ಮಾಡಿದ್ದು — ಹಾಗಾಗಿ ಪ್ರಮಾಣಗಳು ನನ್ನ ಅಂದಾಜು. {kcal} ಅನ್ನು ಸ್ಥೂಲ ಎಂದು ತಿಳಿಯಿರಿ; ಗ್ರಾಂಗಳು ಗೊತ್ತಿದ್ದರೆ ಹೇಳಿ, ನಾನು ಸರಿಪಡಿಸುತ್ತೇನೆ."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

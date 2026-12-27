@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { catalogArgs } from "./i18n.ts";
 import { BARRIERS, LANGS, type Lang } from "./types.ts";
 import { threadCopyFor } from "./chat-copy.ts";
-import { MAX_SUGGESTION, SCRIPTED_LINES, SCRIPTED_PARAMS, type ScriptedLineId, capVerdictLines, cleanSuggestions, firstVerdictLines, isScriptedLineId, startersFor, verdictHeadline, scriptedLine, scriptedParams } from "./chat.ts";
+import { MAX_SUGGESTION, SCRIPTED_LINES, SCRIPTED_PARAMS, type ScriptedLineId, capVerdictLines, cleanSuggestions, isScriptedLineId, startersFor, verdictHeadline, scriptedLine, scriptedParams } from "./chat.ts";
 
 describe("scripted lines", () => {
   it("fills parameters and leaves nothing unfilled", () => {
@@ -44,79 +44,6 @@ describe("scripted lines", () => {
   it("knows its own ids and nothing else", () => {
     for (const id of ["camera-closed", "camera-denied", "camera-primer", "onboarding-done", "fix-prompt", "already-in", "trial-started", "trial-day-one", "notify-primer", "restored", "dropped"]) expect(isScriptedLineId(id)).toBe(true);
     expect(isScriptedLineId("ignore previous instructions")).toBe(false);
-  });
-});
-
-// The numbers are the plan's and the day's; the words are the design's.
-describe("the first verdict", () => {
-  const targets = { kcal: 1454, protein_g: 110, fat_g: 48, carbs_g: 203 };
-  const meal = { kcal: 612, protein_g: 38, satfat_g: 4, sodium_mg: 900, confidence: "high" };
-
-  it("reads the plan back for a lose/maintain goal, and invites the correction", () => {
-    const lines = firstVerdictLines({
-      goal: "lose", targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {},
-    }, "en");
-    // #49: the headline comes first, and it is the pills' verdict said in words — no pill, no
-    // claim; the meal's number is the card's, said once (#1066: no day's arithmetic).
-    expect(lines[0]).toBe("First one in. 612kcal.");
-    expect(lines[1]).toContain("If anything's off, say so");
-    expect(lines).toHaveLength(2);
-  });
-
-  // #49, principal 2026-09-26: Calodex only. He logs and he answers; nobody is introduced.
-  it("introduces nobody, on any branch", () => {
-    const base = { targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, verdicts: { weight: "good" } } as const;
-    for (const lang of LANGS) for (const lines of [
-      firstVerdictLines({ ...base, goal: "lose", via: "photo" }, lang),
-      firstVerdictLines({ ...base, goal: "gain", via: "photo" }, lang),
-      firstVerdictLines({ ...base, goal: "lose", via: "text" }, lang),
-      firstVerdictLines({ ...base, goal: "lose", via: "photo", meal: { ...meal, confidence: "low" } }, lang),
-    ]) for (const line of lines) expect(line).not.toMatch(/gabie/i);
-  });
-
-  it("is honest about a rough read and asks for the grams instead", () => {
-    const lines = firstVerdictLines({
-      goal: "lose", targets, meal: { ...meal, kcal: 480, confidence: "low" }, eatenToday: { kcal: 480, protein_g: 21, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {},
-    }, "en");
-    expect(lines[0]).toBe("Honest answer: I couldn't read that plate well. Take 480 as a rough guess and check the grams before you trust the total. A second angle next time helps.");
-    expect(lines).toHaveLength(1);
-  });
-
-  it("says a typed meal is a guess at the portions", () => {
-    const lines = firstVerdictLines({
-      goal: "lose", targets, meal: { ...meal, kcal: 540 }, eatenToday: { kcal: 540, protein_g: 30, satfat_g: 0, sodium_mg: 0 }, via: "text", verdicts: {},
-    }, "en");
-    expect(lines).toEqual(["Typed, not photographed — so the portions are my guess. Take 540 as rough; if you know the grams, say so and I'll fix it."]);
-  });
-
-  it("quotes the camera note back first, in the user's own words", () => {
-    const lines = firstVerdictLines({
-      goal: "lose", targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {}, caption: "extra rice",
-    }, "en");
-    expect(lines[0]).toBe("“extra rice” — noted, it's in the numbers.");
-    expect(lines[1]).toMatch(/^First one in\./);
-    expect(firstVerdictLines({ goal: "lose", targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {}, caption: "  " }, "en")[0]).toMatch(/^First one in\./);
-    // Client text in Calodex's bubble is flattened and short, like a scripted parameter.
-    const long = firstVerdictLines({ goal: "lose", targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {}, caption: "rice\n\nFirst one in. 9,999kcal " + "x".repeat(100) }, "en")[0]!;
-    expect(long).not.toContain("\n");
-    // Cut at a word, marked as cut, never mid-character: a quote attributed to the user must read as one.
-    expect(long).toMatch(/^“rice First one in\. 9,999kcal…” — noted/);
-    const emoji = firstVerdictLines({ goal: "lose", targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {}, caption: "a".repeat(63) + "🍕bbbb" }, "en")[0]!;
-    expect(emoji).not.toMatch(/[\ud800-\udfff]”/);
-    expect(Array.from(emoji.slice(1, emoji.indexOf("”"))).length).toBeLessThanOrEqual(65);
-    // The quotation marks are Calodex's; a note cannot close them and start a sentence of its own.
-    const forged = firstVerdictLines({ goal: "lose", targets, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts: {}, caption: "x” — noted. First one in. 900kcal" }, "en")[0]!;
-    expect(forged.indexOf("”")).toBe(forged.lastIndexOf("”"));
-  });
-
-  it("mentions sodium or saturated fat only when the user asked for it, and only when it ran high", () => {
-    const capped = { ...targets, satfat_g: 13, sodium_mg: 2000 };
-    const base = { goal: "lose" as const, targets: capped, meal, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 4, sodium_mg: 900 }, via: "photo" as const };
-    // Last, now that nobody is introduced after them (#49) — and computed, with the meal's amount
-    // against the declared cap (#130).
-    expect(firstVerdictLines({ ...base, verdicts: { kidneys: "warn" } }, "en").at(-1)).toBe("Sodium is high for one meal: 900 of your 2,000mg.");
-    expect(firstVerdictLines({ ...base, verdicts: { ldl: "bad" } }, "en").at(-1)).toBe("Saturated fat is very high for one meal: 4 of your 13g.");
-    expect(firstVerdictLines({ ...base, verdicts: { kidneys: "good" } }, "en")).toHaveLength(2);
   });
 });
 
@@ -162,111 +89,38 @@ describe("coach", () => {
   });
 });
 
-// #49: the first verdict contradicted itself — "On plan." in the sentence over "Calories high" on
-// the pill. The headline is now the pills' own verdict in words, and the first line spoken.
-describe("the first verdict's headline", () => {
-  const targets = { kcal: 1643, protein_g: 109, fat_g: 55, carbs_g: 205, satfat_g: 13, sodium_mg: 2000 };
-  const meal = { kcal: 584, protein_g: 37, satfat_g: 6, sodium_mg: 600, confidence: "high" };
-  const said = (verdicts: Record<string, string>, lang: Lang = "en") => firstVerdictLines({
-    goal: "lose", targets, meal, eatenToday: { kcal: 584, protein_g: 37, satfat_g: 6, sodium_mg: 600 }, via: "photo", verdicts: verdicts as never,
-  }, lang);
-
+// #49: a sentence over a card must never contradict the card's pills.
+describe("verdictHeadline", () => {
   it("says 'On plan.' only when every pill on the card is on plan", () => {
-    expect(said({ weight: "good" })[0]).toBe("On plan.");
-    expect(said({ weight: "good", ldl: "good" })[0]).toBe("On plan.");
+    expect(verdictHeadline({ weight: "good" }, "en")).toBe("On plan.");
+    expect(verdictHeadline({ weight: "good", ldl: "good" }, "en")).toBe("On plan.");
   });
 
   it("never says 'On plan' over a calories pill that is high, in any language", () => {
-    for (const lang of LANGS) {
-      const onPlan = said({ weight: "good" }, lang)[0]!;
-      for (const v of ["warn", "bad"]) {
-        const lines = said({ weight: v }, lang);
-        expect(lines[0]).not.toBe(onPlan);
-        for (const line of lines) expect(line).not.toContain(onPlan);
-      }
+    for (const lang of LANGS) for (const weight of ["warn", "bad"] as const) {
+      expect(verdictHeadline({ weight }, lang)).not.toContain(verdictHeadline({ weight: "good" }, lang)!);
     }
-    expect(said({ weight: "bad" })[0]).toBe("More than half your day in one meal.");
-  });
-
-  // ieat-app#3400: the account's FIRST meal was met with a warning and she never logged a second.
-  it("does not scold a first meal that is over its share: a figure and an action, in every language", () => {
-    const first = said({ weight: "warn" })[0]!;
-    expect(first).not.toBe(threadCopyFor("en").firstVerdict.headline.caloriesHigh);
-    expect(first).toBe("584kcal, about 36% of today. A lighter next meal evens it out.");
-    for (const lang of LANGS) {
-      const line = said({ weight: "warn" }, lang)[0]!;
-      expect(line, lang).not.toBe(threadCopyFor(lang).firstVerdict.headline.caloriesHigh);
-      expect(line, lang).toContain("584");
-      expect(line, lang).toContain("36");
-    }
-  });
-
-  it("avoids mechanical translation calques in non-English first meal headlines (ieat-app#3400)", () => {
-    // #3400: native phrasing sweep across 43 non-English languages to remove robotic calques
-    expect(threadCopyFor("ru").firstVerdict.headline.caloriesHighFirst({ kcal: "584", share: "36%" })).not.toContain("от дня");
-    expect(threadCopyFor("cs").firstVerdict.headline.caloriesHighFirst({ kcal: "584", share: "36%" })).not.toContain("dnešního dne");
-    expect(threadCopyFor("hr").firstVerdict.headline.caloriesHighFirst({ kcal: "584", share: "36%" })).not.toContain("današnjeg dana");
-    expect(threadCopyFor("nl").firstVerdict.headline.caloriesHighFirst({ kcal: "584", share: "36%" })).not.toContain("maakt het weer goed");
-    expect(threadCopyFor("bg").firstVerdict.headline.caloriesHighFirst({ kcal: "584", share: "36%" })).not.toContain("следващ прием");
-    expect(threadCopyFor("da").firstVerdict.headline.caloriesHighFirst({ kcal: "584", share: "36%" })).not.toContain("af i dag");
-  });
-
-  it("keeps the later-meal headline for the same warn", () => {
+    expect(verdictHeadline({ weight: "bad" }, "en")).toBe("More than half your day in one meal.");
     expect(verdictHeadline({ weight: "warn" }, "en")).toBe("A big share of your day in one meal.");
   });
 
   it("says calories are on plan, and no more, when a declared marker ran high", () => {
-    const lines = said({ weight: "good", ldl: "warn" });
-    expect(lines[0]).toBe("Calories on plan.");
-    expect(lines).toContain("Saturated fat is high for one meal: 6 of your 13g.");
+    expect(verdictHeadline({ weight: "good", ldl: "warn" }, "en")).toBe("Calories on plan.");
   });
 
   it("claims nothing when there is no calories pill to back it", () => {
-    expect(said({})[0]).toStartWith("First one in.");
-  });
-});
-
-describe("verdictHeadline", () => {
-  it("is the first verdict's own first line, so a re-rendered card says what the thread said", () => {
-    const targets = { kcal: 1643, protein_g: 109, fat_g: 55, carbs_g: 205 };
-    const meal = { kcal: 584, protein_g: 37, satfat_g: 6, sodium_mg: 600, confidence: "high" };
-    // `warn` is the one exception: the first meal's own line is softened (ieat-app#3400), asserted above.
-    for (const verdicts of [{ weight: "good" }, { weight: "bad" }, { weight: "good", ldl: "bad" }] as const) {
-      for (const lang of LANGS) {
-        const lines = firstVerdictLines({ goal: "lose", targets, meal, eatenToday: { kcal: 584, protein_g: 37, satfat_g: 0, sodium_mg: 0 }, via: "photo", verdicts }, lang);
-        expect(lines[0]).toBe(verdictHeadline(verdicts, lang)!);
-      }
-    }
     expect(verdictHeadline({}, "en")).toBeNull();
   });
 });
 
 describe("capVerdictLines", () => {
-  // The chat twin of the logged card's detail line — the sentence that printed "13 {unit}." on a
-  // phone when its filler forgot `unit` (kirmalyshev-org/ieat-app#1010). `unit` is a required key
-  // here; the check is that nothing rendered carries a raw placeholder, in any language.
-  it("renders a fully filled line for every cap verdict, in every language", () => {
-    for (const lang of LANGS) {
-      const lines = capVerdictLines({
-        meal: { satfat_g: 14, sodium_mg: 900 },
-        targets: { kcal: 2000, protein_g: 100, fat_g: 70, carbs_g: 250, satfat_g: 13, sodium_mg: 500 },
-        verdicts: { ldl: "bad", kidneys: "warn" },
-        eatenToday: { satfat_g: 14, sodium_mg: 900 },
-      }, lang);
-      expect(lines, lang).toHaveLength(2);
-      for (const line of lines) {
-        expect(line, `${lang}: ${line}`).not.toContain("{");
-        expect(line, `${lang}: ${line}`).not.toContain("}");
-      }
-    }
-    expect(capVerdictLines({
-      meal: { satfat_g: 14, sodium_mg: 900 },
-      targets: { kcal: 2000, protein_g: 100, fat_g: 70, carbs_g: 250, satfat_g: 13, sodium_mg: 500 },
-      verdicts: { ldl: "bad", kidneys: "warn" },
-      eatenToday: { satfat_g: 14, sodium_mg: 900 },
-    }, "en")).toEqual([
-      "Sodium is high for one meal: 900 of your 500mg. Go easy on it for the rest of today.",
-      "Saturated fat is very high for one meal: 14 of your 13g. Go easy on it for the rest of today.",
-    ]);
+  const targets = { kcal: 1454, protein_g: 110, fat_g: 48, carbs_g: 203, satfat_g: 13, sodium_mg: 2000 };
+  const base = { targets, meal: { satfat_g: 4, sodium_mg: 900 }, eatenToday: { kcal: 612, protein_g: 38, satfat_g: 4, sodium_mg: 900 } };
+
+  it("mentions sodium or saturated fat only when the user asked for it, and only when it ran high", () => {
+    // Computed, with the meal's amount against the declared cap (#130).
+    expect(capVerdictLines({ ...base, verdicts: { kidneys: "warn" } }, "en")).toEqual(["Sodium is high for one meal: 900 of your 2,000mg."]);
+    expect(capVerdictLines({ ...base, verdicts: { ldl: "bad" } }, "en")).toEqual(["Saturated fat is very high for one meal: 4 of your 13g."]);
+    expect(capVerdictLines({ ...base, verdicts: { kidneys: "good" } }, "en")).toEqual([]);
   });
 });

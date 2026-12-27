@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}” — zanotowane, jest już w liczbach."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, około {share} dziennego planu. Kolejny nieco lżejszy posiłek ładnie to wyrówna."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Rozpoznawanie jedzenia · 2 z 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Pierwszy wpis. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Na resztę dnia nie przesadzaj z tym."
 
@@ -274,18 +259,8 @@ msgstr "Dobrze. Jestem w czacie, kiedy tylko zechcesz — zdjęcie albo jedno zd
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Szczerze: nie udało mi się dobrze odczytać tego talerza. Traktuj {kcal} jako zgrubny szacunek i sprawdź gramy, zanim zaufasz sumie. Następnym razem pomoże drugie ujęcie."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Jak mi idzie w tym tygodniu?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Jeśli coś się nie zgadza, napisz — „pół ryżu”, „bez awokado” — albo stuknij kartę i zmień gramy."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Zbyt wiele prób z tego Telegrama. Odczekaj chwilę i naciśnij link pon
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trial ruszył — po jego końcu {price}, chyba że go anulujesz. Przypomnę ci dzień przed końcem, nigdy dzień po."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Wpisane, nie sfotografowane — więc porcje to mój szacunek. Traktuj {kcal} jako przybliżenie; jeśli znasz gramy, napisz, a poprawię."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
