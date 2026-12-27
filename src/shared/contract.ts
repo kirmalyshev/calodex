@@ -2496,6 +2496,8 @@ export type MealUpdateRequest =
   };
 /** Accepted for a later answer: the words are already in the thread, but no model has run for them. */
 export interface HeldMessageResponse { kind: "held"; clientId: string }
+/** `POST /v1/meals/update/queue` accepted the change: queued to run now, or held until access arrives. */
+export type MealUpdateQueuedResponse = PhotoQueuedResponse | HeldMessageResponse;
 /** A queued update's last line: what the same change answers when it is not queued. */
 export type MealUpdateLast = HandleTextResult | OutcomeUnknown;
 

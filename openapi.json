@@ -1241,7 +1241,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhotoQueuedResponse"
+                  "$ref": "#/components/schemas/MealUpdateQueuedResponse"
                 }
               }
             }
@@ -9295,6 +9295,17 @@
           }
         ],
         "description": "A queued update's last line: what the same change answers when it is not queued."
+      },
+      "MealUpdateQueuedResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/PhotoQueuedResponse"
+          },
+          {
+            "$ref": "#/components/schemas/HeldMessageResponse"
+          }
+        ],
+        "description": "`POST /v1/meals/update/queue` accepted the change: queued to run now, or held until access arrives."
       },
       "MealUpdateRequest": {
         "anyOf": [
