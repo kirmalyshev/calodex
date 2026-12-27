@@ -406,10 +406,13 @@ if (PG_URL !== undefined) {
       expect(await sponsorAfterMerge(pg!, "p")).toBe("already");
     }, 30_000);
 
-    it("KNOWN calodex#1345: a reward refund for a friend merged into the referrer is lost in memory and revoked in Postgres", async () => {
+    it("calodex#1345 closed: a reward refund for a friend merged into the referrer is revoked in both stores", async () => {
+      // Memory used to lose this refund (the friend's `referred_by` no longer reaches the grant);
+      // one pure decision (#1381) revoked it like Postgres — the grant, not `referred_by`, is what
+      // a matching refund takes back.
       const memory = await rewardRefundAfterMergeIntoReferrer(freshMemory());
       const postgres = await rewardRefundAfterMergeIntoReferrer(pg!);
-      expect(memory).toMatchObject({ merged: true, revoked: false, daysEarned: 14, subscribed: 1 });
+      expect(memory).toMatchObject({ merged: true, revoked: true, daysEarned: 0, subscribed: 0 });
       expect(postgres).toMatchObject({ merged: true, revoked: true, daysEarned: 0, subscribed: 0 });
     }, 30_000);
 
