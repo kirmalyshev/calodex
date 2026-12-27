@@ -295,6 +295,8 @@ describe("matcher #637: pool eviction and foreign-head wins", () => {
     // …nor for "raw": the plain row names no state, and the dough that does is another food.
     const yeast = ref("Yeast", 325), dough = src("bls", "Yeast dough sweetened, with water, raw", 298);
     expect(pickFood("raw yeast", [yeast, dough], preferredSources("de"))?.id).toBe(yeast.id);
+    const fowl = ref("Chicken, broilers or fryers, meat only, cooked, fried", 219), breaded = ref("Chicken breast tenders, breaded, uncooked", 263);
+    expect(pickFood("uncooked chicken", [fowl, breaded])?.id).toBe(fowl.id);
   });
   test("truffles and fudge are chocolate, whatever the country (#1373)", () => {
     const rows = [src("bls", "Rum truffles", 380), src("matvaretabellen", "Chocolate truffles", 600)];

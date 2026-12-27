@@ -24,7 +24,7 @@ import type { SwitchKey } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { switchOn } from "./switches.ts";
 import {
-  analyzeFoodRow, norm, singular, words, STATES, SUBSTITUTE,
+  analyzeFoodRow, norm, singular, words, RAW_STATE, STATES, SUBSTITUTE,
   CLS_OTHER, CLS_FILLER, CLS_PRODUCT, CLS_COMPOSITE, CLS_PORTION, CLS_CAP, treatmentsOf,
   type RowAnalysis,
 } from "../food-index.ts";
@@ -319,8 +319,8 @@ export function pickFood(
   nameEn: string, candidates: FoodRef[], sources: readonly string[] = SOURCE_ORDER,
 ): Complete | null {
   const hit = pickWith(nameEn, candidates, sources, UNASKED_TREATMENT);
-  // "Raw" does not count: a plain row often names no state ("Yeast") and is raw all the same.
-  const want = new Set(wantedStates(words(rewrite(nameEn))).filter((t) => t !== "raw"));
+  // "Raw", "uncooked" and "dry" do not count: a plain row often names no state ("Yeast") and is raw all the same.
+  const want = new Set(wantedStates(words(rewrite(nameEn))).filter((t) => !RAW_STATE.has(t)));
   const prepared = (f: Complete | null) => f !== null && analyzeFoodRow(f).states.some((t) => want.has(t));
   if (hit && (want.size === 0 || prepared(hit))) return hit;
   if (!candidates.some((f) => analyzeFoodRow(f).treatments)) return hit;
