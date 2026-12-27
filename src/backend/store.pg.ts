@@ -6651,8 +6651,24 @@ export async function postgresStore(
     },
     async deleteLine(userId, lineId) {
       if (!UUID.test(lineId)) return false;
-      const rows = await sql`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning id`;
-      return rows.length > 0;
+      const rows = await sql`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
+      if (rows.length === 0) return false;
+      const clientId = rows[0].client_id as string | null;
+      if (clientId !== null) {
+        // Deleting the line deletes the words here too, whatever state the answer is in. A row
+        // still waiting becomes removed; a released or terminal row keeps its state for the chain
+        // and the line state it already showed, but keeps no copy of the words.
+        if (HELD_MESSAGE_TRANSITIONS.held.includes("removed")) {
+          await sql`
+            update held_messages set text = '',
+              state = case when state = 'held' then 'removed' else state end,
+              settled_at = case when state = 'held' then ${new Date(now())} else settled_at end
+            where user_id = ${userId} and client_id = ${clientId}`;
+        } else {
+          await sql`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
+        }
+      }
+      return true;
     },
     async holdMessage(userId, input) {
       return await inTx(async (tx) => {
@@ -6735,7 +6751,8 @@ export async function postgresStore(
     async settleHeldMessage(userId, clientId, state) {
       if (!HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
       const rows = await sql`
-        update held_messages set state = ${state}, settled_at = ${new Date(now())}
+        update held_messages set state = ${state}, settled_at = ${new Date(now())},
+          text = case when ${state} = 'answered' then '' else text end
         where user_id = ${userId} and client_id = ${clientId} and state = 'released'
         returning client_id`;
       return rows.length > 0;
@@ -6744,7 +6761,7 @@ export async function postgresStore(
     async removeHeldMessage(userId, clientId) {
       if (!HELD_MESSAGE_TRANSITIONS.held.includes("removed")) return false;
       const rows = await sql`
-        update held_messages set state = 'removed', settled_at = ${new Date(now())}
+        update held_messages set state = 'removed', settled_at = ${new Date(now())}, text = ''
         where user_id = ${userId} and client_id = ${clientId} and state = 'held'
         returning client_id`;
       return rows.length > 0;
@@ -6767,7 +6784,7 @@ export async function postgresStore(
         for (const [i, line] of lines.entries()) await insertChatLine(tx, userId, line, held.answerSeqs[i]!);
         if (!HELD_MESSAGE_TRANSITIONS.released.includes("answered")) throw new Error("released → answered is not a held-message transition");
         const settled = await tx`
-          update held_messages set state = 'answered', settled_at = ${new Date(now())}
+          update held_messages set state = 'answered', settled_at = ${new Date(now())}, text = ''
           where user_id = ${userId} and client_id = ${clientId} and state = 'released'
           returning client_id`;
         if (settled.length === 0) throw new Error("held answer wrote without its row still released");

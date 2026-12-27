@@ -529,7 +529,7 @@ export interface ChatMessage {
   analysisId: string | null;
   /**
    * On a user text line that is or was held: where its answer stands. `held` and `released` both
-   * read as waiting; absent on every line that was never held. Added with calodex_app#5583.
+   * read as waiting; absent on every line that was never held.
    */
   heldState?: HeldMessageState;
 }
@@ -551,6 +551,7 @@ export const HELD_MESSAGE_TRANSITIONS: Readonly<Record<HeldMessageState, readonl
 export interface HeldMessage {
   userId: string;
   clientId: string;
+  /** Empty once the words have an answer or their line is gone; the id is enough to recognise a replay. */
   text: string;
   focusMealId: string | null;
   /** True when the words were typed in that meal's correction box rather than chat. */
@@ -2735,7 +2736,7 @@ export interface Store {
    * What `DELETE /v1/meals/:id` removes with the meal. Null when no line of theirs carries it.
    */
   carrierLineFor(userId: string, mealId: string): Promise<ChatMessage | null>;
-  /** True when this call removed the caller's line. */
+  /** True when this call removed the caller's line. A held message's words go with it, whatever state its answer is in. */
   deleteLine(userId: string, lineId: string): Promise<boolean>;
 
   // ── Held typed messages ─────────────────────────────────────────────────────────────────────
@@ -2762,7 +2763,7 @@ export interface Store {
   releaseNextHeldMessage(userId: string): Promise<HeldMessage | "busy" | null>;
   /** `released` → terminal, guarded. False for every other move. */
   settleHeldMessage(userId: string, clientId: string, state: "answered" | "failed"): Promise<boolean>;
-  /** `held` → `removed`, guarded: the person deleted the line before access released it. */
+  /** `held` → `removed`, guarded, with the words cleared: the person deleted the line before access released it. */
   removeHeldMessage(userId: string, clientId: string): Promise<boolean>;
   /**
    * Write a released turn's answer into its reserved thread positions, patch its existing user

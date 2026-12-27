@@ -760,6 +760,16 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     });
   };
   const heldCopy = (h: HeldMessage): HeldMessage => clone({ ...h, answerSeqs: [...h.answerSeqs] });
+  /** The row may remember the id after the words are gone; the words themselves have one home, the thread line. */
+  const clearHeldText = (userId: string, clientId: string): void => {
+    const row = heldMessages.get(heldKey(userId, clientId));
+    if (row === undefined) return;
+    row.text = "";
+    if (row.state === "held" && HELD_MESSAGE_TRANSITIONS.held.includes("removed")) {
+      row.state = "removed";
+      row.settledAt = now();
+    }
+  };
 
   const store: Store = {
     async upsertDeviceUser(deviceId, lang: Lang) {
@@ -3199,6 +3209,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async deleteLine(userId, lineId) {
       const i = chat.findIndex((l) => l.id === lineId && l.userId === userId);
       if (i === -1) return false;
+      const line = chat[i]!;
+      if (line.clientId !== null) clearHeldText(userId, line.clientId);
       chat.splice(i, 1);
       return true;
     },
@@ -3261,6 +3273,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (row === undefined || row.state !== "released" || !HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
       row.state = state;
       row.settledAt = now();
+      if (state === "answered") row.text = "";
       return true;
     },
 
@@ -3269,6 +3282,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (row === undefined || row.state !== "held" || !HELD_MESSAGE_TRANSITIONS.held.includes("removed")) return false;
       row.state = "removed";
       row.settledAt = now();
+      row.text = "";
       return true;
     },
 
@@ -3287,6 +3301,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       lines.forEach((line, i) => pushChatLine(userId, line, row.answerSeqs[i]!, ts));
       row.state = "answered";
       row.settledAt = now();
+      row.text = "";
       return true;
     },
 
