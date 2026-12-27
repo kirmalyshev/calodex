@@ -525,6 +525,59 @@ export interface ChatMessage {
   analysisId: string | null;
 }
 
+/** Positions reserved behind a held user line for the answer its release writes. Covers every answer shape the text turn writes today, with headroom. */
+export const HELD_ANSWER_SEQ_RESERVE = 8;
+
+export type HeldMessageState = "held" | "released" | "answered" | "failed" | "removed";
+/** The ONE table of legal moves. Terminal states have no outgoing edge. */
+export const HELD_MESSAGE_TRANSITIONS: Readonly<Record<HeldMessageState, readonly HeldMessageState[]>> = {
+  held: ["released", "removed"],
+  released: ["answered", "failed"],
+  answered: [],
+  failed: [],
+  removed: [],
+};
+
+/** A typed message accepted before access, with the thread position reserved for its answer. */
+export interface HeldMessage {
+  userId: string;
+  clientId: string;
+  text: string;
+  focusMealId: string | null;
+  /** True when the words were typed in that meal's correction box rather than chat. */
+  focusMealNote: boolean;
+  capturedAt: string | null;
+  /** The zone the sending request resolved, so a later answer dates the words where they were typed. */
+  timezone: string | null;
+  /** The user line already in the thread. */
+  lineSeq: number;
+  /** Sequence values consumed at hold time and kept for assistant lines of this answer. */
+  answerSeqs: number[];
+  state: HeldMessageState;
+  createdAt: number;
+  releasedAt: number | null;
+  settledAt: number | null;
+}
+
+export interface NewHeldMessage {
+  clientId: string;
+  text: string;
+  focusMealId?: string | null;
+  focusMealNote?: boolean;
+  capturedAt?: string | null;
+  timezone?: string | null;
+  /** Counted over `held` and `released` rows: the unanswered backlog, not a lifetime total. */
+  maxActive: number;
+}
+
+/** The fields a completed turn writes back onto the user line it already stored. */
+export interface HeldLinePatch {
+  pendingId: string | null;
+  mealId: string | null;
+  intent: ChatIntent | null;
+  analysisId: string | null;
+}
+
 /**
  * What an edit may change on a stored meal.
  *
@@ -2673,6 +2726,38 @@ export interface Store {
   carrierLineFor(userId: string, mealId: string): Promise<ChatMessage | null>;
   /** True when this call removed the caller's line. */
   deleteLine(userId: string, lineId: string): Promise<boolean>;
+
+  // ── Held typed messages ─────────────────────────────────────────────────────────────────────
+  //
+  // A message the account typed before access. The user's line is already in the thread — the
+  // person sent it — while the row here is the server's promise to answer it later. `lineSeq` and
+  // `answerSeqs` are positions of `chat_messages`' own sequence, reserved in the same write, so the
+  // answer can stand under its own message without a second ordering column.
+  /**
+   * Insert the user line and the held row as ONE write, capped over the active backlog. A repeat
+   * of `clientId` answers the row already held and writes nothing again. `"cap"` writes nothing.
+   */
+  holdMessage(userId: string, input: NewHeldMessage): Promise<HeldMessage | "cap">;
+  /** The caller's row under this client id, or null. */
+  getHeldMessage(userId: string, clientId: string): Promise<HeldMessage | null>;
+  /** The active backlog — states `held` and `released` — oldest first. */
+  activeHeldMessages(userId: string): Promise<HeldMessage[]>;
+  /** Accounts with any active row. Unscoped by necessity: the restart net does not know whom to scan before it reads this. */
+  heldAccounts(): Promise<string[]>;
+  /**
+   * Move the oldest `held` row to `released`, but only while no row of this account is already
+   * released. The write is guarded by the state it leaves, so two triggers cannot release two.
+   */
+  releaseNextHeldMessage(userId: string): Promise<HeldMessage | "busy" | null>;
+  /** `released` → terminal, guarded. False for every other move. */
+  settleHeldMessage(userId: string, clientId: string, state: "answered" | "failed"): Promise<boolean>;
+  /** `held` → `removed`, guarded: the person deleted the line before access released it. */
+  removeHeldMessage(userId: string, clientId: string): Promise<boolean>;
+  /**
+   * Write a released turn's answer into its reserved thread positions and patch its existing user
+   * line, as one write. Not a transition: the caller settles the state after the answer exists.
+   */
+  writeHeldAnswer(userId: string, clientId: string, patch: HeldLinePatch, lines: ChatAppend[]): Promise<boolean>;
   /** Every non-photo line naming the caller's meal — its cards and what was said about it; how many went. The engine cascades, not the schema, so the memory store cannot drift from Postgres. */
   deleteMealLines(userId: string, mealId: string): Promise<number>;
   /** The assistant's TEXT lines naming the caller's meal — the verdicts and change lines said about it; how many went. Its cards and the user's words stay (#1752). */

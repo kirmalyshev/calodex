@@ -23,6 +23,7 @@ import { type ChatMessage,
   type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type ReferralRefusal, type ReferralStats,
+  HELD_ANSWER_SEQ_RESERVE, HELD_MESSAGE_TRANSITIONS, type HeldMessage, type NewHeldMessage, type HeldLinePatch,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type Acquisition, type PendingAttribution, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
@@ -418,6 +419,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   // bigserial is. Rows of a deleted user are removed, so it gaps.
   const chat: ChatMessage[] = [];
   let chatSeq = 0;
+  /** `held_messages`, keyed by its primary key. The seq positions of its answer live in `chatSeq` itself. */
+  const heldMessages = new Map<string, HeldMessage>();
+  const heldKey = (userId: string, clientId: string) => `${userId}\n${clientId}`;
   const firstVerdictSpoken = new Set<string>();
   let notificationCopy = (opts.seed?.notificationCopy ?? null) as NotificationCopySet | null;
   let onboardingExamples: { table: ExampleTable; version: number } | null = null;
@@ -635,6 +639,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     dropMcpOf(userId);
     // The thread holds the medical free text a person typed at Calodex. It goes with the account.
     for (let i = chat.length - 1; i >= 0; i--) if (chat[i]!.userId === userId) chat.splice(i, 1);
+    for (const [k, h] of heldMessages) if (h.userId === userId) heldMessages.delete(k);
     firstVerdictSpoken.delete(userId);
     for (let i = analyses.length - 1; i >= 0; i--) {
       if (analyses[i]!.userId === userId) analyses.splice(i, 1);
@@ -739,6 +744,22 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       productId: e.lifetimeProductId ?? e.productId,
     };
   };
+
+  const pushChatLine = (userId: string, line: Parameters<Store["appendChat"]>[1][number], seq: number, ts: string): void => {
+    chat.push({
+      id: crypto.randomUUID(), userId, seq, ts, role: line.role, kind: line.kind,
+      text: "text" in line ? line.text : null,
+      mealId: line.kind === "meal" ? line.mealId : line.mealId ?? null,
+      event: line.kind === "meal" ? line.event : null,
+      clientId: line.role === "user" && line.kind === "text" ? line.clientId ?? null : null,
+      pendingId: line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null,
+      speaker: line.role === "assistant" ? line.speaker ?? null : null,
+      intent: line.role === "user" && line.kind === "text" ? line.intent ?? null : null,
+      model: line.role === "assistant" && line.kind === "text" ? line.model ?? null : null,
+      analysisId: line.role === "user" ? line.analysisId ?? null : null,
+    });
+  };
+  const heldCopy = (h: HeldMessage): HeldMessage => clone({ ...h, answerSeqs: [...h.answerSeqs] });
 
   const store: Store = {
     async upsertDeviceUser(deviceId, lang: Lang) {
@@ -1216,6 +1237,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         }
       }
       for (const m of chat) if (m.userId === fromUserId) m.userId = intoUserId;
+      for (const [k, h] of heldMessages) {
+        if (h.userId !== fromUserId) continue;
+        heldMessages.delete(k);
+        const into = heldKey(intoUserId, h.clientId);
+        if (!heldMessages.has(into)) heldMessages.set(into, { ...h, userId: intoUserId });
+      }
       // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
       // The paid tier moves too: `mergeEntitlements`, the rule both stores apply. The free-day
@@ -3122,29 +3149,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async appendChat(userId, lines) {
       const ts = new Date(now()).toISOString();
-      for (const line of lines) {
-        chat.push({
-          id: crypto.randomUUID(), userId, seq: ++chatSeq, ts, role: line.role, kind: line.kind,
-          text: "text" in line ? line.text : null,
-          mealId: line.kind === "meal" ? line.mealId : line.mealId ?? null,
-          event: line.kind === "meal" ? line.event : null,
-          clientId: line.role === "user" && line.kind === "text" ? line.clientId ?? null : null,
-          pendingId: line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null,
-          speaker: line.role === "assistant" ? line.speaker ?? null : null,
-          intent: line.role === "user" && line.kind === "text" ? line.intent ?? null : null,
-          model: line.role === "assistant" && line.kind === "text" ? line.model ?? null : null,
-          analysisId: line.role === "user" ? line.analysisId ?? null : null,
-        });
-      }
+      for (const line of lines) pushChatLine(userId, line, ++chatSeq, ts);
     },
 
     async chatBefore(userId, before, limit) {
-      const out: ChatMessage[] = [];
-      for (let i = chat.length - 1; i >= 0 && out.length < limit; i--) {
-        const m = chat[i]!;
-        if (m.userId === userId && (before === null || m.seq < before)) out.push(clone(m));
-      }
-      return out;
+      // seq is the order, not insertion order: a held answer is written later into positions
+      // reserved before the messages that came meanwhile.
+      return chat
+        .filter((m) => m.userId === userId && (before === null || m.seq < before))
+        .sort((a, b) => b.seq - a.seq)
+        .slice(0, limit)
+        .map(clone);
     },
 
     async countUserChat(userId) {
@@ -3178,6 +3193,84 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       chat.splice(i, 1);
       return true;
     },
+    async holdMessage(userId, input: NewHeldMessage) {
+      const key = heldKey(userId, input.clientId);
+      const existing = heldMessages.get(key);
+      if (existing !== undefined) return heldCopy(existing);
+      const active = [...heldMessages.values()].filter((h) => h.userId === userId && (h.state === "held" || h.state === "released"));
+      if (active.length >= input.maxActive) return "cap" as const;
+      const ts = new Date(now()).toISOString();
+      const lineSeq = ++chatSeq;
+      pushChatLine(userId, { role: "user", kind: "text", text: input.text, clientId: input.clientId }, lineSeq, ts);
+      const answerSeqs = Array.from({ length: HELD_ANSWER_SEQ_RESERVE }, () => ++chatSeq);
+      const row: HeldMessage = {
+        userId, clientId: input.clientId, text: input.text,
+        focusMealId: input.focusMealId ?? null, focusMealNote: input.focusMealNote === true,
+        capturedAt: input.capturedAt ?? null, timezone: input.timezone ?? null,
+        lineSeq, answerSeqs, state: "held", createdAt: now(), releasedAt: null, settledAt: null,
+      };
+      heldMessages.set(key, row);
+      return heldCopy(row);
+    },
+
+    async getHeldMessage(userId, clientId) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      return row === undefined ? null : heldCopy(row);
+    },
+
+    async activeHeldMessages(userId) {
+      return [...heldMessages.values()]
+        .filter((h) => h.userId === userId && (h.state === "held" || h.state === "released"))
+        .sort((a, b) => a.lineSeq - b.lineSeq)
+        .map(heldCopy);
+    },
+
+    async heldAccounts() {
+      return [...new Set([...heldMessages.values()].filter((h) => h.state === "held" || h.state === "released").map((h) => h.userId))];
+    },
+
+    async releaseNextHeldMessage(userId) {
+      const mine = [...heldMessages.values()].filter((h) => h.userId === userId);
+      if (mine.some((h) => h.state === "released")) return "busy" as const;
+      const next = mine.filter((h) => h.state === "held").sort((a, b) => a.lineSeq - b.lineSeq)[0];
+      if (next === undefined) return null;
+      if (!HELD_MESSAGE_TRANSITIONS.held.includes("released")) return null;
+      next.state = "released";
+      next.releasedAt = now();
+      return heldCopy(next);
+    },
+
+    async settleHeldMessage(userId, clientId, state) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      if (row === undefined || row.state !== "released" || !HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
+      row.state = state;
+      row.settledAt = now();
+      return true;
+    },
+
+    async removeHeldMessage(userId, clientId) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      if (row === undefined || row.state !== "held" || !HELD_MESSAGE_TRANSITIONS.held.includes("removed")) return false;
+      row.state = "removed";
+      row.settledAt = now();
+      return true;
+    },
+
+    async writeHeldAnswer(userId, clientId, patch: HeldLinePatch, lines) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      if (row === undefined || row.state !== "released") return false;
+      if (lines.length > row.answerSeqs.length) throw new Error("held answer has more lines than its reserved positions");
+      const own = chat.find((m) => m.userId === userId && m.seq === row.lineSeq && m.clientId === clientId);
+      if (own === undefined) return false;
+      own.pendingId = patch.pendingId;
+      own.mealId = patch.mealId;
+      own.intent = patch.intent;
+      own.analysisId = patch.analysisId;
+      const ts = new Date(now()).toISOString();
+      lines.forEach((line, i) => pushChatLine(userId, line, row.answerSeqs[i]!, ts));
+      return true;
+    },
+
     async deleteMealLines(userId, mealId) {
       let n = 0;
       for (let i = chat.length - 1; i >= 0; i--) {

@@ -2376,6 +2376,126 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.chatBefore(a, null, 1))[0]!.text).toBeNull();
     });
 
+    describe("held messages", () => {
+      const user = async () => (await (await open()).upsertDeviceUser(device(), "en")).userId;
+      const hold = (clientId: string, over: Record<string, unknown> = {}) => ({
+        clientId, text: `held ${clientId}`, capturedAt: "2026-08-01T12:30:00.000Z", timezone: "Europe/Berlin",
+        maxActive: 2, ...over,
+      });
+
+      it("holds once per client id, writes the user's line once, and reserves eight thread positions", async () => {
+        const s = await open();
+        const u = await user();
+        const other = await user();
+        const first = await s.holdMessage(u, hold("h1"));
+        expect(first).not.toBe("cap");
+        if (first === "cap") throw new Error("cap");
+        expect(first.state).toBe("held");
+        expect(first.answerSeqs).toHaveLength(8);
+        expect(Math.min(...first.answerSeqs)).toBeGreaterThan(first.lineSeq);
+
+        const correction = await s.holdMessage(u, hold("hc", { focusMealId: crypto.randomUUID(), focusMealNote: true, maxActive: 3 }));
+        if (correction === "cap") throw new Error("cap");
+        expect(correction.focusMealNote).toBe(true);
+
+        const again = await s.holdMessage(u, hold("h1", { text: "a replay may differ on the wire" }));
+        expect(again).not.toBe("cap");
+        if (again === "cap") throw new Error("cap");
+        expect(again.clientId).toBe("h1");
+        const lines = await s.chatBefore(u, null, 10);
+        const own = lines.filter((m) => m.clientId === "h1");
+        expect(own).toHaveLength(1);
+        expect(own[0]!.seq).toBe(first.lineSeq);
+        expect(own[0]!.text).toBe("held h1");
+        expect(await s.getHeldMessage(other, "h1")).toBeNull();
+      });
+
+      it("counts active held messages against the cap and stores nothing past it", async () => {
+        const s = await open();
+        const u = await user();
+        expect(await s.holdMessage(u, hold("h1"))).not.toBe("cap");
+        expect(await s.holdMessage(u, hold("h2"))).not.toBe("cap");
+        expect(await s.holdMessage(u, hold("h3"))).toBe("cap");
+        expect((await s.chatBefore(u, null, 10)).filter((m) => m.clientId === "h3")).toHaveLength(0);
+        expect(await s.getHeldMessage(u, "h3")).toBeNull();
+      });
+
+      it("releases once under a race, oldest first, and only after the previous one settled", async () => {
+        const s = await open();
+        const u = await user();
+        await s.holdMessage(u, hold("h1"));
+        await s.holdMessage(u, hold("h2"));
+
+        const race = await Promise.all([s.releaseNextHeldMessage(u), s.releaseNextHeldMessage(u)]);
+        expect(race.filter((r) => r !== "busy" && r !== null)).toHaveLength(1);
+        const first = race.find((r) => typeof r === "object" && r !== null);
+        if (first === undefined) throw new Error("no release");
+        expect(first.clientId).toBe("h1");
+        expect(first.state).toBe("released");
+        expect(await s.releaseNextHeldMessage(u)).toBe("busy");
+
+        expect(await s.settleHeldMessage(u, "h1", "answered")).toBe(true);
+        const second = await s.releaseNextHeldMessage(u);
+        expect(second).not.toBe("busy");
+        if (!second || second === "busy") throw new Error("no second release");
+        expect(second.clientId).toBe("h2");
+      });
+
+      it("writes the answer in the reserved positions, under its own message and before later lines", async () => {
+        const s = await open();
+        const u = await user();
+        const held = await s.holdMessage(u, hold("h1"));
+        if (held === "cap") throw new Error("cap");
+        await s.appendChat(u, [{ role: "user", kind: "text", text: "live after it" }]);
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        const pendingId = crypto.randomUUID();
+        expect(await s.writeHeldAnswer(u, "h1", { pendingId, mealId: null, intent: "meal", analysisId: "42" }, [
+          { role: "assistant", kind: "text", text: "answer one", speaker: "gabie" },
+          { role: "assistant", kind: "text", text: "answer two", speaker: "gabie" },
+        ])).toBe(true);
+
+        const thread = (await s.chatBefore(u, null, 10)).reverse();
+        expect(thread.map((m) => m.text)).toEqual(["held h1", "answer one", "answer two", "live after it"]);
+        expect(thread[0]!.pendingId).toBe(pendingId);
+        expect(thread[0]!.intent).toBe("meal");
+        expect(thread[0]!.analysisId).toBe("42");
+        expect(thread[1]!.seq).toBe(held.answerSeqs[0]!);
+        expect(thread[2]!.seq).toBe(held.answerSeqs[1]!);
+        const beforeSecondAnswer = await s.chatBefore(u, thread[2]!.seq, 10);
+        expect(beforeSecondAnswer.reverse().map((m) => m.text)).toEqual(["held h1", "answer one"]);
+      });
+
+      it("follows the transition table and no other move", async () => {
+        const s = await open();
+        const u = await user();
+        await s.holdMessage(u, hold("h1"));
+        expect(await s.settleHeldMessage(u, "h1", "answered")).toBe(false);
+        expect((await s.getHeldMessage(u, "h1"))!.state).toBe("held");
+        expect(await s.removeHeldMessage(u, "h1")).toBe(true);
+        expect((await s.getHeldMessage(u, "h1"))!.state).toBe("removed");
+        expect(await s.removeHeldMessage(u, "h1")).toBe(false);
+        expect(await s.releaseNextHeldMessage(u)).toBeNull();
+
+        await s.holdMessage(u, hold("h2"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.removeHeldMessage(u, "h2")).toBe(false);
+        expect(await s.settleHeldMessage(u, "h2", "failed")).toBe(true);
+        expect(await s.settleHeldMessage(u, "h2", "answered")).toBe(false);
+      });
+
+      it("moves with a merge, goes with account deletion, and never reads across users", async () => {
+        const s = await open();
+        const anon = await user();
+        const real = await user();
+        await s.holdMessage(anon, hold("h1"));
+        expect(await s.mergeUsers(anon, real)).not.toBe("gone");
+        expect((await s.getHeldMessage(real, "h1"))?.text).toBe("held h1");
+        expect(await s.getHeldMessage(anon, "h1")).toBeNull();
+        await s.deleteUser(real);
+        expect(await s.getHeldMessage(real, "h1")).toBeNull();
+      });
+    });
+
     it("keeps who spoke an assistant line, and Calodex is the default", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
@@ -8692,7 +8812,10 @@ if (PG_URL) {
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —
         // each of these touches a second account's row by design.
         "grantReferralWeek",
-        "hasAdmin", "heartbeatJobs", "identityFor",
+        "hasAdmin", "heartbeatJobs",
+        // The restart net first has to learn which accounts carry an active held row; it reads keys only,
+        // never content, and every later write is scoped back to the account it answers for.
+        "heldAccounts", "identityFor",
         // ieat-app#3167: screen templates and their assets are global content, like onboarding_content.
         "issueSponsorCode", "knownTemplateAssets",
         "listCampaigns", "listOnboardingExperiments", "listPushTemplates", "listScreenTemplates",

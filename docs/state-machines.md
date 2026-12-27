@@ -38,3 +38,21 @@ was refused. For a late event, the attempt id goes in the same `where`.
 Two states are a boolean. Flags that are independent stay separate booleans: when every combination
 is legal, there is no machine. A state that only the clock changes ("stale after a minute") is
 computed from a stored time, not stored.
+
+## Held typed messages
+
+A typed message accepted before access is one state value in `held_messages.state`; the table is
+`HELD_MESSAGE_TRANSITIONS` in `src/backend/store.ts`:
+
+| from | to | when |
+|---|---|---|
+| `held` | `released` | access is live and no earlier held message of the account is still running |
+| `held` | `removed` | the person deletes the line before it is released |
+| `released` | `answered` | its turn settles with the answer written into the reserved thread positions |
+| `released` | `failed` | its turn ends without an answer, including a worker loss that is never retried |
+
+Terminal states are `answered`, `failed` and `removed`. Every store write names the state it moves
+from in its `where` (or the memory store's equivalent guard), so a second trigger cannot release the
+same row twice and a late settle cannot reopen a terminal row. The transition itself writes no chat
+answer and queues no job: the engine acts after the move, and the restart net reads the table rather
+than memory.
