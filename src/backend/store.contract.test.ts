@@ -7259,6 +7259,19 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await s.referralOf(referrer)).toMatchObject({ subscribed: 1, daysEarned: 7 });
     });
 
+    // Postgres compares ids as uuids, which upper case satisfies; the advisory key and the grant
+    // look-up are text, so a delivery lowers the id once — an upper-cased id is the same account.
+    it("delivers a reward for an upper-cased account id", async () => {
+      const s = await open();
+      const referrer = await s.createUser("en");
+      const friend = await s.createUser("en");
+      await s.redeemReferral(friend, await codeOf(s, referrer), 7);
+      expect(await s.grantReferralWeek(friend.toUpperCase(), at(0), 7, `txn-uc-${RUN}`, "")).toBe(true);
+      expect(await s.bonusUntil(referrer)).toBe(at(7));
+      expect(await s.revokeReferralWeek(friend.toUpperCase(), `txn-uc-${RUN}`)).toBe(true);
+      expect(await s.bonusUntil(referrer)).toBe(at(0));
+    });
+
     // Must-fix (#597 review): a refund of the period that earned the reward takes the reward back —
     // its days off the referrer's week, never below now — and the grant stays, revoked, so that
     // friend can never earn it again. Only the refund that names the SAME transaction does it.

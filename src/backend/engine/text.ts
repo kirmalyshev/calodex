@@ -135,10 +135,31 @@ export async function textTurn(
   // stale id degrades the same as none.
   let focusPending: PendingMeal | null = null;
   if (focus === null && input.newMealOnly !== true) {
-    focusPending = input.focusMealId !== undefined
+    const standing = await deps.store.pendingsFor(userId);
+    // A held turn's thread stops at its own line, so its automatic focus does too: only an offer
+    // a HELD message before that line made is in its past. A live offer — even one standing newer —
+    // belongs to a later turn and is never the plate this correction speaks about.
+    const heldSourceSeq = async (pending: PendingMeal): Promise<number | null> => {
+      if (input.held === undefined || pending.heldClientId == null) return null;
+      const source = await deps.store.getHeldMessage(userId, pending.heldClientId);
+      return source !== null && source.lineSeq < input.held.lineSeq ? source.lineSeq : null;
+    };
+    const named = input.focusMealId !== undefined
       ? await deps.store.getPending(userId, input.focusMealId)
       : null;
-    focusPending ??= (await deps.store.pendingsFor(userId)).at(-1) ?? null;
+    focusPending = input.held === undefined
+      ? named ?? standing.at(-1) ?? null
+      : named !== null && (await heldSourceSeq(named)) !== null ? named : null;
+    if (focusPending === null && input.held !== undefined) {
+      let newestSeq = -1;
+      for (const pending of standing) {
+        const seq = await heldSourceSeq(pending);
+        if (seq !== null && seq > newestSeq) {
+          focusPending = pending;
+          newestSeq = seq;
+        }
+      }
+    }
   }
   const focusAnalysis: MealAnalysis | null = focus !== null
     ? toAnalysis(focus)

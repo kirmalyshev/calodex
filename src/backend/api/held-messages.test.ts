@@ -1,14 +1,14 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
 import {
   IDEMPOTENCY_KEY, OUTCOME_UNKNOWN, ROUTES,
-  type ChatHistoryResponse, type MealUpdateLast, type PhotoJob,
+  type ChatHistoryResponse, type MealAnalysis, type MealUpdateLast, type PhotoJob,
 } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import type { LlmPorts } from "../llm/port.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
-import { drainJobs, photoJob, queueMealUpdate, startJobs, type EngineDeps } from "../engine/index.ts";
+import { drainJobs, handleText, photoJob, queueMealUpdate, startJobs, type EngineDeps } from "../engine/index.ts";
 import { createRouter } from "./routes.ts";
 import { fakePush, type FakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
@@ -64,6 +64,16 @@ function postJson(rig: Rig, path: string, token: string, body: unknown, clientId
     },
     body: JSON.stringify(body),
   }));
+}
+
+function offerAnalysis(kcal: number): MealAnalysis {
+  return {
+    isFood: true,
+    items: [{ name: "Rice with chicken", name_en: "rice with chicken", grams: 250, kcal, protein_g: 25, carbs_g: 50, fat_g: 20 }],
+    kcal, protein_g: 25, carbs_g: 50, fat_g: 20,
+    satfat_g: 5, fiber_g: 3, sugar_g: 2, sodium_mg: 300,
+    verdicts: {}, healthScore: null, confidence: "high", notes: "",
+  };
 }
 
 function note(rig: Rig, token: string, text: string, clientId = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
@@ -210,7 +220,10 @@ describe("held unpaid messages", () => {
     expect((await rig.store.getHeldMessage(userId, firstId))?.state).toBe("answered");
     expect((await rig.store.getHeldMessage(userId, secondId))?.state).toBe("answered");
     expect((rig.deps.push as FakePush).sent).toHaveLength(0);
-    expect(await rig.store.pendingsFor(userId)).toHaveLength(2);
+    const standing = await rig.store.pendingsFor(userId);
+    expect(standing).toHaveLength(2);
+    expect(standing.find((p) => p.heldClientId === firstId)).toBeDefined();
+    expect(standing.find((p) => p.heldClientId === secondId)).toBeDefined();
     const entries = (await thread(rig, token)).entries;
     const firstLine = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === firstId);
     const secondLine = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === secondId);
@@ -249,6 +262,42 @@ describe("held unpaid messages", () => {
     expect(await rig.store.pendingsFor(userId)).toHaveLength(1);
     expect((await rig.store.getPending(userId, mealJob.result.pendingId))?.analysis.kcal)
       .toBeLessThan(mealJob.result.analysis.kcal);
+  });
+
+  it("never lets a held correction take a live offer typed after it", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const mealId = crypto.randomUUID();
+    const correctionId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", mealId, { holdUnpaid: true })).status).toBe(202);
+    expect((await note(rig, token, "half that", correctionId, { holdUnpaid: true })).status).toBe(202);
+
+    // Access makes this an ordinary live turn, typed after the correction and standing newer than it.
+    await grantAccess(rig, userId);
+    expect((await say(rig, token, "a salad with tuna", crypto.randomUUID())).status).toBe(200);
+    const live = (await rig.store.pendingsFor(userId)).find((p) => p.heldClientId == null);
+    if (!live) throw new Error("the live turn made no offer");
+    const liveBefore = live.analysis;
+
+    // The first held meal's own offer, as its turn writes it. Make the live offer the later row in
+    // `pendingsFor`: the regression being pinned is a focus read that takes whatever stands last.
+    const heldOffer = {
+      id: crypto.randomUUID(), userId, analysis: offerAnalysis(520), date: live.date,
+      expiresAt: Date.now() + 600_000, capturedAt: new Date().toISOString(), heldClientId: mealId,
+    };
+    await rig.store.putPending(heldOffer);
+    await rig.store.updatePending(userId, { ...live, expiresAt: heldOffer.expiresAt + 1_000 });
+
+    const first = await rig.store.releaseNextHeldMessage(userId);
+    if (first === "busy" || first === null || first.clientId !== mealId) throw new Error("the held meal did not release first");
+    expect(await rig.store.settleHeldMessage(userId, mealId, "answered")).toBe(true);
+    const correction = await rig.store.releaseNextHeldMessage(userId);
+    if (correction === "busy" || correction === null || correction.clientId !== correctionId) throw new Error("the held correction did not release second");
+
+    const result = await handleText(rig.deps, userId, { text: "half that", clientId: correctionId, held: correction });
+    expect(result).toMatchObject({ kind: "proposed", pendingId: heldOffer.id });
+    expect((await rig.store.getPending(userId, live.id))?.analysis).toEqual(liveBefore);
+    expect((await rig.store.getPending(userId, heldOffer.id))?.analysis.kcal).toBeLessThan(heldOffer.analysis.kcal);
   });
 
   it("answers a question in the positions reserved under its own message", async () => {
