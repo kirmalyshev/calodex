@@ -2403,6 +2403,27 @@ describe("the analysis limit and a paid account (#1375)", () => {
     expect((await say(other.token, ADDRESS)).status).toBe(200);
   });
 
+  it("takes the paid typed counter on a message edit and a queued note", async () => {
+    // Cap 2 with ONE photo spent: the edit would pass `checkCaps` if it ran as a photo road,
+    // so the counters stay distinguishable — a `typed` miss would let every step here through.
+    setup({ paidDailyPhotoCap: 2 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    const line = await ownLine(paid.token, ADDRESS); // a photo charge: 1 of 2
+    expect((await patchMessage(paid.token, ADDRESS, line)).status).toBe(200); // typed 1 of 2
+    expect((await say(paid.token, ADDRESS)).status).toBe(200); // typed 2 of 2 — only if the edit counted
+    const spent = await say(paid.token, ADDRESS);
+    expect(spent.status).toBe(429);
+    expect(await spent.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    // Exhausted, the edit and the note refuse at the gate rather than inside.
+    const refusedEdit = await patchMessage(paid.token, ADDRESS, line);
+    expect(refusedEdit.status).toBe(429);
+    expect(await refusedEdit.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    const refusedNote = await updateQueue(paid.token, ADDRESS, { kind: "note", text: "half of it", clientId: crypto.randomUUID() });
+    expect(refusedNote.status).toBe(429);
+    expect(await refusedNote.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+  });
+
   it("counts a replayed turn in neither counter", async () => {
     setup({ paidDailyPhotoCap: 1 });
     const paid = await onboardAt(ADDRESS);
@@ -2423,12 +2444,21 @@ describe("the analysis limit and a paid account (#1375)", () => {
     setup({ analysisRateLimitPerDay: 100, paidDailyPhotoCap: 1 });
     const paid = await onboardAt(ADDRESS);
     await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
-    expect((await photo(paid.token, ADDRESS)).status).toBe(200);
+    const logged = await photo(paid.token, ADDRESS);
+    expect(logged.status).toBe(200);
+    const { mealId } = await logged.json() as { mealId: string };
     const refused = await photo(paid.token, ADDRESS);
     expect(refused.status).toBe(429);
     expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+    // A re-read of the logged meal meets the same cap, scope user, on the spot.
+    const reread = await lim.handle(new Request(url(ROUTES.mealReanalyze(mealId)), {
+      method: "POST", headers: headers(paid.token, ADDRESS),
+    }));
+    expect(reread.status).toBe(429);
+    expect(await reread.json()).toEqual({ error: "cap-exceeded", scope: "user" });
 
-    // The queue roads settle the same refusal rather than refusing at enqueue.
+    // The queue roads settle the same refusal rather than refusing at enqueue — `drainJobs`
+    // stops the worker, so it runs once, after both jobs have settled.
     startJobs(lim.deps);
     const clientId = crypto.randomUUID();
     const form = new FormData();
@@ -2437,15 +2467,21 @@ describe("the analysis limit and a paid account (#1375)", () => {
     await lim.handle(new Request(url(ROUTES.photoQueue), {
       method: "POST", headers: { ...headers(paid.token, ADDRESS), "content-length": DECLARED_LENGTH }, body: form,
     }));
-    const until = Date.now() + 10_000;
-    let settled: PhotoJob | null = null;
-    while (Date.now() < until) {
-      settled = await photoJob(lim.deps, paid.userId, clientId);
-      if (settled === null || settled.kind === "settled") break;
-      await new Promise((r) => setTimeout(r, 15));
-    }
+    const rereadId = crypto.randomUUID();
+    await updateQueue(paid.token, ADDRESS, { kind: "reread", mealId, clientId: rereadId });
+    const settledFor = async (jobId: string): Promise<PhotoJob | null> => {
+      const until = Date.now() + 10_000;
+      let settled: PhotoJob | null = null;
+      while (Date.now() < until) {
+        settled = await photoJob(lim.deps, paid.userId, jobId);
+        if (settled === null || settled.kind === "settled") break;
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return settled;
+    };
+    expect(await settledFor(clientId)).toMatchObject({ kind: "settled", result: { kind: "cap-exceeded", scope: "user" } });
+    expect(await settledFor(rereadId)).toMatchObject({ kind: "settled", result: { kind: "cap-exceeded", scope: "user" } });
     await drainJobs(lim.deps, 1000);
-    expect(settled).toMatchObject({ kind: "settled", result: { kind: "cap-exceeded", scope: "user" } });
   });
 
   it("takes a lapse on the next request, not at the next token", async () => {
@@ -2489,6 +2525,22 @@ describe("the analysis limit and a paid account (#1375)", () => {
     } finally {
       setSystemTime();
     }
+  });
+
+  it("takes no counter where a switch is off", async () => {
+    // The limit off lets even a paid typed turn past any count; a paid cap of 0 lifts the typed
+    // counter the way it lifts the photo one. Two sends each — one over where a count would bite.
+    setup({ analysisRateLimitPerDay: 0, paidDailyPhotoCap: 1 });
+    const unbounded = await onboardAt(ADDRESS);
+    await sub(unbounded.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await say(unbounded.token, ADDRESS)).status).toBe(200);
+    expect((await say(unbounded.token, ADDRESS)).status).toBe(200);
+
+    setup({ paidDailyPhotoCap: 0 });
+    const paid = await onboardAt(ADDRESS);
+    await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+    expect((await say(paid.token, ADDRESS)).status).toBe(200);
+    expect((await say(paid.token, ADDRESS)).status).toBe(200);
   });
 });
 

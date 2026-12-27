@@ -3578,6 +3578,15 @@ describe("chat on the web: a paid account and the address allowance (#1375)", ()
       setSystemTime();
     }
   });
+
+  it("refuses a paid account's photo at the photo cap, with the account's own notice", async () => {
+    router({ ...CONFIG, paidDailyPhotoCap: 1 });
+    const paid = await onboarded("web-photocap");
+    await pay(paid.userId);
+    expect((await upload([jpegBytes(9)], paid.session)).headers.get("location")).toBe("/start/chat");
+    expect((await upload([jpegBytes(10)], paid.session)).headers.get("location"))
+      .toBe("/start/chat?notice=cap-user");
+  });
 });
 
 /** A JPEG's magic bytes and nothing else: the sniff in front of the charge is what reads them. */
