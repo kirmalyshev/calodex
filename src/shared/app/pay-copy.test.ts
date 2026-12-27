@@ -436,6 +436,8 @@ describe("the subscribe dock and a refused photo", () => {
     expect(heldPhotoWords(pay, { blocked: true, paid: false })).toEqual({ title: pay.heldTitle, note: pay.heldNote });
     expect(heldPhotoWords(pay, { blocked: true, paid: true })).toEqual({ title: pay.heldTitle, note: null });
     expect(heldPhotoWords(pay, { blocked: false, paid: false })).toBeNull();
+    // Analyses granted while the store's money waits: no dock stands, so the row keeps Try again.
+    expect(heldPhotoWords(pay, { blocked: false, paid: true })).toBeNull();
   });
 
   it("the web's dock reads free days from the plans it sells, by the plans page's own rule", () => {

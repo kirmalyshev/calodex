@@ -28,7 +28,6 @@ import { chatScreenCopyFor } from "../shared/app/chat-copy.ts";
 import { sourcesCopyFor } from "../shared/app/sources-copy.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
 import { heldPhotoWords, payCopyFor } from "../shared/app/pay-copy.ts";
-import { blockedAsk } from "../shared/entitlement.ts";
 import { ico, tagx } from "../shared/ui/kit.ts";
 import { joinsQueue } from "../shared/outbox.ts";
 import { keptState, outcomeUnknown } from "../shared/results.ts";
@@ -48,7 +47,7 @@ import { blobSrc, ctaEl, eaitMarkEl, fitHero, gramMacsEl, kitEl, verdictListEl }
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
 import { rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
-import { markPostAnalysisPaywall, postAnalysisPaywallDue, webSells } from "./free-analyses.ts";
+import { markPostAnalysisPaywall, postAnalysisPaywallDue, webDockBlocked, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
 
 /**
@@ -634,14 +633,16 @@ export function keptLineEl(
     li.append(row, failBadge(e.id, act.resend, act.drop));
   } else {
     const waits = e.kind === "photo" && e.held!.kind === "subscription-required"
-      ? heldPhotoWords(payCopyFor(lang), { blocked: blockedAsk(profileCache) !== null, paid: false })
+      ? heldPhotoWords(payCopyFor(lang), { blocked: webDockBlocked(profileCache), paid: false })
       : null;
     if (waits !== null) {
-      const dl = el("div", "dl");
-      dl.append(el("i", "ico i-alert-circle"), waits.title);
+      const gone = el("button", "", homeCopyFor(lang).queue.remove);
+      gone.setAttribute("type", "button");
+      gone.addEventListener("click", act.drop);
       const row = el("div", "act");
-      row.append(plainCta(homeCopyFor(lang).queue.remove, act.drop), ts);
-      li.append(dl, ...(waits.note === null ? [] : [el("p", "cap", waits.note)]), row);
+      row.append(gone, ts);
+      li.classList.add("waits");
+      li.append(el("b", "", waits.title), ...(waits.note === null ? [] : [el("p", "", waits.note)]), row);
       return li;
     }
     const dl = el("div", "dl");

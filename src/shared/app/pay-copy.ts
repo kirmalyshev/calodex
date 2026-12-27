@@ -4036,7 +4036,7 @@ export function heldPhotoWords(
   pay: Pick<PayCopy, "heldTitle" | "heldNote">,
   { blocked, paid }: { blocked: boolean; paid: boolean },
 ): { title: string; note: string | null } | null {
-  return blocked || paid ? { title: pay.heldTitle, note: paid ? null : pay.heldNote } : null;
+  return blocked ? { title: pay.heldTitle, note: paid ? null : pay.heldNote } : null;
 }
 
 /** Whether a picked plan may be offered as free days: the web plans page's title and dock. A discount replaces the trial. */

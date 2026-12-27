@@ -4,7 +4,6 @@
 import { MAX_PHOTOS_PER_MEAL, MAX_UPLOAD_BYTES, PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../shared/contract.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
 import { heldPhotoWords, payCopyFor } from "../shared/app/pay-copy.ts";
-import { blockedAsk } from "../shared/entitlement.ts";
 import { updateCopyFor, updateStepDisplay } from "../shared/app/update-copy.ts";
 import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
@@ -18,7 +17,7 @@ import {
   COPY, cachedProfile, el, flush, lang, names, noteLogged, redrawScreen, refreshProfile, refusalWords, toast,
   } from "./shell.ts";
 import { holdWhileUpdating, outboxOrder } from "./outbox.ts";
-import { markPostAnalysisPaywall, postAnalysisPaywallDue } from "./free-analyses.ts";
+import { markPostAnalysisPaywall, postAnalysisPaywallDue, webDockBlocked } from "./free-analyses.ts";
 import { appliedAt, shrinkPhotos } from "./photo.ts";
 import * as analytics from "./analytics.ts";
 import { keeper, type KeptPhoto } from "./queue-keep.ts";
@@ -714,12 +713,12 @@ function rowEl(job: Job): HTMLElement {
   }
   th.append(glyph("!"));
   const refused = job.state === "refused";
-  // A photo refused for no subscription goes again by itself after a purchase (`flush`): the dock is the button.
+  // A photo refused for no subscription goes again by itself after a purchase (`flushQueue`): the dock is the button.
   const waits = job.paywalled
-    ? heldPhotoWords(payCopyFor(lang), { blocked: blockedAsk(cachedProfile()) !== null, paid: false })
+    ? heldPhotoWords(payCopyFor(lang), { blocked: webDockBlocked(cachedProfile()), paid: false })
     : null;
   if (waits !== null) {
-    const only = el("div", "qact");
+    const only = el("div", "qact waits");
     const gone = el("button", "", Q.remove);
     gone.addEventListener("click", () => remove(job));
     only.append(gone);
