@@ -952,3 +952,43 @@ test("reduced motion: the thread arrives at its end state, nothing still animati
     `getComputedStyle(document.querySelector(".thread li.me")).opacity`);
   expect(opacity).toBe("1");
 });
+
+// Typed words the server holds for an account without access, as the thread draws them.
+const heldLine = (held: "waiting" | "failed") => ({
+  id: "held-1", seq: 1, ts: new Date().toISOString(), role: "user", kind: "text", text: "two boiled eggs", clientId: "c-held", pendingId: null, held,
+});
+
+test("a held message that got no answer is a failed send; Resend drops the line and sends the words anew", async ({ inWebApp: page }) => {
+  const calls: string[] = [];
+  let entries: unknown[] = [heldLine("failed")];
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => { calls.push("delete"); entries = []; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.route("**/api/v1/messages", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const body = r.request().postDataJSON() as { text: string; clientId: string; holdUnpaid?: boolean };
+    calls.push(`send:${body.text}:${body.holdUnpaid}:${body.clientId === "c-held"}`);
+    return r.fulfill({ json: { kind: "held", clientId: body.clientId } });
+  });
+  await page.reload();
+  const line = page.locator(".thread li.me.failed");
+  await expect(line).toContainText("two boiled eggs");
+  await line.getByRole("button", { name: "Resend", exact: true }).first().click();
+  await expect.poll(() => calls).toEqual(["delete", "send:two boiled eggs:true:false"]);
+});
+
+test("a waiting message is a plain line, and its answer appears on the open screen once there is access", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/profile", async (r) => {
+    const res = await r.fetch();
+    const me = await res.json() as ProfileResponse;
+    await r.fulfill({ response: res, json: { ...me, entitlement: { ...me.entitlement, active: true } } });
+  });
+  let reads = 0;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: ++reads < 2 ? [heldLine("waiting")] : [
+    { ...heldLine("waiting"), held: undefined },
+    { id: "a-1", seq: 2, ts: new Date().toISOString(), role: "assistant", kind: "text", text: "Logged in your thread.", speaker: null },
+  ] } }));
+  await page.reload();
+  const line = page.locator(".thread li.me", { hasText: "two boiled eggs" });
+  await expect(line).not.toHaveClass(/failed|refused|pending/);
+  await expect(page.locator(".thread")).toContainText("Logged in your thread.", { timeout: 15_000 });
+});

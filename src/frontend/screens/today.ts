@@ -895,7 +895,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
    */
   const sendHers = async (entry: Parameters<typeof sendOrKeep>[0]): Promise<string | void> => {
     try {
-      return await sendOrKeep(entry);
+      // Held without access: nothing on Home shows the words, so Chat, where they stand.
+      return await sendOrKeep(entry, { onResult: (r) => { if (r.kind === "held") location.hash = "#/chat"; } });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       await outbox.add({ ...entry, held: failureOf(err) });

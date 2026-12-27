@@ -67,6 +67,8 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
   }
   const body: MessageRequest = {
     text: entry.text ?? "", clientId: entry.id, capturedAt: entry.capturedAt,
+    // Without access the server holds the words and answers once there is some; an older one ignores this and refuses.
+    holdUnpaid: true,
     ...(entry.focusMealId ? { focusMealId: entry.focusMealId } : {}),
   };
   // Streamed like the photo send: a routed turn can be silent for tens of seconds (#70), the

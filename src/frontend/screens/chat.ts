@@ -34,7 +34,7 @@ import { failureOf, outbox } from "../outbox.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
-  COPY, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, UNKNOWN, clear, composerRow, el, flush,
+  COPY, MESSAGE, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, UNKNOWN, clear, composerRow, el, flush,
   failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
   MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, type Frame,
 } from "../shell.ts";
@@ -53,6 +53,9 @@ const copy = () => chatScreenCopyFor(lang);
 let liveAnswer: { text: string; suggestions: string[]; focus: CoachFocus | null } | null = null;
 /** A reader up in older lines (`chat-latest`): where each scroller stood, and how many rows she had seen. */
 let readerUp: { tops: number[]; seen: number } | null = null;
+
+/** How often an open Chat reads the thread while a held message is being answered. */
+const HELD_POLL_MS = 3000;
 
 export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // ONE TURN AT A TIME ACROSS SCREENS, not only within one: wait for the turn still out, so the
@@ -118,6 +121,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     : copy().composerThread;
 
   // THE CONTRACT TYPE, IMPORTED — never a structural type written here.
+  let heldPoll: ReturnType<typeof setTimeout> | null = null;
   const draw = async (): Promise<void> => {
     // A failed read is still THROWN, after the drawing: a turn that wrote and could not re-read says
     // so (#529). Only what is drawn in the meantime changed.
@@ -130,6 +134,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }
     const entries = lastThreadEntries();
     const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid);
+    // With access, a waiting message is being answered: read again until the answer is under it.
+    if (heldPoll !== null) clearTimeout(heldPoll);
+    heldPoll = cachedProfile()?.entitlement.active === true && entries.some((e) => e.role === "user" && e.kind === "text" && e.held === "waiting")
+      ? setTimeout(() => { if (wrap.isConnected && outstandingTurn() === null) void draw().catch(() => {}); }, HELD_POLL_MS)
+      : null;
 
     // The proposal's clock is the server's own (#367): a confirm off the thread's meal list is
     // done; past `expiresAt` the card stands without its offers, the timed-out line where they
@@ -192,6 +201,19 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           act.append(smallCta(copy().resend, resend), ts);
           li.classList.add("failed");
           li.append(act, failBadge(entry.id, resend));
+        } else if (entry.kind === "text" && entry.held === "failed") {
+          // Held without access and its turn ended with no answer: her failed send. Resend drops the
+          // line and sends the words anew at the end, so there are never two of it.
+          const words = entry.text;
+          const forget = (): Promise<unknown> => api(MESSAGE(entry.id), { method: "DELETE" });
+          const resend = (): void => turn(async () => {
+            await forget();
+            return sendHers({ id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text: words, photos: [], capturedAt: new Date().toISOString() });
+          }, false);
+          const act = el("div", "act");
+          act.append(smallCta(copy().resend, resend), ts);
+          li.classList.add("failed");
+          li.append(act, failBadge(entry.id, resend, (): void => turn(async () => { await forget(); }, false)));
         } else {
           li.append(ts);
         }

@@ -64,7 +64,8 @@ export function fromHistory(entries: ChatEntry[]): ThreadEntry[] {
     if (e.role === "user") {
       return e.kind === "photo"
         ? { id: e.id, role: "user", text: e.text, photo: true, stored: true, mealId: e.mealId }
-        : { id: e.id, role: "user", text: e.text, stored: true, clientId: e.clientId, pendingId: e.pendingId };
+        // A held line waits as a plain message; one whose turn ended without an answer is a failed send.
+        : { id: e.id, role: "user", text: e.text, stored: true, clientId: e.clientId, pendingId: e.pendingId, ...(e.held === "failed" ? { failed: true } : {}) };
     }
     if (e.kind === "meal") return { id: e.id, role: "card", event: e.event, mealId: e.mealId, meal: e.meal, stored: true, speaker: e.speaker };
     return { id: e.id, role: "assistant", result: { kind: "answered", text: e.text, speaker: e.speaker }, stored: true };

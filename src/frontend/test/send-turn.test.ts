@@ -73,3 +73,19 @@ describe("a streamed text send throws the refusal the last line carries", () => 
     expect((err as ApiError).body?.error).toBe("outcome-unknown");
   });
 });
+
+describe("typed words without access are held by the server", () => {
+  it("every text send asks for the hold, and the held answer resolves", async () => {
+    mint();
+    await signIn();
+    let sent: Record<string, unknown> = {};
+    answer = () => ndjson({ kind: "held", clientId: ENTRY.id });
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: string, init: RequestInit = {}) => {
+      if (typeof init.body === "string") sent = JSON.parse(init.body);
+      return stub(input, init);
+    }) as unknown as typeof fetch;
+    expect(await sendTurn(ENTRY)).toEqual({ kind: "held", clientId: ENTRY.id });
+    expect(sent.holdUnpaid).toBe(true);
+  });
+});

@@ -250,11 +250,13 @@ export function firstMealScreen(me: ProfileResponse): HTMLElement {
       if (text === "") return;
       lastPhotoUrl = null;
       run(async () => {
-        const got: { result: MealProposed | Answered | null } = { result: null };
+        const got: { result: MealProposed | Answered | null; held?: true } = { result: null };
         const keptNote = await sendOrKeep(
           { id: crypto.randomUUID(), userId: me.profile.user_id, kind: "text", text, photos: [], capturedAt: new Date().toISOString() },
-          { onResult: (r) => { if (r.kind === "proposed" || r.kind === "answered") got.result = r; } },
+          { onResult: (r) => { if (r.kind === "held") got.held = true; if (r.kind === "proposed" || r.kind === "answered") got.result = r; } },
         );
+        // Held without access: her words stand in Chat, and the answer lands under them there.
+        if (got.held) { location.hash = "#/chat"; return; }
         if (got.result === null) { if (keptNote !== undefined) say(keptNote); return; }
         // An answered question is Calodex's reply, shown where it was asked — it logs nothing.
         if (got.result.kind === "answered") { say(got.result.text); return; }

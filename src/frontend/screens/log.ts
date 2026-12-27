@@ -417,7 +417,8 @@ export function logScreen(frame: Frame): HTMLElement {
           },
           { onResult: (rr) => { got.r = rr; } },
         );
-        if (keptNote !== undefined) { location.hash = "#/chat"; return; }
+        // Kept here or held by the server: her words stand in Chat.
+        if (keptNote !== undefined || got.r?.kind === "held") { location.hash = "#/chat"; return; }
       } catch (err) {
         tell(refusalWords(err));
         return;
