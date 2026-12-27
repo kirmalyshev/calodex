@@ -269,7 +269,7 @@ describe("PAY_COPY", () => {
     expect(en.welcomeSub).toBe("Every meal gets an honest answer now, and your plan moves when your weight does.");
     expect(en.welcomeBack).toBe("Back to today");
     // pay-dock / pay-lapsed (phone, ieat-app#2816): one full-width goal-worded button
-    expect(en.goalCtaPhone).toEqual({ lose: "Start losing weight", gain: "Start gaining weight", maintain: "Keep my weight", none: "Count calories" });
+    expect(en.goalCtaPhone).toEqual({ lose: "Start losing weight", gain: "Start gaining weight", maintain: "Start maintaining weight", none: "Count calories" });
     expect(en.subscribePhone).toBe("Subscribe");
     // a photo refused for want of a subscription: its title and line
     expect(en.heldTitle).toBe("Not logged yet");
