@@ -9,7 +9,7 @@
 import { prelimCards } from "./page/moment.ts";
 import { frontDoor } from "./page/front-door.ts";
 import { IMG_URL_DIR, say } from "./page/board.ts";
-import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
 import { dayMonthAt, FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
@@ -3505,6 +3505,87 @@ describe("chat on the web: the address allowance", () => {
     expect(spent.headers.get("location")).toBe("/start/chat?notice=cap-address");
     // Refused before the engine, so the second turn is not in the thread and cost nothing.
     expect((await store.chatBefore(userId, null, 10)).filter((l) => l.role === "user")).toHaveLength(1);
+  });
+});
+
+// #1375: a purchase — a live subscription or the lifetime unlock — takes the account out of the
+// per-address count on this surface too, exactly as the API's routes treat it: photo roads take no
+// counter (the paid daily photo cap bounds them), `say` takes the per-account typed one.
+describe("chat on the web: a paid account and the address allowance (#1375)", () => {
+  const pay = (userId: string) => store.putEntitlement(userId, {
+    expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+    productId: "yearly", eventAt: new Date().toISOString(), trial: false,
+  });
+
+  it("is neither refused by nor counted in the address a free account has spent", async () => {
+    router({ ...CONFIG, analysisRateLimitPerDay: 1 });
+    const free = await onboarded("web-free");
+    expect((await post("/start/chat/say", { text: "how much protein?" }, free.session)).headers.get("location"))
+      .toBe("/start/chat");
+    const spent = await post("/start/chat/say", { text: "and yesterday?" }, free.session);
+    expect(spent.headers.get("location")).toBe("/start/chat?notice=cap-address");
+
+    const paid = await onboarded("web-paid");
+    await pay(paid.userId);
+    expect((await post("/start/chat/say", { text: "what about carbs?" }, paid.session)).headers.get("location"))
+      .toBe("/start/chat");
+    expect((await upload([jpegBytes(9)], paid.session)).headers.get("location")).toBe("/start/chat");
+  });
+
+  it("bounds a paid account's typed turns per account at the photo cap, with the account's own notice", async () => {
+    router({ ...CONFIG, paidDailyPhotoCap: 1 });
+    const paid = await onboarded("web-typed");
+    await pay(paid.userId);
+    expect((await post("/start/chat/say", { text: "how much protein?" }, paid.session)).headers.get("location"))
+      .toBe("/start/chat");
+    const refused = await post("/start/chat/say", { text: "and yesterday?" }, paid.session);
+    expect(refused.headers.get("location")).toBe("/start/chat?notice=cap-user");
+    expect(await (await get("/start/chat?notice=cap-user", paid.session)).text())
+      .toContain(PAGE_COPY.chatRefusalDay);
+  });
+
+  it("still counts gifted days against the address — a gift is not a purchase", async () => {
+    router({ ...CONFIG, analysisRateLimitPerDay: 1 });
+    const gifted = await onboarded("web-gifted");
+    await store.putPromoCode({
+      code: "GIFT7", kind: "free", days: 7, discountCode: null, percent: null, checkoutUrl: null,
+      expiresAt: null, maxRedemptions: null,
+    });
+    await store.redeemPromoCampaign(gifted.userId, "GIFT7", Date.now());
+    expect((await post("/start/chat/say", { text: "how much protein?" }, gifted.session)).headers.get("location"))
+      .toBe("/start/chat");
+    const refused = await post("/start/chat/say", { text: "and yesterday?" }, gifted.session);
+    expect(refused.headers.get("location")).toBe("/start/chat?notice=cap-address");
+  });
+
+  it("resets the typed counter at the ACCOUNT's midnight — the page's request carries no zone", async () => {
+    router({ ...CONFIG, paidDailyPhotoCap: 1 });
+    const paid = await onboarded("web-zoned");
+    await pay(paid.userId);
+    // Kiritimati (UTC+14): its midnight falls at 10:00Z, while the instance's Berlin day continues —
+    // so a counter that lets the turn through at 10:30Z read the stored zone, not `ctx.deps`'.
+    await store.setTimezone(paid.userId, "Pacific/Kiritimati");
+    setSystemTime(new Date("2026-10-23T09:30:00Z")); // 23:30 in Kiritimati
+    try {
+      expect((await post("/start/chat/say", { text: "how much protein?" }, paid.session)).headers.get("location"))
+        .toBe("/start/chat");
+      expect((await post("/start/chat/say", { text: "and yesterday?" }, paid.session)).headers.get("location"))
+        .toBe("/start/chat?notice=cap-user");
+      setSystemTime(new Date("2026-10-23T10:30:00Z")); // 00:30 in Kiritimati — its next day
+      expect((await post("/start/chat/say", { text: "and tomorrow?" }, paid.session)).headers.get("location"))
+        .toBe("/start/chat");
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it("refuses a paid account's photo at the photo cap, with the account's own notice", async () => {
+    router({ ...CONFIG, paidDailyPhotoCap: 1 });
+    const paid = await onboarded("web-photocap");
+    await pay(paid.userId);
+    expect((await upload([jpegBytes(9)], paid.session)).headers.get("location")).toBe("/start/chat");
+    expect((await upload([jpegBytes(10)], paid.session)).headers.get("location"))
+      .toBe("/start/chat?notice=cap-user");
   });
 });
 

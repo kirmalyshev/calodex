@@ -341,8 +341,14 @@ export interface StartContext {
    * the sign-in one: a shared address can exhaust sign-ins while a friend's code still applies.
    */
   limitReferral: () => number | null;
-  /** The billed allowance, spent on a chat turn exactly as the API's message route spends it. */
-  limitAnalysis?: (() => number | null) | undefined;
+  /**
+   * The billed allowance, spent on a chat turn exactly as the API's billed routes spend it — the
+   * ONE gate, `analysisGate`, so the paid tier's exemption is this surface's rule too. `typed`
+   * names the road: `say` is a typed turn, `photo` a photo one. Null lets the turn through; the
+   * answer's `scope` is the notice's suffix — `cap-address` for the shared bucket, `cap-user` for
+   * the paid account's own typed counter.
+   */
+  limitAnalysis?: ((userId: string, typed: boolean) => Promise<{ scope: "address" | "user" } | null>) | undefined;
   /** Connecting an AI assistant (#1180): the OAuth issuer, and how a client's document is read. */
   mcp: { issuer: string; clients: McpClients; limit: (userId: string) => number | null };
 }
@@ -1884,12 +1890,14 @@ async function routeStart(
     const declared = length === null ? NaN : Number(length);
     if (!Number.isFinite(declared) || declared > ctx.deps.config.maxUploadBytes) return back("too-large");
 
-    // The billed routes take the address allowance BEFORE the body is read, which is where
-    // `api/routes.ts` takes it too: an address that is already over should not be able to make this
+    // The billed routes take the allowance BEFORE the body is read, which is where
+    // `api/routes.ts` takes it too: an account that is already over should not be able to make this
     // server buffer a multipart upload to find that out. Confirm and cancel are not billed and do
-    // not take it — they write no analysis.
+    // not take it — they write no analysis. `say` is the typed road, `photo` the photo one; the
+    // gate's `scope` names the notice — `cap-user` for a paid account's own counter.
     const billed = pathname === `${CHAT_PATH}/say` || pathname === `${CHAT_PATH}/photo`;
-    if (billed && ctx.limitAnalysis?.() != null) return back("cap-address");
+    const gate = billed ? await ctx.limitAnalysis?.(userId, pathname === `${CHAT_PATH}/say`) : null;
+    if (gate) return back(`cap-${gate.scope}`);
 
     const form = await req.formData().catch(() => null);
     const field = (name: string): string => {

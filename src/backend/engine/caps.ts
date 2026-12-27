@@ -3,7 +3,9 @@
 // The per-user caps are fairness/abuse limits. What bounds the whole instance's spend is the
 // per-address limiting in `api/ratelimit.ts` — which is what makes it safe to run without an
 // allowlist, because the funnel this app sits at the end of requires strangers to be able to
-// use it without gatekeeping.
+// use it without gatekeeping. `analysisGate` there exempts an account a purchase keeps in the
+// paid tier from the address count (#1375): its photo turns are then bounded by THESE caps, its
+// typed turns by the gate's own per-account counter, which the caps never bounded.
 
 import type { Refusal } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
