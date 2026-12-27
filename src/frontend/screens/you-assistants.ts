@@ -1,7 +1,7 @@
 // The AI assistants card in Settings (#1180), boards phone/you-mcp*.html: one Copy link button, each connected
 // assistant under it, and Disconnect in the assistant's own panel. Absent where the server answers 404 (the
 // `mcp.server` switch is off) or does not answer. The server alone decides who gets the link: `url` is null without a
-// subscription, and the button then says what the subscribe dock says (#5529), less the goal words.
+// subscription, and the button then says what the subscribe dock says, less the goal words.
 
 import type { ConnectionsResponse, McpConnection } from "@eait/shared/contract";
 import { assistantsCopyFor, assistantUsedLine } from "../../shared/app/assistants-copy.ts";

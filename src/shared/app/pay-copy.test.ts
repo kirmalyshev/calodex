@@ -271,7 +271,7 @@ describe("PAY_COPY", () => {
     // pay-dock / pay-lapsed (phone, ieat-app#2816): one full-width goal-worded button
     expect(en.goalCtaPhone).toEqual({ lose: "Start losing weight", gain: "Start gaining weight", maintain: "Keep my weight", none: "Count calories" });
     expect(en.subscribePhone).toBe("Subscribe");
-    // a refused photo (#5529): its title and line
+    // a photo refused for want of a subscription: its title and line
     expect(en.heldTitle).toBe("Not logged yet");
     expect(en.heldNote).toBe("We'll log it when you subscribe.");
     // pay-trial-ends (phone and web): the one reminder, named from the board
