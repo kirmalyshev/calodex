@@ -600,4 +600,79 @@ describe("held unpaid messages", () => {
     expect(ordinary).not.toHaveProperty("held");
   });
 
+
+  it("replays an already answered turn instead of holding its retry once the free analysis is spent", async () => {
+    const rig = setup({ freeAnalyses: 1 });
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    const first = await say(rig, token, "rice with chicken", clientId);
+    expect(first.status).toBe(200);
+    const firstBody = await first.json() as Record<string, unknown>;
+    expect(firstBody.kind).toBe("proposed");
+    expect(await rig.store.countUserAnalyses(userId)).toBe(1);
+
+    const retry = await say(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(firstBody);
+    expect(await rig.store.getHeldMessage(userId, clientId)).toBeNull();
+    expect(await rig.store.countUserAnalyses(userId)).toBe(1);
+    const entries = (await thread(rig, token)).entries;
+    expect(entries.filter((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId)).toHaveLength(1);
+  });
+
+  it("lets a held id decide on both typed routes, whether the retry asks for holding or not", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const queuedId = crypto.randomUUID();
+    const directId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", queuedId, { holdUnpaid: true })).status).toBe(202);
+    expect((await say(rig, token, "a tuna salad", directId, { holdUnpaid: true })).status).toBe(200);
+    await grantAccess(rig, userId);
+
+    const queuedRetry = await note(rig, token, "rice with chicken", queuedId);
+    expect(queuedRetry.status).toBe(202);
+    expect(await queuedRetry.json()).toEqual({ kind: "held", clientId: queuedId });
+    expect(await rig.store.getTurn(userId, queuedId)).toBeNull();
+    expect(await rig.store.getJob(userId, queuedId)).toBeNull();
+
+    const directRetry = await say(rig, token, "a tuna salad", directId);
+    expect(directRetry.status).toBe(200);
+    expect(await directRetry.json()).toEqual({ kind: "held", clientId: directId });
+    expect(await rig.store.getTurn(userId, directId)).toBeNull();
+    expect(await rig.store.getJob(userId, directId)).toBeNull();
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+  });
+
+  it("falls back to the server's receiving time when a held send carried no capturedAt", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    setSystemTime(new Date("2026-12-24T13:25:00.000Z").getTime());
+    try {
+      expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true })).status).toBe(202);
+      const receivedAt = new Date().toISOString();
+
+      setSystemTime(new Date("2026-12-27T10:00:00.000Z").getTime());
+      await grantAccess(rig, userId, new Date("2027-01-03T10:00:00.000Z").toISOString());
+      await releaseHeldMessages(rig, userId);
+      startJobs(rig.deps);
+      const settled = await settledFor(rig, userId, clientId);
+      await stop(rig);
+      expect(settled).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+      if (!settled || settled.kind !== "settled") throw new Error("not settled");
+      const result = settled.result as MealUpdateLast;
+      if (result.kind !== "proposed") throw new Error(`expected proposed, got ${result.kind}`);
+
+      const confirmed = await postJson(rig, ROUTES.pendingConfirm(result.pendingId), token, {});
+      expect(confirmed.status).toBe(200);
+      const logged = await confirmed.json() as { mealId: string };
+      const meal = await rig.store.getMeal(userId, logged.mealId);
+      expect(meal?.ts).toBe(receivedAt);
+      expect(meal?.date).toBe("2026-12-24");
+    } finally {
+      setSystemTime();
+      await stop(rig);
+    }
+  });
+
 });

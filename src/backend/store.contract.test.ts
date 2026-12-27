@@ -2465,8 +2465,37 @@ function contract(name: string, make: () => Promise<Store>) {
         const beforeSecondAnswer = await s.chatBefore(u, thread[2]!.seq, 10);
         expect(beforeSecondAnswer.reverse().map((m) => m.text)).toEqual(["held h1", "answer one"]);
         // The answer and the terminal state are one write: a worker cannot die between them and
-        // leave a visible answer on a row still marked as running.
-        expect((await s.getHeldMessage(u, "h1"))!.state).toBe("answered");
+        // leave a visible answer on a row still marked as running. The words are no longer needed
+        // in the held row once that answer stands: the thread line is their one copy.
+        expect((await s.getHeldMessage(u, "h1"))!).toMatchObject({ state: "answered", text: "" });
+      });
+
+      it("clears the words when the row settles or its line is deleted, in every state", async () => {
+        const s = await open();
+        const u = await user();
+        const lineOf = async (clientId: string) =>
+          (await s.chatBefore(u, null, 30)).find((m) => m.clientId === clientId)?.id;
+
+        await s.holdMessage(u, hold("answered"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.settleHeldMessage(u, "answered", "answered")).toBe(true);
+        expect((await s.getHeldMessage(u, "answered"))?.text).toBe("");
+
+        await s.holdMessage(u, hold("failed"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.settleHeldMessage(u, "failed", "failed")).toBe(true);
+        expect((await s.getHeldMessage(u, "failed"))?.text).toBe("held failed");
+        expect(await s.deleteLine(u, (await lineOf("failed"))!)).toBe(true);
+        expect((await s.getHeldMessage(u, "failed"))).toMatchObject({ state: "failed", text: "" });
+
+        await s.holdMessage(u, hold("running"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.deleteLine(u, (await lineOf("running"))!)).toBe(true);
+        expect((await s.getHeldMessage(u, "running"))).toMatchObject({ state: "released", text: "" });
+
+        await s.holdMessage(u, hold("waiting"));
+        expect(await s.deleteLine(u, (await lineOf("waiting"))!)).toBe(true);
+        expect((await s.getHeldMessage(u, "waiting"))).toMatchObject({ state: "removed", text: "" });
       });
 
       it("names the holders whose access is live, in one read", async () => {
