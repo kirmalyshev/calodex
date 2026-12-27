@@ -114,16 +114,34 @@ const waitAdvisoryPark = async (sql: SQL, uuid: string): Promise<void> => {
 
 /** Wait until a backend of this database is parked on a row lock, and answer its pid. */
 const waitRowPark = async (sql: SQL): Promise<number> => {
+  const pid = await waitRowParks(sql, 1);
+  return pid[0]!;
+};
+
+/** Wait until `n` backends of this database are parked on row locks, and answer their pids. */
+const waitRowParks = async (sql: SQL, n: number): Promise<number[]> => {
   for (let i = 0; i < 500; i++) {
     // A `for update` wait shows as 'transactionid' and carries no `database` — scope by the
     // waiting backend's database instead.
     const rows = await sql`select l.pid::int as pid from pg_locks l
       join pg_stat_activity a on a.pid = l.pid
       where not l.granted and l.locktype <> 'advisory' and a.datname = current_database()`;
-    if (rows.length > 0) return (rows[0] as { pid: number }).pid;
+    if (rows.length >= n) return (rows as { pid: number }[]).slice(0, n).map((r) => r.pid);
     await Bun.sleep(10);
   }
-  throw new Error("nothing parked on a row");
+  throw new Error(`fewer than ${n} parked on rows`);
+};
+
+/** Wait until `n` backends of this database hold ANY ungranted lock — row or advisory. */
+const waitParks = async (sql: SQL, n: number): Promise<void> => {
+  for (let i = 0; i < 500; i++) {
+    const [{ c }] = await sql`select count(*)::int as c from pg_locks l
+      join pg_stat_activity a on a.pid = l.pid
+      where not l.granted and a.datname = current_database()`;
+    if ((c as number) >= n) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`fewer than ${n} ungranted locks`);
 };
 
 const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate): Promise<RaceResult> => {
@@ -149,23 +167,37 @@ const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: numb
       throw error;
     }
   })();
-  const pending = ops.map((op) => (async () => {
+  const pending: Promise<readonly [string, unknown]>[] = [];
+  const launch = (op: RaceOp) => pending.push((async () => {
     try {
       return [op.name, await op.run(rt)] as const;
     } catch (error) {
       return [op.name, `ERROR: ${error instanceof Error ? error.message : String(error)}`] as const;
     }
   })());
-  if (releaseUser !== undefined || releaseGrant !== undefined) {
-    for (let i = 0; i < 250; i++) { // wait until both ops are parked on the gates
-      const [{ n }] = await probe!`select count(*)::int as n from pg_locks where not granted`;
-      if ((n as number) >= 2) break;
-      await Bun.sleep(20);
+  if (releaseUser !== undefined && releaseGrant === undefined) {
+    // STAGED, only a users barrier: the FIRST op parks on it holding everything it took before;
+    // the second launches after that park is seen, so it is the one mid-flight when the barrier
+    // drops — no waiting for a second waiter that a completed op never becomes (#1391).
+    launch(ops[0]!);
+    await waitRowParks(probe!, 1);
+    launch(ops[1]!);
+    // Any locktype — a gated op can park on an advisory key before it ever reaches a row.
+    await waitParks(probe!, 2);
+    await releaseUser();
+  } else {
+    for (const op of ops) launch(op);
+    if (releaseUser !== undefined || releaseGrant !== undefined) {
+      for (let i = 0; i < 250; i++) { // wait until both ops are parked on the gates
+        const [{ n }] = await probe!`select count(*)::int as n from pg_locks where not granted`;
+        if ((n as number) >= 2) break;
+        await Bun.sleep(20);
+      }
+      await Bun.sleep(300); // settle past the park
+      await releaseGrant?.();
+      await Bun.sleep(300); // the grant winner now reaches the users row and parks again
+      await releaseUser?.();
     }
-    await Bun.sleep(300); // settle past the park
-    await releaseGrant?.();
-    await Bun.sleep(300); // the grant winner now reaches the users row and parks again
-    await releaseUser?.();
   }
   const pairs = await Promise.all(pending);
   return { outcomes: Object.fromEntries(pairs), state: canonical(await rt.snapshotAccounts(accounts)) };
@@ -416,6 +448,98 @@ if (PG_URL !== undefined) {
           { name: "merge", run: merge(2, 3) },
         ],
         prepare, 4, { user: 1 },
+      );
+    }, 60_000);
+
+    it("a payment and the referrer redeeming the friend's own code", async () => {
+      // #1390: redeemReferral's guarded update holds users(me) AND takes a foreign-key key-share
+      // on the referrer's row — TWO users rows, and no gate before this fix. G=0 redeems F=1's
+      // code while F's payment rewards G: the redeem holds users(G) and wants users(F), the
+      // delivery holds users(F) and wants users(G). The users(G) barrier parks the redeem FIRST
+      // in the tuple's queue while the delivery (ungated advisory keys are free) takes users(F)
+      // and queues behind it — the release hands G to the redeem, and the cycle closes on F.
+      const redeem = async (rt: AccessRuntime) => {
+        const ref = await rt.store.referralOf(await rt.id(1));
+        if (ref === null) throw new Error("friend has no referral code");
+        return await rt.store.redeemReferral(await rt.id(0), ref.code, 7);
+      };
+      await expectRace(
+        [
+          { name: "redeem", run: redeem },
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+        ],
+        invite(0, 1), 2, { user: 0 },
+      );
+    }, 60_000);
+
+    it("a redeem parked on the gate while the code's owner is deleted answers unknown", async () => {
+      // The gate can wait on a delete (or merge) of the code's owner: when it wakes, the update
+      // matches nothing — and without the owner re-read the refusal named "paid", where the
+      // ungated code answered "unknown" (#1390, round 2). The owner's key is held and its row
+      // deleted in the same transaction, so the park and the vanish line up exactly.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const owner = await rt.id(0), me = await rt.id(1);
+      const ref = await rt.store.referralOf(owner);
+      if (ref === null) throw new Error("owner has no referral code");
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`select pg_advisory_xact_lock(hashtext('account:' || ${owner}::uuid::text))`;
+      const redeem = rt.store.redeemReferral(me, ref.code, 7);
+      await waitAdvisoryPark(probe!, owner); // the redeem is parked on the owner's key
+      await mutator!`delete from users where id = ${owner}`; // the owner goes while it waits
+      await mutator!`commit`;
+      expect(await redeem).toBe("unknown");
+    }, 60_000);
+
+    it("a delivery following a merge and the delete of the referrers' shared referrer", async () => {
+      // #1390: the delivery locks its `needed` account rows in VIEW order — friend, referred_by,
+      // grant referrer — and the last two differ once a merge repointed the grant: friend S=3 is
+      // referred by R2=2 while its grant names R1=1, and BOTH were referred by Y=0. deleteUser(Y)
+      // `set null`s their referred_by in its own scan order on the same rows — no advisory key is
+      // shared. The users(R2) barrier parks the delivery holding users(S); the cascade then takes
+      // R1 and queues on R2 behind it — the release hands R2 to the delivery while the cascade
+      // holds R1: a 40P01 unless every writer takes account rows in one id order.
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt);            // R1 is referred by Y
+        await invite(0, 2)(rt);            // R2 is referred by Y
+        await invite(2, 3)(rt);            // S is referred by R2
+        await invite(1, 4)(rt);            // F is referred by R1
+        await reward(4, 0, 7, 0, t0)(rt);  // grant{F,R1}
+        await merge(4, 3)(rt);             // F folds into S — grant{S,R1} while S.referred_by = R2
+      };
+      await expectRace(
+        [
+          {
+            name: "payment",
+            run: async (rt) => await rt.store.grantReferralWeek(
+              await rt.id(4), t0, 7, `tx-${crypto.randomUUID()}`, `orig-${crypto.randomUUID()}`),
+          },
+          { name: "delete", run: deleteAccount(0) },
+        ],
+        prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("a sign-in merge and the delete of the accounts' shared referrer", async () => {
+      // #1390, round 2: mergeUsers(X->Z) took users(X) by role first and reached users(Z) late,
+      // while deleteUser(Y) takes the friends X and Z in one id order — no advisory key is
+      // shared. With Z.id < X.id the delete holds Z and wants X while the merge holds X and
+      // wants Z — a 40P01. The users(X) barrier parks the merge first in the queue; the delete
+      // takes Z and queues behind it — the release hands X to the merge and the cycle closes on
+      // Z. swapSlots imposes X=1 > Z=2 in id so the serial and concurrent runs agree on who
+      // merges into whom.
+      const prepare: RacePrepare = async (rt) => {
+        if ((await rt.id(1)) < (await rt.id(2))) await rt.swapSlots(1, 2); // slot 1 carries the LARGER id
+        await invite(0, 1)(rt); // X is referred by Y
+        await invite(0, 2)(rt); // Z is referred by Y
+      };
+      await expectRace(
+        [
+          { name: "merge", run: merge(1, 2) },
+          { name: "delete", run: deleteAccount(0) },
+        ],
+        prepare, 3, { user: 1 },
       );
     }, 60_000);
 
