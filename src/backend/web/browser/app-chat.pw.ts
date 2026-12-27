@@ -1028,3 +1028,65 @@ test("a meal corrected by words and held by the server opens Chat", async ({ inW
   await expect(page).toHaveURL(/#\/chat/);
   expect(bodies).toEqual([expect.objectContaining({ kind: "note", text: "the rice was 200g", holdUnpaid: true })]);
 });
+
+const heldLines = (page: Page) => page.locator(".thread li.me", { hasText: "two boiled eggs" });
+
+test("Resend of a held message whose delete ran but lost its answer keeps the words once", async ({ inWebApp: page }) => {
+  let entries: unknown[] = [heldLine("failed")];
+  const sends: unknown[] = [];
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => { entries = []; return r.abort("connectionreset"); });
+  await page.route("**/api/v1/messages", (r) => { if (r.request().method() === "POST") sends.push(1); return r.fallback(); });
+  await page.reload();
+  await page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+  await expect.poll(() => entries.length).toBe(0);
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  await expect(page.locator(".thread li.me.failed")).toHaveCount(1);
+  expect(sends).toEqual([]);
+});
+
+test("Resend of a held message sends nothing before the delete is answered", async ({ inWebApp: page }) => {
+  let entries: unknown[] = [heldLine("failed")];
+  const calls: string[] = [];
+  let answer = (): void => {};
+  const answered = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/messages/held-1", async (r) => {
+    calls.push("delete asked");
+    await answered;
+    entries = [];
+    calls.push("delete answered");
+    await r.fulfill({ json: { kind: "deleted" } });
+  });
+  await page.route("**/api/v1/messages", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    calls.push("send");
+    return r.fulfill({ json: { kind: "held", clientId: "c-new" } });
+  });
+  await page.reload();
+  await page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+  await expect.poll(() => calls).toEqual(["delete asked"]);
+  // Another road to the outbox while the delete is still out.
+  const flushed = page.waitForResponse((res) => res.url().endsWith("/api/v1/profile"));
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await flushed;
+  await page.waitForTimeout(1000);
+  expect(calls).toEqual(["delete asked"]);
+  answer();
+  await expect.poll(() => calls).toEqual(["delete asked", "delete answered", "send"]);
+});
+
+test("Resend of a held message whose delete is refused leaves the old line alone and sends nothing", async ({ inWebApp: page }) => {
+  const sends: unknown[] = [];
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [heldLine("failed")], before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => r.fulfill({ status: 403, json: { error: "forbidden" } }));
+  await page.route("**/api/v1/messages", (r) => { if (r.request().method() === "POST") sends.push(1); return r.fallback(); });
+  await page.reload();
+  const refused = page.waitForResponse((res) => res.url().endsWith("/api/v1/messages/held-1"));
+  await page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+  await refused;
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  expect(sends).toEqual([]);
+});
