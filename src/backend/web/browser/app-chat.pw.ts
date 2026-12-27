@@ -11,7 +11,7 @@
 // for what a route refuses before the engine runs, and the LAST LINE of the stream for what the
 // engine refuses on the photo route, whose 200 went out with the first byte. What is under test
 // there is what the page does with the answer, not the cap behind it.
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { DayResponse, ProfileResponse } from "@eait/shared/contract";
 import { REAL_MODEL, expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
@@ -954,8 +954,9 @@ test("reduced motion: the thread arrives at its end state, nothing still animati
 });
 
 // Typed words the server holds for an account without access, as the thread draws them.
+const WRITTEN = new Date(Date.now() - 2 * 86_400_000).toISOString();
 const heldLine = (held: "waiting" | "failed") => ({
-  id: "held-1", seq: 1, ts: new Date().toISOString(), role: "user", kind: "text", text: "two boiled eggs", clientId: "c-held", pendingId: null, held,
+  id: "held-1", seq: 1, ts: WRITTEN, role: "user", kind: "text", text: "two boiled eggs", clientId: "c-held", pendingId: null, held,
 });
 
 test("a held message that got no answer is a failed send; Resend drops the line and sends the words anew", async ({ inWebApp: page }) => {
@@ -965,15 +966,16 @@ test("a held message that got no answer is a failed send; Resend drops the line 
   await page.route("**/api/v1/messages/held-1", (r) => { calls.push("delete"); entries = []; return r.fulfill({ json: { kind: "deleted" } }); });
   await page.route("**/api/v1/messages", (r) => {
     if (r.request().method() !== "POST") return r.fallback();
-    const body = r.request().postDataJSON() as { text: string; clientId: string; holdUnpaid?: boolean };
-    calls.push(`send:${body.text}:${body.holdUnpaid}:${body.clientId === "c-held"}`);
+    const body = r.request().postDataJSON() as { text: string; clientId: string; holdUnpaid?: boolean; capturedAt: string };
+    // The food goes to the day it was written, not the day of the tap.
+    calls.push(`send:${body.text}:${body.holdUnpaid}:${body.clientId === "c-held"}:${body.capturedAt === WRITTEN}`);
     return r.fulfill({ json: { kind: "held", clientId: body.clientId } });
   });
   await page.reload();
   const line = page.locator(".thread li.me.failed");
   await expect(line).toContainText("two boiled eggs");
   await line.getByRole("button", { name: "Resend", exact: true }).first().click();
-  await expect.poll(() => calls).toEqual(["delete", "send:two boiled eggs:true:false"]);
+  await expect.poll(() => calls).toEqual(["delete", "send:two boiled eggs:true:false:true"]);
 });
 
 test("a waiting message is a plain line, and its answer appears on the open screen once there is access", async ({ inWebApp: page }) => {
@@ -991,4 +993,38 @@ test("a waiting message is a plain line, and its answer appears on the open scre
   const line = page.locator(".thread li.me", { hasText: "two boiled eggs" });
   await expect(line).not.toHaveClass(/failed|refused|pending/);
   await expect(page.locator(".thread")).toContainText("Logged in your thread.", { timeout: 15_000 });
+});
+
+for (const [how, fail] of [
+  ["gets no answer", (r: Route) => r.abort("connectionreset")],
+  ["is refused", (r: Route) => r.fulfill({ status: 429, json: { error: "cap-exceeded", scope: "user" } })],
+] as const) {
+  test(`Resend of a held message whose new send ${how} keeps the words in the thread`, async ({ inWebApp: page }) => {
+    let entries: unknown[] = [heldLine("failed")];
+    await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+    await page.route("**/api/v1/messages/held-1", (r) => { entries = []; return r.fulfill({ json: { kind: "deleted" } }); });
+    await page.route("**/api/v1/messages", (r) => (r.request().method() === "POST" ? fail(r) : r.fallback()));
+    await page.reload();
+    await page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+    await expect.poll(async () => entries.length).toBe(0);
+    await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toHaveCount(1);
+    await page.reload();
+    await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toHaveCount(1);
+  });
+}
+
+test("a meal corrected by words and held by the server opens Chat", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const bodies: unknown[] = [];
+  await page.route("**/api/v1/meals/update/queue", (r) => {
+    bodies.push(r.request().postDataJSON());
+    return r.fulfill({ status: 202, json: { kind: "held", clientId: (r.request().postDataJSON() as { clientId: string }).clientId } });
+  });
+  const day = await (await page.request.get("/v1/diary/day", { headers: { authorization: `Bearer ${await sessionToken(page)}` } })).json() as DayResponse;
+  const id = day.meals[0]!.id;
+  await page.goto(`#/meal/${id}?fix`);
+  await page.locator(".mfix .fixfield").fill("the rice was 200g");
+  await page.locator(".mfix .cta.p").click();
+  await expect(page).toHaveURL(/#\/chat/);
+  expect(bodies).toEqual([expect.objectContaining({ kind: "note", text: "the rice was 200g", holdUnpaid: true })]);
 });
