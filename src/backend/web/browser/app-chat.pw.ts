@@ -1112,3 +1112,77 @@ test("Resend of an old held message whose delete is refused leaves one line, how
   await expect(heldLines(page)).toHaveCount(1);
   expect(sends).toEqual([]);
 });
+
+const entitle = (page: Page) => page.route("**/api/v1/profile", async (r) => {
+  const res = await r.fetch();
+  const me = await res.json() as ProfileResponse;
+  await r.fulfill({ response: res, json: { ...me, entitlement: { ...me.entitlement, active: true } } });
+});
+
+test("a held meal answered with an offer shows its card on the open screen, not a failed send", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let reads = 0;
+  const offer = { kind: "proposed", pendingId: "p-held", date: "2026-09-27", expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    analysis: { isFood: true, kcal: 143, protein_g: 13, carbs_g: 1, fat_g: 10, satfat_g: 3, fiber_g: 0, sugar_g: 1, sodium_mg: 140,
+      items: [{ name: "boiled eggs", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+    verdictLabels: [], verdictInline: "" };
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: reads < 2 ? [] : [offer] } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries:
+    [++reads < 2 ? heldLine("waiting") : { ...heldLine("waiting"), held: undefined, pendingId: "p-held" }] } }));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".thread li.me.failed")).toHaveCount(0);
+});
+
+const resendHeld = (page: Page) => page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+
+test("Resend with no profile read deletes nothing", async ({ inWebApp: page }) => {
+  let deletes = 0;
+  await page.route("**/api/v1/profile", (r) => r.fulfill({ status: 500, json: { error: "internal" } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [heldLine("failed")], before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => { deletes++; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.reload();
+  await resendHeld(page);
+  await expect(page.getByRole("alert")).not.toBeEmpty();
+  expect(deletes).toBe(0);
+});
+
+test("reading a thread that has not changed does not redraw it", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let reads = 0;
+  await page.route("**/api/v1/messages?**", (r) => { reads++; return r.fulfill({ json: { entries: [heldLine("waiting")], before: null } }); });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  await page.evaluate("document.querySelector('.thread li.me').dataset.kept = '1'");
+  const seen = reads;
+  await expect.poll(() => reads, { timeout: 15_000 }).toBeGreaterThan(seen + 1);
+  await expect(page.locator(".thread li.me[data-kept]")).toHaveCount(1);
+});
+
+test("a thread read that answers after a newer one is not drawn over it", async ({ inWebApp: page }) => {
+  await entitle(page);
+  const waiting = { ...heldLine("waiting"), id: "held-2", seq: 2, text: "a banana", clientId: "c-2" };
+  let entries: unknown[] = [heldLine("failed"), waiting];
+  let slow = false;
+  let release = (): void => {};
+  let stuck = (): void => {};
+  const released = new Promise<void>((done) => { release = done; });
+  const asked = new Promise<void>((done) => { stuck = done; });
+  await page.route("**/api/v1/messages?**", async (r) => {
+    const now = entries;
+    if (slow) { slow = false; stuck(); await released; }
+    await r.fulfill({ json: { entries: now, before: null } });
+  });
+  await page.route("**/api/v1/messages/held-1", (r) => { entries = [waiting]; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  slow = true;
+  await asked;
+  await page.locator(".thread li.me.failed .bang").click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(heldLines(page)).toHaveCount(0);
+  release();
+  await page.waitForTimeout(500);
+  // Counted once, not waited for: the next read would take the line away again.
+  expect(await heldLines(page).count()).toBe(0);
+});

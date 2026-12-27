@@ -122,12 +122,21 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // THE CONTRACT TYPE, IMPORTED — never a structural type written here.
   let heldPoll: ReturnType<typeof setTimeout> | null = null;
-  const draw = async (): Promise<void> => {
+  // Reads can answer out of order: an older answer is never put over a newer one.
+  let issued = 0;
+  let applied = 0;
+  /** What the thread on screen was drawn from, so a poll that found nothing new leaves it alone. */
+  let drawn = "";
+  /** Lines seen waiting for their answer: the ones whose offer may arrive while the screen is up. */
+  const waited = new Set<string>();
+  const draw = async (poll = false): Promise<void> => {
     // A failed read is still THROWN, after the drawing: a turn that wrote and could not re-read says
     // so (#529). Only what is drawn in the meantime changed.
     let unread: unknown = null;
+    const mine = ++issued;
     try {
-      setLastThread((await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`)).entries);
+      const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`);
+      if (mine > applied) { applied = mine; setLastThread(page.entries); }
     } catch (err) {
       if (err instanceof Unauthenticated) throw err;
       unread = err;
@@ -137,16 +146,36 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // With access, a waiting message is being answered: read again until the answer is under it.
     if (heldPoll !== null) clearTimeout(heldPoll);
     heldPoll = cachedProfile()?.entitlement.active === true && entries.some((e) => e.role === "user" && e.kind === "text" && e.held === "waiting")
-      ? setTimeout(() => { if (wrap.isConnected && outstandingTurn() === null) void draw().catch(() => {}); }, HELD_POLL_MS)
+      ? setTimeout(() => { if (wrap.isConnected && outstandingTurn() === null) void draw(true).catch(() => {}); }, HELD_POLL_MS)
       : null;
 
     // The proposal's clock is the server's own (#367): a confirm off the thread's meal list is
     // done; past `expiresAt` the card stands without its offers, the timed-out line where they
     // sat (`chat-expired`'s draw). An unreadable moment stays live — the analysis is billed.
+    // A described meal is answered with an offer, which adds no line: only her line's `pendingId`
+    // says so. Read the offers before calling that line timed out.
+    for (const e of entries) if (e.role === "user" && e.kind === "text" && e.held === "waiting") waited.add(e.id);
+    // Only for a line that was waiting (or on the first draw, which an answer can race): an offer
+    // she has just dropped is not asked for again.
+    const at = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
+    const proposing = entries[at];
+    if (proposing?.role === "user" && proposing.kind === "text" && (mine === 1 || waited.has(proposing.id))
+      && proposing.pendingId !== heldProposal()?.pendingId && entries[at + 1]?.role !== "assistant"
+      && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === proposing.pendingId)) {
+      const offers = await api<PendingMealsResponse>(PENDING).catch(() => null);
+      const offer = offers?.proposals.find((p) => p.pendingId === proposing.pendingId);
+      if (offers !== null && proposing.held === undefined) waited.delete(proposing.id);
+      if (offer !== undefined) setHeldProposal(offer);
+    }
+
     const pending = heldProposal()?.pendingId;
     if (pending !== undefined && entries.some((e) => e.kind === "meal" && e.mealId === pending)) setHeldProposal(null);
     const held = heldProposal();
     const heldTimedOut = held !== null && !proposalLive(held.expiresAt, Date.now());
+
+    const from = JSON.stringify([entries, held?.pendingId, heldTimedOut]);
+    if (poll && from === drawn) return;
+    drawn = from;
 
     const list = el("ul", "thread");
     // #1520, Telegram's thread: HER bubble carries what happened to her send — the meal it logged,
@@ -209,8 +238,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           const written = entry.ts;
           const forget = (): Promise<unknown> => api(MESSAGE(entry.id), { method: "DELETE" });
           const resend = (): void => turn(async () => {
+            // With no account read there is nowhere to keep her words: nothing is touched.
+            if (uid === null) throw new Said(COPY.somethingWrong);
             // Kept BEFORE the line is deleted, and HELD so no drain sends it while the delete is out.
-            const anew = { id: crypto.randomUUID(), userId: uid ?? "", kind: "text" as const, text: words, photos: [], capturedAt: written };
+            const anew = { id: crypto.randomUUID(), userId: uid, kind: "text" as const, text: words, photos: [], capturedAt: written };
             await outbox.add({ ...anew, held: { kind: UNKNOWN } });
             try {
               await forget();
@@ -221,7 +252,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
               if (there === true) await outbox.discard(anew.id);
               throw err;
             }
-            await outbox.resend(anew.id, uid ?? "");
+            await outbox.resend(anew.id, uid);
           }, false);
           const act = el("div", "act");
           act.append(smallCta(copy().resend, resend), ts);
