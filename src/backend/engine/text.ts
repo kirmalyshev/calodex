@@ -355,6 +355,14 @@ export async function textTurn(
           // card renders never passes through a store row that would attach it.
           healthScore: healthScore({ ...reconciled, verdicts }, profile.restrictions),
         };
+        // A held line deleted while the model ran is a removed row by now: its turn may be paid
+        // for, but no offer may answer a message that is gone. The write below is still guarded by
+        // `writeHeldAnswer`; this read is only what keeps the common case from writing the pending
+        // row at all, and a race with it is unwound when the answer write refuses.
+        if (input.held !== undefined) {
+          const current = await deps.store.getHeldMessage(userId, input.held.clientId);
+          if (current?.state !== "released") return { kind: "meal-changed" };
+        }
         // Every new proposal sweeps the expired ones: their words have no reason to stay. Housekeeping,
         // so it can never fail the turn it rides on — that turn is already billed.
         await deps.store.pruneExpiredPendings().catch((e) => {
@@ -606,6 +614,13 @@ async function keep(
     // `writeHeldAnswer` settles `released → answered` inside its own write; what is left here is
     // only the turn whose lines never landed.
     if (!written) {
+      // The proposal went in before the answer write so a crash never leaves a carrier line naming
+      // no row. When the carrier line is what refuses — above all because the user deleted it —
+      // that row must not survive as an offer with no message behind it.
+      if (result.kind === "proposed") {
+        await deps.store.dropPending(userId, result.pendingId)
+          .catch((e: unknown) => console.error(`[eait] held proposal not dropped: ${(e as Error)?.message ?? e}`));
+      }
       await deps.store.settleHeldMessage(userId, held.clientId, "failed")
         .catch((e: unknown) => console.error(`[eait] held message not settled: ${(e as Error)?.message ?? e}`));
     }

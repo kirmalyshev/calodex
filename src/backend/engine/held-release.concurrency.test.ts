@@ -26,12 +26,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function race(name: string, openPair: () => Promise<[Store, Store]>) {
   describe(`held release race — ${name}`, () => {
-    let stores: Store[] = [];
-    afterAll(async () => { await Promise.all(stores.map((s) => s.close())); });
+    const stores = new Set<Store>();
+    afterAll(async () => { await Promise.all([...stores].map((s) => s.close())); });
 
     it("losing the race to enqueue means somebody else runs it, never failed", async () => {
       const [firstStore, secondStore] = await openPair();
-      stores = [firstStore, secondStore];
+      stores.add(firstStore).add(secondStore);
       const { userId } = await firstStore.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
       const clientId = crypto.randomUUID();
       expect(await firstStore.holdMessage(userId, {
@@ -72,6 +72,54 @@ function race(name: string, openPair: () => Promise<[Store, Store]>) {
       expect(await firstStore.getJob(userId, clientId)).not.toBeNull();
       expect((await firstStore.getHeldMessage(userId, clientId))?.state).toBe("released");
     });
+
+    it("a loser that found the row already released leaves it to the job that won", async () => {
+      const [firstStore, secondStore] = await openPair();
+      stores.add(firstStore).add(secondStore);
+      const { userId } = await firstStore.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+      const clientId = crypto.randomUUID();
+      expect(await firstStore.holdMessage(userId, {
+        clientId, text: "rice with chicken", focusMealId: null, focusMealNote: false,
+        capturedAt: null, timezone: "Europe/Berlin", maxActive: 2,
+      })).not.toBe("cap");
+      expect(await firstStore.putEntitlement(userId, {
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(), productId: "yearly", eventAt: new Date().toISOString(),
+      })).toBe(true);
+      // The row is already released and jobless, as a restart or the gap between two triggers
+      // leaves it. Both callers below find it in that state rather than releasing it themselves.
+      expect(await firstStore.releaseNextHeldMessage(userId)).not.toBe("busy");
+
+      let entered!: () => void;
+      let openGate!: () => void;
+      const enteredEnqueue = new Promise<void>((resolve) => { entered = resolve; });
+      const gate = new Promise<void>((resolve) => { openGate = resolve; });
+      let delayed = true;
+      const delayedStore = new Proxy(firstStore, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop);
+          if (prop !== "enqueueJob" || typeof value !== "function") return value;
+          return async (...args: unknown[]) => {
+            if (delayed) {
+              delayed = false;
+              entered();
+              await gate;
+            }
+            return await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+          };
+        },
+      });
+
+      const slow = releaseHeldMessages(depsFor(delayedStore), userId);
+      await enteredEnqueue;
+      const fast = releaseHeldMessages(depsFor(secondStore), userId);
+      await fast;
+      openGate();
+      await slow;
+
+      expect(await firstStore.getJob(userId, clientId)).not.toBeNull();
+      expect((await firstStore.getHeldMessage(userId, clientId))?.state).toBe("released");
+    });
+
   });
 }
 

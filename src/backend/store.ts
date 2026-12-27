@@ -541,7 +541,7 @@ export type HeldMessageState = "held" | "released" | "answered" | "failed" | "re
 /** The ONE table of legal moves. Terminal states have no outgoing edge. */
 export const HELD_MESSAGE_TRANSITIONS: Readonly<Record<HeldMessageState, readonly HeldMessageState[]>> = {
   held: ["released", "removed"],
-  released: ["answered", "failed"],
+  released: ["answered", "failed", "removed"],
   answered: [],
   failed: [],
   removed: [],
@@ -2763,7 +2763,7 @@ export interface Store {
   releaseNextHeldMessage(userId: string): Promise<HeldMessage | "busy" | null>;
   /** `released` → terminal, guarded. False for every other move. */
   settleHeldMessage(userId: string, clientId: string, state: "answered" | "failed"): Promise<boolean>;
-  /** `held` → `removed`, guarded, with the words cleared: the person deleted the line before access released it. */
+  /** `held`/`released` → `removed`, guarded, with the words cleared: the person deleted the line. */
   removeHeldMessage(userId: string, clientId: string): Promise<boolean>;
   /**
    * Write a released turn's answer into its reserved thread positions, patch its existing user

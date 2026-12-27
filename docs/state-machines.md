@@ -48,6 +48,7 @@ A typed message accepted before access is one state value in `held_messages.stat
 |---|---|---|
 | `held` | `released` | access is live and no earlier held message of the account is still running |
 | `held` | `removed` | the person deletes the line before it is released |
+| `released` | `removed` | the person deletes the line after the release but before its answer lands |
 | `released` | `answered` | its answer is written into the reserved thread positions, in the same write |
 | `released` | `failed` | its turn ends without an answer, including a worker loss that is never retried |
 
@@ -61,5 +62,5 @@ because a worker dying between the answer and a separate settle would leave a vi
 row still marked as running.
 
 The words in `held_messages.text` are working state, not history. They clear when the row settles,
-whatever terminal state it reaches; deleting its thread line clears them in every state without
-inventing a transition the table does not have.
+whatever terminal state it reaches; deleting its thread line moves a still-active row to `removed`
+and clears the copy on a terminal one without inventing a transition the table does not have.

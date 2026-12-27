@@ -675,4 +675,94 @@ describe("held unpaid messages", () => {
     }
   });
 
+  it("removes a released row whose line is deleted before its job runs, with no call, charge or offer for it", async () => {
+    const base = demoPorts();
+    const seenTexts: string[] = [];
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        seenTexts.push(input.text);
+        return base.routeText(input);
+      },
+    };
+    const rig = setup({}, llm);
+    const { token, userId } = await onboard(rig);
+    const firstId = crypto.randomUUID();
+    const secondId = crypto.randomUUID();
+    await note(rig, token, "rice with chicken", firstId, { holdUnpaid: true });
+    await note(rig, token, "tuna salad", secondId, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    expect(await releaseHeldMessages(rig, userId)).toBe(1);
+
+    const line = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === firstId);
+    expect(line).toBeDefined();
+    if (!line) return;
+    const deleted = await rig.handle(new Request(url(ROUTES.message(line.id)), {
+      method: "DELETE", headers: { authorization: `Bearer ${token}` },
+    }));
+    expect(deleted.status).toBe(200);
+
+    startJobs(rig.deps);
+    const first = await settledFor(rig, userId, firstId);
+    const second = await settledFor(rig, userId, secondId);
+    await stop(rig);
+
+    expect(first?.kind).toBe("settled");
+    expect(second).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    expect((await rig.store.getHeldMessage(userId, firstId))?.state).toBe("removed");
+    expect((await rig.store.getHeldMessage(userId, secondId))?.state).toBe("answered");
+    expect(seenTexts).toEqual(["tuna salad"]);
+    expect(await rig.store.countUserAnalyses(userId)).toBe(1);
+    const secondLine = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === secondId);
+    const secondPending = secondLine?.role === "user" && secondLine.kind === "text" ? secondLine.pendingId : null;
+    expect(secondPending).not.toBeNull();
+    expect((await rig.store.pendingsFor(userId)).map((p) => p.id)).toEqual([secondPending]);
+  });
+
+  it("writes no answer or offer when a released line is deleted while the model is running", async () => {
+    const base = demoPorts();
+    let openRoute!: () => void;
+    let routeStarted!: () => void;
+    let routeCalls = 0;
+    const routeGate = new Promise<void>((resolve) => { openRoute = resolve; });
+    const started = new Promise<void>((resolve) => { routeStarted = resolve; });
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        routeCalls += 1;
+        routeStarted();
+        await routeGate;
+        return base.routeText(input);
+      },
+    };
+    const rig = setup({}, llm);
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    expect(await releaseHeldMessages(rig, userId)).toBe(1);
+
+    startJobs(rig.deps);
+    await started;
+    const line = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId);
+    expect(line).toBeDefined();
+    if (!line) return;
+    const deleted = await rig.handle(new Request(url(ROUTES.message(line.id)), {
+      method: "DELETE", headers: { authorization: `Bearer ${token}` },
+    }));
+    expect(deleted.status).toBe(200);
+    openRoute();
+
+    const settled = await settledFor(rig, userId, clientId);
+    await stop(rig);
+    expect(settled?.kind).toBe("settled");
+    expect(routeCalls).toBe(1);
+    expect(await rig.store.countUserAnalyses(userId)).toBe(1);
+    expect((await rig.store.getHeldMessage(userId, clientId))?.state).toBe("removed");
+    expect(await rig.store.pendingsFor(userId)).toHaveLength(0);
+    const entries = (await thread(rig, token)).entries;
+    expect(entries.some((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId)).toBe(false);
+    expect(entries.some((e) => e.role === "assistant")).toBe(false);
+  });
+
 });

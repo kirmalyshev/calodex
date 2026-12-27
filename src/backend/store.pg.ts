@@ -6651,24 +6651,31 @@ export async function postgresStore(
     },
     async deleteLine(userId, lineId) {
       if (!UUID.test(lineId)) return false;
-      const rows = await sql`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
-      if (rows.length === 0) return false;
-      const clientId = rows[0].client_id as string | null;
-      if (clientId !== null) {
-        // Deleting the line deletes the words here too, whatever state the answer is in. A row
-        // still waiting becomes removed; a released or terminal row keeps its state for the chain
-        // and the line state it already showed, but keeps no copy of the words.
-        if (HELD_MESSAGE_TRANSITIONS.held.includes("removed")) {
-          await sql`
-            update held_messages set text = '',
-              state = case when state = 'held' then 'removed' else state end,
-              settled_at = case when state = 'held' then ${new Date(now())} else settled_at end
-            where user_id = ${userId} and client_id = ${clientId}`;
-        } else {
-          await sql`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
+      return await inTx(async (tx) => {
+        const rows = await tx`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
+        if (rows.length === 0) return false;
+        const clientId = rows[0].client_id as string | null;
+        if (clientId !== null) {
+          // Deleting the line deletes the words here too, whatever state the answer is in. A row
+          // still active becomes removed; a terminal row keeps the state it already showed, but
+          // keeps no copy of the words. One transaction with the line delete: a crash between the
+          // two must not leave deleted words waiting for a worker.
+          if (HELD_MESSAGE_TRANSITIONS.held.includes("removed") && HELD_MESSAGE_TRANSITIONS.released.includes("removed")) {
+            await tx`
+              update held_messages set text = '',
+                state = case when state in ('held', 'released') then 'removed' else state end,
+                settled_at = case when state in ('held', 'released') then ${new Date(now())} else settled_at end
+              where user_id = ${userId} and client_id = ${clientId}`;
+          } else {
+            await tx`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
+          }
+          // The caller may have read the line before a held answer patched its offer onto it.
+          // Keyed by the held row rather than by that stale read, the offer goes in this same
+          // transaction; otherwise the delete races the answer and leaves a confirmable orphan.
+          await tx`delete from pendings where user_id = ${userId} and held_client_id = ${clientId}`;
         }
-      }
-      return true;
+        return true;
+      });
     },
     async holdMessage(userId, input) {
       return await inTx(async (tx) => {
@@ -6758,10 +6765,10 @@ export async function postgresStore(
     },
 
     async removeHeldMessage(userId, clientId) {
-      if (!HELD_MESSAGE_TRANSITIONS.held.includes("removed")) return false;
+      if (!HELD_MESSAGE_TRANSITIONS.held.includes("removed") || !HELD_MESSAGE_TRANSITIONS.released.includes("removed")) return false;
       const rows = await sql`
         update held_messages set state = 'removed', settled_at = ${new Date(now())}, text = ''
-        where user_id = ${userId} and client_id = ${clientId} and state = 'held'
+        where user_id = ${userId} and client_id = ${clientId} and state in ('held', 'released')
         returning client_id`;
       return rows.length > 0;
     },

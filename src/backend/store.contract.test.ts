@@ -2450,6 +2450,10 @@ function contract(name: string, make: () => Promise<Store>) {
         await s.appendChat(u, [{ role: "user", kind: "text", text: "live after it" }]);
         expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
         const pendingId = crypto.randomUUID();
+        await s.putPending({
+          id: pendingId, userId: u, analysis: meal(u), date: "2026-08-01", expiresAt: Date.now() + 600_000,
+          capturedAt: "2026-08-01T12:30:00.000Z", heldClientId: "h1",
+        });
         expect(await s.writeHeldAnswer(u, "h1", { pendingId, mealId: null, intent: "meal", analysisId: "42" }, [
           { role: "assistant", kind: "text", text: "answer one", speaker: "gabie" },
           { role: "assistant", kind: "text", text: "answer two", speaker: "gabie" },
@@ -2468,6 +2472,12 @@ function contract(name: string, make: () => Promise<Store>) {
         // leave a visible answer on a row still marked as running. The words are no longer needed
         // in the held row once that answer stands: the thread line is their one copy.
         expect((await s.getHeldMessage(u, "h1"))!).toMatchObject({ state: "answered", text: "" });
+        // The delete API may have read the line before the answer patched it. The store write
+        // itself therefore drops an offer this held message made, or a delete in that race would
+        // leave a confirmable card with no line behind it.
+        expect(await s.getPending(u, pendingId)).not.toBeNull();
+        expect(await s.deleteLine(u, thread[0]!.id)).toBe(true);
+        expect(await s.getPending(u, pendingId)).toBeNull();
       });
 
       it("clears the words when the row settles or its line is deleted, in every state", async () => {
@@ -2491,7 +2501,7 @@ function contract(name: string, make: () => Promise<Store>) {
         await s.holdMessage(u, hold("running"));
         expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
         expect(await s.deleteLine(u, (await lineOf("running"))!)).toBe(true);
-        expect((await s.getHeldMessage(u, "running"))).toMatchObject({ state: "released", text: "" });
+        expect((await s.getHeldMessage(u, "running"))).toMatchObject({ state: "removed", text: "" });
 
         await s.holdMessage(u, hold("waiting"));
         expect(await s.deleteLine(u, (await lineOf("waiting"))!)).toBe(true);
@@ -2552,10 +2562,15 @@ function contract(name: string, make: () => Promise<Store>) {
 
         await s.holdMessage(u, hold("h2"));
         expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
-        expect(await s.removeHeldMessage(u, "h2")).toBe(false);
-        expect(await s.settleHeldMessage(u, "h2", "failed")).toBe(true);
-        expect((await s.chatBefore(u, null, 10)).find((m) => m.clientId === "h2")?.heldState).toBe("failed");
-        expect(await s.settleHeldMessage(u, "h2", "answered")).toBe(false);
+        expect(await s.removeHeldMessage(u, "h2")).toBe(true);
+        expect((await s.getHeldMessage(u, "h2"))!.state).toBe("removed");
+        expect(await s.settleHeldMessage(u, "h2", "failed")).toBe(false);
+
+        await s.holdMessage(u, hold("h2b"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.settleHeldMessage(u, "h2b", "failed")).toBe(true);
+        expect((await s.chatBefore(u, null, 10)).find((m) => m.clientId === "h2b")?.heldState).toBe("failed");
+        expect(await s.settleHeldMessage(u, "h2b", "answered")).toBe(false);
       });
 
       it("moves with a merge, goes with account deletion, and never reads across users", async () => {

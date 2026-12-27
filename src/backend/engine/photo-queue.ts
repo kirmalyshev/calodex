@@ -108,6 +108,15 @@ const HANDLERS: Record<JobKind, JobHandler> = {
       const { userId, clientId } = job;
       const input = job.request as MealUpdateRequest;
       const heldRow = input.kind === "note" ? await deps.store.getHeldMessage(userId, clientId) : null;
+      // A released row whose line is gone must not reach the model as an empty message. Deletion
+      // already moved it to removed; a released row with no words is the same fact one store write
+      // older, so close it the same way. Either way the turn keeps no line, and `meal-changed` is
+      // the billed-turn shape that writes none — except nothing here is billed, because this is
+      // before the first model call.
+      if (input.kind === "note" && heldRow !== null && (heldRow.state !== "released" || heldRow.text === "")) {
+        if (heldRow.state === "released") await deps.store.removeHeldMessage(userId, clientId).catch(failed("held message not removed"));
+        return { result: { kind: "meal-changed" }, land: async () => {} };
+      }
       const held = heldRow?.state === "released" ? heldRow : undefined;
       // A CHAT-SENT note names no meal (#1347): the router's own context decides — the same read
       // `/v1/messages` makes — and the meal it lands on is bound to the job mid-write so Home's row

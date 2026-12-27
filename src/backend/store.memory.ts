@@ -765,7 +765,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     const row = heldMessages.get(heldKey(userId, clientId));
     if (row === undefined) return;
     row.text = "";
-    if (row.state === "held" && HELD_MESSAGE_TRANSITIONS.held.includes("removed")) {
+    if ((row.state === "held" || row.state === "released") && HELD_MESSAGE_TRANSITIONS[row.state].includes("removed")) {
       row.state = "removed";
       row.settledAt = now();
     }
@@ -3210,7 +3210,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const i = chat.findIndex((l) => l.id === lineId && l.userId === userId);
       if (i === -1) return false;
       const line = chat[i]!;
-      if (line.clientId !== null) clearHeldText(userId, line.clientId);
+      if (line.clientId !== null) {
+        clearHeldText(userId, line.clientId);
+        for (const [id, pending] of pendings) {
+          if (pending.userId === userId && pending.heldClientId === line.clientId) pendings.delete(id);
+        }
+      }
       chat.splice(i, 1);
       return true;
     },
@@ -3279,7 +3284,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async removeHeldMessage(userId, clientId) {
       const row = heldMessages.get(heldKey(userId, clientId));
-      if (row === undefined || row.state !== "held" || !HELD_MESSAGE_TRANSITIONS.held.includes("removed")) return false;
+      if (row === undefined || (row.state !== "held" && row.state !== "released") || !HELD_MESSAGE_TRANSITIONS[row.state].includes("removed")) return false;
       row.state = "removed";
       row.settledAt = now();
       row.text = "";
