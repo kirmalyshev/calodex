@@ -254,6 +254,25 @@ describe("matcher #637: pool eviction and foreign-head wins", () => {
     ];
     expect(pickId("beans", rows)).toBe("frida:Beans, red, raw");
   });
+  test("salt, sugar, breading or a flavor nobody named loses to the plain row (#1366)", () => {
+    // The treated row is the shorter or equal name each time, so without the rule it answers.
+    const cases: [asked: string, treated: string, plain: string, namesIt: string][] = [
+      ["sprouts", "Sprouts, boiled, with salt", "Sprouts, boiled, without salt", "salted sprouts"],
+      ["seeds", "Seeds, dried, salted", "Seeds, dried, unsalted", "salted seeds"],
+      ["oat drink", "Oat drink, sweetened", "Oat drink, unsweetened", "sweetened oat drink"],
+      ["hake", "Hake, breaded", "Hake, portioned", "breaded hake"],
+      ["oat drink", "Oat drink, flavored", "Oat drink, unsweetened", "flavored oat drink"],
+    ];
+    for (const [asked, treated, plain, namesIt] of cases) {
+      const rows = [ref(treated, 100), ref(plain, 100)];
+      expect(pickId(asked, rows)).toBe(`usda-sr:${plain}`);
+      expect(pickId(namesIt, rows)).toBe(`usda-sr:${treated}`);
+    }
+  });
+  test("a food the catalog has only salted or sweetened is still found (#1366)", () => {
+    expect(pickId("condensed milk", [ref("Condensed milk, sweetened", 330)])).toBe("usda-sr:Condensed milk, sweetened");
+    expect(pickId("sprouts", [ref("Sprouts, boiled, with salt", 36)])).toBe("usda-sr:Sprouts, boiled, with salt");
+  });
   test("a computed dish loses a same-food tie to a table row (#646)", () => {
     // A recipe row is computed FROM the tables' rows — a real table entry for the same food
     // always answers the tie, even the last one in the order.

@@ -25,7 +25,7 @@ import type { EngineDeps } from "./deps.ts";
 import { switchOn } from "./switches.ts";
 import {
   analyzeFoodRow, norm, singular, words, STATES, SUBSTITUTE,
-  CLS_OTHER, CLS_FILLER, CLS_PRODUCT, CLS_COMPOSITE, CLS_PORTION, CLS_CAP,
+  CLS_OTHER, CLS_FILLER, CLS_PRODUCT, CLS_COMPOSITE, CLS_PORTION, CLS_CAP, treatmentsOf,
   type RowAnalysis,
 } from "../food-index.ts";
 
@@ -159,6 +159,8 @@ interface QueryContext {
   /** qAll as an array: iterated once per candidate's flags. */
   qArr: string[];
   wantState: Set<string>; servesCooked: boolean;
+  /** Salt, sugar, breading, a flavor the name itself asks for (`treatmentsOf`). */
+  treatments: number;
   /** Head noun after `lookupWords` rewrites and stripping (last word, normed); may not be in `qAll` when a rewrite changed it. */
   qHead: string | undefined;
 }
@@ -172,6 +174,7 @@ const queryContext = (nameEn: string): QueryContext => {
     qAll, qArr: [...qAll],
     qHead: ((w) => (w === undefined ? undefined : norm(w)))(lookupTokens(nameEn).at(-1)),
     wantState: new Set(wantedStates(q)),
+    treatments: treatmentsOf(nameEn),
     // The set holds plurals and words `singular` mangles ("couscous" -> "couscou"): test both forms.
     servesCooked: q.some((t) => SERVES_COOKED.has(t) || SERVES_COOKED.has(singular(t))),
   };
@@ -205,6 +208,9 @@ const namesAsModifier = (name: string, head: string, query: readonly string[]): 
   // A later segment that carries EVERY query word names the food again ("Plain cake, lemon cake").
   return segs.some(modifier) && !segs.some((x) => x.i > 0 && !x.qual && holdsAll(x));
 };
+
+/** What one treatment nobody asked for costs a row against its plain sibling. */
+const UNASKED_TREATMENT = 0.5;
 
 interface Scored { s: number; sHard: number; extras: number; headOk: boolean }
 function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored): void {
@@ -266,7 +272,11 @@ function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored
   // alone — a preferred source never decides who ties, only which tie it answers (#637 step 2).
   const usda = f.source === "usda-sr" ? 1 : 0;
   out.s = s + usda;
-  out.sHard = s + extrasTerm - Math.min(4, extraHard);
+  // Salt, sugar, breading or a flavor nobody named: the plain row answers first (#1366). Only `sHard` pays — it
+  // orders the rows, `s` meets the floor — so a food the catalog has only salted is still found.
+  let added = 0;
+  for (let b = a.treatments & ~ctx.treatments; b; b &= b - 1) added++;
+  out.sHard = s + extrasTerm - Math.min(4, extraHard) - UNASKED_TREATMENT * added;
   out.extras = extraHard + extraSoft;
   out.headOk = headOk;
 }
