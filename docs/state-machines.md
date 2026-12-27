@@ -69,3 +69,6 @@ A released turn's past ends at its own user line, and its focus follows the same
 offer may be that turn's focus only when `heldClientId` names a held message whose `lineSeq` is
 smaller than the turn's own; among those the newest line wins. An ordinary live offer, and an offer
 made by a later held line, are outside the turn's past even when they stand newer in `pendingsFor`.
+That newest-line choice is the AUTOMATIC focus only. When the client names a live offer in
+`focusMealId`, the held turn has no focus at all; it never falls back to an older held offer in its
+place.

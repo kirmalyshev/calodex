@@ -138,7 +138,8 @@ export async function textTurn(
     const standing = await deps.store.pendingsFor(userId);
     // A held turn's thread stops at its own line, so its automatic focus does too: only an offer
     // a HELD message before that line made is in its past. A live offer — even one standing newer —
-    // belongs to a later turn and is never the plate this correction speaks about.
+    // belongs to a later turn and is never the plate this correction speaks about. Naming that live
+    // offer is no focus at all; it never falls back to an older held one.
     const heldSourceSeq = async (pending: PendingMeal): Promise<number | null> => {
       if (input.held === undefined || pending.heldClientId == null) return null;
       const source = await deps.store.getHeldMessage(userId, pending.heldClientId);
@@ -150,7 +151,7 @@ export async function textTurn(
     focusPending = input.held === undefined
       ? named ?? standing.at(-1) ?? null
       : named !== null && (await heldSourceSeq(named)) !== null ? named : null;
-    if (focusPending === null && input.held !== undefined) {
+    if (focusPending === null && input.held !== undefined && input.focusMealId === undefined) {
       let newestSeq = -1;
       for (const pending of standing) {
         const seq = await heldSourceSeq(pending);
@@ -172,6 +173,12 @@ export async function textTurn(
   const loadFocusImages = focus && (focus.photos ?? 0) > 0
     ? () => modelPhotos(focus.id)
     : undefined;
+
+  const heldStillReleased = async (): Promise<boolean> => {
+    if (input.held === undefined) return true;
+    const current = await deps.store.getHeldMessage(userId, input.held.clientId);
+    return current?.state === "released";
+  };
 
   // The framing below is only ever attached to a turn that IS the answer, and the chips send an
   // option verbatim — so "is this message one of the options" is the whole test. Anything the user
@@ -380,10 +387,7 @@ export async function textTurn(
         // for, but no offer may answer a message that is gone. The write below is still guarded by
         // `writeHeldAnswer`; this read is only what keeps the common case from writing the pending
         // row at all, and a race with it is unwound when the answer write refuses.
-        if (input.held !== undefined) {
-          const current = await deps.store.getHeldMessage(userId, input.held.clientId);
-          if (current?.state !== "released") return { kind: "meal-changed" };
-        }
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
         // Every new proposal sweeps the expired ones: their words have no reason to stay. Housekeeping,
         // so it can never fail the turn it rides on — that turn is already billed.
         await deps.store.pruneExpiredPendings().catch((e) => {
@@ -454,11 +458,13 @@ export async function textTurn(
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
           return applyCorrection(deps, userId, fresh.id, corrected(fresh), fresh.version);
         }
-        return focus !== null
+        if (focus !== null) {
           // The version the focus was READ at: the model call between that read and the write is
           // the window a PATCH can land in (#2695), so the write must be held to it.
-          ? applyCorrection(deps, userId, focus.id, corrected(focus), focus.version)
-          : amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile);
+          return applyCorrection(deps, userId, focus.id, corrected(focus), focus.version);
+        }
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
+        return amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile);
       }
 
       case "redate": {
@@ -474,6 +480,7 @@ export async function textTurn(
         const date = dateMinus(today, clampDayOffset(routed.dayOffset));
         // A column write (#2695): the turn's own read of the offer may predate an amend, and
         // writing that read back whole would undo the correction.
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
         if (await deps.store.setPendingDate(userId, focusPending!.id, date)) {
           const now = (await deps.store.getPending(userId, focusPending!.id)) ?? { ...focusPending!, date };
           // Verdicts recomputed, never the stored ones: the card must describe today's targets.
@@ -637,8 +644,9 @@ async function keep(
     if (!written) {
       // The proposal went in before the answer write so a crash never leaves a carrier line naming
       // no row. When the carrier line is what refuses — above all because the user deleted it —
-      // that row must not survive as an offer with no message behind it.
-      if (result.kind === "proposed") {
+      // that row must not survive as an offer with no message behind it. An amended or re-dated
+      // offer already has its own carrier line, so it is not this turn's row to drop.
+      if (result.kind === "proposed" && result.pendingId !== amended?.id) {
         await deps.store.dropPending(userId, result.pendingId)
           .catch((e: unknown) => console.error(`[eait] held proposal not dropped: ${(e as Error)?.message ?? e}`));
       }
