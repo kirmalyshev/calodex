@@ -205,10 +205,15 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           // Held without access and its turn ended with no answer: her failed send. Resend drops the
           // line and sends the words anew at the end, so there are never two of it.
           const words = entry.text;
+          // Dated by when she wrote it: the food goes to that day.
+          const written = entry.ts;
           const forget = (): Promise<unknown> => api(MESSAGE(entry.id), { method: "DELETE" });
           const resend = (): void => turn(async () => {
-            await forget();
-            return sendHers({ id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text: words, photos: [], capturedAt: new Date().toISOString() });
+            // Kept BEFORE the line is deleted: whatever the new send meets, her words are still here.
+            const anew = { id: crypto.randomUUID(), userId: uid ?? "", kind: "text" as const, text: words, photos: [], capturedAt: written };
+            await outbox.add(anew);
+            try { await forget(); } catch (err) { await outbox.discard(anew.id); throw err; }
+            await flush();
           }, false);
           const act = el("div", "act");
           act.append(smallCta(copy().resend, resend), ts);
