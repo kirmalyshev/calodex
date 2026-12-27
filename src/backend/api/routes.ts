@@ -555,8 +555,11 @@ export function createRouter(
           // a shared address's sign-ins cannot cost a friend their credit.
           limitReferral: () => limit(req, peer, "referral", deps.config.authRateLimitPerHour, HOUR),
           // And the BILLED allowance, for the chat turns that surface takes — the one gate every
-          // road asks, so a paid account is exempt here exactly as on the routes below.
-          limitAnalysis: (userId, typed) => analysisGate(deps, limiter, req, peer?.requestIP(req)?.address, userId, typed),
+          // road asks, so a paid account is exempt here exactly as on the routes below. The page's
+          // request carries no zone, so the account's own is read the way `forAccount` reads it —
+          // the stored one — for the counter's day.
+          limitAnalysis: async (userId, typed) =>
+            analysisGate(await forAccount(deps, userId), limiter, req, peer?.requestIP(req)?.address, userId, typed),
         });
       }
 
@@ -807,8 +810,8 @@ export function createRouter(
       // accounts are scarce, and they are not: the route above hands one to anybody. Counting per
       // address instead means minting a hundred accounts buys nothing. `analysisGate` decides it,
       // ONCE for every road (#1375): an account a purchase keeps in the paid tier is exempt — no
-      // counter on a photo road, its own per-account counter on a typed turn — and a refusal from
-      // it names its scope.
+      // counter on a photo road, its own per-account-per-day counter on a typed turn — and a
+      // refusal from it names its scope.
       //
       // Reported as `cap-exceeded` rather than as a bare 429, so it travels the refusal path the app
       // already renders — `scope: "address"` worded as what it is, because saying "your daily
@@ -823,10 +826,14 @@ export function createRouter(
         const key = req.method === "POST" && (pathname === ROUTES.photo || pathname === ROUTES.photoQueue || pathname === ROUTES.messages) ? turnKey(req) : undefined;
         const replay = key !== undefined && (await store.getTurn(userId, key)) !== null;
         // A chat send and a message edit are TYPED turns; every other road here is a photo one.
+        // A scope-"user" refusal answers through `refusal` — the engine's own `cap-exceeded` sends
+        // no Retry-After, so this one does not either.
         const gate = replay ? null
           : await analysisGate(own, limiter, req, peer?.requestIP(req)?.address, userId, pathname === ROUTES.messages || req.method === "PATCH");
         if (gate !== null) {
-          return tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: gate.scope });
+          return gate.scope === "user"
+            ? refusal({ kind: "cap-exceeded", scope: "user" })
+            : tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: "address" });
         }
       }
 
@@ -1053,7 +1060,11 @@ export function createRouter(
             if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
           } else {
             const gate = await analysisGate(own, limiter, req, peer?.requestIP(req)?.address, userId, body.kind === "note");
-            if (gate !== null) return tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: gate.scope });
+            if (gate !== null) {
+              return gate.scope === "user"
+                ? refusal({ kind: "cap-exceeded", scope: "user" })
+                : tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: "address" });
+            }
           }
         }
         return json(await queueMealUpdate(own, userId, { ...body, ...fields, clientId: fields.clientId }), 202);

@@ -37,6 +37,7 @@
 // would walk around the limit.
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
+import { localDate } from "@eait/shared";
 import type { EngineDeps } from "../engine/deps.ts";
 import { dailyPhotoCap, purchasedLive } from "../engine/entitlement.ts";
 
@@ -212,19 +213,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * The one decision every road that takes the `analysis` allowance makes (#1375), given the account
  * and whether the turn is TYPED. Null lets it through; the answer otherwise carries the refusal's
- * scope — `"address"` for the shared bucket, `"user"` for the paid account's own typed counter —
- * and the seconds `Retry-After` asks for. A replayed turn is answered before this runs and is
- * counted in neither bucket.
+ * scope — `"address"` for the shared bucket, `"user"` for the paid account's own typed counter. A
+ * replayed turn is answered before this runs and is counted in neither bucket.
  *
  * An account `purchasedLive` keeps in the paid tier is exempt from the address. On a photo road it
  * takes NO counter at all — `checkCaps`' paid daily photo cap already bounds it. On a typed road it
- * takes a counter per ACCOUNT at that same number in a bucket of its own, because the spend caps do
- * not bound a typed turn of a paid account at all, so lifting the address limit alone would have
- * left it unlimited. Everybody else is counted per address exactly as before: the limit is what
- * makes minting free accounts worthless.
+ * takes a counter per ACCOUNT per its own DAY at that same number, because the spend caps do not
+ * bound a typed turn of a paid account at all, so lifting the address limit alone would have left
+ * it unlimited. The day is `localDate` in the zone `deps` carries — `forAccount`'s answer — so the
+ * counter resets at the account's midnight, which is what the refusal's words promise.
+ * Everybody else is counted per address exactly as before: the limit is what makes minting free
+ * accounts worthless.
  *
- * An `analysisRateLimitPerDay` of 0 is OFF — for everybody, the typed counter included. A paid cap
- * of 0 means no typed counter, as it means no photo cap.
+ * Only the `"address"` refusal carries `Retry-After`: `checkCaps`' own `cap-exceeded` sends none,
+ * and this scope answers the same shape. An `analysisRateLimitPerDay` of 0 is OFF — for everybody,
+ * the typed counter included. A paid cap of 0 means no typed counter, as it means no photo cap.
  */
 export async function analysisGate(
   deps: EngineDeps,
@@ -233,15 +236,16 @@ export async function analysisGate(
   socketPeer: string | undefined,
   userId: string,
   typed: boolean,
-): Promise<{ scope: "address" | "user"; retryAfter: number } | null> {
+): Promise<{ scope: "address"; retryAfter: number } | { scope: "user" } | null> {
   const perDay = deps.config.analysisRateLimitPerDay;
   if (perDay <= 0) return null;
   if (await purchasedLive(deps, userId)) {
     if (!typed) return null;
     const cap = dailyPhotoCap(deps.config);
     if (cap <= 0) return null;
-    const wait = limiter.check(`typed:${userId}`, { limit: cap, windowMs: DAY_MS });
-    return wait === null ? null : { scope: "user", retryAfter: wait };
+    const day = localDate(deps.config.timezone);
+    const wait = limiter.check(`typed:${userId}:${day}`, { limit: cap, windowMs: DAY_MS });
+    return wait === null ? null : { scope: "user" };
   }
   const address = clientAddress(req, socketPeer);
   const wait = limiter.check(`analysis:${address}`, { limit: perDay, windowMs: DAY_MS });

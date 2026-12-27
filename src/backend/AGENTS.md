@@ -349,8 +349,8 @@ naming it too.
   ONE function takes the allowance on every road — `analysisGate` — and an account a PURCHASE
   keeps in the paid tier (`purchasedLive` in `engine/entitlement.ts`: a live subscription, the
   trial included, or the lifetime unlock; never gifted days or the store-review comp) is exempt
-  (#1375): no counter on a photo road, and a per-ACCOUNT counter at the photo cap's number on a
-  typed turn, refused with `cap-exceeded` scope `user`.
+  (#1375): no counter on a photo road, and on a typed turn a per-ACCOUNT counter at the photo
+  cap's number, counted by the account's OWN DAY and refused `cap-exceeded` scope `user`.
 - **A backup is scheduled and proven by the deploy, not by a comment.** An upload nobody has
   restored is not a backup, and a dump carries medical free text, so it is encrypted before it
   leaves the host.

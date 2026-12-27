@@ -3,7 +3,7 @@ import { inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
-  CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, emptyHealthDay,
+  CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, TIMEZONE_HEADER, emptyHealthDay,
   dateMinus, localDate, NDJSON, OUTCOME_UNKNOWN, type ChatHistoryResponse, type PairCodeResponse, type PhotoEvent, type MealLogged, type PhotoJob,
   type DaysResponse, type MealRecord, type ProfileResponse, type PromoRedeemResponse, type MealProposed, type PendingMealsResponse,
   type ChatEntry, type WeightsResponse,
@@ -2395,7 +2395,8 @@ describe("the analysis limit and a paid account (#1375)", () => {
     const refused = await say(paid.token, ADDRESS);
     expect(refused.status).toBe(429);
     expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
-    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    // The engine's own cap-exceeded sends no Retry-After; a scope-user refusal matches it.
+    expect(refused.headers.get("retry-after")).toBeNull();
     // A second paid account at the same address has its own counter.
     const other = await onboardAt(ADDRESS);
     await sub(other.userId, new Date(Date.now() + 86_400_000).toISOString());
@@ -2460,6 +2461,34 @@ describe("the analysis limit and a paid account (#1375)", () => {
     const refused = await photo(paid.token, ADDRESS);
     expect(refused.status).toBe(429);
     expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "address" });
+  });
+
+  it("resets a paid account's typed counter at the account's own midnight", async () => {
+    setup({ analysisRateLimitPerDay: 1, paidDailyPhotoCap: 2 });
+    // Kiritimati (UTC+14): at 09:30Z it is 23:30 THERE and mid-day at the instance's Berlin, so a
+    // counter that resets at 10:30Z read the account's zone — the instance's day has not ended.
+    const zoned = (token: string, clientId = crypto.randomUUID()) =>
+      lim.handle(new Request(url(ROUTES.messages), {
+        method: "POST",
+        headers: { ...headers(token, ADDRESS), "content-type": "application/json", [TIMEZONE_HEADER]: "Pacific/Kiritimati", [IDEMPOTENCY_KEY]: clientId },
+        body: JSON.stringify({ text: "how much protein?", clientId }),
+      }));
+    setSystemTime(new Date("2026-10-23T09:30:00Z"));
+    try {
+      const paid = await onboardAt(ADDRESS);
+      await sub(paid.userId, new Date(Date.now() + 86_400_000).toISOString());
+      expect((await zoned(paid.token)).status).toBe(200);
+      expect((await zoned(paid.token)).status).toBe(200);
+      const refused = await zoned(paid.token);
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({ error: "cap-exceeded", scope: "user" });
+      // The engine's own cap-exceeded sends no Retry-After; this scope's does not either.
+      expect(refused.headers.get("retry-after")).toBeNull();
+      setSystemTime(new Date("2026-10-23T10:30:00Z")); // 00:30 in Kiritimati — its next day
+      expect((await zoned(paid.token)).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
   });
 });
 

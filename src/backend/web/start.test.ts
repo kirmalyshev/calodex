@@ -9,7 +9,7 @@
 import { prelimCards } from "./page/moment.ts";
 import { frontDoor } from "./page/front-door.ts";
 import { IMG_URL_DIR, say } from "./page/board.ts";
-import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { createHash } from "node:crypto";
 import { dayMonthAt, FIRST_VERDICT_VERSION, ONBOARDING_ORDER_VERSION } from "@eait/shared";
@@ -3556,6 +3556,27 @@ describe("chat on the web: a paid account and the address allowance (#1375)", ()
       .toBe("/start/chat");
     const refused = await post("/start/chat/say", { text: "and yesterday?" }, gifted.session);
     expect(refused.headers.get("location")).toBe("/start/chat?notice=cap-address");
+  });
+
+  it("resets the typed counter at the ACCOUNT's midnight — the page's request carries no zone", async () => {
+    router({ ...CONFIG, paidDailyPhotoCap: 1 });
+    const paid = await onboarded("web-zoned");
+    await pay(paid.userId);
+    // Kiritimati (UTC+14): its midnight falls at 10:00Z, while the instance's Berlin day continues —
+    // so a counter that lets the turn through at 10:30Z read the stored zone, not `ctx.deps`'.
+    await store.setTimezone(paid.userId, "Pacific/Kiritimati");
+    setSystemTime(new Date("2026-10-23T09:30:00Z")); // 23:30 in Kiritimati
+    try {
+      expect((await post("/start/chat/say", { text: "how much protein?" }, paid.session)).headers.get("location"))
+        .toBe("/start/chat");
+      expect((await post("/start/chat/say", { text: "and yesterday?" }, paid.session)).headers.get("location"))
+        .toBe("/start/chat?notice=cap-user");
+      setSystemTime(new Date("2026-10-23T10:30:00Z")); // 00:30 in Kiritimati — its next day
+      expect((await post("/start/chat/say", { text: "and tomorrow?" }, paid.session)).headers.get("location"))
+        .toBe("/start/chat");
+    } finally {
+      setSystemTime();
+    }
   });
 });
 
