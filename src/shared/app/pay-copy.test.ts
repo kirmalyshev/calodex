@@ -432,10 +432,10 @@ describe("the subscribe dock and a refused photo", () => {
     }
   });
 
-  it("a refused photo: a note until paid, the title alone while the server catches up, nothing once entitled", () => {
-    expect(heldPhotoWords(pay, { entitled: false, paid: false })).toEqual({ title: pay.heldTitle, note: pay.heldNote });
-    expect(heldPhotoWords(pay, { entitled: false, paid: true })).toEqual({ title: pay.heldTitle, note: null });
-    expect(heldPhotoWords(pay, { entitled: true, paid: false })).toBeNull();
+  it("a refused photo: the note only while a subscription is needed, the title alone while the server catches up", () => {
+    expect(heldPhotoWords(pay, { blocked: true, paid: false })).toEqual({ title: pay.heldTitle, note: pay.heldNote });
+    expect(heldPhotoWords(pay, { blocked: true, paid: true })).toEqual({ title: pay.heldTitle, note: null });
+    expect(heldPhotoWords(pay, { blocked: false, paid: false })).toBeNull();
   });
 
   it("the web's dock reads free days from the plans it sells, by the plans page's own rule", () => {

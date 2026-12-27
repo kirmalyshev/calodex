@@ -4027,14 +4027,16 @@ export function dockLabel(
 }
 
 /**
- * The words of a PHOTO refused for no subscription one rule for every row and bubble that draws one. Null once entitled: the refusal keeps its own words and retry. While the store has the
- * money and the server has not agreed, no promise: the catching-up card under it says the rest.
+ * The words of a PHOTO refused for no subscription, one rule for every row and bubble that draws one.
+ * Only while a subscription is really needed (`blockedAsk`), or while the store has the money and the
+ * server has not agreed (no promise then: the catching-up card says the rest). Null otherwise, as when
+ * analyses arrived later: the refusal keeps its own words and a retry, and nothing sends itself.
  */
 export function heldPhotoWords(
   pay: Pick<PayCopy, "heldTitle" | "heldNote">,
-  { entitled, paid }: { entitled: boolean; paid: boolean },
+  { blocked, paid }: { blocked: boolean; paid: boolean },
 ): { title: string; note: string | null } | null {
-  return entitled ? null : { title: pay.heldTitle, note: paid ? null : pay.heldNote };
+  return blocked || paid ? { title: pay.heldTitle, note: paid ? null : pay.heldNote } : null;
 }
 
 /** Whether a picked plan may be offered as free days: the web plans page's title and dock. A discount replaces the trial. */

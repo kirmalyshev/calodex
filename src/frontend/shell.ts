@@ -28,6 +28,7 @@ import { chatScreenCopyFor } from "../shared/app/chat-copy.ts";
 import { sourcesCopyFor } from "../shared/app/sources-copy.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
 import { heldPhotoWords, payCopyFor } from "../shared/app/pay-copy.ts";
+import { blockedAsk } from "../shared/entitlement.ts";
 import { ico, tagx } from "../shared/ui/kit.ts";
 import { joinsQueue } from "../shared/outbox.ts";
 import { keptState, outcomeUnknown } from "../shared/results.ts";
@@ -633,7 +634,7 @@ export function keptLineEl(
     li.append(row, failBadge(e.id, act.resend, act.drop));
   } else {
     const waits = e.kind === "photo" && e.held!.kind === "subscription-required"
-      ? heldPhotoWords(payCopyFor(lang), { entitled: profileCache?.entitlement.active === true, paid: false })
+      ? heldPhotoWords(payCopyFor(lang), { blocked: blockedAsk(profileCache) !== null, paid: false })
       : null;
     if (waits !== null) {
       const dl = el("div", "dl");
