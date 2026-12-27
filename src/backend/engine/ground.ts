@@ -33,7 +33,7 @@ import {
 const FLOOR = -6;
 
 /** Words in a recognised name that carry no food: dropped from the lookup, not required of the row. */
-const STOP = new Set(["with", "and", "in", "of", "the", "plain", "pieces", "piece", "slice", "slices", "whole", "cooking"]);
+const STOP = new Set(["with", "and", "in", "of", "the", "plain", "pieces", "piece", "slice", "slices", "chunk", "chunks", "whole", "cooking"]);
 /** What the model says about preparation -> the catalog's word for it. */
 const COOKED_AS: Record<string, string[]> = {
   roast: ["roasted"], roasted: ["roasted"], fried: ["fried"], fry: ["fried"],
@@ -79,6 +79,8 @@ const REWRITES: [RegExp, string][] = [
   // #903: a bare oil is a plain vegetable oil; as "oil" alone it ties every "Oil, <x>" row and the
   // shortest name ("Oil, oat") wins.
   [/^\s*(?:cooking\s+)?oil\s*$/gi, "vegetable oil"],
+  // #1373: chocolate is what these are, not a flavor added to them.
+  [/^\s*(truffles?|fudge)\s*$/gi, "chocolate $1"],
   // The plate calls it "french fries"; the catalog calls it "potatoes, french fried". The rewrite
   // keeps "fried" as the wanted preparation and lets "potato" name the food (#615 review).
   [/\bfrench fries\b/gi, "french fried potatoes"], [/\bfries\b/gi, "french fried potatoes"],
@@ -315,8 +317,14 @@ export function pickFood(
   nameEn: string, candidates: FoodRef[], sources: readonly string[] = SOURCE_ORDER,
 ): Complete | null {
   const hit = pickWith(nameEn, candidates, sources, UNASKED_TREATMENT);
-  // A plain row that itself misses the floor must not hide a treated one above it (#1366).
-  return hit || !candidates.some((f) => analyzeFoodRow(f).treatments) ? hit : pickWith(nameEn, candidates, sources, 0);
+  const want = new Set(wantedStates(words(rewrite(nameEn))));
+  const prepared = (f: Complete | null) => f !== null && analyzeFoodRow(f).states.some((t) => want.has(t));
+  if (hit && (want.size === 0 || prepared(hit))) return hit;
+  if (!candidates.some((f) => analyzeFoodRow(f).treatments)) return hit;
+  // A plain row must not hide a treated one when it misses the floor itself (#1366), or when only the
+  // treated one is prepared as asked: fried semolina with sugar over a dry semolina (#1373).
+  const treated = pickWith(nameEn, candidates, sources, 0);
+  return !hit || prepared(treated) ? treated : hit;
 }
 
 function pickWith(

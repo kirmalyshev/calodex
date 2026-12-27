@@ -278,6 +278,29 @@ describe("matcher #637: pool eviction and foreign-head wins", () => {
     expect(pickId("sprouts", [weak, ref("Sprouts, canned, drained, solids, with salt", 20)]))
       .toBe("usda-sr:Sprouts, canned, drained, solids, with salt");
   });
+  test("a plain row of another table answers before the own table's treated one (#1374)", () => {
+    const own = src("bls", "Sprouts, boiled, with salt", 36), other = ref("Sprouts, boiled, without salt", 36);
+    expect(pickFood("sprouts", [own, other], preferredSources("de"))?.id).toBe(other.id);
+    expect(pickFood("sprouts", [own], preferredSources("de"))?.id).toBe(own.id);
+  });
+  test("the asked preparation outweighs a sugar nobody named (#1373)", () => {
+    const fried = src("bls", "Semolina slices fried, with sugar and cinnamon", 220), dry = ref("Semolina, enriched", 360);
+    expect(pickFood("semolina slices fried", [dry, fried], preferredSources("de"))?.id).toBe(fried.id);
+    // …but not when a plain row is prepared as asked too.
+    const plain = ref("Sprouts, boiled, without salt", 36), salted = src("bls", "Sprouts, boiled, with salt", 36);
+    expect(pickFood("boiled sprouts", [salted, plain], preferredSources("de"))?.id).toBe(plain.id);
+  });
+  test("truffles and fudge are chocolate, whatever the country (#1373)", () => {
+    const rows = [src("bls", "Rum truffles", 380), src("matvaretabellen", "Chocolate truffles", 600)];
+    expect(lookupWords("truffles")).toEqual(["chocolate", "truffle"]);
+    for (const c of [null, "de"]) expect(pickFood("truffles", rows, preferredSources(c))?.id).toBe(rows[1]!.id);
+    expect(lookupWords("black truffle")).toEqual(["black", "truffle"]);
+  });
+  test("chunks are a cut, not a food: the plain row is found (#1373)", () => {
+    expect(lookupWords("pineapple chunks")).toEqual(["pineapple"]);
+    expect(pickId("pineapple chunks", [ref("Pineapple, frozen, chunks, sweetened", 86), ref("Pineapple, raw", 50)]))
+      .toBe("usda-sr:Pineapple, raw");
+  });
   test("a computed dish loses a same-food tie to a table row (#646)", () => {
     // A recipe row is computed FROM the tables' rows — a real table entry for the same food
     // always answers the tie, even the last one in the order.
