@@ -27,7 +27,7 @@ import { attemptOf } from "./outbox.ts";
 import { keepsALine } from "./results.ts";
 import type { ConfirmMealResult, HandleTextResult, MealLogged, MealProposed, RefusedTurn, TargetGone } from "./results.ts";
 import {
-  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, livePendings,
+  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, livePendings, retirablePendings,
   threadReducer, type ThreadEntry,
 } from "./thread.ts";
 
@@ -524,7 +524,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
           //
           // A new estimate cancels every older one for real; a question leaves them alone.
           if (result.kind === "proposed") {
-            for (const stale of livePendings(state.entries)) {
+            for (const stale of retirablePendings(state.entries)) {
               if (stale === result.pendingId) continue;
               settledPendings.add(stale);
               void deps.client().cancelPending(stale).catch(() => {});
@@ -729,7 +729,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
       // real. A kept turn cannot land after a newer live one — a turn said while kept ones wait joins
       // their end (`waiting`) — so the newest to land is the newest asked for, a Send again included.
       // The result's OWN id is skipped the way `send`'s is: a refresh may have restored it already.
-      for (const stale of livePendings(state.entries)) {
+      for (const stale of retirablePendings(state.entries)) {
         if (stale === result.pendingId) continue;
         settledPendings.add(stale);
         void deps.client().cancelPending(stale).catch(() => {});

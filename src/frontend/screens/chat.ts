@@ -13,7 +13,7 @@ import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
-import { fromHistory, lineStillThere, proposalLive, threadRows } from "../../shared/thread-rows.ts";
+import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
 import { foodSearchSheet } from "./food-search.ts";
@@ -22,7 +22,7 @@ import { numbersCopyFor } from "../../shared/app/numbers-copy.ts";
 import { STARTER_ICONS, chatScreenCopyFor, coachRowIcon, starterRows } from "../../shared/app/chat-copy.ts";
 import { countText, spellUnit, wholeNumbers, kcalNumbers, UNIT_KCAL, LANG_TAG } from "../../shared/lang.ts";
 import type { IconName } from "../../shared/ui/icons.ts";
-import type { CoachFocus, MealRecord } from "@eait/shared";
+import type { CoachFocus, MealProposed, MealRecord } from "@eait/shared";
 import type {
   ChatHistoryResponse, DayResponse,
   AttachPhotosResponse, MessageResponse, PendingMealsResponse, PhotoLast, ProfileResponse,
@@ -34,8 +34,8 @@ import { failureOf, outbox } from "../outbox.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
-  COPY, MESSAGE, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, UNKNOWN, clear, composerRow, el, flush,
-  failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
+  COPY, MESSAGE, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, clear, composerRow, el, flush,
+  dropKept, failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
   MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, type Frame,
 } from "../shell.ts";
 import {
@@ -127,8 +127,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   let applied = 0;
   /** What the thread on screen was drawn from, so a poll that found nothing new leaves it alone. */
   let drawn = "";
-  /** Lines seen waiting for their answer: the ones whose offer may arrive while the screen is up. */
-  const waited = new Set<string>();
+  /** The offers held messages made: each stands under its own line. Kept when a read fails. */
+  let heldOffers: MealProposed[] = [];
   const draw = async (poll = false): Promise<void> => {
     // A failed read is still THROWN, after the drawing: a turn that wrote and could not re-read says
     // so (#529). Only what is drawn in the meantime changed.
@@ -141,26 +141,21 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       if (err instanceof Unauthenticated) throw err;
       unread = err;
     }
+    // The open offers in the same pass: an offer adds no line, so only the two together say what a
+    // line's `pendingId` stands for. Read AFTER the thread, or an answer landing between is missed.
+    const offers = await api<PendingMealsResponse>(PENDING).catch(() => null);
+    // A newer draw began meanwhile: it paints, this one would put older lines back.
+    if (mine !== issued) return;
+    if (offers !== null) heldOffers = offers.proposals.filter((p) => p.held === true);
     const entries = lastThreadEntries();
     const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid);
-    for (const e of entries) if (e.role === "user" && e.kind === "text" && e.held === "waiting") waited.add(e.id);
-    // Only for a line that was waiting (or on the first draw, which an answer can race): an offer
-    // she has just dropped is not asked for again.
-    /** The line whose offer could not be read: not known to have timed out. */
-    let offerUnread: string | null = null;
-    const at = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
-    const proposing = entries[at];
-    if (proposing?.role === "user" && proposing.kind === "text" && (mine === 1 || waited.has(proposing.id))
-      && proposing.pendingId !== heldProposal()?.pendingId && entries[at + 1]?.role !== "assistant"
-      && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === proposing.pendingId)) {
-      const offers = await api<PendingMealsResponse>(PENDING).catch(() => null);
-      const offer = offers?.proposals.find((p) => p.pendingId === proposing.pendingId);
-      // A newer draw began while the offers were out: it paints, this one would put older lines back.
-      if (mine !== issued) return;
-      if (offers === null) { offerUnread = proposing.id; waited.add(proposing.id); }
-      else if (proposing.held === undefined) waited.delete(proposing.id);
-      if (offer !== undefined) setHeldProposal(offer);
-    }
+    /** A line that proposed a meal and has neither a card nor an answer under it, offers unread: not timed out. */
+    const last = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
+    const proposing = entries[last];
+    const offerUnread = offers === null && proposing?.role === "user" && proposing.kind === "text"
+      && proposing.pendingId !== heldProposal()?.pendingId && entries[last + 1]?.role !== "assistant"
+      && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === proposing.pendingId)
+      ? proposing.id : null;
 
     // With access, a waiting message is being answered: read again until the answer is under it.
     if (heldPoll !== null) clearTimeout(heldPoll);
@@ -175,10 +170,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // says so. Read the offers before calling that line timed out.
     const pending = heldProposal()?.pendingId;
     if (pending !== undefined && entries.some((e) => e.kind === "meal" && e.mealId === pending)) setHeldProposal(null);
-    const held = heldProposal();
+    heldOffers = heldOffers.filter((p) => !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === p.pendingId));
+    const single = heldProposal();
+    const held = single !== null && heldOffers.some((p) => p.pendingId === single.pendingId) ? null : single;
     const heldTimedOut = held !== null && !proposalLive(held.expiresAt, Date.now());
 
-    const from = JSON.stringify([entries, held?.pendingId, heldTimedOut, offerUnread]);
+    const from = JSON.stringify([entries, held?.pendingId, heldTimedOut, offerUnread, heldOffers.map((p) => p.pendingId)]);
     if (poll && from === drawn) return;
     drawn = from;
 
@@ -194,8 +191,17 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const lastProposing = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
     // The rows are the phone's own (`threadRows`): her bubble and what became of it, or a line of his.
     const stored = new Map(entries.map((e) => [e.id, e]));
+    // A failed line that a kept turn stands in for is drawn once, as that turn.
+    const replaced = new Set(keptLines.flatMap((e) => e.replacesLineId ?? []));
+    const offered = (pendingId: string | null) => heldOffers.find((p) => p.pendingId === pendingId);
+    const offerCard = (p: MealProposed): HTMLElement => proposalCard(p, turn, {
+      lead: copy().proposalCheck, accept: copy().proposalAccept, decline: copy().proposalDecline,
+      ...(proposalLive(p.expiresAt, Date.now()) ? {} : { expired: copy().expired }),
+    });
+    const placed = new Set<string>();
     for (const row of threadRows(fromHistory(entries))) {
       const entry = stored.get(row.entry.id)!;
+      if (replaced.has(entry.id)) continue;
       if (entry.role === "user") {
         const next = row.kind === "me" && row.outcome !== null ? stored.get(row.outcome.id) : undefined;
         const li = el("li", `me${entry.kind === "photo" ? " pic" : ""}${rise(entry.id, idx++)}`);
@@ -226,7 +232,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // Its proposal is gone with nothing answering it (no card, no reply, not held): it timed
         // out, and after a reload that is all the page can know. Her failed send, as on the phone:
         // the red ! and Resend; the line is stored, so the ! offers Resend alone.
-        if (entry === entries[lastProposing] && entry.id !== offerUnread && entry.kind === "text" && entry.pendingId !== held?.pendingId
+        const offer = entry.kind === "text" && meal === null ? offered(entry.pendingId) : undefined;
+        if (offer !== undefined) {
+          placed.add(offer.pendingId);
+          li.classList.add("mealb");
+          li.append(offerCard(offer), ts);
+        } else if (entry === entries[lastProposing] && entry.id !== offerUnread && entry.kind === "text" && entry.pendingId !== held?.pendingId
           && next === undefined
           && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === entry.pendingId)) {
           const words = entry.text;
@@ -236,33 +247,27 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           li.classList.add("failed");
           li.append(act, failBadge(entry.id, resend));
         } else if (entry.kind === "text" && entry.held === "failed") {
-          // Held without access and its turn ended with no answer: her failed send. Resend drops the
-          // line and sends the words anew at the end, so there are never two of it.
-          const words = entry.text;
-          // Dated by when she wrote it: the food goes to that day.
-          const written = entry.ts;
-          const forget = (): Promise<unknown> => api(MESSAGE(entry.id), { method: "DELETE" });
+          // Held without access and its turn ended with no answer: her failed send. Resend is ONE
+          // send that names this line; the server drops the line in the write that keeps the words.
+          const line = entry;
           const resend = (): void => turn(async () => {
             // With no account read there is nowhere to keep her words: nothing is touched.
             if (uid === null) throw new Said(COPY.somethingWrong);
-            // Kept BEFORE the line is deleted, and HELD so no drain sends it while the delete is out.
-            const anew = { id: crypto.randomUUID(), userId: uid, kind: "text" as const, text: words, photos: [], capturedAt: written };
-            await outbox.add({ ...anew, held: { kind: UNKNOWN } });
-            try {
-              await forget();
-            } catch (err) {
-              // The copy goes only when her line is seen to be still there: a delete that ran and lost
-              // its answer would otherwise leave her words nowhere.
-              const there = await lineStillThere((before) => api<ChatHistoryResponse>(`${MESSAGES}?limit=30${before === undefined ? "" : `&before=${before}`}`), entry);
-              if (there === true) await outbox.discard(anew.id);
-              throw err;
+            // The line's own id the first time, so another tab or device is answered as a replay.
+            if (!outbox.entries.some((e) => e.userId === uid && e.replacesLineId === line.id)) {
+              await outbox.add({
+                id: line.id, userId: uid, kind: "text", text: line.text, photos: [], replacesLineId: line.id,
+                capturedAt: line.capturedAt ?? line.ts,
+                ...(line.focusMealId ? { focusMealId: line.focusMealId } : {}),
+                ...(line.focusMealNote ? { focusMealNote: true as const } : {}),
+              });
             }
-            await outbox.resend(anew.id, uid);
+            void flush();
           }, false);
           const act = el("div", "act");
           act.append(smallCta(copy().resend, resend), ts);
           li.classList.add("failed");
-          li.append(act, failBadge(entry.id, resend, (): void => turn(async () => { await forget(); }, false)));
+          li.append(act, failBadge(entry.id, resend, (): void => turn(async () => { await api(MESSAGE(line.id), { method: "DELETE" }); }, false)));
         } else {
           li.append(ts);
         }
@@ -324,6 +329,14 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       }
     }
 
+    // An offer whose words are not on this page stands on its own, as the live one does.
+    for (const p of heldOffers) {
+      if (placed.has(p.pendingId) || entries.some((e) => e.role === "user" && e.kind === "text" && e.pendingId === p.pendingId)) continue;
+      const li = el("li", `me mealb${rise(`prop:${p.pendingId}`, idx++)}`);
+      li.append(offerCard(p), el("div", "ts", timeFmt(new Date())));
+      list.append(li);
+    }
+
     // The live answer's suggestion rows — the option card, under the line they follow.
     const lastEntry = entries.at(-1);
     if (liveAnswer !== null && liveAnswer.suggestions.length > 0 &&
@@ -343,7 +356,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // still runs INSIDE this turn with the controls locked, the way it did before #4650.
       const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } }, false);
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-      const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); }, false);
+      const drop = (): void => turn(async () => { await dropKept(e); void flush(); }, false);
       const li = keptLineEl(e, "li", { resend, drop });
       li.className += rise(e.id, idx++);
       list.append(li);
@@ -793,7 +806,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // again is a second paid analysis. Read back once, when this screen opens holding nothing: the
   // newest the server holds, which `draw` drops like any other once a card in the thread answers it.
   // A failed read is no card, as before.
-  if (heldProposal() === null) setHeldProposal((await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals.at(-1) ?? null);
+  if (heldProposal() === null) setHeldProposal((await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals.findLast((p) => p.held !== true) ?? null);
   // Offline, the screen still opens: on the thread it last had, the turns it is keeping, and a
   // composer that keeps what is sent.
   await draw().catch((err: unknown) => { if (err instanceof Unauthenticated) throw err; });

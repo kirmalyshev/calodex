@@ -70,6 +70,8 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
     // Without access the server holds the words and answers once there is some; an older one ignores this and refuses.
     holdUnpaid: true,
     ...(entry.focusMealId ? { focusMealId: entry.focusMealId } : {}),
+    ...(entry.focusMealNote ? { focusMealNote: true as const } : {}),
+    ...(entry.replacesLineId ? { replacesLineId: entry.replacesLineId } : {}),
   };
   // Streamed like the photo send: a routed turn can be silent for tens of seconds (#70), the
   // server's keepalives hold it open, and its progress lines reach `onLine` as they arrive.
