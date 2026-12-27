@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { FoodRef } from "@eait/shared";
-import { buildFoodIndex } from "./food-index.ts";
+import { buildFoodIndex, treatmentsOf } from "./food-index.ts";
 import { lookupWords } from "./engine/ground.ts";
 
 const ref = (name_en: string | null, over: Partial<FoodRef> = {}): FoodRef => ({
@@ -115,5 +115,25 @@ describe("the index answers the words lookupWords actually sends", () => {
       "Cookies, chocolate chip, commercially prepared, regular, higher fat, unenriched",
     ]);
     expect(candidates(idx, "apple pie")).toEqual(["Pie, apple, commercially prepared, enriched flour"]);
+  });
+});
+
+describe("treatmentsOf reads what was added to the plain food (#1366)", () => {
+  test("each treatment is its own", () => {
+    const seen = ["Peas, with salt", "Oat drink, sweetened", "Hake, breaded", "Oat drink, chocolate"].map(treatmentsOf);
+    expect(seen.every((t) => t > 0)).toBe(true);
+    expect(new Set(seen).size).toBe(seen.length);
+  });
+  test("other words for the same treatment are the same", () => {
+    for (const n of ["Seeds, salted", "Peas, salt added", "Kale stewed (with fat and salt)"])
+      expect([n, treatmentsOf(n)]).toEqual([n, treatmentsOf("Peas, with salt")]);
+    for (const n of ["Lemonade, with sugar(s)", "Cereal, sugared"])
+      expect([n, treatmentsOf(n)]).toEqual([n, treatmentsOf("Oat drink, sweetened")]);
+    expect(treatmentsOf("Yogurt, flavoured")).toBe(treatmentsOf("Yogurt, flavored"));
+  });
+  test("a name that denies the treatment has none", () => {
+    for (const n of ["Peas, without salt", "Seeds, unsalted", "Peas, no salt added", "Peas, with no added salt",
+      "Oat drink, unsweetened", "Oat drink, not sweetened", "Compote, without added sugar", "Peas, raw"])
+      expect([n, treatmentsOf(n)]).toEqual([n, 0]);
   });
 });
