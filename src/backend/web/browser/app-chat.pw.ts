@@ -1069,7 +1069,7 @@ test("Resend of a held message sends nothing before the delete is answered", asy
   await expect.poll(() => calls).toEqual(["delete asked"]);
   // Another road to the outbox while the delete is still out.
   const flushed = page.waitForResponse((res) => res.url().endsWith("/api/v1/profile"));
-  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await page.evaluate("dispatchEvent(new Event('online'))");
   await flushed;
   await page.waitForTimeout(1000);
   expect(calls).toEqual(["delete asked"]);
@@ -1086,6 +1086,28 @@ test("Resend of a held message whose delete is refused leaves the old line alone
   const refused = page.waitForResponse((res) => res.url().endsWith("/api/v1/messages/held-1"));
   await page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
   await refused;
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  expect(sends).toEqual([]);
+});
+
+test("Resend of an old held message whose delete is refused leaves one line, however far back it is", async ({ inWebApp: page }) => {
+  const sends: unknown[] = [];
+  const old = { ...heldLine("failed"), seq: 3 };
+  const newer = { id: "a-9", seq: 9, ts: new Date().toISOString(), role: "assistant", kind: "text", text: "Something newer.", speaker: null };
+  let asked = false;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json:
+    r.request().url().includes("before=9") ? { entries: [old], before: null }
+    : asked ? { entries: [newer], before: 9 }
+    : { entries: [old, newer], before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => { asked = true; return r.fulfill({ status: 500, json: { error: "internal" } }); });
+  await page.route("**/api/v1/messages", (r) => { if (r.request().method() === "POST") sends.push(1); return r.fallback(); });
+  await page.reload();
+  const answered = page.waitForResponse((res) => res.url().includes("before=9"));
+  await page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+  await answered;
+  await page.waitForTimeout(500);
+  asked = false;
   await page.reload();
   await expect(heldLines(page)).toHaveCount(1);
   expect(sends).toEqual([]);
