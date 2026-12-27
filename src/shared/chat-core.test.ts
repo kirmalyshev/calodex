@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createChatCore, createInflightCount, type ChatClient, type ChatCore, type Failure, type QueuedTurn } from "./chat-core.ts";
-import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
+import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, HeldMessageResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
 import type { ConfirmMealResult, HandleTextResult, TargetGone } from "./results.ts";
 import { chatRows, hasLiveSuggestions, visibleEntries } from "./thread.ts";
 import type { ThreadEntry } from "./thread.ts";
@@ -33,7 +33,7 @@ const offline: Failure = { kind: "offline", refusal: false };
 
 
 function harness(o: {
-  send?: () => Promise<HandleTextResult>;
+  send?: () => Promise<HandleTextResult | HeldMessageResponse>;
   confirm?: () => Promise<ConfirmMealResult>;
   pages?: (ChatHistoryResponse | Promise<ChatHistoryResponse>)[];
   profile?: ProfileResponse | null;
@@ -538,3 +538,23 @@ describe("the outbox (#708)", () => {
   });
 });
 
+
+describe("words the server holds for an account without access", () => {
+  const heldPage = (clientId: string): ChatHistoryResponse => page([{ ...userLine("two eggs", { clientId }), held: "waiting" } as ChatEntry]);
+
+  it("stay one plain message, with nothing drawn under it", async () => {
+    const { core } = harness({ send: () => Promise.resolve({ kind: "held", clientId: "c1" }), pages: [heldPage("c1")] });
+    await core.send("two eggs");
+    await settle();
+    expect(core.state.entries.map((e) => e.role)).toEqual(["user"]);
+    expect(core.state.entries[0]).toMatchObject({ text: "two eggs", held: "waiting" });
+    expect(core.state.busy).toBe(false);
+  });
+
+  it("held from the queue: the thread is read back and nothing else is drawn", async () => {
+    const { core } = harness({ pages: [heldPage("q1")] });
+    await core.landed({ kind: "held", clientId: "q1" }, { id: "q1", text: "two eggs" });
+    await settle();
+    expect(core.state.entries.map((e) => e.role)).toEqual(["user"]);
+  });
+});

@@ -21,7 +21,7 @@
 
 import { scriptedLine } from "./chat.ts";
 import { mayHaveSpentGrant } from "./entitlement.ts";
-import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
+import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, HeldMessageResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
 import type { Lang } from "./types.ts";
 import { attemptOf } from "./outbox.ts";
 import { keepsALine } from "./results.ts";
@@ -34,7 +34,7 @@ import {
 /** The four calls the orchestration makes. The app's `Client` is one; a test's fake is another. */
 export interface ChatClient {
   chatHistory(before?: number): Promise<ChatHistoryResponse>;
-  sendMessage(text: string, focusMealId?: string, clientId?: string, capturedAt?: string): Promise<HandleTextResult>;
+  sendMessage(text: string, focusMealId?: string, clientId?: string, capturedAt?: string): Promise<HandleTextResult | HeldMessageResponse>;
   confirmPending(pendingId: string): Promise<ConfirmMealResult>;
   cancelPending(pendingId: string): Promise<{ kind: "cancelled" | "expired" } | MealLogged>;
   /**
@@ -183,7 +183,7 @@ export interface ChatCore {
    * `send` carries the words and id of a turn the core never saw — one that ran as a job (#1347):
    * the live bubble lands first, so the page's stored line can seat this result under it.
    */
-  landed(result: HandleTextResult, send?: { id: string; text: string }): Promise<void>;
+  landed(result: HandleTextResult | HeldMessageResponse, send?: { id: string; text: string }): Promise<void>;
   /**
    * Delete one of the user's own stored lines (#608). Resolves to the date whose meal went with
    * it — the caller refreshes that day — or null when only a line went, or nothing did.
@@ -511,6 +511,8 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
         const stillLive = inflightIds.has(asked);
         // The turn is on the server now; the page fetched below carries this bubble under its own id.
         inflightIds.delete(asked);
+        // Held without access: her bubble stands as it is, and the page's stored line takes its place.
+        if (result.kind === "held") { await load(() => true); return; }
         // Today's meal, or nothing: a re-date to yesterday must not leave yesterday in focus.
         if ("mealId" in result) focusMealId = result.date === deps.today() ? result.mealId : null;
         if (stillLive || result.kind === "proposed") {
@@ -701,7 +703,13 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
 
   const say = (text: string): void => push({ id: uid(), role: "assistant", result: { kind: "answered", text } });
 
-  const landed = async (result: HandleTextResult, send?: { id: string; text: string }): Promise<void> => {
+  const landed = async (result: HandleTextResult | HeldMessageResponse, send?: { id: string; text: string }): Promise<void> => {
+    // Held without access: the server keeps the line, and the page is all there is to show.
+    if (result.kind === "held") {
+      if (send !== undefined) inflightIds.delete(send.id);
+      await load(() => true);
+      return;
+    }
     // A result whose SEND the core never saw — it ran as a job and only the outcome came back
     // (#1347): the user's own words ride in with it, the bubble `send` itself would have drawn.
     // The stored page supersedes it by clientId, and sitting right before this turn's entry is
