@@ -10,7 +10,7 @@ import { fakePush } from "../push/fake.ts";
 import { memoryStore } from "../store.memory.ts";
 import { postgresStore } from "../store.pg.ts";
 import type { Store } from "../store.ts";
-import { chatHistory, handleText, pendingMeals, type EngineDeps } from "./index.ts";
+import { chatHistory, handleText, pendingMeals, recentLines, type EngineDeps } from "./index.ts";
 
 const PG_URL = process.env.TEST_DATABASE_URL;
 const TEST_POOL = 2;
@@ -131,6 +131,100 @@ function resendSuite(name: string, openStore: () => Promise<Store> | Store) {
       const lines = await store.chatBefore(userId, null, 20);
       expect(lines.some((m) => m.id === old.id)).toBe(false);
       expect(lines.filter((m) => m.clientId === old.id && m.text === "rice with chicken")).toHaveLength(1);
+    });
+
+    it("keeps a failed line out of the recent lines a live resend routes with", async () => {
+      const base = demoPorts();
+      const recents: string[][] = [];
+      const llm: LlmPorts = {
+        ...base,
+        routeText: async (input) => {
+          recents.push((input.recent ?? []).map((line) => line.text));
+          return base.routeText(input);
+        },
+      };
+      const store = await open();
+      const deps = depsFor(store, llm);
+      const userId = await account(store);
+      await access(store, userId);
+      await store.appendChat(userId, Array.from({ length: 25 }, (_, i) =>
+        ({ role: "user" as const, kind: "text" as const, text: `visible ${i + 1}` })));
+      const old = await failedHeldLine(store, userId, "rice with chicken");
+      const tail = Array.from({ length: 6 }, (_, i) => `visible ${i + 20}`);
+
+      expect((await recentLines(deps, userId, 6)).lines.map((line) => line.text)).toEqual(tail);
+      const twenty = await recentLines(deps, userId, 20);
+      expect(twenty.lines).toHaveLength(20);
+      expect(twenty.lines[0]!.text).toBe("visible 6");
+      expect(twenty.lines.some((line) => line.text === "rice with chicken")).toBe(false);
+
+      const result = await handleText(deps, userId, {
+        text: old.text, clientId: old.id, replacesLineId: old.id,
+      });
+
+      expect(result.kind).toBe("proposed");
+      expect(recents).toHaveLength(1);
+      expect(recents[0]).toEqual(tail);
+    });
+
+    it("keeps a failed line out of the recent lines an ordinary turn routes with", async () => {
+      const base = demoPorts();
+      const recents: string[][] = [];
+      const llm: LlmPorts = {
+        ...base,
+        routeText: async (input) => {
+          recents.push((input.recent ?? []).map((line) => line.text));
+          return base.routeText(input);
+        },
+      };
+      const store = await open();
+      const deps = depsFor(store, llm);
+      const userId = await account(store);
+      await access(store, userId);
+      await failedHeldLine(store, userId, "half that");
+
+      const result = await handleText(deps, userId, { text: "rice with chicken", clientId: crypto.randomUUID() });
+
+      expect(result.kind).toBe("proposed");
+      expect(recents).toHaveLength(1);
+      expect(recents[0]).not.toContain("half that");
+    });
+
+    it("never replaces another account's failed line", async () => {
+      const store = await open();
+      const deps = depsFor(store);
+      const userId = await account(store);
+      const otherId = await account(store);
+      await access(store, userId);
+      const foreign = await failedHeldLine(store, otherId);
+
+      const result = await handleText(deps, userId, {
+        text: "rice with chicken", clientId: crypto.randomUUID(), replacesLineId: foreign.id,
+      });
+
+      expect(result.kind).toBe("proposed");
+      expect((await store.chatBefore(otherId, null, 20)).some((m) => m.id === foreign.id)).toBe(true);
+    });
+
+    it("leaves the failed line when the write of the resent words fails", async () => {
+      const store = await open();
+      const failing: Store = {
+        ...store,
+        appendChat: async () => { throw new Error("disk full"); },
+      };
+      const failingDeps = depsFor(failing, demoPorts());
+      const userId = await account(store);
+      await access(store, userId);
+      const old = await failedHeldLine(store, userId);
+
+      const result = await handleText(failingDeps, userId, {
+        text: "rice with chicken", clientId: old.id, replacesLineId: old.id,
+      });
+
+      expect(result.kind).toBe("proposed");
+      const lines = await store.chatBefore(userId, null, 20);
+      expect(lines.some((m) => m.id === old.id)).toBe(true);
+      expect(lines.filter((m) => m.clientId === old.id && m.text === "rice with chicken")).toHaveLength(0);
     });
 
     it("never replaces a line whose held message is still waiting", async () => {

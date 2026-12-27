@@ -67,16 +67,18 @@ export async function recentLines(
   deps: EngineDeps, userId: string, limit = COACH_HISTORY_LINES,
   opts: { beforeSeq?: number } = {},
 ): Promise<RecentThread> {
-  // Held rows are words nobody has answered yet. A live turn must not read them as conversation,
-  // and a held turn starts strictly before its own line. They are filtered here rather than by
-  // the caller because the page then has to be refilled behind the hidden rows.
+  // Held rows are words nobody has answered yet — active ones still waiting, failed ones for good.
+  // A live turn must not read them as conversation, and a held turn starts strictly before its own
+  // line. They are filtered here rather than by the caller because the page then has to be refilled
+  // behind the hidden rows.
   const unanswered = new Set((await deps.store.activeHeldMessages(userId)).map((row) => row.clientId));
   const visible: ChatMessage[] = [];
   let before = opts.beforeSeq ?? null;
   for (;;) {
     const batch = await deps.store.chatBefore(userId, before, limit);
     if (batch.length === 0) break;
-    visible.push(...batch.filter((m) => m.clientId === null || !unanswered.has(m.clientId)));
+    visible.push(...batch.filter((m) =>
+      m.heldState !== "failed" && (m.clientId === null || !unanswered.has(m.clientId))));
     if (visible.length >= limit || batch.length < limit) break;
     before = batch[batch.length - 1]!.seq;
   }
