@@ -2484,7 +2484,7 @@ function contract(name: string, make: () => Promise<Store>) {
         await s.holdMessage(u, hold("failed"));
         expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
         expect(await s.settleHeldMessage(u, "failed", "failed")).toBe(true);
-        expect((await s.getHeldMessage(u, "failed"))?.text).toBe("held failed");
+        expect((await s.getHeldMessage(u, "failed"))).toMatchObject({ state: "failed", text: "" });
         expect(await s.deleteLine(u, (await lineOf("failed"))!)).toBe(true);
         expect((await s.getHeldMessage(u, "failed"))).toMatchObject({ state: "failed", text: "" });
 

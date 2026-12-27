@@ -60,6 +60,6 @@ line, the assistant lines in their reserved positions and the terminal state are
 because a worker dying between the answer and a separate settle would leave a visible answer on a
 row still marked as running.
 
-The words in `held_messages.text` are working state, not history. They clear when the row answers or
-is removed; a failed row keeps them only while its thread line stands, and deleting that line clears
-them in every state without inventing a transition the table does not have.
+The words in `held_messages.text` are working state, not history. They clear when the row settles,
+whatever terminal state it reaches; deleting its thread line clears them in every state without
+inventing a transition the table does not have.

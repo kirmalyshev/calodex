@@ -3273,7 +3273,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (row === undefined || row.state !== "released" || !HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
       row.state = state;
       row.settledAt = now();
-      if (state === "answered") row.text = "";
+      row.text = "";
       return true;
     },
 

@@ -6751,8 +6751,7 @@ export async function postgresStore(
     async settleHeldMessage(userId, clientId, state) {
       if (!HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
       const rows = await sql`
-        update held_messages set state = ${state}, settled_at = ${new Date(now())},
-          text = case when ${state} = 'answered' then '' else text end
+        update held_messages set state = ${state}, settled_at = ${new Date(now())}, text = ''
         where user_id = ${userId} and client_id = ${clientId} and state = 'released'
         returning client_id`;
       return rows.length > 0;

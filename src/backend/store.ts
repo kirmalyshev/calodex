@@ -551,7 +551,7 @@ export const HELD_MESSAGE_TRANSITIONS: Readonly<Record<HeldMessageState, readonl
 export interface HeldMessage {
   userId: string;
   clientId: string;
-  /** Empty once the words have an answer or their line is gone; the id is enough to recognise a replay. */
+  /** Empty once the row settles or its line is gone; the id is enough to recognise a replay. */
   text: string;
   focusMealId: string | null;
   /** True when the words were typed in that meal's correction box rather than chat. */
