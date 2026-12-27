@@ -10,7 +10,7 @@ import { lintCopy } from "../claims.ts";
 import { fill, LANG_TAG, LANGS_READY } from "../lang.ts";
 import { paywallPercent } from "../paywall.ts";
 import { LANGS, type Lang } from "../types.ts";
-import { PAY_COPY, payCopyFor } from "./pay-copy.ts";
+import { PAY_COPY, payCopyFor, dockLabel, heldPhotoWords } from "./pay-copy.ts";
 
 const KEYS = [
   "plansTitle", "plansHeroAlt",
@@ -419,5 +419,22 @@ describe("payCopyFor store surface (calodex_app#5201)", () => {
     expect(impl.length).toBe(1);
     expect(impl[0]).toContain("process.env.EXPO_OS");
     expect(impl[0]).not.toContain("env?.");
+  });
+});
+
+describe("the subscribe dock and a refused photo", () => {
+  const pay = payCopyFor("en");
+
+  it("the dock: the goal's words; with no goal, free days only when the store said so", () => {
+    for (const free of ["free", "used", "unknown", "promo"] as const) {
+      expect(dockLabel(pay, "lose", free)).toBe(pay.goalCtaPhone.lose);
+      expect(dockLabel(pay, null, free)).toBe(free === "free" ? pay.plansFreeTitle : pay.subscribePhone);
+    }
+  });
+
+  it("a refused photo: a note until paid, the title alone while the server catches up, nothing once entitled", () => {
+    expect(heldPhotoWords(pay, { entitled: false, paid: false })).toEqual({ title: pay.heldTitle, note: pay.heldNote });
+    expect(heldPhotoWords(pay, { entitled: false, paid: true })).toEqual({ title: pay.heldTitle, note: null });
+    expect(heldPhotoWords(pay, { entitled: true, paid: false })).toBeNull();
   });
 });

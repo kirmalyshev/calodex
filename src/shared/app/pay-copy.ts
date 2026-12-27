@@ -712,7 +712,7 @@ export const PAY_COPY: Localized<PayCopy> = {
     goalCtaPhone: { lose: "Bắt đầu giảm cân", gain: "Bắt đầu tăng cân", maintain: "Giữ cân nặng của mình", none: "Đếm calo" },
     subscribePhone: "Đăng ký",
     heldTitle: "Chưa được ghi lại",
-    heldNote: "Chúng tôi sẽ ghi khi bạn đăng ký.",
+    heldNote: "Chúng tôi sẽ ghi khi bạn đăng ký gói.",
     seePlansPhone: "Xem các gói",
     trialEnds: "Ngày mai hết thời gian dùng thử",
     trialEndsNote: "Sau đó {renewal}. Hủy hôm nay thì không bị tính phí.",
@@ -3858,7 +3858,7 @@ export const PAY_COPY: Localized<PayCopy> = {
     goalCtaPhone: { lose: "減量を始める", gain: "増量を始める", maintain: "体重を維持する", none: "カロリーを計算する" },
     subscribePhone: "登録する",
     heldTitle: "まだ記録されていません",
-    heldNote: "登録すると、こちらで記録します。",
+    heldNote: "サブスクに登録すると記録します。",
     seePlansPhone: "プランを見る",
     trialEnds: "無料トライアルは明日で終了します",
     trialEndsNote: "その後は{renewal}。今日解約すれば、料金はかかりません。",
@@ -4014,7 +4014,7 @@ export const payCopyFor = (lang: Lang, surface: StoreSurface = storeSurface()): 
 export type FreeDays = "free" | "used" | "unknown" | "promo";
 
 /**
- * The dock's one button (#5529): the goal's own words; with no goal known, "Try it for free" only
+ * The dock's one button: the goal's own words; with no goal known, "Try it for free" only
  * when the store said the days are there, else "Subscribe". Pure, so a test can break it.
  */
 export function dockLabel(
@@ -4024,4 +4024,15 @@ export function dockLabel(
 ): string {
   if (goal === "lose" || goal === "gain" || goal === "maintain") return pay.goalCtaPhone[goal];
   return free === "free" ? pay.plansFreeTitle : pay.subscribePhone;
+}
+
+/**
+ * The words of a PHOTO refused for no subscription one rule for every row and bubble that draws one. Null once entitled: the refusal keeps its own words and retry. While the store has the
+ * money and the server has not agreed, no promise: the catching-up card under it says the rest.
+ */
+export function heldPhotoWords(
+  pay: Pick<PayCopy, "heldTitle" | "heldNote">,
+  { entitled, paid }: { entitled: boolean; paid: boolean },
+): { title: string; note: string | null } | null {
+  return entitled ? null : { title: pay.heldTitle, note: paid ? null : pay.heldNote };
 }

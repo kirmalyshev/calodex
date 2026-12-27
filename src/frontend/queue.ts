@@ -3,6 +3,7 @@
 
 import { MAX_PHOTOS_PER_MEAL, MAX_UPLOAD_BYTES, PHOTO_KEEP_MAX_EDGE, PHOTO_KEEP_QUALITY } from "../shared/contract.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
+import { heldPhotoWords, payCopyFor } from "../shared/app/pay-copy.ts";
 import { updateCopyFor, updateStepDisplay } from "../shared/app/update-copy.ts";
 import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
@@ -712,6 +713,19 @@ function rowEl(job: Job): HTMLElement {
   }
   th.append(glyph("!"));
   const refused = job.state === "refused";
+  // A photo refused for no subscription goes again by itself after a purchase (`flush`): the dock is the button.
+  const waits = job.paywalled
+    ? heldPhotoWords(payCopyFor(lang), { entitled: cachedProfile()?.entitlement.active === true, paid: false })
+    : null;
+  if (waits !== null) {
+    const only = el("div", "qact");
+    const gone = el("button", "", Q.remove);
+    gone.addEventListener("click", () => remove(job));
+    only.append(gone);
+    mm.append(el("b", "", waits.title), ...(waits.note === null ? [] : [step(waits.note, true, true)]), only);
+    row.append(th, mm);
+    return row;
+  }
   mm.append(
     el("b", "", refused ? Q.notMeal : job.down ? Q.downTitle : Q.unread),
     step(job.down ? Q.downNote : job.words !== null && !refused ? job.words : Q.nothingCounted, true, true),
