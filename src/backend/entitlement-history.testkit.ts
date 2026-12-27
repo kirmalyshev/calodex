@@ -151,6 +151,17 @@ export class AccessRuntime {
     return id;
   }
 
+  /** Point two slots at each other's accounts — to impose an id order the random uuids didn't draw. */
+  async swapSlots(a: number, b: number): Promise<void> {
+    const ia = await this.id(a), ib = await this.id(b);
+    this.ids.set(a, ib);
+    this.ids.set(b, ia);
+    for (const [code, slot] of this.codeOwners) {
+      if (slot === a) this.codeOwners.set(code, b);
+      else if (slot === b) this.codeOwners.set(code, a);
+    }
+  }
+
   private tx(series: number, n: number): string {
     return `${this.run}-s${series}-t${n}`;
   }
