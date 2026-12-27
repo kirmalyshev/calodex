@@ -22,17 +22,23 @@ const RACE_REPEATS = Math.max(1, Number.parseInt(process.env.EAIT_REFERRAL_RACE_
 let pg: Store | undefined;
 let probe: SQL | undefined;
 let probe2: SQL | undefined;
+let probe3: SQL | undefined;
+let mutator: SQL | undefined;
 
 beforeAll(async () => {
   if (PG_URL !== undefined) {
     pg = await postgresStore(PG_URL, { maxConnections: TEST_POOL, now: () => clock.now });
     probe = new SQL(PG_URL, { max: 1 }); // raw connections for the row gates below — one tx each
     probe2 = new SQL(PG_URL, { max: 1 });
+    probe3 = new SQL(PG_URL, { max: 1 });
+    mutator = new SQL(PG_URL, { max: 1 }); // moves a grant's referrer while a retried try is parked
   }
 });
 afterAll(async () => {
   await probe?.close();
   await probe2?.close();
+  await probe3?.close();
+  await mutator?.close();
   await pg?.close();
 });
 
@@ -70,6 +76,54 @@ const holdRow = async (sql: SQL, sqlText: string, id: string): Promise<() => Pro
     throw new Error(`gate locked 0 rows for ${id} (${sqlText})`);
   }
   return async () => { await sql`rollback`; };
+};
+
+/**
+ * A held transaction-scoped advisory key — the exact one `lockAccounts` takes. An op whose
+ * `lockAccounts` set contains the account parks on it BEFORE it locks a row, so whatever is
+ * written while it waits is what its try reads.
+ */
+const holdAdvisory = async (sql: SQL, uuid: string): Promise<() => Promise<void>> => {
+  await sql`begin`;
+  await sql`select pg_advisory_xact_lock(hashtext('account:' || ${uuid}::uuid::text))`;
+  return async () => { await sql`rollback`; };
+};
+
+/** A read with RLS off on a connection of our own — for assertions on the written state. */
+const readUnscoped = async (sql: SQL, text: string, params: unknown[] = []): Promise<unknown[]> => {
+  await sql`begin`;
+  await sql`select set_config('app.unscoped', 'on', true)`;
+  try {
+    return await sql.unsafe(text, params);
+  } finally {
+    await sql`rollback`;
+  }
+};
+
+/** Wait until a backend is parked on the advisory key `lockAccounts` would take for `uuid`. */
+const waitAdvisoryPark = async (sql: SQL, uuid: string): Promise<void> => {
+  for (let i = 0; i < 500; i++) {
+    const [{ n }] = await sql`select count(*)::int as n from pg_locks
+      where locktype = 'advisory' and not granted
+        and objid = hashtext('account:' || ${uuid}::uuid::text)`;
+    if ((n as number) > 0) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`nothing parked on the account key of ${uuid}`);
+};
+
+/** Wait until a backend of this database is parked on a row lock, and answer its pid. */
+const waitRowPark = async (sql: SQL): Promise<number> => {
+  for (let i = 0; i < 500; i++) {
+    // A `for update` wait shows as 'transactionid' and carries no `database` — scope by the
+    // waiting backend's database instead.
+    const rows = await sql`select l.pid::int as pid from pg_locks l
+      join pg_stat_activity a on a.pid = l.pid
+      where not l.granted and l.locktype <> 'advisory' and a.datname = current_database()`;
+    if (rows.length > 0) return (rows[0] as { pid: number }).pid;
+    await Bun.sleep(10);
+  }
+  throw new Error("nothing parked on a row");
 };
 
 const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate): Promise<RaceResult> => {
@@ -358,6 +412,76 @@ if (PG_URL !== undefined) {
         ],
         prepare, 4,
       );
+    }, 60_000);
+
+    it("a delivery that follows the friend's merge drops the abandoned try's locks", async () => {
+      // Try 1 of a delivery on a merged-away friend takes account:F's key, finds the row gone,
+      // follows merged_users to the survivor and retries — in a SAVEPOINT, or try 1's locks survive
+      // into the next lockAccounts, which then takes the grown set while still holding them: the
+      // out-of-order take the gate exists to exclude. While try 2 parks on the survivor's users
+      // row, pg_locks on its backend must name ONLY try 2's key — account:F's still being held
+      // names the bug. (Which of the two hashed keys sorts first is luck; the check is the
+      // stronger one: nothing of the abandoned try remains.)
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(4);
+      await invite(0, 1)(rt);   // F=1 is referred by 0
+      await invite(3, 2)(rt);   // the survivor is referred by 3 — try 2's set grows once more
+      await merge(1, 2)(rt);    // merged_users[1]=2; users(1) is gone
+      const uuid1 = await rt.id(1), uuid2 = await rt.id(2), uuid3 = await rt.id(3);
+      const release = await holdRow(probe!, `select 1 from users where id = $1::uuid`, uuid2);
+      const delivery = rt.store.grantReferralWeek(uuid1, t0, 7, `${crypto.randomUUID()}-tx`, `${crypto.randomUUID()}-orig`);
+      const pid = await waitRowPark(probe!);
+      const held = await probe!`select objid::int as k from pg_locks
+        where pid = ${pid} and locktype = 'advisory' and granted`;
+      const [{ k: wanted }] = await probe!`select hashtext('account:' || ${uuid2}::uuid::text)::int as k`;
+      expect((held as { k: number }[]).map((r) => r.k)).toEqual([wanted]);
+      await release();
+      expect(await delivery).toBe(true); // the reward lands on the survivor's referrer
+      const grant = await readUnscoped(probe!,
+        `select referrer_id::text as r from referral_grants where referred_id = $1::uuid`, [uuid2]);
+      expect((grant as { r: string }[]).map((r) => r.r)).toEqual([uuid3]);
+    }, 60_000);
+
+    it("a delivery that cannot settle in three tries throws and wrote nothing", async () => {
+      // The referrer set keeps changing under the gate: a second writer moves the grant's
+      // referrer_id each time the retried try parks on the next barrier key — what a merge's
+      // repoint does, sequenced so it lands INSIDE the hint-to-locks window every time. The
+      // third unsettled try throws; the handler turns it into the 500 that makes RevenueCat
+      // redeliver (api/revenuecat.ts names the mapping), and the savepoints wrote nothing.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(6);
+      await invite(0, 1)(rt);
+      await reward(1, 0, 7, 0, t0)(rt); // grant{1,0} — the referrer the mutator moves
+      const f = await rt.id(1), r3 = await rt.id(3), r4 = await rt.id(4), r5 = await rt.id(5);
+      const txId = `${crypto.randomUUID()}-tx`;
+      const before = await readUnscoped(mutator!,
+        `select id::text as id, bonus_until, referral_banked_days from users order by id`);
+      const relF = await holdAdvisory(probe!, f);
+      const rel3 = await holdAdvisory(probe2!, r3);
+      const rel4 = await holdAdvisory(probe3!, r4);
+      const move = async (to: string) => {
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!.unsafe(
+          `update referral_grants set referrer_id = $1::uuid where referred_id = $2::uuid`, [to, f]);
+        await mutator!`commit`;
+      };
+      const delivery = rt.store.grantReferralWeek(f, t0, 7, txId, `${crypto.randomUUID()}-orig`);
+      for (const [parkedOn, moveTo, release] of [[f, r3, relF], [r3, r4, rel3], [r4, r5, rel4]] as const) {
+        await waitAdvisoryPark(mutator!, parkedOn); // the try is parked at its gate, holding nothing
+        await move(moveTo);                       // its view then names a referrer it never gated
+        await release();
+      }
+      await expect(delivery).rejects.toThrow("accounts changed under the gate");
+      const refunds = await readUnscoped(mutator!,
+        `select count(*)::int as n from referral_refunds where transaction_id = $1`, [txId]);
+      expect((refunds as { n: number }[])[0]!.n).toBe(0);
+      const grants = await readUnscoped(mutator!,
+        `select referrer_id::text as r from referral_grants where referred_id = $1::uuid`, [f]);
+      expect((grants as { r: string }[]).map((r) => r.r)).toEqual([r5]); // the mutator's write stands
+      const after = await readUnscoped(mutator!,
+        `select id::text as id, bonus_until, referral_banked_days from users order by id`);
+      expect(after).toEqual(before); // no free-day column moved
     }, 60_000);
   });
 } else {
