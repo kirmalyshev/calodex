@@ -2463,6 +2463,9 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(thread[2]!.seq).toBe(held.answerSeqs[1]!);
         const beforeSecondAnswer = await s.chatBefore(u, thread[2]!.seq, 10);
         expect(beforeSecondAnswer.reverse().map((m) => m.text)).toEqual(["held h1", "answer one"]);
+        // The answer and the terminal state are one write: a worker cannot die between them and
+        // leave a visible answer on a row still marked as running.
+        expect((await s.getHeldMessage(u, "h1"))!.state).toBe("answered");
       });
 
       it("follows the transition table and no other move", async () => {

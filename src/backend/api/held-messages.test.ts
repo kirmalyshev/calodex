@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setSystemTime } from "bun:test";
 import {
   IDEMPOTENCY_KEY, OUTCOME_UNKNOWN, ROUTES,
   type ChatHistoryResponse, type MealUpdateLast, type PhotoJob,
@@ -8,7 +8,7 @@ import { demoPorts } from "../llm/demo.ts";
 import type { LlmPorts } from "../llm/port.ts";
 import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
-import { drainJobs, photoJob, startJobs, type EngineDeps } from "../engine/index.ts";
+import { drainJobs, photoJob, queueMealUpdate, startJobs, type EngineDeps } from "../engine/index.ts";
 import { createRouter } from "./routes.ts";
 import { fakePush, type FakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
@@ -489,4 +489,101 @@ describe("held unpaid messages", () => {
     await stop(rig);
     expect((await rig.store.getHeldMessage(userId, nextId))?.state).toBe("answered");
   });
+
+  it("makes no per-account access reads in a general scan of unpaid holders", async () => {
+    const rig = setup();
+    for (const text of ["first held", "second held", "third held"]) {
+      const account = await onboard(rig);
+      expect((await note(rig, account.token, text, crypto.randomUUID(), { holdUnpaid: true })).status).toBe(202);
+    }
+    let accessReads = 0;
+    const counted = new Proxy(rig.store, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop);
+        if (typeof value !== "function") return value;
+        if (prop !== "getEntitlement" && prop !== "bonusUntil" && prop !== "bankedDays") return value;
+        return async (...args: unknown[]) => {
+          accessReads++;
+          return await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+        };
+      },
+    });
+    rig.deps.store = counted;
+
+    expect(await releaseHeldMessages(rig)).toBe(0);
+    expect(accessReads).toBe(0);
+  });
+
+  it("runs the general scan at worker start, then no more often than configured", async () => {
+    const rig = setup({ heldMessagesScanMs: 60_000 });
+    const { userId } = await onboard(rig);
+    let scans = 0;
+    const counted = new Proxy(rig.store, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop);
+        if (typeof value !== "function") return value;
+        if (prop !== "heldAccounts" && prop !== "accessibleHeldAccounts") return value;
+        return async (...args: unknown[]) => {
+          scans++;
+          return await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+        };
+      },
+    });
+    rig.deps.store = counted;
+    const wakeOnce = async () => {
+      await queueMealUpdate(rig.deps, userId, {
+        kind: "ingredients", mealId: crypto.randomUUID(), clientId: crypto.randomUUID(), edit: { kcal: 100 },
+      });
+      await new Promise((r) => setTimeout(r, 30));
+    };
+    try {
+      startJobs(rig.deps);
+      const until = Date.now() + 1_000;
+      while (scans === 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 5));
+      expect(scans).toBe(1);
+
+      await wakeOnce();
+      expect(scans).toBe(1);
+
+      setSystemTime(Date.now() + 61_000);
+      await wakeOnce();
+      expect(scans).toBeGreaterThan(1);
+    } finally {
+      setSystemTime();
+      await stop(rig);
+    }
+  });
+
+  it("times an ordinary proposal by its confirmation, not by when the words were typed", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    await grantAccess(rig, userId);
+    const typed = "2026-12-01T13:25:00.000Z";
+    const clientId = crypto.randomUUID();
+    const res = await say(rig, token, "rice with chicken", clientId, { capturedAt: typed });
+    expect(res.status).toBe(200);
+    const result = await res.json() as { kind: string; pendingId?: string };
+    expect(result.kind).toBe("proposed");
+    const confirmed = await postJson(rig, ROUTES.pendingConfirm(result.pendingId!), token, {});
+    expect(confirmed.status).toBe(200);
+    const logged = await confirmed.json() as { mealId: string };
+    const meal = await rig.store.getMeal(userId, logged.mealId);
+    expect(meal?.date).toBe("2026-12-01");
+    expect(meal?.ts).not.toBe(typed);
+  });
+
+  it("says on a held user entry whether it is waiting or failed", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true })).status).toBe(202);
+    const waiting = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId);
+    expect(waiting).toMatchObject({ held: "waiting" });
+
+    expect(await rig.store.releaseNextHeldMessage(userId)).not.toBe("busy");
+    expect(await rig.store.settleHeldMessage(userId, clientId, "failed")).toBe(true);
+    const failed = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId);
+    expect(failed).toMatchObject({ held: "failed" });
+  });
+
 });
