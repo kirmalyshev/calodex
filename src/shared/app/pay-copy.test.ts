@@ -24,7 +24,7 @@ const KEYS = [
   "storeThanks", "catchingUp",
   "welcomeTitle", "welcomeSub", "welcomeBack",
   "subscribingPhone",
-  "goalCtaPhone", "subscribePhone", "seePlansPhone", "declinedNotePhone",
+  "goalCtaPhone", "subscribePhone", "seePlansPhone", "heldTitle", "heldNote",
   "trialEnds", "trialEndsNote", "trialEndsCancel", "renewsLabelPhone",
   "lapsedTitlePhone",
   "closeLabel", "restoreLink", "redeemLink", "termsLink", "privacyLink",
@@ -273,7 +273,8 @@ describe("PAY_COPY", () => {
     expect(en.subscribePhone).toBe("Subscribe");
     // pay-var-c (#3443): after a decline Home shows one calm line over "See plans"
     expect(en.seePlansPhone).toBe("See plans");
-    expect(en.declinedNotePhone).toBe("Your plan is saved. Choose a plan to start logging.");
+    expect(en.heldTitle).toBe("Not logged yet");
+    expect(en.heldNote).toBe("We'll log it when you subscribe.");
     // pay-trial-ends (phone and web): the one reminder, named from the board
     expect(en.trialEnds).toBe("Your free trial ends tomorrow");
     expect(en.trialEndsNote).toBe("Then {renewal}. Cancel today and nothing is charged.");
