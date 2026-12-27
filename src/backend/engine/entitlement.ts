@@ -24,6 +24,7 @@ import { adminWindowEcho } from "./admin.ts";
 import { isStoreReviewer } from "./email.ts";
 import { subscriptionSource } from "@eait/shared";
 import { referralRewardDays } from "./referral.ts";
+import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 
 /**
  * The photos-per-day allowance of an ENTITLED account, resolved in one place.
@@ -435,6 +436,7 @@ export async function applyRevenueCatEvent(
     }
   }
   await referralReward(deps, { ...event, appUserId: userId }, eventAt);
+  await releaseHeldMessagesAfterAccess(deps);
   return written ? { applied: true } : { applied: false, reason: "not-applied" };
 }
 
@@ -479,6 +481,7 @@ export async function applyRevenueCatTransfer(deps: EngineDeps, t: RevenueCatTra
   const eventAt = new Date(t.eventTimestampMs).toISOString();
   let moved = false;
   for (const from of t.from) moved = (await deps.store.moveEntitlement(from, into, eventAt)) || moved;
+  await releaseHeldMessagesAfterAccess(deps, into);
   return moved ? { applied: true } : { applied: false, reason: "not-applied" };
 }
 

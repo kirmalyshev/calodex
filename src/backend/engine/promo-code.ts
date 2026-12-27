@@ -9,6 +9,7 @@
 import type { PromoRedeemResponse } from "@eait/shared";
 import type { PromoCode } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
+import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 import { profileView } from "./profile.ts";
 
 export type PromoRefusal = { kind: "promo-unknown" | "promo-expired" | "promo-exhausted" | "promo-already" };
@@ -31,6 +32,7 @@ export async function redeemPromo(deps: EngineDeps, userId: string, input: unkno
     // A sponsor code is its own table (calodex_app#4521) and answers as a free one.
     const sponsor = code === null ? "unknown" : await deps.store.redeemSponsorCode(userId, code, Date.now());
     if (sponsor !== "ok") return { kind: sponsor === "unknown" ? "promo-unknown" : "promo-already" };
+    await releaseHeldMessagesAfterAccess(deps, userId);
     return { kind: "free", code: code!, percent: null, discountCode: null, trialDays: null,
       profile: (await profileView(deps, userId))! };
   }
@@ -39,6 +41,7 @@ export async function redeemPromo(deps: EngineDeps, userId: string, input: unkno
   if (c.kind === "free" || c.kind === "trial") {
     const out = await deps.store.redeemPromoCampaign(userId, c.code, now);
     if (out !== "ok") return { kind: `promo-${out}` };
+    if (c.kind === "free") await releaseHeldMessagesAfterAccess(deps, userId);
   }
   return { kind: c.kind, code: c.code, percent: c.kind === "discount" ? c.percent : null,
     discountCode: c.kind === "discount" ? c.discountCode : null, trialDays: c.kind === "trial" ? c.days : null,

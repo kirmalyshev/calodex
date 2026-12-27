@@ -22,9 +22,11 @@ export {
 } from "./mcp.ts";
 export { undoChange, undoTicket, type UndoResult } from "./undo.ts";
 export { handleText, type HandleTextInput } from "./text.ts";
+export { holdUnpaidText, type HoldTextInput, type HoldOutcome } from "./held.ts";
+export { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 export { mealCard, preloadMealCardAtBoot } from "./meal-card-lazy.ts";
 export type { MealCardImage, MealCardInput } from "./meal-card.ts";
-export { drainJobs, startJobs, followPhotoJob, listJobs, photoJob, queuePhoto, queueMealUpdate, removePhotoJob } from "./photo-queue.ts";
+export { drainJobs, startJobs, followPhotoJob, listJobs, photoJob, queuePhoto, queueMealUpdate, releaseHeldMessages, removePhotoJob } from "./photo-queue.ts";
 export { deleteLine, deleteMealById, editLine, type EditLineInput } from "./lines.ts";
 export { coachTurn, coachTools, recentLines, COACH_HISTORY_LINES } from "./coach.ts";
 export { appendLines, chatHistory } from "./chat.ts";

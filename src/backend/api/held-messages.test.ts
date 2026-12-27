@@ -1,0 +1,492 @@
+import { describe, expect, it } from "bun:test";
+import {
+  IDEMPOTENCY_KEY, OUTCOME_UNKNOWN, ROUTES,
+  type ChatHistoryResponse, type MealUpdateLast, type PhotoJob,
+} from "@eait/shared";
+import { configDefaults, type Config } from "../config.ts";
+import { demoPorts } from "../llm/demo.ts";
+import type { LlmPorts } from "../llm/port.ts";
+import { memoryStore } from "../store.memory.ts";
+import type { Store } from "../store.ts";
+import { drainJobs, photoJob, startJobs, type EngineDeps } from "../engine/index.ts";
+import { createRouter } from "./routes.ts";
+import { fakePush, type FakePush } from "../push/fake.ts";
+import { logMail } from "../mail/log.ts";
+
+const CONFIG: Config = {
+  ...configDefaults(),
+  port: 0, databaseUrl: "memory://test",
+  llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
+};
+const url = (p: string) => `http://localhost${p}`;
+
+interface Rig {
+  store: Store;
+  deps: EngineDeps;
+  handle: (req: Request) => Promise<Response>;
+  llm: LlmPorts;
+}
+
+function setup(over: Partial<Config> = {}, llm: LlmPorts = demoPorts()): Rig {
+  const store = memoryStore();
+  const deps: EngineDeps = {
+    store, llm, push: fakePush(), mail: logMail(),
+    config: { ...CONFIG, ...over },
+  };
+  return { store, deps, llm, handle: createRouter(deps, store, undefined as never) };
+}
+
+async function onboard(rig: Rig): Promise<{ token: string; userId: string }> {
+  const res = await rig.handle(new Request(url(ROUTES.authDevice), {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en" }),
+  }));
+  expect(res.status).toBe(200);
+  const { token } = await res.json() as { token: string };
+  const patched = await rig.handle(new Request(url(ROUTES.profile), {
+    method: "PATCH", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      goal: "lose", sex: "female", birth_year: 1990, height_cm: 165, weight_kg: 70,
+      target_weight_kg: 65, activity: "some", pace: "steady", country: "gb",
+      restrictions: [], complete_onboarding: true,
+    }),
+  }));
+  expect(patched.status).toBe(200);
+  return { token, userId: (await rig.store.userIdForToken(token))! };
+}
+
+function postJson(rig: Rig, path: string, token: string, body: unknown, clientId?: string): Promise<Response> {
+  return rig.handle(new Request(url(path), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json", authorization: `Bearer ${token}`,
+      ...(clientId ? { [IDEMPOTENCY_KEY]: clientId } : {}),
+    },
+    body: JSON.stringify(body),
+  }));
+}
+
+function note(rig: Rig, token: string, text: string, clientId = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
+  return postJson(rig, ROUTES.mealUpdateQueue, token, { kind: "note", text, clientId, ...extra }, clientId);
+}
+
+function say(rig: Rig, token: string, text: string, clientId = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
+  return postJson(rig, ROUTES.messages, token, { text, clientId, ...extra }, clientId);
+}
+
+async function thread(rig: Rig, token: string): Promise<ChatHistoryResponse> {
+  const res = await rig.handle(new Request(url(ROUTES.messages), { headers: { authorization: `Bearer ${token}` } }));
+  expect(res.status).toBe(200);
+  return await res.json() as ChatHistoryResponse;
+}
+
+async function settledFor(rig: Rig, userId: string, jobId: string): Promise<PhotoJob | null> {
+  const until = Date.now() + 5_000;
+  for (;;) {
+    const job = await photoJob(rig.deps, userId, jobId);
+    if (job === null || job.kind === "settled" || job.kind === "removed") return job;
+    if (Date.now() > until) throw new Error(`job ${jobId} did not settle`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+async function releaseHeldMessages(rig: Rig, userId?: string): Promise<number> {
+  const engine = await import("../engine/index.ts") as unknown as Record<string, unknown>;
+  if (typeof engine.releaseHeldMessages !== "function") throw new Error("releaseHeldMessages is not implemented");
+  return await (engine.releaseHeldMessages as (deps: EngineDeps, userId?: string) => Promise<number>)(rig.deps, userId);
+}
+
+function grantAccess(rig: Rig, userId: string, expiresAt = new Date(Date.now() + 86_400_000).toISOString()) {
+  return rig.store.putEntitlement(userId, { expiresAt, productId: "yearly", eventAt: new Date().toISOString() });
+}
+
+async function stop(rig: Rig) {
+  await drainJobs(rig.deps, 1_000);
+}
+
+describe("held unpaid messages", () => {
+  it("holds without a model call, charge or analysis row, writes the line once, and does not count its replay again", async () => {
+    const rig = setup({ analysisRateLimitPerDay: 1 });
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    const first = await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    expect(first.status).toBe(202);
+    expect(await first.json()).toEqual({ kind: "held", clientId });
+
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+    expect((await thread(rig, token)).entries.filter((e) => e.role === "user" && e.kind === "text" && e.text === "rice with chicken")).toHaveLength(1);
+    expect(await rig.store.getJob(userId, clientId)).toBeNull();
+
+    const replay = await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual({ kind: "held", clientId });
+    expect((await thread(rig, token)).entries.filter((e) => e.role === "user" && e.kind === "text" && e.text === "rice with chicken")).toHaveLength(1);
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+
+    // The replay was not a second spend of the one-per-address allowance: this fresh id meets it.
+    const other = await note(rig, token, "a second plate", crypto.randomUUID(), { holdUnpaid: true });
+    expect(other.status).toBe(429);
+    expect(await other.json()).toEqual({ error: "cap-exceeded", scope: "address" });
+  });
+
+  it("leaves a shipped client without holdUnpaid on today's refusal path, byte for byte", async () => {
+    const rig = setup();
+    const { token } = await onboard(rig);
+    const res = await say(rig, token, "rice with chicken");
+    expect(res.status).toBe(402);
+    expect(await res.text()).toBe('{"error":"subscription-required"}');
+    // The queue's shipped answer is acceptance; the refusal is the job's outcome, as it was before.
+    const clientId = crypto.randomUUID();
+    const queued = await note(rig, token, "rice with chicken", clientId);
+    expect(queued.status).toBe(202);
+    expect((await queued.json() as { kind: string }).kind).toBe("queued");
+    startJobs(rig.deps);
+    expect(await settledFor(rig, (await rig.store.userIdForToken(token))!, clientId)).toMatchObject({
+      kind: "settled", result: { kind: "subscription-required" },
+    });
+    await stop(rig);
+  });
+
+  it("answers a replay after access as the same held message rather than running it twice", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true })).status).toBe(202);
+    await grantAccess(rig, userId);
+
+    const replay = await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual({ kind: "held", clientId });
+    expect(await rig.store.getJob(userId, clientId)).toBeNull();
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+  });
+
+  it("holds through the synchronous messages route too", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    const res = await say(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: "held", clientId });
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+    expect(await rig.store.getJob(userId, clientId)).toBeNull();
+    expect((await rig.store.getHeldMessage(userId, clientId))?.state).toBe("held");
+  });
+
+  it("refuses the message beyond the held cap exactly as today and stores nothing for it", async () => {
+    const rig = setup({ heldMessagesCap: 2 } as Partial<Config>);
+    const { token, userId } = await onboard(rig);
+    for (const text of ["one plate", "two plates"]) {
+      const res = await note(rig, token, text, crypto.randomUUID(), { holdUnpaid: true });
+      expect(res.status).toBe(202);
+    }
+    const third = crypto.randomUUID();
+    const res = await note(rig, token, "three plates", third, { holdUnpaid: true });
+    expect(res.status).toBe(402);
+    expect(await res.text()).toBe('{"error":"subscription-required"}');
+    expect(await rig.store.getHeldMessage(userId, third)).toBeNull();
+    expect((await thread(rig, token)).entries.filter((e) => e.role === "user" && e.kind === "text" && e.text === "three plates")).toHaveLength(0);
+  });
+
+  it("releases once under concurrent triggers, oldest first, and keeps each proposal its own", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const firstId = crypto.randomUUID();
+    const secondId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", firstId, { holdUnpaid: true })).status).toBe(202);
+    expect((await note(rig, token, "a salad with tuna", secondId, { holdUnpaid: true })).status).toBe(202);
+    await grantAccess(rig, userId);
+
+    const released = await Promise.all([releaseHeldMessages(rig, userId), releaseHeldMessages(rig, userId)]);
+    expect(released.reduce((n, x) => n + x, 0)).toBe(1);
+    expect((await rig.store.getHeldMessage(userId, firstId))?.state).toBe("released");
+    expect((await rig.store.getHeldMessage(userId, secondId))?.state).toBe("held");
+
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, firstId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    expect(await settledFor(rig, userId, secondId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+
+    expect((await rig.store.getHeldMessage(userId, firstId))?.state).toBe("answered");
+    expect((await rig.store.getHeldMessage(userId, secondId))?.state).toBe("answered");
+    expect((rig.deps.push as FakePush).sent).toHaveLength(0);
+    expect(await rig.store.pendingsFor(userId)).toHaveLength(2);
+    const entries = (await thread(rig, token)).entries;
+    const firstLine = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === firstId);
+    const secondLine = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === secondId);
+    expect(firstLine?.role === "user" && firstLine.kind === "text" ? firstLine.pendingId : null).not.toBeNull();
+    expect(secondLine?.role === "user" && secondLine.kind === "text" ? secondLine.pendingId : null).not.toBeNull();
+    expect(firstLine?.role === "user" && firstLine.kind === "text" ? firstLine.pendingId : null)
+      .not.toBe(secondLine?.role === "user" && secondLine.kind === "text" ? secondLine.pendingId : null);
+
+    const firstPending = firstLine?.role === "user" && firstLine.kind === "text" ? firstLine.pendingId : null;
+    const secondPending = secondLine?.role === "user" && secondLine.kind === "text" ? secondLine.pendingId : null;
+    expect(firstPending).not.toBeNull();
+    expect(secondPending).not.toBeNull();
+    expect((await postJson(rig, ROUTES.pendingConfirm(firstPending!), token, {})).status).toBe(200);
+    expect((await postJson(rig, ROUTES.pendingConfirm(secondPending!), token, {})).status).toBe(200);
+    expect(await rig.store.getMeal(userId, firstPending!)).not.toBeNull();
+    expect(await rig.store.getMeal(userId, secondPending!)).not.toBeNull();
+  });
+
+  it("answers a question in the positions reserved under its own message", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const firstId = crypto.randomUUID();
+    const secondId = crypto.randomUUID();
+    await note(rig, token, "how much protein have I had today?", firstId, { holdUnpaid: true });
+    await note(rig, token, "rice with chicken", secondId, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    await releaseHeldMessages(rig, userId);
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, firstId)).toMatchObject({ kind: "settled", result: { kind: "answered" } });
+    expect(await settledFor(rig, userId, secondId)).toMatchObject({ kind: "settled" });
+    await stop(rig);
+
+    const entries = (await thread(rig, token)).entries;
+    const mine = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === firstId);
+    expect(mine).toBeDefined();
+    if (!mine) return;
+    const answer = entries.find((e) => e.role === "assistant" && e.kind === "text" && e.seq > mine.seq && e.seq < mine.seq + 8);
+    expect(answer).toBeDefined();
+    const nextUser = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === secondId);
+    expect(nextUser?.seq).toBe(mine.seq + 9);
+  });
+
+  it("keeps a held turn's history before its own line, never itself or later held messages", async () => {
+    const base = demoPorts();
+    const seen: string[][] = [];
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        seen.push((input.recent ?? []).filter((l) => l.role === "user").map((l) => l.text));
+        return base.routeText(input);
+      },
+    };
+    const rig = setup({}, llm);
+    const { token, userId } = await onboard(rig);
+    const one = crypto.randomUUID();
+    const two = crypto.randomUUID();
+    const three = crypto.randomUUID();
+    await note(rig, token, "how much protein?", one, { holdUnpaid: true });
+    await note(rig, token, "rice with chicken", two, { holdUnpaid: true });
+    await note(rig, token, "a tuna salad", three, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    await releaseHeldMessages(rig, userId);
+    startJobs(rig.deps);
+    await settledFor(rig, userId, one);
+    await settledFor(rig, userId, two);
+    await settledFor(rig, userId, three);
+    await stop(rig);
+
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(seen[0]).not.toContain("how much protein?");
+    expect(seen[0]).not.toContain("rice with chicken");
+    expect(seen[0]).not.toContain("a tuna salad");
+    expect(seen[1]).toContain("how much protein?");
+    expect(seen[1]).not.toContain("rice with chicken");
+    expect(seen[1]).not.toContain("a tuna salad");
+  });
+
+  it("hides still-unanswered held lines from a live turn", async () => {
+    const base = demoPorts();
+    const seen: string[][] = [];
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        seen.push((input.recent ?? []).filter((l) => l.role === "user").map((l) => l.text));
+        return base.routeText(input);
+      },
+    };
+    const rig = setup({}, llm);
+    const { token, userId } = await onboard(rig);
+    await note(rig, token, "rice with chicken", crypto.randomUUID(), { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    const res = await say(rig, token, "how much protein?");
+    expect(res.status).toBe(200);
+    expect(seen.at(-1)).not.toContain("rice with chicken");
+  });
+
+  it("dates and times a meal by the day it was typed, not the day access arrived", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const typed = "2026-12-01T13:25:00.000Z";
+    const clientId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true, capturedAt: typed })).status).toBe(202);
+    await grantAccess(rig, userId, new Date("2027-01-03T10:00:00.000Z").toISOString());
+    await releaseHeldMessages(rig, userId);
+    startJobs(rig.deps);
+    const settled = await settledFor(rig, userId, clientId);
+    await stop(rig);
+    expect(settled).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    if (!settled || settled.kind !== "settled") throw new Error("not settled");
+    const result = settled.result as MealUpdateLast;
+    if (result.kind !== "proposed") throw new Error(`expected proposed, got ${result.kind}`);
+
+    const confirmed = await postJson(rig, ROUTES.pendingConfirm(result.pendingId), token, {});
+    expect(confirmed.status).toBe(200);
+    const logged = await confirmed.json() as { kind: string; mealId: string };
+    const meal = await rig.store.getMeal(userId, logged.mealId);
+    expect(meal?.ts).toBe(typed);
+    expect(meal?.date).toBe("2026-12-01");
+  });
+
+  it("finds a released row's queued job after a restart instead of duplicating or skipping it", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const firstId = crypto.randomUUID();
+    const secondId = crypto.randomUUID();
+    await note(rig, token, "rice with chicken", firstId, { holdUnpaid: true });
+    await note(rig, token, "a tuna salad", secondId, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    expect(await releaseHeldMessages(rig, userId)).toBe(1);
+
+    // The job row is the recovery: a scan on the next boot sees it waiting and neither enqueues a
+    // copy nor releases the tail ahead of it.
+    expect(await releaseHeldMessages(rig, userId)).toBe(0);
+    expect(await rig.store.getJob(userId, firstId)).toMatchObject({ state: "queued" });
+    expect((await rig.store.getHeldMessage(userId, secondId))?.state).toBe("held");
+
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, firstId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    expect(await settledFor(rig, userId, secondId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+    expect((await rig.store.getHeldMessage(userId, firstId))?.state).toBe("answered");
+    expect((await rig.store.getHeldMessage(userId, secondId))?.state).toBe("answered");
+  });
+
+  it("ends a dead worker's message failed with its words visible to the client, and the chain goes on", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const deadId = crypto.randomUUID();
+    const nextId = crypto.randomUUID();
+    await note(rig, token, "words that never ran", deadId, { holdUnpaid: true });
+    await note(rig, token, "rice with chicken", nextId, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    await releaseHeldMessages(rig, userId);
+
+    const claimed = await rig.store.claimJob("dead-worker", [{ kind: "meal-update", version: 1, grouped: true }], 30_000);
+    expect(claimed?.clientId).toBe(deadId);
+    expect(await rig.store.settleJob(userId, deadId, "dead-worker", { kind: OUTCOME_UNKNOWN, why: "worker-lost", text: "words that never ran" })).toBe(true);
+
+    await releaseHeldMessages(rig, userId);
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, nextId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+
+    expect((await rig.store.getHeldMessage(userId, deadId))?.state).toBe("failed");
+    expect((await rig.store.getHeldMessage(userId, nextId))?.state).toBe("answered");
+    const dead = await photoJob(rig.deps, userId, deadId);
+    expect(dead).toMatchObject({ kind: "settled", result: { kind: OUTCOME_UNKNOWN, why: "worker-lost", text: "words that never ran" } });
+    expect((await thread(rig, token)).entries.some((e) => e.role === "user" && e.kind === "text" && e.text === "words that never ran")).toBe(true);
+  });
+
+  it("runs nothing while access is gone again before release", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    await grantAccess(rig, userId, new Date(Date.now() - 86_400_000).toISOString());
+    expect(await releaseHeldMessages(rig, userId)).toBe(0);
+    expect((await rig.store.getHeldMessage(userId, clientId))?.state).toBe("held");
+    expect(await rig.store.getJob(userId, clientId)).toBeNull();
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+  });
+
+  it("removes a held row when its line is deleted, and another account cannot touch it", async () => {
+    const rig = setup();
+    const mine = await onboard(rig);
+    const other = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    await note(rig, mine.token, "rice with chicken", clientId, { holdUnpaid: true });
+    const entries = (await thread(rig, mine.token)).entries;
+    const line = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId);
+    expect(line).toBeDefined();
+    if (!line) return;
+
+    const foreign = await rig.handle(new Request(url(ROUTES.message(line.id)), {
+      method: "DELETE", headers: { authorization: `Bearer ${other.token}` },
+    }));
+    expect(foreign.status).toBe(409);
+    expect((await rig.store.getHeldMessage(mine.userId, clientId))?.state).toBe("held");
+
+    const own = await rig.handle(new Request(url(ROUTES.message(line.id)), {
+      method: "DELETE", headers: { authorization: `Bearer ${mine.token}` },
+    }));
+    expect(own.status).toBe(200);
+    expect((await rig.store.getHeldMessage(mine.userId, clientId))?.state).toBe("removed");
+  });
+
+  it("releases from an access grant and again as a net when an entitled account opens the thread", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    await rig.store.putPromoCode({
+      code: "GIFT7", kind: "free", days: 7, discountCode: null, percent: null, checkoutUrl: null,
+      expiresAt: null, maxRedemptions: null,
+    });
+    const redeemed = await postJson(rig, ROUTES.promoRedeem, token, { code: "GIFT7" });
+    expect(redeemed.status).toBe(200);
+    expect((await rig.store.getHeldMessage(userId, clientId))?.state).toBe("released");
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, clientId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+
+    // The same scan is the thread-open net: with access already live it finds any row still waiting.
+    const second = crypto.randomUUID();
+    await rig.store.holdMessage(userId, {
+      clientId: second, text: "a tuna salad", focusMealId: null, focusMealNote: false,
+      capturedAt: null, timezone: null, maxActive: 20,
+    });
+    expect((await rig.store.getHeldMessage(userId, second))?.state).toBe("held");
+    await thread(rig, token);
+    expect((await rig.store.getHeldMessage(userId, second))?.state).toBe("released");
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, second)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+  });
+
+  it("ends a message failed, never vanished, when access is gone again between the release and the run", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const clientId = crypto.randomUUID();
+    const nextId = crypto.randomUUID();
+    await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true });
+    await note(rig, token, "a tuna salad", nextId, { holdUnpaid: true });
+    await grantAccess(rig, userId);
+    expect(await releaseHeldMessages(rig, userId)).toBe(1);
+
+    // The lapse lands after the row is released but before its job runs: the turn is refused in
+    // the engine, nothing is written to the thread, and "answered" would be a lie — no answer
+    // stands there. The later event ordering is what overwrites the live record, so the three
+    // writes of this test carry explicit, increasing event times.
+    await rig.store.putEntitlement(userId, {
+      expiresAt: new Date(Date.now() - 1000).toISOString(), productId: "yearly",
+      eventAt: new Date(Date.now() + 1000).toISOString(),
+    });
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, clientId)).toMatchObject({ kind: "settled" });
+    await stop(rig);
+
+    expect((await rig.store.getHeldMessage(userId, clientId))?.state).toBe("failed");
+    expect(await rig.store.countUserAnalyses(userId)).toBe(0);
+    // Nothing may stand in the thread as its answer, and the tail does not run while access is gone.
+    const entries = (await thread(rig, token)).entries;
+    const ownLine = entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId);
+    expect(ownLine).toBeDefined();
+    expect(entries.filter((e) => e.role === "assistant")).toHaveLength(0);
+    expect((await rig.store.getHeldMessage(userId, nextId))?.state).toBe("held");
+
+    // Access back: the chain goes on from the table, and the tail is answered.
+    await rig.store.putEntitlement(userId, {
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(), productId: "yearly",
+      eventAt: new Date(Date.now() + 2000).toISOString(),
+    });
+    expect(await releaseHeldMessages(rig, userId)).toBe(1);
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, nextId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+    expect((await rig.store.getHeldMessage(userId, nextId))?.state).toBe("answered");
+  });
+});

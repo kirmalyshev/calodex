@@ -14,6 +14,7 @@ import {
 import type { ChatAppend, ChatIntent, ChatMessage } from "../store.ts";
 import { dayLedger, judged } from "./day-ledger.ts";
 import type { EngineDeps } from "./deps.ts";
+import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 import { onboardingContentFor, type OnboardingSignals } from "./onboarding.ts";
 
 const PAGE_DEFAULT = 50;
@@ -264,6 +265,9 @@ export async function chatHistory(
   userId: string,
   opts: { before?: number | null; limit?: number },
 ): Promise<ChatHistoryResponse> {
+  // Opening the thread is the net for an access grant its path missed (and for a replica that was
+  // down when it landed). The scan is a no-op for an account that holds nothing.
+  await releaseHeldMessagesAfterAccess(deps, userId);
   const { page, meals, lang, before } = await chatPage(deps, userId, opts);
   return { entries: page.map((m) => toEntry(m, meals, lang)), before };
 }

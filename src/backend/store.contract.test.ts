@@ -3408,6 +3408,29 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getMeal(u, b.id)).toBeNull();
     });
 
+    it("keeps another held message's offer when one proposal lands, and carries the typing time", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const typed = "2026-08-01T12:30:00.000Z";
+      const offer = (heldClientId: string | null) => ({
+        id: crypto.randomUUID(), userId: u, analysis: meal(u), date: "2026-08-17", expiresAt: Date.now() + 600_000,
+        capturedAt: typed, heldClientId,
+      });
+      const ordinary = offer(null);
+      const first = offer("held-one");
+      const second = offer("held-two");
+      await s.putPending(ordinary);
+      await s.putPending(first);
+      await s.putPending(second);
+      expect((await s.getPending(u, first.id))?.capturedAt).toBe(typed);
+      expect((await s.getPending(u, first.id))?.heldClientId).toBe("held-one");
+
+      expect(await s.landPending(u, { ...meal(u), id: first.id })).toBe(true);
+      expect((await s.pendingsFor(u)).map((p) => p.id)).toEqual([second.id]);
+      expect(await s.landPending(u, { ...meal(u), id: second.id })).toBe(true);
+      expect(await s.pendingsFor(u)).toEqual([]);
+    });
+
     it("counts photo analyses per user and every analysis in the day's metrics", async () => {
       const s = await open();
       const a = (await s.upsertDeviceUser(device(), "en")).userId;

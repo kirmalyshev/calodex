@@ -41,11 +41,13 @@ export async function deleteLine(
       // cards already know how to be; a meal that outlives its line is a diary row nobody sent.
       await deps.store.deleteMeal(userId, meal.id);
       await deps.store.deleteMealLines(userId, meal.id);
+      if (line.clientId !== null) await deps.store.removeHeldMessage(userId, line.clientId);
       await deps.store.deleteLine(userId, lineId);
       return { kind: "deleted", mealId: meal.id, date: meal.date };
     }
   }
   if (line.kind === "text" && line.pendingId !== null) await deps.store.dropPending(userId, line.pendingId);
+  if (line.clientId !== null) await deps.store.removeHeldMessage(userId, line.clientId);
   await deps.store.deleteLine(userId, lineId);
   return { kind: "deleted", mealId: null, date: null };
 }

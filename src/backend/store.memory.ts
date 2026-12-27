@@ -2951,7 +2951,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async landPending(userId, meal) {
       if (!(await this.dropPending(userId, meal.id))) return false;
-      for (const [id, p] of pendings) if (p.userId === userId) pendings.delete(id);
+      for (const [id, p] of pendings) if (p.userId === userId && p.heldClientId == null) pendings.delete(id);
       return await this.insertMeal(meal);
     },
 

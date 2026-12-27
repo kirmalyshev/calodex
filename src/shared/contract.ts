@@ -186,6 +186,12 @@ export interface Limits {
    */
   freeAnalysesLeft: number;
   /**
+   * Typed messages this server holds unanswered for an account without access
+   * (`EAIT__BACKEND__HELD_MESSAGES_CAP`). The next one is refused like a message without
+   * `holdUnpaid` and nothing is stored.
+   */
+  heldMessagesCap: number;
+  /**
    * Legacy sign-in flag, kept because shipped builds still read it. Sign-in is optional now, so
    * the current server always sends false: no account owes an identity, whatever it has bought.
    */
@@ -507,7 +513,7 @@ export const ROUTES = {
   /**
    * POST, JSON {@link MealUpdateRequest} with `clientId` REQUIRED (the `idempotency-key` header or
    * the field): the job's id, followed and removed on {@link ROUTES.photoJob} like a photo's.
-   * Answers 202 {@link PhotoQueuedResponse}; the change runs on server-side (ieat-app#1347).
+   * Answers 202 {@link PhotoQueuedResponse}, or {@link HeldMessageResponse} when `holdUnpaid` held it; the change runs on server-side (ieat-app#1347).
    */
   mealUpdateQueue: "/v1/meals/update/queue",
   /**
@@ -1487,6 +1493,11 @@ export interface MessageRequest {
    * meal resolves to nothing rather than to their row. Asserted by test in the backend.
    */
   focusMealId?: string;
+  /**
+   * Ask the server to hold the words when the account has no access, and answer them once it has.
+   * Absent is the shipped behaviour: the same refusal as before, with nothing held.
+   */
+  holdUnpaid?: boolean;
 }
 
 /**
@@ -2444,7 +2455,7 @@ export type PhotoLast = LogPhotoResult | OutcomeUnknown;
  */
 export type MessageEvent = PhotoProgress | MessageLast;
 /** The messages stream's last line: the result, or the server's own failure mid-turn. */
-export type MessageLast = HandleTextResult | { kind: typeof OUTCOME_UNKNOWN };
+export type MessageLast = HandleTextResult | HeldMessageResponse | { kind: typeof OUTCOME_UNKNOWN };
 
 /** `POST /v1/meals/photo/queue`: the upload is in and the job runs on without the client. */
 export interface PhotoQueuedResponse { kind: "queued"; jobId: string }
@@ -2466,8 +2477,21 @@ export type MealUpdateBody =
  * name their meal.
  */
 export type MealUpdateRequest =
-  | ({ mealId: string; clientId: string; capturedAt?: string } & MealUpdateBody)
-  | { kind: "note"; text: string; clientId: string; capturedAt?: string };
+  | ({ mealId: string; clientId: string; capturedAt?: string } & (
+    | { kind: "ingredients"; edit: EditMealRequest }
+    | { kind: "note"; text: string; holdUnpaid?: boolean }
+    | { kind: "reread" }
+  ))
+  | {
+    kind: "note"; text: string; clientId: string; capturedAt?: string;
+    /**
+     * Ask the server to hold the words when the account has no access, and answer them once it has.
+     * Absent is the shipped behaviour: the same refusal as before, with nothing held.
+     */
+    holdUnpaid?: boolean;
+  };
+/** Accepted for a later answer: the words are already in the thread, but no model has run for them. */
+export interface HeldMessageResponse { kind: "held"; clientId: string }
 /** A queued update's last line: what the same change answers when it is not queued. */
 export type MealUpdateLast = HandleTextResult | OutcomeUnknown;
 
@@ -2524,7 +2548,7 @@ export type EditLineLast =
  * a line went, which a meal delete never answers.
  */
 export interface DeleteLineResponse { kind: "deleted"; mealId: string | null; date: string | null }
-export type MessageResponse = HandleTextResult;
+export type MessageResponse = HandleTextResult | HeldMessageResponse;
 export type PendingResponse = ConfirmMealResult | { kind: "cancelled" } | { kind: "expired" };
 /** `GET /v1/meals/pending`: the caller's live proposals, oldest first, each as its turn sent it (#530). */
 export interface PendingMealsResponse {

@@ -1096,8 +1096,13 @@ create table if not exists pendings (
   user_id    uuid not null references users(id) on delete cascade,
   analysis   jsonb not null,
   date       text not null,
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  captured_at timestamptz,
+  held_client_id text
 );
+
+alter table pendings add column if not exists captured_at timestamptz;
+alter table pendings add column if not exists held_client_id text;
 
 -- Browser pairing codes, as SHA-256 hashes. Issue #209.
 --
@@ -5923,8 +5928,9 @@ export async function postgresStore(
     async putPending(p: PendingMeal) {
       // `analysis` bound as the object — see `insertMeal` for why `JSON.stringify` stored text.
       await sql`
-        insert into pendings (id, user_id, analysis, date, expires_at)
-        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()}
+        insert into pendings (id, user_id, analysis, date, expires_at, captured_at, held_client_id)
+        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()},
+          ${p.capturedAt === undefined ? null : new Date(p.capturedAt).toISOString()}, ${p.heldClientId ?? null}
         where not exists (select 1 from meals where id = ${p.id} and user_id = ${p.userId})`;
     },
 
@@ -5958,6 +5964,8 @@ export async function postgresStore(
       return {
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date), expiresAt,
+        ...(r.captured_at ? { capturedAt: new Date(r.captured_at as string).toISOString() } : {}),
+        ...(r.held_client_id ? { heldClientId: String(r.held_client_id) } : {}),
       };
     },
 
@@ -5969,6 +5977,8 @@ export async function postgresStore(
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date),
         expiresAt: new Date(r.expires_at as string).getTime(),
+        ...(r.captured_at ? { capturedAt: new Date(r.captured_at as string).toISOString() } : {}),
+        ...(r.held_client_id ? { heldClientId: String(r.held_client_id) } : {}),
       }));
     },
 
@@ -5985,7 +5995,7 @@ export async function postgresStore(
 
     async landPending(userId, meal) {
       if (!(await methods.dropPending(userId, meal.id))) return false;
-      await sql`delete from pendings where user_id = ${userId}`;
+      await sql`delete from pendings where user_id = ${userId} and held_client_id is null`;
       return await methods.insertMeal(meal);
     },
 

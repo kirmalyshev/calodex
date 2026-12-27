@@ -225,6 +225,10 @@ export interface PendingMeal {
   analysis: MealAnalysis;
   date: string;
   expiresAt: number;
+  /** When the words that produced the offer were typed; confirm dates the meal by it. Absent on rows written before it was kept. */
+  capturedAt?: string;
+  /** The held message whose answer produced the offer. Such offers name their own message and are not swept by another one. */
+  heldClientId?: string | null;
 }
 
 /** The columns a profile patch may touch. Mirrors `PatchProfileRequest` minus the control flags. */
@@ -2785,8 +2789,10 @@ export interface Store {
   dropPending(userId: string, pendingId: string): Promise<boolean>;
   /**
    * The confirm, in one transaction: the live proposal under `meal.id` goes, every other offer of the
-   * account goes with it (#69), and the meal is written. False, and nothing written, when no live
-   * proposal stood there — a cancel, an expiry or another confirm came first. A throw leaves the proposal.
+   * account goes with it (#69), and the meal is written. Offers a held message made are the
+   * exception: each belongs to its own message and survives for its own answer. False, and nothing
+   * written, when no live proposal stood there — a cancel, an expiry or another confirm came first.
+   * A throw leaves the proposal.
    */
   landPending(userId: string, meal: MealRecord): Promise<boolean>;
   /**

@@ -14,6 +14,7 @@ import { adminRangeOf, adminWindowEcho } from "./admin.ts";
 import type { EngineDeps } from "./deps.ts";
 import { profileView } from "./profile.ts";
 import { readReferralBonus } from "./entitlement.ts";
+import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 
 /**
  * The referrer's reward for a friend paying for `productId`: the config's own entry, else a week,
@@ -68,6 +69,7 @@ export async function redeemReferral(
     await deps.store.recordReferralRefusal(out);
     return { kind: `referral-${out}` };
   }
+  await releaseHeldMessagesAfterAccess(deps, userId);
   // The caller's own account, which the redemption has just written to.
   return (await profileView(deps, userId))!;
 }

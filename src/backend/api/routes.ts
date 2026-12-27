@@ -38,7 +38,7 @@ import { iconAsset } from "../icon.ts";
 import {
   forAccount,
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabledFor, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
-  editMeal, handleText,
+  editMeal, handleText, holdUnpaidText,
   healthTrend, healthWorkouts, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
   EMAIL_ADDRESS, normalizeEmail,
@@ -824,7 +824,7 @@ export function createRouter(
         // is the key the handler then runs under. A re-analysis or an edit runs the model every time,
         // so a claimed key there buys nothing.
         const key = req.method === "POST" && (pathname === ROUTES.photo || pathname === ROUTES.photoQueue || pathname === ROUTES.messages) ? turnKey(req) : undefined;
-        const replay = key !== undefined && (await store.getTurn(userId, key)) !== null;
+        const replay = key !== undefined && ((await store.getTurn(userId, key)) !== null || (await store.getHeldMessage(userId, key)) !== null);
         // A chat send and a message edit are TYPED turns; every other road here is a photo one.
         // A scope-"user" refusal answers through `refusal` — the engine's own `cap-exceeded` sends
         // no Retry-After, so this one does not either.
@@ -1053,7 +1053,7 @@ export function createRouter(
         if (fields.clientId === undefined) return json({ error: "clientId required" }, 400);
         // An ingredient edit is unbilled like its PATCH; the model-bound kinds take the analysis allowance — `reread`
         // as a photo road, `note` as a typed turn — through the one gate, a replay excepted.
-        const replay = (await store.getTurn(userId, fields.clientId)) !== null;
+        const replay = (await store.getTurn(userId, fields.clientId)) !== null || (await store.getHeldMessage(userId, fields.clientId)) !== null;
         if (!replay) {
           if (body.kind === "ingredients") {
             const wait = limit(req, peer, "meal-edit", own.config.linesRateLimitPerHour, HOUR);
@@ -1066,6 +1066,14 @@ export function createRouter(
                 : tooManyRequests(gate.retryAfter, { error: "cap-exceeded", scope: "address" });
             }
           }
+        }
+        if (body.kind === "note" && body.holdUnpaid === true) {
+          const held = await holdUnpaidText(own, userId, {
+            text: body.text, clientId: fields.clientId,
+            ...(fields.capturedAt !== undefined ? { capturedAt: fields.capturedAt } : {}),
+            ...("mealId" in body ? { focusMealId: body.mealId, focusMealNote: true } : {}),
+          });
+          if (held !== null) return held.kind === "held" ? json(held, 202) : refusal(held);
         }
         return json(await queueMealUpdate(own, userId, { ...body, ...fields, clientId: fields.clientId }), 202);
       }
@@ -1204,6 +1212,13 @@ export function createRouter(
           ...(typeof body.focusMealId === "string" ? { focusMealId: body.focusMealId } : {}),
           ...turnFields(turnKey(req) ?? body.clientId, body.capturedAt),
         };
+        if (body.holdUnpaid === true) {
+          const held = await holdUnpaidText(own, userId, input);
+          if (held !== null) {
+            if (held.kind !== "held") return refusal(held);
+            return wantsStream(req) ? stream(req, pathname, async () => held) : json(held);
+          }
+        }
         // THE STREAM, when asked (#508). A routed turn with the coach behind it can be silent for
         // longer than iOS keeps an idle request open (60 s), and it is billed either way: cut off
         // there, the phone reports a failure for a turn the server went on running. `target-gone`
