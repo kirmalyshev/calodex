@@ -223,11 +223,14 @@ async function enqueueHeldJob(deps: EngineDeps, userId: string, row: { clientId:
  * is closed here — unknown as failed, any completed outcome as answered — before the oldest waiting
  * row is released. At most one row per account is released at a time.
  */
-export async function releaseHeldMessages(deps: EngineDeps, userId?: string): Promise<number> {
-  const accounts = userId !== undefined ? [userId] : await deps.store.heldAccounts();
+export async function releaseHeldMessages(deps: EngineDeps, ...named: string[]): Promise<number> {
+  const direct = named.length > 0;
+  const accounts = direct ? [...new Set(named)] : await deps.store.accessibleHeldAccounts(Date.now());
   let released = 0;
   for (const account of accounts) {
-    if (!(await entitlementFor(deps, account)).active) continue;
+    // A named hook fires because it wrote a grant, but the access check is still its own answer:
+    // a refund or a transfer source may be what it wrote. The wide scan is already access-filtered.
+    if (direct && !(await entitlementFor(deps, account)).active) continue;
     for (;;) {
       const active = await deps.store.activeHeldMessages(account);
       const running = active.find((row) => row.state === "released");
@@ -316,13 +319,22 @@ export function startJobs(deps: EngineDeps): void {
   stopping = false;
   let busy = false;
   let again = false;
+  // Once at boot, then seldom: grants wake their own accounts, so this net exists only for the
+  // wake-up a dead process lost. It must not be a per-tick read of every holder's entitlement.
+  let nextHeldScan = 0;
   const tick = async (): Promise<void> => {
     if (busy) { again = true; return; }
     busy = true;
     try {
       do {
         again = false;
-        await releaseHeldMessages(deps).catch(failed("held release scan failed"));
+        if (Date.now() >= nextHeldScan) {
+          try {
+            await releaseHeldMessages(deps).catch(failed("held release scan failed"));
+          } finally {
+            nextHeldScan = Date.now() + deps.config.heldMessagesScanMs;
+          }
+        }
         const expired = await deps.store.expireJobs(Date.now() - deps.config.jobMaxQueuedMs, { kind: OUTCOME_UNKNOWN, why: "expired" })
           .catch((e: unknown) => { failed("job expiry failed")(e); return []; });
         if (expired.length > 0) console.log(`[eait] job-unclaimed: ${expired.length} job(s) settled ${OUTCOME_UNKNOWN}`);

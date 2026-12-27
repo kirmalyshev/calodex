@@ -435,8 +435,8 @@ export async function applyRevenueCatEvent(
       written = await write(userId);
     }
   }
-  await referralReward(deps, { ...event, appUserId: userId }, eventAt);
-  await releaseHeldMessagesAfterAccess(deps);
+  const referrer = await referralReward(deps, { ...event, appUserId: userId }, eventAt);
+  await releaseHeldMessagesAfterAccess(deps, userId, ...(referrer === null ? [] : [referrer]));
   return written ? { applied: true } : { applied: false, reason: "not-applied" };
 }
 
@@ -502,20 +502,23 @@ const PAYMENTS = new Set(["INITIAL_PURCHASE", "RENEWAL"]);
  * as stale and is still a payment; and a delivery whose grant failed is retried by RevenueCat,
  * which only helps if the retry — refused as already applied — still reaches this.
  */
-async function referralReward(deps: EngineDeps, event: RevenueCatEvent, eventAt: string): Promise<void> {
+async function referralReward(deps: EngineDeps, event: RevenueCatEvent, eventAt: string): Promise<string | null> {
   const periodStart = event.purchasedAtMs === null ? eventAt : new Date(event.purchasedAtMs).toISOString();
   // Gated as the grant is: a simulated purchase earns nobody anything, and a simulated refund takes
   // nothing back — or a Test Store refund could void a real friend.
-  if (event.sandbox) return;
+  if (event.sandbox) return null;
   if (event.refund) {
     await deps.store.revokeReferralWeek(event.appUserId, event.transactionId);
-    return;
+    return null;
   }
-  if (!PAYMENTS.has(event.type) || event.expirationAtMs === null || event.trial) return;
+  if (!PAYMENTS.has(event.type) || event.expirationAtMs === null || event.trial) return null;
   await deps.store.grantReferralWeek(
     event.appUserId, periodStart, referralRewardDays(deps.config, event.productId), event.transactionId,
     event.originalTransactionId,
   );
+  // Read the beneficiary whether this delivery wrote the reward or only repeated it. The repeat is
+  // exactly what recovers a release the first delivery's committed grant never woke.
+  return deps.store.referrerOf(event.appUserId);
 }
 
 /** This delivery changes neither grant. */

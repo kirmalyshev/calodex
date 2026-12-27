@@ -2407,6 +2407,7 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(own).toHaveLength(1);
         expect(own[0]!.seq).toBe(first.lineSeq);
         expect(own[0]!.text).toBe("held h1");
+        expect(own[0]!.heldState).toBe("held");
         expect(await s.getHeldMessage(other, "h1")).toBeNull();
       });
 
@@ -2468,6 +2469,47 @@ function contract(name: string, make: () => Promise<Store>) {
         expect((await s.getHeldMessage(u, "h1"))!.state).toBe("answered");
       });
 
+      it("names the holders whose access is live, in one read", async () => {
+        const s = await open();
+        const unpaid = await user();
+        const subscribed = await user();
+        const lifetime = await user();
+        const freeWeek = await user();
+        const banked = await user();
+        const lapsed = await user();
+        const answered = await user();
+        for (const u of [unpaid, subscribed, lifetime, freeWeek, banked, lapsed, answered]) {
+          expect(await s.holdMessage(u, { clientId: `scan-${u}`, text: "scan", maxActive: 1 })).not.toBe("cap");
+        }
+
+        const now = Date.now();
+        const iso = (ms: number) => new Date(ms).toISOString();
+        expect(await s.putEntitlement(subscribed, { expiresAt: iso(now + 86_400_000), productId: "monthly", eventAt: iso(now) })).toBe(true);
+        expect(await s.putEntitlement(lifetime, { lifetimeProductId: "lifetime", productId: "lifetime", eventAt: iso(now) })).toBe(true);
+        expect(await s.putEntitlement(lapsed, { expiresAt: iso(now - 1_000), productId: "monthly", eventAt: iso(now) })).toBe(true);
+        expect(await s.putEntitlement(answered, { expiresAt: iso(now + 86_400_000), productId: "monthly", eventAt: iso(now) })).toBe(true);
+        expect(await s.releaseNextHeldMessage(answered)).not.toBe("busy");
+        expect(await s.settleHeldMessage(answered, `scan-${answered}`, "answered")).toBe(true);
+
+        // The dated week is access without a purchase record, and the scan must read it too.
+        expect(await s.redeemReferral(freeWeek, (await s.referralOf(subscribed))!.code, 7)).toBe("ok");
+
+        // A reward banked behind a subscription becomes access when the lapse folds it: the query
+        // cannot stop at `entitlement_expires_at` or it misses exactly the holder a grant was for.
+        expect(await s.putEntitlement(banked, { expiresAt: iso(now + 30 * 86_400_000), productId: "monthly", eventAt: iso(now - 40_000) })).toBe(true);
+        const bankedFriend = await user();
+        expect(await s.redeemReferral(bankedFriend, (await s.referralOf(banked))!.code, 7)).toBe("ok");
+        expect(await s.grantReferralWeek(bankedFriend, iso(now + 2_000), 7, `scan-tx-${RUN}`, "")).toBe(true);
+        expect(await s.putEntitlement(banked, { expiresAt: iso(now - 2_000), productId: "monthly", eventAt: iso(now + 3_000) })).toBe(true);
+
+        // Postgres persists across the whole contract suite, and this read is deliberately cross-account:
+        // exact equality would measure other tests' fixtures, not access. Inclusion is the assertion —
+        // the entitled holders are there, and the three without live access are not.
+        const accessible = await s.accessibleHeldAccounts(now + 500);
+        for (const u of [subscribed, lifetime, freeWeek, banked]) expect(accessible).toContain(u);
+        for (const u of [unpaid, lapsed, answered]) expect(accessible).not.toContain(u);
+      });
+
       it("follows the transition table and no other move", async () => {
         const s = await open();
         const u = await user();
@@ -2483,6 +2525,7 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
         expect(await s.removeHeldMessage(u, "h2")).toBe(false);
         expect(await s.settleHeldMessage(u, "h2", "failed")).toBe(true);
+        expect((await s.chatBefore(u, null, 10)).find((m) => m.clientId === "h2")?.heldState).toBe("failed");
         expect(await s.settleHeldMessage(u, "h2", "answered")).toBe(false);
       });
 
@@ -6602,11 +6645,16 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       const referrer = await s.createUser("en");
       const friend = await s.createUser("en");
       expect(await s.bonusUntil(friend)).toBeNull();
+      expect(await s.referrerOf(friend)).toBeNull();
 
       expect(await s.redeemReferral(friend, await codeOf(s, referrer), 7)).toBe("ok");
       expect(await s.bonusUntil(friend)).toBe(at(7));
       expect((await s.referralOf(friend))!.applied).toBe(true);
       expect((await s.referralOf(friend))!.referredBy).toBe(await codeOf(s, referrer));
+      // The release hook needs the referrer's id, keys only: null before a code applies and for the referrer.
+      expect(await s.referrerOf(friend)).toBe(referrer);
+      expect(await s.referrerOf(referrer)).toBeNull();
+      expect(await s.referrerOf(crypto.randomUUID())).toBeNull();
       expect(await s.referralOf(referrer)).toMatchObject({ applied: false, referredBy: null, joined: 1, subscribed: 0, daysEarned: 0 });
 
       // A second code, or the same one again, is refused and grants nothing more.
@@ -8816,7 +8864,9 @@ if (PG_URL) {
         .map(([name]) => name)
         .sort();
       expect(unscoped).toEqual([
-        "adminListUsers", "adminMetrics",
+        // The rare scan learns which holders already have access in one read; it reads keys only,
+        // never content, and every later write is scoped back to the account it answers for.
+        "accessibleHeldAccounts", "adminListUsers", "adminMetrics",
         // #812: the per-account onboarding flow — the admin's own cross-account read, like the
         // funnel above it; staff exclusion is the method's job, the route names the account.
         "adminOnboardingFlow",
@@ -8839,9 +8889,7 @@ if (PG_URL) {
         // each of these touches a second account's row by design.
         "grantReferralWeek",
         "hasAdmin", "heartbeatJobs",
-        // The restart net first has to learn which accounts carry an active held row; it reads keys only,
-        // never content, and every later write is scoped back to the account it answers for.
-        "heldAccounts", "identityFor",
+        "identityFor",
         // ieat-app#3167: screen templates and their assets are global content, like onboarding_content.
         "issueSponsorCode", "knownTemplateAssets",
         "listCampaigns", "listOnboardingExperiments", "listPushTemplates", "listScreenTemplates",

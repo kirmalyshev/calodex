@@ -1609,6 +1609,9 @@ create table if not exists held_messages (
 );
 create index if not exists held_messages_active_idx on held_messages(user_id, line_seq)
   where state in ('held','released');
+--- Terminal rows outlive the backlog: a failed line must still find its state by the thread line it
+--- belongs to, without scanning every held message the account ever wrote.
+create index if not exists held_messages_line_idx on held_messages(user_id, line_seq);
 
 -- Push tokens. ONE ROW PER DEVICE, keyed on the token itself rather than on (user, token).
 --
@@ -2218,6 +2221,7 @@ function toChat(r: Record<string, unknown>): ChatMessage {
     intent: (r.intent as ChatMessage["intent"]) ?? null,
     model: (r.model as string | null) ?? null,
     analysisId: r.analysis_id === null || r.analysis_id === undefined ? null : String(r.analysis_id),
+    ...(r.held_state === null || r.held_state === undefined ? {} : { heldState: r.held_state as HeldMessageState }),
   };
 }
 
@@ -2482,7 +2486,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   holdMessage: 0,
   getHeldMessage: 0,
   activeHeldMessages: 0,
-  heldAccounts: "unscoped",
+  accessibleHeldAccounts: "unscoped",
   releaseNextHeldMessage: 0,
   settleHeldMessage: 0,
   removeHeldMessage: 0,
@@ -2518,6 +2522,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   // Its refund, from the same webhook: the referrer's row again.
   revokeReferralWeek: "unscoped",
   referralOf: "unscoped",
+  referrerOf: 0,
   // The invite page is opened by nobody signed in: the code names the referrer whose count it is.
   recordReferralOpen: "unscoped",
   // A refusal names nobody, and the admin's view counts every account's rows.
@@ -4360,6 +4365,11 @@ export async function postgresStore(
         referredBy: (r.referred_by_code as string | null) ?? null, joined: num(r.joined),
         subscribed: num(r.subscribed), daysEarned: num(r.days), shares: num(r.shares),
       };
+    },
+
+    async referrerOf(userId) {
+      const rows = await sql`select referred_by from users where id = ${userId}`;
+      return rows.length === 0 ? null : ((rows[0].referred_by as string | null) ?? null);
     },
 
     async getEntitlement(userId) {
@@ -6606,11 +6616,13 @@ export async function postgresStore(
     async chatBefore(userId, before, limit) {
       const rows = before === null
         ? await sql`
-            select * from chat_messages
-            where user_id = ${userId} order by seq desc limit ${limit}`
+            select c.*, h.state as held_state from chat_messages c
+            left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            where c.user_id = ${userId} order by c.seq desc limit ${limit}`
         : await sql`
-            select * from chat_messages
-            where user_id = ${userId} and seq < ${before} order by seq desc limit ${limit}`;
+            select c.*, h.state as held_state from chat_messages c
+            left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            where c.user_id = ${userId} and c.seq < ${before} order by c.seq desc limit ${limit}`;
       return (rows as Record<string, unknown>[]).map(toChat);
     },
 
@@ -6682,8 +6694,23 @@ export async function postgresStore(
       return (rows as Record<string, unknown>[]).map(toHeld);
     },
 
-    async heldAccounts() {
-      const rows = await sql`select distinct user_id from held_messages where state in ('held','released')`;
+    async accessibleHeldAccounts(at) {
+      const rows = await sql`
+        select distinct h.user_id from held_messages h join users u on u.id = h.user_id
+        where h.state in ('held','released') and (
+          u.entitlement_lifetime_product_id is not null
+          or (u.entitlement_expires_at is not null and u.entitlement_expires_at > ${new Date(at)})
+          or coalesce(
+              case
+                when u.referral_banked_days > 0 and u.entitlement_expires_at is not null
+                  then greatest(coalesce(u.bonus_until, '-infinity'::timestamptz), u.entitlement_expires_at)
+                         + (u.referral_banked_days * interval '1 day')
+                else u.bonus_until
+              end,
+              '-infinity'::timestamptz
+            ) > ${new Date(at)}
+        )
+        order by h.user_id`;
       return (rows as Record<string, unknown>[]).map((r) => String(r.user_id));
     },
 
@@ -6738,6 +6765,12 @@ export async function postgresStore(
           returning seq`;
         if (patched.length === 0) return false;
         for (const [i, line] of lines.entries()) await insertChatLine(tx, userId, line, held.answerSeqs[i]!);
+        if (!HELD_MESSAGE_TRANSITIONS.released.includes("answered")) throw new Error("released → answered is not a held-message transition");
+        const settled = await tx`
+          update held_messages set state = 'answered', settled_at = ${new Date(now())}
+          where user_id = ${userId} and client_id = ${clientId} and state = 'released'
+          returning client_id`;
+        if (settled.length === 0) throw new Error("held answer wrote without its row still released");
         return true;
       });
     },

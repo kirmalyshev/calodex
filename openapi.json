@@ -6104,6 +6104,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "held": {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "failed"
+                ]
               }
             },
             "required": [
@@ -8124,6 +8131,24 @@
         ],
         "additionalProperties": false
       },
+      "HeldMessageResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "held"
+          },
+          "clientId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "clientId"
+        ],
+        "additionalProperties": false,
+        "description": "Accepted for a later answer: the words are already in the thread, but no model has run for them."
+      },
       "IdentitiesResponse": {
         "type": "object",
         "properties": {
@@ -8547,6 +8572,10 @@
             "type": "number",
             "description": "Free analyses this unentitled account still has left before the paywall refuses (#3942): `max(0, effective - spent)`, where `effective` is the largest of any admin grant, T1's arm, and `EAIT__BACKEND__FREE_ANALYSES`. Zero when entitled, when the paywall is off, or once spent. Computed server-side; never a client counter."
           },
+          "heldMessagesCap": {
+            "type": "number",
+            "description": "Typed messages this server holds unanswered for an account without access (`EAIT__BACKEND__HELD_MESSAGES_CAP`). The next one is refused like a message without `holdUnpaid` and nothing is stored."
+          },
           "identityOwed": {
             "type": "boolean",
             "description": "Legacy sign-in flag, kept because shipped builds still read it. Sign-in is optional now, so the current server always sends false: no account owes an identity, whatever it has bought."
@@ -8578,6 +8607,7 @@
           "dailyPhotoCap",
           "subscriptionRequired",
           "freeAnalysesLeft",
+          "heldMessagesCap",
           "identityOwed",
           "diaryWindowDays",
           "modelCallTimeoutMs",
@@ -9307,6 +9337,9 @@
               "text": {
                 "type": "string"
               },
+              "holdUnpaid": {
+                "type": "boolean"
+              },
               "mealId": {
                 "type": "string"
               },
@@ -9363,6 +9396,10 @@
               },
               "capturedAt": {
                 "type": "string"
+              },
+              "holdUnpaid": {
+                "type": "boolean",
+                "description": "Ask the server to hold the words when the account has no access, and answer them once it has. Absent is the shipped behaviour: the same refusal as before, with nothing held."
               }
             },
             "required": [
@@ -9490,6 +9527,10 @@
           "focusMealId": {
             "type": "string",
             "description": "Safe to accept from the client because every engine read is user-scoped: naming someone else's meal resolves to nothing rather than to their row. Asserted by test in the backend."
+          },
+          "holdUnpaid": {
+            "type": "boolean",
+            "description": "Ask the server to hold the words when the account has no access, and answer them once it has. Absent is the shipped behaviour: the same refusal as before, with nothing held."
           }
         },
         "required": [
@@ -9499,7 +9540,14 @@
         "description": "`POST /v1/messages`. `focusMealId` names the meal — or the live proposal — a correction applies to."
       },
       "MessageResponse": {
-        "$ref": "#/components/schemas/HandleTextResult"
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/HandleTextResult"
+          },
+          {
+            "$ref": "#/components/schemas/HeldMessageResponse"
+          }
+        ]
       },
       "MicroGoals": {
         "type": "object",

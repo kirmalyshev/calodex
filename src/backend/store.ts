@@ -225,7 +225,7 @@ export interface PendingMeal {
   analysis: MealAnalysis;
   date: string;
   expiresAt: number;
-  /** When the words that produced the offer were typed; confirm dates the meal by it. Absent on rows written before it was kept. */
+  /** When the words that produced a HELD offer were typed; confirm dates that meal by it. Absent on an ordinary offer, which confirmation times. */
   capturedAt?: string;
   /** The held message whose answer produced the offer. Such offers name their own message and are not swept by another one. */
   heldClientId?: string | null;
@@ -527,6 +527,11 @@ export interface ChatMessage {
   model: string | null;
   /** On the user line that opened a charged turn: the analysis that paid for it. Null anywhere else, and before #525. */
   analysisId: string | null;
+  /**
+   * On a user text line that is or was held: where its answer stands. `held` and `released` both
+   * read as waiting; absent on every line that was never held. Added with calodex_app#5583.
+   */
+  heldState?: HeldMessageState;
 }
 
 /** Positions reserved behind a held user line for the answer its release writes. Covers every answer shape the text turn writes today, with headroom. */
@@ -2125,6 +2130,8 @@ export interface Store {
   referralStats(range: AdminRange, timezone: string): Promise<ReferralStats>;
   /** Null when there is no such account. Counts other accounts' rows, so it reads unscoped. */
   referralOf(userId: string): Promise<ReferralRow | null>;
+  /** The account whose referral this account applied, or null. Keys only — the cross-account read a grant hook needs to wake the referrer. */
+  referrerOf(userId: string): Promise<string | null>;
 
   // ── Push tokens ────────────────────────────────────────────────────────────────────────────
   //
@@ -2746,8 +2753,8 @@ export interface Store {
   getHeldMessage(userId: string, clientId: string): Promise<HeldMessage | null>;
   /** The active backlog — states `held` and `released` — oldest first. */
   activeHeldMessages(userId: string): Promise<HeldMessage[]>;
-  /** Accounts with any active row. Unscoped by necessity: the restart net does not know whom to scan before it reads this. */
-  heldAccounts(): Promise<string[]>;
+  /** Accounts with any active row whose access is live, in one read. Unscoped by necessity: the scan does not know whom to scan before it reads this. */
+  accessibleHeldAccounts(now: number): Promise<string[]>;
   /**
    * Move the oldest `held` row to `released`, but only while no row of this account is already
    * released. The write is guarded by the state it leaves, so two triggers cannot release two.
@@ -2758,8 +2765,8 @@ export interface Store {
   /** `held` → `removed`, guarded: the person deleted the line before access released it. */
   removeHeldMessage(userId: string, clientId: string): Promise<boolean>;
   /**
-   * Write a released turn's answer into its reserved thread positions and patch its existing user
-   * line, as one write. Not a transition: the caller settles the state after the answer exists.
+   * Write a released turn's answer into its reserved thread positions, patch its existing user
+   * line, and settle its row `released → answered`, as ONE write. True only when all three landed.
    */
   writeHeldAnswer(userId: string, clientId: string, patch: HeldLinePatch, lines: ChatAppend[]): Promise<boolean>;
   /** Every non-photo line naming the caller's meal — its cards and what was said about it; how many went. The engine cascades, not the schema, so the memory store cannot drift from Postgres. */

@@ -7,15 +7,14 @@
 import type { EngineDeps } from "./deps.ts";
 
 /**
- * Let any held words go after something may have given `userId` access. A grant is already committed
- * when this runs, so a failure here is logged rather than returned as the grant's failure. `undefined`
- * scans every account that still holds one, for grants whose beneficiary the write itself does not
- * report (a referral reward names the payer, not the referrer).
+ * Let any held words go after something has given its named accounts access. A grant is already
+ * committed when this runs, so a failure here is logged rather than returned as the grant's failure.
+ * The wide scan is the worker's rare net, not the grant path: every hook names whose access changed.
  */
-export async function releaseHeldMessagesAfterAccess(deps: EngineDeps, userId?: string): Promise<void> {
+export async function releaseHeldMessagesAfterAccess(deps: EngineDeps, userId: string, ...more: string[]): Promise<void> {
   try {
     const { releaseHeldMessages } = await import("./photo-queue.ts");
-    await releaseHeldMessages(deps, userId);
+    await releaseHeldMessages(deps, userId, ...more);
   } catch (e) {
     console.error(`[eait] held release scan failed: ${(e as Error)?.message ?? e}`);
   }

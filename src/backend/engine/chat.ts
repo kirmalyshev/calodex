@@ -332,9 +332,13 @@ async function chatPage(deps: EngineDeps, userId: string, opts: { before?: numbe
 function toEntry(m: ChatMessage, meals: Map<string, MealRecord>, lang: Lang): ChatEntry {
   const base = { id: m.id, seq: m.seq, ts: m.ts };
   if (m.role === "user") {
-    return m.kind === "photo"
-      ? { ...base, role: "user", kind: "photo", text: m.text, mealId: m.mealId }
-      : { ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId };
+    if (m.kind === "photo") return { ...base, role: "user", kind: "photo", text: m.text, mealId: m.mealId };
+    const held = m.heldState === "held" || m.heldState === "released" ? "waiting" as const
+      : m.heldState === "failed" ? "failed" as const : undefined;
+    return {
+      ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId,
+      ...(held === undefined ? {} : { held }),
+    };
   }
   if (m.kind === "meal") {
     return {

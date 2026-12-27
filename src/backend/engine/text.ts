@@ -366,8 +366,9 @@ export async function textTurn(
         const expiresAt = Date.now() + deps.config.pendingTtlMs;
         await deps.store.putPending({
           id: pendingId, userId, analysis, date, expiresAt,
-          capturedAt: eatenAt(input.capturedAt).toISOString(),
-          ...(input.held !== undefined ? { heldClientId: input.held.clientId } : {}),
+          // Only a held turn keeps its typing instant into confirmation. An ordinary proposal is
+          // live now: confirming it logs the meal at confirmation, however long the words waited.
+          ...(input.held !== undefined ? { capturedAt: eatenAt(input.capturedAt).toISOString(), heldClientId: input.held.clientId } : {}),
         });
         return {
           kind: "proposed", pendingId, analysis, date, expiresAt: new Date(expiresAt).toISOString(),
@@ -602,8 +603,12 @@ async function keep(
     } catch (e) {
       console.error(`[eait] held answer not written: ${(e as Error)?.message ?? e}`);
     }
-    await deps.store.settleHeldMessage(userId, held.clientId, written ? "answered" : "failed")
-      .catch((e: unknown) => console.error(`[eait] held message not settled: ${(e as Error)?.message ?? e}`));
+    // `writeHeldAnswer` settles `released → answered` inside its own write; what is left here is
+    // only the turn whose lines never landed.
+    if (!written) {
+      await deps.store.settleHeldMessage(userId, held.clientId, "failed")
+        .catch((e: unknown) => console.error(`[eait] held message not settled: ${(e as Error)?.message ?? e}`));
+    }
     return;
   }
 

@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, entitlementLive, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -1649,6 +1649,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       };
     },
 
+    async referrerOf(userId) {
+      return referredBy.get(userId) ?? null;
+    },
+
     async getEntitlement(userId) {
       // The per-grant clocks are the store's own bookkeeping and are deliberately NOT part of
       // `StoredEntitlement`: nothing outside here may order events, and a field that escapes the
@@ -3159,7 +3163,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .filter((m) => m.userId === userId && (before === null || m.seq < before))
         .sort((a, b) => b.seq - a.seq)
         .slice(0, limit)
-        .map(clone);
+        .map((m) => {
+          const copy = clone(m);
+          const held = [...heldMessages.values()].find((h) => h.userId === userId && h.lineSeq === m.seq);
+          if (held !== undefined) copy.heldState = held.state;
+          return copy;
+        });
     },
 
     async countUserChat(userId) {
@@ -3225,8 +3234,15 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .map(heldCopy);
     },
 
-    async heldAccounts() {
-      return [...new Set([...heldMessages.values()].filter((h) => h.state === "held" || h.state === "released").map((h) => h.userId))];
+    async accessibleHeldAccounts(at) {
+      const ids = new Set<string>();
+      for (const h of heldMessages.values()) {
+        if (h.state !== "held" && h.state !== "released") continue;
+        const record = storedEntitlement(h.userId);
+        const free = referralBonusEnd(bonusUntil.get(h.userId) ?? null, bankedDays.get(h.userId) ?? 0, record?.expiresAt);
+        if (entitlementLive(record, at, free)) ids.add(h.userId);
+      }
+      return [...ids].sort();
     },
 
     async releaseNextHeldMessage(userId) {
@@ -3259,6 +3275,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async writeHeldAnswer(userId, clientId, patch: HeldLinePatch, lines) {
       const row = heldMessages.get(heldKey(userId, clientId));
       if (row === undefined || row.state !== "released") return false;
+      if (!HELD_MESSAGE_TRANSITIONS.released.includes("answered")) return false;
       if (lines.length > row.answerSeqs.length) throw new Error("held answer has more lines than its reserved positions");
       const own = chat.find((m) => m.userId === userId && m.seq === row.lineSeq && m.clientId === clientId);
       if (own === undefined) return false;
@@ -3268,6 +3285,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       own.analysisId = patch.analysisId;
       const ts = new Date(now()).toISOString();
       lines.forEach((line, i) => pushChatLine(userId, line, row.answerSeqs[i]!, ts));
+      row.state = "answered";
+      row.settledAt = now();
       return true;
     },
 

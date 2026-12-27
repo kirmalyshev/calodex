@@ -1408,8 +1408,12 @@ export type ChatEvent = "logged" | "updated" | "redated";
  * treat it as an ordering, never as a count of anything.
  */
 export type ChatEntry =
-  /** `pendingId`: set when this turn proposed a meal; the confirmed meal carries the same id, so "was it logged" is "is there a card with it". */
-  | { id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string; clientId: string | null; pendingId: string | null }
+  /**
+   * `pendingId`: set when this turn proposed a meal; the confirmed meal carries the same id, so "was it logged" is "is there a card with it".
+   * `held`: present only while the line is or was held without access — `waiting` until its answer
+   * lands, `failed` when its turn ended without one. Absent on every ordinary message and once answered.
+   */
+  | { id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string; clientId: string | null; pendingId: string | null; held?: "waiting" | "failed" }
   /** `mealId`: the meal the photo logged, so the bubble can fetch the picture; null on lines from before photos were kept. */
   | { id: string; seq: number; ts: string; role: "user"; kind: "photo"; text: string | null; mealId: string | null }
   /** `speaker`: who said it. Null is Calodex — onboarding's asks and scripted beats; `gabie` is an engine line, and the app draws her face on it (S9). */

@@ -48,11 +48,14 @@ A typed message accepted before access is one state value in `held_messages.stat
 |---|---|---|
 | `held` | `released` | access is live and no earlier held message of the account is still running |
 | `held` | `removed` | the person deletes the line before it is released |
-| `released` | `answered` | its turn settles with the answer written into the reserved thread positions |
+| `released` | `answered` | its answer is written into the reserved thread positions, in the same write |
 | `released` | `failed` | its turn ends without an answer, including a worker loss that is never retried |
 
 Terminal states are `answered`, `failed` and `removed`. Every store write names the state it moves
 from in its `where` (or the memory store's equivalent guard), so a second trigger cannot release the
-same row twice and a late settle cannot reopen a terminal row. The transition itself writes no chat
-answer and queues no job: the engine acts after the move, and the restart net reads the table rather
-than memory.
+same row twice and a late settle cannot reopen a terminal row. A transition itself still queues no
+job: the engine acts after `held → released`, and the scan reads the table rather than memory.
+`released → answered` is the deliberate exception to "no side effects": the patch of the held user
+line, the assistant lines in their reserved positions and the terminal state are ONE store write,
+because a worker dying between the answer and a separate settle would leave a visible answer on a
+row still marked as running.

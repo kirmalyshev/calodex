@@ -93,7 +93,7 @@ async function settledFor(rig: Rig, userId: string, jobId: string): Promise<Phot
 async function releaseHeldMessages(rig: Rig, userId?: string): Promise<number> {
   const engine = await import("../engine/index.ts") as unknown as Record<string, unknown>;
   if (typeof engine.releaseHeldMessages !== "function") throw new Error("releaseHeldMessages is not implemented");
-  return await (engine.releaseHeldMessages as (deps: EngineDeps, userId?: string) => Promise<number>)(rig.deps, userId);
+  return await (engine.releaseHeldMessages as (deps: EngineDeps, ...userIds: string[]) => Promise<number>)(rig.deps, ...(userId === undefined ? [] : [userId]));
 }
 
 function grantAccess(rig: Rig, userId: string, expiresAt = new Date(Date.now() + 86_400_000).toISOString()) {
@@ -492,8 +492,10 @@ describe("held unpaid messages", () => {
 
   it("makes no per-account access reads in a general scan of unpaid holders", async () => {
     const rig = setup();
+    const holders: { token: string; userId: string }[] = [];
     for (const text of ["first held", "second held", "third held"]) {
       const account = await onboard(rig);
+      holders.push(account);
       expect((await note(rig, account.token, text, crypto.randomUUID(), { holdUnpaid: true })).status).toBe(202);
     }
     let accessReads = 0;
@@ -511,6 +513,12 @@ describe("held unpaid messages", () => {
     rig.deps.store = counted;
 
     expect(await releaseHeldMessages(rig)).toBe(0);
+    expect(accessReads).toBe(0);
+
+    // The same scan picks up a holder whose access IS live, still without a per-account read:
+    // the one store read is what filtered by access.
+    await grantAccess(rig, holders[1]!.userId);
+    expect(await releaseHeldMessages(rig)).toBe(1);
     expect(accessReads).toBe(0);
   });
 
@@ -584,6 +592,12 @@ describe("held unpaid messages", () => {
     expect(await rig.store.settleHeldMessage(userId, clientId, "failed")).toBe(true);
     const failed = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === clientId);
     expect(failed).toMatchObject({ held: "failed" });
+
+    await grantAccess(rig, userId);
+    const ordinaryId = crypto.randomUUID();
+    expect((await say(rig, token, "rice with chicken", ordinaryId)).status).toBe(200);
+    const ordinary = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === ordinaryId);
+    expect(ordinary).not.toHaveProperty("held");
   });
 
 });
