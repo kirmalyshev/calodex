@@ -213,7 +213,7 @@ const namesAsModifier = (name: string, head: string, query: readonly string[]): 
 const UNASKED_TREATMENT = 0.5;
 
 interface Scored { s: number; sHard: number; extras: number; headOk: boolean }
-function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored): void {
+function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored, unasked = UNASKED_TREATMENT): void {
   const { qAll, qArr, wantState, servesCooked, qHead } = ctx;
   // Matched stems per class, from ONE lookup per query stem (the row's tokens never re-enter the
   // loop — scoring the whole intersection stays under a millisecond, #637).
@@ -274,9 +274,10 @@ function scoreFoodIn(ctx: QueryContext, f: Complete, a: RowAnalysis, out: Scored
   out.s = s + usda;
   // Salt, sugar, breading or a flavor nobody named: the plain row answers first (#1366). Only `sHard` pays — it
   // orders the rows, `s` meets the floor — so a food the catalog has only salted is still found.
+  // `pickFood` asks again without this cost when it ends in a miss.
   let added = 0;
   for (let b = a.treatments & ~ctx.treatments; b; b &= b - 1) added++;
-  out.sHard = s + extrasTerm - Math.min(4, extraHard) - UNASKED_TREATMENT * added;
+  out.sHard = s + extrasTerm - Math.min(4, extraHard) - unasked * added;
   out.extras = extraHard + extraSoft;
   out.headOk = headOk;
 }
@@ -313,6 +314,14 @@ export const preferredSources = (country: string | null | undefined): string[] =
 export function pickFood(
   nameEn: string, candidates: FoodRef[], sources: readonly string[] = SOURCE_ORDER,
 ): Complete | null {
+  const hit = pickWith(nameEn, candidates, sources, UNASKED_TREATMENT);
+  // A plain row that itself misses the floor must not hide a treated one above it (#1366).
+  return hit || !candidates.some((f) => analyzeFoodRow(f).treatments) ? hit : pickWith(nameEn, candidates, sources, 0);
+}
+
+function pickWith(
+  nameEn: string, candidates: FoodRef[], sources: readonly string[], unasked: number,
+): Complete | null {
   const raw = rewrite(nameEn.trim());
   if (!raw) return null;
   const name = isSushi(raw) ? sushiName(raw) : raw;
@@ -327,7 +336,7 @@ export function pickFood(
     if (!complete(f)) continue;
     const a = analyzeFoodRow(f);
     if (a.substitute && !nameIsSubstitute) continue;
-    scoreFoodIn(ctx, f, a, out);
+    scoreFoodIn(ctx, f, a, out, unasked);
     if (out.sHard > bestHard) {
       bestHard = out.sHard;
       for (let i = group.length - 1; i >= 0; i--)

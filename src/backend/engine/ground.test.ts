@@ -272,6 +272,11 @@ describe("matcher #637: pool eviction and foreign-head wins", () => {
   test("a food the catalog has only salted or sweetened is still found (#1366)", () => {
     expect(pickId("condensed milk", [ref("Condensed milk, sweetened", 330)])).toBe("usda-sr:Condensed milk, sweetened");
     expect(pickId("sprouts", [ref("Sprouts, boiled, with salt", 36)])).toBe("usda-sr:Sprouts, boiled, with salt");
+    // A plain row exists, but is itself too weak to answer: it must not turn the hit into a miss.
+    const weak = src("bls", "Sprouts, canned, drained, solids, without salt", 20);
+    expect(pickId("sprouts", [weak])).toBeNull();
+    expect(pickId("sprouts", [weak, ref("Sprouts, canned, drained, solids, with salt", 20)]))
+      .toBe("usda-sr:Sprouts, canned, drained, solids, with salt");
   });
   test("a computed dish loses a same-food tie to a table row (#646)", () => {
     // A recipe row is computed FROM the tables' rows — a real table entry for the same food
