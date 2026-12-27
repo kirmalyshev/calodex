@@ -715,7 +715,7 @@ describe("held unpaid messages", () => {
     expect(await rig.store.countUserAnalyses(userId)).toBe(1);
     const secondLine = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.clientId === secondId);
     const secondPending = secondLine?.role === "user" && secondLine.kind === "text" ? secondLine.pendingId : null;
-    expect(secondPending).not.toBeNull();
+    if (secondPending === null) throw new Error("the second held proposal is not on its line");
     expect((await rig.store.pendingsFor(userId)).map((p) => p.id)).toEqual([secondPending]);
   });
 
