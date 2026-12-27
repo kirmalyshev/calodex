@@ -2948,6 +2948,12 @@ export async function postgresStore(
             where referred_id = ${referredId}::uuid or referrer_id = any(${uuidArray(referrerIds)}::uuid[])
             order by referred_id for update`;
           const g = (gRows as Record<string, unknown>[]).find((r) => String(r.referred_id) === referredId);
+          // Every account row the decision may touch in ONE id order, before the friend row is
+          // read: mergeUsers' repoint and deleteUser's `set null` take referred_by rows in the
+          // same order, so no writer can hold two of them the other way round — taking the
+          // friend ahead of the set would put a users lock out of that order (#1390). Anything
+          // the grown `needed` names is re-tried on a wider `accounts` anyway.
+          await sp`select id from users where id = any(${uuidArray([...accounts])}::uuid[]) order by id for update`;
           const fRows = await sp`
             select referred_by::text, referred_at from users where id = ${referredId}::uuid for update`;
           const f = fRows[0] as Record<string, unknown> | undefined;
@@ -4023,6 +4029,10 @@ export async function postgresStore(
         // person: a date banked behind a live period, or a bank folded back into a date.
         if (movedDatedWeek) await bankDatedReferralGrants(tx, intoUserId);
         if (free.bankedBecameDate) await unbankReferralGrants(tx, intoUserId);
+        // The friends' rows in ONE id order before the repoint writes them: a delivery locks its
+        // account set in that same order, and scan order here could hold two of them the other
+        // way round (#1390). Locked already, the repoint below never waits.
+        await tx`select id from users where referred_by = ${fromUserId}::uuid and id <> ${intoUserId}::uuid order by id for update`;
         await tx`update users set referred_by = ${intoUserId} where referred_by = ${fromUserId} and id <> ${intoUserId}`;
         await tx`update referral_events set referrer_id = ${intoUserId} where referrer_id = ${fromUserId}`;
         await tx`update referral_refunds set referred_id = ${intoUserId} where referred_id = ${fromUserId}`;
@@ -4072,11 +4082,21 @@ export async function postgresStore(
     },
 
     async redeemReferral(userId, code, days) {
-      // THE GUARDED STATEMENT: it matches only while this account's referred_by is still null and
-      // only a referrer that is not this account. Two redemptions racing apply exactly one. The
-      // credit follows in the same transaction, so the guarded mark and its days commit or roll
-      // back together, and `freeDays` is the only decider of where those days go.
+      // THE GATE, THEN THE GUARDED STATEMENT: the update holds users(me) and takes a foreign-key
+      // key-share on the REFERRER's users row — two users rows, not one — so the pair's account
+      // keys come first, the same {friend, referrer} gate a reward delivery takes. Without them
+      // a redeem and a delivery can hold the two rows in opposite orders and deadlock (#1390).
       const at = new Date(now());
+      const owner = await sql`select id from users where referral_code = ${code}`;
+      if (owner.length === 0) return "unknown";
+      const ownerId = String(owner[0].id);
+      if (ownerId === userId) return "own";
+      await lockAccounts(sql, [userId, ownerId]);
+      // It matches only while this account's referred_by is still null and only a referrer that
+      // is not this account — two redemptions racing still apply exactly one, and a code whose
+      // owner vanished under the gate simply matches nothing. The credit follows in the same
+      // transaction, so the guarded mark and its days commit or roll back together, and
+      // `freeDays` is the only decider of where those days go.
       const applied = await sql`
         update users me set
           referred_by = ref.id,
@@ -4090,10 +4110,7 @@ export async function postgresStore(
         await inTx((tx) => creditDays(tx, userId, days, at));
         return "ok";
       }
-      // Nothing written; these reads only name the refusal.
-      const owner = await sql`select id from users where referral_code = ${code}`;
-      if (owner.length === 0) return "unknown";
-      if (String(owner[0].id) === userId) return "own";
+      // Nothing written; this read only names the refusal.
       const me = await sql`select referred_by is not null as referred from users where id = ${userId}`;
       return me[0]?.referred === false ? "paid" : "already";
     },
@@ -7231,6 +7248,11 @@ export async function postgresStore(
         await unscoped(async () => await tx`select referred_id from referral_grants
           where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
           order by referred_id for update`);
+        // UNSCOPED the same way: the `set null` cascade takes the friends' users rows in ITS
+        // order — take them first in the one id order a delivery locks its account set in
+        // (#1390).
+        await unscoped(async () => await tx`select id from users
+          where referred_by = ${userId}::uuid order by id for update`);
         await tx`delete from users where id = ${userId}`;
       });
     },
