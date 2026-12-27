@@ -1413,7 +1413,12 @@ export type ChatEntry =
    * `held`: present only while the line is or was held without access — `waiting` until its answer
    * lands, `failed` when its turn ended without one. Absent on every ordinary message and once answered.
    */
-  | { id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string; clientId: string | null; pendingId: string | null; held?: "waiting" | "failed" }
+  | {
+    id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string;
+    clientId: string | null; pendingId: string | null; held?: "waiting" | "failed";
+    /** On a held line waiting or failed: when the words were typed, and the meal they named. */
+    capturedAt?: string; focusMealId?: string; focusMealNote?: true;
+  }
   /** `mealId`: the meal the photo logged, so the bubble can fetch the picture; null on lines from before photos were kept. */
   | { id: string; seq: number; ts: string; role: "user"; kind: "photo"; text: string | null; mealId: string | null }
   /** `speaker`: who said it. Null is Calodex — onboarding's asks and scripted beats; `gabie` is an engine line, and the app draws her face on it (S9). */
@@ -1497,6 +1502,16 @@ export interface MessageRequest {
    * meal resolves to nothing rather than to their row. Asserted by test in the backend.
    */
   focusMealId?: string;
+  /**
+   * True when these words were typed in that meal's own correction box. It changes the correction
+   * prompt, so a resend of such a note must carry it; it counts only together with `focusMealId`.
+   */
+  focusMealNote?: true;
+  /**
+   * The failed held line this send stands in for. The server deletes that line only in the same
+   * write that keeps this send's own words; a turn that keeps no line deletes nothing.
+   */
+  replacesLineId?: string;
   /**
    * Ask the server to hold the words when the account has no access, and answer them once it has.
    * Absent is the shipped behaviour: the same refusal as before, with nothing held.

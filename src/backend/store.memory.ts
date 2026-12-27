@@ -827,6 +827,27 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     }
   };
 
+  const dropLineAt = (userId: string, index: number): void => {
+    const line = chat[index]!;
+    if (line.clientId !== null) {
+      clearHeldText(userId, line.clientId);
+      for (const [id, pending] of pendings) {
+        if (pending.userId === userId && pending.heldClientId === line.clientId) pendings.delete(id);
+      }
+    }
+    chat.splice(index, 1);
+  };
+
+  /** The failed line a resend stands in for. Any other line — another state, another kind, another account's — is ignored. */
+  const dropReplacedFailedLine = (userId: string, lineId: string | undefined): void => {
+    if (lineId === undefined) return;
+    const index = chat.findIndex((l) => l.id === lineId && l.userId === userId);
+    if (index === -1) return;
+    const row = [...heldMessages.values()].find((h) => h.userId === userId && h.lineSeq === chat[index]!.seq);
+    if (row?.state !== "failed") return;
+    dropLineAt(userId, index);
+  };
+
   const store: Store = {
     async upsertDeviceUser(deviceId, lang: Lang) {
       const existing = devices.get(deviceId);
@@ -3173,9 +3194,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       row.attempts = Math.max(0, row.attempts - 1);
     },
 
-    async appendChat(userId, lines) {
+    async appendChat(userId, lines, opts) {
       const ts = new Date(now()).toISOString();
       for (const line of lines) pushChatLine(userId, line, ++chatSeq, ts);
+      if (lines.length > 0) dropReplacedFailedLine(userId, opts?.replaceFailedLineId);
     },
 
     async chatBefore(userId, before, limit) {
@@ -3188,7 +3210,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .map((m) => {
           const copy = clone(m);
           const held = [...heldMessages.values()].find((h) => h.userId === userId && h.lineSeq === m.seq);
-          if (held !== undefined) copy.heldState = held.state;
+          if (held !== undefined) {
+            copy.heldState = held.state;
+            copy.heldCapturedAt = held.capturedAt;
+            copy.heldFocusMealId = held.focusMealId;
+            copy.heldFocusMealNote = held.focusMealNote;
+          }
           return copy;
         });
     },
@@ -3221,14 +3248,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async deleteLine(userId, lineId) {
       const i = chat.findIndex((l) => l.id === lineId && l.userId === userId);
       if (i === -1) return false;
-      const line = chat[i]!;
-      if (line.clientId !== null) {
-        clearHeldText(userId, line.clientId);
-        for (const [id, pending] of pendings) {
-          if (pending.userId === userId && pending.heldClientId === line.clientId) pendings.delete(id);
-        }
-      }
-      chat.splice(i, 1);
+      dropLineAt(userId, i);
       return true;
     },
     async holdMessage(userId, input: NewHeldMessage) {
@@ -3248,6 +3268,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         lineSeq, answerSeqs, state: "held", createdAt: now(), releasedAt: null, settledAt: null,
       };
       heldMessages.set(key, row);
+      dropReplacedFailedLine(userId, input.replacesLineId);
       return heldCopy(row);
     },
 

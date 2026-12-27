@@ -1210,6 +1210,8 @@ export function createRouter(
         const input = {
           text: body.text,
           ...(typeof body.focusMealId === "string" ? { focusMealId: body.focusMealId } : {}),
+          ...(typeof body.focusMealId === "string" && body.focusMealNote === true ? { focusMealNote: true as const } : {}),
+          ...(typeof body.replacesLineId === "string" ? { replacesLineId: body.replacesLineId } : {}),
           ...turnFields(turnKey(req) ?? body.clientId, body.capturedAt),
         };
         const held = await holdUnpaidText(own, userId, input, body.holdUnpaid === true);
