@@ -1119,13 +1119,15 @@ const entitle = (page: Page) => page.route("**/api/v1/profile", async (r) => {
   await r.fulfill({ response: res, json: { ...me, entitlement: { ...me.entitlement, active: true } } });
 });
 
+const heldOffer = { kind: "proposed", pendingId: "p-held", date: "2026-09-27", expiresAt: new Date(Date.now() + 600_000).toISOString(),
+  analysis: { isFood: true, kcal: 143, protein_g: 13, carbs_g: 1, fat_g: 10, satfat_g: 3, fiber_g: 0, sugar_g: 1, sodium_mg: 140,
+    items: [{ name: "boiled eggs", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+  verdictLabels: [], verdictInline: "" };
+
 test("a held meal answered with an offer shows its card on the open screen, not a failed send", async ({ inWebApp: page }) => {
   await entitle(page);
   let reads = 0;
-  const offer = { kind: "proposed", pendingId: "p-held", date: "2026-09-27", expiresAt: new Date(Date.now() + 600_000).toISOString(),
-    analysis: { isFood: true, kcal: 143, protein_g: 13, carbs_g: 1, fat_g: 10, satfat_g: 3, fiber_g: 0, sugar_g: 1, sodium_mg: 140,
-      items: [{ name: "boiled eggs", grams: 100, confidence: "high" }], verdicts: {}, score: null },
-    verdictLabels: [], verdictInline: "" };
+  const offer = heldOffer;
   await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: reads < 2 ? [] : [offer] } }));
   await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries:
     [++reads < 2 ? heldLine("waiting") : { ...heldLine("waiting"), held: undefined, pendingId: "p-held" }] } }));
@@ -1185,4 +1187,54 @@ test("a thread read that answers after a newer one is not drawn over it", async 
   await page.waitForTimeout(500);
   // Counted once, not waited for: the next read would take the line away again.
   expect(await heldLines(page).count()).toBe(0);
+});
+
+const answeredLine = (id: string, seq: number) => ({ ...heldLine("waiting"), id, seq, text: "a banana", clientId: `c-${id}`, held: undefined, pendingId: "p-held" });
+const waitingLine = { ...heldLine("waiting"), id: "held-2", seq: 2, text: "a banana", clientId: "c-held-2" };
+
+test("an offers read that outlives a newer draw does not paint its older thread", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let entries: unknown[] = [heldLine("failed"), waitingLine];
+  let slow = false;
+  let release = (): void => {};
+  let stuck = (): void => {};
+  const released = new Promise<void>((done) => { release = done; });
+  const asked = new Promise<void>((done) => { stuck = done; });
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/meals/pending", async (r) => {
+    if (slow) { slow = false; stuck(); await released; }
+    await r.fulfill({ json: { proposals: [] } });
+  });
+  await page.route("**/api/v1/messages/held-1", (r) => { entries = [answeredLine("held-2", 2)]; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  slow = true;
+  entries = [heldLine("failed"), answeredLine("held-2", 2)];
+  await asked;
+  await page.locator(".thread li.me.failed .bang").click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(heldLines(page)).toHaveCount(0);
+  release();
+  await page.waitForTimeout(500);
+  expect(await heldLines(page).count()).toBe(0);
+});
+
+test("an offers read that fails leaves the answered line plain and is tried again", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let entries: unknown[] = [waitingLine];
+  let failing = true;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/meals/pending", (r) => failing
+    ? r.fulfill({ status: 500, json: { error: "internal" } })
+    : r.fulfill({ json: { proposals: entries[0] === waitingLine ? [] : [heldOffer] } }));
+  await page.reload();
+  const line = page.locator(".thread li.me", { hasText: "a banana" });
+  await expect(line).toHaveCount(1);
+  const refused = page.waitForResponse((res) => res.url().endsWith("/meals/pending"));
+  entries = [answeredLine("held-2", 2)];
+  await refused;
+  await page.waitForTimeout(500);
+  expect(await page.locator(".thread li.me.failed").count()).toBe(0);
+  failing = false;
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible({ timeout: 15_000 });
 });

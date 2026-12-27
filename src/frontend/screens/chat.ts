@@ -143,9 +143,28 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }
     const entries = lastThreadEntries();
     const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid);
+    for (const e of entries) if (e.role === "user" && e.kind === "text" && e.held === "waiting") waited.add(e.id);
+    // Only for a line that was waiting (or on the first draw, which an answer can race): an offer
+    // she has just dropped is not asked for again.
+    /** The line whose offer could not be read: not known to have timed out. */
+    let offerUnread: string | null = null;
+    const at = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
+    const proposing = entries[at];
+    if (proposing?.role === "user" && proposing.kind === "text" && (mine === 1 || waited.has(proposing.id))
+      && proposing.pendingId !== heldProposal()?.pendingId && entries[at + 1]?.role !== "assistant"
+      && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === proposing.pendingId)) {
+      const offers = await api<PendingMealsResponse>(PENDING).catch(() => null);
+      const offer = offers?.proposals.find((p) => p.pendingId === proposing.pendingId);
+      // A newer draw began while the offers were out: it paints, this one would put older lines back.
+      if (mine !== issued) return;
+      if (offers === null) { offerUnread = proposing.id; waited.add(proposing.id); }
+      else if (proposing.held === undefined) waited.delete(proposing.id);
+      if (offer !== undefined) setHeldProposal(offer);
+    }
+
     // With access, a waiting message is being answered: read again until the answer is under it.
     if (heldPoll !== null) clearTimeout(heldPoll);
-    heldPoll = cachedProfile()?.entitlement.active === true && entries.some((e) => e.role === "user" && e.kind === "text" && e.held === "waiting")
+    heldPoll = offerUnread !== null || (cachedProfile()?.entitlement.active === true && entries.some((e) => e.role === "user" && e.kind === "text" && e.held === "waiting"))
       ? setTimeout(() => { if (wrap.isConnected && outstandingTurn() === null) void draw(true).catch(() => {}); }, HELD_POLL_MS)
       : null;
 
@@ -154,26 +173,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // sat (`chat-expired`'s draw). An unreadable moment stays live — the analysis is billed.
     // A described meal is answered with an offer, which adds no line: only her line's `pendingId`
     // says so. Read the offers before calling that line timed out.
-    for (const e of entries) if (e.role === "user" && e.kind === "text" && e.held === "waiting") waited.add(e.id);
-    // Only for a line that was waiting (or on the first draw, which an answer can race): an offer
-    // she has just dropped is not asked for again.
-    const at = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
-    const proposing = entries[at];
-    if (proposing?.role === "user" && proposing.kind === "text" && (mine === 1 || waited.has(proposing.id))
-      && proposing.pendingId !== heldProposal()?.pendingId && entries[at + 1]?.role !== "assistant"
-      && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === proposing.pendingId)) {
-      const offers = await api<PendingMealsResponse>(PENDING).catch(() => null);
-      const offer = offers?.proposals.find((p) => p.pendingId === proposing.pendingId);
-      if (offers !== null && proposing.held === undefined) waited.delete(proposing.id);
-      if (offer !== undefined) setHeldProposal(offer);
-    }
-
     const pending = heldProposal()?.pendingId;
     if (pending !== undefined && entries.some((e) => e.kind === "meal" && e.mealId === pending)) setHeldProposal(null);
     const held = heldProposal();
     const heldTimedOut = held !== null && !proposalLive(held.expiresAt, Date.now());
 
-    const from = JSON.stringify([entries, held?.pendingId, heldTimedOut]);
+    const from = JSON.stringify([entries, held?.pendingId, heldTimedOut, offerUnread]);
     if (poll && from === drawn) return;
     drawn = from;
 
@@ -221,7 +226,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // Its proposal is gone with nothing answering it (no card, no reply, not held): it timed
         // out, and after a reload that is all the page can know. Her failed send, as on the phone:
         // the red ! and Resend; the line is stored, so the ! offers Resend alone.
-        if (entry === entries[lastProposing] && entry.kind === "text" && entry.pendingId !== held?.pendingId
+        if (entry === entries[lastProposing] && entry.id !== offerUnread && entry.kind === "text" && entry.pendingId !== held?.pendingId
           && next === undefined
           && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === entry.pendingId)) {
           const words = entry.text;
