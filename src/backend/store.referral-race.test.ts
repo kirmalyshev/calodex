@@ -51,7 +51,25 @@ interface RaceResult {
   state: string;
 }
 
-const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, accounts: number): Promise<RaceResult> => {
+/** This run's `referral_grants` rows normalised to slots — the bucket is what a relabel writes. */
+const grantsState = async (rt: AccessRuntime, accounts: number): Promise<unknown[]> => {
+  const ids = await Promise.all(Array.from({ length: accounts }, (_, n) => rt.id(n)));
+  const slot = new Map(ids.map((id, n) => [id, n]));
+  const rows = await readUnscoped(mutator!,
+    `select referrer_id::text as r, referred_id::text as f, bucket, revoked_at is not null as revoked
+       from referral_grants where referred_id = any($1::uuid[]) order by referred_id`,
+    [`{${ids.join(",")}}`]);
+  return (rows as { r: string; f: string; bucket: string; revoked: boolean }[])
+    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }));
+};
+
+const raceState = async (rt: AccessRuntime, accounts: number, withGrants: boolean): Promise<string> =>
+  canonical({
+    accounts: await rt.snapshotAccounts(accounts),
+    ...(withGrants ? { grants: await grantsState(rt, accounts) } : {}),
+  });
+
+const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, accounts: number, withGrants: boolean): Promise<RaceResult> => {
   clock.now = HISTORY_BASE_MS;
   const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
   await rt.createAccounts(accounts);
@@ -61,7 +79,7 @@ const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, acco
     const op = ops[index]!;
     outcomes[op.name] = await op.run(rt);
   }
-  return { outcomes, state: canonical(await rt.snapshotAccounts(accounts)) };
+  return { outcomes, state: await raceState(rt, accounts, withGrants) };
 };
 
 /** Rows the race gates on: `user` holds the users row, `grantOf` the grant row of that friend. */
@@ -144,7 +162,7 @@ const waitParks = async (sql: SQL, n: number): Promise<void> => {
   throw new Error(`fewer than ${n} ungranted locks`);
 };
 
-const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate): Promise<RaceResult> => {
+const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate, withGrants = false): Promise<RaceResult> => {
   clock.now = HISTORY_BASE_MS;
   const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
   await rt.createAccounts(accounts);
@@ -200,7 +218,7 @@ const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: numb
     }
   }
   const pairs = await Promise.all(pending);
-  return { outcomes: Object.fromEntries(pairs), state: canonical(await rt.snapshotAccounts(accounts)) };
+  return { outcomes: Object.fromEntries(pairs), state: await raceState(rt, accounts, withGrants) };
 };
 
 const sameResult = (a: RaceResult, b: RaceResult): boolean =>
@@ -210,13 +228,13 @@ const sameResult = (a: RaceResult, b: RaceResult): boolean =>
  * The concurrent answer is one of the serial orders — or a delivery failed, which is named in the
  * failure rather than allowed to look like a wrong answer.
  */
-async function expectRace(ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate): Promise<void> {
+async function expectRace(ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate, withGrants = false): Promise<void> {
   const serial = [
-    await runOps(ops, [0, 1], prepare, accounts),
-    await runOps(ops, [1, 0], prepare, accounts),
+    await runOps(ops, [0, 1], prepare, accounts, withGrants),
+    await runOps(ops, [1, 0], prepare, accounts, withGrants),
   ];
   for (let i = 0; i < RACE_REPEATS; i++) {
-    const concurrent = await runConcurrent(ops, prepare, accounts, gate);
+    const concurrent = await runConcurrent(ops, prepare, accounts, gate, withGrants);
     const errors = Object.entries(concurrent.outcomes)
       .filter(([, v]) => typeof v === "string" && v.startsWith("ERROR:"))
       .map(([name, v]) => `${name}: ${v}`);
@@ -701,7 +719,7 @@ if (PG_URL !== undefined) {
           { name: "purchase", run: purchase(0, t1) },
           { name: "transfer", run: transfer(0, 1, t2) },
         ],
-        holds, 3, { user: 0 },
+        holds, 3, { user: 0 }, true,
       );
     }, 60_000);
 
