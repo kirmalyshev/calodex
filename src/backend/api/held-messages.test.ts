@@ -783,9 +783,9 @@ describe("held unpaid messages", () => {
   });
 
   it.each([
-    { declared: [], said: 0 },
-    { declared: ["ldl"], said: 1 },
-  ])("times a held send with no capturedAt by its receipt; as the first meal it says $said cap line and nothing else", async ({ declared, said }) => {
+    { declared: [], said: 0, released: "2026-12-27T10:00:00.000Z" },
+    { declared: ["ldl"], said: 1, released: "2026-12-24T18:00:00.000Z" },
+  ])("times a held send with no capturedAt by its receipt; as the first meal it says $said cap line and nothing else", async ({ declared, said, released }) => {
     const rig = setup();
     const { token, userId } = await onboard(rig);
     await rig.store.patchProfile(userId, { restrictions: [...declared] });
@@ -795,8 +795,8 @@ describe("held unpaid messages", () => {
       expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true })).status).toBe(202);
       const receivedAt = new Date().toISOString();
 
-      // Later the same day: a cap line is only ever said about a meal of today.
-      setSystemTime(new Date("2026-12-24T18:00:00.000Z").getTime());
+      // The cap case releases the same day: a cap line is only ever said about a meal of today.
+      setSystemTime(new Date(released).getTime());
       await grantAccess(rig, userId, new Date("2027-01-03T10:00:00.000Z").toISOString());
       await releaseHeldMessages(rig, userId);
       startJobs(rig.deps);
