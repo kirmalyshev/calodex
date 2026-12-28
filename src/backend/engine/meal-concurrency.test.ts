@@ -8,7 +8,7 @@ import { memoryStore } from "../store.memory.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
 import { day } from "./diary.ts";
-import { confirmPendingMeal, editMeal, logPhotoMeal, pendingMeals, reanalyzeMeal } from "./meals.ts";
+import { applyCorrection, confirmPendingMeal, editMeal, logPhotoMeal, pendingMeals, reanalyzeMeal } from "./meals.ts";
 import { gatedVerdicts } from "./day-ledger.ts";
 import { handleText } from "./text.ts";
 import { chatHistory } from "./chat.ts";
@@ -158,6 +158,58 @@ describe("#2695", () => {
     await confirmPendingMeal(deps, userId, id);
     return id;
   };
+
+  for (const [name, items] of [
+    ["all zero", [{ name: "peas", grams: 0 }]],
+    ["empty", []],
+    ["mixed", [{ name: "peas", grams: 0 }, { name: "beans", grams: 80, ref: "fixture" }]],
+  ] as const) {
+    it(`logged correction keeps counts and takes the answer totals: ${name} (calodex_app#3697)`, async () => {
+      const id = await logged();
+      await deps.store.updateMeal(userId, id, {
+        label: { servings: 2 }, portions: { count: 3 }, question: { text: "Size?", options: ["S", "L"] },
+      });
+      const before = (await deps.store.getMealVersioned(userId, id))!;
+      const entries = (await chatHistory(deps, userId, {})).entries;
+      const reply = { ...before, items: [...items], kcal: 111, notes: "changed", confidence: "high", label: null };
+      const result = await applyCorrection(deps, userId, id, reply, before.version);
+      expect(result).toMatchObject({ kind: "updated", via: "nl", totals: { kcal: 111 } });
+      const after = (await deps.store.getMealVersioned(userId, id))!;
+      expect(after).toMatchObject({
+        items: name === "all zero" ? before.items : items, kcal: 111, corrected: true, question: null,
+        label: { servings: 2 }, portions: { count: 3 }, confidence: before.confidence, notes: "changed",
+        version: before.version + 1, date: before.date, ts: before.ts,
+      });
+      expect(after.verdicts).toEqual(await gatedVerdicts(deps, userId, after, before.date));
+      expect((await chatHistory(deps, userId, {})).entries.map(e => e.id)).toEqual(entries.map(e => e.id));
+    });
+  }
+
+  it("a correction reports a meal gone before or during the write", async () => {
+    const id = await logged();
+    const before = (await deps.store.getMealVersioned(userId, id))!;
+    const gone = { kind: "target-gone", on: "correction" } as const;
+    expect(await applyCorrection(deps, userId, crypto.randomUUID(), before, before.version)).toEqual(gone);
+    const lost = { ...deps, store: { ...deps.store, updateMealIfVersion: async () => null } };
+    expect(await applyCorrection(lost, userId, id, before, before.version)).toEqual(gone);
+  });
+
+  it("a proposal replaces the analysis, keeps its identity and renews expiry", async () => {
+    const p = pending({ expiresAt: Date.now() + 30_000, capturedAt: new Date().toISOString() });
+    p.analysis.label = { servings: 2 };
+    await deps.store.putPending(p);
+    const { label, verdicts, healthScore, ...base } = p.analysis;
+    const reply = { ...base, confidence: "high", notes: "changed" };
+    const d: EngineDeps = { ...deps, llm: { ...deps.llm, routeText: async () => ({ intent: "correction", analysis: reply }) } };
+    const result = await handleText(d, userId, { text: "rice instead", focusMealId: p.id });
+    if (result.kind !== "proposed") throw new Error(result.kind);
+    const after = (await deps.store.getPending(userId, p.id))!;
+    expect(after).toEqual({ ...p, analysis: result.analysis, expiresAt: after.expiresAt });
+    expect(after.expiresAt).toBeGreaterThan(p.expiresAt);
+    expect(after.analysis).toMatchObject({ confidence: "low", notes: "changed" });
+    expect(after.analysis.label).toBeUndefined();
+    expect(after.analysis.verdicts).toEqual(await gatedVerdicts(d, userId, after.analysis, p.date));
+  });
 
   it("hole 1: a chat correction computed from an older read is refused, not laid over a PATCH", async () => {
     const id = await logged();
