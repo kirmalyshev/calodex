@@ -103,24 +103,43 @@ test("photo, date, focus and version changes leave the correction valid", () => 
   expect(sameNumbers(plate, fresh)).toBe(true);
 });
 
+function matchingOutsideDecision(source: string) {
+  // The router may unpack the removal list and forward it unchanged, nothing else.
+  const rest = source.replace(/\/\/[^\n]*/g, "")
+    .replace(/const\s*\{\s*removed_item_indexes\s*,\s*\.\.\.\w+\s*\}\s*=\s*routed\.analysis/, "")
+    .replace(/(decideCorrection\([^;]*?,)\s*removed_item_indexes\s*\)/, "$1)");
+  return rest.match(/\b(mergeCorrectionItems|itemNameMatch|from_index|removed_item_indexes)\b|\.name(?:_en)?\s*[!=]==?\s*\w+\.name(?:_en)?\b/)?.[0];
+}
+
+test("the guard catches independent matching and removal filtering", () => {
+  expect(matchingOutsideDecision("before.find(b => b.name === row.name)")).toBeDefined();
+  expect(matchingOutsideDecision("removed_item_indexes.filter(valid)")).toBeDefined();
+});
+
 test("only the correction decision matches answer rows to stored foods", async () => {
   for (const file of ["meals.ts", "text.ts"]) {
     const source = await Bun.file(new URL(file, import.meta.url)).text();
-    expect(source.match(/\b(mergeCorrectionItems|itemNameMatch|from_index)\b/)?.[0]).toBeUndefined();
+    expect(matchingOutsideDecision(source)).toBeUndefined();
   }
 });
 
 const grounded = { ...less, ref: "catalog", name: "Steamed rice" };
 const stored = { ...plate, label: { servings: 2 }, portions: { count: 3 }, confidence: "medium" };
 const corrected = { ...answer(grounded), notes: "changed", label: { servings: 1 } };
-for (const [name, items, expected] of [
-  ["grounded", [grounded], [grounded]],
-  ["all zero", [{ ...less, grams: 0 }], stored.items],
-  ["empty", [], []],
+const sixty = { ...rice, grams: 60 };
+const laksa = food("Laksa", 240);
+const reset = { label: null, portions: null };
+for (const [name, target, items, expected, counts] of [
+  ["grounded name match", stored, [grounded], [grounded], {}],
+  ["one food with new grams", one, [sixty], [sixty], {}],
+  ["one kept food", stored, [chicken, oil], [chicken, oil], {}],
+  ["whole plate replaced", stored, [laksa], [laksa], reset],
+  ["all zero", stored, [{ ...less, grams: 0 }], stored.items, {}],
+  ["empty", stored, [], [], reset],
 ] as const) {
-  test(`logged write: ${name} leaves servings, portions and confidence alone (calodex_app#3697)`, () => {
-    expect(correctionWrite(stored, { ...corrected, items: [...items] })).toEqual({
-      items: [...expected], kcal: 240, protein_g: 20, carbs_g: 40, fat_g: 8,
+  test(`logged write: ${name} uses the surviving foods for counts (calodex_app#3697)`, () => {
+    expect(correctionWrite(target, { ...corrected, items: [...items] })).toEqual({
+      ...counts, items: [...expected], kcal: 240, protein_g: 20, carbs_g: 40, fat_g: 8,
       satfat_g: 1, fiber_g: 2, sugar_g: 3, sodium_mg: 30, notes: "changed", corrected: true, question: null,
     });
   });

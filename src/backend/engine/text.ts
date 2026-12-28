@@ -421,11 +421,8 @@ export async function textTurn(
         // and a turn that renders nothing leaves the user charged with no idea why.
         const contextTarget = focus === null && routed.mealIndex !== undefined ? todayRows[routed.mealIndex] ?? null : null;
         if (!focus && !focusPending && !contextTarget) return { kind: "target-gone", on: "correction" };
-        // No verdict repair needed on this branch: `applyCorrection`
-        // recomputes them from the stored row like every other write. The totals still need
-        // reconciling — a correction is an analysis like any other. `removed_item_indexes` is
-        // taken off first: it keys the merge below, and it is prompt-side — no stored row's
-        // business.
+        // Removal positions are prompt-only. Pass them to decideCorrection separately
+        // so grounding and the stored analysis never see them. The write computes verdicts.
         const { removed_item_indexes, ...modelPlate } = routed.analysis;
         const answer = (await ground(groundWhenOn(deps, "grounding.text", modelPlate, profile.country))).analysis;
         const decision = decideCorrection(focus ?? contextTarget ?? focusPending!.analysis, answer, removed_item_indexes);
