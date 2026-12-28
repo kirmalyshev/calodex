@@ -1039,7 +1039,7 @@ test("a meal corrected by words and held by the server opens Chat", async ({ inW
   await page.locator(".mfix .fixfield").fill("the rice was 200g");
   await page.locator(".mfix .cta.p").click();
   await expect(page).toHaveURL(/#\/chat/);
-  expect(bodies).toEqual([expect.objectContaining({ kind: "note", text: "the rice was 200g", holdUnpaid: true })]);
+  await expect.poll(() => bodies).toEqual([expect.objectContaining({ kind: "note", text: "the rice was 200g", holdUnpaid: true })]);
 });
 
 const heldLines = (page: Page) => page.locator(".thread li.me", { hasText: "two boiled eggs" });
