@@ -1262,6 +1262,34 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(res.analysis.kcal).toBe(669);
   });
 
+  it("accepts a removal alone on a router-picked meal and refuses to empty it", async () => {
+    const userId = await onboard();
+    const d = makeDeps({}, correcting(RICE_ONLY));
+    const meal = await logged(d, userId);
+    const remove = (indices: number[]) => handleText(makeDeps({}, {
+      ...correcting(RICE_ONLY),
+      routeText: async () => ({ intent: "correction", mealIndex: 0,
+        analysis: { ...PLATE, items: [], removed_item_indexes: indices } }),
+    }), userId, { text: "no oil" });
+    expect((await remove([3])).kind).toBe("updated");
+    const after = await store.getMealVersioned(userId, meal.mealId);
+    expect(after?.kcal).toBe(603);
+    expect((await remove([0, 1, 2])).kind).toBe("analysis-failed");
+    expect(await store.getMealVersioned(userId, meal.mealId)).toEqual(after);
+  });
+
+  it("refuses conflicting duplicate weights without rewriting a proposal", async () => {
+    const userId = await onboard();
+    const d = makeDeps({}, { ...demoPorts(), routeText: async () => ({ intent: "meal", analysis: PLATE, dayOffset: 0 }) });
+    const first = await handleText(d, userId, { text: "salmon and rice" });
+    if (first.kind !== "proposed") throw new Error(first.kind);
+    const before = await store.getPending(userId, first.pendingId);
+    const row = { ...RICE, from_index: 1 };
+    const conflict = makeDeps({}, correcting({ ...PLATE, items: [row, { ...row, grams: 200 }] }));
+    expect((await handleText(conflict, userId, { text: "less rice" })).kind).toBe("analysis-failed");
+    expect(await store.getPending(userId, first.pendingId)).toEqual(before);
+  });
+
   it("drops an item only when the answer says it was removed", async () => {
     // The answer keys the removal by position: "no broccoli" lands broccoli in
     // `removed_item_indexes`, and that list is the whole warrant for a drop — never the answer's

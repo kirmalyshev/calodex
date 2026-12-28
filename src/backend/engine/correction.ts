@@ -33,10 +33,10 @@ export function decideCorrection(
     }
   }
   const { analysis: reconciled } = prepareAnalysis({ ...answer, items: rows });
-  // An empty estimate would zero the meal. Matched rows are exempt from impossibility
-  // checks because a stored claim is the person's own arithmetic (#1213).
+  // Except for a valid removal, an empty estimate would zero the meal. Matched rows skip
+  // impossibility checks because a stored claim is the person's own arithmetic (#1213).
   if (!reconciled.isFood) return { kind: "not-food" };
-  if (degenerateEstimate(reconciled, stored.items)) return { kind: "degenerate", reconciled };
+  if (degenerateEstimate(reconciled, stored.items, removed)) return { kind: "degenerate", reconciled };
 
   const items = mergeCorrectionItems(stored.items, reconciled.items, removed);
   // Scaling clones rows. Check identity while kept foods are still the stored objects.

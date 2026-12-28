@@ -62,7 +62,12 @@ const cases: {
   { name: "ceiling above the plate never scales up", stored: plate, reply: { ...answer(rice), statedTotalKcal: 800 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 693] },
   { name: "missing kcal cannot be counted as zero", stored: { ...plate, items: [sparse, salmon, rice] },
     reply: { ...answer(rice), statedTotalKcal: 400 }, expected: [["Peas", "Salmon", "Rice"], 264] },
-  { name: "#1237 removal alone", stored: plate, reply: answer(), removed: [3], expected: "degenerate" },
+  { name: "#1237 removal alone", stored: plate, reply: answer(), removed: [3], expected: [["Salmon", "Rice", "Broccoli"], 603, [3.5, 5.2, 1.7, 104.4]] },
+  { name: "repeated removal drops once", stored: plate, reply: answer(), removed: [3, 3], expected: [["Salmon", "Rice", "Broccoli"], 603] },
+  { name: "remove everything", stored: one, reply: answer(), removed: [0], expected: "degenerate" },
+  { name: "invalid position among removals", stored: plate, reply: answer(), removed: [3, 9], expected: "degenerate" },
+  { name: "survivor lacks macros", stored: { ...plate, items: [rice, { ...sparse, kcal: 70 }] }, reply: answer(), removed: [0], expected: "degenerate" },
+  { name: "zero calorie survivors cannot replace answer totals", stored: { ...plate, items: [rice, food("Water", 0)] }, reply: answer(), removed: [0], expected: "degenerate" },
 ];
 
 for (const { name, stored, reply, removed, expected } of cases) {
