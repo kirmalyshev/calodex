@@ -280,6 +280,15 @@ const merge = (from: number, to: number, id = 5) =>
 const deleteAccount = (slot: number) =>
   async (rt: AccessRuntime) => { await rt.store.deleteUser(await rt.id(slot)); };
 
+/** Imposes an id order the random uuids didn't draw: after this, rt.id(slots[i]) < rt.id(slots[i+1]). */
+const imposeIdOrder = async (rt: AccessRuntime, slots: number[]): Promise<void> => {
+  for (let i = 1; i < slots.length; i++) {
+    for (let j = 0; j < slots.length - i; j++) {
+      if ((await rt.id(slots[j]!)) > (await rt.id(slots[j + 1]!))) await rt.swapSlots(slots[j]!, slots[j + 1]!);
+    }
+  }
+};
+
 if (PG_URL !== undefined) {
   describe("referral rewards at the same time on Postgres", () => {
     const t0 = iso(HISTORY_BASE_MS);
@@ -569,6 +578,102 @@ if (PG_URL !== undefined) {
           { name: "delete", run: deleteAccount(0) },
         ],
         prepare, 3, { user: 1 },
+      );
+    }, 60_000);
+
+    it("a delivery following a merge and the identity removal that deletes the shared referrer", async () => {
+      // #1396: removeIdentity(Y) deletes users(Y) when the removed identity was its last way in,
+      // and the `set null` cascade writes the friends' rows in scan order — with NO account gate
+      // and NO ordered pre-lock, the pair deleteUser takes. Same shape as the shared-referrer
+      // delete above: friend S=3 is referred by R2=2 while its grant names R1=1, and BOTH were
+      // referred by Y=0. The users(R2) barrier parks the delivery holding users(S); the removal's
+      // cascade takes R1 and queues on R2; the release hands R2 to the delivery while the cascade
+      // holds R1 — a 40P01 until the removal takes the same gate and ordered locks.
+      // swapSlots imposes id(S) < id(R2) < id(R1), so the delivery's id-ordered take parks on R2
+      // still owing R1 — the row the cascade's own scan reaches first (created earlier).
+      const prepare: RacePrepare = async (rt) => {
+        await imposeIdOrder(rt, [3, 2, 1]);
+        await invite(0, 1)(rt);            // R1 is referred by Y
+        await invite(0, 2)(rt);            // R2 is referred by Y
+        await invite(2, 3)(rt);            // S is referred by R2
+        await invite(1, 4)(rt);            // F is referred by R1
+        await reward(4, 0, 7, 0, t0)(rt);  // grant{F,R1}
+        await merge(4, 3)(rt);             // F folds into S — grant{S,R1} while S.referred_by = R2
+      };
+      const removal = async (rt: AccessRuntime) => {
+        const y = await rt.id(0);
+        const rows = await readUnscoped(mutator!,
+          `select device_id::text as d from users where id = $1::uuid`, [y]);
+        const deviceId = (rows as { d: string | null }[])[0]?.d;
+        if (typeof deviceId !== "string") throw new Error("the shared referrer holds no device id");
+        return await rt.store.removeIdentity(y, "device", deviceId);
+      };
+      await expectRace(
+        [
+          {
+            name: "payment",
+            run: async (rt) => await rt.store.grantReferralWeek(
+              await rt.id(4), t0, 7, `tx-${crypto.randomUUID()}`, `orig-${crypto.randomUUID()}`),
+          },
+          { name: "removal", run: removal },
+        ],
+        prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("a delivery following a merge and the sweep deleting the shared referrer", async () => {
+      // #1396: pruneAbandonedAccounts is the second unguarded delete — one statement across every
+      // shell account, whose `set null` cascade writes friends' rows in scan order. The delivery's
+      // shape is the shared-referrer one again; Y=0 alone is back-dated past the sweep's bound so
+      // only its `set null` reaches R1 and R2 mid-race.
+      const prepare: RacePrepare = async (rt) => {
+        await imposeIdOrder(rt, [3, 2, 1]);
+        await invite(0, 1)(rt);            // R1 is referred by Y
+        await invite(0, 2)(rt);            // R2 is referred by Y
+        await invite(2, 3)(rt);            // S is referred by R2
+        await invite(1, 4)(rt);            // F is referred by R1
+        await reward(4, 0, 7, 0, t0)(rt);  // grant{F,R1}
+        await merge(4, 3)(rt);             // F folds into S — grant{S,R1} while S.referred_by = R2
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!.unsafe(
+          `update users set created_at = $1::timestamptz where id = $2::uuid`,
+          ["2020-01-01T00:00:00Z", await rt.id(0)]);
+        await mutator!`commit`;
+      };
+      const sweep = async (rt: AccessRuntime) =>
+        await rt.store.pruneAbandonedAccounts(new Date("2020-06-01T00:00:00Z").getTime());
+      await expectRace(
+        [
+          {
+            name: "payment",
+            run: async (rt) => await rt.store.grantReferralWeek(
+              await rt.id(4), t0, 7, `tx-${crypto.randomUUID()}`, `orig-${crypto.randomUUID()}`),
+          },
+          { name: "sweep", run: sweep },
+        ],
+        prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("two merges with disjoint account keys, one needing the other's held row", async () => {
+      // #1396: X=1 is referred by Y=0 and Z=2 has no referrer. merge(X->Z) holds users(X) and
+      // users(Z), then copies X's referred_by into Z — a foreign-key KEY SHARE on users(Y).
+      // merge(Y->W) holds users(Y), then its friends' repoint wants users(X) — Y's friend.
+      // The gates {X,Z} and {Y,W} share no key, so nothing orders the pair: the X barrier parks
+      // merge(X->Z) holding Z, merge(Y->W) takes Y and W and queues on X, and the release walks
+      // merge(X->Z) onto Y — a 40P01. swapSlots imposes id(Z) < id(X) so the id-ordered take
+      // parks on X holding Z.
+      const prepare: RacePrepare = async (rt) => {
+        await imposeIdOrder(rt, [2, 1]);
+        await invite(0, 1)(rt); // X is referred by Y
+      };
+      await expectRace(
+        [
+          { name: "mergeXtoZ", run: merge(1, 2) },
+          { name: "mergeYtoW", run: merge(0, 3) },
+        ],
+        prepare, 4, { user: 1 },
       );
     }, 60_000);
 
