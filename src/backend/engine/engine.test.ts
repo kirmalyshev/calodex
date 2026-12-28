@@ -1262,6 +1262,19 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(res.analysis.kcal).toBe(669);
   });
 
+  it("applies a clear whole-meal total to the stored plate, including kept foods", async () => {
+    const userId = await onboard();
+    const d = makeDeps({}, correcting({ ...PLATE, items: [RICE], statedTotalKcal: 500 }));
+    const first = await logged(d, userId);
+    const out = await handleText(d, userId, { text: "the whole meal was 500 kcal", focusMealId: first.mealId });
+    if (out.kind !== "updated") throw new Error(out.kind);
+    const written = (await store.getMeal(userId, first.mealId))!;
+    expect(written.items.map(i => i.kcal)).toEqual([206, 190, 39, 65]);
+    expect(written.kcal).toBe(500);
+    expect(written.sodium_mg).toBe(86.6);
+    expect(out.totals.kcal).toBe(500);
+  });
+
   it("accepts a removal alone on a router-picked meal and refuses to empty it", async () => {
     const userId = await onboard();
     const d = makeDeps({}, correcting(RICE_ONLY));
