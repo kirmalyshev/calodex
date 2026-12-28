@@ -70,3 +70,86 @@ describe("freeDays merge", () => {
     expect(merged.bankedDays).toBe(0);
   });
 });
+
+// calodex#1347: a subscription notice already over when written, and later than the moment the
+// bank started to run, does not restart the bank — used free days are not given a second time.
+// What the bank still owes becomes a date (the row-end rule's shape); every other case is
+// unchanged.
+describe("freeDays subscription notices that arrive already over", () => {
+  const at0 = Date.parse(day(0));
+  const late = (expiresAt: string) => ({ kind: "subscription" as const, expiresAt, at: at0 });
+
+  it("folds a bank the later end re-dates into the end it already had", () => {
+    // End day -2, a bank of 6 running to day 4 — two days of it spent when the notice lands.
+    // The new end (-1) would re-describe the bank as running to day 5: one day given twice.
+    const r = freeDays(state({ subscriptionExpiresAt: day(-2), bankedDays: 6 }), late(day(-1)));
+    expect(r.bonusUntil).toBe(day(4));
+    expect(r.bankedDays).toBe(0);
+    expect(r.grants).toBe("to-date");
+  });
+
+  it("folds a fully spent bank to the date it ran out, inventing nothing", () => {
+    // The bank ran -9 → -3 and is gone; a notice ending -1 would re-run all six days from it.
+    const r = freeDays(state({ subscriptionExpiresAt: day(-9), bankedDays: 6 }), late(day(-1)));
+    expect(r.bonusUntil).toBe(day(-3));
+    expect(r.bankedDays).toBe(0);
+    expect(r.grants).toBe("to-date");
+  });
+
+  it("runs the bank from the dated week when that is the later start", () => {
+    // End -9, dated week to -5, bank of 6: the bank runs from the week, ending day 1.
+    const r = freeDays(state({ subscriptionExpiresAt: day(-9), bonusUntil: day(-5), bankedDays: 6 }), late(day(-1)));
+    expect(r.bonusUntil).toBe(day(1));
+    expect(r.bankedDays).toBe(0);
+    expect(r.grants).toBe("to-date");
+  });
+
+  it("folds when the new end is exactly now — already over, not live", () => {
+    const r = freeDays(state({ subscriptionExpiresAt: day(-2), bankedDays: 6 }), late(day(0)));
+    expect(r.bonusUntil).toBe(day(4));
+    expect(r.bankedDays).toBe(0);
+    expect(r.grants).toBe("to-date");
+  });
+
+  it("leaves the bank alone when a live period is ended early — it runs from the new end", () => {
+    const r = freeDays(state({ subscriptionExpiresAt: day(30), bankedDays: 6 }), late(day(-1)));
+    expect(r.bonusUntil).toBeNull();
+    expect(r.bankedDays).toBe(6);
+    expect(r.grants).toBe("stay");
+  });
+
+  it("leaves the bank alone when the new end is at or before the stored one", () => {
+    const r = freeDays(state({ subscriptionExpiresAt: day(-2), bankedDays: 6 }), late(day(-3)));
+    expect(r.bonusUntil).toBeNull();
+    expect(r.bankedDays).toBe(6);
+    expect(r.grants).toBe("stay");
+  });
+
+  it("leaves the bank alone when no subscription end was ever stored", () => {
+    const r = freeDays(state({ bankedDays: 6 }), late(day(-1)));
+    expect(r.bonusUntil).toBeNull();
+    expect(r.bankedDays).toBe(6);
+    expect(r.grants).toBe("stay");
+  });
+
+  it("folds once: a second late notice finds no bank to fold", () => {
+    const first = freeDays(state({ subscriptionExpiresAt: day(-2), bankedDays: 6 }), late(day(-1)));
+    const second = freeDays(
+      { subscriptionExpiresAt: day(-1), bonusUntil: first.bonusUntil, bankedDays: first.bankedDays },
+      late(day(-0.5)),
+    );
+    expect(second.bonusUntil).toBe(day(4));
+    expect(second.bankedDays).toBe(0);
+    expect(second.grants).toBe("stay");
+  });
+
+  it("banks only what the folded date still owes when a live period arrives after", () => {
+    const r = freeDays(
+      { subscriptionExpiresAt: day(-1), bonusUntil: day(4), bankedDays: 0 },
+      { kind: "subscription", expiresAt: day(30), at: at0 },
+    );
+    expect(r.bonusUntil).toBeNull();
+    expect(r.bankedDays).toBe(4);
+    expect(r.grants).toBe("to-bank");
+  });
+});

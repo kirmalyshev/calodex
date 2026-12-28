@@ -1886,6 +1886,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         if (d.freeDays.grants === "to-bank") {
           for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
         }
+        // An already-over later end folds the bank into a date (#1347): its grants follow it.
+        if (d.freeDays.grants === "to-date") {
+          for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
+        }
       }
       entitlements.set(userId, d.record);
       return true;

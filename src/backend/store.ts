@@ -2039,8 +2039,9 @@ export interface Store {
    * days. They run from the subscription's end (`referralBonusEnd`); a new period written after a
    * lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
    * part-day lapse spends nothing of that day. A merge or transfer that leaves the row without a
-   * live period turns the unused bank into `bonus_until` instead, so no bank is stranded without
-   * the clock it runs from. 0 when none.
+   * live period turns the unused bank into `bonus_until` instead, and so does a subscription end
+   * written already over but later than the moment the bank started to run — in all three the bank
+   * gets the clock it runs from rather than running twice. 0 when none.
    */
   bankedDays(userId: string): Promise<number>;
   /**
@@ -3182,6 +3183,17 @@ export type FreeDaysAction =
  * whichever is later. A lapsed period arriving by a transfer is not a clock of
  * the destination's, so it cannot move that access end. A live period written by merge or transfer
  * banks what remains of the one surviving date.
+ *
+ * Used free days are not given a second time (calodex#1347). A subscription write whose new end is
+ * already over — and LATER than the moment the bank started to run, the later of the stored end
+ * and any dated week — can no longer describe the bank: re-dating it would run the used part again.
+ * So the bank's end stays where it was, and since a bank cannot exist under the new end's clock,
+ * what it owes becomes a date — `referralBonusEnd` of the state before the write — with `grants:
+ * "to-date"` so the grants bucket follows it. A date, not "subtract the whole days used": floor
+ * gives up to a day back at every late notice, and ceil can cut access the person has right now.
+ * Every other already-over case leaves the state as it was: a new end at or before the stored
+ * one, a stored end that is missing (a bank that never started running), and a live period ended
+ * early, whose bank runs from the new end as before.
  */
 export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysResult {
   const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
@@ -3325,7 +3337,22 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
   }
 
-  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, grants: "stay" };
+  if (!entitlementActive(action.expiresAt, action.at)) {
+    const end = ms(state.subscriptionExpiresAt);
+    const bonus = ms(state.bonusUntil);
+    const ranFrom = Math.max(finite(end) ? end : -Infinity, finite(bonus) ? bonus : -Infinity);
+    // The new end is later than the moment the bank started to run, so it cannot hold the bank's
+    // clock: what the bank still owes becomes its own end, a date (#1347).
+    if (state.bankedDays > 0 && finite(end) && ranFrom < ms(action.expiresAt)) {
+      return {
+        ...state,
+        bonusUntil: referralBonusEnd(state.bonusUntil, state.bankedDays, state.subscriptionExpiresAt),
+        bankedDays: 0,
+        grants: "to-date",
+      };
+    }
+    return { ...state, grants: "stay" };
+  }
   const s = spent(state, action.at);
   return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
 }

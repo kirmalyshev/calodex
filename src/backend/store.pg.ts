@@ -4799,6 +4799,8 @@ export async function postgresStore(
               entitlement_event_at         = ${new Date(d.record.eventAt)}
             where id = ${userId}`;
           if (d.freeDays!.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
+          // An already-over later end folds the bank into a date (#1347): its grants follow it.
+          if (d.freeDays!.grants === "to-date") await unbankReferralGrants(tx, userId);
           return true;
         });
       }

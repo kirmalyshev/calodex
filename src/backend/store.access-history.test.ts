@@ -176,7 +176,7 @@ describe("access history net", () => {
     await store.close();
   });
 
-  it("KNOWN calodex#1347: an already-over later paid end may restart the bank it re-dates", async () => {
+  it("calodex#1347: an already-over later paid end folds the bank into the end it had", async () => {
     const clocked = { now: Date.parse("2027-01-11T00:00:00.000Z") };
     const store = memoryStore({ now: () => clocked.now });
     const userId = (await store.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
@@ -192,16 +192,18 @@ describe("access history net", () => {
       eventAt: "2027-01-08T00:00:00.000Z", trial: false,
     })).toBe(true);
 
-    expect(await store.bankedDays(userId)).toBe(6);
-    expect(await store.bonusUntil(userId)).toBe("2027-01-05T00:00:00.000Z");
+    // The bank ran the dated week then six days to 11 January. The notice ending the 8th would
+    // re-describe it as running to the 14th; the decided rule gives used days no second time.
+    expect(await store.bankedDays(userId)).toBe(0);
+    expect(await store.bonusUntil(userId)).toBe("2027-01-11T00:00:00.000Z");
     expect((await store.getEntitlement(userId))?.expiresAt).toBe("2027-01-08T00:00:00.000Z");
     expect(referralBonusEnd(
       await store.bonusUntil(userId), await store.bankedDays(userId), (await store.getEntitlement(userId))?.expiresAt,
-    )).toBe("2027-01-14T00:00:00.000Z");
+    )).toBe("2027-01-11T00:00:00.000Z");
     await store.close();
   });
 
-  it("allows only the named calodex#1347 rewind shape", async () => {
+  it("gives the bank's days no second time in the seeded history that found it (calodex#1347)", async () => {
     const result = await check([
       { id: 1, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 },
       { id: 2, kind: "free-code", account: 0, days: 7 },
