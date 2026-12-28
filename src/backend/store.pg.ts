@@ -2787,7 +2787,7 @@ async function writeFreeDays(tx: SQL, id: string, state: FreeDaysState): Promise
  * a merge repoints `referred_id`, so it must hold the account's own grant before any users row,
  * exactly as a delivery locks `referred_id = friend or referrer_id = any(...)`.
  */
-async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[], orReferred = false): Promise<void> {
+async function lockReferralGrantsFor(tx: SQL, ids: string[], orReferred = false): Promise<void> {
   if (orReferred) {
     await tx`
       select referred_id from referral_grants
@@ -4001,7 +4001,10 @@ export async function postgresStore(
       return (rows[0]?.email as string | undefined) ?? null;
     },
 
-    async mergeUsers(fromUserId, intoUserId, overlay) {
+    async mergeUsers(fromUserIdArg, intoUserIdArg, overlay) {
+      // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account —
+      // and the grown-set retry below compares stored `::text` values, all lowercase (#1399).
+      const fromUserId = fromUserIdArg.toLowerCase(), intoUserId = intoUserIdArg.toLowerCase();
       // One transaction. A half-applied merge leaves meals owned by a user row that is about to be
       // deleted, and `on delete cascade` would then destroy the data this operation exists to save.
       return await inTx(async (tx) => {
@@ -4016,24 +4019,59 @@ export async function postgresStore(
         // then users row) while this holds the users row and wants that job row — a cycle.
         // `chargeAnalysis` with a job takes the same lock first, so the two never interleave on
         // one account.
-        await lockAccounts(tx, [fromUserId, intoUserId]);
-        // JOB ROWS BEFORE THE USER ROW — `chargeAnalysis` takes `pgboss.job` and then `users`, and a
-        // merge that took them the other way round is half of a deadlock (40P01) against a charge
-        // made while the anonymous session taps Sign in.
-        await tx`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
-        // The merge can bank a dated reward and relabel its grant rows below. Take those rows
-        // before either account row, the order `putEntitlement` takes them in. BOTH directions:
-        // the repoint below writes `referred_id` as well as `referrer_id`, and the survivor's
-        // `referred_by` update can take a foreign-key key-share on the referrer's users row before
-        // the grant repoint runs — a payment holding that grant and wanting that users row is a
-        // 40P01. One statement, one referred_id order, like the delivery's own grant lock.
-        await lockReferralGrantsFor(tx, [fromUserId, intoUserId], true);
-        // BOTH account rows in one id order, before either is read: a shared referrer's delete
-        // or repoint takes the same rows in that order, and role order — `from` first, `into`
-        // late inside the updates below — could meet it holding the other one (#1390).
-        const locked = await tx`select id::text as id from users
-          where id = any(${uuidArray([fromUserId, intoUserId])}::uuid[]) order by id for update`;
-        if (!(locked as { id: string }[]).some((r) => r.id === fromUserId.toLowerCase())) return "gone" as const;
+        //
+        // THE GATE NAMES THE REFERRER TOO (#1396). The `referred_by` copy below writes the
+        // survivor's row with `from`'s referrer — a foreign-key KEY SHARE on that account's users
+        // row — and a merge OF the referrer holds its row while its own repoint wants `from`'s,
+        // on gate keys disjoint from {from, into}. Read unlocked first, re-read under the users
+        // locks: a referrer that changed between them retried the prelude on the grown set, as
+        // `deliverReferralReward`'s savepoint does — `rollback to savepoint` frees the try's
+        // locks, and nothing is written before the set settles. NO ROW LOCK on the referrer:
+        // the key-share never waits on a writer that gated on the same advisory key.
+        const hint = await tx`select referred_by::text as r from users where id = ${fromUserId}::uuid`;
+        const accounts = new Set<string>([fromUserId, intoUserId]);
+        if (typeof hint[0]?.r === "string") accounts.add(hint[0].r);
+        let locked: string[] = [];
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await tx.savepoint(async (sp) => {
+              await lockAccounts(sp, [...accounts]);
+              // JOB ROWS BEFORE THE USER ROW — `chargeAnalysis` takes `pgboss.job` and then
+              // `users`, and a merge that took them the other way round is half of a deadlock
+              // (40P01) against a charge made while the anonymous session taps Sign in.
+              await sp`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
+              // The merge can bank a dated reward and relabel its grant rows below. Take those
+              // rows before either account row, the order `putEntitlement` takes them in. BOTH
+              // directions: the repoint below writes `referred_id` as well as `referrer_id`, and
+              // the survivor's `referred_by` update can take a foreign-key key-share on the
+              // referrer's users row before the grant repoint runs — a payment holding that
+              // grant and wanting that users row is a 40P01. One statement, one referred_id
+              // order, like the delivery's own grant lock.
+              await lockReferralGrantsFor(sp, [fromUserId, intoUserId], true);
+              // BOTH account rows in one id order, before either is read: a shared referrer's
+              // delete or repoint takes the same rows in that order, and role order — `from`
+              // first, `into` late inside the updates below — could meet it holding the other
+              // one (#1390).
+              const rows = await sp`select id::text as id from users
+                where id = any(${uuidArray([fromUserId, intoUserId])}::uuid[]) order by id for update`;
+              locked = (rows as { id: string }[]).map((r) => r.id);
+              const cur = await sp`select referred_by::text as r from users where id = ${fromUserId}::uuid`;
+              const referrer = cur[0]?.r;
+              if (typeof referrer === "string" && !accounts.has(referrer)) {
+                accounts.add(referrer);
+                throw new ReferralRetry();
+              }
+            });
+            break;
+          } catch (e) {
+            if (!(e instanceof ReferralRetry)) throw e;
+            if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
+              throw new Error(`mergeUsers on ${fromUserId} — the referral's accounts changed under the gate`);
+            }
+            continue;
+          }
+        }
+        if (!locked.includes(fromUserId)) return "gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
         // `addIdentity` on this account in between (its insert takes a key-share on this row, so it
         // either committed before the lock above or waits for this transaction to commit and then

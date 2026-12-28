@@ -687,6 +687,36 @@ if (PG_URL !== undefined) {
       );
     }, 60_000);
 
+    it("a merge whose 'from' referrer changed between the hint and the lock retries on the grown set", async () => {
+      // #1396: mergeUsers reads from.referred_by unlocked, gates {from, into, referrer}, then
+      // re-reads under the users locks and retries the prelude on the grown set when it moved.
+      // The staging holds users(X) by an uncommitted `referred_by = Y` write: the hint still reads
+      // NULL, the try parks on the row, and the commit lands the referrer under it. The retried
+      // try's gate then parks on Y's held advisory key — that park IS the proof the set grew —
+      // and the merge writes the referrer the locked read saw, not the one the hint missed.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(3);
+      const y = await rt.id(0), x = await rt.id(1), z = await rt.id(2);
+      const releaseGate = await holdAdvisory(probe!, y);   // the grown set's key, held first
+      await probe2!`begin`;
+      await probe2!`select set_config('app.unscoped', 'on', true)`;
+      await probe2!`update users set referred_by = ${y}::uuid where id = ${x}::uuid`;
+      const merged = rt.store.mergeUsers(x, z);
+      try {
+        await waitRowPark(probe!);             // the try is parked on users(X), holding {X,Z}
+        await probe2!`commit`;                 // referred_by = Y lands under its feet
+        await waitAdvisoryPark(probe!, y);     // the retried try's gate names Y
+        await releaseGate();
+        expect(typeof await merged).toBe("number"); // merged, not "gone" for a row that lives
+      } finally {
+        await releaseGate().catch(() => {});
+        await probe2!`rollback`.catch(() => {});
+      }
+      const ref = await readUnscoped(mutator!,
+        `select referred_by::text as r from users where id = $1::uuid`, [z]);
+      expect((ref as { r: string | null }[])[0]!.r).toBe(y); // the locked read's referrer stands
+    }, 60_000);
+
     it("the sweep keeps an account that stops qualifying after the candidate read", async () => {
       // #1396: pruneAbandonedAccounts reads the candidates ONCE, then runs each delete under its
       // own transaction with the conditions still inside it. Park tx(B) on B's advisory key, set
