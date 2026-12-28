@@ -5,7 +5,8 @@
 
 import { BADGES } from "../../shared/milestones.ts";
 import { countText, numbers, weekdayLetters, weekdayLong } from "../../shared/lang.ts";
-import { badgeWordsFor, milestonesCopyFor, streakCardLine, type MilestonesCopy } from "../../shared/app/milestones-copy.ts";
+import { badgeWordsFor } from "../../shared/app/badge-copy.ts";
+import { milestonesCopyFor, streakCardLine, type MilestonesCopy } from "../../shared/app/milestones-copy.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import type { DaysResponse, DiaryDay, MilestonesResponse, ProfileResponse } from "@eait/shared";
 import { getMilestones, postMilestonesSeen } from "../api.ts";
