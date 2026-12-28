@@ -4,7 +4,7 @@
 import type { z } from "zod";
 import type { MealAnalysis } from "@eait/shared";
 import type { AnalyzedMeal, CorrectedMeal, RouteResult, RouteText } from "./port.ts";
-import { clampDayOffset, degenerateEstimate } from "./port.ts";
+import { clampDayOffset, degenerateEstimate, distinctCorrectionRows } from "./port.ts";
 import {
   CorrectionAnalysisSchema, DEGENERATE_ESTIMATE_RETRY, MealAnalysisSchema, RouteSchema,
   buildRouteText, buildTextCorrectionText, buildTextMealText, type Prompts,
@@ -237,7 +237,8 @@ export async function routeTurn(
     } as const;
     let analysis = specHit?.analysis ?? await ask({ ...step, user: correction });
     // One more draw on the degenerate answer — see the meal branch below.
-    if (degenerateEstimate(analysis, kept, analysis.removed_item_indexes)) {
+    if (degenerateEstimate(analysis, kept, analysis.removed_item_indexes) ||
+        (analysis.isFood && distinctCorrectionRows(analysis.items, kept) === null)) {
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };
