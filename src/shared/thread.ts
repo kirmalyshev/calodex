@@ -270,6 +270,9 @@ export function oneCardPerMeal(entries: ThreadEntry[]): ThreadEntry[] {
 export const pendingIdOf = (e: ThreadEntry): string | null =>
   e.role === "assistant" && e.result.kind === "proposed" ? e.result.pendingId : null;
 
+/** An offer a held message made: each waited for access on its own, so none replaces another. */
+const heldOffer = (e: ThreadEntry): boolean => e.role === "assistant" && e.result.kind === "proposed" && e.result.held === true;
+
 /**
  * ONE LIVE OFFER, AND NOTHING OLDER (#360).
  *
@@ -285,7 +288,7 @@ export const pendingIdOf = (e: ThreadEntry): string | null =>
  * before the previous one is logged drops it, and a live card stays tappable while a turn is out.
  */
 export function oneLiveProposal(entries: ThreadEntry[], lang: Lang): ThreadEntry[] {
-  const live = entries.filter((e) => pendingIdOf(e) !== null);
+  const live = entries.filter((e) => pendingIdOf(e) !== null && !heldOffer(e));
   if (live.length < 2) return entries;
   // The live offer is the NEWEST PROPOSAL, not the row the merge happened to place last. A
   // restored card has no say to anchor under when the send that made it ran as a job (its bubble
@@ -296,12 +299,15 @@ export function oneLiveProposal(entries: ThreadEntry[], lang: Lang): ThreadEntry
     e.role === "assistant" && e.result.kind === "proposed" ? e.result.expiresAt : "";
   const newest = live.reduce((a, b) => (expiresAt(b) >= expiresAt(a) ? b : a));
   return entries.map((e) => {
-    if (pendingIdOf(e) === null || e === newest) return e;
+    if (pendingIdOf(e) === null || heldOffer(e) || e === newest) return e;
     return { id: e.id, role: "assistant", result: { kind: "answered", text: scriptedLine("dropped", lang, {}) } };
   });
 }
 
-/** The pendings a new estimate retires: every live one, read before it is appended. */
+/** The pendings a new estimate cancels on the server: every live one but a held message's. */
+export const retirablePendings = (entries: ThreadEntry[]): string[] => livePendings(entries.filter((e) => !heldOffer(e)));
+
+/** Every live offer's id, read before a new one is appended. */
 export const livePendings = (entries: ThreadEntry[]): string[] =>
   entries.flatMap((e) => {
     const id = pendingIdOf(e);

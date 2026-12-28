@@ -529,9 +529,13 @@ export interface ChatMessage {
   analysisId: string | null;
   /**
    * On a user text line that is or was held: where its answer stands. `held` and `released` both
-   * read as waiting; absent on every line that was never held.
+   * read as waiting; absent on every line that was never held. The three fields under it are the
+   * held row's send context, carried so a failed line can be sent again exactly as it first ran.
    */
   heldState?: HeldMessageState;
+  heldCapturedAt?: string | null;
+  heldFocusMealId?: string | null;
+  heldFocusMealNote?: boolean;
 }
 
 /** Positions reserved behind a held user line for the answer its release writes. Covers every answer shape the text turn writes today, with headroom. */
@@ -578,6 +582,8 @@ export interface NewHeldMessage {
   timezone?: string | null;
   /** Counted over `held` and `released` rows: the unanswered backlog, not a lifetime total. */
   maxActive: number;
+  /** A failed held line this new line replaces, deleted in the same write when the row is inserted. */
+  replacesLineId?: string;
 }
 
 /** The fields a completed turn writes back onto the user line it already stored. */
@@ -2721,7 +2727,7 @@ export interface Store {
    * could leave the bubble without the card, or interleave with a chat turn from the same account.
    * `seq` and `ts` are the store's; the caller never orders the thread.
    */
-  appendChat(userId: string, lines: ChatAppend[]): Promise<void>;
+  appendChat(userId: string, lines: ChatAppend[], opts?: { replaceFailedLineId?: string }): Promise<void>;
   /** Scoped. Newest first, `seq < before` (all when null), at most `limit`. */
   chatBefore(userId: string, before: number | null, limit: number): Promise<ChatMessage[]>;
   /** Lines this account has in the thread. `remember` and `appendLines` refuse past the bound. */

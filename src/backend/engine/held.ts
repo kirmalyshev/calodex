@@ -10,6 +10,7 @@ export interface HoldTextInput {
   capturedAt?: string;
   focusMealId?: string;
   focusMealNote?: boolean;
+  replacesLineId?: string;
 }
 
 /** `null` means the normal turn path; `subscription-required` is the unchanged refusal when the backlog is full. */
@@ -38,6 +39,7 @@ export async function holdUnpaidText(deps: EngineDeps, userId: string, input: Ho
     capturedAt: input.capturedAt ?? null,
     timezone: deps.config.timezone,
     maxActive: deps.config.heldMessagesCap,
+    ...(input.replacesLineId !== undefined ? { replacesLineId: input.replacesLineId } : {}),
   });
   if (row === "cap") return { kind: "subscription-required" };
   return { kind: "held", clientId: row.clientId };

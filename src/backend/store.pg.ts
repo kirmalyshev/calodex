@@ -2221,7 +2221,12 @@ function toChat(r: Record<string, unknown>): ChatMessage {
     intent: (r.intent as ChatMessage["intent"]) ?? null,
     model: (r.model as string | null) ?? null,
     analysisId: r.analysis_id === null || r.analysis_id === undefined ? null : String(r.analysis_id),
-    ...(r.held_state === null || r.held_state === undefined ? {} : { heldState: r.held_state as HeldMessageState }),
+    ...(r.held_state === null || r.held_state === undefined ? {} : {
+      heldState: r.held_state as HeldMessageState,
+      heldCapturedAt: r.held_captured_at === null || r.held_captured_at === undefined ? null : new Date(r.held_captured_at as string | Date).toISOString(),
+      heldFocusMealId: (r.held_focus_meal_id as string | null) ?? null,
+      heldFocusMealNote: r.held_focus_note === true,
+    }),
   };
 }
 
@@ -2711,7 +2716,7 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
     select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
            entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
            entitlement_event_at, entitlement_store
-    from users where id = any(${uuidArray(ids)}::uuid[]) for update`;
+    from users where id = any(${uuidArray(ids)}::uuid[]) order by id for update`;
   const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
   return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), !r.entitlement_event_at ? null : {
     expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
@@ -3010,6 +3015,42 @@ export async function postgresStore(
     return num(row[0].seq);
   };
 
+  /** The line's held words and any offer keyed to them go with the line, in the same statement batch. */
+  const clearHeldLineData = async (tx: TransactionSQL, userId: string, clientId: string): Promise<void> => {
+    if (HELD_MESSAGE_TRANSITIONS.held.includes("removed") && HELD_MESSAGE_TRANSITIONS.released.includes("removed")) {
+      await tx`
+        update held_messages set text = '',
+          state = case when state in ('held', 'released') then 'removed' else state end,
+          settled_at = case when state in ('held', 'released') then ${new Date(now())} else settled_at end
+        where user_id = ${userId} and client_id = ${clientId}`;
+    } else {
+      await tx`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
+    }
+    await tx`delete from pendings where user_id = ${userId} and held_client_id = ${clientId}`;
+  };
+
+  /**
+   * Delete one of this account's lines inside the caller's transaction. `failedHeldOnly` is the
+   * resend rule: the line goes only when the held row behind it is `failed`; every other line is
+   * ignored rather than an error.
+   */
+  const deleteChatLineInTx = async (
+    tx: TransactionSQL, userId: string, lineId: string, failedHeldOnly = false,
+  ): Promise<boolean> => {
+    if (!UUID.test(lineId)) return false;
+    const rows = failedHeldOnly
+      ? await tx`
+          delete from chat_messages c using held_messages h
+          where c.id = ${lineId} and c.user_id = ${userId}
+            and h.user_id = c.user_id and h.line_seq = c.seq and h.state = 'failed'
+          returning c.client_id`
+      : await tx`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
+    if (rows.length === 0) return false;
+    const clientId = rows[0].client_id as string | null;
+    if (clientId !== null) await clearHeldLineData(tx, userId, clientId);
+    return true;
+  };
+
   /**
    * The ONE referral decision, run under the account gate (#1381): read the view under the locks,
    * `decideReferralReward` says what the grant row becomes and where its days move, and that is
@@ -3053,6 +3094,11 @@ export async function postgresStore(
             where referred_id = ${referredId}::uuid or referrer_id = any(${uuidArray(referrerIds)}::uuid[])
             order by referred_id for update`;
           const g = (gRows as Record<string, unknown>[]).find((r) => String(r.referred_id) === referredId);
+          // Every account row the decision may touch in ONE id order, before the friend row is
+          // read — the order mergeUsers' repoint and deleteUser's `set null` take referred_by
+          // targets in. Taking the friend ahead of the set would put a users lock out of it
+          // (#1390). Anything the grown `needed` names is re-tried on a wider `accounts` anyway.
+          await sp`select id from users where id = any(${uuidArray([...accounts])}::uuid[]) order by id for update`;
           const fRows = await sp`
             select referred_by::text, referred_at from users where id = ${referredId}::uuid for update`;
           const f = fRows[0] as Record<string, unknown> | undefined;
@@ -3934,8 +3980,12 @@ export async function postgresStore(
         // the grant repoint runs — a payment holding that grant and wanting that users row is a
         // 40P01. One statement, one referred_id order, like the delivery's own grant lock.
         await lockReferralGrantsFor(tx, [fromUserId, intoUserId], true);
-        const locked = await tx`select id from users where id = ${fromUserId} for update`;
-        if (locked.length === 0) return "gone" as const;
+        // BOTH account rows in one id order, before either is read: a shared referrer's delete
+        // or repoint takes the same rows in that order, and role order — `from` first, `into`
+        // late inside the updates below — could meet it holding the other one (#1390).
+        const locked = await tx`select id::text as id from users
+          where id = any(${uuidArray([fromUserId, intoUserId])}::uuid[]) order by id for update`;
+        if (!(locked as { id: string }[]).some((r) => r.id === fromUserId.toLowerCase())) return "gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
         // `addIdentity` on this account in between (its insert takes a key-share on this row, so it
         // either committed before the lock above or waits for this transaction to commit and then
@@ -4133,6 +4183,10 @@ export async function postgresStore(
         // person: a date banked behind a live period, or a bank folded back into a date.
         if (movedDatedWeek) await bankDatedReferralGrants(tx, intoUserId);
         if (free.bankedBecameDate) await unbankReferralGrants(tx, intoUserId);
+        // The friends' rows in ONE id order before the repoint writes them — the order a
+        // delivery locks its account set in and a shared referrer's delete takes them in
+        // (#1390). Locked already, the repoint below never waits.
+        await tx`select id from users where referred_by = ${fromUserId}::uuid and id <> ${intoUserId}::uuid order by id for update`;
         await tx`update users set referred_by = ${intoUserId} where referred_by = ${fromUserId} and id <> ${intoUserId}`;
         await tx`update referral_events set referrer_id = ${intoUserId} where referrer_id = ${fromUserId}`;
         await tx`update referral_refunds set referred_id = ${intoUserId} where referred_id = ${fromUserId}`;
@@ -4182,11 +4236,21 @@ export async function postgresStore(
     },
 
     async redeemReferral(userId, code, days) {
-      // THE GUARDED STATEMENT: it matches only while this account's referred_by is still null and
-      // only a referrer that is not this account. Two redemptions racing apply exactly one. The
-      // credit follows in the same transaction, so the guarded mark and its days commit or roll
-      // back together, and `freeDays` is the only decider of where those days go.
+      // THE GATE, THEN THE GUARDED STATEMENT: the update holds users(me) and takes a foreign-key
+      // key-share on the REFERRER's users row — two users rows, not one — so the pair's account
+      // keys come first, the same {friend, referrer} gate a reward delivery takes. Without them
+      // a redeem and a delivery can hold the two rows in opposite orders and deadlock (#1390).
       const at = new Date(now());
+      const owner = await sql`select id from users where referral_code = ${code}`;
+      if (owner.length === 0) return "unknown";
+      const ownerId = String(owner[0].id);
+      if (ownerId === userId) return "own";
+      await lockAccounts(sql, [userId, ownerId]);
+      // It matches only while this account's referred_by is still null and only a referrer that
+      // is not this account — two redemptions racing still apply exactly one, and a code whose
+      // owner vanished under the gate simply matches nothing. The credit follows in the same
+      // transaction, so the guarded mark and its days commit or roll back together, and
+      // `freeDays` is the only decider of where those days go.
       const applied = await sql`
         update users me set
           referred_by = ref.id,
@@ -4200,10 +4264,11 @@ export async function postgresStore(
         await inTx((tx) => creditDays(tx, userId, days, at));
         return "ok";
       }
-      // Nothing written; these reads only name the refusal.
-      const owner = await sql`select id from users where referral_code = ${code}`;
-      if (owner.length === 0) return "unknown";
-      if (String(owner[0].id) === userId) return "own";
+      // Nothing written; these reads only name the refusal. The owner is re-read because the
+      // gate may have waited on its merge or delete: then the code is gone and it is "unknown",
+      // not "paid" — which `referred_by is null` would answer for a vanished referrer.
+      const ownerAfter = await sql`select id from users where referral_code = ${code}`;
+      if (ownerAfter.length === 0) return "unknown";
       const me = await sql`select referred_by is not null as referred from users where id = ${userId}`;
       return me[0]?.referred === false ? "paid" : "already";
     },
@@ -6654,25 +6719,31 @@ export async function postgresStore(
       return (rows as Record<string, unknown>[]).map(sendRow);
     },
 
-    async appendChat(userId, lines) {
+    async appendChat(userId, lines, opts) {
       if (lines.length === 0) return;
       // One transaction, and the account's row locked for its length: a bubble and its card land
       // together or not at all, and — because bigserial hands out numbers outside any transaction —
       // the lock is what keeps a concurrent turn of the same account from taking a seq between them.
+      // A resend's failed source line goes in THIS write: if the new words roll back, it stays.
       await inTx(async (tx) => {
         await tx`select id from users where id = ${userId} for update`;
         for (const line of lines) await insertChatLine(tx, userId, line, null);
+        if (opts?.replaceFailedLineId !== undefined) await deleteChatLineInTx(tx, userId, opts.replaceFailedLineId, true);
       });
     },
 
     async chatBefore(userId, before, limit) {
       const rows = before === null
         ? await sql`
-            select c.*, h.state as held_state from chat_messages c
+            select c.*, h.state as held_state, h.captured_at as held_captured_at,
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+              from chat_messages c
             left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
             where c.user_id = ${userId} order by c.seq desc limit ${limit}`
         : await sql`
-            select c.*, h.state as held_state from chat_messages c
+            select c.*, h.state as held_state, h.captured_at as held_captured_at,
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+              from chat_messages c
             left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
             where c.user_id = ${userId} and c.seq < ${before} order by c.seq desc limit ${limit}`;
       return (rows as Record<string, unknown>[]).map(toChat);
@@ -6703,31 +6774,7 @@ export async function postgresStore(
     },
     async deleteLine(userId, lineId) {
       if (!UUID.test(lineId)) return false;
-      return await inTx(async (tx) => {
-        const rows = await tx`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
-        if (rows.length === 0) return false;
-        const clientId = rows[0].client_id as string | null;
-        if (clientId !== null) {
-          // Deleting the line deletes the words here too, whatever state the answer is in. A row
-          // still active becomes removed; a terminal row keeps the state it already showed, but
-          // keeps no copy of the words. One transaction with the line delete: a crash between the
-          // two must not leave deleted words waiting for a worker.
-          if (HELD_MESSAGE_TRANSITIONS.held.includes("removed") && HELD_MESSAGE_TRANSITIONS.released.includes("removed")) {
-            await tx`
-              update held_messages set text = '',
-                state = case when state in ('held', 'released') then 'removed' else state end,
-                settled_at = case when state in ('held', 'released') then ${new Date(now())} else settled_at end
-              where user_id = ${userId} and client_id = ${clientId}`;
-          } else {
-            await tx`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
-          }
-          // The caller may have read the line before a held answer patched its offer onto it.
-          // Keyed by the held row rather than by that stale read, the offer goes in this same
-          // transaction; otherwise the delete races the answer and leaves a confirmable orphan.
-          await tx`delete from pendings where user_id = ${userId} and held_client_id = ${clientId}`;
-        }
-        return true;
-      });
+      return await inTx(async (tx) => await deleteChatLineInTx(tx, userId, lineId));
     },
     async holdMessage(userId, input) {
       return await inTx(async (tx) => {
@@ -6754,6 +6801,7 @@ export async function postgresStore(
                   ${input.capturedAt === null || input.capturedAt === undefined ? null : new Date(input.capturedAt)},
                   ${input.timezone ?? null}, ${lineSeq}, ${literal}::bigint[], 'held', ${new Date(now())})
           returning *`;
+        if (input.replacesLineId !== undefined) await deleteChatLineInTx(tx, userId, input.replacesLineId, true);
         return toHeld(rows[0] as Record<string, unknown>);
       });
     },
@@ -7473,6 +7521,11 @@ export async function postgresStore(
         await unscoped(async () => await tx`select referred_id from referral_grants
           where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
           order by referred_id for update`);
+        // UNSCOPED the same way: the `set null` cascade takes the friends' users rows in ITS
+        // order — take them first in the one id order a delivery locks its account set in
+        // (#1390).
+        await unscoped(async () => await tx`select id from users
+          where referred_by = ${userId}::uuid order by id for update`);
         await tx`delete from users where id = ${userId}`;
       });
     },

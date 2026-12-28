@@ -1,7 +1,7 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
 import {
   IDEMPOTENCY_KEY, OUTCOME_UNKNOWN, ROUTES,
-  type ChatHistoryResponse, type MealAnalysis, type MealUpdateLast, type PhotoJob,
+  type ChatHistoryResponse, type MealAnalysis, type MealProposed, type MealUpdateLast, type PhotoJob,
 } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
@@ -76,11 +76,11 @@ function offerAnalysis(kcal: number): MealAnalysis {
   };
 }
 
-function note(rig: Rig, token: string, text: string, clientId = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
+function note(rig: Rig, token: string, text: string, clientId: string = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
   return postJson(rig, ROUTES.mealUpdateQueue, token, { kind: "note", text, clientId, ...extra }, clientId);
 }
 
-function say(rig: Rig, token: string, text: string, clientId = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
+function say(rig: Rig, token: string, text: string, clientId: string = crypto.randomUUID(), extra: Record<string, unknown> = {}): Promise<Response> {
   return postJson(rig, ROUTES.messages, token, { text, clientId, ...extra }, clientId);
 }
 
@@ -181,6 +181,74 @@ describe("held unpaid messages", () => {
     expect(await rig.store.countUserAnalyses(userId)).toBe(0);
     expect(await rig.store.getJob(userId, clientId)).toBeNull();
     expect((await rig.store.getHeldMessage(userId, clientId))?.state).toBe("held");
+  });
+
+  it("carries focusMealNote from the messages route only beside its meal", async () => {
+    const base = demoPorts();
+    const notes: (boolean | undefined)[] = [];
+    const llm: LlmPorts = {
+      ...base,
+      routeText: async (input) => {
+        notes.push(input.focusMealNote);
+        return base.routeText(input);
+      },
+    };
+    const rig = setup({}, llm);
+    const { token, userId } = await onboard(rig);
+    await grantAccess(rig, userId);
+
+    const first = await say(rig, token, "rice with chicken", crypto.randomUUID());
+    expect(first.status).toBe(200);
+    const proposed = await first.json() as MealProposed;
+    const correction = await say(rig, token, "half that", crypto.randomUUID(), {
+      focusMealId: proposed.pendingId, focusMealNote: true,
+    });
+    expect(correction.status).toBe(200);
+    expect(notes[1]).toBe(true);
+
+    const bareFlag = await say(rig, token, "half that", crypto.randomUUID(), { focusMealNote: true });
+    expect(bareFlag.status).toBe(200);
+    expect(notes[2]).not.toBe(true);
+  });
+
+  it("takes replacesLineId on the messages route and deletes the failed line only with the new words", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const originalClientId = crypto.randomUUID();
+    expect((await say(rig, token, "half that", originalClientId, { holdUnpaid: true })).status).toBe(200);
+    const row = await rig.store.releaseNextHeldMessage(userId);
+    if (row === "busy" || row === null || row.clientId !== originalClientId) throw new Error("the held line did not release");
+    expect(await rig.store.settleHeldMessage(userId, originalClientId, "failed")).toBe(true);
+    const oldLine = (await rig.store.chatBefore(userId, null, 20)).find((m) => m.clientId === originalClientId);
+    if (oldLine === undefined) throw new Error("the failed line is not in the thread");
+    await grantAccess(rig, userId);
+
+    const resent = await say(rig, token, "rice with chicken", oldLine.id, { replacesLineId: oldLine.id });
+    expect(resent.status).toBe(200);
+    expect((await resent.json() as MealProposed).kind).toBe("proposed");
+    const entries = (await thread(rig, token)).entries;
+    expect(entries.some((e) => e.id === oldLine.id)).toBe(false);
+    expect(entries.filter((e) => e.role === "user" && e.kind === "text" && e.clientId === oldLine.id)).toHaveLength(1);
+  });
+
+  it("returns the held mark on a held offer in the pending list and not on an ordinary one", async () => {
+    const rig = setup();
+    const { token, userId } = await onboard(rig);
+    const heldId = crypto.randomUUID();
+    expect((await note(rig, token, "rice with chicken", heldId, { holdUnpaid: true })).status).toBe(202);
+    await grantAccess(rig, userId);
+    await releaseHeldMessages(rig, userId);
+    startJobs(rig.deps);
+    expect(await settledFor(rig, userId, heldId)).toMatchObject({ kind: "settled", result: { kind: "proposed" } });
+    await stop(rig);
+    expect((await say(rig, token, "a salad with tuna", crypto.randomUUID())).status).toBe(200);
+
+    const res = await rig.handle(new Request(url(ROUTES.pending), { headers: { authorization: `Bearer ${token}` } }));
+    expect(res.status).toBe(200);
+    const { proposals } = await res.json() as { proposals: MealProposed[] };
+    expect(proposals).toHaveLength(2);
+    expect(proposals.filter((p) => p.held === true)).toHaveLength(1);
+    expect(proposals.filter((p) => !("held" in p))).toHaveLength(1);
   });
 
   it("refuses the message beyond the held cap exactly as today and stores nothing for it", async () => {

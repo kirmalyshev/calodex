@@ -3,7 +3,7 @@ import type { ChatEntry } from "./contract.ts";
 import type { ChatSpeaker } from "./results.ts";
 import type { MealRecord } from "./types.ts";
 import { scriptedLine } from "./chat.ts";
-import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
+import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, retirablePendings, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
 
 // The Chat screen's reconciliation of three sources of truth — the fetched page, what is on screen,
 // and the turns still in flight. Pure, so every rule the design notes record as hard-won is pinned
@@ -321,6 +321,18 @@ describe("oneLiveProposal / pendingIdOf — #360", () => {
     // A third lands the same way: nothing but the newest is live.
     const three = oneLiveProposal([...retired, proposal("a3", "p3")], "en");
     expect(three.map((e) => pendingIdOf(e))).toEqual([null, null, "p3"]);
+  });
+
+  it("an offer a held message made is never retired, and retires none", () => {
+    const held = (id: string, pendingId: string): ThreadEntry => {
+      const e = proposal(id, pendingId) as Extract<ThreadEntry, { role: "assistant" }>;
+      return { ...e, result: { ...e.result, held: true } as ChatResult };
+    };
+    const all = [held("h1", "h1"), proposal("a1", "p1"), held("h2", "h2")];
+    expect(oneLiveProposal(all, "en")).toBe(all);
+    const two = oneLiveProposal([held("h1", "h1"), proposal("a1", "p1"), proposal("a2", "p2")], "en");
+    expect(two.map((e) => pendingIdOf(e))).toEqual(["h1", null, "p2"]);
+    expect(retirablePendings(two)).toEqual(["p2"]);
   });
 
   it("the live offer is the newest proposal, not the row the merge happened to place last (#1347)", () => {

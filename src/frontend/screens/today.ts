@@ -40,7 +40,7 @@ import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
-  keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
+  dropKept, keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
   setRedraw, timeFmt,
   sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
@@ -1143,7 +1143,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
             // drain still runs INSIDE this turn with the controls locked, as before #4650.
             const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } }, false);
             // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-            const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); }, false);
+            const drop = (): void => turn(async () => { await dropKept(e); void flush(); }, false);
             box.append(keptLineEl(e, "div", { resend, drop }));
           }
           right.push(box);

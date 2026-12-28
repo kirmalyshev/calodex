@@ -1,7 +1,7 @@
 // What a thread line is and the rows it is drawn as, for the phone and the browser alike. Apart from
 // `thread.ts` because it reaches no copy table: the web bundle may import it (calodex_app#4899).
 
-import type { ChatEntry, ChatEvent, ChatHistoryResponse } from "./contract.ts";
+import type { ChatEntry, ChatEvent } from "./contract.ts";
 import type { ChatSpeaker, ConfirmMealResult, HandleTextResult, RefusedTurn } from "./results.ts";
 import { keptState } from "./results.ts";
 import type { MealRecord } from "./types.ts";
@@ -33,8 +33,9 @@ export type ThreadEntry =
       clientId?: string | null; pendingId?: string | null;
       /** A turn the outbox holds (#708): its photos on this phone, and the answer it is held on, if any. */
       queued?: { photos: string[]; held?: RefusedTurn };
-      /** A stored line the server holds or held without access, and when it was written: its Resend keeps that date. */
-      held?: "waiting" | "failed"; at?: string; seq?: number;
+      /** A stored line the server holds or held without access, when it was written and the meal it named:
+       *  what its Resend sends again. */
+      held?: "waiting" | "failed"; capturedAt?: string; focusMealId?: string; focusMealNote?: true;
     }
   | {
       id: string; role: "assistant"; result: ChatResult; stored?: boolean;
@@ -60,29 +61,6 @@ export type ThreadEntry =
    */
   | { id: string; role: "error"; kind: string; scope?: string | undefined; for?: string };
 
-/**
- * Whether a line still stands on the server, read back page by page until the thread reaches the
- * line's place (`seq`, not `ts`: a held answer is dated later than lines under it). Null: not known.
- */
-export async function lineStillThere(
-  read: (before?: number) => Promise<ChatHistoryResponse>,
-  line: { id: string; seq: number },
-): Promise<boolean | null> {
-  let before: number | undefined;
-  try {
-    // Bounded: further back than this the answer is "not known", which keeps the words.
-    for (let pages = 0; pages < 20; pages++) {
-      const page = await read(before);
-      if (page.entries.some((e) => e.id === line.id)) return true;
-      if (page.before === null || page.entries.some((e) => e.seq < line.seq)) return false;
-      before = page.before;
-    }
-  } catch {
-    // Unread is not gone.
-  }
-  return null;
-}
-
 /** The server's thread in the screen's shape. Ids are the server's, so a page never duplicates. */
 export function fromHistory(entries: ChatEntry[]): ThreadEntry[] {
   return entries.map((e): ThreadEntry => {
@@ -90,7 +68,7 @@ export function fromHistory(entries: ChatEntry[]): ThreadEntry[] {
       return e.kind === "photo"
         ? { id: e.id, role: "user", text: e.text, photo: true, stored: true, mealId: e.mealId }
         // A held line waits as a plain message; one whose turn ended without an answer is a failed send.
-        : { id: e.id, role: "user", text: e.text, stored: true, clientId: e.clientId, pendingId: e.pendingId, ...(e.held ? { held: e.held, at: e.ts, seq: e.seq } : {}), ...(e.held === "failed" ? { failed: true } : {}) };
+        : { id: e.id, role: "user", text: e.text, stored: true, clientId: e.clientId, pendingId: e.pendingId, ...(e.held ? { held: e.held, ...(e.capturedAt ? { capturedAt: e.capturedAt } : {}), ...(e.focusMealId ? { focusMealId: e.focusMealId } : {}), ...(e.focusMealNote ? { focusMealNote: true as const } : {}) } : {}), ...(e.held === "failed" ? { failed: true } : {}) };
     }
     if (e.kind === "meal") return { id: e.id, role: "card", event: e.event, mealId: e.mealId, meal: e.meal, stored: true, speaker: e.speaker };
     return { id: e.id, role: "assistant", result: { kind: "answered", text: e.text, speaker: e.speaker }, stored: true };

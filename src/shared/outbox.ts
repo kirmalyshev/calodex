@@ -33,6 +33,10 @@ export interface Queued<Photo> {
   capturedAt: string;
   /** The meal a queued correction was about, as it was when typed. */
   focusMealId?: string;
+  /** Typed in that meal's own correction box. */
+  focusMealNote?: true;
+  /** The failed held line this turn stands in for: the thread does not draw it while this is kept. */
+  replacesLineId?: string;
   /** A photo to read as a plate and never as a label (`label=0`): "Analyse it as a meal photo" (ieat-app#2087). */
   plate?: boolean;
   /** A photo queued from the Label camera mode: the server reads the nutrition facts, not the plate (ieat-app#2087). */

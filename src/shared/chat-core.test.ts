@@ -76,6 +76,33 @@ const user = (core: ChatCore, id: string) =>
   core.state.entries.find((e): e is ThreadEntry & { role: "user" } => e.id === id && e.role === "user");
 const errors = (core: ChatCore) => core.state.entries.filter((e) => e.role === "error");
 
+describe("offers that held messages made", () => {
+  const offer = (pendingId: string, held?: true) => ({
+    kind: "proposed", pendingId, date: TODAY, expiresAt: "2999-01-01T00:00:00.000Z", verdictInline: "", verdictLabels: [],
+    analysis: { isFood: true, kcal: 1, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, items: [], verdicts: {}, score: null },
+    ...(held ? { held } : {}),
+  }) as unknown as PendingMealsResponse["proposals"][number];
+  const open = (core: ChatCore) => core.state.entries.flatMap((e) => e.role === "assistant" && e.result.kind === "proposed" ? [e.result.pendingId] : []);
+
+  it("are all restored, and none is cancelled for another", async () => {
+    const { core, fake } = harness({ pendings: () => Promise.resolve({ proposals: [offer("h1", true), offer("h2", true)] }) });
+    core.refresh(); await settle(); await settle();
+    expect(open(core)).toEqual(["h1", "h2"]);
+    expect(fake.cancelled).toEqual([]);
+  });
+
+  it("survive a new estimate said in the thread", async () => {
+    const { core, fake } = harness({
+      pendings: () => Promise.resolve({ proposals: [offer("h1", true)] }),
+      send: () => Promise.resolve(offer("p2") as unknown as HandleTextResult),
+    });
+    core.refresh(); await settle(); await settle();
+    await core.send("a banana");
+    expect(open(core)).toEqual(["h1", "p2"]);
+    expect(fake.cancelled).toEqual([]);
+  });
+});
+
 describe("a message typed in flight (calodex_app#4630)", () => {
   it("is queued behind the running turn, not dropped", async () => {
     // The prod shape: a correction still in the model, the user types again, `inflight > 0` made
