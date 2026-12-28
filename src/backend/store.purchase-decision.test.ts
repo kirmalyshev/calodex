@@ -99,7 +99,9 @@ const expectBucketMoves = async (before: GrantRow[], moves: [string, "stay" | "t
 
 const PURCHASE_KINDS = new Set(["purchase", "renewal", "refund-subscription", "lifetime", "refund-lifetime"]);
 
-/** The pre-refactor putEntitlement rule, verbatim: clock order per stream, conditional clearing. */
+/** The pre-refactor putEntitlement rule, transcribed: clock order per stream, conditional
+ *  clearing. It calls the NEW `freeDays`, so a `grants` answer is checked where the write can be
+ *  seen — the bucket comparison on Postgres — not by this reference alone. */
 function legacyPurchase(
   record: ClockedEntitlement | null,
   free: FreeDaysState,
@@ -123,10 +125,11 @@ function legacyPurchase(
         productId: patch.productId, eventAt,
         trial: patch.trial === true, store: patch.store ?? null, sandbox: patch.sandbox === true,
       },
-      // The OLD caller did two things with the result: `bankedBecameDate` (now "to-date") was not
-      // read on this path — a dead-period delivery folds the bank into a date WITHOUT a relabel —
-      // and the date went to the bank when a set bonusUntil came back cleared ("to-bank").
-      freeDays: { ...days, grants: days.grants === "to-date" ? "to-date" : free.bonusUntil !== null && days.bonusUntil === null ? "to-bank" : "stay" },
+      // The OLD caller read the result one way: a set bonusUntil that came back cleared went to
+      // the bank ("to-bank"). `bankedBecameDate` (now "to-date") was not read on this path — and
+      // cannot occur: a dead period leaves `freeDays` answering the state unchanged, "stay". So
+      // nothing else is transcribed, and a "to-date" answer would surface as a decision mismatch.
+      freeDays: { ...days, grants: free.bonusUntil !== null && days.bonusUntil === null ? "to-bank" : "stay" },
     };
   }
   if (patch.lifetimeProductId === undefined) return { applied: false, reason: "empty" };
@@ -148,7 +151,7 @@ function legacyPurchase(
   };
 }
 
-/** The pre-refactor moveEntitlement rule, verbatim — same conditional per-side free-day moves. */
+/** The pre-refactor moveEntitlement rule, transcribed — same conditional per-side free-day moves. */
 function legacyTransfer(
   from: ClockedEntitlement, into: ClockedEntitlement | null,
   fromFree: FreeDaysState, intoFree: FreeDaysState,
@@ -331,8 +334,8 @@ describe("the old and the new answer on the same histories", () => {
             const grantsBefore = where === "postgres" ? await grantRows() : undefined;
             expect(await rt.store.putEntitlement(id, patch), label).toBe(legacy.applied);
             if (grantsBefore !== undefined) {
-              // The subscription path writes only on to-bank — a "to-date" answer here is what the
-              // old caller did too (bankedBecameDate unread on this path), so nothing is relabeled.
+              // The subscription path writes only on to-bank: "to-date" cannot occur here — a dead
+              // period answers the state unchanged, "stay" — so nothing is ever relabeled.
               const move = !legacy.applied || legacy.freeDays === null ? "stay" as const
                 : legacy.freeDays.grants === "to-bank" ? "to-bank" as const : "stay" as const;
               await expectBucketMoves(grantsBefore, [[id, move]], label);

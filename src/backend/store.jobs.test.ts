@@ -6,7 +6,7 @@
 // this run owns (`RUN`) and the registry names only that kind: another run's leftovers in the same
 // database are never claimed.
 
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { SQL } from "bun";
 import { memoryStore } from "./store.memory.ts";
 import { postgresStore } from "./store.pg.ts";
@@ -35,6 +35,10 @@ function jobs(name: string, make: () => Promise<Store>) {
   describe(`job queue — ${name}`, () => {
     let store: Store | null = null;
     const open = async () => (store ??= await make());
+    // The FIRST Postgres test would otherwise pay for `postgresStore`'s whole setup — migrate()
+    // and pg-boss's schema — inside its own 5 s, a stall that only shows in the full suite where
+    // every file contends for the same fresh database. Open it here, on the hook's budget (calodex#1395).
+    beforeAll(async () => { await open(); }, 30_000);
     afterAll(async () => { await store?.close(); });
 
     const fresh = async () => {
