@@ -764,6 +764,47 @@ if (PG_URL !== undefined) {
       expect((ref as { r: string | null }[])[0]!.r).toBe(y); // the locked read's referrer stands
     }, 60_000);
 
+    it("a merge whose 'from' referrer moves on every try throws after the bound, naming no account", async () => {
+      // #1412 item 2: the grown-set retry is bounded; the throw says what looped, not who. The
+      // staging is the delivery test's shape: each retried try is parked at the gate on the key
+      // it just added, holding nothing, while referred_by is repointed to the next account.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(5);
+      const a = await rt.id(0), b = await rt.id(1);
+      const r1 = await rt.id(2), r2 = await rt.id(3), r3 = await rt.id(4);
+      const repoint = async (to: string) => {
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!`update users set referred_by = ${to}::uuid where id = ${a}::uuid`;
+        await mutator!`commit`;
+      };
+      const relA = await holdAdvisory(probe!, a);   // try 0's gate key
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitAdvisoryPark(probe!, a);          // try 0 is parked at the gate, holding nothing
+        await repoint(r1);                          // its locked read then names a referrer it never gated
+        const rel1 = await holdAdvisory(probe2!, r1); // the grown set's key, held before the release
+        await relA();
+        await waitAdvisoryPark(probe!, r1);         // try 1 is parked on it, holding nothing
+        await repoint(r2);
+        const rel2 = await holdAdvisory(probe3!, r2);
+        await rel1();
+        await waitAdvisoryPark(probe!, r2);         // try 2 — the bound — is parked on it
+        await repoint(r3);
+        await rel2();
+        const err = await merged.then(
+          () => { throw new Error("the merge settled on a referrer set that kept growing"); },
+          (e: unknown) => e as Error,
+        );
+        expect(err.message).toBe("mergeUsers: the referral's accounts changed under the gate");
+        for (const id of [a, b, r1, r2, r3]) expect(err.message).not.toContain(id);
+      } finally {
+        await relA().catch(() => {});
+      }
+      expect(await rt.store.getProfile(a)).not.toBeNull(); // nothing was merged
+      expect(await rt.store.getProfile(b)).not.toBeNull();
+    }, 60_000);
+
     it("the sweep keeps an account that stops qualifying after the candidate read", async () => {
       // #1396: pruneAbandonedAccounts reads the candidates ONCE, then runs each delete under its
       // own transaction with the conditions still inside it. Park tx(B) on B's advisory key, set
@@ -952,7 +993,12 @@ if (PG_URL !== undefined) {
         await move(moveTo);                       // its view then names a referrer it never gated
         await release();
       }
-      await expect(delivery).rejects.toThrow("accounts changed under the gate");
+      const err = await delivery.then(
+        () => { throw new Error("the delivery settled on a referrer set that kept growing"); },
+        (e: unknown) => e as Error,
+      );
+      expect(err.message).toBe("deliverReferralReward: payment — the referral's accounts changed under the gate");
+      for (const id of [f, r3, r4, r5]) expect(err.message).not.toContain(id); // #1412 item 3: no account id
       const refunds = await readUnscoped(mutator!,
         `select count(*)::int as n from referral_refunds where transaction_id = $1`, [txId]);
       expect((refunds as { n: number }[])[0]!.n).toBe(0);
@@ -1014,6 +1060,61 @@ if (PG_URL !== undefined) {
         await releaseCode().catch(() => {});
       }
       expect(await rt.store.hasPromoRedemption(b, code)).toBe(true); // moved to the survivor
+    }, 60_000);
+
+    it("a sponsor redeem that reaches the account behind a merge parked on its row answers 'gone'", async () => {
+      // #1412, merge-first order, staged as the campaign race: mergeUsers(A->B) parked on users(A)
+      // holding the account's gate. Today's sponsor redeem holds no key of A's: its update's
+      // `exists` sees the not-yet-committed A and spends the code, and creditDays then waits on
+      // the merge's row lock and silently credits nothing — 'ok', spent, no days. Gated, it
+      // parks on the merge's key and answers 'gone'; the code stays UNSPENT.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const a = await rt.id(0), b = await rt.id(1);
+      const sponsorId = crypto.randomUUID(), code = crypto.randomUUID();
+      await rt.store.issueSponsorCode({ sponsorId, login: "octo", days: 7, code });
+      const releaseRow = await holdRow(probe!, `select 1 from users where id = $1::uuid`, a);
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitRowParks(probe!, 1);          // the merge is parked on users(A), gate held
+        const redeemed = rt.store.redeemSponsorCode(a, code, clock.now);
+        await waitAdvisoryPark(probe!, a);      // the redeem is parked on the merge's gate key
+        await releaseRow();
+        expect(await merged).toBeTypeOf("number");
+        expect(await redeemed).toBe("gone");
+      } finally {
+        await releaseRow().catch(() => {});
+      }
+      const row = (await rt.store.sponsorCodes()).find((r) => r.code === code);
+      expect(row?.redeemedAt).toBeNull();      // nothing was redeemed
+    }, 60_000);
+
+    it("a sponsor redeem parked on the code row while a merge removes the account still lands", async () => {
+      // #1412, redeem-first order: today's redeem takes no key of A's, so the merge commits
+      // underneath while its update parks on the sponsor_codes row — released, the `exists`
+      // finds A gone and the redeem answers 'already' though nothing was redeemed (#1410 item 4).
+      // Gated, the merge parks on the account's key, the redeem spends once and credits A, and
+      // the merge carries the days to B — one spend, one grant, on the survivor.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const a = await rt.id(0), b = await rt.id(1);
+      const sponsorId = crypto.randomUUID(), code = crypto.randomUUID();
+      await rt.store.issueSponsorCode({ sponsorId, login: "octo", days: 7, code });
+      const releaseCode = await holdRow(probe!, `select 1 from sponsor_codes where code = $1`, code);
+      const redeemed = rt.store.redeemSponsorCode(a, code, clock.now);
+      try {
+        await waitRowParks(probe!, 1);          // the redeem is parked on the code row, gate held
+        const merged = rt.store.mergeUsers(a, b); // only then — it cannot win the gate
+        await waitAdvisoryPark(probe!, a);      // it is parked on the redeem's key
+        await releaseCode();
+        expect(await redeemed).toBe("ok");
+        expect(await merged).toBeTypeOf("number");
+      } finally {
+        await releaseCode().catch(() => {});
+      }
+      expect(await rt.store.bonusUntil(b)).not.toBeNull(); // the merge carried the days to B
+      const row = (await rt.store.sponsorCodes()).find((r) => r.code === code);
+      expect(row?.redeemedAt).not.toBeNull();   // spent exactly once
     }, 60_000);
   });
 

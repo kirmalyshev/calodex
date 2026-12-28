@@ -3216,7 +3216,7 @@ export async function postgresStore(
       } catch (e) {
         if (!(e instanceof ReferralRetry)) throw e;
         if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
-          throw new Error(`deliverReferralReward: ${event.kind} on ${referredId} — the referral's accounts changed under the gate`);
+          throw new Error(`deliverReferralReward: ${event.kind} — the referral's accounts changed under the gate`);
         }
         continue;
       }
@@ -4492,9 +4492,16 @@ export async function postgresStore(
     },
     async redeemSponsorCode(userId, code, nowMs) {
       const at = new Date(nowMs);
+      // The account's gate FIRST, the same `account:`+id key mergeUsers takes (#1342, #1412): a
+      // redeem and a merge or delete on one account serialise on it. Without it the spend could
+      // commit and creditDays then meet a deleted row — a code spent with no days given. The
+      // probe under the gate is the answer the engine follows to the survivor, and it makes
+      // creditDays' silent "no such row" unreachable here.
+      await lockAccounts(sql, [userId]);
+      if ((await sql`select 1 from users where id = ${userId}`).length === 0) return "gone";
       // The update is the lock: of two racing redemptions, one finds the row already redeemed.
       const got = await sql`update sponsor_codes set redeemed_at = ${at}::timestamptz
-        where code = ${code} and redeemed_at is null and exists (select 1 from users where id = ${userId}) returning days`;
+        where code = ${code} and redeemed_at is null returning days`;
       if (got.length === 0) {
         return (await sql`select 1 from sponsor_codes where code = ${code}`).length > 0 ? "already" : "unknown";
       }

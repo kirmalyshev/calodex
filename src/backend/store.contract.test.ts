@@ -147,6 +147,23 @@ function contract(name: string, make: () => Promise<Store>) {
         expect((await s.sponsorCodes()).find((r) => r.code === year.code)).toMatchObject({ sentTo: "a@example.com", days: 365 });
       });
 
+      it("a sponsor code answers 'gone' on a merged-away or deleted account — and stays unspent (calodex#1412)", async () => {
+        // The account probe answers before the code is even looked at: a dead account is 'gone',
+        // never 'already' — nothing was redeemed and the code is left for the survivor.
+        const s = await open();
+        const [a, b] = [await account(s), await account(s)];
+        const row = await s.issueSponsorCode({ sponsorId: code(), login: "octo", days: 7, code: code() });
+        const dead = await account(s);
+        await s.deleteUser(dead);
+        expect(await s.redeemSponsorCode(dead, row!.code, Date.now())).toBe("gone");
+        expect(await s.redeemSponsorCode(dead, code(), Date.now())).toBe("gone"); // before the code lookup
+        expect(typeof (await s.mergeUsers(a, b))).toBe("number");
+        expect(await s.redeemSponsorCode(a, row!.code, Date.now())).toBe("gone");
+        expect((await s.sponsorCodes()).find((r) => r.code === row!.code)!.redeemedAt).toBeNull();
+        expect(await s.redeemSponsorCode(b, row!.code, Date.now())).toBe("ok"); // the survivor takes it
+        expect(await s.bonusUntil(b)).not.toBeNull();
+      });
+
       it("creates without overwriting, lists every code with its redemption count, and disables in place", async () => {
         const s = await open();
         const [a, b] = [code(), code()];

@@ -1580,9 +1580,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return sponsorRows.map((r) => ({ ...r }));
     },
     async redeemSponsorCode(userId, code, nowMs) {
+      // The account check answers FIRST and in the same word as Postgres (#1342, #1410 item 4):
+      // a merged-away or deleted account is "gone", never "already" — nothing was redeemed.
+      if (!users.has(userId)) return "gone";
       const r = sponsorRows.find((x) => x.code === code);
       if (!r) return "unknown";
-      if (r.redeemedAt !== null || !users.has(userId)) return "already";
+      if (r.redeemedAt !== null) return "already";
       r.redeemedAt = new Date(nowMs).toISOString();
       creditDays(userId, r.days, nowMs);
       return "ok";

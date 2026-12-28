@@ -170,6 +170,47 @@ describe("redeemPromo (S4, #3695)", () => {
     expect((await store.getHeldMessage(userId, "held-a"))!.state).toBe("released");
   });
 
+  it("a sponsor code on a merged-away account lands on the survivor", async () => {
+    // #1412: the sponsor branch follows mergedInto once, as the campaign branch does.
+    const { store, deps, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.issueSponsorCode({ sponsorId: "s-merge", login: "history", days: 7, code: "SPN7" });
+    expect(typeof (await store.mergeUsers(userId, other))).toBe("number");
+    const out = await redeemPromo(deps, userId, "SPN7");
+    expect(out).toMatchObject({ kind: "free", code: "SPN7" });
+    expect((out as { profile: { profile: { user_id: string } } }).profile.profile.user_id).toBe(other);
+    expect(await store.bonusUntil(other)).not.toBeNull();
+  });
+
+  it("a sponsor grant committed before the merge still answers the survivor's profile", async () => {
+    // The redeem's 'ok' spent the code on A and credited A; the merge landed before the profile
+    // read. The answer is free on the survivor, and the merge carried the days to it.
+    const { store, deps, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.issueSponsorCode({ sponsorId: "s-race", login: "history", days: 7, code: "SPN8" });
+    const redeem = store.redeemSponsorCode.bind(store);
+    const racing = {
+      ...store,
+      redeemSponsorCode: async (uid: string, c: string, now: number) => {
+        const out = await redeem(uid, c, now);
+        if (out === "ok" && uid === userId) await store.mergeUsers(userId, other);
+        return out;
+      },
+    };
+    const out = await redeemPromo({ ...deps, store: racing }, userId, "SPN8");
+    expect(out).toMatchObject({ kind: "free", code: "SPN8" });
+    expect((out as { profile: { profile: { user_id: string } } }).profile.profile.user_id).toBe(other);
+    expect(await store.bonusUntil(other)).not.toBeNull();
+  });
+
+  it("a sponsor code on a deleted — not merged — account answers null and stays unspent", async () => {
+    const { store, deps, userId } = await setup();
+    await store.issueSponsorCode({ sponsorId: "s-gone", login: "history", days: 7, code: "SPN9" });
+    await store.deleteUser(userId);
+    expect(await redeemPromo(deps, userId, "SPN9")).toBeNull();
+    expect((await store.sponsorCodes()).find((r) => r.code === "SPN9")!.redeemedAt).toBeNull();
+  });
+
   it("a sponsor code releases before the profile read too — the same order in both branches", async () => {
     const { store, deps, userId } = await setup();
     await store.issueSponsorCode({ sponsorId: "s1", login: "history", days: 7, code: "SPONSOR7" });

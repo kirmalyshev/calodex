@@ -2133,8 +2133,8 @@ export interface Store {
   sponsorCodeSent(code: string, sentTo: string): Promise<void>;
   /** Every sponsor code, oldest first. */
   sponsorCodes(): Promise<SponsorCode[]>;
-  /** Redeem once, crediting its days in the same step. `freeDays` decides whether they are banked or dated; `unknown` when no sponsor code is `code`. */
-  redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown">;
+  /** Redeem once, crediting its days in the same step. `freeDays` decides whether they are banked or dated; `unknown` when no sponsor code is `code`. `gone` when the account's row is absent under the gate — merged away or deleted; the caller's engine follows the merge once. */
+  redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown" | "gone">;
   /** Count one referral redemption refusal. Names no account: the reason and the instant. */
   recordReferralRefusal(reason: ReferralRefusal): Promise<void>;
   /** The admin's view inside `range` (#2776). Global, so unscoped; counts only. */
