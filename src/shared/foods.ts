@@ -103,7 +103,7 @@ export interface FoodRef {
   name_de: string | null;
   name_en: string | null;
   /** Names in any OTHER language the source publishes (FCDB's FR/IT, Frida's Danish) plus the
-   *  translations {@link TRANSLATED_FOOD_LANGS} the snapshot carries — stored, not yet shown. */
+   *  translated names the snapshot carries — stored under TRANSLATED_FOOD_LANGS, not yet shown. */
   names: Record<string, string>;
   category: string | null;
   kcal_per_100g: number | null;
