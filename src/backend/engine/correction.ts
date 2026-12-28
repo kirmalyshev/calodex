@@ -97,7 +97,14 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
   // an earlier answer could steal the target of a later, correctly keyed correction.
   for (const it of after) {
     const i = position(it, before);
-    if (i !== null && !taken.has(i) && itemNameMatch(before[i]!, it)) {
+    // "Rice" also matches "Fried rice" by containment. Reserve a rename such as
+    // "Brown rice" only when there is no exact target elsewhere on the plate.
+    if (i === null || taken.has(i)) {
+      unresolved.push(it);
+      continue;
+    }
+    const target = before[i]!;
+    if (exactName(target, it) || (itemNameMatch(target, it) && !before.some(b => exactName(b, it)))) {
       taken.add(i);
       slots[i] = strip(it);
     } else unresolved.push(it);
