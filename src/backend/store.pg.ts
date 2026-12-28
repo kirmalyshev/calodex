@@ -2361,7 +2361,8 @@ const SIGN_IN_PROVIDERS = `{${PROVIDERS.filter(signsIn).join(",")}}`;
  *  - "unscoped" declares `app.unscoped` instead, and every one of them is a deliberate decision
  *    with a reason beside it. This is the escape hatch, and it is spelled out precisely so that
  *    adding one is an edit a reviewer sees.
- *  - "raw" runs no transaction at all. `close` only, because it ends the pool.
+ *  - "raw" runs no transaction at all — the method opens its own when it needs one, and the
+ *    entry carries the reason (`close`, which ends the pool, is not alone).
  */
 export type Scoping = number | "unscoped" | "raw" | ((args: readonly unknown[]) => unknown);
 
@@ -2424,7 +2425,11 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
 
   // ── Sweeps. Global by definition — scoped to one user they would sweep one user.
   forgetTurnOutcomes: "unscoped",
-  pruneAbandonedAccounts: "unscoped",
+  // "raw": the sweep takes a second connection per account, and the wrapper's transaction would
+  // hold the first for the whole of it — at maxConnections 1 the first `pool.begin` waits on the
+  // connection its own method keeps (#1405). Its caller opens no store call (`index.ts`, the
+  // boot-time sweep), so no ambient transaction exists to keep.
+  pruneAbandonedAccounts: "raw",
   pruneExpiredTokens: "unscoped",
   pruneMcp: "unscoped",
   pruneExpiredPendings: "unscoped",
@@ -3396,6 +3401,15 @@ export async function postgresStore(
       where referred_by = ${id}::uuid order by id for update`);
   };
 
+  // ONE unscoped transaction, for a method SCOPE marks "raw": `pool.begin` is the real commit
+  // boundary — `inTx` would join a caller's, and a raw method has none to join. `active.run`
+  // arms `unscoped()` on THIS transaction's connection.
+  const rawTx = async <T>(body: (tx: TransactionSQL) => Promise<T>): Promise<T> =>
+    await pool.begin(async (tx) => {
+      await tx`select set_config('app.unscoped', 'on', true)`;
+      return await active.run(tx, () => body(tx));
+    });
+
 
   /**
    * Delete every token idle past its lifetime, and say how many.
@@ -4024,7 +4038,7 @@ export async function postgresStore(
         // survivor's row with `from`'s referrer — a foreign-key KEY SHARE on that account's users
         // row — and a merge OF the referrer holds its row while its own repoint wants `from`'s,
         // on gate keys disjoint from {from, into}. Read unlocked first, re-read under the users
-        // locks: a referrer that changed between them retried the prelude on the grown set, as
+        // locks: a referrer that changed between them retries the prelude on the grown set, as
         // `deliverReferralReward`'s savepoint does — `rollback to savepoint` frees the try's
         // locks, and nothing is written before the set settles. NO ROW LOCK on the referrer:
         // the key-share never waits on a writer that gated on the same advisory key.
@@ -7651,21 +7665,19 @@ export async function postgresStore(
           and not exists (
             select 1 from onboarding_events e
             where e.user_id = u.id)`;
-      const candidates = await sql.unsafe(
-        `select u.id::text as id from users u where ${qualify} order by u.id`, [at]);
+      // The candidate read is ONE short transaction, each account's its own — `rawTx`, because
+      // SCOPE marks this method "raw": there is no outer transaction, so nothing holds a
+      // connection while a per-account one waits for the next slot of the pool.
+      const candidates = await rawTx((tx) => tx.unsafe(
+        `select u.id::text as id from users u where ${qualify} order by u.id`, [at]));
       let deleted = 0;
       for (const { id } of candidates as { id: string }[]) {
-        // EACH ACCOUNT ITS OWN TRANSACTION — `pool.begin`, never `inTx`, which would JOIN the
-        // wrapper's one and erase the boundary: an error on one account keeps what is already
-        // committed. `active.run` re-arms `unscoped()` on THIS transaction's connection.
-        await pool.begin(async (tx) => {
-          await tx`select set_config('app.unscoped', 'on', true)`;
-          await active.run(tx, async () => {
-            await lockAccountForDelete(tx, id);
-            const rows = await tx.unsafe(
-              `delete from users u where u.id = $2::uuid and ${qualify} returning u.id`, [at, id]);
-            deleted += rows.length;
-          });
+        // EACH ACCOUNT ITS OWN TRANSACTION: an error on one keeps what is already committed.
+        await rawTx(async (tx) => {
+          await lockAccountForDelete(tx, id);
+          const rows = await tx.unsafe(
+            `delete from users u where u.id = $2::uuid and ${qualify} returning u.id`, [at, id]);
+          deleted += rows.length;
         });
       }
       return deleted;

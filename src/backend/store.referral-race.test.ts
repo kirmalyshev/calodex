@@ -760,6 +760,33 @@ if (PG_URL !== undefined) {
       expect((left as { id: string }[]).map((r) => r.id)).toEqual([b]);
     }, 60_000);
 
+    it("the sweep finishes on a store holding a single connection", async () => {
+      // #1405: with maxConnections 1 an outer transaction holds the pool's only slot, so every
+      // per-account transaction would wait on the connection its own method keeps — the sweep
+      // must open them with no outer transaction at all. The bound names the hang rather than
+      // waiting on it.
+      const one = await postgresStore(PG_URL!, { maxConnections: 1, now: () => clock.now });
+      try {
+        const rt = new AccessRuntime(one, clock, crypto.randomUUID());
+        await rt.createAccounts(2);
+        const bound = new Date("2020-06-01T00:00:00Z").getTime();
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!.unsafe(`update users set created_at = '2020-01-01T00:00:00Z'
+          where id in ($1::uuid, $2::uuid)`, [await rt.id(0), await rt.id(1)]);
+        await mutator!`commit`;
+        const swept = await Promise.race([
+          one.pruneAbandonedAccounts(bound),
+          Bun.sleep(10_000).then(() => "hung" as const),
+        ]);
+        expect(swept).not.toBe("hung");
+        // This test's two, plus whatever shells other runs of this file left back-dated.
+        expect(swept).toBeGreaterThanOrEqual(2);
+      } finally {
+        await one.close();
+      }
+    }, 60_000);
+
     it("one store subscription paying two accounts' referrers", async () => {
       const shared = `shared-original-${crypto.randomUUID()}`;
       const prepare: RacePrepare = async (rt) => {
