@@ -51,9 +51,13 @@ export async function redeemPromo(deps: EngineDeps, userId: string, input: unkno
     // A sponsor code is its own table (calodex_app#4521) and answers as a free one.
     const sponsor = code === null ? "unknown" : await deps.store.redeemSponsorCode(userId, code, Date.now());
     if (sponsor !== "ok") return { kind: sponsor === "unknown" ? "promo-unknown" : "promo-already" };
+    // Release first, for the account the grant was written to — before any profile read, so a
+    // failed read cannot skip it and the view sees what the release changed. The survivor the
+    // answer lands on gets its own release after.
+    await releaseHeldMessagesAfterAccess(deps, userId);
     const landed = await landedOn(deps, userId);
     if (landed === null) return null;
-    await releaseHeldMessagesAfterAccess(deps, landed.id);
+    if (landed.id !== userId) await releaseHeldMessagesAfterAccess(deps, landed.id);
     return { kind: "free", code: code!, percent: null, discountCode: null, trialDays: null,
       profile: landed.profile };
   }
@@ -73,9 +77,12 @@ export async function redeemPromo(deps: EngineDeps, userId: string, input: unkno
     }
     if (out !== "ok") return { kind: `promo-${out}` };
   }
+  // Same order as the sponsor branch: the release runs for the account the code was written to,
+  // THEN the profile is read — and the survivor's held messages go too when it landed elsewhere.
+  if (c.kind === "free") await releaseHeldMessagesAfterAccess(deps, on);
   const landed = await landedOn(deps, on);
   if (landed === null) return null;
-  if (c.kind === "free") await releaseHeldMessagesAfterAccess(deps, landed.id);
+  if (landed.id !== on) await releaseHeldMessagesAfterAccess(deps, landed.id);
   return { kind: c.kind, code: c.code, percent: c.kind === "discount" ? c.percent : null,
     discountCode: c.kind === "discount" ? c.discountCode : null, trialDays: c.kind === "trial" ? c.days : null,
     profile: landed.profile };

@@ -1003,9 +1003,10 @@ if (PG_URL !== undefined) {
       const code = rt.promoCode(7);
       const releaseCode = await holdRow(probe!, `select 1 from promo_codes where code = $1`, code);
       const redeemed = rt.store.redeemPromoCampaign(a, code, clock.now);
-      const merged = rt.store.mergeUsers(a, b);
       try {
-        await waitRowParks(probe!, 1);          // the redeem is parked on the code row
+        await waitRowParks(probe!, 1);          // the redeem is parked on the code row, gate held
+        const merged = rt.store.mergeUsers(a, b); // only then — it cannot win the gate
+        await waitAdvisoryPark(probe!, a);      // it is parked on the redeem's key
         await releaseCode();
         expect(await redeemed).toBe("ok");
         expect(await merged).toBeTypeOf("number");

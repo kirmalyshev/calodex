@@ -127,6 +127,65 @@ describe("redeemPromo (S4, #3695)", () => {
     expect(await redeemPromo(deps, userId, "MOVED")).toEqual({ kind: "promo-already" });
   });
 
+  it("a grant committed before the merge still answers the survivor's profile and releases its held messages", async () => {
+    // The redeem's 'ok' committed on A; the merge landed before the profile read. The answer is
+    // free on the survivor with one grant, and ITS held messages go — the release is the landed
+    // account's too, not only the written one's.
+    const { store, deps, free, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.putPromoCode({ code: "MOVED", ...free });
+    expect(await store.holdMessage(other, { clientId: "held-b", text: "waiting", maxActive: 3 })).not.toBe("cap");
+    const redeem = store.redeemPromoCampaign.bind(store);
+    const racing = {
+      ...store,
+      redeemPromoCampaign: async (uid: string, c: string, now: number) => {
+        const out = await redeem(uid, c, now);
+        if (out === "ok" && uid === userId) await store.mergeUsers(userId, other);
+        return out;
+      },
+    };
+    const out = await redeemPromo({ ...deps, store: racing }, userId, "MOVED");
+    expect(out).toMatchObject({ kind: "free", code: "MOVED" });
+    expect((out as { profile: { profile: { user_id: string } } }).profile.profile.user_id).toBe(other);
+    expect(await store.bonusUntil(other)).not.toBeNull();          // the one grant moved with it
+    expect((await store.promoCode("MOVED"))!.redeemed).toBe(1);    // counted once
+    expect((await store.getHeldMessage(other, "held-b"))!.state).toBe("released");
+  });
+
+  it("releases the written account's held messages BEFORE the profile read that can fail", async () => {
+    // The order is the pin: the profile read throws after the grant committed, and the held row
+    // is already released — a failed read must not skip it.
+    const { store, deps, free, userId } = await setup();
+    await store.putPromoCode({ code: "MOVED", ...free });
+    expect(await store.holdMessage(userId, { clientId: "held-a", text: "waiting", maxActive: 3 })).not.toBe("cap");
+    const getProfile = store.getProfile.bind(store);
+    const failing = {
+      ...store,
+      getProfile: async (uid: string) => {
+        if (uid === userId) throw new Error("profile read failed");
+        return getProfile(uid);
+      },
+    };
+    await expect(redeemPromo({ ...deps, store: failing }, userId, "MOVED")).rejects.toThrow("profile read failed");
+    expect((await store.getHeldMessage(userId, "held-a"))!.state).toBe("released");
+  });
+
+  it("a sponsor code releases before the profile read too — the same order in both branches", async () => {
+    const { store, deps, userId } = await setup();
+    await store.issueSponsorCode({ sponsorId: "s1", login: "history", days: 7, code: "SPONSOR7" });
+    expect(await store.holdMessage(userId, { clientId: "held-s", text: "waiting", maxActive: 3 })).not.toBe("cap");
+    const getProfile = store.getProfile.bind(store);
+    const failing = {
+      ...store,
+      getProfile: async (uid: string) => {
+        if (uid === userId) throw new Error("profile read failed");
+        return getProfile(uid);
+      },
+    };
+    await expect(redeemPromo({ ...deps, store: failing }, userId, "SPONSOR7")).rejects.toThrow("profile read failed");
+    expect((await store.getHeldMessage(userId, "held-s"))!.state).toBe("released");
+  });
+
   it("a deleted — not merged — account answers null: the dead-session answer, for every kind", async () => {
     const { store, deps, free, off, userId } = await setup();
     await store.putPromoCode({ code: "GONE", ...free });

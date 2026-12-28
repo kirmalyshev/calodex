@@ -225,6 +225,28 @@ describe("the sign-in merge", () => {
     expect(out.mergedMeals).toBe(1);
     expect(await mealCount(later)).toBe(1);
   });
+
+  it("throws after the third 'into-gone' — the bound — and names no account", async () => {
+    // calodex#1410: the re-decision is bounded at three tries; the error says what looped,
+    // not who. mergeUsers answering "into-gone" every time is a bug to hear about.
+    const anon = await anonymous();
+    const real = await target();
+    let tries = 0;
+    const always = new Proxy(store, {
+      get(t, p, r) {
+        const v = Reflect.get(t, p, r);
+        if (p !== "mergeUsers") return v;
+        return async () => { tries++; return "into-gone"; };
+      },
+    }) as Store;
+    const err = await completeSignIn(depsFor(always), "apple", verified, anon, "en", CONSENT).then(
+      () => { throw new Error("the sign-in settled on a target gone every try"); },
+      (e: unknown) => e,
+    );
+    expect(tries).toBe(3);
+    expect((err as Error).message).toBe("completeSignIn: the identity's account was gone on every try");
+    for (const id of [anon, real]) expect((err as Error).message).not.toContain(id);
+  });
 });
 
 describe("the email code", () => {

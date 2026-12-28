@@ -4107,7 +4107,7 @@ export async function postgresStore(
           } catch (e) {
             if (!(e instanceof ReferralRetry)) throw e;
             if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
-              throw new Error(`mergeUsers on ${fromUserId} — the referral's accounts changed under the gate`);
+              throw new Error("mergeUsers: the referral's accounts changed under the gate");
             }
             continue;
           }
