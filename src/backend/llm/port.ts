@@ -84,13 +84,32 @@ export function correctionPosition(row: CorrectionItem, stored: readonly MealIte
   return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < stored.length ? i : null;
 }
 
-/** Null means two weights for the same food and position, with no basis to choose. */
-export function distinctCorrectionRows(items: readonly CorrectionItem[], stored: readonly MealItem[]): CorrectionItem[] | null {
+export function exactItemName(a: MealItem, b: MealItem): boolean {
+  return a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en);
+}
+
+/** Whether a keyed row may describe the food at its position without renaming a merely containing one. */
+export function correctionPositionMatch(row: CorrectionItem, target: MealItem, stored: readonly MealItem[]): boolean {
+  return exactItemName(target, row) || (itemNameMatch(target, row) && !stored.some(b => exactItemName(b, row)));
+}
+
+/** Null means the answer is unusable: conflicting duplicate weights, or a keyed row whose exact name belongs elsewhere. */
+export function distinctCorrectionRows(
+  items: readonly CorrectionItem[], stored: readonly MealItem[], removed?: readonly number[] | null,
+): CorrectionItem[] | null {
   // Only an explicit claim can repeat. An unkeyed portion may be extra, and two
   // different foods at one position may be a split. Deduplicate before applying a cap.
   const rows: CorrectionItem[] = [];
   for (const row of items) {
     const i = correctionPosition(row, stored);
+    if (i !== null && !itemNameMatch(stored[i]!, row)) {
+      const exact = stored.flatMap((b, j) => j !== i && exactItemName(b, row) ? [j] : []);
+      if (exact.length === 1) {
+        const j = exact[0]!;
+        const claimed = items.some(other => correctionPosition(other, stored) === j && exactItemName(stored[j]!, other));
+        if (!removed?.includes(j) && !claimed) return null;
+      }
+    }
     const prior = i === null ? undefined : rows.find(r => r.from_index === i && r.name === row.name);
     if (!prior) rows.push(row);
     else if (prior.grams !== row.grams) return null;

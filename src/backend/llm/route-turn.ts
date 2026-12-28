@@ -238,7 +238,7 @@ export async function routeTurn(
     let analysis = specHit?.analysis ?? await ask({ ...step, user: correction });
     // One more draw on the degenerate answer — see the meal branch below.
     if (degenerateEstimate(analysis, kept, analysis.removed_item_indexes) ||
-        (analysis.isFood && distinctCorrectionRows(analysis.items, kept) === null)) {
+        (analysis.isFood && distinctCorrectionRows(analysis.items, kept, analysis.removed_item_indexes) === null)) {
       analysis = await ask({ ...step, user: correction + DEGENERATE_ESTIMATE_RETRY });
     }
     out = { ...out, analysis };

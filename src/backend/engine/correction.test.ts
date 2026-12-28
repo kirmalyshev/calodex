@@ -7,11 +7,13 @@ const food = (name: string, kcal: number) => ({
 });
 const salmon = food("Salmon", 285), rice = food("Rice", 264), greens = food("Broccoli", 54), oil = food("Oil", 90);
 const chicken = food("Chicken", 180), less = food("Rice", 240);
+const swappedChicken = { ...chicken, grams: 150, kcal: 270 };
 const plate = {
   items: [salmon, rice, greens, oil], kcal: 693, protein_g: 20, carbs_g: 40, fat_g: 8,
   satfat_g: 4, fiber_g: 6, sugar_g: 2, sodium_mg: 120, notes: "",
 };
 const one = { ...plate, items: [rice], kcal: 264 };
+const chickenPlate = { ...plate, items: [salmon, rice, chicken], kcal: 729 };
 const answer = (...items: CorrectionItem[]): CorrectedMeal => ({
   ...plate, isFood: true, confidence: "high", items, kcal: 240,
   satfat_g: 1, fiber_g: 2, sugar_g: 3, sodium_mg: 30,
@@ -38,17 +40,17 @@ const cases: {
   { name: "empty", stored: one, reply: answer(), expected: "degenerate" },
   { name: "zero grams", stored: one, reply: answer({ ...less, grams: 0 }), expected: "degenerate" },
   { name: "not food", stored: one, reply: { ...answer(), isFood: false }, expected: "not-food" },
-  { name: "#1237 unique exact name rescues broccoli", stored: plate, reply: answer({ ...less, from_index: 2 }), expected: [["Salmon", "Rice", "Broccoli", "Oil"], 669] },
+  { name: "#1437 misnumbered Rice on broccoli is unusable", stored: plate, reply: answer({ ...less, from_index: 2 }), expected: "degenerate" },
   { name: "one-based Rice must not overwrite Fried rice", stored: both,
     reply: answer({ ...less, from_index: 1 }), expected: [["Rice", "Fried rice"], 440] },
   { name: "correctly keyed Fried rice keeps its position after a misnumbered Rice", stored: both,
     reply: answer({ ...less, from_index: 1 }, { ...food("Fried rice", 180), from_index: 1 }), expected: [["Rice", "Fried rice"], 420] },
   { name: "a containment rename stays in place without an exact alternative", stored: both,
     reply: answer({ ...food("Brown rice", 210), from_index: 0 }), expected: [["Brown rice", "Fried rice"], 410] },
-  { name: "a later containment rename reserves its position before a misnumbered row", stored: { ...plate, items: [rice, salmon] },
-    reply: answer({ ...less, from_index: 1 }, { ...food("Brown rice", 210), from_index: 0 }), expected: [["Brown rice", "Rice"], 450] },
-  { name: "exact English name wins even with a translated display name", stored: { ...plate, items: [salmon, { ...rice, name_en: "rice" }] },
-    reply: answer({ ...less, name: "Reis", name_en: "rice", from_index: 0 }), expected: [["Salmon", "Reis"], 525] },
+  { name: "a later containment rename does not rescue a misnumbered row", stored: { ...plate, items: [rice, salmon] },
+    reply: answer({ ...less, from_index: 1 }, { ...food("Brown rice", 210), from_index: 0 }), expected: "degenerate" },
+  { name: "miskeyed exact English name is unusable even with a translated display name", stored: { ...plate, items: [salmon, { ...rice, name_en: "rice" }] },
+    reply: answer({ ...less, name: "Reis", name_en: "rice", from_index: 0 }), expected: "degenerate" },
   { name: "two possible rice rows leave the position in charge", stored: { ...plate, items: [salmon, rice, rice] },
     reply: answer(twice), expected: [["Rice", "Rice", "Rice"], 768] },
   { name: "a correct positional claim is reserved even if it comes last", stored: { ...plate, items: [salmon, rice] },
@@ -57,6 +59,15 @@ const cases: {
     reply: answer(twice, { ...twice, grams: 120 }), expected: "degenerate" },
   { name: "another portion can be unkeyed", stored: one, reply: answer(twice, { ...less, from_index: null }), expected: [["Rice", "Rice"], 480] },
   { name: "half of the rice was quinoa", stored: one, reply: answer(twice, { ...food("Quinoa", 120), from_index: 0 }), expected: [["Rice", "Quinoa"], 360] },
+  { name: "#1437 full keyed swap to a food already on the plate", stored: chickenPlate,
+    reply: answer({ ...swappedChicken, from_index: 0 }, { ...rice, from_index: 1 }, { ...chicken, from_index: 2 }),
+    expected: [["Chicken", "Rice", "Chicken"], 714] },
+  { name: "#1437 partial swap to a food already on the plate is ambiguous", stored: chickenPlate,
+    reply: answer({ ...swappedChicken, from_index: 0 }), expected: "degenerate" },
+  { name: "#1437 removal of the logged twin validates the positional swap", stored: chickenPlate,
+    reply: answer({ ...swappedChicken, from_index: 0 }), removed: [2], expected: [["Chicken", "Rice"], 534] },
+  { name: "#1437 one-based swap and correction together are unusable", stored: plate,
+    reply: answer({ ...chicken, from_index: 1 }, { ...less, from_index: 2 }), expected: "degenerate" },
   // A new food without a position or explicit removal could equally be an addition.
   { name: "add an egg", stored: one, reply: answer(food("Egg", 70)), expected: [["Rice", "Egg"], 334] },
   { name: "#1237 unkeyed swap keeps salmon", stored: plate, reply: answer(chicken, rice, greens, oil), expected: [["Salmon", "Rice", "Broccoli", "Oil", "Chicken"], 873] },
