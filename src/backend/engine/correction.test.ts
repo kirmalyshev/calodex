@@ -52,7 +52,16 @@ const cases: {
   // A new food without a position or explicit removal could equally be an addition.
   { name: "add an egg", stored: one, reply: answer(food("Egg", 70)), expected: [["Rice", "Egg"], 334] },
   { name: "#1237 unkeyed swap keeps salmon", stored: plate, reply: answer(chicken, rice, greens, oil), expected: [["Salmon", "Rice", "Broccoli", "Oil", "Chicken"], 873] },
-  { name: "#1237 partial stated total", stored: plate, reply: { ...answer(rice), statedTotalKcal: 500 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 693] },
+  { name: "#1237 partial stated total", stored: plate, reply: { ...answer(rice), statedTotalKcal: 500 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 500, [2.9, 4.3, 1.4, 86.6]] },
+  // A number at or below the subset can describe just that food. Shrinking the
+  // rest of the plate would silently turn "the rice was 240 kcal" into a meal cap.
+  { name: "item number in the total field", stored: plate, reply: { ...answer(less), statedTotalKcal: 240 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 669] },
+  { name: "below the subset scales only that food", stored: plate, reply: { ...answer(less), statedTotalKcal: 120 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 549] },
+  { name: "exactly 15% above the rice is ambiguous", stored: plate, reply: { ...answer(less), statedTotalKcal: 276 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 669] },
+  { name: "30 kcal above a small food is ambiguous", stored: plate, reply: { ...answer(oil), statedTotalKcal: 120 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 693] },
+  { name: "ceiling above the plate never scales up", stored: plate, reply: { ...answer(rice), statedTotalKcal: 800 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 693] },
+  { name: "missing kcal cannot be counted as zero", stored: { ...plate, items: [sparse, salmon, rice] },
+    reply: { ...answer(rice), statedTotalKcal: 400 }, expected: [["Peas", "Salmon", "Rice"], 264] },
   { name: "#1237 removal alone", stored: plate, reply: answer(), removed: [3], expected: "degenerate" },
 ];
 

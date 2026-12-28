@@ -1,6 +1,6 @@
 import type { MealAnalysis, MealItem } from "@eait/shared";
 import { degenerateEstimate, itemNameMatch, type AnalyzedMeal, type CorrectedMeal, type CorrectionItem } from "../llm/port.ts";
-import { prepareAnalysis } from "./analysis.ts";
+import { kcalTolerance, prepareAnalysis } from "./analysis.ts";
 
 type Plate = Pick<MealAnalysis, "items" | "kcal" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg">;
 type Snapshot = Pick<MealAnalysis, "items" | "kcal" | "protein_g" | "carbs_g" | "fat_g">;
@@ -38,12 +38,19 @@ export function decideCorrection(
   if (!reconciled.isFood) return { kind: "not-food" };
   if (degenerateEstimate(reconciled, stored.items)) return { kind: "degenerate", reconciled };
 
-  // Reconcile again because the kept foods move the totals.
-  const { analysis } = prepareAnalysis({ ...reconciled, items: mergeCorrectionItems(stored.items, reconciled.items, removed) });
+  const items = mergeCorrectionItems(stored.items, reconciled.items, removed);
+  // Scaling clones rows. Check identity while kept foods are still the stored objects.
+  const kept = items.some(it => stored.items.includes(it));
+  // The first pass already caps the answered foods. A number near or below their sum
+  // could be an item's own kcal. Only a clearly larger number can cap the whole plate.
+  const cap = answer.statedTotalKcal;
+  const sum = reconciled.items.reduce((total, it) => total + (it.kcal ?? NaN), 0);
+  const whole = kept && typeof cap === "number" && cap > sum + kcalTolerance(sum);
+  const { analysis } = prepareAnalysis({ ...reconciled, items, statedTotalKcal: whole ? cap : null });
   // A kept item's micros are the STORED ones; the answer's own figures describe only the
   // plate it returned. The stored figure scaled by the kcal move is the estimate
   // `editMeal` makes of an items-only patch — the partial answer's never stands in.
-  if (!analysis.items.some((it) => stored.items.includes(it))) return { kind: "corrected", meal: analysis };
+  if (!kept) return { kind: "corrected", meal: analysis };
   const f = stored.kcal > 0 ? analysis.kcal / stored.kcal : 1;
   const scale = (n: number) => Math.round(n * f * 10) / 10;
   const meal = { ...analysis, satfat_g: scale(stored.satfat_g), fiber_g: scale(stored.fiber_g), sugar_g: scale(stored.sugar_g), sodium_mg: scale(stored.sodium_mg) };
