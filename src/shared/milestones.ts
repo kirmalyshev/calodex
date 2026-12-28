@@ -13,9 +13,9 @@ export interface Badge {
   rule: string;
 }
 
-const b = (id: string, name: string, rule: string): Badge => ({ id, name, rule });
+const b = <const Id extends string>(id: Id, name: string, rule: string) => ({ id, name, rule });
 
-export const BADGES: readonly Badge[] = [
+const CATALOG = [
   b("01-rookie", "Rookie", "3 day streak"),
   b("02-getting-serious", "Getting Serious", "10 day streak"),
   b("03-locked-in", "Locked In", "50 day streak"),
@@ -59,6 +59,11 @@ export const BADGES: readonly Badge[] = [
   b("40-unplugged", "Unplugged", "Finish 10 phone breaks"),
   b("41-slow-food", "Slow Food", "Finish 50 phone breaks"),
 ];
+
+/** Every badge id by name, so a table keyed by it (`app/badge-copy.ts`) cannot miss one. */
+export type BadgeId = (typeof CATALOG)[number]["id"];
+
+export const BADGES: readonly Badge[] = CATALOG;
 
 export const BADGE_IDS: ReadonlySet<string> = new Set(BADGES.map((x) => x.id));
 
