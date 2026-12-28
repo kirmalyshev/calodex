@@ -1035,6 +1035,9 @@ test("a meal corrected by words and held by the server opens Chat", async ({ inW
   });
   const day = await (await page.request.get("/v1/diary/day", { headers: { authorization: `Bearer ${await sessionToken(page)}` } })).json() as DayResponse;
   const id = day.meals[0]!.id;
+  // From Home: closing the dialog goes back here, so only the held answer can open Chat.
+  await page.goto("#/");
+  await expect(page).toHaveURL(/#\/$/);
   await page.goto(`#/meal/${id}?fix`);
   await page.locator(".mfix .fixfield").fill("the rice was 200g");
   await page.locator(".mfix .cta.p").click();
