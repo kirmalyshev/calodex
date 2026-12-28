@@ -3589,9 +3589,9 @@ export function decidePurchase(
 
 /**
  * What a transfer does to both accounts: `planTransfer` decides the records, and each side's
- * `freeDays` is null when its free days are not touched — the destination's only when a live
- * period lands, the source's only when its own period left, decided from the record BEFORE the
- * transfer cleared it.
+ * `freeDays` is null when its free days are not touched — the destination's only when its
+ * resulting record carries a subscription end, live or not, the source's only when its own
+ * period left, decided from the record BEFORE the transfer cleared it.
  */
 export interface TransferDecision {
   from: { record: ClockedEntitlement; freeDays: FreeDaysResult | null };

@@ -688,12 +688,20 @@ if (PG_URL !== undefined) {
     }, 60_000);
 
     it("a purchase and a transfer of that account", async () => {
+      // The source holds a live subscription; the destination holds a dated free week with a
+      // live grant on it — whichever order runs, the transfer banks the week and relabels the
+      // grant, so free days and the grant bucket move under the race, not only the record.
+      const holds = async (rt: AccessRuntime) => {
+        await purchase(0, t0)(rt);
+        await invite(1, 2)(rt);
+        await reward(2, 0, 7, 0, t0)(rt);
+      };
       await expectRace(
         [
           { name: "purchase", run: purchase(0, t1) },
           { name: "transfer", run: transfer(0, 1, t2) },
         ],
-        holds(0, "life"), 3, { user: 0 },
+        holds, 3, { user: 0 },
       );
     }, 60_000);
 

@@ -2657,17 +2657,37 @@ async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Reco
   return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), clockedEntitlement(r)]));
 }
 
-/** The account's free-day state with its row locked for the decision. Absent is no account. */
-async function lockFreeDays(tx: SQL, id: string): Promise<(FreeDaysState & { expiresEventAt: string | null }) | null> {
+/** The account's record AND free-day state from the one locked row — never a map keyed on the
+ *  caller's string, whose case the caller need not have lowered (#1398). Absent is no account. */
+async function lockPurchaseState(tx: TransactionSQL, id: string): Promise<{ record: ClockedEntitlement | null; free: FreeDaysState } | null> {
   const rows = await tx`
-    select entitlement_expires_at, entitlement_expires_event_at, bonus_until, referral_banked_days
+    select entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
+           entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
+           entitlement_event_at, entitlement_store, bonus_until, referral_banked_days
+    from users where id = ${id} for update`;
+  const r = rows[0] as Record<string, unknown> | undefined;
+  if (r === undefined) return null;
+  const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+  return {
+    record: clockedEntitlement(r),
+    free: {
+      subscriptionExpiresAt: iso(r.entitlement_expires_at),
+      bonusUntil: iso(r.bonus_until),
+      bankedDays: num(r.referral_banked_days),
+    },
+  };
+}
+
+/** The account's free-day state with its row locked for the decision. Absent is no account. */
+async function lockFreeDays(tx: SQL, id: string): Promise<FreeDaysState | null> {
+  const rows = await tx`
+    select entitlement_expires_at, bonus_until, referral_banked_days
     from users where id = ${id} for update`;
   const r = rows[0] as Record<string, unknown> | undefined;
   if (r === undefined) return null;
   const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
   return {
     subscriptionExpiresAt: iso(r.entitlement_expires_at),
-    expiresEventAt: iso(r.entitlement_expires_event_at),
     bonusUntil: iso(r.bonus_until),
     bankedDays: num(r.referral_banked_days),
   };
@@ -4599,16 +4619,26 @@ export async function postgresStore(
         return await inTx(async (tx) => {
           await lockAccounts(tx, [userId]);
           await lockReferralGrants(tx, userId);
-          const held = await lockEntitlements(tx, [userId]);
-          const free = await lockFreeDays(tx, userId);
-          if (free === null) return false;
-          const d = decidePurchase(held[userId] ?? null, free, patch, now());
+          const held = await lockPurchaseState(tx, userId);
+          if (held === null) return false;
+          const d = decidePurchase(held.record, held.free, patch, now());
           if (!d.applied) return false;
-          await writeEntitlement(tx, userId, d.record);
-          if (d.freeDays !== null) {
-            await writeFreeDays(tx, userId, d.freeDays);
-            if (d.freeDays.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
-          }
+          // Only the SUBSCRIPTION columns: the lifetime pair is never written back here, so a
+          // record the decision could not see could not be erased by one either.
+          const at = (v: string | null) => (v === null ? null : new Date(v));
+          await tx`
+            update users set
+              referral_banked_days = ${d.freeDays!.bankedDays}::int,
+              bonus_until = ${at(d.freeDays!.bonusUntil)},
+              entitlement_expires_at       = ${at(d.record.expiresAt)},
+              entitlement_expires_event_at = ${at(d.record.expiresEventAt)},
+              entitlement_product_id       = ${d.record.productId},
+              entitlement_trial            = ${d.record.trial === true},
+              entitlement_store            = ${d.record.store ?? null},
+              entitlement_sandbox          = ${d.record.sandbox === true},
+              entitlement_event_at         = ${new Date(d.record.eventAt)}
+            where id = ${userId}`;
+          if (d.freeDays!.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
           return true;
         });
       }
