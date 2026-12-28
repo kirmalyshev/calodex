@@ -3,7 +3,7 @@ import type { ChatEntry } from "./contract.ts";
 import type { ChatSpeaker } from "./results.ts";
 import type { MealRecord } from "./types.ts";
 import { scriptedLine } from "./chat.ts";
-import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, retirablePendings, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
+import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, retirablePendings, unreplacedLines, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
 
 // The Chat screen's reconciliation of three sources of truth — the fetched page, what is on screen,
 // and the turns still in flight. Pure, so every rule the design notes record as hard-won is pinned
@@ -591,4 +591,16 @@ describe("queuedEntries (#708)", () => {
     const held = queuedEntries([{ id: "q1", userId: "u", kind: "text", text: "a banana", photos: [], capturedAt: at, held: { kind: "outcome-unknown" } }], thread);
     expect(held.map((e) => e.id)).toEqual(["q1"]);
   });
+});
+
+describe("a kept turn that stands in for a held line", () => {
+  const stored = fromHistory([{ id: "m1", seq: 1, ts: "2026-10-04T08:00:00.000Z", role: "user", kind: "text", text: "two eggs", clientId: "c1", pendingId: null, held: "failed" }]);
+  const kept = [{ id: "m1", userId: "u1", kind: "text" as const, text: "two eggs", photos: [], capturedAt: "2026-10-04T08:00:00.000Z", replacesLineId: "m1" }];
+
+  it("is drawn in the line's place, though it carries the line's own id", () => {
+    expect(unreplacedLines(stored, kept)).toEqual([]);
+    expect(queuedEntries(kept, stored).map((e) => e.id)).toEqual(["m1"]);
+  });
+
+  it("gives the line back when it is gone", () => expect(unreplacedLines(stored, [])).toEqual(stored));
 });

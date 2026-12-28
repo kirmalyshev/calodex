@@ -177,13 +177,19 @@ export function withUnanswered(entries: ThreadEntry[], clientId: string): Thread
  * The outbox's turns as the user's own lines (#708), drawn after the thread: they were said after
  * everything the server has. Waiting, or held on the answer the server gave.
  */
+/** The thread without the stored lines a kept turn stands in for: the turn is drawn, never both. */
+export function unreplacedLines(thread: readonly ThreadEntry[], entries: readonly Queued<string>[]): ThreadEntry[] {
+  const replaced = new Set(entries.flatMap((e) => e.replacesLineId ?? []));
+  return thread.filter((e) => !(e.role === "user" && e.stored === true && replaced.has(e.id)));
+}
+
 export function queuedEntries(entries: readonly Queued<string>[], thread: readonly ThreadEntry[] = []): ThreadEntry[] {
   // A typed turn whose line the server already has landed; the outbox is only fetching its answer,
   // and drawing it twice would claim two turns. A photo line carries no client id to match on.
   const landed = new Set(thread.flatMap((e) => (e.role === "user" && e.stored && e.clientId ? [e.clientId] : [])));
   // A live bubble for the same turn IS its row until the outbox has taken it over: one key, one
   // entrance, no frame with neither.
-  const onScreen = new Set(thread.map((e) => e.id));
+  const onScreen = new Set(unreplacedLines(thread, entries).map((e) => e.id));
   // A HELD one is always drawn, even when its line has landed: it waits on a decision only the person can make, and the turns behind it go on without it.
   return entries.filter((e) => !onScreen.has(e.id) && (e.held !== undefined || !landed.has(e.id))).map((e) => ({
     id: e.id, role: "user", text: e.text,
