@@ -147,7 +147,10 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
   return [...before.flatMap((it, i) => (dropped.has(i) ? [] : [slots[i] ?? it])), ...added];
 }
 
-type LoggedCorrection = Snapshot & { corrected: true; question: null };
+type LoggedCorrection = Snapshot & { corrected: true; question: null } & (
+  | { label: null; portions: null }
+  | { label?: never; portions?: never }
+);
 
 export function correctionWrite(target: "proposal", answer: AnalyzedMeal): AnalyzedMeal;
 export function correctionWrite(target: Plate, answer: AnalyzedMeal): LoggedCorrection;
@@ -156,10 +159,15 @@ export function correctionWrite(target: Plate | "proposal", answer: AnalyzedMeal
 
   // These rows were grounded by the server this turn (#562). Auditing them as client edits
   // would strip ref/food from new or renamed items. An all-zero plate keeps the old rows,
-  // but the supplied totals still land. Label servings and recipe portions stay untouched.
+  // but the supplied totals still land.
   const { items, kcal, protein_g, carbs_g, fat_g, satfat_g, fiber_g, sugar_g, sodium_mg, notes } = answer;
+  const written = items.length > 0 && items.every(i => i.grams === 0) ? target.items : items;
+  // Counts describe the old plate. A kept food or a new weight for the same food
+  // carries them forward, but a wholly different dish has no such baseline.
+  const sameFood = written.some(row => target.items.some(old => itemNameMatch(old, row)));
   return {
-    items: items.length > 0 && items.every(i => i.grams === 0) ? target.items : items,
+    ...(sameFood ? {} : { label: null, portions: null }),
+    items: written,
     kcal, protein_g, carbs_g, fat_g, satfat_g, fiber_g, sugar_g, sodium_mg, notes,
     corrected: true, question: null,
   };

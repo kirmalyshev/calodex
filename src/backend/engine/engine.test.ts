@@ -1444,10 +1444,12 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     const d = makeDeps({}, correcting(LAKSA));
     const userId = await onboard();
     const first = await logged(d, userId);
+    await store.updateMeal(userId, first.mealId, { label: { servings: 2 }, portions: { count: 3 } });
     const res = await handleText(d, userId, { text: "this is laksa", focusMealId: first.mealId });
     if (res.kind !== "updated") throw new Error(`expected updated, got ${res.kind}`);
     expect(res.analysis.items.map((i) => i.name)).toEqual(["Laksa"]);
     expect(res.analysis.kcal).toBe(440);
+    expect(await store.getMeal(userId, first.mealId)).toMatchObject({ label: null, portions: null, kcal: 440 });
   });
 });
 

@@ -159,12 +159,13 @@ describe("#2695", () => {
     return id;
   };
 
-  for (const [name, items] of [
-    ["all zero", [{ name: "peas", grams: 0 }]],
-    ["empty", []],
-    ["mixed", [{ name: "peas", grams: 0 }, { name: "beans", grams: 80, ref: "fixture" }]],
+  for (const [name, items, keepCounts] of [
+    ["all zero", [{ name: "peas", grams: 0 }], true],
+    ["same food", [{ name: "rice", grams: 60 }], true],
+    ["empty", [], false],
+    ["mixed", [{ name: "peas", grams: 0 }, { name: "beans", grams: 80, ref: "fixture" }], false],
   ] as const) {
-    it(`logged correction keeps counts and takes the answer totals: ${name} (calodex_app#3697)`, async () => {
+    it(`logged correction checks counts and takes the answer totals: ${name} (calodex_app#3697)`, async () => {
       const id = await logged();
       await deps.store.updateMeal(userId, id, {
         label: { servings: 2 }, portions: { count: 3 }, question: { text: "Size?", options: ["S", "L"] },
@@ -177,7 +178,7 @@ describe("#2695", () => {
       const after = (await deps.store.getMealVersioned(userId, id))!;
       expect(after).toMatchObject({
         items: name === "all zero" ? before.items : items, kcal: 111, corrected: true, question: null,
-        label: { servings: 2 }, portions: { count: 3 }, confidence: before.confidence, notes: "changed",
+        label: keepCounts ? { servings: 2 } : null, portions: keepCounts ? { count: 3 } : null, confidence: before.confidence, notes: "changed",
         version: before.version + 1, date: before.date, ts: before.ts,
       });
       expect(after.verdicts).toEqual(await gatedVerdicts(deps, userId, after, before.date));
