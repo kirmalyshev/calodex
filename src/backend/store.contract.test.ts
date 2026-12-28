@@ -9035,7 +9035,7 @@ if (PG_URL) {
         // ieat-app#3693: promo stats are the admin's cross-account cohort read. Its rows are
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",
-        "promptRevisions", "pruneAbandonedAccounts", "pruneExpiredPendings", "pruneExpiredTokens",
+        "promptRevisions", "pruneExpiredPendings", "pruneExpiredTokens",
         "pruneHealthDaysBefore", "pruneMcp", "pruneMealUndo", "pushAudience", "pushOpenStats",
         // email_codes belongs to no account — the address is the subject of a future identity,
         // and scoping to a user that may not exist yet is not a concept the table has (#569).

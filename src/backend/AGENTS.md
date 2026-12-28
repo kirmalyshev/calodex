@@ -140,7 +140,9 @@ route. A route that computes is a rule the tests cannot reach.
   first. Deliveries can be concurrent and nothing is transactional, so a decision made from a stale
   read is dropped permanently. The condition may also live in a decision on a row the same
   transaction holds locked — `decidePurchase`, `decideTransfer` and `decideReferralReward` take
-  their state from the `for update` read itself, never from a lookup keyed on the caller's string. **`onboarding_content` and `notification_copy` apply this rule to a
+  their state from the `for update` read itself. A lookup keyed on an id is allowed only on an id
+  lowered at the boundary — `moveEntitlement`'s `held[...]` reads the args it lowered first (#1399).
+  **`onboarding_content` and `notification_copy` apply this rule to a
   document.** The per-language write is `jsonb_set` on the locked row, so two admins saving two
   languages cannot carry each other away. The revision number comes off the `version` COLUMN in the
   same statement, not off a count the engine took first. `version` is load-bearing. These two

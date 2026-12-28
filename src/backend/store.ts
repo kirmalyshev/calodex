@@ -3112,10 +3112,12 @@ export interface Store {
    * pure shell, a credential that never produced a funnel row — the install that died before its
    * first flush, or the `/start` mint whose fire-and-forget write never landed.
    *
-   * UNSCOPED, like every sweep, and ONE statement: the conditions are evaluated inside the delete
-   * rather than by a read taken first, so nothing can interleave between "does this account
-   * qualify" and its row going — the strongest version of "one transaction per account", with
-   * every account's dependents going with it by the cascade `deleteUser` relies on.
+   * UNSCOPED, like every sweep, and ONE transaction per account: the candidates are read first,
+   * then each account's delete runs with the `deleteUser` lock prelude, the conditions still
+   * evaluated inside the delete — an account that stops qualifying between the read and its turn
+   * stays — so nothing interleaves between qualifying and going. An error on one account keeps
+   * what is already committed, and every account's dependents go with it by the cascade
+   * `deleteUser` relies on. Returns the number really deleted.
    */
   pruneAbandonedAccounts(before: number): Promise<number>;
 
