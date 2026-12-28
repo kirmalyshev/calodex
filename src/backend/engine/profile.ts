@@ -53,6 +53,7 @@ async function limitsOf(deps: EngineDeps, userId: string, entitled: boolean): Pr
     subscriptionRequired: !entitled && deps.config.paywall && freeAnalysesLeft === 0,
     // Remaining free analyses for an unentitled account (#3942); 0 when entitled, paywall off, or spent.
     freeAnalysesLeft,
+    heldMessagesCap: deps.config.heldMessagesCap,
     // Sign-in is optional, never owed. The field stays for shipped builds that still read it.
     identityOwed: false,
     // The SAME bound `/v1/diary/week` refuses with. It governs which days can be MARKED, not which

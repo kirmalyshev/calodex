@@ -63,8 +63,26 @@ export interface RecentThread {
  * the turn — so nothing here has to skip it). A card becomes a one-line note about the meal AS IT
  * IS NOW, the way `chatHistory` resolves it on read; a photo bubble is its caption.
  */
-export async function recentLines(deps: EngineDeps, userId: string, limit = COACH_HISTORY_LINES): Promise<RecentThread> {
-  const rows = (await deps.store.chatBefore(userId, null, limit)).reverse();
+export async function recentLines(
+  deps: EngineDeps, userId: string, limit = COACH_HISTORY_LINES,
+  opts: { beforeSeq?: number } = {},
+): Promise<RecentThread> {
+  // Held rows are words nobody has answered yet — active ones still waiting, failed ones for good.
+  // A live turn must not read them as conversation, and a held turn starts strictly before its own
+  // line. They are filtered here rather than by the caller because the page then has to be refilled
+  // behind the hidden rows.
+  const unanswered = new Set((await deps.store.activeHeldMessages(userId)).map((row) => row.clientId));
+  const visible: ChatMessage[] = [];
+  let before = opts.beforeSeq ?? null;
+  for (;;) {
+    const batch = await deps.store.chatBefore(userId, before, limit);
+    if (batch.length === 0) break;
+    visible.push(...batch.filter((m) =>
+      m.heldState !== "failed" && (m.clientId === null || !unanswered.has(m.clientId))));
+    if (visible.length >= limit || batch.length < limit) break;
+    before = batch[batch.length - 1]!.seq;
+  }
+  const rows = visible.slice(0, limit).reverse();
   const ids = [...new Set(rows.flatMap((m) => (m.mealId ? [m.mealId] : [])))];
   const meals = new Map((ids.length > 0 ? await deps.store.getMeals(userId, ids).then((rows) => judged(deps, userId, rows)) : []).map((m) => [m.id, m]));
   const out: CoachHistoryLine[] = [];

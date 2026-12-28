@@ -336,6 +336,31 @@ describe("consent", () => {
   });
 });
 
+describe("the consent page without a subscription", () => {
+  // The button says what the subscribe dock says: free days only when the plans page would offer them.
+  const sold = { publicWebUrl: ORIGIN, webPaywall: { ...configDefaults().webPaywall, yearlyCheckoutUrl: "https://pay.example/y/{userId}", yearlyTrialDays: 7, yearlyPrice: 39.99, currency: "EUR" } };
+  const page = async (cookie: string) => (await get(`/start/connect?${await query()}`, { cookie })).text();
+
+  it("reads Try it for free while the free days are there", async () => {
+    build(sold);
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const who = await person("free", false);
+    const text = await page(who.cookie);
+    expect(text).toContain("AI assistants need a subscription");
+    expect(text).toContain(">Try it for free</a>");
+  });
+
+  it("reads Subscribe after a subscription ended", async () => {
+    build(sold);
+    await store.setSwitch("mcp.server", true, crypto.randomUUID());
+    const who = await person("ended", false);
+    await subscribe(who.userId, -1);
+    const text = await page(who.cookie);
+    expect(text).toContain("AI assistants need a subscription");
+    expect(text).toContain(">Subscribe</a>");
+  });
+});
+
 describe("who may ask", () => {
   const page = async (over: Record<string, string | null>) => {
     const { cookie } = await person();

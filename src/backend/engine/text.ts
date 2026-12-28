@@ -14,7 +14,7 @@ import {
 } from "@eait/shared";
 import { TEXT_MODEL_CALLS, dateMinus, healthScore, keepsALine, localDate, scriptedLine, verdictInlineText, verdictLabels, windowStart } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
-import type { ChatAppend, ChatIntent, PendingMeal } from "../store.ts";
+import type { ChatAppend, ChatIntent, HeldMessage, PendingMeal } from "../store.ts";
 import { normalizePromptText } from "../llm/prompt.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, type AnalyzedMeal } from "../llm/port.ts";
@@ -24,7 +24,7 @@ import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge
 import { applyCorrection, changeLine, dropOtherPendings, mergeCorrectionItems, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
 import { dayLedger, gatedVerdicts, judged } from "./day-ledger.ts";
 import { afterCorrection, remember } from "./chat.ts";
-import { ROUTER_RECENT_LINES, coachTurn, recentLines } from "./coach.ts";
+import { COACH_HISTORY_LINES, ROUTER_RECENT_LINES, coachTurn, recentLines } from "./coach.ts";
 import { eatenAt, once } from "./turns.ts";
 
 // How long a proposed text meal stays confirmable is `config.pendingTtlMs` (`EAIT__BACKEND__PENDING_TTL_MINUTES`),
@@ -89,6 +89,10 @@ export interface HandleTextInput {
   capturedAt?: string;
   /** A queued job's run: its charge is written under `owner`'s lease, reused across attempts, and `lost()` ends it when the lease is gone. */
   job?: JobCharge;
+  /** Server-internal: a row accepted before access, now being answered. Its user line is already in the thread. */
+  held?: HeldMessage;
+  /** The failed held line this send stands in for; deleted only with the write that keeps this turn's own line. */
+  replacesLineId?: string;
 }
 
 export async function handleText(
@@ -133,10 +137,32 @@ export async function textTurn(
   // stale id degrades the same as none.
   let focusPending: PendingMeal | null = null;
   if (focus === null && input.newMealOnly !== true) {
-    focusPending = input.focusMealId !== undefined
+    const standing = await deps.store.pendingsFor(userId);
+    // A held turn's thread stops at its own line, so its automatic focus does too: only an offer
+    // a HELD message before that line made is in its past. A live offer — even one standing newer —
+    // belongs to a later turn and is never the plate this correction speaks about. Naming that live
+    // offer is no focus at all; it never falls back to an older held one.
+    const heldSourceSeq = async (pending: PendingMeal): Promise<number | null> => {
+      if (input.held === undefined || pending.heldClientId == null) return null;
+      const source = await deps.store.getHeldMessage(userId, pending.heldClientId);
+      return source !== null && source.lineSeq < input.held.lineSeq ? source.lineSeq : null;
+    };
+    const named = input.focusMealId !== undefined
       ? await deps.store.getPending(userId, input.focusMealId)
       : null;
-    focusPending ??= (await deps.store.pendingsFor(userId)).at(-1) ?? null;
+    focusPending = input.held === undefined
+      ? named ?? standing.at(-1) ?? null
+      : named !== null && (await heldSourceSeq(named)) !== null ? named : null;
+    if (focusPending === null && input.held !== undefined && input.focusMealId === undefined) {
+      let newestSeq = -1;
+      for (const pending of standing) {
+        const seq = await heldSourceSeq(pending);
+        if (seq !== null && seq > newestSeq) {
+          focusPending = pending;
+          newestSeq = seq;
+        }
+      }
+    }
   }
   const focusAnalysis: MealAnalysis | null = focus !== null
     ? toAnalysis(focus)
@@ -149,6 +175,12 @@ export async function textTurn(
   const loadFocusImages = focus && (focus.photos ?? 0) > 0
     ? () => modelPhotos(focus.id)
     : undefined;
+
+  const heldStillReleased = async (): Promise<boolean> => {
+    if (input.held === undefined) return true;
+    const current = await deps.store.getHeldMessage(userId, input.held.clientId);
+    return current?.state === "released";
+  };
 
   // The framing below is only ever attached to a turn that IS the answer, and the chips send an
   // option verbatim — so "is this message one of the options" is the whole test. Anything the user
@@ -169,7 +201,8 @@ export async function textTurn(
   // Read ONCE for the turn: the router sees the tail, the coach the window. The message itself is
   // not in it — `keep` writes it after the turn — so neither has to skip it. `discussed` is the
   // meal the thread last showed, for the coach's "this meal" when no pin names one (#3309).
-  const { lines: history, discussed: threadDiscussed, discussedMealId } = await recentLines(deps, userId);
+  const { lines: history, discussed: threadDiscussed, discussedMealId } = await recentLines(deps, userId, COACH_HISTORY_LINES,
+    input.held === undefined ? {} : { beforeSeq: input.held.lineSeq });
   // `discussed` mapped back into `todayRows` — the index space the router's `mealIndex` speaks.
   const specCorrIndex = discussedMealId === null ? -1 : todayRows.findIndex((m) => m.id === discussedMealId);
 
@@ -281,7 +314,7 @@ export async function textTurn(
   // the stored order pairs it with the line that made that offer rather than marking this turn's
   // line "Not logged". A FRESH proposal only: an amended or re-dated one keeps its offer's carrier
   // line, and a dropped line after it would read as that line's "No".
-  if (result.kind === "proposed") {
+  if (result.kind === "proposed" && input.held === undefined) {
     const superseded = await dropOtherPendings(deps, userId, result.pendingId);
     if (superseded > 0 && result.pendingId !== focusPending?.id) {
       await remember(deps, userId, [{
@@ -289,7 +322,7 @@ export async function textTurn(
       }]);
     }
   }
-  await keep(deps, userId, input.text, result, input.clientId ?? null, { intent: routed.intent, model: answeredBy, analysisId }, focus, focusPending, profile);
+  await keep(deps, userId, input.text, result, input.clientId ?? null, { intent: routed.intent, model: answeredBy, analysisId }, focus, focusPending, profile, input.held, input.replacesLineId);
   return result;
 
   async function route(): Promise<HandleTextResult> {
@@ -352,6 +385,11 @@ export async function textTurn(
           // card renders never passes through a store row that would attach it.
           healthScore: healthScore({ ...reconciled, verdicts }, profile.restrictions),
         };
+        // A held line deleted while the model ran is a removed row by now: its turn may be paid
+        // for, but no offer may answer a message that is gone. The write below is still guarded by
+        // `writeHeldAnswer`; this read is only what keeps the common case from writing the pending
+        // row at all, and a race with it is unwound when the answer write refuses.
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
         // Every new proposal sweeps the expired ones: their words have no reason to stay. Housekeeping,
         // so it can never fail the turn it rides on — that turn is already billed.
         await deps.store.pruneExpiredPendings().catch((e) => {
@@ -361,7 +399,12 @@ export async function textTurn(
         // offering its button at it, so the two must be the same instant rather than two calls to
         // the clock a few milliseconds apart.
         const expiresAt = Date.now() + deps.config.pendingTtlMs;
-        await deps.store.putPending({ id: pendingId, userId, analysis, date, expiresAt });
+        await deps.store.putPending({
+          id: pendingId, userId, analysis, date, expiresAt,
+          // Only a held turn keeps its typing instant into confirmation. An ordinary proposal is
+          // live now: confirming it logs the meal at confirmation, however long the words waited.
+          ...(input.held !== undefined ? { capturedAt: eatenAt(input.capturedAt).toISOString(), heldClientId: input.held.clientId } : {}),
+        });
         return {
           kind: "proposed", pendingId, analysis, date, expiresAt: new Date(expiresAt).toISOString(),
           // The card's verdict words, in the account's language, composed where the verdict was.
@@ -415,13 +458,17 @@ export async function textTurn(
           const fresh = await deps.store.getMealVersioned(userId, contextTarget.id);
           if (!fresh) return { kind: "target-gone", on: "correction" };
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
+          if (!(await heldStillReleased())) return { kind: "meal-changed" };
           return applyCorrection(deps, userId, fresh.id, corrected(fresh), fresh.version);
         }
-        return focus !== null
+        if (focus !== null) {
           // The version the focus was READ at: the model call between that read and the write is
           // the window a PATCH can land in (#2695), so the write must be held to it.
-          ? applyCorrection(deps, userId, focus.id, corrected(focus), focus.version)
-          : amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile);
+          if (!(await heldStillReleased())) return { kind: "meal-changed" };
+          return applyCorrection(deps, userId, focus.id, corrected(focus), focus.version);
+        }
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
+        return amendPending(deps, userId, focusPending!, corrected(focusPending!.analysis), profile, heldStillReleased);
       }
 
       case "redate": {
@@ -430,6 +477,7 @@ export async function textTurn(
         // an offset against the day the turn was TYPED — a queued turn sent tomorrow still means
         // its own "yesterday". Macros untouched; a manual edit cannot reach this field at all.
         if (focus !== null) {
+          if (!(await heldStillReleased())) return { kind: "meal-changed" };
           return redateMeal(deps, userId, focus.id, routed.dayOffset, { at: eatenAt(input.capturedAt) });
         }
         // Same move on an offer still standing: the pending's day shifts, nothing else. Settled
@@ -437,6 +485,7 @@ export async function textTurn(
         const date = dateMinus(today, clampDayOffset(routed.dayOffset));
         // A column write (#2695): the turn's own read of the offer may predate an amend, and
         // writing that read back whole would undo the correction.
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
         if (await deps.store.setPendingDate(userId, focusPending!.id, date)) {
           const now = (await deps.store.getPending(userId, focusPending!.id)) ?? { ...focusPending!, date };
           // Verdicts recomputed, never the stored ones: the card must describe today's targets.
@@ -451,9 +500,9 @@ export async function textTurn(
           } satisfies MealProposed;
         }
         const meal = await deps.store.getMeal(userId, focusPending!.id);
-        return meal !== null
-          ? redateMeal(deps, userId, meal.id, routed.dayOffset, { at: eatenAt(input.capturedAt) })
-          : { kind: "target-gone", on: "redate" };
+        if (meal === null) return { kind: "target-gone", on: "redate" };
+        if (!(await heldStillReleased())) return { kind: "meal-changed" };
+        return redateMeal(deps, userId, meal.id, routed.dayOffset, { at: eatenAt(input.capturedAt) });
       }
     }
   }
@@ -474,6 +523,7 @@ function sameNumbers(a: MealRecord, b: MealRecord): boolean {
  */
 async function amendPending(
   deps: EngineDeps, userId: string, held: PendingMeal, reconciled: AnalyzedMeal, profile: Profile,
+  heldStillReleased: () => Promise<boolean>,
 ): Promise<HandleTextResult> {
   const verdicts = await gatedVerdicts(deps, userId, reconciled, held.date);
   const analysis: MealAnalysis = {
@@ -488,11 +538,11 @@ async function amendPending(
     // The offer settled while the turn ran: confirmed — and the meal carrying its id still owns
     // the correction — or expired or cancelled, which is the gone it honestly is.
     const meal = await deps.store.getMeal(userId, held.id);
-    return meal !== null
-      // Pinned to 0: the confirm's insert created the meal at version 0, and a manual edit since
-      // moved it, which makes this correction stale (#2695).
-      ? applyCorrection(deps, userId, held.id, reconciled, 0)
-      : { kind: "target-gone", on: "correction" };
+    if (meal === null) return { kind: "target-gone", on: "correction" };
+    if (!(await heldStillReleased())) return { kind: "meal-changed" };
+    // Pinned to 0: the confirm's insert created the meal at version 0, and a manual edit since
+    // moved it, which makes this correction stale (#2695).
+    return applyCorrection(deps, userId, held.id, reconciled, 0);
   }
   // The day is whatever the row holds NOW: `updatePending` never writes it, so a redate that landed
   // while this turn ran stands (#2695).
@@ -510,6 +560,10 @@ async function amendPending(
  * correction or re-date as the meal it changed (`editMeal` does not write for the chat path — the
  * words must come first). A proposal writes the words and nothing else: it is not a meal until
  * confirmed, and `confirmPendingMeal` keeps the card then.
+ *
+ * A held turn is different in one way only: its user line was written when the message was accepted.
+ * The same lines are built here, then the assistant half goes into the positions reserved behind
+ * that line and the line itself is patched, rather than a second copy being appended.
  */
 async function keep(
   deps: EngineDeps, userId: string, text: string, result: HandleTextResult, clientId: string | null,
@@ -520,25 +574,27 @@ async function keep(
   // the turn amended (so its line does not steal the offer's carrier line), and the profile for
   // its language and declared restrictions.
   before: MealRecord | null, amended: PendingMeal | null, profile: Profile,
+  held?: HeldMessage, replacesLineId?: string,
 ): Promise<void> {
-  // A refusal never was a turn, and `meal-changed` is one: a correction that lost to another write
-  // wrote nothing, so no line is kept. A correction whose meal is gone changed nothing either, and
-  // the app says so in a notice that is not a line.
-  // An answer that came back empty is no turn: a sentence with nothing in it is not kept.
-  // `keepsALine` is shared: the app's in-flight bubble waits on exactly these lines (#3076).
-  if (!keepsALine(result)) return;
-  await remember(deps, userId, async () => {
+  const patch = {
+    pendingId: result.kind === "proposed" && result.pendingId !== amended?.id ? result.pendingId : null,
+    mealId: result.kind === "updated" || result.kind === "redated" ? result.mealId : null,
+    intent: how.intent,
+    analysisId: how.analysisId,
+  };
+  const build = async (includeUser: boolean) => {
     // The words go in when they are said, so a turn taken while a proposal sits lands after them.
     // The MEAL is not written until confirmed; `confirmPendingMeal` keeps the card then.
     let supersede: string | undefined;
-    const lines: ChatAppend[] = [{
+    const userLine: ChatAppend = {
       role: "user", kind: "text", text, clientId, intent: how.intent, analysisId: how.analysisId,
       // A proposal's line names its proposal; the meal takes that id when confirmed. An AMENDED
       // proposal's line names nothing — the id already has its carrier line, and a second one
       // would hand the correction's words to the meal screen as the meal's caption.
-      pendingId: result.kind === "proposed" && result.pendingId !== amended?.id ? result.pendingId : null,
-      mealId: result.kind === "updated" || result.kind === "redated" ? result.mealId : null,
-    }];
+      pendingId: patch.pendingId,
+      mealId: patch.mealId,
+    };
+    const lines: ChatAppend[] = includeUser ? [userLine] : [];
     if (result.kind === "answered") {
       lines.push({ role: "assistant", kind: "text", text: result.text, speaker: result.speaker ?? null, model: how.model });
     } else if (result.kind === "updated" || result.kind === "redated") {
@@ -561,5 +617,50 @@ async function keep(
       }
     }
     return { lines, supersede };
-  });
+  };
+
+  // A refusal never was a turn, and `meal-changed` is one: a correction that lost to another write
+  // wrote nothing, so no line is kept. A correction whose meal is gone changed nothing either, and
+  // the app says so in a notice that is not a line.
+  // An answer that came back empty is no turn: a sentence with nothing in it is not kept.
+  // `keepsALine` is shared: the app's in-flight bubble waits on exactly these lines (#3076).
+  if (!keepsALine(result)) {
+    // A held message whose turn kept no line is FAILED, never answered: nothing stands in the
+    // thread for "answered" to mean, and the words may not vanish. That covers a refusal (access
+    // gone again between the release and the run), a race the correction lost, a target deleted
+    // mid-turn and an answer that came back empty, beside the provider's own two failures.
+    if (held !== undefined) {
+      await deps.store.settleHeldMessage(userId, held.clientId, "failed")
+        .catch((e: unknown) => console.error(`[eait] held message not settled: ${(e as Error)?.message ?? e}`));
+    }
+    return;
+  }
+
+  if (held !== undefined) {
+    let written = false;
+    try {
+      const built = await build(false);
+      if (built.supersede) await deps.store.deleteMealComments(userId, built.supersede);
+      written = await deps.store.writeHeldAnswer(userId, held.clientId, patch, built.lines);
+    } catch (e) {
+      console.error(`[eait] held answer not written: ${(e as Error)?.message ?? e}`);
+    }
+    // `writeHeldAnswer` settles `released → answered` inside its own write; what is left here is
+    // only the turn whose lines never landed.
+    if (!written) {
+      // The proposal went in before the answer write so a crash never leaves a carrier line naming
+      // no row. When the carrier line is what refuses — above all because the user deleted it —
+      // that row must not survive as an offer with no message behind it. An amended or re-dated
+      // offer already has its own carrier line, so it is not this turn's row to drop.
+      if (result.kind === "proposed" && result.pendingId !== amended?.id) {
+        await deps.store.dropPending(userId, result.pendingId)
+          .catch((e: unknown) => console.error(`[eait] held proposal not dropped: ${(e as Error)?.message ?? e}`));
+      }
+      await deps.store.settleHeldMessage(userId, held.clientId, "failed")
+        .catch((e: unknown) => console.error(`[eait] held message not settled: ${(e as Error)?.message ?? e}`));
+    }
+    return;
+  }
+
+  await remember(deps, userId, async () => ({ ...(await build(true)), replaceFailedLineId: replacesLineId }));
 }

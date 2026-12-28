@@ -1,5 +1,5 @@
-// The words of the consent page (#1180), in every language the web is offered in. "Continue" and "See plans" are
-// not here: `PAGE_COPY` and `PAY_COPY` already have them.
+// The words of the consent page (#1180), in every language the web is offered in. "Continue" is
+// not here: `PAGE_COPY` has it, and `dockLabel` words the subscribe button.
 
 import { t, type Lang, type Localized } from "@eait/shared";
 

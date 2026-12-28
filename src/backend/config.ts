@@ -594,6 +594,10 @@ export interface Config {
   jobConcurrency: number;
   /** A queued job no replica has claimed by this age settles `OUTCOME_UNKNOWN` rather than waiting forever. */
   jobMaxQueuedMs: number;
+  /** Typed messages one account may hold unanswered while it has no access (`EAIT__BACKEND__HELD_MESSAGES_CAP`). */
+  heldMessagesCap: number;
+  /** How seldom the general held-message scan runs while the worker is up (`EAIT__BACKEND__HELD_MESSAGES_SCAN_MS`). */
+  heldMessagesScanMs: number;
   /**
    * When the evening line goes out, in this server's `timezone`.
    *
@@ -956,6 +960,10 @@ export function configDefaults(): Config {
     shutdownSettleMs: 0,
     jobConcurrency: 4,
     jobMaxQueuedMs: 600_000,
+    heldMessagesCap: 20,
+    // The restart net runs once when the worker starts; while it is up, grants name their
+    // accounts instead, so the wider net is only the rare catch for a lost wake-up.
+    heldMessagesScanMs: 5 * 60 * 1000,
     // The one number the shipped copy states out loud, so it has exactly one source.
     eveningLineTime: { hour: REMINDER_TIME.hour, minute: REMINDER_TIME.minute },
     mailProvider: "log",
@@ -1260,6 +1268,8 @@ export function loadConfig(): Config {
     shutdownSettleMs: int("EAIT__BACKEND__SHUTDOWN_SETTLE_MS", d.shutdownSettleMs),
     jobConcurrency: int("EAIT__BACKEND__JOB_CONCURRENCY", d.jobConcurrency),
     jobMaxQueuedMs: int("EAIT__BACKEND__JOB_MAX_QUEUED_MS", d.jobMaxQueuedMs),
+    heldMessagesCap: int("EAIT__BACKEND__HELD_MESSAGES_CAP", d.heldMessagesCap),
+    heldMessagesScanMs: int("EAIT__BACKEND__HELD_MESSAGES_SCAN_MS", d.heldMessagesScanMs),
     eveningLineTime,
     mailProvider,
     resendApiKey,

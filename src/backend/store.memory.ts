@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, entitlementLive, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -23,6 +23,7 @@ import { type ChatMessage,
   type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type FreeDaysState, type ReferralRefusal, type ReferralRewardDecision, type ReferralRewardEvent, type ReferralRewardView, type ReferralStats,
+  HELD_ANSWER_SEQ_RESERVE, HELD_MESSAGE_TRANSITIONS, type HeldMessage, type NewHeldMessage, type HeldLinePatch,
   type RecognitionWrite, type AdminRecognition, type AdminRecognitionListRow,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type Acquisition, type PendingAttribution, type PromoCode, type SponsorCode, type RevenueCatEventRow, type OnboardingServed, type OnboardingServedRecord,
@@ -467,6 +468,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   // bigserial is. Rows of a deleted user are removed, so it gaps.
   const chat: ChatMessage[] = [];
   let chatSeq = 0;
+  /** `held_messages`, keyed by its primary key. The seq positions of its answer live in `chatSeq` itself. */
+  const heldMessages = new Map<string, HeldMessage>();
+  const heldKey = (userId: string, clientId: string) => `${userId}\n${clientId}`;
   const firstVerdictSpoken = new Set<string>();
   let notificationCopy = (opts.seed?.notificationCopy ?? null) as NotificationCopySet | null;
   let onboardingExamples: { table: ExampleTable; version: number } | null = null;
@@ -684,6 +688,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     dropMcpOf(userId);
     // The thread holds the medical free text a person typed at Calodex. It goes with the account.
     for (let i = chat.length - 1; i >= 0; i--) if (chat[i]!.userId === userId) chat.splice(i, 1);
+    for (const [k, h] of heldMessages) if (h.userId === userId) heldMessages.delete(k);
     firstVerdictSpoken.delete(userId);
     for (let i = analyses.length - 1; i >= 0; i--) {
       if (analyses[i]!.userId === userId) analyses.splice(i, 1);
@@ -787,6 +792,53 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       lifetime: e.lifetimeProductId !== null,
       productId: e.lifetimeProductId ?? e.productId,
     };
+  };
+
+  const pushChatLine = (userId: string, line: Parameters<Store["appendChat"]>[1][number], seq: number, ts: string): void => {
+    chat.push({
+      id: crypto.randomUUID(), userId, seq, ts, role: line.role, kind: line.kind,
+      text: "text" in line ? line.text : null,
+      mealId: line.kind === "meal" ? line.mealId : line.mealId ?? null,
+      event: line.kind === "meal" ? line.event : null,
+      clientId: line.role === "user" && line.kind === "text" ? line.clientId ?? null : null,
+      pendingId: line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null,
+      speaker: line.role === "assistant" ? line.speaker ?? null : null,
+      intent: line.role === "user" && line.kind === "text" ? line.intent ?? null : null,
+      model: line.role === "assistant" && line.kind === "text" ? line.model ?? null : null,
+      analysisId: line.role === "user" ? line.analysisId ?? null : null,
+    });
+  };
+  const heldCopy = (h: HeldMessage): HeldMessage => clone({ ...h, answerSeqs: [...h.answerSeqs] });
+  /** The row may remember the id after the words are gone; the words themselves have one home, the thread line. */
+  const clearHeldText = (userId: string, clientId: string): void => {
+    const row = heldMessages.get(heldKey(userId, clientId));
+    if (row === undefined) return;
+    row.text = "";
+    if ((row.state === "held" || row.state === "released") && HELD_MESSAGE_TRANSITIONS[row.state].includes("removed")) {
+      row.state = "removed";
+      row.settledAt = now();
+    }
+  };
+
+  const dropLineAt = (userId: string, index: number): void => {
+    const line = chat[index]!;
+    if (line.clientId !== null) {
+      clearHeldText(userId, line.clientId);
+      for (const [id, pending] of pendings) {
+        if (pending.userId === userId && pending.heldClientId === line.clientId) pendings.delete(id);
+      }
+    }
+    chat.splice(index, 1);
+  };
+
+  /** The failed line a resend stands in for. Any other line — another state, another kind, another account's — is ignored. */
+  const dropReplacedFailedLine = (userId: string, lineId: string | undefined): void => {
+    if (lineId === undefined) return;
+    const index = chat.findIndex((l) => l.id === lineId && l.userId === userId);
+    if (index === -1) return;
+    const row = [...heldMessages.values()].find((h) => h.userId === userId && h.lineSeq === chat[index]!.seq);
+    if (row?.state !== "failed") return;
+    dropLineAt(userId, index);
   };
 
   const store: Store = {
@@ -1265,6 +1317,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         }
       }
       for (const m of chat) if (m.userId === fromUserId) m.userId = intoUserId;
+      for (const [k, h] of heldMessages) {
+        if (h.userId !== fromUserId) continue;
+        heldMessages.delete(k);
+        const into = heldKey(intoUserId, h.clientId);
+        if (!heldMessages.has(into)) heldMessages.set(into, { ...h, userId: intoUserId });
+      }
       // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
       if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
       // The paid tier moves too: `mergeEntitlements`, the rule both stores apply. The free-day
@@ -1625,6 +1683,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         daysEarned: grants.reduce((n, g) => n + g.days, 0),
         shares: referralShares.filter((e) => e.kind === "share" && e.referrerId === userId).length,
       };
+    },
+
+    async referrerOf(userId) {
+      return referredBy.get(userId) ?? null;
     },
 
     async getEntitlement(userId) {
@@ -2888,7 +2950,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async landPending(userId, meal) {
       if (!(await this.dropPending(userId, meal.id))) return false;
-      for (const [id, p] of pendings) if (p.userId === userId) pendings.delete(id);
+      for (const [id, p] of pendings) if (p.userId === userId && p.heldClientId == null) pendings.delete(id);
       return await this.insertMeal(meal);
     },
 
@@ -3084,31 +3146,30 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       row.attempts = Math.max(0, row.attempts - 1);
     },
 
-    async appendChat(userId, lines) {
+    async appendChat(userId, lines, opts) {
       const ts = new Date(now()).toISOString();
-      for (const line of lines) {
-        chat.push({
-          id: crypto.randomUUID(), userId, seq: ++chatSeq, ts, role: line.role, kind: line.kind,
-          text: "text" in line ? line.text : null,
-          mealId: line.kind === "meal" ? line.mealId : line.mealId ?? null,
-          event: line.kind === "meal" ? line.event : null,
-          clientId: line.role === "user" && line.kind === "text" ? line.clientId ?? null : null,
-          pendingId: line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null,
-          speaker: line.role === "assistant" ? line.speaker ?? null : null,
-          intent: line.role === "user" && line.kind === "text" ? line.intent ?? null : null,
-          model: line.role === "assistant" && line.kind === "text" ? line.model ?? null : null,
-          analysisId: line.role === "user" ? line.analysisId ?? null : null,
-        });
-      }
+      for (const line of lines) pushChatLine(userId, line, ++chatSeq, ts);
+      if (lines.length > 0) dropReplacedFailedLine(userId, opts?.replaceFailedLineId);
     },
 
     async chatBefore(userId, before, limit) {
-      const out: ChatMessage[] = [];
-      for (let i = chat.length - 1; i >= 0 && out.length < limit; i--) {
-        const m = chat[i]!;
-        if (m.userId === userId && (before === null || m.seq < before)) out.push(clone(m));
-      }
-      return out;
+      // seq is the order, not insertion order: a held answer is written later into positions
+      // reserved before the messages that came meanwhile.
+      return chat
+        .filter((m) => m.userId === userId && (before === null || m.seq < before))
+        .sort((a, b) => b.seq - a.seq)
+        .slice(0, limit)
+        .map((m) => {
+          const copy = clone(m);
+          const held = [...heldMessages.values()].find((h) => h.userId === userId && h.lineSeq === m.seq);
+          if (held !== undefined) {
+            copy.heldState = held.state;
+            copy.heldCapturedAt = held.capturedAt;
+            copy.heldFocusMealId = held.focusMealId;
+            copy.heldFocusMealNote = held.focusMealNote;
+          }
+          return copy;
+        });
     },
 
     async countUserChat(userId) {
@@ -3139,9 +3200,101 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async deleteLine(userId, lineId) {
       const i = chat.findIndex((l) => l.id === lineId && l.userId === userId);
       if (i === -1) return false;
-      chat.splice(i, 1);
+      dropLineAt(userId, i);
       return true;
     },
+    async holdMessage(userId, input: NewHeldMessage) {
+      const key = heldKey(userId, input.clientId);
+      const existing = heldMessages.get(key);
+      if (existing !== undefined) return heldCopy(existing);
+      const active = [...heldMessages.values()].filter((h) => h.userId === userId && (h.state === "held" || h.state === "released"));
+      if (active.length >= input.maxActive) return "cap" as const;
+      const ts = new Date(now()).toISOString();
+      const lineSeq = ++chatSeq;
+      pushChatLine(userId, { role: "user", kind: "text", text: input.text, clientId: input.clientId }, lineSeq, ts);
+      const answerSeqs = Array.from({ length: HELD_ANSWER_SEQ_RESERVE }, () => ++chatSeq);
+      const row: HeldMessage = {
+        userId, clientId: input.clientId, text: input.text,
+        focusMealId: input.focusMealId ?? null, focusMealNote: input.focusMealNote === true,
+        capturedAt: input.capturedAt ?? null, timezone: input.timezone ?? null,
+        lineSeq, answerSeqs, state: "held", createdAt: now(), releasedAt: null, settledAt: null,
+      };
+      heldMessages.set(key, row);
+      dropReplacedFailedLine(userId, input.replacesLineId);
+      return heldCopy(row);
+    },
+
+    async getHeldMessage(userId, clientId) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      return row === undefined ? null : heldCopy(row);
+    },
+
+    async activeHeldMessages(userId) {
+      return [...heldMessages.values()]
+        .filter((h) => h.userId === userId && (h.state === "held" || h.state === "released"))
+        .sort((a, b) => a.lineSeq - b.lineSeq)
+        .map(heldCopy);
+    },
+
+    async accessibleHeldAccounts(at) {
+      const ids = new Set<string>();
+      for (const h of heldMessages.values()) {
+        if (h.state !== "held" && h.state !== "released") continue;
+        const record = storedEntitlement(h.userId);
+        const free = referralBonusEnd(bonusUntil.get(h.userId) ?? null, bankedDays.get(h.userId) ?? 0, record?.expiresAt);
+        if (entitlementLive(record, at, free)) ids.add(h.userId);
+      }
+      return [...ids].sort();
+    },
+
+    async releaseNextHeldMessage(userId) {
+      const mine = [...heldMessages.values()].filter((h) => h.userId === userId);
+      if (mine.some((h) => h.state === "released")) return "busy" as const;
+      const next = mine.filter((h) => h.state === "held").sort((a, b) => a.lineSeq - b.lineSeq)[0];
+      if (next === undefined) return null;
+      if (!HELD_MESSAGE_TRANSITIONS.held.includes("released")) return null;
+      next.state = "released";
+      next.releasedAt = now();
+      return heldCopy(next);
+    },
+
+    async settleHeldMessage(userId, clientId, state) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      if (row === undefined || row.state !== "released" || !HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
+      row.state = state;
+      row.settledAt = now();
+      row.text = "";
+      return true;
+    },
+
+    async removeHeldMessage(userId, clientId) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      if (row === undefined || (row.state !== "held" && row.state !== "released") || !HELD_MESSAGE_TRANSITIONS[row.state].includes("removed")) return false;
+      row.state = "removed";
+      row.settledAt = now();
+      row.text = "";
+      return true;
+    },
+
+    async writeHeldAnswer(userId, clientId, patch: HeldLinePatch, lines) {
+      const row = heldMessages.get(heldKey(userId, clientId));
+      if (row === undefined || row.state !== "released") return false;
+      if (!HELD_MESSAGE_TRANSITIONS.released.includes("answered")) return false;
+      if (lines.length > row.answerSeqs.length) throw new Error("held answer has more lines than its reserved positions");
+      const own = chat.find((m) => m.userId === userId && m.seq === row.lineSeq && m.clientId === clientId);
+      if (own === undefined) return false;
+      own.pendingId = patch.pendingId;
+      own.mealId = patch.mealId;
+      own.intent = patch.intent;
+      own.analysisId = patch.analysisId;
+      const ts = new Date(now()).toISOString();
+      lines.forEach((line, i) => pushChatLine(userId, line, row.answerSeqs[i]!, ts));
+      row.state = "answered";
+      row.settledAt = now();
+      row.text = "";
+      return true;
+    },
+
     async deleteMealLines(userId, mealId) {
       let n = 0;
       for (let i = chat.length - 1; i >= 0; i--) {

@@ -38,3 +38,38 @@ was refused. For a late event, the attempt id goes in the same `where`.
 Two states are a boolean. Flags that are independent stay separate booleans: when every combination
 is legal, there is no machine. A state that only the clock changes ("stale after a minute") is
 computed from a stored time, not stored.
+
+## Held typed messages
+
+A typed message accepted before access is one state value in `held_messages.state`; the table is
+`HELD_MESSAGE_TRANSITIONS` in `src/backend/store.ts`:
+
+| from | to | when |
+|---|---|---|
+| `held` | `released` | access is live and no earlier held message of the account is still running |
+| `held` | `removed` | the person deletes the line before it is released |
+| `released` | `removed` | the person deletes the line after the release but before its answer lands |
+| `released` | `answered` | its answer is written into the reserved thread positions, in the same write |
+| `released` | `failed` | its turn ends without an answer, including a worker loss that is never retried |
+
+Terminal states are `answered`, `failed` and `removed`. Every store write names the state it moves
+from in its `where` (or the memory store's equivalent guard), so a second trigger cannot release the
+same row twice and a late settle cannot reopen a terminal row. A transition itself still queues no
+job: the engine acts after `held → released`, and the scan reads the table rather than memory.
+`released → answered` is the deliberate exception to "no side effects": the patch of the held user
+line, the assistant lines in their reserved positions and the terminal state are ONE store write,
+because a worker dying between the answer and a separate settle would leave a visible answer on a
+row still marked as running.
+
+The words in `held_messages.text` are working state, not history. They clear when the row settles,
+whatever terminal state it reaches; deleting its thread line moves a still-active row to `removed`
+and clears the copy on a terminal one without inventing a transition the table does not have.
+A `failed` line goes only in the same store write that keeps its resend; when that write fails, the line stands.
+
+A released turn's past ends at its own user line, and its focus follows the same boundary. A pending
+offer may be that turn's focus only when `heldClientId` names a held message whose `lineSeq` is
+smaller than the turn's own; among those the newest line wins. An ordinary live offer, and an offer
+made by a later held line, are outside the turn's past even when they stand newer in `pendingsFor`.
+That newest-line choice is the AUTOMATIC focus only. When the client names a live offer in
+`focusMealId`, the held turn has no focus at all; it never falls back to an older held offer in its
+place.

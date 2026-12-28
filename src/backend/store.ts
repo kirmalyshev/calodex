@@ -225,6 +225,10 @@ export interface PendingMeal {
   analysis: MealAnalysis;
   date: string;
   expiresAt: number;
+  /** When the words that produced a HELD offer were typed; confirm dates that meal by it. Absent on an ordinary offer, which confirmation times. */
+  capturedAt?: string;
+  /** The held message whose answer produced the offer. Such offers name their own message and are not swept by another one. */
+  heldClientId?: string | null;
 }
 
 /** The columns a profile patch may touch. Mirrors `PatchProfileRequest` minus the control flags. */
@@ -522,6 +526,71 @@ export interface ChatMessage {
   /** On an assistant text line a model wrote: which model. Null is code — a scripted line — or before #486. */
   model: string | null;
   /** On the user line that opened a charged turn: the analysis that paid for it. Null anywhere else, and before #525. */
+  analysisId: string | null;
+  /**
+   * On a user text line that is or was held: where its answer stands. `held` and `released` both
+   * read as waiting; absent on every line that was never held. The three fields under it are the
+   * held row's send context, carried so a failed line can be sent again exactly as it first ran.
+   */
+  heldState?: HeldMessageState;
+  heldCapturedAt?: string | null;
+  heldFocusMealId?: string | null;
+  heldFocusMealNote?: boolean;
+}
+
+/** Positions reserved behind a held user line for the answer its release writes. Covers every answer shape the text turn writes today, with headroom. */
+export const HELD_ANSWER_SEQ_RESERVE = 8;
+
+export type HeldMessageState = "held" | "released" | "answered" | "failed" | "removed";
+/** The ONE table of legal moves. Terminal states have no outgoing edge. */
+export const HELD_MESSAGE_TRANSITIONS: Readonly<Record<HeldMessageState, readonly HeldMessageState[]>> = {
+  held: ["released", "removed"],
+  released: ["answered", "failed", "removed"],
+  answered: [],
+  failed: [],
+  removed: [],
+};
+
+/** A typed message accepted before access, with the thread position reserved for its answer. */
+export interface HeldMessage {
+  userId: string;
+  clientId: string;
+  /** Empty once the row settles or its line is gone; the id is enough to recognise a replay. */
+  text: string;
+  focusMealId: string | null;
+  /** True when the words were typed in that meal's correction box rather than chat. */
+  focusMealNote: boolean;
+  capturedAt: string | null;
+  /** The zone the sending request resolved, so a later answer dates the words where they were typed. */
+  timezone: string | null;
+  /** The user line already in the thread. */
+  lineSeq: number;
+  /** Sequence values consumed at hold time and kept for assistant lines of this answer. */
+  answerSeqs: number[];
+  state: HeldMessageState;
+  createdAt: number;
+  releasedAt: number | null;
+  settledAt: number | null;
+}
+
+export interface NewHeldMessage {
+  clientId: string;
+  text: string;
+  focusMealId?: string | null;
+  focusMealNote?: boolean;
+  capturedAt?: string | null;
+  timezone?: string | null;
+  /** Counted over `held` and `released` rows: the unanswered backlog, not a lifetime total. */
+  maxActive: number;
+  /** A failed held line this new line replaces, deleted in the same write when the row is inserted. */
+  replacesLineId?: string;
+}
+
+/** The fields a completed turn writes back onto the user line it already stored. */
+export interface HeldLinePatch {
+  pendingId: string | null;
+  mealId: string | null;
+  intent: ChatIntent | null;
   analysisId: string | null;
 }
 
@@ -2069,6 +2138,8 @@ export interface Store {
   referralStats(range: AdminRange, timezone: string): Promise<ReferralStats>;
   /** Null when there is no such account. Counts other accounts' rows, so it reads unscoped. */
   referralOf(userId: string): Promise<ReferralRow | null>;
+  /** The account whose referral this account applied, or null. Keys only — the cross-account read a grant hook needs to wake the referrer. */
+  referrerOf(userId: string): Promise<string | null>;
 
   // ── Push tokens ────────────────────────────────────────────────────────────────────────────
   //
@@ -2657,7 +2728,7 @@ export interface Store {
    * could leave the bubble without the card, or interleave with a chat turn from the same account.
    * `seq` and `ts` are the store's; the caller never orders the thread.
    */
-  appendChat(userId: string, lines: ChatAppend[]): Promise<void>;
+  appendChat(userId: string, lines: ChatAppend[], opts?: { replaceFailedLineId?: string }): Promise<void>;
   /** Scoped. Newest first, `seq < before` (all when null), at most `limit`. */
   chatBefore(userId: string, before: number | null, limit: number): Promise<ChatMessage[]>;
   /** Lines this account has in the thread. `remember` and `appendLines` refuse past the bound. */
@@ -2672,8 +2743,40 @@ export interface Store {
    * What `DELETE /v1/meals/:id` removes with the meal. Null when no line of theirs carries it.
    */
   carrierLineFor(userId: string, mealId: string): Promise<ChatMessage | null>;
-  /** True when this call removed the caller's line. */
+  /** True when this call removed the caller's line. A held message's words go with it, whatever state its answer is in. */
   deleteLine(userId: string, lineId: string): Promise<boolean>;
+
+  // ── Held typed messages ─────────────────────────────────────────────────────────────────────
+  //
+  // A message the account typed before access. The user's line is already in the thread — the
+  // person sent it — while the row here is the server's promise to answer it later. `lineSeq` and
+  // `answerSeqs` are positions of `chat_messages`' own sequence, reserved in the same write, so the
+  // answer can stand under its own message without a second ordering column.
+  /**
+   * Insert the user line and the held row as ONE write, capped over the active backlog. A repeat
+   * of `clientId` answers the row already held and writes nothing again. `"cap"` writes nothing.
+   */
+  holdMessage(userId: string, input: NewHeldMessage): Promise<HeldMessage | "cap">;
+  /** The caller's row under this client id, or null. */
+  getHeldMessage(userId: string, clientId: string): Promise<HeldMessage | null>;
+  /** The active backlog — states `held` and `released` — oldest first. */
+  activeHeldMessages(userId: string): Promise<HeldMessage[]>;
+  /** Accounts with any active row whose access is live, in one read. Unscoped by necessity: the scan does not know whom to scan before it reads this. */
+  accessibleHeldAccounts(now: number): Promise<string[]>;
+  /**
+   * Move the oldest `held` row to `released`, but only while no row of this account is already
+   * released. The write is guarded by the state it leaves, so two triggers cannot release two.
+   */
+  releaseNextHeldMessage(userId: string): Promise<HeldMessage | "busy" | null>;
+  /** `released` → terminal, guarded. False for every other move. */
+  settleHeldMessage(userId: string, clientId: string, state: "answered" | "failed"): Promise<boolean>;
+  /** `held`/`released` → `removed`, guarded, with the words cleared: the person deleted the line. */
+  removeHeldMessage(userId: string, clientId: string): Promise<boolean>;
+  /**
+   * Write a released turn's answer into its reserved thread positions, patch its existing user
+   * line, and settle its row `released → answered`, as ONE write. True only when all three landed.
+   */
+  writeHeldAnswer(userId: string, clientId: string, patch: HeldLinePatch, lines: ChatAppend[]): Promise<boolean>;
   /** Every non-photo line naming the caller's meal — its cards and what was said about it; how many went. The engine cascades, not the schema, so the memory store cannot drift from Postgres. */
   deleteMealLines(userId: string, mealId: string): Promise<number>;
   /** The assistant's TEXT lines naming the caller's meal — the verdicts and change lines said about it; how many went. Its cards and the user's words stay (#1752). */
@@ -2701,8 +2804,10 @@ export interface Store {
   dropPending(userId: string, pendingId: string): Promise<boolean>;
   /**
    * The confirm, in one transaction: the live proposal under `meal.id` goes, every other offer of the
-   * account goes with it (#69), and the meal is written. False, and nothing written, when no live
-   * proposal stood there — a cancel, an expiry or another confirm came first. A throw leaves the proposal.
+   * account goes with it (#69), and the meal is written. Offers a held message made are the
+   * exception: each belongs to its own message and survives for its own answer. False, and nothing
+   * written, when no live proposal stood there — a cancel, an expiry or another confirm came first.
+   * A throw leaves the proposal.
    */
   landPending(userId: string, meal: MealRecord): Promise<boolean>;
   /**

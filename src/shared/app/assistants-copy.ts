@@ -1,5 +1,5 @@
 // The words of the AI assistants card in Settings (#1180): boards phone/you-mcp*.html, one card on the phone and the
-// web. "See plans" is not here: `PAY_COPY.seePlansPhone` already has it. The consent page's words are the backend's
+// web. The subscribe button is not here: `dockLabel` in pay-copy.ts words it. The consent page's words are the backend's
 // `connect-copy.ts`; "disconnect" is the same word in both.
 
 import { localDate } from "../dates.ts";
@@ -13,9 +13,9 @@ export interface AssistantsCopy {
   copied: string;
   /** Under the button right after the tap: where the link goes. */
   paste: string;
-  /** Under "See plans", with nothing connected. */
+  /** Under the subscribe button, with nothing connected. */
   subscription: string;
-  /** Under "See plans", with assistants that wait for a subscription. */
+  /** Under the subscribe button, with assistants that wait for a subscription. */
   waiting: string;
   usedToday: string;
   /** "{date}" is a day and month. */

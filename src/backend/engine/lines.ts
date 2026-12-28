@@ -46,6 +46,8 @@ export async function deleteLine(
     }
   }
   if (line.kind === "text" && line.pendingId !== null) await deps.store.dropPending(userId, line.pendingId);
+  // `store.deleteLine` moves any held row behind this line in the same write, so an active
+  // message cannot survive its line in a crash between two store calls.
   await deps.store.deleteLine(userId, lineId);
   return { kind: "deleted", mealId: null, date: null };
 }
