@@ -32,7 +32,11 @@ export function decideCorrection(
   // could be an item's own kcal. Only a clearly larger number can cap the whole plate.
   const cap = answer.statedTotalKcal;
   const sum = reconciled.items.reduce((total, it) => total + (it.kcal ?? NaN), 0);
-  const whole = kept && typeof cap === "number" && cap > sum + kcalTolerance(sum);
+  const drops = [...new Set((removed ?? []).filter(i => Number.isInteger(i) && i >= 0 && i < stored.items.length))];
+  const removedKcal = answer.items.length === 0 && drops.length > 0 && drops.every(i => typeof stored.items[i]!.kcal === "number")
+    ? drops.reduce((total, i) => total + stored.items[i]!.kcal!, 0) : null;
+  const removalNumber = removedKcal !== null && typeof cap === "number" && Math.abs(cap - removedKcal) <= kcalTolerance(removedKcal);
+  const whole = kept && typeof cap === "number" && !removalNumber && cap > sum + kcalTolerance(sum);
   const { analysis } = prepareAnalysis({ ...reconciled, items, statedTotalKcal: whole ? cap : null });
   // A kept item's micros are the STORED ones; the answer's own figures describe only the
   // plate it returned. The stored figure scaled by the kcal move is the estimate
