@@ -102,7 +102,7 @@ export function itemNameMatch(a: MealItem, b: MealItem): boolean {
 /**
  * The analyzer's degenerate answer: `isFood` true with items that CANNOT be what they claim.
  *
- * 1. Not one item named (#248, the qwen analyzer on a text it would not itemise).
+ * 1. No items (#248), except a correction that only removes food and leaves computable totals.
  * 2. Any item at `grams <= 0` — a food item on a plate always has positive weight; `0 g` is a
  *    refused portion, not an ingredient (calodex_app#4663).
  * 3. Every item reporting `kcal <= 0` with no usable density (`grams × kcal_per_100g / 100`
@@ -136,9 +136,22 @@ export function itemNameMatch(a: MealItem, b: MealItem): boolean {
 export function degenerateEstimate(
   analysis: Pick<AnalyzedMeal, "isFood" | "kcal"> & { items: readonly CorrectionItem[] },
   kept: readonly MealItem[] = [],
+  removed?: readonly number[] | null,
 ): boolean {
   if (!analysis.isFood) return false;
-  if (analysis.items.length === 0) return true;
+  if (analysis.items.length === 0) {
+    // A removal alone has no new numbers to trust. Reconciliation needs every
+    // surviving row's four totals and a positive sum, or it keeps the empty answer.
+    if (!removed?.length || removed.some(i => !Number.isInteger(i) || i < 0 || i >= kept.length)) return true;
+    const drops = new Set(removed);
+    let kcal = 0;
+    for (const [i, row] of kept.entries()) {
+      if (drops.has(i)) continue;
+      if (row.kcal === undefined || ![row.kcal, row.protein_g, row.carbs_g, row.fat_g].every(Number.isFinite)) return true;
+      kcal += row.kcal;
+    }
+    return kcal <= 0;
+  }
   // Where a row came from: the stored item its `from_index` names, else the merge's name match.
   const fresh = (it: CorrectionItem): boolean => {
     const i = it.from_index;

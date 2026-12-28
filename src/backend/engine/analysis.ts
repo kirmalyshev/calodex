@@ -45,6 +45,10 @@ export function isCookingFat(item: { role?: string | undefined; kcal?: number | 
 const TOLERANCE_SHARE = 0.15;
 const TOLERANCE_FLOOR_KCAL = 30;
 
+export function kcalTolerance(sum: number): number {
+  return Math.max(TOLERANCE_SHARE * sum, TOLERANCE_FLOOR_KCAL);
+}
+
 /**
  * An ungrounded item whose kcal sits this far from its own macros (4/4/9) is rescaled to them.
  * Alcohol and fibre make the two legitimately differ a little, hence the share and the floor.
@@ -254,7 +258,7 @@ export function prepareAnalysis(
 
   // The totals are the sums, whatever the model wrote over them. The tolerance decides one thing
   // only: whether the gap between the two is worth saying out loud on the card.
-  const tolerance = Math.max(TOLERANCE_SHARE * sums.kcal, TOLERANCE_FLOOR_KCAL);
+  const tolerance = kcalTolerance(sums.kcal);
   const disagreed = Math.abs(meal.kcal - sums.kcal) > tolerance;
 
   return {
