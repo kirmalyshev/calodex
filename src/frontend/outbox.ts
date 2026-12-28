@@ -81,7 +81,8 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
   // The photo send's rule above, which this branch lacked (calodex#1212): a refusal or the
   // stream's own unknown is thrown as the `ApiError` the JSON path would carry — one catch for
   // every caller, and the turn kept held with its reason rather than vanishing as a resolved send.
-  if (isRefusal(r) || r.kind === UNKNOWN) throw new ApiError(200, { error: r.kind, ...("scope" in r ? { scope: r.scope } : {}) }, `message: ${r.kind}`);
+  // A resent correction whose meal is gone keeps no line: kept with that reason, not counted as sent.
+  if (isRefusal(r) || r.kind === UNKNOWN || (r.kind === "target-gone" && entry.replacesLineId !== undefined)) throw new ApiError(200, { error: r.kind, ...("scope" in r ? { scope: r.scope } : {}) }, `message: ${r.kind}`);
   return r;
 }
 

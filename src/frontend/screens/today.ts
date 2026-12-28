@@ -40,7 +40,7 @@ import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
-  dropKept, keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
+  dropKept, keptLineEl, keptNotice, lang, noteHeldOffers, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
   setRedraw, timeFmt,
   sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
@@ -1241,7 +1241,9 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   // A proposal made on Chat stands here too — read back once, like the thread's, when the page
   // holds nothing of it.
   if (heldProposal() === null) {
-    setHeldProposal((await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals.at(-1) ?? null);
+    const offers = (await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals ?? [];
+    noteHeldOffers(offers);
+    setHeldProposal(offers.at(-1) ?? null);
   }
   await draw();
 

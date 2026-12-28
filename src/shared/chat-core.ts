@@ -246,6 +246,10 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
   const inflightCount = createInflightCount((busy) => set({ busy }), deps.onInflight);
   const begin = inflightCount.begin;
   const end = inflightCount.end;
+  /** Offers held messages made, by id: an answer that amends one comes back without its mark. */
+  const heldOfferIds = new Set<string>();
+  const marked = <R extends { kind: string }>(r: R): R =>
+    r.kind === "proposed" && heldOfferIds.has((r as unknown as MealProposed).pendingId) ? { ...r, held: true as const } : r;
   const settling = (id: string, on: boolean) => {
     const next = new Set(state.settling);
     if (on) next.add(id); else next.delete(id);
@@ -336,6 +340,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
       return; // a failed read is no card — the same fallback the web's `.catch(() => null)` takes
     }
     if (!isLive()) return;
+    for (const p of proposals) if (p.held === true) heldOfferIds.add(p.pendingId);
     const held = new Set(proposals.map((p) => p.pendingId));
     const retired: string[] = [];
     edit((prev) => {
@@ -503,7 +508,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
         // same ordering need (#4630): the words join the queue and drain when it settles, and only
         // a client with no outbox at all sends them alongside — answered, never dropped.
         if ((inFlight || deps.waiting?.()) && await keep()) return;
-        const result = await deps.client().sendMessage(body, focus, asked, capturedAt);
+        const result = marked(await deps.client().sendMessage(body, focus, asked, capturedAt));
         // A page fetched while this was in flight may already have superseded the bubble — and the
         // server writes the reply in the same batch as the words, so that page carries the reply
         // too. Pushing it again would show the answer twice. A PROPOSAL is the exception: the server
@@ -523,7 +528,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
           // server just dropped, beside a "Dropped it." line for that very offer.
           //
           // A new estimate cancels every older one for real; a question leaves them alone.
-          if (result.kind === "proposed") {
+          if (result.kind === "proposed" && result.held !== true) {
             for (const stale of retirablePendings(state.entries)) {
               if (stale === result.pendingId) continue;
               settledPendings.add(stale);
@@ -723,13 +728,14 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
       if (keepsALine(result)) inflightIds.add(send.id);
       push({ id: send.id, role: "user", text: send.text });
     }
+    result = marked(result);
     if ("mealId" in result) focusMealId = result.date === deps.today() ? result.mealId : null;
     if (result.kind === "proposed") {
       // The same rule as a live proposal (#360): one live estimate, and the older ones cancelled for
       // real. A kept turn cannot land after a newer live one — a turn said while kept ones wait joins
       // their end (`waiting`) — so the newest to land is the newest asked for, a Send again included.
       // The result's OWN id is skipped the way `send`'s is: a refresh may have restored it already.
-      for (const stale of retirablePendings(state.entries)) {
+      for (const stale of result.held === true ? [] : retirablePendings(state.entries)) {
         if (stale === result.pendingId) continue;
         settledPendings.add(stale);
         void deps.client().cancelPending(stale).catch(() => {});

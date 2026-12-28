@@ -432,7 +432,7 @@ export function proposalCard(
   p: MealProposed,
   turn: (write: () => Promise<string | void>) => void,
   words: { lead: string; accept: string; decline: string; expired?: string },
-  opts?: { diary?: boolean; satFat?: boolean },
+  opts?: { diary?: boolean; satFat?: boolean; settled?: () => void },
 ): HTMLElement {
   const wrap = el("div", "prop");
   const diary = opts?.diary === true;
@@ -494,7 +494,7 @@ export function proposalCard(
   // action row draws (`log-logged`, `log-rough`, `first-verdict`), which this card alone had
   // backwards (ieat-app#1064).
   // Only its own offer: a held message's card beside it must not take the page's one away.
-  const done = (): void => { if (heldProposal()?.pendingId === p.pendingId) setHeldProposal(null); };
+  const done = (): void => { opts?.settled?.(); if (heldProposal()?.pendingId === p.pendingId) setHeldProposal(null); };
   for (const [verb, label, kind] of [["cancel", words.decline, "s"], ["confirm", words.accept, "p"]] as const) {
     const b = ctaEl({ text: label, kind }) as HTMLButtonElement;
     b.addEventListener("click", () => turn(async () => {
@@ -924,12 +924,24 @@ export const redrawScreen = (): void => { void redraw?.().catch(() => {}); };
  * kept turn does not answer after a newer one — a turn said while kept ones wait joins their end
  * (`sendOrKeep`) — except a held turn she sends again, which is her explicit tap and answers last.
  */
+/** Offers held messages made, by id: an answer that amends one comes back without its mark. */
+const heldOfferIds = new Set<string>();
+export const noteHeldOffers = (offers: readonly MealProposed[]): void => {
+  for (const p of offers) if (p.held === true) heldOfferIds.add(p.pendingId);
+};
+
 export function answered(r: { kind: string }): void {
   noteLogged(r);
   if (r.kind !== "proposed") return;
-  const p = r as MealProposed;
+  const given = r as MealProposed;
+  const p = heldOfferIds.has(given.pendingId) ? { ...given, held: true as const } : given;
+  // A held message's offer replaces none, and none replaces it: each waited for access on its own.
+  if (p.held === true) {
+    if (held === null || held.pendingId === p.pendingId) held = p;
+    return;
+  }
   // One live estimate, as on the phone (`oneLiveProposal`): the previous one is cancelled for real.
-  if (held !== null && held.pendingId !== p.pendingId) {
+  if (held !== null && held.held !== true && held.pendingId !== p.pendingId) {
     void api(`/meals/pending/${encodeURIComponent(held.pendingId)}/cancel`, { method: "POST" }).catch(() => {});
   }
   held = p;

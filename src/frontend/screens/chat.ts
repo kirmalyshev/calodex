@@ -36,7 +36,7 @@ import { updateFor } from "../queue.ts";
 import {
   COPY, MESSAGE, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, clear, composerRow, el, flush,
   dropKept, failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
-  MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, type Frame,
+  MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, noteHeldOffers, type Frame,
 } from "../shell.ts";
 import {
   PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall,
@@ -133,6 +133,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // A failed read is still THROWN, after the drawing: a turn that wrote and could not re-read says
     // so (#529). Only what is drawn in the meantime changed.
     let unread: unknown = null;
+    // Forgotten when an ordinary draw starts: if a poll overtakes it, the poll must paint.
+    if (!poll) drawn = "";
     const mine = ++issued;
     try {
       const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`);
@@ -146,7 +148,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const offers = await api<PendingMealsResponse>(PENDING).catch(() => null);
     // A newer draw began meanwhile: it paints, this one would put older lines back.
     if (mine !== issued) return;
-    if (offers !== null) heldOffers = offers.proposals.filter((p) => p.held === true);
+    if (offers !== null) { noteHeldOffers(offers.proposals); heldOffers = offers.proposals.filter((p) => p.held === true); }
     const entries = lastThreadEntries();
     const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid);
     /** A line that proposed a meal and has neither a card nor an answer under it, offers unread: not timed out. */
@@ -197,7 +199,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const offerCard = (p: MealProposed): HTMLElement => proposalCard(p, turn, {
       lead: copy().proposalCheck, accept: copy().proposalAccept, decline: copy().proposalDecline,
       ...(proposalLive(p.expiresAt, Date.now()) ? {} : { expired: copy().expired }),
-    });
+    }, { settled: () => { heldOffers = heldOffers.filter((o) => o.pendingId !== p.pendingId); } });
     const placed = new Set<string>();
     for (const row of threadRows(fromHistory(entries))) {
       const entry = stored.get(row.entry.id)!;
@@ -806,7 +808,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // again is a second paid analysis. Read back once, when this screen opens holding nothing: the
   // newest the server holds, which `draw` drops like any other once a card in the thread answers it.
   // A failed read is no card, as before.
-  if (heldProposal() === null) setHeldProposal((await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals.findLast((p) => p.held !== true) ?? null);
+  if (heldProposal() === null) {
+    const offers = (await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals ?? [];
+    noteHeldOffers(offers);
+    setHeldProposal(offers.findLast((p) => p.held !== true) ?? null);
+  }
   // Offline, the screen still opens: on the thread it last had, the turns it is keeping, and a
   // composer that keeps what is sent.
   await draw().catch((err: unknown) => { if (err instanceof Unauthenticated) throw err; });
