@@ -248,6 +248,34 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(out.slice().sort()).toEqual(["exhausted", "ok"]);
         expect((await s.promoCode(c))!.redeemed).toBe(1);
       });
+
+      it("answers 'gone' for an account that is not there — merged away or deleted (#1342)", async () => {
+        const s = await open();
+        const c = code();
+        await s.putPromoCode({ ...spec, code: c, kind: "free", days: 10 });
+        const [anon, real, dead] = [await account(s), await account(s), await account(s)];
+        expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+        expect(await s.redeemPromoCampaign(anon, c, Date.now())).toBe("gone");
+        await s.deleteUser(dead);
+        expect(await s.redeemPromoCampaign(dead, c, Date.now())).toBe("gone");
+        expect((await s.promoCode(c))!.redeemed).toBe(0); // nothing was redeemed on either try
+      });
+
+      it("a code redeemed before the merge counts once on the survivor: the retry is 'already'", async () => {
+        const s = await open();
+        const c = code();
+        await s.putPromoCode({ ...spec, code: c, kind: "free", days: 10 });
+        const [anon, real] = [await account(s), await account(s)];
+        const at = Date.now();
+        expect(await s.redeemPromoCampaign(anon, c, at)).toBe("ok");
+        const until = Date.parse((await s.bonusUntil(anon))!);
+        expect(Math.abs(until - (at + 10 * 86_400_000))).toBeLessThan(1000);
+        expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+        // The engine's retry on the survivor meets the moved row — one grant, not two (#1342).
+        expect(await s.redeemPromoCampaign(real, c, Date.now())).toBe("already");
+        expect((await s.promoCode(c))!.redeemed).toBe(1);
+        expect(Date.parse((await s.bonusUntil(real))!)).toBe(until);
+      });
     });
 
     describe("the closed-day evaluation stamp (calodex_app#4591)", () => {

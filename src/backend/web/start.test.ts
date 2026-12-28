@@ -2872,6 +2872,29 @@ describe("the soft offer after the plan", () => {
         expect(kept.headers.get("location")).not.toContain("/start/redeem");
       });
 
+      it("a code that landed on the merge's survivor sends the signed-in person on, not to save", async () => {
+        // #1342: the cookie still resolves A — a real merge deletes its token, so the mid-flight
+        // window is staged instead: the redeem answers 'gone' for A and mergedInto names B.
+        const { session } = await walk();
+        const a = await webUser(session);
+        const b = (await signedUp("redeem-merge-subject")).userId;
+        await store.putPromoCode(freeCode);
+        const redeem = store.redeemPromoCampaign.bind(store);
+        const mergedInto = store.mergedInto.bind(store);
+        store.redeemPromoCampaign = (uid, code, now) => uid === a ? Promise.resolve("gone" as const) : redeem(uid, code, now);
+        store.mergedInto = (uid) => uid === a ? Promise.resolve(b) : mergedInto(uid);
+        try {
+          const done = await post("/start/redeem", { code: "BLOG30" }, session);
+          expect(done.status).toBe(303);
+          expect(done.headers.get("location")).not.toContain("/start/signup");
+          expect(done.headers.get("location")).not.toContain("/start/redeem");
+        } finally {
+          store.redeemPromoCampaign = redeem;
+          store.mergedInto = mergedInto;
+        }
+        expect(await store.bonusUntil(b)).not.toBeNull(); // the days are the survivor's
+      });
+
       it("an unknown or an ended code redraws the field with its sentence and grants nothing", async () => {
         const { session, userId } = await walk();
         await store.putPromoCode({ ...freeCode, code: "OLD", expiresAt: "2020-01-01T00:00:00.000Z" });

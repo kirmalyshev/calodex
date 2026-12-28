@@ -964,6 +964,56 @@ if (PG_URL !== undefined) {
            from users where id = any($1::uuid[]) order by id`, [sixArr]);
       expect(after).toEqual(before); // no free-day column moved on this test's six accounts
     }, 60_000);
+
+    it("a redeem that reaches the account behind a merge parked on its row answers 'gone'", async () => {
+      // #1342, merge-first order: mergeUsers(A->B) is parked on users(A) holding the account's
+      // gate, so the redeem queues behind it — on the insert's foreign-key key-share today, on
+      // the gate itself after the fix. The release lets the merge delete A and commit; today's
+      // redeem then inserts for a users row that is gone and Postgres refuses it (23503), while
+      // a gated redeem wakes, finds no users(A) under the lock, and answers 'gone'.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      await rt.preparePromoCodes();
+      const a = await rt.id(0), b = await rt.id(1);
+      const code = rt.promoCode(7);
+      const releaseRow = await holdRow(probe!, `select 1 from users where id = $1::uuid`, a);
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitRowParks(probe!, 1);          // the merge is parked on users(A)
+        const redeemed = rt.store.redeemPromoCampaign(a, code, clock.now);
+        await waitAdvisoryPark(probe!, a);      // the redeem is parked on the merge's gate key
+        await releaseRow();
+        expect(await merged).toBeTypeOf("number");
+        expect(await redeemed).toBe("gone");
+      } finally {
+        await releaseRow().catch(() => {});
+      }
+    }, 60_000);
+
+    it("a redeem parked on the code row while a merge removes the account still lands", async () => {
+      // #1342, redeem-first order: the redeem holds promo_codes FOR UPDATE and the account's
+      // gate for its whole transaction, so mergeUsers(A->B) parks on the gate underneath it —
+      // today it does NOT (redeem holds no key of A's), commits, and the released redeem's insert
+      // dies on promo_redemptions_user_id_fkey. Gated, the redeem finishes on the live row and
+      // the merge then moves its promo_redemptions row to B.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      await rt.preparePromoCodes();
+      const a = await rt.id(0), b = await rt.id(1);
+      const code = rt.promoCode(7);
+      const releaseCode = await holdRow(probe!, `select 1 from promo_codes where code = $1`, code);
+      const redeemed = rt.store.redeemPromoCampaign(a, code, clock.now);
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitRowParks(probe!, 1);          // the redeem is parked on the code row
+        await releaseCode();
+        expect(await redeemed).toBe("ok");
+        expect(await merged).toBeTypeOf("number");
+      } finally {
+        await releaseCode().catch(() => {});
+      }
+      expect(await rt.store.hasPromoRedemption(b, code)).toBe(true); // moved to the survivor
+    }, 60_000);
   });
 
   // Purchase and transfer deliveries at the same time (#1392). With the guarded `where` lifted

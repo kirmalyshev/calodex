@@ -459,7 +459,7 @@ export interface SponsorCode {
   redeemedAt: string | null;
 }
 
-export type PromoRedeemOutcome = "ok" | "expired" | "exhausted" | "already";
+export type PromoRedeemOutcome = "ok" | "expired" | "exhausted" | "already" | "gone";
 
 /** Why redeeming a friend's link refused — every refusal, counted for the admin. */
 export type ReferralRefusal = Exclude<RedeemOutcome, "ok">;
@@ -2078,7 +2078,8 @@ export interface Store {
    * and records the redemption (one campaign redemption per account, ever — the primary key). Only for
    * FREE it also credits the days, and `freeDays` decides whether they wait in the bank behind a live
    * period or extend `bonus_until`. Racing redemptions of the last slot apply one. A TRIAL redeems the
-   * account for its checkout link but grants nothing here.
+   * account for its checkout link but grants nothing here. "gone" names an account that is not there —
+   * merged away or deleted (#1342); the engine follows `mergedInto` once before answering.
    */
   redeemPromoCampaign(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
   /**
