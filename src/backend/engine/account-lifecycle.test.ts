@@ -171,6 +171,60 @@ describe("the sign-in merge", () => {
     await store.mergeUsers(anon, real);
     expect((await store.getTurn(real, "c1"))?.outcome).toEqual({ kind: "logged" });
   });
+
+  // #1343: the identity's account is deleted between the sign-in's resolve and mergeUsers —
+  // "into-gone" re-runs the whole decision on a fresh lookup, whichever way it now lands.
+  const deletedInsideMerge = (before: () => Promise<void>) => {
+    let done = false;
+    return around(store, "mergeUsers", async () => {
+      if (done) return;
+      done = true;
+      await before();
+    });
+  };
+
+  it("links the identity to the anonymous session when its account died mid-sign-in", async () => {
+    const anon = await anonymous();
+    const real = await target();
+    await store.insertMeal(meal(anon));
+    const racing = deletedInsideMerge(() => store.deleteUser(real));
+    const out = await completeSignIn(depsFor(racing), "apple", verified, anon, "en", CONSENT);
+    // The cascade took the identity row with the account, so the re-resolve lands on nobody —
+    // the existing `linked` path: A keeps its meals and gains the identity.
+    expect([out.outcome, out.userId]).toEqual(["linked", anon]);
+    expect(out.mergedMeals).toBeUndefined();
+    expect(await mealCount(anon)).toBe(1);
+    expect(await store.userIdForIdentity("apple", "racer")).toBe(anon);
+  });
+
+  it("answers 'already' when a parallel sign-in attached the identity to this very session", async () => {
+    const anon = await anonymous();
+    const real = await target();
+    const racing = deletedInsideMerge(async () => {
+      await store.deleteUser(real);
+      await store.addIdentity(anon, "apple", "racer");
+    });
+    const out = await completeSignIn(depsFor(racing), "apple", verified, anon, "en", CONSENT);
+    expect([out.outcome, out.userId]).toEqual(["already", anon]);
+    expect(out.mergedMeals).toBeUndefined();
+  });
+
+  it("merges into the account the identity belongs to now, when it re-resolved to another", async () => {
+    const anon = await anonymous();
+    const real = await target();
+    await store.insertMeal(meal(anon));
+    const racing = deletedInsideMerge(async () => {
+      await store.deleteUser(real);
+      const later = await store.createUser("en");
+      await store.addIdentity(later, "apple", "racer");
+    });
+    const out = await completeSignIn(depsFor(racing), "apple", verified, anon, "en", CONSENT);
+    const later = await store.userIdForIdentity("apple", "racer");
+    if (later === null) throw new Error("the identity was never re-attached");
+    expect([out.outcome, out.userId]).toEqual(["merged", later]);
+    expect(out.mergedMeals).toBe(1);
+    expect(await mealCount(later)).toBe(1);
+  });
 });
 
 describe("the email code", () => {

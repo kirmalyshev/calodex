@@ -1785,8 +1785,10 @@ export interface Store {
    * Move everything owned by `fromUserId` onto `intoUserId`, then delete the empty account.
    * Returns the number of meals moved (photos move with their meals), `"gone"` when
    * `fromUserId` no longer exists (a parallel merge won, or an earlier attempt merged and then
-   * failed after it), or `"not-anonymous"` when it gained a sign-in identity since the caller's
-   * check, in which case nothing is written. `overlay` is applied to `intoUserId` in the same
+   * failed after it), `"into-gone"` when `intoUserId` no longer exists — it was resolved before
+   * the call and deleted in between, so the caller's answer for it is stale and it should
+   * resolve again — or `"not-anonymous"` when it gained a sign-in identity since the caller's
+   * check. On every refusal nothing is written. `overlay` is applied to `intoUserId` in the same
    * transaction, and only when the merge goes ahead.
    *
    * Called in exactly one situation: an ANONYMOUS session signs in with an identity that already
@@ -1795,7 +1797,7 @@ export interface Store {
    */
   mergeUsers(
     fromUserId: string, intoUserId: string, overlay?: ProfilePatch,
-  ): Promise<number | "gone" | "not-anonymous">;
+  ): Promise<number | "gone" | "into-gone" | "not-anonymous">;
   /**
    * Un-spend the code `spendEmailCode` just consumed, because the sign-in it was spent for failed
    * before it landed. Only a code that is used, unexpired, and whose hash matches; the attempt it

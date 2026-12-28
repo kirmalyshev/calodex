@@ -275,6 +275,44 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.mergeUsers(anon, real)).toBe("gone");
       });
 
+      it("answers 'into-gone' when the target was deleted since the caller resolved it (#1343)", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.deleteUser(real);
+        // An empty anonymous account was the case a sign-in actually hit: "gone" there read as
+        // "the source was already merged" and the session was told its data moved into a dead id.
+        expect(await s.mergeUsers(anon, real)).toBe("into-gone");
+        expect(await s.getProfile(anon)).not.toBeNull();
+      });
+
+      it("answers 'into-gone' with meals on the source — no foreign-key error, nothing moved", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.insertMeal(meal(anon));
+        await s.deleteUser(real);
+        // Before #1343 the repoint reached `update meals set user_id = <dead id>` and the
+        // foreign key turned the answer into a 500 with the whole merge rolled back.
+        expect(await s.mergeUsers(anon, real)).toBe("into-gone");
+        expect((await s.mealsSince(anon, "2026-01-01", "2026-12-31", 100)).length).toBe(1);
+      });
+
+      it("checks the source first: both accounts gone still answers 'gone'", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.deleteUser(anon);
+        await s.deleteUser(real);
+        // Both stores answer in the same order — gone, into-gone, not-anonymous (#1343).
+        expect(await s.mergeUsers(anon, real)).toBe("gone");
+      });
+
+      it("answers 'into-gone' before 'not-anonymous' — a real source against a dead target", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.addIdentity(anon, "apple", `linked-${crypto.randomUUID()}`);
+        await s.deleteUser(real);
+        expect(await s.mergeUsers(anon, real)).toBe("into-gone");
+      });
+
       it("merges once when two merges of one account run at the same time", async () => {
         const s = await open();
         const { anon, real } = await anonAndReal(s);

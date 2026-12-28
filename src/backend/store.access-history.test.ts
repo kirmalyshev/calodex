@@ -418,22 +418,23 @@ if (PG_URL !== undefined) {
       expect(postgres).toMatchObject({ merged: true, revoked: true, daysEarned: 0, subscribed: 0 });
     }, 30_000);
 
-    it("KNOWN calodex#1343: a merge whose target was erased is refused clean in Postgres but orphans the source in memory", async () => {
+    it("calodex#1343 closed: a merge whose target was erased answers 'into-gone' in both stores", async () => {
+      // Before: Postgres answered "gone" — the sign-in read it as "the source already merged" —
+      // and memory merged anyway, leaving A's rows under an account that does not exist.
       const memory = await mergeIntoErasedTarget(freshMemory(), "m");
       const postgres = await mergeIntoErasedTarget(pg!, "p");
-      expect(postgres).toMatchObject({
-        result: "gone", error: null,
+      const shape = {
+        result: "into-gone", error: null,
         aProfile: true, aEntitlement: true, aPromo: true, aBanked: 7, aMergedIntoB: false,
         bProfile: false, bEntitlement: false, bPromo: false, bBanked: 0,
-      });
-      expect(memory).toMatchObject({
-        result: 0, error: null,
-        aProfile: false, aEntitlement: false, aPromo: false, aBanked: 0, aMergedIntoB: true,
-        bProfile: false, bEntitlement: true, bPromo: true, bBanked: 7,
-      });
+      };
+      expect(postgres).toMatchObject(shape);
+      expect(memory).toMatchObject(shape);
     }, 30_000);
 
-    it("KNOWN calodex#1343: with a meal on the source, Postgres raises the meal foreign key and rolls the merge back whole", async () => {
+    it("calodex#1343 closed: with a meal on the source the answer is 'into-gone', nothing moved", async () => {
+      // Before: the repoint reached `update meals set user_id = <dead id>` and the foreign key
+      // turned the sign-in into a 500 with the whole merge rolled back.
       const a = (await pg!.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
       const b = (await pg!.upsertDeviceUser(crypto.randomUUID(), "en")).userId;
       const meal: MealRecord = {
@@ -444,11 +445,8 @@ if (PG_URL !== undefined) {
       };
       await pg!.insertMeal(meal);
       await pg!.deleteUser(b);
-      let error: string | null = null;
-      try { await pg!.mergeUsers(a, b); } catch (e) { error = e instanceof Error ? e.message : String(e); }
-      expect(error).toContain("meals_user_id_fkey");
+      expect(await pg!.mergeUsers(a, b)).toBe("into-gone");
       expect((await pg!.mealsSince(a, "2027-01-01", "2027-01-01", 10)).length).toBe(1);
-      expect((await pg!.mealsSince(b, "2027-01-01", "2027-01-01", 10)).length).toBe(0);
       expect(await pg!.getProfile(a)).not.toBeNull();
       expect(await pg!.mergedInto(a)).toBeNull();
     }, 30_000);
