@@ -51,7 +51,16 @@ export function mergeThread(page: ThreadEntry[], prev: ThreadEntry[], inflight: 
     || (e.role === "user" && inflight.has(e.id))
     || (e.role === "error" && e.for !== undefined && inflight.has(e.for))
   ));
-  return [...older, ...page, ...live];
+  // A held message's offer can be older than later lines, so the end of the thread is not its place:
+  // it goes under the line that carries its id, whenever a page shows that line.
+  const thread = [...older, ...page];
+  const below: ThreadEntry[] = [];
+  for (const e of live) {
+    const at = heldOffer(e) ? thread.findLastIndex((l) => l.role === "user" && l.pendingId === pendingIdOf(e)) : -1;
+    if (at < 0) below.push(e);
+    else thread.splice(at + 1, 0, e);
+  }
+  return [...thread, ...below];
 }
 
 /**
@@ -118,8 +127,8 @@ export function reconcilePage(
   const recordsChanged = !linesChanged && next.some((e, i) => {
     const p = prev[i]!;
     return (e.role === "card" && p.role === "card" && JSON.stringify(e.meal) !== JSON.stringify(p.meal))
-      // An edited caption (#608): the same line, new words, no line added or removed.
-      || (e.role === "user" && p.role === "user" && e.text !== p.text);
+      // An edited caption (#608), or a held line that was answered: the same line, new content.
+      || (e.role === "user" && p.role === "user" && (e.text !== p.text || e.held !== p.held || e.failed !== p.failed || e.pendingId !== p.pendingId));
   });
   return { next, linesChanged, changed: linesChanged || recordsChanged, superseded: superseded.map((e) => e.id) };
 }
@@ -173,6 +182,12 @@ export function withUnanswered(entries: ThreadEntry[], clientId: string): Thread
   return [...entries.slice(0, at + 1), notice, ...entries.slice(at + 1)];
 }
 
+/** The thread without the stored lines a kept turn stands in for: the turn is drawn, never both. */
+export function unreplacedLines(thread: readonly ThreadEntry[], entries: readonly Queued<string>[]): ThreadEntry[] {
+  const replaced = new Set(entries.flatMap((e) => e.replacesLineId ?? []));
+  return thread.filter((e) => !(e.role === "user" && e.stored === true && replaced.has(e.id)));
+}
+
 /**
  * The outbox's turns as the user's own lines (#708), drawn after the thread: they were said after
  * everything the server has. Waiting, or held on the answer the server gave.
@@ -183,7 +198,7 @@ export function queuedEntries(entries: readonly Queued<string>[], thread: readon
   const landed = new Set(thread.flatMap((e) => (e.role === "user" && e.stored && e.clientId ? [e.clientId] : [])));
   // A live bubble for the same turn IS its row until the outbox has taken it over: one key, one
   // entrance, no frame with neither.
-  const onScreen = new Set(thread.map((e) => e.id));
+  const onScreen = new Set(unreplacedLines(thread, entries).map((e) => e.id));
   // A HELD one is always drawn, even when its line has landed: it waits on a decision only the person can make, and the turns behind it go on without it.
   return entries.filter((e) => !onScreen.has(e.id) && (e.held !== undefined || !landed.has(e.id))).map((e) => ({
     id: e.id, role: "user", text: e.text,
@@ -270,6 +285,9 @@ export function oneCardPerMeal(entries: ThreadEntry[]): ThreadEntry[] {
 export const pendingIdOf = (e: ThreadEntry): string | null =>
   e.role === "assistant" && e.result.kind === "proposed" ? e.result.pendingId : null;
 
+/** An offer a held message made: each waited for access on its own, so none replaces another. */
+const heldOffer = (e: ThreadEntry): boolean => e.role === "assistant" && e.result.kind === "proposed" && e.result.held === true;
+
 /**
  * ONE LIVE OFFER, AND NOTHING OLDER (#360).
  *
@@ -285,7 +303,7 @@ export const pendingIdOf = (e: ThreadEntry): string | null =>
  * before the previous one is logged drops it, and a live card stays tappable while a turn is out.
  */
 export function oneLiveProposal(entries: ThreadEntry[], lang: Lang): ThreadEntry[] {
-  const live = entries.filter((e) => pendingIdOf(e) !== null);
+  const live = entries.filter((e) => pendingIdOf(e) !== null && !heldOffer(e));
   if (live.length < 2) return entries;
   // The live offer is the NEWEST PROPOSAL, not the row the merge happened to place last. A
   // restored card has no say to anchor under when the send that made it ran as a job (its bubble
@@ -296,12 +314,15 @@ export function oneLiveProposal(entries: ThreadEntry[], lang: Lang): ThreadEntry
     e.role === "assistant" && e.result.kind === "proposed" ? e.result.expiresAt : "";
   const newest = live.reduce((a, b) => (expiresAt(b) >= expiresAt(a) ? b : a));
   return entries.map((e) => {
-    if (pendingIdOf(e) === null || e === newest) return e;
+    if (pendingIdOf(e) === null || heldOffer(e) || e === newest) return e;
     return { id: e.id, role: "assistant", result: { kind: "answered", text: scriptedLine("dropped", lang, {}) } };
   });
 }
 
-/** The pendings a new estimate retires: every live one, read before it is appended. */
+/** The pendings a new estimate cancels on the server: every live one but a held message's. */
+export const retirablePendings = (entries: ThreadEntry[]): string[] => livePendings(entries.filter((e) => !heldOffer(e)));
+
+/** Every live offer's id, read before a new one is appended. */
 export const livePendings = (entries: ThreadEntry[]): string[] =>
   entries.flatMap((e) => {
     const id = pendingIdOf(e);

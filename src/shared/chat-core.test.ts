@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createChatCore, createInflightCount, type ChatClient, type ChatCore, type Failure, type QueuedTurn } from "./chat-core.ts";
-import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
-import type { ConfirmMealResult, HandleTextResult, TargetGone } from "./results.ts";
+import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, HeldMessageResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
+import type { ConfirmMealResult, HandleTextResult, MealProposed, TargetGone } from "./results.ts";
 import { chatRows, hasLiveSuggestions, visibleEntries } from "./thread.ts";
 import type { ThreadEntry } from "./thread.ts";
 
@@ -33,7 +33,7 @@ const offline: Failure = { kind: "offline", refusal: false };
 
 
 function harness(o: {
-  send?: () => Promise<HandleTextResult>;
+  send?: () => Promise<HandleTextResult | HeldMessageResponse>;
   confirm?: () => Promise<ConfirmMealResult>;
   pages?: (ChatHistoryResponse | Promise<ChatHistoryResponse>)[];
   profile?: ProfileResponse | null;
@@ -75,6 +75,52 @@ function harness(o: {
 const user = (core: ChatCore, id: string) =>
   core.state.entries.find((e): e is ThreadEntry & { role: "user" } => e.id === id && e.role === "user");
 const errors = (core: ChatCore) => core.state.entries.filter((e) => e.role === "error");
+
+describe("offers that held messages made", () => {
+  const offer = (pendingId: string, held?: true) => ({
+    kind: "proposed", pendingId, date: TODAY, expiresAt: "2999-01-01T00:00:00.000Z", verdictInline: "", verdictLabels: [],
+    analysis: { isFood: true, kcal: 1, protein_g: 0, carbs_g: 0, fat_g: 0, satfat_g: 0, fiber_g: 0, sugar_g: 0, sodium_mg: 0, items: [], verdicts: {}, score: null },
+    ...(held ? { held } : {}),
+  }) as unknown as PendingMealsResponse["proposals"][number];
+  const open = (core: ChatCore) => core.state.entries.flatMap((e) => e.role === "assistant" && e.result.kind === "proposed" ? [e.result.pendingId] : []);
+
+  it("are all restored, and none is cancelled for another", async () => {
+    const { core, fake } = harness({ pendings: () => Promise.resolve({ proposals: [offer("h1", true), offer("h2", true)] }) });
+    core.refresh(); await settle(); await settle();
+    expect(open(core)).toEqual(["h1", "h2"]);
+    expect(fake.cancelled).toEqual([]);
+  });
+
+  it("keeps the words of a send that landed as held when the page cannot be read", async () => {
+    const { core } = harness({ pages: [Promise.reject(new Error("connection down"))] });
+    await core.landed({ kind: "held" } as unknown as HeldMessageResponse, { id: "line-1", text: "two eggs" });
+    expect(core.state.entries.flatMap((e) => e.role === "user" ? [e.text] : [])).toEqual(["two eggs"]);
+  });
+
+  it("keep the mark when words correct them, and survive the estimate after", async () => {
+    const answers = [offer("h1"), offer("p2")];
+    const { core, fake } = harness({
+      pendings: () => Promise.resolve({ proposals: [offer("h1", true)] }),
+      send: () => Promise.resolve(answers.shift() as unknown as HandleTextResult),
+    });
+    core.refresh(); await settle(); await settle();
+    await core.send("half that");
+    await core.send("a banana");
+    expect(open(core)).toEqual(["h1", "p2"]);
+    expect(fake.cancelled).toEqual([]);
+  });
+
+  it("survive a new estimate said in the thread", async () => {
+    const { core, fake } = harness({
+      pendings: () => Promise.resolve({ proposals: [offer("h1", true)] }),
+      send: () => Promise.resolve(offer("p2") as unknown as HandleTextResult),
+    });
+    core.refresh(); await settle(); await settle();
+    await core.send("a banana");
+    expect(open(core)).toEqual(["h1", "p2"]);
+    expect(fake.cancelled).toEqual([]);
+  });
+});
 
 describe("a message typed in flight (calodex_app#4630)", () => {
   it("is queued behind the running turn, not dropped", async () => {
@@ -538,3 +584,126 @@ describe("the outbox (#708)", () => {
   });
 });
 
+
+describe("words the server holds for an account without access", () => {
+  const heldPage = (clientId: string): ChatHistoryResponse => page([{ ...userLine("two eggs", { clientId }), held: "waiting" } as ChatEntry]);
+
+  it("stay one plain message, with nothing drawn under it", async () => {
+    const { core } = harness({ send: () => Promise.resolve({ kind: "held", clientId: "c1" }), pages: [heldPage("c1")] });
+    await core.send("two eggs");
+    await settle();
+    expect(core.state.entries.map((e) => e.role)).toEqual(["user"]);
+    expect(core.state.entries[0]).toMatchObject({ text: "two eggs", held: "waiting" });
+    expect(core.state.busy).toBe(false);
+  });
+
+  it("held from the queue: the thread is read back and nothing else is drawn", async () => {
+    const { core } = harness({ pages: [heldPage("q1")] });
+    await core.landed({ kind: "held", clientId: "q1" }, { id: "q1", text: "two eggs" });
+    await settle();
+    expect(core.state.entries.map((e) => e.role)).toEqual(["user"]);
+  });
+});
+
+describe("two held lines answered after a purchase: an offer, then not food", () => {
+  const ts = (m: number) => new Date(Date.UTC(2026, 0, 1, 12, m)).toISOString();
+  const line = (id: string, seq: number, text: string, pendingId: string | null, held?: "waiting" | "failed"): ChatEntry =>
+    ({ id, seq, ts: ts(seq), role: "user", kind: "text", text, clientId: `c-${id}`, pendingId, ...(held ? { held } : {}) });
+  const offer = {
+    kind: "proposed", pendingId: "p-eggs", held: true, date: TODAY, expiresAt: ts(59),
+    analysis: { isFood: true, items: [], kcal: 493, protein_g: 58, carbs_g: 5, fat_g: 26, satfat_g: 5, fiber_g: 1, sugar_g: 1, sodium_mg: 1, confidence: "high", notes: "", healthScore: null, verdicts: {} },
+  } as unknown as MealProposed;
+  /** The rows as drawn: each of the person's lines with what stands under it. */
+  const drawn = (core: ChatCore) => chatRows(core.state.entries, Date.parse(ts(10))).flatMap((r) => r.kind === "me"
+    ? [`${r.entry.role === "user" ? r.entry.text : ""} | ${r.outcome?.role === "assistant" ? r.outcome.result.kind : "-"} | ${r.state}`]
+    : []);
+  const answered = () => page([line("1", 1, "two eggs and toast", "p-eggs"), line("2", 2, "half that", null, "failed")]);
+  const want = ["two eggs and toast | proposed | ok", "half that | - | failed"];
+
+  const read = async (pages: ChatHistoryResponse[], reads: number) => {
+    const { core } = harness({ pages, pendings: async () => ({ proposals: [offer] }) });
+    for (let i = 0; i < reads; i++) { core.refresh(); await settle(); }
+    return drawn(core);
+  };
+
+  it("keeps the offer under its own line when the thread is read again", async () => {
+    expect(await read([answered(), answered()], 2)).toEqual(want);
+  });
+
+  it("takes a page that only marks a waiting line as failed", async () => {
+    const waiting = page([line("2", 2, "half that", null, "waiting")]);
+    const failed = page([line("2", 2, "half that", null, "failed")]);
+    const { core } = harness({ pages: [waiting, failed] });
+    for (let i = 0; i < 2; i++) { core.refresh(); await settle(); }
+    expect(drawn(core)).toEqual(["half that | - | failed"]);
+  });
+
+  it("in the phone's order (thread read before the answer, offers after it) is right by the next tick", async () => {
+    const early = page([line("1", 1, "two eggs and toast", null, "waiting"), line("2", 2, "half that", null, "waiting")]);
+    expect(await read([early, answered()], 2)).toEqual(want);
+  });
+
+  const toast = { ...offer, pendingId: "p-toast" };
+  const two = () => page([line("1", 1, "two eggs", "p-eggs"), line("2", 2, "toast", "p-toast")]);
+  const both = ["two eggs | proposed | ok", "toast | proposed | ok"];
+  const open = async (o: Parameters<typeof harness>[0]) => {
+    const h = harness(o);
+    h.core.refresh();
+    await settle();
+    return h;
+  };
+  const again = async (core: ChatCore, times = 1) => { for (let i = 0; i < times; i++) { core.refresh(); await settle(); } };
+
+  it("stands two offers each under its own line, in the order written, however often they are read", async () => {
+    const { core } = await open({ pages: [two(), two(), two(), two()], pendings: async () => ({ proposals: [offer, toast] }) });
+    expect(drawn(core)).toEqual(both);
+    const ids = core.state.entries.map((e) => e.id);
+    await again(core, 3);
+    expect(core.state.entries.map((e) => e.id)).toEqual(ids);
+    expect(drawn(core)).toEqual(both);
+  });
+
+  it("keeps an offer whose line is not on the loaded page", async () => {
+    const without = () => page([line("2", 2, "half that", null, "failed")]);
+    const { core } = await open({ pages: [without(), without()], pendings: async () => ({ proposals: [offer] }) });
+    await again(core);
+    expect(core.state.entries.filter((e) => e.role === "assistant").map((e) => e.role === "assistant" && e.result.kind)).toEqual(["proposed"]);
+  });
+
+  it("leaves a turn typed after the purchase last", async () => {
+    const { core } = await open({ pages: [answered(), answered(), answered()], pendings: async () => ({ proposals: [offer] }) });
+    await core.send("a banana");
+    expect(drawn(core)).toEqual([...want, "a banana | - | ok"]);
+  });
+
+  it("leaves an ordinary offer corrected in Chat under the correction after a read", async () => {
+    const { held: _, ...plain } = offer;
+    const fixed: MealProposed = { ...plain, analysis: { ...plain.analysis, kcal: 246 } };
+    const before = () => page([line("1", 1, "two eggs and toast", "p-eggs")]);
+    // The server leaves the correcting line without an offer id of its own.
+    const after = () => page([...before().entries, { id: "2", seq: 2, ts: ts(2), role: "user", kind: "text", text: "half that", clientId: "c1", pendingId: null }]);
+    let proposals = [plain];
+    const { core } = await open({
+      pages: [before(), after(), after()], pendings: async () => ({ proposals }),
+      send: async () => { proposals = [fixed]; return fixed; },
+    });
+    await core.send("half that");
+    await again(core);
+    expect(drawn(core)).toEqual(["two eggs and toast | - | ok", "half that | proposed | ok"]);
+  });
+
+  for (const action of ["confirm", "cancel"] as const) {
+    it(`leaves the second offer where it is after the first is ${action === "confirm" ? "logged" : "refused"}`, async () => {
+      let open_ = [offer, toast];
+      const { core } = await open({
+        pages: [two(), two(), two(), two()], pendings: async () => ({ proposals: open_ }),
+        confirm: async () => ({ kind: "logged", mealId: "p-eggs", analysis: offer.analysis, date: TODAY, totals: {}, hint: null } as unknown as ConfirmMealResult),
+      });
+      const first = core.state.entries.find((e) => e.role === "assistant" && e.result.kind === "proposed" && e.result.pendingId === "p-eggs")!;
+      open_ = [toast];
+      await core[action](first.id, "p-eggs");
+      await again(core);
+      expect(drawn(core).at(-1)).toBe("toast | proposed | ok");
+    });
+  }
+});

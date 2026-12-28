@@ -11,7 +11,7 @@
 // for what a route refuses before the engine runs, and the LAST LINE of the stream for what the
 // engine refuses on the photo route, whose 200 went out with the first byte. What is under test
 // there is what the page does with the answer, not the cap behind it.
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { DayResponse, ProfileResponse } from "@eait/shared/contract";
 import { REAL_MODEL, expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
@@ -290,6 +290,20 @@ test("a held proposal survives a reload, and Log it still logs it (#530)", async
   await page.getByRole("button", { name: "Log it" }).click();
   await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(0);
   await expect(page.locator(".thread li.me .card")).toContainText("kcal");
+});
+
+test("an offer for an earlier day names that day, not today", async ({ inWebApp: page }) => {
+  await page.getByPlaceholder(ASK).fill("a banana");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".prop")).toContainText("Logging to today, look right?");
+  // The same offer, as one typed on an earlier day comes back: a held line is answered later.
+  await page.route("**/api/v1/meals/pending*", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { proposals: { date: string }[] };
+    await route.fulfill({ response: res, json: { ...body, proposals: body.proposals.map((p) => ({ ...p, date: "2026-01-05" })) } });
+  });
+  await page.reload();
+  await expect(page.locator(".prop")).toContainText("Logging to Monday 5 January — look right?");
 });
 
 test("dropping a proposal the server no longer holds is what was asked, and says nothing", async ({ inWebApp: page }) => {
@@ -951,4 +965,390 @@ test("reduced motion: the thread arrives at its end state, nothing still animati
   const opacity = await page.evaluate<string>(
     `getComputedStyle(document.querySelector(".thread li.me")).opacity`);
   expect(opacity).toBe("1");
+});
+
+// Typed words the server holds for an account without access, as the thread draws them.
+const WRITTEN = new Date(Date.now() - 2 * 86_400_000).toISOString();
+const heldLine = (held: "waiting" | "failed") => ({
+  id: "held-1", seq: 1, ts: WRITTEN, role: "user", kind: "text", text: "two boiled eggs", clientId: "c-held", pendingId: null, held,
+});
+
+test("a held message that got no answer is a failed send; Resend is one send that names it", async ({ inWebApp: page }) => {
+  const line = { ...heldLine("failed"), capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true };
+  const bodies: unknown[] = [];
+  let deletes = 0;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: bodies.length === 0 ? [line] : [], before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => { deletes++; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.route("**/api/v1/messages", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const body = r.request().postDataJSON() as { clientId: string };
+    bodies.push(body);
+    return r.fulfill({ json: { kind: "held", clientId: body.clientId } });
+  });
+  await page.reload();
+  await resendHeld(page);
+  await expect.poll(() => bodies).toEqual([{ text: "two boiled eggs", clientId: "held-1", replacesLineId: "held-1", capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, holdUnpaid: true }]);
+  expect(deletes).toBe(0);
+});
+
+test("a waiting message is a plain line, and its answer appears on the open screen once there is access", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/profile", async (r) => {
+    const res = await r.fetch();
+    const me = await res.json() as ProfileResponse;
+    await r.fulfill({ response: res, json: { ...me, entitlement: { ...me.entitlement, active: true } } });
+  });
+  let reads = 0;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: ++reads < 2 ? [heldLine("waiting")] : [
+    { ...heldLine("waiting"), held: undefined },
+    { id: "a-1", seq: 2, ts: new Date().toISOString(), role: "assistant", kind: "text", text: "Logged in your thread.", speaker: null },
+  ] } }));
+  await page.reload();
+  const line = page.locator(".thread li.me", { hasText: "two boiled eggs" });
+  await expect(line).not.toHaveClass(/failed|refused|pending/);
+  await expect(page.locator(".thread")).toContainText("Logged in your thread.", { timeout: 15_000 });
+});
+
+for (const [how, fail] of [
+  ["gets no answer", (r: Route) => r.abort("connectionreset")],
+  ["is refused", (r: Route) => r.fulfill({ status: 429, json: { error: "cap-exceeded", scope: "user" } })],
+] as const) {
+  test(`Resend of a held message whose new send ${how} keeps the words in the thread`, async ({ inWebApp: page }) => {
+    await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [heldLine("failed")], before: null } }));
+    await page.route("**/api/v1/messages", (r) => (r.request().method() === "POST" ? fail(r) : r.fallback()));
+    await page.reload();
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/api/v1/messages"));
+    await resendHeld(page);
+    await sent;
+    await page.waitForTimeout(500);
+    await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toHaveCount(1);
+    await page.reload();
+    await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toHaveCount(1);
+  });
+}
+
+test("a meal corrected by words and held by the server opens Chat", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const bodies: unknown[] = [];
+  await page.route("**/api/v1/meals/update/queue", (r) => {
+    bodies.push(r.request().postDataJSON());
+    return r.fulfill({ status: 202, json: { kind: "held", clientId: (r.request().postDataJSON() as { clientId: string }).clientId } });
+  });
+  const day = await (await page.request.get("/v1/diary/day", { headers: { authorization: `Bearer ${await sessionToken(page)}` } })).json() as DayResponse;
+  const id = day.meals[0]!.id;
+  await page.goto(`#/meal/${id}?fix`);
+  await page.locator(".mfix .fixfield").fill("the rice was 200g");
+  await page.locator(".mfix .cta.p").click();
+  await expect(page).toHaveURL(/#\/chat/);
+  expect(bodies).toEqual([expect.objectContaining({ kind: "note", text: "the rice was 200g", holdUnpaid: true })]);
+});
+
+const heldLines = (page: Page) => page.locator(".thread li.me", { hasText: "two boiled eggs" });
+
+test("Resend with no connection keeps the words once, over a reload, and sends them once after", async ({ inWebApp: page }) => {
+  let offline = false;
+  const sends: { clientId: string }[] = [];
+  await page.route("**/api/v1/messages?**", (r) => offline ? r.abort("internetdisconnected")
+    : r.fulfill({ json: { entries: sends.length === 0 ? [heldLine("failed")] : [], before: null } }));
+  await page.route("**/api/v1/messages", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    if (offline) return r.abort("internetdisconnected");
+    const body = r.request().postDataJSON() as { clientId: string };
+    sends.push(body);
+    return r.fulfill({ json: { kind: "held", clientId: body.clientId } });
+  });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  offline = true;
+  await resendHeld(page);
+  await expect(page.locator(".thread li.me.pending")).toHaveCount(1);
+  await expect(heldLines(page)).toHaveCount(1);
+  offline = false;
+  await page.reload();
+  await expect.poll(() => sends.map((b) => b.clientId)).toEqual(["held-1"]);
+});
+
+test("a Resend whose answer was lost is asked again under the same id", async ({ inWebApp: page }) => {
+  const ids: string[] = [];
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [heldLine("failed")], before: null } }));
+  await page.route("**/api/v1/messages", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    const { clientId } = r.request().postDataJSON() as { clientId: string };
+    ids.push(clientId);
+    return ids.length === 1 ? r.abort("connectionreset") : r.fulfill({ json: { kind: "held", clientId } });
+  });
+  await page.reload();
+  await resendHeld(page);
+  await expect.poll(() => ids.length).toBe(1);
+  await expect(heldLines(page)).toHaveCount(1);
+  await page.evaluate("dispatchEvent(new Event('online'))");
+  await expect.poll(() => ids).toEqual(["held-1", "held-1"]);
+});
+
+for (const [how, status] of [["goes with its line", 200], ["stays when its line cannot be deleted", 500]] as const) {
+  test(`Delete on a refused Resend ${how}`, async ({ inWebApp: page }) => {
+    let entries: unknown[] = [heldLine("failed")];
+    await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+    await page.route("**/api/v1/messages", (r) => r.request().method() === "POST"
+      ? r.fulfill({ status: 429, json: { error: "cap-exceeded", scope: "user" } }) : r.fallback());
+    await page.route("**/api/v1/messages/held-1", (r) => {
+      if (status === 200) entries = [];
+      return r.fulfill({ status, json: status === 200 ? { kind: "deleted" } : { error: "internal" } });
+    });
+    await page.reload();
+    await resendHeld(page);
+    const kept = page.locator(".thread li.me.refused", { hasText: "two boiled eggs" });
+    await expect(kept).toHaveCount(1);
+    const asked = page.waitForResponse((res) => res.url().endsWith("/api/v1/messages/held-1"));
+    await kept.getByRole("button", { name: "Delete", exact: true }).first().click();
+    await asked;
+    await page.waitForTimeout(500);
+    await expect(heldLines(page)).toHaveCount(status === 200 ? 0 : 1);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Send", exact: true })).toBeAttached();
+    await page.waitForTimeout(500);
+    await expect(heldLines(page)).toHaveCount(status === 200 ? 0 : 1);
+  });
+}
+
+const entitle = (page: Page) => page.route("**/api/v1/profile", async (r) => {
+  const res = await r.fetch();
+  const me = await res.json() as ProfileResponse;
+  await r.fulfill({ response: res, json: { ...me, entitlement: { ...me.entitlement, active: true } } });
+});
+
+const heldOffer = { held: true, kind: "proposed", pendingId: "p-held", date: "2026-09-27", expiresAt: new Date(Date.now() + 600_000).toISOString(),
+  analysis: { isFood: true, kcal: 143, protein_g: 13, carbs_g: 1, fat_g: 10, satfat_g: 3, fiber_g: 0, sugar_g: 1, sodium_mg: 140,
+    items: [{ name: "boiled eggs", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+  verdictLabels: [], verdictInline: "" };
+
+test("a held meal answered with an offer shows its card on the open screen, not a failed send", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let reads = 0;
+  const offer = heldOffer;
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: reads < 2 ? [] : [offer] } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries:
+    [++reads < 2 ? heldLine("waiting") : { ...heldLine("waiting"), held: undefined, pendingId: "p-held" }] } }));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".thread li.me.failed")).toHaveCount(0);
+});
+
+test("two held messages, an offer and then not food: the offer stands under its own line and the second is a failed send", async ({ inWebApp: page }) => {
+  await entitle(page);
+  const second = { ...heldLine("waiting"), id: "held-2", seq: 2, text: "half that", clientId: "c-held-2" };
+  // The phone's real order: the thread is read just before the first answer, the offers just after.
+  let answered = false;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: answered
+    ? [{ ...heldLine("waiting"), held: undefined, pendingId: "p-held" }, { ...second, held: "failed" }]
+    : [heldLine("waiting"), second] } }));
+  await page.route("**/api/v1/meals/pending", (r) => { answered = true; return r.fulfill({ json: { proposals: [heldOffer] } }); });
+  await page.reload();
+  const lines = page.locator(".thread li.me");
+  await expect(lines.filter({ hasText: "half that" })).toHaveClass(/failed/, { timeout: 15_000 });
+  await expect(lines.filter({ hasText: "half that" }).getByRole("button", { name: "Resend", exact: true })).toBeVisible();
+  const underFirst = async () => {
+    await expect(lines.filter({ hasText: "two boiled eggs" }).getByRole("button", { name: "Log it" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(1);
+  };
+  await underFirst();
+  await page.reload();
+  await underFirst();
+});
+
+const resendHeld = (page: Page) => page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+
+test("Resend with no profile read deletes nothing", async ({ inWebApp: page }) => {
+  let deletes = 0;
+  let sends = 0;
+  await page.route("**/api/v1/messages", (r) => { if (r.request().method() === "POST") sends++; return r.fallback(); });
+  await page.route("**/api/v1/profile", (r) => r.fulfill({ status: 500, json: { error: "internal" } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [heldLine("failed")], before: null } }));
+  await page.route("**/api/v1/messages/held-1", (r) => { deletes++; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.reload();
+  await resendHeld(page);
+  await expect(page.getByRole("alert")).not.toBeEmpty();
+  expect(deletes).toBe(0);
+  expect(sends).toBe(0);
+});
+
+test("reading a thread that has not changed does not redraw it", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let reads = 0;
+  await page.route("**/api/v1/messages?**", (r) => { reads++; return r.fulfill({ json: { entries: [heldLine("waiting")], before: null } }); });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  await page.evaluate("document.querySelector('.thread li.me').dataset.kept = '1'");
+  const seen = reads;
+  await expect.poll(() => reads, { timeout: 15_000 }).toBeGreaterThan(seen + 1);
+  await expect(page.locator(".thread li.me[data-kept]")).toHaveCount(1);
+});
+
+test("a thread read that answers after a newer one is not drawn over it", async ({ inWebApp: page }) => {
+  await entitle(page);
+  const waiting = { ...heldLine("waiting"), id: "held-2", seq: 2, text: "a banana", clientId: "c-2" };
+  let entries: unknown[] = [heldLine("failed"), waiting];
+  let slow = false;
+  let release = (): void => {};
+  let stuck = (): void => {};
+  const released = new Promise<void>((done) => { release = done; });
+  const asked = new Promise<void>((done) => { stuck = done; });
+  await page.route("**/api/v1/messages?**", async (r) => {
+    const now = entries;
+    if (slow) { slow = false; stuck(); await released; }
+    await r.fulfill({ json: { entries: now, before: null } });
+  });
+  await page.route("**/api/v1/messages/held-1", (r) => { entries = [waiting]; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  slow = true;
+  await asked;
+  await page.locator(".thread li.me.failed .bang").click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(heldLines(page)).toHaveCount(0);
+  release();
+  await page.waitForTimeout(500);
+  // Counted once, not waited for: the next read would take the line away again.
+  expect(await heldLines(page).count()).toBe(0);
+});
+
+const answeredLine = (id: string, seq: number) => ({ ...heldLine("waiting"), id, seq, text: "a banana", clientId: `c-${id}`, held: undefined, pendingId: "p-held" });
+const waitingLine = { ...heldLine("waiting"), id: "held-2", seq: 2, text: "a banana", clientId: "c-held-2" };
+
+test("an offers read that outlives a newer draw does not paint its older thread", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let entries: unknown[] = [heldLine("failed"), waitingLine];
+  let slow = false;
+  let release = (): void => {};
+  let stuck = (): void => {};
+  const released = new Promise<void>((done) => { release = done; });
+  const asked = new Promise<void>((done) => { stuck = done; });
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/meals/pending", async (r) => {
+    if (slow) { slow = false; stuck(); await released; }
+    await r.fulfill({ json: { proposals: [] } });
+  });
+  await page.route("**/api/v1/messages/held-1", (r) => { entries = [answeredLine("held-2", 2)]; return r.fulfill({ json: { kind: "deleted" } }); });
+  await page.reload();
+  await expect(heldLines(page)).toHaveCount(1);
+  slow = true;
+  entries = [heldLine("failed"), answeredLine("held-2", 2)];
+  await asked;
+  await page.locator(".thread li.me.failed .bang").click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(heldLines(page)).toHaveCount(0);
+  release();
+  await page.waitForTimeout(500);
+  expect(await heldLines(page).count()).toBe(0);
+});
+
+test("an offers read that fails leaves the answered line plain and is tried again", async ({ inWebApp: page }) => {
+  await entitle(page);
+  let entries: unknown[] = [waitingLine];
+  let failing = true;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries, before: null } }));
+  await page.route("**/api/v1/meals/pending", (r) => failing
+    ? r.fulfill({ status: 500, json: { error: "internal" } })
+    : r.fulfill({ json: { proposals: entries[0] === waitingLine ? [] : [heldOffer] } }));
+  await page.reload();
+  const line = page.locator(".thread li.me", { hasText: "a banana" });
+  await expect(line).toHaveCount(1);
+  const refused = page.waitForResponse((res) => res.url().endsWith("/meals/pending"));
+  entries = [answeredLine("held-2", 2)];
+  await refused;
+  await page.waitForTimeout(500);
+  expect(await page.locator(".thread li.me.failed").count()).toBe(0);
+  failing = false;
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("two held offers each stand under their own line, and each is logged by itself", async ({ inWebApp: page }) => {
+  const second = { ...heldOffer, pendingId: "p-two" };
+  let proposals: unknown[] = [heldOffer, second];
+  const confirmed: string[] = [];
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: [
+    { ...answeredLine("held-2", 2), text: "a banana" },
+    { ...answeredLine("held-3", 3), text: "an apple", pendingId: "p-two" },
+  ] } }));
+  await page.route("**/api/v1/meals/pending/*/confirm", (r) => {
+    confirmed.push(r.request().url().split("/").at(-2)!);
+    proposals = [second];
+    return r.fulfill({ json: { kind: "expired" } });
+  });
+  await page.reload();
+  const first = page.locator(".thread li.me", { hasText: "a banana" });
+  const other = page.locator(".thread li.me", { hasText: "an apple" });
+  await expect(first.getByRole("button", { name: "Log it" })).toHaveCount(1);
+  await expect(other.getByRole("button", { name: "Log it" })).toHaveCount(1);
+  await expect(page.locator(".thread li.me.failed")).toHaveCount(0);
+  await first.getByRole("button", { name: "Log it" }).click();
+  await expect.poll(() => confirmed).toEqual(["p-held"]);
+  await expect(first.getByRole("button", { name: "Log it" })).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Log it" })).toHaveCount(1);
+});
+
+const cancels = (page: Page) => {
+  const asked: string[] = [];
+  return { asked, watch: page.route("**/api/v1/meals/pending/*/cancel", (r) => { asked.push(r.request().url().split("/").at(-2)!); return r.fulfill({ json: { kind: "cancelled" } }); }) };
+};
+const proposedAnswer = (pendingId: string) => ({ ...heldOffer, held: undefined, pendingId });
+
+test("a new meal typed after Home read a held offer does not cancel it", async ({ inWebApp: page }) => {
+  // Past the first meal: before it, Home draws no offer card.
+  await logMeal(page);
+  const { asked, watch } = cancels(page);
+  await watch;
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: [heldOffer] } }));
+  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? r.fulfill({ json: proposedAnswer("p-new") }) : r.fallback());
+  await page.goto("/#/");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
+  // Home hides its composer while a card is up; the offer it read stays the page's one in Chat.
+  await page.evaluate("location.hash = '#/chat'");
+  await page.locator(".comp textarea, .comp input[type=text]").first().fill("a banana");
+  const answered = page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/messages"));
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await answered;
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+});
+
+test("a held offer corrected by words is still not cancelled by the next meal", async ({ inWebApp: page }) => {
+  const { asked, watch } = cancels(page);
+  await watch;
+  const answers = [proposedAnswer("p-held"), proposedAnswer("p-new")];
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: [heldOffer] } }));
+  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? r.fulfill({ json: answers.shift() }) : r.fallback());
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
+  for (const text of ["half that", "a banana"]) {
+    const answered = page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/messages"));
+    await page.locator(".comp textarea, .comp input[type=text]").first().fill(text);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await answered;
+    await page.waitForTimeout(500);
+  }
+  expect(asked).toEqual([]);
+});
+
+test("No on a held offer takes its card at once, though the offers cannot be read", async ({ inWebApp: page }) => {
+  const { watch } = cancels(page);
+  await watch;
+  let failing = false;
+  await page.route("**/api/v1/meals/pending", (r) => failing ? r.fulfill({ status: 500, json: { error: "internal" } }) : r.fulfill({ json: { proposals: [heldOffer] } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: [answeredLine("held-2", 2)] } }));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
+  failing = true;
+  await page.getByRole("button", { name: "No", exact: true }).click();
+  await page.waitForTimeout(800);
+  await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(0);
+});
+
+test("a resent correction whose meal is gone says so on the line", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [{ ...heldLine("failed"), focusMealId: "gone", focusMealNote: true }], before: null } }));
+  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? r.fulfill({ json: { kind: "target-gone", on: "correction" } }) : r.fallback());
+  await page.reload();
+  await resendHeld(page);
+  await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toContainText("There is no meal open here to change.");
 });
