@@ -4385,7 +4385,11 @@ export async function postgresStore(
       return rows.length > 0 ? String(rows[0].into_id) : null;
     },
 
-    async moveEntitlement(fromUserId, intoUserId, eventAtIso) {
+    async moveEntitlement(fromUserIdArg, intoUserIdArg, eventAtIso) {
+      // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account.
+      // Lowered BEFORE the self-transfer guard, so 'from' equal to 'into' in another case is still
+      // the same account — and so `held` below is never read through the caller's casing (#1399).
+      const fromUserId = fromUserIdArg.toLowerCase(), intoUserId = intoUserIdArg.toLowerCase();
       if (fromUserId === intoUserId) return false;
       // Both rows locked, the shared rule applied, both written back, all in one transaction: the
       // decision reads only rows this transaction holds, so a concurrent delivery waits for it.

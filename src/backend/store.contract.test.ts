@@ -8056,6 +8056,41 @@ if (PG_URL) {
       }
     });
   });
+
+  // Same case gap, the safe side of it (#1399): `moveEntitlement` read both records off a map
+  // keyed on Postgres's lowercase ids, so a caller-cased id missed and the transfer answered
+  // false. A delivery can still be lost — RevenueCat retries and gives up — so the ids are
+  // lowered once at the boundary, the way `grantReferralWeek` already does.
+  describe("an entitlement transfer under an upper-cased id — postgres", () => {
+    const sub = { expiresAt: "2026-10-24T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-20T10:00:00.000Z" };
+    it("moves the period whichever side's id is cased", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+        const [a, b, c, d] = [await mk(), await mk(), await mk(), await mk()];
+        await s.putEntitlement(a, sub);
+        expect(await s.moveEntitlement(a.toUpperCase(), b, "2026-08-21T10:00:00.000Z")).toBe(true);
+        expect(await s.getEntitlement(b)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+        expect(await s.getEntitlement(a)).toMatchObject({ expiresAt: null });
+        await s.putEntitlement(c, sub);
+        expect(await s.moveEntitlement(c, d.toUpperCase(), "2026-08-21T10:00:00.000Z")).toBe(true);
+        expect(await s.getEntitlement(d)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+      } finally {
+        await s.close();
+      }
+    });
+    it("still answers false when from and into are one account in two cases", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const { userId } = await s.upsertDeviceUser(device(), "en");
+        await s.putEntitlement(userId, sub);
+        expect(await s.moveEntitlement(userId.toUpperCase(), userId, "2026-08-21T10:00:00.000Z")).toBe(false);
+        expect(await s.getEntitlement(userId)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+      } finally {
+        await s.close();
+      }
+    });
+  });
   pendingLifetime("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   pairingCodes("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   mcpCredentials("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
