@@ -16,6 +16,7 @@ import { blankProfile, type ProfilePatch } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { claimCode } from "./pairing.ts";
 import { followNewestWeighIn, newestWeighIn } from "./weights.ts";
+import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 
 /**
  * An account is anonymous while `device` is the only thing that SIGNS ANYBODY IN to it.
@@ -174,6 +175,7 @@ export async function completeSignIn(
           console.error(`[eait] merged weight not followed: ${(e as Error)?.message ?? e}`);
         });
       }
+      await releaseHeldMessagesAfterAccess(deps, existing);
     }
   } else {
     // Two accounts that both have real identities. Merging them is a decision with no safe

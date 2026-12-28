@@ -128,7 +128,7 @@ export const API: readonly Endpoint[] = [
   { route: "mealUpdateQueue", method: "POST", path: "/v1/meals/update/queue", auth: "bearer",
     summary: "Queue a change to a logged meal: an ingredient edit, a chat correction or a re-read of the photo. 202 once queued; follow it on the photo job route. `clientId` is required and is the job id.",
     request: { json: "MealUpdateRequest" },
-    responses: { 202: "PhotoQueuedResponse", 400: ERROR, 429: ERROR } },
+    responses: { 202: "MealUpdateQueuedResponse", 400: ERROR, 429: ERROR } },
   { route: "photoJob", method: "GET", path: "/v1/meals/photo/queue/{id}", auth: "bearer",
     summary: "A queued photo's state. Streams a snapshot per change with `accept: application/x-ndjson`, the settled one last.",
     responses: { 200: "PhotoJob", 404: ERROR }, stream: "PhotoJob" },

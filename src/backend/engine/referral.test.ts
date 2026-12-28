@@ -66,6 +66,38 @@ it("tells the client where the live subscription was bought (calodex_app#4899, F
   expect(await source({ store: "RC_BILLING", expirationAtMs: Date.now() - DAY })).toBeNull();
 });
 
+it("wakes the referrer's held words on the friend's payment, again when the webhook retries", async () => {
+  const { referrer, friend } = await pair();
+  expect(await store.holdMessage(referrer, { clientId: "held-referral", text: "what did you eat?", maxActive: 1 })).not.toBe("cap");
+
+  // The first delivery grants the reward, but its release pass dies before it reads the backlog.
+  // RevenueCat's retry is refused by the reward write as already applied; it is still the hook that
+  // must name the referrer, or the words wait for the minutes-wide net for no reason.
+  let failRelease = true;
+  const active = store.activeHeldMessages.bind(store);
+  deps.store = new Proxy(store, {
+    get(target, prop) {
+      if (prop === "activeHeldMessages") {
+        return async (...args: Parameters<Store["activeHeldMessages"]>) => {
+          if (failRelease) throw new Error("release worker lost");
+          return active(...args);
+        };
+      }
+      return Reflect.get(target, prop);
+    },
+  });
+  const first = paid(friend);
+  await applyRevenueCatEvent(deps, first);
+  expect((await store.getHeldMessage(referrer, "held-referral"))?.state).toBe("held");
+
+  failRelease = false;
+  await applyRevenueCatEvent(deps, {
+    ...first, eventTimestampMs: first.eventTimestampMs + 1000,
+  });
+  expect((await store.getHeldMessage(referrer, "held-referral"))?.state).toBe("released");
+  expect(await store.getJob(referrer, "held-referral")).not.toBeNull();
+});
+
 describe("redeeming a friend's link", () => {
   it("accepts the link or the code as typed, and starts the friend's week at once", async () => {
     const referrer = await account();

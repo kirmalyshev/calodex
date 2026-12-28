@@ -38,6 +38,7 @@ import { type ChatMessage,
   type AdminRecognition, type AdminRecognitionListRow,
   PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
   MCP_USED_REFRESH_MS, type McpTokenPair,
+  HELD_ANSWER_SEQ_RESERVE, HELD_MESSAGE_TRANSITIONS, type HeldMessage, type HeldMessageState, type HeldLinePatch,
 } from "./store.ts";
 
 /**
@@ -118,6 +119,7 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   onboarding_assignments: "user_id",
   onboarding_served: "user_id",
   chat_messages: "user_id",
+  held_messages: "user_id",
   push_tokens: "user_id",
   push_slot: "user_id",
   push_claim: "user_id",
@@ -153,6 +155,8 @@ export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">>
   users: "own", meals: "own", meal_photos: "moves", pendings: "moves", portion_corrections: "moves", saved_meals: "own",
   analyses: "moves", llm_calls: "moves", recognitions: "moves", turns: "own",
   onboarding_events: "moves", onboarding_assignments: "own", onboarding_served: "moves", chat_messages: "moves",
+  // The same client id on both sides cannot happen from one phone; if it ever does, the survivor's row stands.
+  held_messages: "own",
   // An address, not a credential: the same phone is now signed into the real account.
   push_tokens: "moves",
   push_slot: "own", push_claim: "own", send_log: "moves", push_open: "moves", campaign_send: "own",
@@ -1092,8 +1096,13 @@ create table if not exists pendings (
   user_id    uuid not null references users(id) on delete cascade,
   analysis   jsonb not null,
   date       text not null,
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  captured_at timestamptz,
+  held_client_id text
 );
+
+alter table pendings add column if not exists captured_at timestamptz;
+alter table pendings add column if not exists held_client_id text;
 
 -- Browser pairing codes, as SHA-256 hashes. Issue #209.
 --
@@ -1575,6 +1584,34 @@ alter table chat_messages add column if not exists model text;
 -- than a turn that cost nothing.
 alter table chat_messages add column if not exists analysis_id bigint;
 create index if not exists chat_messages_user_seq_idx on chat_messages(user_id, seq desc);
+
+-- A typed message accepted before access: the user's line is already in chat_messages,
+-- and this row is the server's promise to answer it once the account has access. line_seq is that
+-- line; answer_seqs are bigserial positions consumed in the same write, so the answer is later
+-- inserted under its own message without a second ordering column. captured_at is when the phone
+-- says the words were typed; the release, not the hold, decides whether a model ever reads them.
+create table if not exists held_messages (
+  user_id      uuid not null references users(id) on delete cascade,
+  client_id    text not null,
+  text         text not null,
+  focus_meal_id uuid,
+  focus_note   boolean not null default false,
+  captured_at  timestamptz,
+  timezone     text,
+  line_seq     bigint not null,
+  answer_seqs  bigint[] not null,
+  state        text not null check (state in ('held','released','answered','failed','removed')),
+  created_at   timestamptz not null default now(),
+  released_at  timestamptz,
+  settled_at   timestamptz,
+  primary key (user_id, client_id),
+  check (cardinality(answer_seqs) = ${HELD_ANSWER_SEQ_RESERVE})
+);
+create index if not exists held_messages_active_idx on held_messages(user_id, line_seq)
+  where state in ('held','released');
+--- Terminal rows outlive the backlog: a failed line must still find its state by the thread line it
+--- belongs to, without scanning every held message the account ever wrote.
+create index if not exists held_messages_line_idx on held_messages(user_id, line_seq);
 
 -- Push tokens. ONE ROW PER DEVICE, keyed on the token itself rather than on (user, token).
 --
@@ -2184,6 +2221,35 @@ function toChat(r: Record<string, unknown>): ChatMessage {
     intent: (r.intent as ChatMessage["intent"]) ?? null,
     model: (r.model as string | null) ?? null,
     analysisId: r.analysis_id === null || r.analysis_id === undefined ? null : String(r.analysis_id),
+    ...(r.held_state === null || r.held_state === undefined ? {} : {
+      heldState: r.held_state as HeldMessageState,
+      heldCapturedAt: r.held_captured_at === null || r.held_captured_at === undefined ? null : new Date(r.held_captured_at as string | Date).toISOString(),
+      heldFocusMealId: (r.held_focus_meal_id as string | null) ?? null,
+      heldFocusMealNote: r.held_focus_note === true,
+    }),
+  };
+}
+
+const toBigintArray = (v: unknown): number[] => {
+  if (Array.isArray(v)) return v.map(Number);
+  if (typeof v === "string" && v.startsWith("{") && v.endsWith("}")) {
+    return v.slice(1, -1).split(",").filter((x) => x !== "").map(Number);
+  }
+  return [];
+};
+
+function toHeld(r: Record<string, unknown>): HeldMessage {
+  return {
+    userId: String(r.user_id), clientId: String(r.client_id), text: String(r.text),
+    focusMealId: (r.focus_meal_id as string | null) ?? null,
+    focusMealNote: r.focus_note === true,
+    capturedAt: r.captured_at === null || r.captured_at === undefined ? null : new Date(r.captured_at as string | Date).toISOString(),
+    timezone: (r.timezone as string | null) ?? null,
+    lineSeq: num(r.line_seq), answerSeqs: toBigintArray(r.answer_seqs),
+    state: r.state as HeldMessageState,
+    createdAt: new Date(r.created_at as string | Date).getTime(),
+    releasedAt: r.released_at === null || r.released_at === undefined ? null : new Date(r.released_at as string | Date).getTime(),
+    settledAt: r.settled_at === null || r.settled_at === undefined ? null : new Date(r.settled_at as string | Date).getTime(),
   };
 }
 
@@ -2420,6 +2486,17 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   putFoodRefs: "unscoped",
   putOffProducts: "unscoped",
 
+  // Held typed messages: one account's rows, by the user id first argument — except the restart
+  // scan, which cannot know whom to scan before it reads the table.
+  holdMessage: 0,
+  getHeldMessage: 0,
+  activeHeldMessages: 0,
+  accessibleHeldAccounts: "unscoped",
+  releaseNextHeldMessage: 0,
+  settleHeldMessage: 0,
+  removeHeldMessage: 0,
+  writeHeldAnswer: 0,
+
   // ── The pool itself, and the election that lives beside it on its own connection.
   tryLeadership: "raw",
   releaseLeadership: "raw",
@@ -2450,6 +2527,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   // Its refund, from the same webhook: the referrer's row again.
   revokeReferralWeek: "unscoped",
   referralOf: "unscoped",
+  referrerOf: 0,
   // The invite page is opened by nobody signed in: the code names the referrer whose count it is.
   recordReferralOpen: "unscoped",
   // A refusal names nobody, and the admin's view counts every account's rows.
@@ -2929,6 +3007,76 @@ export async function postgresStore(
     const current = active.getStore();
     if (current) return body(current);
     return pool.begin((tx) => active.run(tx, () => body(tx))) as Promise<T>;
+  };
+
+  /** One thread line, at the sequence's next value or at an explicitly reserved one. */
+  const insertChatLine = async (
+    tx: TransactionSQL, userId: string, line: Parameters<Store["appendChat"]>[1][number], seq: number | null,
+  ): Promise<number> => {
+    const row = seq === null
+      ? await tx`
+        insert into chat_messages (id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
+        values (${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
+                ${"text" in line ? line.text : null},
+                ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
+                ${line.kind === "meal" ? line.event : null},
+                ${line.role === "user" && line.kind === "text" ? line.clientId ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null},
+                ${line.role === "assistant" ? line.speaker ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
+                ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
+                ${line.role === "user" ? line.analysisId ?? null : null})
+        returning seq`
+      : await tx`
+        insert into chat_messages (seq, id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
+        values (${seq}, ${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
+                ${"text" in line ? line.text : null},
+                ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
+                ${line.kind === "meal" ? line.event : null},
+                ${line.role === "user" && line.kind === "text" ? line.clientId ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null},
+                ${line.role === "assistant" ? line.speaker ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
+                ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
+                ${line.role === "user" ? line.analysisId ?? null : null})
+        returning seq`;
+    return num(row[0].seq);
+  };
+
+  /** The line's held words and any offer keyed to them go with the line, in the same statement batch. */
+  const clearHeldLineData = async (tx: TransactionSQL, userId: string, clientId: string): Promise<void> => {
+    if (HELD_MESSAGE_TRANSITIONS.held.includes("removed") && HELD_MESSAGE_TRANSITIONS.released.includes("removed")) {
+      await tx`
+        update held_messages set text = '',
+          state = case when state in ('held', 'released') then 'removed' else state end,
+          settled_at = case when state in ('held', 'released') then ${new Date(now())} else settled_at end
+        where user_id = ${userId} and client_id = ${clientId}`;
+    } else {
+      await tx`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
+    }
+    await tx`delete from pendings where user_id = ${userId} and held_client_id = ${clientId}`;
+  };
+
+  /**
+   * Delete one of this account's lines inside the caller's transaction. `failedHeldOnly` is the
+   * resend rule: the line goes only when the held row behind it is `failed`; every other line is
+   * ignored rather than an error.
+   */
+  const deleteChatLineInTx = async (
+    tx: TransactionSQL, userId: string, lineId: string, failedHeldOnly = false,
+  ): Promise<boolean> => {
+    if (!UUID.test(lineId)) return false;
+    const rows = failedHeldOnly
+      ? await tx`
+          delete from chat_messages c using held_messages h
+          where c.id = ${lineId} and c.user_id = ${userId}
+            and h.user_id = c.user_id and h.line_seq = c.seq and h.state = 'failed'
+          returning c.client_id`
+      : await tx`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
+    if (rows.length === 0) return false;
+    const clientId = rows[0].client_id as string | null;
+    if (clientId !== null) await clearHeldLineData(tx, userId, clientId);
+    return true;
   };
 
   /**
@@ -3899,6 +4047,11 @@ export async function postgresStore(
           update turns t set outcome = f.outcome from turns f
           where f.user_id = ${fromUserId} and t.user_id = ${intoUserId}
             and f.client_id = t.client_id and t.outcome is null and f.outcome is not null`;
+        // Held messages move under the same impossible-collision rule as turns: a client id both
+        // sides somehow hold keeps the survivor's row, and the other goes with the anonymous account.
+        await tx`
+          update held_messages set user_id = ${intoUserId} where user_id = ${fromUserId}
+            and client_id not in (select client_id from held_messages where user_id = ${intoUserId})`;
         // A source meal the real account already saved keeps ITS row; the other goes with the account.
         await tx`
           update saved_meals set user_id = ${intoUserId} where user_id = ${fromUserId}
@@ -4355,6 +4508,11 @@ export async function postgresStore(
         referredBy: (r.referred_by_code as string | null) ?? null, joined: num(r.joined),
         subscribed: num(r.subscribed), daysEarned: num(r.days), shares: num(r.shares),
       };
+    },
+
+    async referrerOf(userId) {
+      const rows = await sql`select referred_by from users where id = ${userId}`;
+      return rows.length === 0 ? null : ((rows[0].referred_by as string | null) ?? null);
     },
 
     async getEntitlement(userId) {
@@ -5931,8 +6089,9 @@ export async function postgresStore(
     async putPending(p: PendingMeal) {
       // `analysis` bound as the object — see `insertMeal` for why `JSON.stringify` stored text.
       await sql`
-        insert into pendings (id, user_id, analysis, date, expires_at)
-        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()}
+        insert into pendings (id, user_id, analysis, date, expires_at, captured_at, held_client_id)
+        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()},
+          ${p.capturedAt === undefined ? null : new Date(p.capturedAt).toISOString()}, ${p.heldClientId ?? null}
         where not exists (select 1 from meals where id = ${p.id} and user_id = ${p.userId})`;
     },
 
@@ -5966,6 +6125,8 @@ export async function postgresStore(
       return {
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date), expiresAt,
+        ...(r.captured_at ? { capturedAt: new Date(r.captured_at as string).toISOString() } : {}),
+        ...(r.held_client_id ? { heldClientId: String(r.held_client_id) } : {}),
       };
     },
 
@@ -5977,6 +6138,8 @@ export async function postgresStore(
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date),
         expiresAt: new Date(r.expires_at as string).getTime(),
+        ...(r.captured_at ? { capturedAt: new Date(r.captured_at as string).toISOString() } : {}),
+        ...(r.held_client_id ? { heldClientId: String(r.held_client_id) } : {}),
       }));
     },
 
@@ -5993,7 +6156,7 @@ export async function postgresStore(
 
     async landPending(userId, meal) {
       if (!(await methods.dropPending(userId, meal.id))) return false;
-      await sql`delete from pendings where user_id = ${userId}`;
+      await sql`delete from pendings where user_id = ${userId} and held_client_id is null`;
       return await methods.insertMeal(meal);
     },
 
@@ -6590,38 +6753,33 @@ export async function postgresStore(
       return (rows as Record<string, unknown>[]).map(sendRow);
     },
 
-    async appendChat(userId, lines) {
+    async appendChat(userId, lines, opts) {
       if (lines.length === 0) return;
       // One transaction, and the account's row locked for its length: a bubble and its card land
       // together or not at all, and — because bigserial hands out numbers outside any transaction —
       // the lock is what keeps a concurrent turn of the same account from taking a seq between them.
+      // A resend's failed source line goes in THIS write: if the new words roll back, it stays.
       await inTx(async (tx) => {
         await tx`select id from users where id = ${userId} for update`;
-        for (const line of lines) {
-          await tx`
-            insert into chat_messages (id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
-            values (${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
-                    ${"text" in line ? line.text : null},
-                    ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
-                    ${line.kind === "meal" ? line.event : null},
-                    ${line.role === "user" && line.kind === "text" ? line.clientId ?? null : null},
-                    ${line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null},
-                    ${line.role === "assistant" ? line.speaker ?? null : null},
-                    ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
-                    ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
-                    ${line.role === "user" ? line.analysisId ?? null : null})`;
-        }
+        for (const line of lines) await insertChatLine(tx, userId, line, null);
+        if (opts?.replaceFailedLineId !== undefined) await deleteChatLineInTx(tx, userId, opts.replaceFailedLineId, true);
       });
     },
 
     async chatBefore(userId, before, limit) {
       const rows = before === null
         ? await sql`
-            select * from chat_messages
-            where user_id = ${userId} order by seq desc limit ${limit}`
+            select c.*, h.state as held_state, h.captured_at as held_captured_at,
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+              from chat_messages c
+            left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            where c.user_id = ${userId} order by c.seq desc limit ${limit}`
         : await sql`
-            select * from chat_messages
-            where user_id = ${userId} and seq < ${before} order by seq desc limit ${limit}`;
+            select c.*, h.state as held_state, h.captured_at as held_captured_at,
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+              from chat_messages c
+            left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            where c.user_id = ${userId} and c.seq < ${before} order by c.seq desc limit ${limit}`;
       return (rows as Record<string, unknown>[]).map(toChat);
     },
 
@@ -6650,9 +6808,130 @@ export async function postgresStore(
     },
     async deleteLine(userId, lineId) {
       if (!UUID.test(lineId)) return false;
-      const rows = await sql`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning id`;
+      return await inTx(async (tx) => await deleteChatLineInTx(tx, userId, lineId));
+    },
+    async holdMessage(userId, input) {
+      return await inTx(async (tx) => {
+        // The account row serializes holds and chat writes of this account, exactly as appendChat
+        // already relies on: the user line, the reservations and the row are one write.
+        await tx`select id from users where id = ${userId} for update`;
+        const existing = await tx`select * from held_messages where user_id = ${userId} and client_id = ${input.clientId}`;
+        if (existing.length > 0) return toHeld(existing[0] as Record<string, unknown>);
+        const count = await tx`select count(*)::int as n from held_messages
+          where user_id = ${userId} and state in ('held','released')`;
+        if (num(count[0].n) >= input.maxActive) return "cap" as const;
+        const lineSeq = await insertChatLine(tx, userId, {
+          role: "user", kind: "text", text: input.text, clientId: input.clientId,
+        }, null);
+        const answerSeqs: number[] = [];
+        for (let i = 0; i < HELD_ANSWER_SEQ_RESERVE; i++) {
+          const r = await tx`select nextval('chat_messages_seq_seq')::bigint as seq`;
+          answerSeqs.push(num(r[0].seq));
+        }
+        const literal = `{${answerSeqs.join(",")}}`;
+        const rows = await tx`
+          insert into held_messages (user_id, client_id, text, focus_meal_id, focus_note, captured_at, timezone, line_seq, answer_seqs, state, created_at)
+          values (${userId}, ${input.clientId}, ${input.text}, ${input.focusMealId ?? null}, ${input.focusMealNote === true},
+                  ${input.capturedAt === null || input.capturedAt === undefined ? null : new Date(input.capturedAt)},
+                  ${input.timezone ?? null}, ${lineSeq}, ${literal}::bigint[], 'held', ${new Date(now())})
+          returning *`;
+        if (input.replacesLineId !== undefined) await deleteChatLineInTx(tx, userId, input.replacesLineId, true);
+        return toHeld(rows[0] as Record<string, unknown>);
+      });
+    },
+
+    async getHeldMessage(userId, clientId) {
+      const rows = await sql`select * from held_messages where user_id = ${userId} and client_id = ${clientId}`;
+      return rows.length > 0 ? toHeld(rows[0] as Record<string, unknown>) : null;
+    },
+
+    async activeHeldMessages(userId) {
+      const rows = await sql`select * from held_messages
+        where user_id = ${userId} and state in ('held','released') order by line_seq`;
+      return (rows as Record<string, unknown>[]).map(toHeld);
+    },
+
+    async accessibleHeldAccounts(at) {
+      const rows = await sql`
+        select distinct h.user_id from held_messages h join users u on u.id = h.user_id
+        where h.state in ('held','released') and (
+          u.entitlement_lifetime_product_id is not null
+          or (u.entitlement_expires_at is not null and u.entitlement_expires_at > ${new Date(at)})
+          or coalesce(
+              case
+                when u.referral_banked_days > 0 and u.entitlement_expires_at is not null
+                  then greatest(coalesce(u.bonus_until, '-infinity'::timestamptz), u.entitlement_expires_at)
+                         + (u.referral_banked_days * interval '1 day')
+                else u.bonus_until
+              end,
+              '-infinity'::timestamptz
+            ) > ${new Date(at)}
+        )
+        order by h.user_id`;
+      return (rows as Record<string, unknown>[]).map((r) => String(r.user_id));
+    },
+
+    async releaseNextHeldMessage(userId) {
+      return await inTx(async (tx) => {
+        await tx`select id from users where id = ${userId} for update`;
+        const running = await tx`select 1 from held_messages where user_id = ${userId} and state = 'released' limit 1`;
+        if (running.length > 0) return "busy" as const;
+        if (!HELD_MESSAGE_TRANSITIONS.held.includes("released")) return null;
+        const rows = await tx`
+          update held_messages set state = 'released', released_at = ${new Date(now())}
+          where (user_id, client_id) = (
+            select user_id, client_id from held_messages
+            where user_id = ${userId} and state = 'held'
+            order by line_seq limit 1
+          ) and state = 'held'
+          returning *`;
+        return rows.length > 0 ? toHeld(rows[0] as Record<string, unknown>) : null;
+      });
+    },
+
+    async settleHeldMessage(userId, clientId, state) {
+      if (!HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
+      const rows = await sql`
+        update held_messages set state = ${state}, settled_at = ${new Date(now())}, text = ''
+        where user_id = ${userId} and client_id = ${clientId} and state = 'released'
+        returning client_id`;
       return rows.length > 0;
     },
+
+    async removeHeldMessage(userId, clientId) {
+      if (!HELD_MESSAGE_TRANSITIONS.held.includes("removed") || !HELD_MESSAGE_TRANSITIONS.released.includes("removed")) return false;
+      const rows = await sql`
+        update held_messages set state = 'removed', settled_at = ${new Date(now())}, text = ''
+        where user_id = ${userId} and client_id = ${clientId} and state in ('held', 'released')
+        returning client_id`;
+      return rows.length > 0;
+    },
+
+    async writeHeldAnswer(userId, clientId, patch: HeldLinePatch, lines) {
+      return await inTx(async (tx) => {
+        await tx`select id from users where id = ${userId} for update`;
+        const rows = await tx`select * from held_messages where user_id = ${userId} and client_id = ${clientId}`;
+        if (rows.length === 0) return false;
+        const held = toHeld(rows[0] as Record<string, unknown>);
+        if (held.state !== "released") return false;
+        if (lines.length > held.answerSeqs.length) throw new Error("held answer has more lines than its reserved positions");
+        const patched = await tx`
+          update chat_messages set pending_id = ${patch.pendingId}, meal_id = ${patch.mealId},
+                 intent = ${patch.intent}, analysis_id = ${patch.analysisId === null ? null : Number(patch.analysisId)}
+          where user_id = ${userId} and seq = ${held.lineSeq} and client_id = ${clientId}
+          returning seq`;
+        if (patched.length === 0) return false;
+        for (const [i, line] of lines.entries()) await insertChatLine(tx, userId, line, held.answerSeqs[i]!);
+        if (!HELD_MESSAGE_TRANSITIONS.released.includes("answered")) throw new Error("released → answered is not a held-message transition");
+        const settled = await tx`
+          update held_messages set state = 'answered', settled_at = ${new Date(now())}, text = ''
+          where user_id = ${userId} and client_id = ${clientId} and state = 'released'
+          returning client_id`;
+        if (settled.length === 0) throw new Error("held answer wrote without its row still released");
+        return true;
+      });
+    },
+
     async deleteMealLines(userId, mealId) {
       if (!UUID.test(mealId)) return 0;
       const rows = await sql`delete from chat_messages where user_id = ${userId} and kind <> 'photo' and meal_id = ${mealId} returning id`;

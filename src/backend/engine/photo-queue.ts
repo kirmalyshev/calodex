@@ -3,7 +3,7 @@
 
 import { hostname } from "node:os";
 import {
-  MEAL_UPDATE_STEPS, OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, TEXT_MODEL_CALLS, UNIT_KCAL, kcalNumbers, queuedPushCopy,
+  MEAL_UPDATE_STEPS, OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, TEXT_MODEL_CALLS, UNIT_KCAL, kcalNumbers, keepsALine, queuedPushCopy,
   streamCopyFor, updateCopyFor, fill,
   type FailWhy, type JobEntry, type JobKind, type JobsFilter, type JobsResponse, type Lang, type MealItem, type MealLogged, type MealUpdateLast,
   type MealUpdateRequest, type MealUpdated, type OutcomeUnknown, type PhotoJob, type PhotoJobStep, type PhotoLast, type PhotoQueuedResponse,
@@ -19,6 +19,7 @@ import { textTurn } from "./text.ts";
 import { bounded, TurnOverran } from "./turns.ts";
 import { sendLogged } from "./notify.ts";
 import { pushDevices } from "./push-consent.ts";
+import { entitlementFor } from "./entitlement.ts";
 
 const LEASE_MS = 30_000;
 const HEARTBEAT_MS = 10_000;
@@ -106,6 +107,17 @@ const HANDLERS: Record<JobKind, JobHandler> = {
     async run(deps, job, progress, lost) {
       const { userId, clientId } = job;
       const input = job.request as MealUpdateRequest;
+      const heldRow = input.kind === "note" ? await deps.store.getHeldMessage(userId, clientId) : null;
+      // A released row whose line is gone must not reach the model as an empty message. Deletion
+      // already moved it to removed; a released row with no words is the same fact one store write
+      // older, so close it the same way. Either way the turn keeps no line, and `meal-changed` is
+      // the billed-turn shape that writes none — except nothing here is billed, because this is
+      // before the first model call.
+      if (input.kind === "note" && heldRow !== null && (heldRow.state !== "released" || heldRow.text === "")) {
+        if (heldRow.state === "released") await deps.store.removeHeldMessage(userId, clientId).catch(failed("held message not removed"));
+        return { result: { kind: "meal-changed" }, land: async () => {} };
+      }
+      const held = heldRow?.state === "released" ? heldRow : undefined;
       // A CHAT-SENT note names no meal (#1347): the router's own context decides — the same read
       // `/v1/messages` makes — and the meal it lands on is bound to the job mid-write so Home's row
       // for it can stand in while the job runs.
@@ -149,10 +161,18 @@ const HANDLERS: Record<JobKind, JobHandler> = {
             },
           };
           // The router's answer is step 2's start, the stored write step 3's.
+          const textInput = held !== undefined ? {
+            text: held.text, clientId,
+            ...(held.focusMealId !== null ? { focusMealId: held.focusMealId, focusMealNote: held.focusMealNote } : {}),
+            capturedAt: held.capturedAt ?? new Date(held.createdAt).toISOString(),
+            job: charge, held,
+          } : {
+            text: input.text, ...(boundId !== undefined ? { focusMealId: boundId, focusMealNote: true } : {}), clientId,
+            ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}), job: charge,
+          };
           result = await textTurn({
             ...deps, llm: after(deps.llm, "routeText", to(2)), store: after(after(noteStore, "updateMeal", to(3)), "updateMealIfVersion", to(3)),
-          }, userId, { text: input.text, ...(boundId !== undefined ? { focusMealId: boundId, focusMealNote: true } : {}), clientId,
-            ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}), job: charge }, (e) => {
+          }, userId, textInput, (e) => {
             if (e.kind !== "item") return;
             // An `index: 0` after others is the analyzer starting over — the same replacement the
             // photo job's stream applies. The first item is also step 2's beginning: `routeText`
@@ -186,6 +206,82 @@ let unlisten: (() => Promise<void>) | null = null;
 
 const failed = (what: string) => (e: unknown) => console.error(`[eait] ${what}: ${(e as Error)?.message ?? e}`);
 
+/** The state a settled job leaves its held row in: answered only when an answer a reader can see was kept. */
+const settledHeldState = (outcome: unknown): "answered" | "failed" =>
+  (outcome as { kind?: string } | null)?.kind !== OUTCOME_UNKNOWN && keepsALine(outcome as { kind: string }) ? "answered" : "failed";
+
+
+/** Enqueue one released row as the note it was. The request carries the sending zone inside the job row. */
+async function enqueueHeldJob(deps: EngineDeps, userId: string, row: { clientId: string; text: string; capturedAt: string | null; createdAt: number; timezone: string | null }): Promise<boolean> {
+  const request = {
+    kind: "note", text: row.text, clientId: row.clientId,
+    // The client may omit capturedAt; the row's own acceptance time is still the typing time the
+    // answer must date by, never the purchase or restart that released it.
+    capturedAt: row.capturedAt ?? new Date(row.createdAt).toISOString(),
+    ...(row.timezone !== null ? { timezone: row.timezone } : {}),
+  } as MealUpdateRequest & { timezone?: string };
+  const queued = await deps.store.enqueueJob(userId, {
+    clientId: row.clientId, kind: "meal-update", requestVersion: HANDLERS["meal-update"].version,
+    request, step: 1, photos: [], group: userId,
+  });
+  if (queued) wake();
+  return queued;
+}
+
+/**
+ * The durable release chain. The table is the order and the memory: a released row with no job is
+ * queued, one whose job is active is left alone, and one whose job settled without the row settling
+ * is closed here — unknown as failed, any completed outcome as answered — before the oldest waiting
+ * row is released. At most one row per account is released at a time.
+ */
+export async function releaseHeldMessages(deps: EngineDeps, ...named: string[]): Promise<number> {
+  const direct = named.length > 0;
+  const accounts = direct ? [...new Set(named)] : await deps.store.accessibleHeldAccounts(Date.now());
+  let released = 0;
+  for (const account of accounts) {
+    // A named hook fires because it wrote a grant, but the access check is still its own answer:
+    // a refund or a transfer source may be what it wrote. The wide scan is already access-filtered.
+    if (direct && !(await entitlementFor(deps, account)).active) continue;
+    for (;;) {
+      const active = await deps.store.activeHeldMessages(account);
+      const running = active.find((row) => row.state === "released");
+      if (running !== undefined) {
+        const job = await deps.store.getJob(account, running.clientId);
+        if (job === null) {
+          if (await enqueueHeldJob(deps, account, running)) break;
+          // A false enqueue is a lost race before it is a failure: the other trigger's job is
+          // already there, and this row is theirs to run. Only a claimed id with NO job — an old
+          // direct turn or a tombstone — can never answer the row.
+          if ((await deps.store.getJob(account, running.clientId)) !== null) break;
+          if (!(await deps.store.settleHeldMessage(account, running.clientId, "failed"))) break;
+          continue;
+        }
+        if (job.state !== "settled") break;
+        if (!(await deps.store.settleHeldMessage(account, running.clientId, settledHeldState(job.outcome)))) break;
+        continue;
+      }
+      const next = await deps.store.releaseNextHeldMessage(account);
+      if (next === "busy" || next === null) break;
+      released++;
+      if (await enqueueHeldJob(deps, account, next)) break;
+      // The same lost race as above: another trigger enqueued this row while this one was between
+      // its two writes. Leaving it released lets that worker answer it exactly once.
+      if ((await deps.store.getJob(account, next.clientId)) !== null) break;
+      if (!(await deps.store.settleHeldMessage(account, next.clientId, "failed"))) break;
+    }
+  }
+  return released;
+}
+
+/** A settled job closes a released row the turn did not close itself, then lets the next one go. */
+async function continueHeldChain(deps: EngineDeps, userId: string, clientId: string, outcome: object): Promise<void> {
+  const row = await deps.store.getHeldMessage(userId, clientId);
+  if (row?.state === "released") {
+    await deps.store.settleHeldMessage(userId, clientId, settledHeldState(outcome));
+  }
+  if (row !== null) await releaseHeldMessages(deps, userId);
+}
+
 /** One claimed job, start to settle. Every write carries the lease; a lost one ends the attempt with nothing more written. */
 async function runJob(instance: EngineDeps, job: JobRecord): Promise<void> {
   const sent = (job.request as PhotoRequest).timezone;
@@ -197,10 +293,14 @@ async function runJob(instance: EngineDeps, job: JobRecord): Promise<void> {
     const r = job.request as { kind?: string; text?: string };
     return r.kind === "note" && typeof r.text === "string" ? { kind: OUTCOME_UNKNOWN, why, text: r.text } : { kind: OUTCOME_UNKNOWN, why };
   };
-  const settle = (outcome: object) => deps.store.settleJob(userId, clientId, owner, outcome).catch((e: unknown) => {
-    failed("job not settled")(e);
-    return false;
-  });
+  const settle = async (outcome: object) => {
+    const ok = await deps.store.settleJob(userId, clientId, owner, outcome).catch((e: unknown) => {
+      failed("job not settled")(e);
+      return false;
+    });
+    if (ok) await continueHeldChain(instance, userId, clientId, outcome).catch(failed("held chain not continued"));
+    return ok;
+  };
   // Removed while it waited: nobody wants the meal, so nothing is read or charged.
   if (job.kind === "photo" && job.removedAt !== null) {
     await settle(REMOVED);
@@ -237,12 +337,22 @@ export function startJobs(deps: EngineDeps): void {
   stopping = false;
   let busy = false;
   let again = false;
+  // Once at boot, then seldom: grants wake their own accounts, so this net exists only for the
+  // wake-up a dead process lost. It must not be a per-tick read of every holder's entitlement.
+  let nextHeldScan = 0;
   const tick = async (): Promise<void> => {
     if (busy) { again = true; return; }
     busy = true;
     try {
       do {
         again = false;
+        if (Date.now() >= nextHeldScan) {
+          try {
+            await releaseHeldMessages(deps).catch(failed("held release scan failed"));
+          } finally {
+            nextHeldScan = Date.now() + deps.config.heldMessagesScanMs;
+          }
+        }
         const expired = await deps.store.expireJobs(Date.now() - deps.config.jobMaxQueuedMs, { kind: OUTCOME_UNKNOWN, why: "expired" })
           .catch((e: unknown) => { failed("job expiry failed")(e); return []; });
         if (expired.length > 0) console.log(`[eait] job-unclaimed: ${expired.length} job(s) settled ${OUTCOME_UNKNOWN}`);
