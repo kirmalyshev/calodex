@@ -9,10 +9,30 @@ type Decision =
   | { kind: "degenerate"; reconciled: AnalyzedMeal }
   | { kind: "corrected"; meal: AnalyzedMeal };
 
+function position(row: CorrectionItem, stored: readonly MealItem[]): number | null {
+  const i = row.from_index;
+  return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < stored.length ? i : null;
+}
+
+function exactName(a: MealItem, b: MealItem): boolean {
+  return a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en);
+}
+
 export function decideCorrection(
   stored: Plate, answer: Omit<CorrectedMeal, "removed_item_indexes">, removed: readonly number[] | null | undefined,
 ): Decision {
-  const { analysis: reconciled } = prepareAnalysis(answer);
+  // Only an explicit claim can repeat. An unkeyed portion may be extra, and two
+  // different foods at one position may be a split. Deduplicate before applying a cap.
+  const rows: CorrectionItem[] = [];
+  for (const row of answer.items) {
+    const i = position(row, stored.items);
+    const prior = i === null ? undefined : rows.find(r => r.from_index === i && r.name === row.name);
+    if (!prior) rows.push(row);
+    else if (prior.grams !== row.grams && answer.isFood) {
+      return { kind: "degenerate", reconciled: prepareAnalysis(answer).analysis };
+    }
+  }
+  const { analysis: reconciled } = prepareAnalysis({ ...answer, items: rows });
   // An empty estimate would zero the meal. Matched rows are exempt from impossibility
   // checks because a stored claim is the person's own arithmetic (#1213).
   if (!reconciled.isFood) return { kind: "not-food" };
@@ -57,8 +77,6 @@ export function sameNumbers(a: Snapshot, b: Snapshot): boolean {
  * row the answer re-emits cannot be gone.
  */
 function mergeCorrectionItems(before: readonly MealItem[], after: readonly CorrectionItem[], removed: readonly number[] | null | undefined): MealItem[] {
-  // The estimate gate accepts any match, even one already taken. Here only an unclaimed
-  // row can be replaced, so a duplicate claim may add a second food (#1237).
   // `from_index` is prompt-side wiring — it keys this merge, and no stored row ever carries it.
   const strip = (it: CorrectionItem): MealItem => {
     const { from_index: _fromIndex, ...rest } = it;
@@ -67,20 +85,36 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
 
   const slots: (MealItem | null)[] = before.map(() => null);
   const taken = new Set<number>();
-  const unkeyed: CorrectionItem[] = [];
+  const unresolved: CorrectionItem[] = [];
+  // Reserve matching positions before rescuing a misnumbered row by name. Otherwise
+  // an earlier answer could steal the target of a later, correctly keyed correction.
   for (const it of after) {
-    const i = it.from_index;
-    if (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < before.length && !taken.has(i)) {
+    const i = position(it, before);
+    if (i !== null && !taken.has(i) && itemNameMatch(before[i]!, it)) {
       taken.add(i);
       slots[i] = strip(it);
-    } else unkeyed.push(it);
+    } else unresolved.push(it);
+  }
+  const byName: CorrectionItem[] = [];
+  for (const it of unresolved) {
+    const i = position(it, before);
+    if (i === null || taken.has(i)) {
+      byName.push(it);
+      continue;
+    }
+    // A unique exact match can correct a counting error. With none, the position
+    // remains the evidence for a swap such as chicken instead of salmon.
+    const matches = before.flatMap((b, j) => !taken.has(j) && exactName(b, it) ? [j] : []);
+    const hit = matches.length === 1 ? matches[0]! : i;
+    taken.add(hit);
+    slots[hit] = strip(it);
   }
   const added: MealItem[] = [];
-  for (const it of unkeyed) {
+  for (const it of byName) {
     // An exact name over the WHOLE plate before a containing one: an unkeyed "Fried rice" lands on
     // the "Fried rice" row — the first containment match would claim the plain "Rice" before it.
     const exact = before.findIndex((b, i) =>
-      !taken.has(i) && (b.name === it.name || (b.name_en !== undefined && b.name_en === it.name_en)));
+      !taken.has(i) && exactName(b, it));
     const hit = exact !== -1 ? exact : before.findIndex((b, i) => !taken.has(i) && itemNameMatch(b, it));
     if (hit === -1) added.push(strip(it));
     else {
