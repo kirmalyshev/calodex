@@ -147,6 +147,23 @@ function contract(name: string, make: () => Promise<Store>) {
         expect((await s.sponsorCodes()).find((r) => r.code === year.code)).toMatchObject({ sentTo: "a@example.com", days: 365 });
       });
 
+      it("a sponsor code answers 'gone' on a merged-away or deleted account — and stays unspent (calodex#1412)", async () => {
+        // The account probe answers before the code is even looked at: a dead account is 'gone',
+        // never 'already' — nothing was redeemed and the code is left for the survivor.
+        const s = await open();
+        const [a, b] = [await account(s), await account(s)];
+        const row = await s.issueSponsorCode({ sponsorId: code(), login: "octo", days: 7, code: code() });
+        const dead = await account(s);
+        await s.deleteUser(dead);
+        expect(await s.redeemSponsorCode(dead, row!.code, Date.now())).toBe("gone");
+        expect(await s.redeemSponsorCode(dead, code(), Date.now())).toBe("gone"); // before the code lookup
+        expect(typeof (await s.mergeUsers(a, b))).toBe("number");
+        expect(await s.redeemSponsorCode(a, row!.code, Date.now())).toBe("gone");
+        expect((await s.sponsorCodes()).find((r) => r.code === row!.code)!.redeemedAt).toBeNull();
+        expect(await s.redeemSponsorCode(b, row!.code, Date.now())).toBe("ok"); // the survivor takes it
+        expect(await s.bonusUntil(b)).not.toBeNull();
+      });
+
       it("creates without overwriting, lists every code with its redemption count, and disables in place", async () => {
         const s = await open();
         const [a, b] = [code(), code()];
@@ -247,6 +264,34 @@ function contract(name: string, make: () => Promise<Store>) {
         const out = await Promise.all([s.redeemPromoCampaign(x, c, Date.now()), s.redeemPromoCampaign(y, c, Date.now())]);
         expect(out.slice().sort()).toEqual(["exhausted", "ok"]);
         expect((await s.promoCode(c))!.redeemed).toBe(1);
+      });
+
+      it("answers 'gone' for an account that is not there — merged away or deleted (#1342)", async () => {
+        const s = await open();
+        const c = code();
+        await s.putPromoCode({ ...spec, code: c, kind: "free", days: 10 });
+        const [anon, real, dead] = [await account(s), await account(s), await account(s)];
+        expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+        expect(await s.redeemPromoCampaign(anon, c, Date.now())).toBe("gone");
+        await s.deleteUser(dead);
+        expect(await s.redeemPromoCampaign(dead, c, Date.now())).toBe("gone");
+        expect((await s.promoCode(c))!.redeemed).toBe(0); // nothing was redeemed on either try
+      });
+
+      it("a code redeemed before the merge counts once on the survivor: the retry is 'already'", async () => {
+        const s = await open();
+        const c = code();
+        await s.putPromoCode({ ...spec, code: c, kind: "free", days: 10 });
+        const [anon, real] = [await account(s), await account(s)];
+        const at = Date.now();
+        expect(await s.redeemPromoCampaign(anon, c, at)).toBe("ok");
+        const until = Date.parse((await s.bonusUntil(anon))!);
+        expect(Math.abs(until - (at + 10 * 86_400_000))).toBeLessThan(1000);
+        expect(typeof (await s.mergeUsers(anon, real))).toBe("number");
+        // The engine's retry on the survivor meets the moved row — one grant, not two (#1342).
+        expect(await s.redeemPromoCampaign(real, c, Date.now())).toBe("already");
+        expect((await s.promoCode(c))!.redeemed).toBe(1);
+        expect(Date.parse((await s.bonusUntil(real))!)).toBe(until);
       });
     });
 

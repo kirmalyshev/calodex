@@ -223,6 +223,39 @@ describe("access history net", () => {
     expect(result).toEqual({ ok: true });
   });
 
+  it("lets a repeated transfer apply when the empty source was filled in between (calodex#1346)", async () => {
+    // The transfer was refused with the source holding nothing; the purchase's older event time
+    // lands the days, and the repeat applies — a refused delivery is not a delivered no-op.
+    const result = await check([
+      { id: 1, kind: "transfer", from: 0, to: 1, eventOffsetMs: 0 },
+      { id: 2, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: -60_000 },
+      { id: 3, kind: "repeat", targetId: 1 },
+    ]);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("lets a repeated reward apply when the invite landed in between (calodex#1346)", async () => {
+    // The reward's event is a millisecond out; the friend was not invited yet, so it was refused.
+    // The repeat, after the invite, applies.
+    const result = await check([
+      { id: 1, kind: "reward", friend: 1, series: 0, days: 7, eventOffsetMs: 1, tx: 0 },
+      { id: 2, kind: "invite", referrer: 0, friend: 1, days: 7 },
+      { id: 3, kind: "repeat", targetId: 1 },
+    ]);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("the seeds whose repeats were false alarms now pass (calodex#1346)", async () => {
+    // The rule only demands a no-op when the first delivery was APPLIED: both histories the issue
+    // names as repeat-mutation failures run clean — memory found them, Postgres answers the same.
+    for (const [seed, index, steps] of [[20270101, 44, 80], [20270105, 41, 80]] as const) {
+      const result = await check(generateHistory(seed, index, steps));
+      if (!result.ok) {
+        throw new Error(`seed ${seed} history ${index}: ${result.failure.kind} — ${result.failure.message}`);
+      }
+    }
+  }, 120_000);
+
   it("memory obeys the free-time invariants over seeded histories", async () => {
     // The memory half runs even without a database, so a failure of the invariant is never hidden
     // behind the loud Postgres skip. Cross-store equality is the database-backed test below.
@@ -284,8 +317,12 @@ async function expectRaceIsOneSerialOrder(ops: RaceOp[], prepare: RacePrepare = 
     await raceResult(ops, [0, 1], prepare),
     await raceResult(ops, [1, 0], prepare),
   ];
-  const concurrent = await concurrentRaceResult(ops, prepare);
-  expect(serial).toContain(concurrent);
+  // Several trials per pair (#1346): a lost lock could pass a single run by timing — a result
+  // outside the two serial orders has to hold up against three.
+  for (let trial = 0; trial < 3; trial++) {
+    const concurrent = await concurrentRaceResult(ops, prepare);
+    expect(serial).toContain(concurrent);
+  }
 }
 
 const none: RacePrepare = async () => {};
@@ -328,7 +365,9 @@ async function sponsorAfterMerge(store: Store, tag: string) {
   const code = `KS${tag}${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
   await store.issueSponsorCode({ sponsorId: `known-${tag}-${crypto.randomUUID()}`, login: "history", days: 7, code });
   expect(await store.mergeUsers(a, b)).toBe(0);
-  return await store.redeemSponsorCode(a, code, HISTORY_BASE_MS);
+  const outcome = await store.redeemSponsorCode(a, code, HISTORY_BASE_MS);
+  const spent = (await store.sponsorCodes()).find((r) => r.code === code)?.redeemedAt !== null;
+  return { outcome, spent };
 }
 
 async function rewardRefundAfterMergeIntoReferrer(store: Store) {
@@ -388,24 +427,30 @@ async function mergeIntoErasedTarget(store: Store, tag: string) {
 }
 
 if (PG_URL !== undefined) {
-  // Characterization, not the rule. Each test names its issue and SHOULD be rewritten there;
-  // until then it keeps the random net honest about the one delivery class it cannot compare.
-  describe("known divergences at a sign-in merge", () => {
-    it("KNOWN calodex#1342: a campaign redemption reaching a merged-away account is 'already' in memory and a foreign-key error in Postgres", async () => {
+  // Divergences that were once open, each closed by the issue it names — kept as pins, not
+  // characterization: both stores are expected to answer the same thing now, for good.
+  describe("closed divergences at a sign-in merge", () => {
+    it("calodex#1342 closed: a campaign redemption reaching a merged-away account is 'gone' in both stores", async () => {
+      // Before: memory answered "already" for a redemption that never happened, and Postgres met
+      // the deleted users row at the insert — promo_redemptions_user_id_fkey.
       const memory = await promoAfterMerge(freshMemory(), "m");
       const postgres = await promoAfterMerge(pg!, "p");
-      expect(memory).toMatchObject({
-        outcome: "already", error: null,
+      const shape = {
+        outcome: "gone", error: null,
         redemptionA: false, redemptionB: false, bankedA: 0, bankedB: 0,
-      });
-      expect(postgres.outcome).toBeNull();
-      expect(postgres.error).toContain("promo_redemptions_user_id_fkey");
-      expect(postgres).toMatchObject({ redemptionA: false, redemptionB: false, bankedA: 0, bankedB: 0 });
+      };
+      expect(memory).toMatchObject(shape);
+      expect(postgres).toMatchObject(shape);
     }, 30_000);
 
-    it("a sponsor-code redemption reaching a merged-away account is 'already' in both stores", async () => {
-      expect(await sponsorAfterMerge(freshMemory(), "m")).toBe("already");
-      expect(await sponsorAfterMerge(pg!, "p")).toBe("already");
+    it("calodex#1410 closed: a sponsor-code redemption reaching a merged-away account is 'gone' in both stores", async () => {
+      // #1410 item 4: a dead account used to answer "already" though nothing was redeemed — and
+      // #1412 item 1: on Postgres the spend could even commit while creditDays met a deleted row.
+      // "gone" now, and the code stays UNSPENT for the survivor to take.
+      const memory = await sponsorAfterMerge(freshMemory(), "m");
+      const postgres = await sponsorAfterMerge(pg!, "p");
+      expect(memory).toMatchObject({ outcome: "gone", spent: false });
+      expect(postgres).toMatchObject({ outcome: "gone", spent: false });
     }, 30_000);
 
     it("calodex#1345 closed: a reward refund for a friend merged into the referrer is revoked in both stores", async () => {

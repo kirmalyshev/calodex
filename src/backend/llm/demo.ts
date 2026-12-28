@@ -111,6 +111,9 @@ const DEMO_OIL_CAPTION = "my lunch";
  * wrote for the same reason. The real analyzer reaches the same verdict by looking, which is the
  * difference between a fake that is POORER than the real thing and one that behaves differently:
  * the refusal, the uncharged cap and the panel are all the production ones.
+ *
+ * TYPED WORDS carrying it read as not food too: the engine refuses them where it refuses a real
+ * not-food reading of a typed meal, which is also how a held line ends up failed.
  */
 export const DEMO_NOT_FOOD = "no food in this one";
 
@@ -244,6 +247,7 @@ export function demoPorts(): LlmPorts {
     // The real port streams the analysis items the focused call writes; the demo's whole analysis
     // is one object, so its items go out in one delta — the item rows a streamed text turn draws
     // exist under `--demo` and every e2e flow for the same reason the photo demo streams (#70).
+    if (input.text.toLowerCase().includes(DEMO_NOT_FOOD)) return { intent: "meal", analysis: nothingOnThePlate(), dayOffset: 0 };
     const stored = storedTextRead(input.text, input.profile.lang);
     if (stored) {
       input.onDelta?.(JSON.stringify({ items: stored.items }));

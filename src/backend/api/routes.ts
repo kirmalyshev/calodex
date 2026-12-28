@@ -1601,6 +1601,9 @@ export function createRouter(
         if (wait !== null) return tooManyRequests(wait, { error: RATE_LIMITED });
         const body = await req.json().catch(() => null) as Partial<PromoRedeemRequest> | null;
         const out = await redeemPromo(own, userId, body?.code);
+        // The account was deleted — not merged — under an authenticated request (#1342): the
+        // session is dead, so the answer is the same one `resolveUserId` gives it.
+        if (out === null) return json({ error: "unauthenticated" }, 401);
         return out.kind.startsWith("promo-") ? refusal(out) : json(out);
       }
       if (req.method === "POST" && pathname === ROUTES.referralShared) {

@@ -2107,12 +2107,16 @@ async function routeStart(
       const typed = form?.get("code");
       const value = typeof typed === "string" ? typed.slice(0, 40) : "";
       const out = await redeemPromo(ctx.deps, userId, value);
+      // Deleted — not merged — under the session (#1342): the same answer a dead cookie gets.
+      if (out === null) return seeOther(START_PREFIX, [clearCookie(SESSION_COOKIE, secure)]);
       if (out.kind === "free") {
         // The days landed on the session account, which only this browser's cookie reaches
         // (calodex_app#3899): an account with no sign-in identity is asked to save itself first, so
-        // the access reaches the app. Its back arrow goes on to where this went before.
-        if (await isAnonymous(ctx.deps, userId)) return seeOther(`${START_PREFIX}/signup?after=redeem`);
-        return seeOther(await resumeTo(ctx, userId, profile));
+        // the access reaches the app. Its back arrow goes on to where this went before. The
+        // landing account is the answer's own — a merge may have moved it off the cookie's (#1342).
+        const landed = out.profile.profile;
+        if (await isAnonymous(ctx.deps, landed.user_id)) return seeOther(`${START_PREFIX}/signup?after=redeem`);
+        return seeOther(await resumeTo(ctx, landed.user_id, landed));
       }
       if (out.kind === "discount") {
         return page(value, { ok: true, text: fill(words.redeemDiscount, { percent: paywallPercent(out.percent ?? 0, lang) }) }, `${START_PREFIX}/offer?code=${encodeURIComponent(out.code)}`);
