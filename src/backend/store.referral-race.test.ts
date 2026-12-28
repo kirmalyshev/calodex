@@ -780,14 +780,16 @@ if (PG_URL !== undefined) {
       };
       const relA = await holdAdvisory(probe!, a);   // try 0's gate key
       const merged = rt.store.mergeUsers(a, b);
+      let rel1: (() => Promise<void>) | undefined;
+      let rel2: (() => Promise<void>) | undefined;
       try {
         await waitAdvisoryPark(probe!, a);          // try 0 is parked at the gate, holding nothing
         await repoint(r1);                          // its locked read then names a referrer it never gated
-        const rel1 = await holdAdvisory(probe2!, r1); // the grown set's key, held before the release
+        rel1 = await holdAdvisory(probe2!, r1);     // the grown set's key, held before the release
         await relA();
         await waitAdvisoryPark(probe!, r1);         // try 1 is parked on it, holding nothing
         await repoint(r2);
-        const rel2 = await holdAdvisory(probe3!, r2);
+        rel2 = await holdAdvisory(probe3!, r2);
         await rel1();
         await waitAdvisoryPark(probe!, r2);         // try 2 — the bound — is parked on it
         await repoint(r3);
@@ -799,7 +801,12 @@ if (PG_URL !== undefined) {
         expect(err.message).toBe("mergeUsers: the referral's accounts changed under the gate");
         for (const id of [a, b, r1, r2, r3]) expect(err.message).not.toContain(id);
       } finally {
+        // A wait that threw leaves the held keys taken and the merge parked on them — all three
+        // go back, and the merge is awaited so nothing of it can outlive the test (#1415).
         await relA().catch(() => {});
+        await rel1?.().catch(() => {});
+        await rel2?.().catch(() => {});
+        await merged.catch(() => {});
       }
       expect(await rt.store.getProfile(a)).not.toBeNull(); // nothing was merged
       expect(await rt.store.getProfile(b)).not.toBeNull();
@@ -1064,10 +1071,10 @@ if (PG_URL !== undefined) {
 
     it("a sponsor redeem that reaches the account behind a merge parked on its row answers 'gone'", async () => {
       // #1412, merge-first order, staged as the campaign race: mergeUsers(A->B) parked on users(A)
-      // holding the account's gate. Today's sponsor redeem holds no key of A's: its update's
-      // `exists` sees the not-yet-committed A and spends the code, and creditDays then waits on
-      // the merge's row lock and silently credits nothing — 'ok', spent, no days. Gated, it
-      // parks on the merge's key and answers 'gone'; the code stays UNSPENT.
+      // holding the account's gate. Before #1412 the sponsor redeem held no key of A's: its
+      // update's `exists` saw the not-yet-committed A and spent the code, and creditDays then
+      // waited on the merge's row lock and silently credited nothing — 'ok', spent, no days.
+      // Gated, it parks on the merge's key and answers 'gone'; the code stays UNSPENT.
       const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
       await rt.createAccounts(2);
       const a = await rt.id(0), b = await rt.id(1);
@@ -1090,11 +1097,11 @@ if (PG_URL !== undefined) {
     }, 60_000);
 
     it("a sponsor redeem parked on the code row while a merge removes the account still lands", async () => {
-      // #1412, redeem-first order: today's redeem takes no key of A's, so the merge commits
-      // underneath while its update parks on the sponsor_codes row — released, the `exists`
-      // finds A gone and the redeem answers 'already' though nothing was redeemed (#1410 item 4).
-      // Gated, the merge parks on the account's key, the redeem spends once and credits A, and
-      // the merge carries the days to B — one spend, one grant, on the survivor.
+      // #1412, redeem-first order: before #1412 the redeem took no key of A's, so the merge
+      // committed underneath while its update parked on the sponsor_codes row — released, the
+      // `exists` found A gone and the redeem answered 'already' though nothing was redeemed
+      // (#1410 item 4). Gated, the merge parks on the account's key, the redeem spends once and
+      // credits A, and the merge carries the days to B — one spend, one grant, on the survivor.
       const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
       await rt.createAccounts(2);
       const a = await rt.id(0), b = await rt.id(1);

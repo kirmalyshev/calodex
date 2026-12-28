@@ -223,6 +223,39 @@ describe("access history net", () => {
     expect(result).toEqual({ ok: true });
   });
 
+  it("lets a repeated transfer apply when the empty source was filled in between (calodex#1346)", async () => {
+    // The transfer was refused with the source holding nothing; the purchase's older event time
+    // lands the days, and the repeat applies — a refused delivery is not a delivered no-op.
+    const result = await check([
+      { id: 1, kind: "transfer", from: 0, to: 1, eventOffsetMs: 0 },
+      { id: 2, kind: "purchase", account: 0, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: -60_000 },
+      { id: 3, kind: "repeat", targetId: 1 },
+    ]);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("lets a repeated reward apply when the invite landed in between (calodex#1346)", async () => {
+    // The reward's event is a millisecond out; the friend was not invited yet, so it was refused.
+    // The repeat, after the invite, applies.
+    const result = await check([
+      { id: 1, kind: "reward", friend: 1, series: 0, days: 7, eventOffsetMs: 1, tx: 0 },
+      { id: 2, kind: "invite", referrer: 0, friend: 1, days: 7 },
+      { id: 3, kind: "repeat", targetId: 1 },
+    ]);
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("the seeds whose repeats were false alarms now pass (calodex#1346)", async () => {
+    // The rule only demands a no-op when the first delivery was APPLIED: both histories the issue
+    // names as repeat-mutation failures run clean — memory found them, Postgres answers the same.
+    for (const [seed, index, steps] of [[20270101, 44, 80], [20270105, 41, 80]] as const) {
+      const result = await check(generateHistory(seed, index, steps));
+      if (!result.ok) {
+        throw new Error(`seed ${seed} history ${index}: ${result.failure.kind} — ${result.failure.message}`);
+      }
+    }
+  }, 120_000);
+
   it("memory obeys the free-time invariants over seeded histories", async () => {
     // The memory half runs even without a database, so a failure of the invariant is never hidden
     // behind the loud Postgres skip. Cross-store equality is the database-backed test below.
@@ -284,8 +317,12 @@ async function expectRaceIsOneSerialOrder(ops: RaceOp[], prepare: RacePrepare = 
     await raceResult(ops, [0, 1], prepare),
     await raceResult(ops, [1, 0], prepare),
   ];
-  const concurrent = await concurrentRaceResult(ops, prepare);
-  expect(serial).toContain(concurrent);
+  // Several trials per pair (#1346): a lost lock could pass a single run by timing — a result
+  // outside the two serial orders has to hold up against three.
+  for (let trial = 0; trial < 3; trial++) {
+    const concurrent = await concurrentRaceResult(ops, prepare);
+    expect(serial).toContain(concurrent);
+  }
 }
 
 const none: RacePrepare = async () => {};
