@@ -2427,8 +2427,8 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   forgetTurnOutcomes: "unscoped",
   // "raw": the sweep takes a second connection per account, and the wrapper's transaction would
   // hold the first for the whole of it — at maxConnections 1 the first `pool.begin` waits on the
-  // connection its own method keeps (#1405). Its caller opens no store call (`index.ts`, the
-  // boot-time sweep), so no ambient transaction exists to keep.
+  // connection its own method keeps (#1405). Its caller opens no store call (`index.ts` — it runs
+  // when a replica takes leadership, then daily), so no ambient transaction exists to keep.
   pruneAbandonedAccounts: "raw",
   pruneExpiredTokens: "unscoped",
   pruneMcp: "unscoped",
@@ -3385,20 +3385,47 @@ export async function postgresStore(
   };
 
   /**
-   * The prelude every account DELETE takes before its `delete from users` (#1396): the account
-   * gate, the grant rows the cascade reaches on BOTH foreign keys, then the friends' users rows
-   * in ONE id order — the order a delivery locks its account set in — so the `set null` cascade
-   * never waits mid-delete on a row a gated writer already holds. UNSCOPED where deleteUser is:
-   * the policy keys grants on referrer_id, so the scoped read would never see the referred_id
-   * half, and the friends are not this account's rows.
+   * The prelude every account DELETE takes before its `delete from users` (#1396): the gate,
+   * the grant rows the cascade reaches on BOTH foreign keys, then the users rows the delete
+   * touches — the account's own AND the friends' — in ONE id order, the order a delivery locks
+   * its account set in, so the `set null` cascade never waits mid-delete on a row a gated writer
+   * already holds. THE GATE NAMES THE FRIENDS TOO (#1406): two deletes of mutual referrers hold
+   * each other's friend row, and gate keys disjoint from {id} cannot order them — the hint read
+   * names them unlocked first, the re-read under the lock retries the prelude on the grown set,
+   * as mergeUsers does. UNSCOPED where deleteUser is: the policy keys grants on referrer_id, so
+   * the scoped read would never see the referred_id half, and the friends are not this account's
+   * rows.
    */
   const lockAccountForDelete = async (tx: TransactionSQL, id: string): Promise<void> => {
-    await lockAccounts(tx, [id]);
-    await unscoped(async () => await tx`select referred_id from referral_grants
-      where referred_id = ${id}::uuid or referrer_id = ${id}::uuid
-      order by referred_id for update`);
-    await unscoped(async () => await tx`select id from users
-      where referred_by = ${id}::uuid order by id for update`);
+    const hint = await unscoped(async () => await tx`select id::text as id
+      from users where referred_by = ${id}::uuid`);
+    const accounts = new Set<string>([id, ...(hint as { id: string }[]).map((r) => r.id)]);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await tx.savepoint(async (sp) => {
+          await lockAccounts(sp, [...accounts]);
+          await unscoped(async () => await sp`select referred_id from referral_grants
+            where referred_id = ${id}::uuid or referrer_id = ${id}::uuid
+            order by referred_id for update`);
+          await unscoped(async () => await sp`select id from users
+            where id = ${id}::uuid or referred_by = ${id}::uuid order by id for update`);
+          const cur = await unscoped(async () => await sp`select id::text as id
+            from users where referred_by = ${id}::uuid`);
+          const grown = (cur as { id: string }[]).filter((r) => !accounts.has(r.id));
+          if (grown.length > 0) {
+            for (const r of grown) accounts.add(r.id);
+            throw new ReferralRetry();
+          }
+        });
+        break;
+      } catch (e) {
+        if (!(e instanceof ReferralRetry)) throw e;
+        if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
+          throw new Error(`lockAccountForDelete on ${id} — the referral's accounts changed under the gate`);
+        }
+        continue;
+      }
+    }
   };
 
   // ONE unscoped transaction, for a method SCOPE marks "raw": `pool.begin` is the real commit
@@ -7671,14 +7698,30 @@ export async function postgresStore(
       const candidates = await rawTx((tx) => tx.unsafe(
         `select u.id::text as id from users u where ${qualify} order by u.id`, [at]));
       let deleted = 0;
+      let failed = 0;
+      let firstError: Error | undefined;
       for (const { id } of candidates as { id: string }[]) {
-        // EACH ACCOUNT ITS OWN TRANSACTION: an error on one keeps what is already committed.
-        await rawTx(async (tx) => {
-          await lockAccountForDelete(tx, id);
-          const rows = await tx.unsafe(
-            `delete from users u where u.id = $2::uuid and ${qualify} returning u.id`, [at, id]);
-          deleted += rows.length;
-        });
+        // EACH ACCOUNT ITS OWN TRANSACTION, and its own failure: candidates are read in id
+        // order, so letting one error end the pass would keep every later account from ever
+        // being swept. Carry on; the caller hears about them all at once below — COUNTS, never
+        // the ids: index.ts logs this message, and a down database would print every candidate
+        // id to the log (#1406, #1407).
+        try {
+          await rawTx(async (tx) => {
+            await lockAccountForDelete(tx, id);
+            const rows = await tx.unsafe(
+              `delete from users u where u.id = $2::uuid and ${qualify} returning u.id`, [at, id]);
+            deleted += rows.length;
+          });
+        } catch (error) {
+          failed++;
+          firstError ??= error instanceof Error ? error : new Error(String(error));
+        }
+      }
+      if (failed > 0) {
+        throw new Error(
+          `pruneAbandonedAccounts: ${failed} of ${candidates.length} accounts failed; `
+          + `swept ${deleted}. First error: ${firstError!.message}`);
       }
       return deleted;
     },
