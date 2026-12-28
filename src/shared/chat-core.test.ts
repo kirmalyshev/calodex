@@ -604,3 +604,106 @@ describe("words the server holds for an account without access", () => {
     expect(core.state.entries.map((e) => e.role)).toEqual(["user"]);
   });
 });
+
+describe("two held lines answered after a purchase: an offer, then not food", () => {
+  const ts = (m: number) => new Date(Date.UTC(2026, 0, 1, 12, m)).toISOString();
+  const line = (id: string, seq: number, text: string, pendingId: string | null, held?: "waiting" | "failed"): ChatEntry =>
+    ({ id, seq, ts: ts(seq), role: "user", kind: "text", text, clientId: `c-${id}`, pendingId, ...(held ? { held } : {}) });
+  const offer = {
+    kind: "proposed" as const, pendingId: "p-eggs", held: true as const, date: TODAY, expiresAt: ts(59),
+    analysis: { isFood: true, items: [], kcal: 493, protein_g: 58, carbs_g: 5, fat_g: 26, satfat_g: 5, fiber_g: 1, sugar_g: 1, sodium_mg: 1, confidence: "high" as const, notes: "", healthScore: null, verdicts: {} },
+  };
+  /** The rows as drawn: each of the person's lines with what stands under it. */
+  const drawn = (core: ChatCore) => chatRows(core.state.entries, Date.parse(ts(10))).flatMap((r) => r.kind === "me"
+    ? [`${r.entry.role === "user" ? r.entry.text : ""} | ${r.outcome?.role === "assistant" ? r.outcome.result.kind : "-"} | ${r.state}`]
+    : []);
+  const answered = () => page([line("1", 1, "two eggs and toast", "p-eggs"), line("2", 2, "half that", null, "failed")]);
+  const want = ["two eggs and toast | proposed | ok", "half that | - | failed"];
+
+  const read = async (pages: ChatHistoryResponse[], reads: number) => {
+    const { core } = harness({ pages, pendings: async () => ({ proposals: [offer] }) });
+    for (let i = 0; i < reads; i++) { core.refresh(); await settle(); }
+    return drawn(core);
+  };
+
+  it("keeps the offer under its own line when the thread is read again", async () => {
+    expect(await read([answered(), answered()], 2)).toEqual(want);
+  });
+
+  it("takes a page that only marks a waiting line as failed", async () => {
+    const waiting = page([line("2", 2, "half that", null, "waiting")]);
+    const failed = page([line("2", 2, "half that", null, "failed")]);
+    const { core } = harness({ pages: [waiting, failed] });
+    for (let i = 0; i < 2; i++) { core.refresh(); await settle(); }
+    expect(drawn(core)).toEqual(["half that | - | failed"]);
+  });
+
+  it("in the phone's order (thread read before the answer, offers after it) is right by the next tick", async () => {
+    const early = page([line("1", 1, "two eggs and toast", null, "waiting"), line("2", 2, "half that", null, "waiting")]);
+    expect(await read([early, answered()], 2)).toEqual(want);
+  });
+
+  const toast = { ...offer, pendingId: "p-toast" };
+  const two = () => page([line("1", 1, "two eggs", "p-eggs"), line("2", 2, "toast", "p-toast")]);
+  const both = ["two eggs | proposed | ok", "toast | proposed | ok"];
+  const open = async (o: Parameters<typeof harness>[0]) => {
+    const h = harness(o);
+    h.core.refresh();
+    await settle();
+    return h;
+  };
+  const again = async (core: ChatCore, times = 1) => { for (let i = 0; i < times; i++) { core.refresh(); await settle(); } };
+
+  it("stands two offers each under its own line, in the order written, however often they are read", async () => {
+    const { core } = await open({ pages: [two(), two(), two(), two()], pendings: async () => ({ proposals: [offer, toast] }) });
+    expect(drawn(core)).toEqual(both);
+    const ids = core.state.entries.map((e) => e.id);
+    await again(core, 3);
+    expect(core.state.entries.map((e) => e.id)).toEqual(ids);
+    expect(drawn(core)).toEqual(both);
+  });
+
+  it("keeps an offer whose line is not on the loaded page", async () => {
+    const without = () => page([line("2", 2, "half that", null, "failed")]);
+    const { core } = await open({ pages: [without(), without()], pendings: async () => ({ proposals: [offer] }) });
+    await again(core);
+    expect(core.state.entries.filter((e) => e.role === "assistant").map((e) => e.role === "assistant" && e.result.kind)).toEqual(["proposed"]);
+  });
+
+  it("leaves a turn typed after the purchase last", async () => {
+    const { core } = await open({ pages: [answered(), answered(), answered()], pendings: async () => ({ proposals: [offer] }) });
+    await core.send("a banana");
+    expect(drawn(core)).toEqual([...want, "a banana | - | ok"]);
+  });
+
+  it("leaves an ordinary offer corrected in Chat under the correction after a read", async () => {
+    const plain = { ...offer, held: undefined };
+    const fixed = { ...plain, analysis: { ...plain.analysis, kcal: 246 } };
+    const before = () => page([line("1", 1, "two eggs and toast", "p-eggs")]);
+    // The server leaves the correcting line without an offer id of its own.
+    const after = () => page([...before().entries, { id: "2", seq: 2, ts: ts(2), role: "user", kind: "text", text: "half that", clientId: "c1", pendingId: null }]);
+    let proposals = [plain];
+    const { core } = await open({
+      pages: [before(), after(), after()], pendings: async () => ({ proposals }),
+      send: async () => { proposals = [fixed]; return fixed; },
+    });
+    await core.send("half that");
+    await again(core);
+    expect(drawn(core)).toEqual(["two eggs and toast | - | ok", "half that | proposed | ok"]);
+  });
+
+  for (const action of ["confirm", "cancel"] as const) {
+    it(`leaves the second offer where it is after the first is ${action === "confirm" ? "logged" : "refused"}`, async () => {
+      let open_ = [offer, toast];
+      const { core } = await open({
+        pages: [two(), two(), two(), two()], pendings: async () => ({ proposals: open_ }),
+        confirm: async () => ({ kind: "logged", mealId: "p-eggs", analysis: offer.analysis, date: TODAY, totals: {} as never, hint: null }),
+      });
+      const first = core.state.entries.find((e) => e.role === "assistant" && e.result.kind === "proposed" && e.result.pendingId === "p-eggs")!;
+      open_ = [toast];
+      await core[action](first.id, "p-eggs");
+      await again(core);
+      expect(drawn(core).at(-1)).toBe("toast | proposed | ok");
+    });
+  }
+});

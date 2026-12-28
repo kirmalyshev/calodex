@@ -51,7 +51,16 @@ export function mergeThread(page: ThreadEntry[], prev: ThreadEntry[], inflight: 
     || (e.role === "user" && inflight.has(e.id))
     || (e.role === "error" && e.for !== undefined && inflight.has(e.for))
   ));
-  return [...older, ...page, ...live];
+  // A held message's offer can be older than later lines, so the end of the thread is not its place:
+  // it goes under the line that carries its id, whenever a page shows that line.
+  const thread = [...older, ...page];
+  const below: ThreadEntry[] = [];
+  for (const e of live) {
+    const at = heldOffer(e) ? thread.findLastIndex((l) => l.role === "user" && l.pendingId === pendingIdOf(e)) : -1;
+    if (at < 0) below.push(e);
+    else thread.splice(at + 1, 0, e);
+  }
+  return [...thread, ...below];
 }
 
 /**
@@ -118,8 +127,8 @@ export function reconcilePage(
   const recordsChanged = !linesChanged && next.some((e, i) => {
     const p = prev[i]!;
     return (e.role === "card" && p.role === "card" && JSON.stringify(e.meal) !== JSON.stringify(p.meal))
-      // An edited caption (#608): the same line, new words, no line added or removed.
-      || (e.role === "user" && p.role === "user" && e.text !== p.text);
+      // An edited caption (#608), or a held line that was answered: the same line, new content.
+      || (e.role === "user" && p.role === "user" && (e.text !== p.text || e.held !== p.held || e.failed !== p.failed || e.pendingId !== p.pendingId));
   });
   return { next, linesChanged, changed: linesChanged || recordsChanged, superseded: superseded.map((e) => e.id) };
 }
