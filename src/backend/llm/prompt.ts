@@ -559,6 +559,13 @@ function questionLine(question: { text: string; options: string[] }): string {
     `The user's message is the answer; treat it as a correction of the focus meal.`;
 }
 
+function focusMealJson(meal: unknown, numbered: boolean): string {
+  if (!numbered || !meal || typeof meal !== "object" || !("items" in meal) || !Array.isArray(meal.items)) {
+    return JSON.stringify(meal);
+  }
+  return JSON.stringify({ ...meal, items: meal.items.map((row, position) => ({ ...row, position })) });
+}
+
 /** The user-side text for a correction: who is eating, the plate, and the words to change it by. */
 export function buildTextCorrectionText(input: {
   text: string;
@@ -568,11 +575,11 @@ export function buildTextCorrectionText(input: {
   question?: { text: string; options: string[] } | undefined;
   /** How many photographs of the plate ride along as image parts. Absent or 0: none, and no sentence about them. */
   photos?: number | undefined;
-}): string {
+}, numbered = false): string {
   const lines = [
     buildUserText(input.profile, input.targets, { message: input.text }),
     "",
-    `The meal currently logged (correct THIS, keep every item you were not told to change):\n${JSON.stringify(input.focusMeal)}`,
+    `The meal currently logged (correct THIS, keep every item you were not told to change):\n${focusMealJson(input.focusMeal, numbered)}`,
   ];
   if (input.photos) {
     const one = input.photos === 1;
@@ -596,7 +603,7 @@ export function buildRouteText(input: {
   recent?: CoachHistoryLine[] | undefined;
   /** True only when these words were typed in the focus meal's own correction box, never for chat's automatic focus. */
   focusMealNote?: boolean | undefined;
-}): string {
+}, numbered = false): string {
   const { profile, targets } = input;
   const lines = [
     languageLine(profile.lang, input.text),
@@ -618,7 +625,7 @@ export function buildRouteText(input: {
     );
   }
   if (input.focusMeal) {
-    lines.push(`The meal currently in focus (corrections apply to this):\n${JSON.stringify(input.focusMeal)}`);
+    lines.push(`The meal currently in focus (corrections apply to this):\n${focusMealJson(input.focusMeal, numbered)}`);
     if (input.focusMealNote) {
       lines.push(`This message was written as a correction note on the meal in focus: prefer "correction" unless the words clearly describe an additional or separate eating occasion. Words saying what was actually on that plate — replacing an ingredient, topping, spread or preparation — are a correction even when the resulting dish has a different name. "bread with condensed milk" correcting toast with cheese is a correction of the focus meal, never a new meal.`);
     }
