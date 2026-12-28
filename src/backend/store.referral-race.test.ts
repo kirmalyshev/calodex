@@ -687,6 +687,49 @@ if (PG_URL !== undefined) {
       );
     }, 60_000);
 
+    it("the sweep keeps an account that stops qualifying after the candidate read", async () => {
+      // #1396: pruneAbandonedAccounts reads the candidates ONCE, then runs each delete under its
+      // own transaction with the conditions still inside it. Park tx(B) on B's advisory key, set
+      // its entitlement_event_at — one of the vetoes — while it waits, and release: the delete
+      // re-evaluates on the committed row and leaves B standing. A, a candidate too, is gone.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const a = await rt.id(0), b = await rt.id(1);
+      const bound = new Date("2020-06-01T00:00:00Z").getTime();
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`update users set created_at = '2020-01-01T00:00:00Z'
+        where id in (${a}::uuid, ${b}::uuid)`;
+      await mutator!`commit`;
+      // The candidates the read will name — other tests in this file leave back-dated shells too,
+      // so the expected count is the list minus the one that stops qualifying, not a literal.
+      const candidates = await readUnscoped(mutator!,
+        `select u.id::text as id from users u
+         where u.created_at < $1 and u.entitlement_event_at is null
+           and not exists (select 1 from identities i where i.user_id = u.id and i.provider <> 'device')
+           and not exists (select 1 from meals m where m.user_id = u.id)
+           and not exists (select 1 from tokens t where t.user_id = u.id and t.last_used_at >= $1)
+           and not exists (select 1 from onboarding_events e where e.user_id = u.id)`,
+        [new Date(bound)]);
+      const releaseGate = await holdAdvisory(probe!, b);
+      const swept = rt.store.pruneAbandonedAccounts(bound);
+      try {
+        await waitAdvisoryPark(probe!, b);     // tx(B) is parked at B's gate
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!`update users set entitlement_event_at = now() where id = ${b}::uuid`;
+        await mutator!`commit`;                // B stops qualifying while the sweep is parked
+        await releaseGate();
+        expect(await swept).toBe(candidates.length - 1); // every candidate but B went
+      } finally {
+        await releaseGate().catch(() => {});
+      }
+      const left = await readUnscoped(mutator!,
+        `select id::text as id from users where id = any($1::uuid[]) order by id`,
+        [`{${[a, b].join(",")}}`]);
+      expect((left as { id: string }[]).map((r) => r.id)).toEqual([b]);
+    }, 60_000);
+
     it("one store subscription paying two accounts' referrers", async () => {
       const shared = `shared-original-${crypto.randomUUID()}`;
       const prepare: RacePrepare = async (rt) => {

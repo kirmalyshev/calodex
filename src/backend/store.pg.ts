@@ -3379,6 +3379,23 @@ export async function postgresStore(
     }
   };
 
+  /**
+   * The prelude every account DELETE takes before its `delete from users` (#1396): the account
+   * gate, the grant rows the cascade reaches on BOTH foreign keys, then the friends' users rows
+   * in ONE id order — the order a delivery locks its account set in — so the `set null` cascade
+   * never waits mid-delete on a row a gated writer already holds. UNSCOPED where deleteUser is:
+   * the policy keys grants on referrer_id, so the scoped read would never see the referred_id
+   * half, and the friends are not this account's rows.
+   */
+  const lockAccountForDelete = async (tx: TransactionSQL, id: string): Promise<void> => {
+    await lockAccounts(tx, [id]);
+    await unscoped(async () => await tx`select referred_id from referral_grants
+      where referred_id = ${id}::uuid or referrer_id = ${id}::uuid
+      order by referred_id for update`);
+    await unscoped(async () => await tx`select id from users
+      where referred_by = ${id}::uuid order by id for update`);
+  };
+
 
   /**
    * Delete every token idle past its lifetime, and say how many.
@@ -3678,6 +3695,9 @@ export async function postgresStore(
       // last way in" test are a single decision, and a delivery that interleaves between them
       // deletes an account somebody can still reach.
       return await inTx(async (tx) => {
+        // The account-deletion prelude first — the `not exists` delete below fires the same
+        // `set null` cascade deleteUser's does, with no gate a delivery shares (#1396).
+        await lockAccountForDelete(tx, userId);
         // The account row, LOCKED, before anything is read or written.
         //
         // The transaction this call runs in is READ COMMITTED, where every statement takes a fresh
@@ -7558,21 +7578,7 @@ export async function postgresStore(
       // The gate first: a referral delivery gated on this account serializes against the cascade
       // instead of inserting a grant row into a vanishing parent.
       await inTx(async (tx) => {
-        await lockAccounts(tx, [userId]);
-        // Grants before the account row, as every gated writer takes them: the delete's cascade
-        // reaches referral_grants on BOTH foreign keys — a payment of a friend of a referrer locks
-        // this account's grant under `referrer_id` while it waits on users rows the cascade's
-        // `set null` on referred_by already holds, and the pair deadlocks. One referred_id order.
-        // UNSCOPED: the policy keys grants on referrer_id, so the scoped read would never see the
-        // referred_id half — the rows the cascade is about to take.
-        await unscoped(async () => await tx`select referred_id from referral_grants
-          where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
-          order by referred_id for update`);
-        // UNSCOPED the same way: the `set null` cascade takes the friends' users rows in ITS
-        // order — take them first in the one id order a delivery locks its account set in
-        // (#1390).
-        await unscoped(async () => await tx`select id from users
-          where referred_by = ${userId}::uuid order by id for update`);
+        await lockAccountForDelete(tx, userId);
         await tx`delete from users where id = ${userId}`;
       });
     },
@@ -7588,10 +7594,14 @@ export async function postgresStore(
       // the pure shell: a credential that never produced an event.
       //
       // The `not exists` clauses are IN the delete, the same guarded-statement rule as
-      // `pruneHealthDaysBefore`: nothing interleaves between qualifying and going.
-      const rows = await sql`
-        delete from users u
-        where u.created_at < ${new Date(before)}
+      // `pruneHealthDaysBefore`: nothing interleaves between qualifying and going. ONE statement
+      // for the whole sweep used to mean its `set null` cascade took friends' rows in scan order
+      // with no gate a delivery shares — the deadlock #1396 reproduced. Now: candidate ids first,
+      // then ONE transaction per account running the delete prelude before the guarded delete.
+      // The condition is one string shared by the candidate read and the delete — written twice
+      // is how a rule drifts.
+      const at = new Date(before);
+      const qualify = `u.created_at < $1
           and u.entitlement_event_at is null
           and not exists (
             select 1 from identities i
@@ -7599,12 +7609,28 @@ export async function postgresStore(
           and not exists (select 1 from meals m where m.user_id = u.id)
           and not exists (
             select 1 from tokens t
-            where t.user_id = u.id and t.last_used_at >= ${new Date(before)})
+            where t.user_id = u.id and t.last_used_at >= $1)
           and not exists (
             select 1 from onboarding_events e
-            where e.user_id = u.id)
-        returning u.id`;
-      return rows.length;
+            where e.user_id = u.id)`;
+      const candidates = await sql.unsafe(
+        `select u.id::text as id from users u where ${qualify} order by u.id`, [at]);
+      let deleted = 0;
+      for (const { id } of candidates as { id: string }[]) {
+        // EACH ACCOUNT ITS OWN TRANSACTION — `pool.begin`, never `inTx`, which would JOIN the
+        // wrapper's one and erase the boundary: an error on one account keeps what is already
+        // committed. `active.run` re-arms `unscoped()` on THIS transaction's connection.
+        await pool.begin(async (tx) => {
+          await tx`select set_config('app.unscoped', 'on', true)`;
+          await active.run(tx, async () => {
+            await lockAccountForDelete(tx, id);
+            const rows = await tx.unsafe(
+              `delete from users u where u.id = $2::uuid and ${qualify} returning u.id`, [at, id]);
+            deleted += rows.length;
+          });
+        });
+      }
+      return deleted;
     },
 
     async tryLeadership() {
