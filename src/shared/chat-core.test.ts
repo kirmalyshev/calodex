@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { createChatCore, createInflightCount, type ChatClient, type ChatCore, type Failure, type QueuedTurn } from "./chat-core.ts";
 import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, HeldMessageResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
-import type { ConfirmMealResult, HandleTextResult, TargetGone } from "./results.ts";
+import type { ConfirmMealResult, HandleTextResult, MealProposed, TargetGone } from "./results.ts";
 import { chatRows, hasLiveSuggestions, visibleEntries } from "./thread.ts";
 import type { ThreadEntry } from "./thread.ts";
 
@@ -610,9 +610,9 @@ describe("two held lines answered after a purchase: an offer, then not food", ()
   const line = (id: string, seq: number, text: string, pendingId: string | null, held?: "waiting" | "failed"): ChatEntry =>
     ({ id, seq, ts: ts(seq), role: "user", kind: "text", text, clientId: `c-${id}`, pendingId, ...(held ? { held } : {}) });
   const offer = {
-    kind: "proposed" as const, pendingId: "p-eggs", held: true as const, date: TODAY, expiresAt: ts(59),
-    analysis: { isFood: true, items: [], kcal: 493, protein_g: 58, carbs_g: 5, fat_g: 26, satfat_g: 5, fiber_g: 1, sugar_g: 1, sodium_mg: 1, confidence: "high" as const, notes: "", healthScore: null, verdicts: {} },
-  };
+    kind: "proposed", pendingId: "p-eggs", held: true, date: TODAY, expiresAt: ts(59),
+    analysis: { isFood: true, items: [], kcal: 493, protein_g: 58, carbs_g: 5, fat_g: 26, satfat_g: 5, fiber_g: 1, sugar_g: 1, sodium_mg: 1, confidence: "high", notes: "", healthScore: null, verdicts: {} },
+  } as unknown as MealProposed;
   /** The rows as drawn: each of the person's lines with what stands under it. */
   const drawn = (core: ChatCore) => chatRows(core.state.entries, Date.parse(ts(10))).flatMap((r) => r.kind === "me"
     ? [`${r.entry.role === "user" ? r.entry.text : ""} | ${r.outcome?.role === "assistant" ? r.outcome.result.kind : "-"} | ${r.state}`]
@@ -677,8 +677,8 @@ describe("two held lines answered after a purchase: an offer, then not food", ()
   });
 
   it("leaves an ordinary offer corrected in Chat under the correction after a read", async () => {
-    const plain = { ...offer, held: undefined };
-    const fixed = { ...plain, analysis: { ...plain.analysis, kcal: 246 } };
+    const { held: _, ...plain } = offer;
+    const fixed: MealProposed = { ...plain, analysis: { ...plain.analysis, kcal: 246 } };
     const before = () => page([line("1", 1, "two eggs and toast", "p-eggs")]);
     // The server leaves the correcting line without an offer id of its own.
     const after = () => page([...before().entries, { id: "2", seq: 2, ts: ts(2), role: "user", kind: "text", text: "half that", clientId: "c1", pendingId: null }]);
@@ -697,7 +697,7 @@ describe("two held lines answered after a purchase: an offer, then not food", ()
       let open_ = [offer, toast];
       const { core } = await open({
         pages: [two(), two(), two(), two()], pendings: async () => ({ proposals: open_ }),
-        confirm: async () => ({ kind: "logged", mealId: "p-eggs", analysis: offer.analysis, date: TODAY, totals: {} as never, hint: null }),
+        confirm: async () => ({ kind: "logged", mealId: "p-eggs", analysis: offer.analysis, date: TODAY, totals: {}, hint: null } as unknown as ConfirmMealResult),
       });
       const first = core.state.entries.find((e) => e.role === "assistant" && e.result.kind === "proposed" && e.result.pendingId === "p-eggs")!;
       open_ = [toast];
