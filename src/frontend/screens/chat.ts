@@ -13,6 +13,7 @@ import { mealCopyFor } from "../../shared/app/meal-copy.ts";
 import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
+import { proposalLead } from "../../shared/app/proposal-lead.ts";
 import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
@@ -71,6 +72,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // The coach's name is the profile's own `coachName` (#149), never a Localized copy — the
   // bundle holds no catalog to build one from. A profile that failed to load draws NO name.
   const coachName = (): string | null => me?.coachName ?? null;
+  const offerLead = (date: string): string =>
+    proposalLead(lang, date, me?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const wrap = el("section", "chat");
   // `#/chat?focus=<mealId>` — the meal-edit entry W5's logged card and W6's "…" both take
   // (`meal-edit.html`): the meal's own card leads, the coach names what he read, and the composer
@@ -197,7 +200,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const replaced = new Set(keptLines.flatMap((e) => e.replacesLineId ?? []));
     const offered = (pendingId: string | null) => heldOffers.find((p) => p.pendingId === pendingId);
     const offerCard = (p: MealProposed): HTMLElement => proposalCard(p, turn, {
-      lead: copy().proposalCheck, accept: copy().proposalAccept, decline: copy().proposalDecline,
+      lead: offerLead(p.date), accept: copy().proposalAccept, decline: copy().proposalDecline,
       ...(proposalLive(p.expiresAt, Date.now()) ? {} : { expired: copy().expired }),
     }, { settled: () => { heldOffers = heldOffers.filter((o) => o.pendingId !== p.pendingId); } });
     const placed = new Set<string>();
@@ -317,7 +320,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       lastMe.append(act, failBadge(held.pendingId, resend, drop));
     } else if (held !== null) {
       const card = proposalCard(held, turn, {
-        lead: copy().proposalCheck, accept: copy().proposalAccept, decline: copy().proposalDecline,
+        lead: offerLead(held.date), accept: copy().proposalAccept, decline: copy().proposalDecline,
         ...(heldTimedOut ? { expired: copy().expired } : {}),
       });
       const last = entries.at(-1);

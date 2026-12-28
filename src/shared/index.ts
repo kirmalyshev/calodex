@@ -75,6 +75,7 @@ export * from "./ui/icons.ts";
 // every string a surface shows, in all eight languages, so no client writes its own.
 export * from "./app/log-copy.ts";
 export * from "./app/home-copy.ts";
+export * from "./app/proposal-lead.ts";
 export * from "./app/update-copy.ts";
 export * from "./app/meal-copy.ts";
 export * from "./app/meal-card-copy.ts";

@@ -292,6 +292,20 @@ test("a held proposal survives a reload, and Log it still logs it (#530)", async
   await expect(page.locator(".thread li.me .card")).toContainText("kcal");
 });
 
+test("an offer for an earlier day names that day, not today", async ({ inWebApp: page }) => {
+  await page.getByPlaceholder(ASK).fill("a banana");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".prop")).toContainText("Logging to today, look right?");
+  // The same offer, as one typed on an earlier day comes back: a held line is answered later.
+  await page.route("**/api/v1/meals/pending*", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { proposals: { date: string }[] };
+    await route.fulfill({ response: res, json: { ...body, proposals: body.proposals.map((p) => ({ ...p, date: "2026-01-05" })) } });
+  });
+  await page.reload();
+  await expect(page.locator(".prop")).toContainText("Logging to Monday 5 January — look right?");
+});
+
 test("dropping a proposal the server no longer holds is what was asked, and says nothing", async ({ inWebApp: page }) => {
   await page.getByPlaceholder(ASK).fill("a banana");
   await page.getByRole("button", { name: "Send", exact: true }).click();
