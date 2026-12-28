@@ -49,12 +49,20 @@ jobs:
           POSTGRES_PASSWORD: eait
           POSTGRES_DB: eait__test
         run: |
+          postgres_failure() {
+            echo "::error::$1"
+            docker ps -a --filter 'name=^/postgres$' || true
+            docker logs postgres || true
+            exit 1
+          }
           for registry in mirror.gcr.io/library public.ecr.aws/docker/library docker.io/library; do
             image="$registry/postgres:17-alpine"
             if docker pull "$image"; then
               echo "Starting PostgreSQL from $image"
-              docker run --detach --name postgres --publish 127.0.0.1:5432:5432 \
-                --env POSTGRES_USER --env POSTGRES_PASSWORD --env POSTGRES_DB "$image"
+              if ! docker run --detach --name postgres --publish 127.0.0.1:5432:5432 \
+                --env POSTGRES_USER --env POSTGRES_PASSWORD --env POSTGRES_DB "$image"; then
+                postgres_failure "Could not start the PostgreSQL container"
+              fi
               # The temporary server during initialization only accepts socket connections.
               for attempt in {1..10}; do
                 if docker exec postgres pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t 5; then
@@ -62,8 +70,7 @@ jobs:
                 fi
                 sleep 5
               done
-              echo "::error::PostgreSQL did not become ready after 10 probes"
-              exit 1
+              postgres_failure "PostgreSQL did not become ready after 10 probes"
             fi
           done
           echo "::error::Could not pull postgres:17-alpine from any of the three registries"
