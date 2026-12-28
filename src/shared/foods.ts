@@ -261,6 +261,26 @@ export const FOOD_ATTRIBUTION: Partial<Record<FoodSource | ProductSource, FoodAt
  */
 export const TRANSLATED_FOOD_LANGS = ["ru", "es"] as const;
 
+/**
+ * `names` minus the translated languages: they are stored now but the clients show `names[lang]`
+ * the moment it arrives, so no answer may carry them yet (calodex#1424 step 2). One function so
+ * the visible step removes one call — from `foodSearch` — and nothing else.
+ */
+export const withoutTranslatedNames = (f: FoodRef): FoodRef =>
+  TRANSLATED_FOOD_LANGS.some((l) => l in f.names)
+    ? { ...f, names: Object.fromEntries(Object.entries(f.names).filter(([l]) => !(TRANSLATED_FOOD_LANGS as readonly string[]).includes(l))) }
+    : f;
+
+/**
+ * The row's name in the account's language: `name_de`/`name_en` through their columns, another
+ * language through `names`, `name` as the last resort. A TRANSLATED_FOOD_LANGS name is stored but
+ * not yet shown (calodex#1424 step 2), so for now it falls through like a missing one — the
+ * visible step deletes that one check and both meal paths show the stored name at once.
+ */
+export const foodNameIn = (food: FoodRef, lang: string): string =>
+  (lang === "de" ? food.name_de : lang === "en" ? food.name_en
+    : (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? null : food.names[lang]) ?? food.name;
+
 /** A catalog row the app may offer: the server logs a row only when all four macros are present. */
 export const isLoggableFood = (f: FoodRef): boolean =>
   f.kcal_per_100g !== null && f.protein_g_per_100g !== null && f.carbs_g_per_100g !== null && f.fat_g_per_100g !== null;

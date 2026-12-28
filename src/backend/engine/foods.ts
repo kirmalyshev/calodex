@@ -8,7 +8,7 @@
 // show beside the data.
 
 import {
-  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, TRANSLATED_FOOD_LANGS, foodAttributions, isLoggableFood,
+  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, foodAttributions, isLoggableFood, withoutTranslatedNames,
   type FoodRef, type FoodSearchResponse, type OffProduct, type ProductResponse,
 } from "@eait/shared";
 import { fetchFooddbProduct } from "../foods/product-api.ts";
@@ -57,16 +57,6 @@ const dedupeFoods = (rows: FoodRef[]): FoodRef[] => {
   }
   return result;
 };
-
-/**
- * calodex#1424 step 2 stores the translated names in `names` but the clients show `names[lang]`
- * the moment it is there — so until the visible step, no answer may carry them. This is the ONE
- * function that hides them; the visible step removes this call and nothing else.
- */
-const withoutTranslatedNames = (f: FoodRef): FoodRef =>
-  TRANSLATED_FOOD_LANGS.some((l) => l in f.names)
-    ? { ...f, names: Object.fromEntries(Object.entries(f.names).filter(([l]) => !(TRANSLATED_FOOD_LANGS as readonly string[]).includes(l))) }
-    : f;
 
 /**
  * Name search over the generic-food catalog. `limit` is clamped here rather than trusted from the

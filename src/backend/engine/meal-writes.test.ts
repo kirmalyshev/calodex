@@ -1,5 +1,6 @@
 // The writes that land a meal: once per intended act, whole or not at all (calodex_app#4899).
 import { beforeEach, describe, expect, it } from "bun:test";
+import { localDate, type FoodRef } from "@eait/shared";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { configDefaults, type Config } from "../config.ts";
 import { DEMO_LABEL, demoPorts } from "../llm/demo.ts";
@@ -7,8 +8,7 @@ import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { localDate } from "@eait/shared";
-import { drainJobs, editMeal, logNumbersMeal, logPhotoMeal, logSavedMeal, patchProfile, photoJob, queuePhoto, reanalyzeMeal, removePhotoJob, saveMealFromLog, startJobs, type EngineDeps } from "./index.ts";
+import { drainJobs, editMeal, logFoodMeal, logNumbersMeal, logPhotoMeal, logSavedMeal, patchProfile, photoJob, queuePhoto, reanalyzeMeal, removePhotoJob, saveMealFromLog, startJobs, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
   ...configDefaults(), port: 0, databaseUrl: "memory://test", llmProvider: "demo", llmModel: "demo", llmApiKey: "unused",
@@ -59,6 +59,49 @@ describe("a label meal read again (D2)", () => {
     expect(after.label).toEqual({ servings: 3 });
     expect(after.kcal).toBe(before.kcal);
     expect(after.items[0]!.grams).toBe(before.items[0]!.grams);
+  });
+});
+
+// calodex#1424 step 2: `names` stores ru/es now, but a meal's stored item name must not show them
+// until the visible step — logFoodMeal and the edit swap are the two paths that name from the row.
+describe("a catalog row's name lands in the meal, without the stored translations (#1424)", () => {
+  const row = (names: FoodRef["names"] = {}): FoodRef => ({
+    id: "bls:M713100", source: "bls", name: "Magerquark", name_de: "Quark, mager", name_en: null,
+    names, category: null,
+    kcal_per_100g: 67, protein_g_per_100g: 12, carbs_g_per_100g: 4, fat_g_per_100g: 0.2,
+    satfat_g_per_100g: null, fiber_g_per_100g: null, sugar_g_per_100g: null, sodium_mg_per_100g: null,
+    nutrients: {}, portions: [], source_url: null, attribution: [],
+  });
+
+  it("a ru account's catalog log names the row's own name, not the hidden ru one", async () => {
+    await patchProfile(deps, user, { lang: "ru" });
+    await store.putFoodRefs([row({ de: "Magerquark", ru: "творог обезжиренный", es: "requesón" })]);
+    const out = await logFoodMeal(deps, user, { ref: "bls:M713100", grams: 150 });
+    if (out.kind !== "logged") throw new Error(JSON.stringify(out));
+    expect(out.analysis.items[0]!.name).toBe("Magerquark");
+    expect((await store.getMeal(user, out.mealId))!.items[0]!.name).toBe("Magerquark");
+  });
+
+  it("a ru account's swap names the row's own name too", async () => {
+    await patchProfile(deps, user, { lang: "ru" });
+    await store.putFoodRefs([row({ ru: "творог обезжиренный" })]);
+    const typed = await logNumbersMeal(deps, user, { name: "Rice", kcal: 300, protein_g: 5, fat_g: 1, carbs_g: 60 });
+    if (typed.kind !== "logged") throw new Error(typed.kind);
+    const out = await editMeal(deps, user, typed.mealId, { swap: { index: 0, ref: "bls:M713100" } });
+    if (out.kind !== "updated") throw new Error(JSON.stringify(out));
+    expect((await store.getMeal(user, typed.mealId))!.items[0]!.name).toBe("Magerquark");
+  });
+
+  it("a row in its own language keeps its name — de through its column, fr through names", async () => {
+    await patchProfile(deps, user, { lang: "de" });
+    await store.putFoodRefs([row({ fr: "quark maigre", ru: "творог" })]);
+    const de = await logFoodMeal(deps, user, { ref: "bls:M713100", grams: 150 });
+    if (de.kind !== "logged") throw new Error(JSON.stringify(de));
+    expect(de.analysis.items[0]!.name).toBe("Quark, mager");
+    await patchProfile(deps, user, { lang: "fr" });
+    const fr = await logFoodMeal(deps, user, { ref: "bls:M713100", grams: 150 });
+    if (fr.kind !== "logged") throw new Error(JSON.stringify(fr));
+    expect(fr.analysis.items[0]!.name).toBe("quark maigre");
   });
 });
 
