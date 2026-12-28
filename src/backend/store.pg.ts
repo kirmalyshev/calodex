@@ -3216,7 +3216,7 @@ export async function postgresStore(
       } catch (e) {
         if (!(e instanceof ReferralRetry)) throw e;
         if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
-          throw new Error(`deliverReferralReward: ${event.kind} on ${referredId} — the referral's accounts changed under the gate`);
+          throw new Error(`deliverReferralReward: ${event.kind} — the referral's accounts changed under the gate`);
         }
         continue;
       }

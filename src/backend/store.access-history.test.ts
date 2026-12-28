@@ -390,9 +390,9 @@ async function mergeIntoErasedTarget(store: Store, tag: string) {
 }
 
 if (PG_URL !== undefined) {
-  // Characterization, not the rule. Each test names its issue and SHOULD be rewritten there;
-  // until then it keeps the random net honest about the one delivery class it cannot compare.
-  describe("known divergences at a sign-in merge", () => {
+  // Divergences that were once open, each closed by the issue it names — kept as pins, not
+  // characterization: both stores are expected to answer the same thing now, for good.
+  describe("closed divergences at a sign-in merge", () => {
     it("calodex#1342 closed: a campaign redemption reaching a merged-away account is 'gone' in both stores", async () => {
       // Before: memory answered "already" for a redemption that never happened, and Postgres met
       // the deleted users row at the insert — promo_redemptions_user_id_fkey.
