@@ -8,7 +8,7 @@
 // show beside the data.
 
 import {
-  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, foodAttributions,
+  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, foodAttributions, isLoggableFood,
   type FoodRef, type FoodSearchResponse, type OffProduct, type ProductResponse,
 } from "@eait/shared";
 import { fetchFooddbProduct } from "../foods/product-api.ts";
@@ -22,6 +22,10 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
  * The key two rows share when they are one food (calodex#1420): the name the list shows, lower
  * case, every run of non-letter/digit folded to one space. "Banana, raw" and "Banana raw" are one;
  * "Bananas, raw" and "Egg, soft-boiled" stay apart — no similarity guessing.
+ *
+ * The fold compares `name` while the clients show the name in the person's language where one
+ * exists. The catalogue holds English names only today, so the two are the same; whoever adds
+ * other languages must revisit this.
  */
 const sameFood = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -30,6 +34,14 @@ const tableRank = (source: string) => {
   const i = SOURCE_ORDER.indexOf(source);
   return i < 0 ? SOURCE_ORDER.length : i;
 };
+
+/**
+ * Which row a group keeps: a loggable one first — the clients hide rows missing a macro, so an
+ * incomplete survivor would make the food vanish entirely — then the preferred table, then the
+ * row that came first.
+ */
+const betterRow = (a: FoodRef, b: FoodRef): boolean =>
+  isLoggableFood(a) !== isLoggableFood(b) ? isLoggableFood(a) : tableRank(a.source) < tableRank(b.source);
 
 /** One row per food: the preferred table's row, standing where its group first appeared. */
 const dedupeFoods = (rows: FoodRef[]): FoodRef[] => {
@@ -41,7 +53,7 @@ const dedupeFoods = (rows: FoodRef[]): FoodRef[] => {
     if (i === undefined) {
       at.set(key, result.length);
       result.push(row);
-    } else if (tableRank(row.source) < tableRank(result[i]!.source)) result[i] = row;
+    } else if (betterRow(row, result[i]!)) result[i] = row;
   }
   return result;
 };

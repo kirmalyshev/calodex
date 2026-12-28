@@ -137,6 +137,33 @@ describe("foodSearch", () => {
     const { foods } = await foodSearch(deps, "boiled egg");
     expect(foods.map((f) => f.id).sort()).toEqual(["bls:e1", "bls:e2", "bls:e3"]);
   });
+
+  // The kept row must be one the app can log: the clients hide rows missing a macro, so an
+  // incomplete survivor would make the food vanish from the list entirely (calodex#1423 review).
+  it("keeps a row the app can log over an earlier-table row it cannot", async () => {
+    await store.putFoodRefs([
+      food({ id: "cofid:c1", name: "Carp, raw", source: "cofid" }),
+      food({
+        id: "bls:c2", name: "Carp raw",
+        kcal_per_100g: 127, protein_g_per_100g: 18, carbs_g_per_100g: 0, fat_g_per_100g: 6,
+      }),
+    ]);
+    const { foods, attributions } = await foodSearch(deps, "carp raw");
+    expect(foods.map((f) => f.id)).toEqual(["bls:c2"]);
+    expect(attributions.map((a) => a.source)).toEqual(["bls"]);
+  });
+
+  it("keeps a loggable row within one table too — the complete row beats the earlier bare name", async () => {
+    await store.putFoodRefs([
+      food({ id: "bls:g1", name: "Gelatine" }),
+      food({
+        id: "bls:g2", name: "Gelatine",
+        kcal_per_100g: 340, protein_g_per_100g: 85, carbs_g_per_100g: 0, fat_g_per_100g: 0,
+      }),
+    ]);
+    const { foods } = await foodSearch(deps, "gelatine");
+    expect(foods.map((f) => f.id)).toEqual(["bls:g2"]);
+  });
 });
 
 describe("productByBarcode", () => {

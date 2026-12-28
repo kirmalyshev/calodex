@@ -882,9 +882,7 @@ export const FOOD_SEARCH_COPY: Localized<FoodSearchCopy> = {
 
 export const foodSearchCopyFor = (lang: Lang): FoodSearchCopy => t(lang)(FOOD_SEARCH_COPY);
 
-/** A catalog row the app may offer: the server logs a row only when all four macros are present. */
-export const isLoggableFood = (f: FoodRef): boolean =>
-  f.kcal_per_100g !== null && f.protein_g_per_100g !== null && f.carbs_g_per_100g !== null && f.fat_g_per_100g !== null;
+export { isLoggableFood } from "../foods.ts";
 
 /**
  * What one tap logs: the source's first NAMED serving, else 100 g. `label` is the source's own
