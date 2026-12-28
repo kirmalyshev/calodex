@@ -2296,7 +2296,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const starts = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}`, "iu"));
       const wholes = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}(e?s)?(?!${WC})`, "iu"));
       const startsWord = new RegExp(`^${alt(forms.flat())}(e?s)?(?!${WC})`, "iu");
-      const startsPhrase = new RegExp(`^${forms.map((fs) => `(?<!${WC})${alt(fs)}`).join("[^\\p{L}\\p{N}]+")}`, "iu");
+      const startsPhrase = new RegExp(`^${forms.map((fs) => `(?<!${WC})${alt(fs)}(e?s)?`).join("[^\\p{L}\\p{N}]+")}`, "iu");
       const names = (f: FoodRef) => [f.name, f.name_de, f.name_en].filter((n): n is string => n !== null);
       const rank = (f: FoodRef): readonly [number, number, number] => [
         names(f).some((n) => startsWord.test(n)) ? 0 : 1,

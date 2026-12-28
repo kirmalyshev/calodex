@@ -5904,6 +5904,17 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(mine).toEqual([`${RUN}:ebs`, `${RUN}:epb`]);
       });
 
+      it("lets a plural ending stand inside the start-of-name phrase — 'asparagus soup' over 'Soup, cream of asparagus'", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:asps`, name: `${RUN} Asparagus soup` }),
+          ref({ id: `${RUN}:crs`, name: `${RUN} Soup, cream of asparagus` }),
+        ]);
+        const mine = (await s.searchFoods(`${RUN} asparagus soup`, 10))
+          .map((f) => f.id).filter((id) => id === `${RUN}:asps` || id === `${RUN}:crs`);
+        expect(mine).toEqual([`${RUN}:asps`, `${RUN}:crs`]);
+      });
+
       it("needs every word in ONE name — a word found only in another language's name completes nothing", async () => {
         const s = await open();
         await s.putFoodRefs([

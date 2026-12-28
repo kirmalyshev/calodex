@@ -5494,7 +5494,8 @@ export async function postgresStore(
            case when ${names(`~* all(${each(ws.length + 1)})`)} then 0 else 1 end,
            length(name), name
          limit $${pLimit}`,
-        [...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`, `^${starts.join("[^[:alnum:]]+")}`, like, limit],
+        [...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`,
+          `^${forms.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, like, limit],
       );
       return rows.map(toFoodRef);
     },
