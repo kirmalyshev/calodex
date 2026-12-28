@@ -709,9 +709,13 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
   const say = (text: string): void => push({ id: uid(), role: "assistant", result: { kind: "answered", text } });
 
   const landed = async (result: HandleTextResult | HeldMessageResponse, send?: { id: string; text: string }): Promise<void> => {
-    // Held without access: the server keeps the line, and the page is all there is to show.
+    // Held without access: the server keeps the line, and the page replaces these words by their id.
+    // Until it does they stay on screen, like any landed send's.
     if (result.kind === "held") {
-      if (send !== undefined) inflightIds.delete(send.id);
+      if (send !== undefined) {
+        inflightIds.add(send.id);
+        push({ id: send.id, role: "user", text: send.text });
+      }
       await load(() => true);
       return;
     }

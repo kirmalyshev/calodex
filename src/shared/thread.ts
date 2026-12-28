@@ -173,16 +173,16 @@ export function withUnanswered(entries: ThreadEntry[], clientId: string): Thread
   return [...entries.slice(0, at + 1), notice, ...entries.slice(at + 1)];
 }
 
-/**
- * The outbox's turns as the user's own lines (#708), drawn after the thread: they were said after
- * everything the server has. Waiting, or held on the answer the server gave.
- */
 /** The thread without the stored lines a kept turn stands in for: the turn is drawn, never both. */
 export function unreplacedLines(thread: readonly ThreadEntry[], entries: readonly Queued<string>[]): ThreadEntry[] {
   const replaced = new Set(entries.flatMap((e) => e.replacesLineId ?? []));
   return thread.filter((e) => !(e.role === "user" && e.stored === true && replaced.has(e.id)));
 }
 
+/**
+ * The outbox's turns as the user's own lines (#708), drawn after the thread: they were said after
+ * everything the server has. Waiting, or held on the answer the server gave.
+ */
 export function queuedEntries(entries: readonly Queued<string>[], thread: readonly ThreadEntry[] = []): ThreadEntry[] {
   // A typed turn whose line the server already has landed; the outbox is only fetching its answer,
   // and drawing it twice would claim two turns. A photo line carries no client id to match on.
