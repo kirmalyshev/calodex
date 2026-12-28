@@ -1232,7 +1232,7 @@ export async function confirmPendingMeal(
   }
   if (!landed) return (await alreadyLogged()) ?? { kind: "expired" };
 
-  // The words were kept when they were said; this is the card, and on a first meal the verdict.
+  // The words were kept when they were said; this is the card, and a cap line when one ran high.
   return mealLanded(deps, userId, profile, pending.analysis, record, { hint: hintFor(pending.analysis), capLines: true });
 }
 
