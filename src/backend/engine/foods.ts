@@ -8,7 +8,7 @@
 // show beside the data.
 
 import {
-  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, foodAttributions, isLoggableFood,
+  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, TRANSLATED_FOOD_LANGS, foodAttributions, isLoggableFood,
   type FoodRef, type FoodSearchResponse, type OffProduct, type ProductResponse,
 } from "@eait/shared";
 import { fetchFooddbProduct } from "../foods/product-api.ts";
@@ -59,6 +59,16 @@ const dedupeFoods = (rows: FoodRef[]): FoodRef[] => {
 };
 
 /**
+ * calodex#1424 step 2 stores the translated names in `names` but the clients show `names[lang]`
+ * the moment it is there — so until the visible step, no answer may carry them. This is the ONE
+ * function that hides them; the visible step removes this call and nothing else.
+ */
+const withoutTranslatedNames = (f: FoodRef): FoodRef =>
+  TRANSLATED_FOOD_LANGS.some((l) => l in f.names)
+    ? { ...f, names: Object.fromEntries(Object.entries(f.names).filter(([l]) => !(TRANSLATED_FOOD_LANGS as readonly string[]).includes(l))) }
+    : f;
+
+/**
  * Name search over the generic-food catalog. `limit` is clamped here rather than trusted from the
  * route, so no caller can turn a search into a table scan by asking for more.
  */
@@ -67,7 +77,8 @@ export async function foodSearch(deps: EngineDeps, query: string, limit?: number
     ? FOOD_SEARCH_LIMIT
     : Math.min(Math.max(Math.floor(limit), 1), FOOD_SEARCH_MAX_LIMIT);
   // Five times the cap (at most 200), so a group that folds does not eat the caller's limit.
-  const foods = dedupeFoods(await deps.store.searchFoods(query.trim(), Math.min(cap * 5, 200))).slice(0, cap);
+  const foods = dedupeFoods(await deps.store.searchFoods(query.trim(), Math.min(cap * 5, 200)))
+    .slice(0, cap).map(withoutTranslatedNames);
   return { foods, attributions: foodAttributions(foods.map((f) => f.source)) };
 }
 

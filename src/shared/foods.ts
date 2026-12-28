@@ -102,7 +102,8 @@ export interface FoodRef {
   /** The German and English names where the source carries them — the columns search matches. */
   name_de: string | null;
   name_en: string | null;
-  /** Names in any OTHER language the source publishes (FCDB's FR/IT, Frida's Danish). */
+  /** Names in any OTHER language the source publishes (FCDB's FR/IT, Frida's Danish) plus the
+   *  translations {@link TRANSLATED_FOOD_LANGS} the snapshot carries — stored, not yet shown. */
   names: Record<string, string>;
   category: string | null;
   kcal_per_100g: number | null;
@@ -250,6 +251,15 @@ export const FOOD_ATTRIBUTION: Partial<Record<FoodSource | ProductSource, FoodAt
     url: "https://world.openfoodfacts.org",
   },
 };
+
+/**
+ * The languages calodex stores as TRANSLATED names in {@link FoodRef.names} (calodex#1424 step 2).
+ * The snapshot reader takes exactly these off the export's `names` field, and `foodSearch` hides
+ * exactly these from its answers until the visible step — one list so the take and the hide can
+ * never disagree. No kept source publishes ru/es as its primary name, so a row's own-language
+ * name cannot land under these keys.
+ */
+export const TRANSLATED_FOOD_LANGS = ["ru", "es"] as const;
 
 /** A catalog row the app may offer: the server logs a row only when all four macros are present. */
 export const isLoggableFood = (f: FoodRef): boolean =>

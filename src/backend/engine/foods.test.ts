@@ -164,6 +164,20 @@ describe("foodSearch", () => {
     const { foods } = await foodSearch(deps, "gelatine");
     expect(foods.map((f) => f.id)).toEqual(["bls:g2"]);
   });
+
+  // calodex#1424 step 2: `names` now stores the translated names the clients must not see yet —
+  // they show `names[lang]` as soon as it is there. The answer carries the row's own-language
+  // names and hides the translations until the visible step.
+  it("answers without the translated names — the row's own-language names stay", async () => {
+    await store.putFoodRefs([
+      food({
+        id: "bls:q1", name: "Magerquark",
+        names: { de: "Magerquark", ru: "творог обезжиренный", es: "requesón desnatado" },
+      }),
+    ]);
+    const { foods } = await foodSearch(deps, "magerquark");
+    expect(foods.map((f) => f.names)).toEqual([{ de: "Magerquark" }]);
+  });
 });
 
 describe("productByBarcode", () => {

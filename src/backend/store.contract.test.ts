@@ -5775,6 +5775,17 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(hits.map((f) => f.id)).toEqual([`${RUN}:f1`]);
       });
 
+      // calodex#1424 step 2: the snapshot now fills `names` — the column must carry the map
+      // through the write and back, on Postgres as on the memory store.
+      it("keeps a row's names through the write and back", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:n1`, name: `${RUN} Magerquark`, names: { de: "Magerquark", ru: "творог", es: "requesón" } }),
+        ]);
+        const hits = await s.searchFoods(`${RUN} magerquark`, 10);
+        expect(hits.map((f) => f.names)).toEqual([{ de: "Magerquark", ru: "творог", es: "requesón" }]);
+      });
+
       it("accepts a row from every source the snapshot can write", async () => {
         const s = await open();
         await s.putFoodRefs((["cofid", "fineli", "recipe"] as const).map((source) =>
