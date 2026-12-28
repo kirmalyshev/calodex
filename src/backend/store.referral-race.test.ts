@@ -706,6 +706,34 @@ if (PG_URL !== undefined) {
       );
     }, 60_000);
 
+    it("a merge whose target was deleted while it waited on the gate answers 'into-gone'", async () => {
+      // #1343: the sign-in resolved B, then B was deleted before mergeUsers' locks landed.
+      // A's advisory key is held so the merge parks at its gate; deleteUser(B) gates {B} plus
+      // its friends — disjoint from {A,B} on an unlinked pair — and commits underneath. For the
+      // park to leave B's key FREE, A's must sort first (lockAccounts takes them in hash order),
+      // so the pair is picked by the hashed key, not the slot. The release lets the users read
+      // find A alone: "into-gone", not "gone" (the source stands), and the merge wrote nothing.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(4);
+      // Only rt's own four — an older test's account could carry a referrer that grows the gate.
+      const own = await Promise.all([0, 1, 2, 3].map((i) => rt.id(i)));
+      const ids = (await readUnscoped(mutator!, `select u.id::text as id from users u
+        where u.id = any($1::uuid[]) order by hashtext('account:' || u.id::text)`,
+        [`{${own.join(",")}}`])) as { id: string }[];
+      const a = ids[0]!.id, b = ids[ids.length - 1]!.id;
+      const releaseGate = await holdAdvisory(probe!, a);
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitAdvisoryPark(probe!, a);
+        await rt.store.deleteUser(b);
+        await releaseGate();
+        expect(await merged).toBe("into-gone");
+      } finally {
+        await releaseGate().catch(() => {});
+      }
+      expect(await rt.store.getProfile(a)).not.toBeNull();
+    }, 60_000);
+
     it("a merge whose 'from' referrer changed between the hint and the lock retries on the grown set", async () => {
       // #1396: mergeUsers reads from.referred_by unlocked, gates {from, into, referrer}, then
       // re-reads under the users locks and retries the prelude on the grown set when it moved.

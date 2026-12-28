@@ -1222,6 +1222,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async mergeUsers(fromUserId, intoUserId, overlay) {
       if (!users.has(fromUserId)) return "gone";
+      // The target missing is its own answer, named before the anonymity check and before
+      // anything is written — the same order store.pg.ts answers in under its users-row lock
+      // (gone, into-gone, not-anonymous; #1343).
+      if (!users.has(intoUserId)) return "into-gone";
       // Anonymity, re-checked at the merge itself the way store.pg.ts re-checks it under its lock.
       if (identities.some((i) => i.userId === fromUserId && i.provider !== "device" && signsIn(i.provider))) {
         return "not-anonymous";

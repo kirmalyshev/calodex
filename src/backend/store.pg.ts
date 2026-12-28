@@ -3419,7 +3419,9 @@ export async function postgresStore(
       } catch (e) {
         if (!(e instanceof ReferralRetry)) throw e;
         if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
-          throw new Error(`lockAccountForDelete on ${id} — the referral's accounts changed under the gate`);
+          // No id: this text can surface through the sweep's "First error:" line, which index.ts
+          // logs under a counts-only rule (#1408).
+          throw new Error("lockAccountForDelete — the referral's accounts changed under the gate");
         }
         continue;
       }
@@ -4111,6 +4113,13 @@ export async function postgresStore(
           }
         }
         if (!locked.includes(fromUserId)) return "gone" as const;
+        // THE TARGET MISSING IS ITS OWN ANSWER (#1343), named before anything is written: the
+        // engine resolved `into` a moment ago and a delete landed in between — without it the
+        // meals repoint below dies on the foreign key, or the empty-A case falls through to the
+        // free-days read and answers "gone", which the caller reads as "the source was already
+        // merged". A's rows, paid time and codes all stay put; what the caller does about it is
+        // the engine's branch, not this store's.
+        if (!locked.includes(intoUserId)) return "into-gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
         // `addIdentity` on this account in between (its insert takes a key-share on this row, so it
         // either committed before the lock above or waits for this transaction to commit and then
@@ -4170,7 +4179,12 @@ export async function postgresStore(
         const { [fromUserId]: fromPaid, [intoUserId]: intoPaid } = await lockEntitlements(tx, [fromUserId, intoUserId]);
         const fromFree = await lockFreeDays(tx, fromUserId);
         const intoFree = await lockFreeDays(tx, intoUserId);
-        if (fromFree === null || intoFree === null) return "gone" as const;
+        // Both rows were locked `for update` above, so a null here is impossible — "gone" has ONE
+        // meaning (the source) now that the target answers for itself (#1343). If it ever fires,
+        // the lock order above broke, and that is a bug to hear about, not an answer to give.
+        if (fromFree === null || intoFree === null) {
+          throw new Error("mergeUsers: a locked account row read back absent");
+        }
         const paid = mergeEntitlements(fromPaid ?? null, intoPaid ?? null, now());
         const free = freeDays(intoFree, {
           kind: "merge", other: fromFree, expiresAt: paid?.expiresAt ?? null, at: now(),

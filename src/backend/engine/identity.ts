@@ -85,7 +85,7 @@ export async function completeSignIn(
   lang: Lang,
   consent: { terms: boolean; marketing: boolean },
 ): Promise<AuthProviderResponse> {
-  const existing = await deps.store.userIdForIdentity(provider, verified.subject);
+  let existing = await deps.store.userIdForIdentity(provider, verified.subject);
 
   let userId: string;
   let outcome: LinkOutcome;
@@ -102,87 +102,109 @@ export async function completeSignIn(
       await deps.store.addIdentity(userId, provider, verified.subject);
       outcome = "created";
     }
-  } else if (existing === null) {
-    // Nothing claims this identity yet — attach it to whoever is asking. Works both for an
-    // anonymous session (the common case) and for adding Google to an Apple account.
-    await deps.store.addIdentity(currentUserId, provider, verified.subject);
-    userId = currentUserId;
-    outcome = "linked";
-  } else if (existing === currentUserId) {
-    userId = currentUserId;
-    outcome = "already";
-  } else if (await isAnonymous(deps, currentUserId)) {
-    // The only merge we perform: anonymous data moves into the real account. The account id is
-    // kept, not the session's — the RevenueCat app user id, entitlement, Health days, consent
-    // history and pairing all hang on the one the identity already names (overseer's call, #85).
-    //
-    // THE PROFILE IS THE EXCEPTION, and it is field by field. When the existing account never
-    // finished its own onboarding, the session's answers are the person's CURRENT intent — the
-    // questions they answered a minute ago — so each answered field overwrites, while a field
-    // only the stale account has stays. An ONBOARDED existing account wins wholesale instead
-    // (§F 8): its answers are complete and the session's are dropped. The overlay is applied by
-    // `mergeUsers` inside its own transaction, so a merge that is refused overlays nothing.
-    let overlay: ProfilePatch | undefined;
-    const stale = await deps.store.getProfile(existing);
-    if (stale !== null && stale.onboarded_at === null) {
-      const answered = await deps.store.getProfile(currentUserId);
-      if (answered !== null) {
-        overlay = {};
-        const untouched = blankProfile(currentUserId, answered.lang) as unknown as Record<string, unknown>;
-        for (const [k, v] of Object.entries(answered)) {
-          // `user_id` is not a field, `lang` is never re-decided by a sign-in (above), and null
-          // is "never answered", not an answer — the field only the stale account filled survives.
-          // A field the SYSTEM filled is not an answer, so it is not copied, and `filled_fields`
-          // itself is provenance, not a field (ieat-app#2676).
-          // Nor is a value the row was BORN with (a switch still on, no restrictions yet), except that
-          // no restrictions is an answer once the walk is complete.
-          if (JSON.stringify(v) === JSON.stringify(untouched[k]) && !(k === "restrictions" && answered.onboarded_at !== null)) continue;
-          if (k !== "user_id" && k !== "lang" && k !== "filled_fields" && v !== null
-            && !(answered.filled_fields ?? []).includes(k)) {
-            (overlay as Record<string, unknown>)[k] = v;
+  } else {
+    // THE RESOLUTION CAN GO STALE (#1343): mergeUsers answers "into-gone" when the account the
+    // identity named is deleted between the lookup and the merge's locks — and the identity's row
+    // went with it (the cascade), so resolving again is the SAME decision on fresh state, taken
+    // all over: it can land on nobody (`linked`), on this very session (a parallel sign-in already
+    // attached it — `already`), or on another account (a merge, decided again: stale profile,
+    // overlay and weigh-ins included). Bounded like the store's own grown-set retries: a target
+    // that keeps vanishing is a bug to hear about, and the message names no id.
+    decide: for (let attempt = 0; ; attempt++) {
+      if (existing === null) {
+        // Nothing claims this identity yet — attach it to whoever is asking. Works both for an
+        // anonymous session (the common case) and for adding Google to an Apple account.
+        await deps.store.addIdentity(currentUserId, provider, verified.subject);
+        userId = currentUserId;
+        outcome = "linked";
+      } else if (existing === currentUserId) {
+        userId = currentUserId;
+        outcome = "already";
+      } else if (await isAnonymous(deps, currentUserId)) {
+        // The only merge we perform: anonymous data moves into the real account. The account id is
+        // kept, not the session's — the RevenueCat app user id, entitlement, Health days, consent
+        // history and pairing all hang on the one the identity already names (overseer's call, #85).
+        //
+        // THE PROFILE IS THE EXCEPTION, and it is field by field. When the existing account never
+        // finished its own onboarding, the session's answers are the person's CURRENT intent — the
+        // questions they answered a minute ago — so each answered field overwrites, while a field
+        // only the stale account has stays. An ONBOARDED existing account wins wholesale instead
+        // (§F 8): its answers are complete and the session's are dropped. The overlay is applied by
+        // `mergeUsers` inside its own transaction, so a merge that is refused overlays nothing.
+        let overlay: ProfilePatch | undefined;
+        const stale = await deps.store.getProfile(existing);
+        if (stale !== null && stale.onboarded_at === null) {
+          const answered = await deps.store.getProfile(currentUserId);
+          if (answered !== null) {
+            overlay = {};
+            const untouched = blankProfile(currentUserId, answered.lang) as unknown as Record<string, unknown>;
+            for (const [k, v] of Object.entries(answered)) {
+              // `user_id` is not a field, `lang` is never re-decided by a sign-in (above), and null
+              // is "never answered", not an answer — the field only the stale account filled survives.
+              // A field the SYSTEM filled is not an answer, so it is not copied, and `filled_fields`
+              // itself is provenance, not a field (ieat-app#2676).
+              // Nor is a value the row was BORN with (a switch still on, no restrictions yet), except that
+              // no restrictions is an answer once the walk is complete.
+              if (JSON.stringify(v) === JSON.stringify(untouched[k]) && !(k === "restrictions" && answered.onboarded_at !== null)) continue;
+              if (k !== "user_id" && k !== "lang" && k !== "filled_fields" && v !== null
+                && !(answered.filled_fields ?? []).includes(k)) {
+                (overlay as Record<string, unknown>)[k] = v;
+              }
+            }
+            // What the stale account filled stays filled, unless an answer just overwrote it.
+            const staleFilled = stale.filled_fields ?? [];
+            const kept = staleFilled.filter((f) => !(f in overlay!));
+            if (kept.length !== staleFilled.length) overlay.filled_fields = kept;
           }
         }
-        // What the stale account filled stays filled, unless an answer just overwrote it.
-        const staleFilled = stale.filled_fields ?? [];
-        const kept = staleFilled.filter((f) => !(f in overlay!));
-        if (kept.length !== staleFilled.length) overlay.filled_fields = kept;
+        const [brought, held] = [await newestWeighIn(deps, currentUserId), await newestWeighIn(deps, existing)];
+        const moved = await deps.store.mergeUsers(currentUserId, existing, overlay);
+        if (moved === "into-gone") {
+          // The target vanished under the resolution (see the loop comment): take the
+          // same decision again on a fresh lookup — and only a few times before this
+          // is declared a bug rather than a race.
+          if (attempt >= 2) {
+            throw new Error("completeSignIn: the identity's account was gone on every try");
+          }
+          existing = await deps.store.userIdForIdentity(provider, verified.subject);
+          continue decide;
+        }
+        userId = existing;
+        if (moved === "not-anonymous") {
+          // The session gained a real identity between the read above and the merge (a link raced
+          // it): two real accounts, so nothing is merged — the other branch's rule.
+          outcome = "switched";
+        } else if (moved === "gone") {
+          // The anonymous account is already gone: a parallel sign-in from this session merged it
+          // first, or an earlier attempt merged it and then failed after the merge (a retry). Either
+          // way this one reports the same outcome. `merged` and not `switched`: the phone retags its outbox on `merged` and CLEARS
+          // it on `switched`, and the second handler must not wipe the first one's unsent turns.
+          outcome = "merged";
+          mergedMeals = 0;
+        } else {
+          outcome = "merged";
+          mergedMeals = moved;
+          deps.analytics?.merge(existing, currentUserId);
+          // The session's weigh-ins moved into the log, and the profile the plan is computed from
+          // follows the newest trusted one. Run even when the session's entry is not newer: its overlay
+          // answer may already have overwritten the surviving profile with an older or same-day weight,
+          // and the merged log is the arbiter. The merge is committed, so a failure here is a log line.
+          if (brought && (overlay?.weight_kg != null || !held || brought.date > held.date)) {
+            await followNewestWeighIn(deps, existing).catch((e: unknown) => {
+              console.error(`[eait] merged weight not followed: ${(e as Error)?.message ?? e}`);
+            });
+          }
+          await releaseHeldMessagesAfterAccess(deps, existing);
+        }
+      } else {
+        // Two accounts that both have real identities. Merging them is a decision with no safe
+        // default — whose profile wins? whose targets? — so we sign into the one being presented and
+        // leave the other exactly as it was. Nothing is destroyed and nothing is guessed.
+        userId = existing;
+        outcome = "switched";
       }
+      break decide;
     }
-    const [brought, held] = [await newestWeighIn(deps, currentUserId), await newestWeighIn(deps, existing)];
-    const moved = await deps.store.mergeUsers(currentUserId, existing, overlay);
-    userId = existing;
-    if (moved === "not-anonymous") {
-      // The session gained a real identity between the read above and the merge (a link raced
-      // it): two real accounts, so nothing is merged — the other branch's rule.
-      outcome = "switched";
-    } else if (moved === "gone") {
-      // The anonymous account is already gone: a parallel sign-in from this session merged it
-      // first, or an earlier attempt merged it and then failed after the merge (a retry). Either
-      // way this one reports the same outcome. `merged` and not `switched`: the phone retags its outbox on `merged` and CLEARS
-      // it on `switched`, and the second handler must not wipe the first one's unsent turns.
-      outcome = "merged";
-      mergedMeals = 0;
-    } else {
-      outcome = "merged";
-      mergedMeals = moved;
-      deps.analytics?.merge(existing, currentUserId);
-      // The session's weigh-ins moved into the log, and the profile the plan is computed from
-      // follows the newest trusted one. Run even when the session's entry is not newer: its overlay
-      // answer may already have overwritten the surviving profile with an older or same-day weight,
-      // and the merged log is the arbiter. The merge is committed, so a failure here is a log line.
-      if (brought && (overlay?.weight_kg != null || !held || brought.date > held.date)) {
-        await followNewestWeighIn(deps, existing).catch((e: unknown) => {
-          console.error(`[eait] merged weight not followed: ${(e as Error)?.message ?? e}`);
-        });
-      }
-      await releaseHeldMessagesAfterAccess(deps, existing);
-    }
-  } else {
-    // Two accounts that both have real identities. Merging them is a decision with no safe
-    // default — whose profile wins? whose targets? — so we sign into the one being presented and
-    // leave the other exactly as it was. Nothing is destroyed and nothing is guessed.
-    userId = existing;
-    outcome = "switched";
   }
 
   // THE ADDRESS, ON WHICHEVER ACCOUNT THE BRANCHES ABOVE LANDED ON. After the branch and not
