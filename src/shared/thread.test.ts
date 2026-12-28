@@ -3,7 +3,7 @@ import type { ChatEntry } from "./contract.ts";
 import type { ChatSpeaker } from "./results.ts";
 import type { MealRecord } from "./types.ts";
 import { scriptedLine } from "./chat.ts";
-import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
+import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, retirablePendings, unreplacedLines, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
 
 // The Chat screen's reconciliation of three sources of truth — the fetched page, what is on screen,
 // and the turns still in flight. Pure, so every rule the design notes record as hard-won is pinned
@@ -323,6 +323,18 @@ describe("oneLiveProposal / pendingIdOf — #360", () => {
     expect(three.map((e) => pendingIdOf(e))).toEqual([null, null, "p3"]);
   });
 
+  it("an offer a held message made is never retired, and retires none", () => {
+    const held = (id: string, pendingId: string): ThreadEntry => {
+      const e = proposal(id, pendingId) as Extract<ThreadEntry, { role: "assistant" }>;
+      return { ...e, result: { ...e.result, held: true } as ChatResult };
+    };
+    const all = [held("h1", "h1"), proposal("a1", "p1"), held("h2", "h2")];
+    expect(oneLiveProposal(all, "en")).toBe(all);
+    const two = oneLiveProposal([held("h1", "h1"), proposal("a1", "p1"), proposal("a2", "p2")], "en");
+    expect(two.map((e) => pendingIdOf(e))).toEqual(["h1", null, "p2"]);
+    expect(retirablePendings(two)).toEqual(["p2"]);
+  });
+
   it("the live offer is the newest proposal, not the row the merge happened to place last (#1347)", () => {
     // A chat send ran as a job carries no `pendingId` on its bubble, so `restorePendings` had no
     // say to anchor its card under and placed it at the list's end — after a LATER send's card.
@@ -579,4 +591,16 @@ describe("queuedEntries (#708)", () => {
     const held = queuedEntries([{ id: "q1", userId: "u", kind: "text", text: "a banana", photos: [], capturedAt: at, held: { kind: "outcome-unknown" } }], thread);
     expect(held.map((e) => e.id)).toEqual(["q1"]);
   });
+});
+
+describe("a kept turn that stands in for a held line", () => {
+  const stored = fromHistory([{ id: "m1", seq: 1, ts: "2026-10-04T08:00:00.000Z", role: "user", kind: "text", text: "two eggs", clientId: "c1", pendingId: null, held: "failed" }]);
+  const kept = [{ id: "m1", userId: "u1", kind: "text" as const, text: "two eggs", photos: [], capturedAt: "2026-10-04T08:00:00.000Z", replacesLineId: "m1" }];
+
+  it("is drawn in the line's place, though it carries the line's own id", () => {
+    expect(unreplacedLines(stored, kept)).toEqual([]);
+    expect(queuedEntries(kept, stored).map((e) => e.id)).toEqual(["m1"]);
+  });
+
+  it("gives the line back when it is gone", () => expect(unreplacedLines(stored, [])).toEqual(stored));
 });

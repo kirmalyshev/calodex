@@ -21,20 +21,20 @@
 
 import { scriptedLine } from "./chat.ts";
 import { mayHaveSpentGrant } from "./entitlement.ts";
-import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
+import type { ChatEntry, ChatHistoryResponse, DeleteLineResponse, HeldMessageResponse, PendingMealsResponse, ProfileResponse } from "./contract.ts";
 import type { Lang } from "./types.ts";
 import { attemptOf } from "./outbox.ts";
 import { keepsALine } from "./results.ts";
 import type { ConfirmMealResult, HandleTextResult, MealLogged, MealProposed, RefusedTurn, TargetGone } from "./results.ts";
 import {
-  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, livePendings,
+  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, livePendings, retirablePendings,
   threadReducer, type ThreadEntry,
 } from "./thread.ts";
 
 /** The four calls the orchestration makes. The app's `Client` is one; a test's fake is another. */
 export interface ChatClient {
   chatHistory(before?: number): Promise<ChatHistoryResponse>;
-  sendMessage(text: string, focusMealId?: string, clientId?: string, capturedAt?: string): Promise<HandleTextResult>;
+  sendMessage(text: string, focusMealId?: string, clientId?: string, capturedAt?: string): Promise<HandleTextResult | HeldMessageResponse>;
   confirmPending(pendingId: string): Promise<ConfirmMealResult>;
   cancelPending(pendingId: string): Promise<{ kind: "cancelled" | "expired" } | MealLogged>;
   /**
@@ -183,7 +183,7 @@ export interface ChatCore {
    * `send` carries the words and id of a turn the core never saw — one that ran as a job (#1347):
    * the live bubble lands first, so the page's stored line can seat this result under it.
    */
-  landed(result: HandleTextResult, send?: { id: string; text: string }): Promise<void>;
+  landed(result: HandleTextResult | HeldMessageResponse, send?: { id: string; text: string }): Promise<void>;
   /**
    * Delete one of the user's own stored lines (#608). Resolves to the date whose meal went with
    * it — the caller refreshes that day — or null when only a line went, or nothing did.
@@ -246,6 +246,10 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
   const inflightCount = createInflightCount((busy) => set({ busy }), deps.onInflight);
   const begin = inflightCount.begin;
   const end = inflightCount.end;
+  /** Offers held messages made, by id: an answer that amends one comes back without its mark. */
+  const heldOfferIds = new Set<string>();
+  const marked = <R extends { kind: string }>(r: R): R =>
+    r.kind === "proposed" && heldOfferIds.has((r as unknown as MealProposed).pendingId) ? { ...r, held: true as const } : r;
   const settling = (id: string, on: boolean) => {
     const next = new Set(state.settling);
     if (on) next.add(id); else next.delete(id);
@@ -336,6 +340,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
       return; // a failed read is no card — the same fallback the web's `.catch(() => null)` takes
     }
     if (!isLive()) return;
+    for (const p of proposals) if (p.held === true) heldOfferIds.add(p.pendingId);
     const held = new Set(proposals.map((p) => p.pendingId));
     const retired: string[] = [];
     edit((prev) => {
@@ -503,7 +508,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
         // same ordering need (#4630): the words join the queue and drain when it settles, and only
         // a client with no outbox at all sends them alongside — answered, never dropped.
         if ((inFlight || deps.waiting?.()) && await keep()) return;
-        const result = await deps.client().sendMessage(body, focus, asked, capturedAt);
+        const result = marked(await deps.client().sendMessage(body, focus, asked, capturedAt));
         // A page fetched while this was in flight may already have superseded the bubble — and the
         // server writes the reply in the same batch as the words, so that page carries the reply
         // too. Pushing it again would show the answer twice. A PROPOSAL is the exception: the server
@@ -511,6 +516,8 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
         const stillLive = inflightIds.has(asked);
         // The turn is on the server now; the page fetched below carries this bubble under its own id.
         inflightIds.delete(asked);
+        // Held without access: her bubble stands as it is, and the page's stored line takes its place.
+        if (result.kind === "held") { await load(() => true); return; }
         // Today's meal, or nothing: a re-date to yesterday must not leave yesterday in focus.
         if ("mealId" in result) focusMealId = result.date === deps.today() ? result.mealId : null;
         if (stillLive || result.kind === "proposed") {
@@ -521,8 +528,8 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
           // server just dropped, beside a "Dropped it." line for that very offer.
           //
           // A new estimate cancels every older one for real; a question leaves them alone.
-          if (result.kind === "proposed") {
-            for (const stale of livePendings(state.entries)) {
+          if (result.kind === "proposed" && result.held !== true) {
+            for (const stale of retirablePendings(state.entries)) {
               if (stale === result.pendingId) continue;
               settledPendings.add(stale);
               void deps.client().cancelPending(stale).catch(() => {});
@@ -701,7 +708,17 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
 
   const say = (text: string): void => push({ id: uid(), role: "assistant", result: { kind: "answered", text } });
 
-  const landed = async (result: HandleTextResult, send?: { id: string; text: string }): Promise<void> => {
+  const landed = async (result: HandleTextResult | HeldMessageResponse, send?: { id: string; text: string }): Promise<void> => {
+    // Held without access: the server keeps the line, and the page replaces these words by their id.
+    // Until it does they stay on screen, like any landed send's.
+    if (result.kind === "held") {
+      if (send !== undefined) {
+        inflightIds.add(send.id);
+        push({ id: send.id, role: "user", text: send.text });
+      }
+      await load(() => true);
+      return;
+    }
     // A result whose SEND the core never saw — it ran as a job and only the outcome came back
     // (#1347): the user's own words ride in with it, the bubble `send` itself would have drawn.
     // The stored page supersedes it by clientId, and sitting right before this turn's entry is
@@ -715,13 +732,14 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
       if (keepsALine(result)) inflightIds.add(send.id);
       push({ id: send.id, role: "user", text: send.text });
     }
+    result = marked(result);
     if ("mealId" in result) focusMealId = result.date === deps.today() ? result.mealId : null;
     if (result.kind === "proposed") {
       // The same rule as a live proposal (#360): one live estimate, and the older ones cancelled for
       // real. A kept turn cannot land after a newer live one — a turn said while kept ones wait joins
       // their end (`waiting`) — so the newest to land is the newest asked for, a Send again included.
       // The result's OWN id is skipped the way `send`'s is: a refresh may have restored it already.
-      for (const stale of livePendings(state.entries)) {
+      for (const stale of result.held === true ? [] : retirablePendings(state.entries)) {
         if (stale === result.pendingId) continue;
         settledPendings.add(stale);
         void deps.client().cancelPending(stale).catch(() => {});

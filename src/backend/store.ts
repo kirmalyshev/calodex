@@ -2547,9 +2547,13 @@ export interface Store {
   // itself rather than a synthetic id.
 
   /**
-   * The generic foods whose `name`, `name_de` or `name_en` contains `query`, case-insensitive —
-   * closest match first (the name the needle lands earliest in), then the shortest name, then
-   * alphabetical, so both stores order identically. At most `limit`, which the engine clamps.
+   * The generic foods matching `query` in `name`, `name_de` or `name_en`, case-insensitive.
+   * One query word keeps the substring match: closest match first (the name the needle lands
+   * earliest in), then the shortest name, then alphabetical. Several words ask each to stand at a
+   * word start inside ONE name, in any order — a substring of the whole query counts too — and
+   * rank: a query word starting the name as a whole word, the whole phrase at the start among
+   * those, every word held whole ahead of mere word starts, then the shorter name (calodex#1419).
+   * A query without a letter or digit answers nothing. At most `limit`, which the engine clamps.
    */
   searchFoods(query: string, limit: number): Promise<FoodRef[]>;
   /** One catalog row by its `<source>:<code>` id, or null. Global reference data, like the search. */

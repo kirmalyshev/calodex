@@ -40,7 +40,7 @@ import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
 import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
-  keptLineEl, keptNotice, lang, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
+  dropKept, keptLineEl, keptNotice, lang, noteHeldOffers, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
   setRedraw, timeFmt,
   sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
@@ -895,7 +895,8 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
    */
   const sendHers = async (entry: Parameters<typeof sendOrKeep>[0]): Promise<string | void> => {
     try {
-      return await sendOrKeep(entry);
+      // Held without access: nothing on Home shows the words, so Chat, where they stand.
+      return await sendOrKeep(entry, { onResult: (r) => { if (r.kind === "held") location.hash = "#/chat"; } });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       await outbox.add({ ...entry, held: failureOf(err) });
@@ -1142,7 +1143,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
             // drain still runs INSIDE this turn with the controls locked, as before #4650.
             const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid); } }, false);
             // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
-            const drop = (): void => turn(async () => { await outbox.discard(e.id); void flush(); }, false);
+            const drop = (): void => turn(async () => { await dropKept(e); void flush(); }, false);
             box.append(keptLineEl(e, "div", { resend, drop }));
           }
           right.push(box);
@@ -1240,7 +1241,9 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
   // A proposal made on Chat stands here too — read back once, like the thread's, when the page
   // holds nothing of it.
   if (heldProposal() === null) {
-    setHeldProposal((await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals.at(-1) ?? null);
+    const offers = (await api<PendingMealsResponse>(PENDING).catch(() => null))?.proposals ?? [];
+    noteHeldOffers(offers);
+    setHeldProposal(offers.at(-1) ?? null);
   }
   await draw();
 

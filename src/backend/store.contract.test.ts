@@ -5823,10 +5823,10 @@ function contract(name: string, make: () => Promise<Store>) {
       it("ranks the earliest match first, then the shortest name", async () => {
         const s = await open();
         await s.putFoodRefs([
-          ref({ id: `${RUN}:r1`, name: `Vollkorn-${RUN}-Hafer` }),  // the match lands mid-name
-          ref({ id: `${RUN}:r2`, name: `${RUN}-Hafer` }),          // and here at position 0
+          ref({ id: `${RUN}:r1`, name: `Vollkorn-${RUN}hafer` }),  // the match lands mid-name
+          ref({ id: `${RUN}:r2`, name: `${RUN}hafer` }),           // and here at position 0
         ]);
-        const hits = await s.searchFoods(`${RUN}-hafer`, 10);
+        const hits = await s.searchFoods(`${RUN}hafer`, 10);
         expect(hits.map((f) => f.id)).toEqual([`${RUN}:r2`, `${RUN}:r1`]);
       });
 
@@ -5835,6 +5835,103 @@ function contract(name: string, make: () => Promise<Store>) {
         await s.putFoodRefs(Array.from({ length: 5 }, (_, i) =>
           ref({ id: `${RUN}:lim${i}`, name: `${RUN} limit ${i}` })));
         expect((await s.searchFoods(`${RUN} limit`, 2)).length).toBe(2);
+      });
+
+      // calodex#1419 — the query's words each stand at a word START in ONE of the three names,
+      // in any order, so the catalogue's "Noun, qualifier" order stops hiding rows.
+      it("finds a row whose words run in the catalogue's order — 'greek yogurt' in 'Yogurt, Greek'", async () => {
+        const s = await open();
+        await s.putFoodRefs([ref({ id: `${RUN}:gy`, name: `Yogurt, Greek, plain, nonfat, ${RUN}` })]);
+        const hits = await s.searchFoods(`${RUN} greek yogurt`, 10);
+        expect(hits.map((f) => f.id)).toEqual([`${RUN}:gy`]);
+      });
+
+      it("orders 'boiled egg': a query word starting the name, then all words whole, then word starts", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:egg`, name: `Egg, boiled, ${RUN}` }),
+          ref({ id: `${RUN}:sandwich`, name: `Sandwich, with boiled egg, ${RUN}` }),
+          ref({ id: `${RUN}:eggplant`, name: `Eggplant, boiled, ${RUN}` }),
+        ]);
+        for (const q of [`${RUN} boiled egg`, `${RUN} boiled eggs`])
+          expect((await s.searchFoods(q, 10)).map((f) => f.id))
+            .toEqual([`${RUN}:egg`, `${RUN}:sandwich`, `${RUN}:eggplant`]);
+        // And the bound still holds on a multi-word query.
+        expect((await s.searchFoods(`${RUN} boiled egg`, 2)).length).toBe(2);
+      });
+
+      it("puts a name starting with the whole phrase ahead of a mere first-word hit", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:gtb`, name: `${RUN} Green tea bag` }),
+          ref({ id: `${RUN}:tg`, name: `${RUN} Tea, green` }),
+        ]);
+        expect((await s.searchFoods(`${RUN} green tea`, 10)).map((f) => f.id))
+          .toEqual([`${RUN}:gtb`, `${RUN}:tg`]);
+      });
+
+      it("orders 'skim milk': 'Milk, fat free (skim)' ahead of 'Yogurt, plain, skim milk'", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:milk`, name: `Milk, fat free (skim), ${RUN}` }),
+          ref({ id: `${RUN}:ysk`, name: `Yogurt, plain, skim milk, ${RUN}` }),
+        ]);
+        expect((await s.searchFoods(`${RUN} skim milk`, 10)).map((f) => f.id))
+          .toEqual([`${RUN}:milk`, `${RUN}:ysk`]);
+      });
+
+      it("a plural query word reaches the singular spelling — -oes and -ies too", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:pot`, name: `Potato, boiled, ${RUN}` }),
+          ref({ id: `${RUN}:straw`, name: `Strawberry, frozen, ${RUN}` }),
+        ]);
+        expect((await s.searchFoods(`${RUN} boiled potatoes`, 10)).map((f) => f.id)).toEqual([`${RUN}:pot`]);
+        expect((await s.searchFoods(`${RUN} frozen strawberries`, 10)).map((f) => f.id)).toEqual([`${RUN}:straw`]);
+        // A lone plural is still ONE word: today's statement, no forms — 'Potato, boiled' stays out.
+        expect(await s.searchFoods(`${RUN}potatoes`, 10)).toEqual([]);
+      });
+
+      it("counts a plural in the name as the whole word — 'Eggs boiled' keeps its rank", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:ebs`, name: `${RUN} Eggs boiled` }),
+          ref({ id: `${RUN}:epb`, name: `${RUN} Egg pasta boiled` }),
+        ]);
+        // Postgres keeps every test's fixtures for the run, so compare the pair only.
+        const mine = (await s.searchFoods(`${RUN} boiled egg`, 10))
+          .map((f) => f.id).filter((id) => id === `${RUN}:ebs` || id === `${RUN}:epb`);
+        expect(mine).toEqual([`${RUN}:ebs`, `${RUN}:epb`]);
+      });
+
+      it("lets a plural ending stand inside the start-of-name phrase — 'asparagus soup' over 'Soup, cream of asparagus'", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:asps`, name: `${RUN} Asparagus soup` }),
+          ref({ id: `${RUN}:crs`, name: `${RUN} Soup, cream of asparagus` }),
+        ]);
+        const mine = (await s.searchFoods(`${RUN} asparagus soup`, 10))
+          .map((f) => f.id).filter((id) => id === `${RUN}:asps` || id === `${RUN}:crs`);
+        expect(mine).toEqual([`${RUN}:asps`, `${RUN}:crs`]);
+      });
+
+      it("needs every word in ONE name — a word found only in another language's name completes nothing", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:xl`, name: `${RUN} plate`, name_en: `Egg, ${RUN}`, name_de: `Kartoffel` }),
+        ]);
+        expect(await s.searchFoods(`${RUN} egg kartoffel`, 10)).toEqual([]);
+      });
+
+      it("treats % _ ( \\ as plain characters, and a query without a letter or digit finds nothing", async () => {
+        const s = await open();
+        await s.putFoodRefs([ref({ id: `${RUN}:gy`, name: `Yogurt, Greek, plain, nonfat, ${RUN}` })]);
+        expect((await s.searchFoods(`${RUN} (greek`, 10)).map((f) => f.id)).toEqual([`${RUN}:gy`]);
+        expect((await s.searchFoods(`${RUN} \\greek`, 10)).map((f) => f.id)).toEqual([`${RUN}:gy`]);
+        expect(await s.searchFoods(`${RUN} %`, 10)).toEqual([]);
+        // Punctuation alone used to be `ilike '% %'` — every name with a space. Now it is nothing.
+        expect(await s.searchFoods("%_()\\ ", 10)).toEqual([]);
+        expect(await s.searchFoods(" ", 10)).toEqual([]);
       });
 
       it("upserts a food by id — a newer dump replaces the row rather than adding one", async () => {

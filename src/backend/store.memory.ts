@@ -15,7 +15,7 @@ import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
-import { buildFoodIndex } from "./food-index.ts";
+import { buildFoodIndex, searchFoodForms, searchFoodWords } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
@@ -2271,14 +2271,45 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // Same match and same order as Postgres: case-insensitive substring in any of the three
       // name columns, earliest position first, then shortest name, then alphabetical.
       const needle = query.toLowerCase();
-      const score = (f: FoodRef) =>
-        Math.min(...[f.name, f.name_de, f.name_en]
-          .filter((n): n is string => n !== null)
-          .map((n) => { const i = n.toLowerCase().indexOf(needle); return i < 0 ? Infinity : i; }));
+      const ws = searchFoodWords(query);
+      // A query without any letter or digit asks for nothing — never for every row (calodex#1419).
+      if (ws.length === 0) return [];
+      // One word keeps today's match and today's order.
+      if (ws.length === 1) {
+        const score = (f: FoodRef) =>
+          Math.min(...[f.name, f.name_de, f.name_en]
+            .filter((n): n is string => n !== null)
+            .map((n) => { const i = n.toLowerCase().indexOf(needle); return i < 0 ? Infinity : i; }));
+        return [...foodRefs.values()]
+          .filter((f) => score(f) !== Infinity)
+          .sort((a, b) =>
+            score(a) - score(b) || a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+          .slice(0, limit)
+          .map(clone);
+      }
+      // calodex#1419 — the ladder Postgres's `~*` patterns answer with: \m is a lookbehind for a
+      // non-word char, \M a lookahead (Postgres counts letters, digits and _ as word chars). One
+      // word stands for its plural spellings, and a plural in the name counts as the whole word.
+      const WC = "[\\p{L}\\p{N}_]";
+      const forms = ws.map(searchFoodForms);
+      const alt = (fs: string[]) => `(${fs.join("|")})`;
+      const starts = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}`, "iu"));
+      const wholes = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}(e?s)?(?!${WC})`, "iu"));
+      const startsWord = new RegExp(`^${alt(forms.flat())}(e?s)?(?!${WC})`, "iu");
+      const startsPhrase = new RegExp(`^${forms.map((fs) => `(?<!${WC})${alt(fs)}(e?s)?`).join("[^\\p{L}\\p{N}]+")}`, "iu");
+      const names = (f: FoodRef) => [f.name, f.name_de, f.name_en].filter((n): n is string => n !== null);
+      const rank = (f: FoodRef): readonly [number, number, number] => [
+        names(f).some((n) => startsWord.test(n)) ? 0 : 1,
+        names(f).some((n) => startsPhrase.test(n)) ? 0 : 1,
+        names(f).some((n) => wholes.every((r) => r.test(n))) ? 0 : 1,
+      ];
       return [...foodRefs.values()]
-        .filter((f) => score(f) !== Infinity)
-        .sort((a, b) =>
-          score(a) - score(b) || a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+        .filter((f) => names(f).some((n) => starts.every((r) => r.test(n)) || n.toLowerCase().includes(needle)))
+        .sort((a, b) => {
+          const ra = rank(a), rb = rank(b);
+          for (let i = 0; i < 3; i++) if (ra[i] !== rb[i]) return ra[i]! - rb[i]!;
+          return a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+        })
         .slice(0, limit)
         .map(clone);
     },

@@ -9,7 +9,7 @@ import { mealCopyFor } from "../shared/app/meal-copy.ts";
 import { UNIT_KCAL, kcalNumbers, wholeNumbers } from "../shared/lang.ts";
 import type { MealItem, MealRecord } from "@eait/shared";
 import { MEAL_UPDATE_STEPS } from "../shared/contract.ts";
-import type { JobsResponse, ProfileResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, PhotoJob, PhotoLast } from "@eait/shared/contract";
+import type { JobsResponse, ProfileResponse, MealUpdateKind, MealUpdateBody, MealUpdateLast, MealUpdateQueuedResponse, PhotoJob, PhotoLast } from "@eait/shared/contract";
 import { ApiError, WrongAccount, api, apiBlob, apiForAccount, apiStream, bearerEpochNow, currentBearerAccount, signedIn } from "./api.ts";
 import { fillCopy as fill } from "./copy.ts";
 import { blobSrc } from "./kit.ts";
@@ -185,7 +185,7 @@ export function enqueueUpdate(meal: MealRecord, body: MealUpdateBody, grams?: { 
   thumbOf(job, meal);
   changed();
   redrawScreen();
-  void run(job);
+  void run(job, true);
 }
 
 const thumbOf = (job: Job, meal: MealRecord): void => {
@@ -362,7 +362,8 @@ export const updateWords = (job: Job): { title: string; line: string; pct: numbe
   title: job.update!.name, line: job.line ?? updateCopyFor(lang).steps[job.update!.kind][0]!, pct: percent(job),
 });
 
-async function run(job: Job): Promise<void> {
+/** `tapped`: the send her own tap made, not a later one from the queue. */
+async function run(job: Job, tapped = false): Promise<void> {
   if (job.userId === "") {
     if (job.bearerEpoch !== bearerEpochNow()) { drop(job); redrawScreen(); return; }
     const owner = await currentBearerAccount().catch(() => null);
@@ -384,10 +385,18 @@ async function run(job: Job): Promise<void> {
   try {
     // The one send path checks the bearer against the row's account before every transmission.
     if (job.update) {
-      await apiForAccount(`/meals/update/queue`, {
+      const body = job.update.body;
+      const queued = await apiForAccount<MealUpdateQueuedResponse>(`/meals/update/queue`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...job.update.body, mealId: job.update.mealId, clientId: job.id, capturedAt: job.capturedAt }),
+        body: JSON.stringify({ ...body, ...(body?.kind === "note" ? { holdUnpaid: true } : {}), mealId: job.update.mealId, clientId: job.id, capturedAt: job.capturedAt }),
       }, job.userId);
+      // Held without access: there is no job to follow, and her words stand in Chat.
+      if ("kind" in queued && queued.kind === "held") {
+        drop(job);
+        redrawScreen();
+        if (tapped) location.hash = "#/chat";
+        return;
+      }
     } else await apiForAccount(`/meals/photo/queue`, { method: "POST", body: form }, job.userId);
   } catch (e) {
     if (e instanceof WrongAccount) { drop(job); redrawScreen(); return; }
