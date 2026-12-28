@@ -91,6 +91,19 @@ describe("offers that held messages made", () => {
     expect(fake.cancelled).toEqual([]);
   });
 
+  it("keep the mark when words correct them, and survive the estimate after", async () => {
+    const answers = [offer("h1"), offer("p2")];
+    const { core, fake } = harness({
+      pendings: () => Promise.resolve({ proposals: [offer("h1", true)] }),
+      send: () => Promise.resolve(answers.shift() as unknown as HandleTextResult),
+    });
+    core.refresh(); await settle(); await settle();
+    await core.send("half that");
+    await core.send("a banana");
+    expect(open(core)).toEqual(["h1", "p2"]);
+    expect(fake.cancelled).toEqual([]);
+  });
+
   it("survive a new estimate said in the thread", async () => {
     const { core, fake } = harness({
       pendings: () => Promise.resolve({ proposals: [offer("h1", true)] }),

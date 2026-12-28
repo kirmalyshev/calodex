@@ -98,6 +98,7 @@ const RUN = crypto.randomUUID().slice(0, 8);
 const subject = (name: string) => `${name}-${RUN}`;
 /** A date this run owns exclusively, for the cross-user counting test. */
 const RUN_DATE = `2026-${String((Number(RUN.charCodeAt(0)) % 12) + 1).padStart(2, "0")}-${String((Number(RUN.charCodeAt(1)) % 28) + 1).padStart(2, "0")}`;
+const RUN_TIMING_DATE = `19${String(10 + (Number.parseInt(RUN.slice(2, 4), 16) % 80)).padStart(2, "0")}-${String((Number.parseInt(RUN.slice(4, 5), 16) % 12) + 1).padStart(2, "0")}-${String((Number.parseInt(RUN.slice(5, 6), 16) % 28) + 1).padStart(2, "0")}`;
 
 /** Every implementation must satisfy this. */
 function contract(name: string, make: () => Promise<Store>) {
@@ -812,22 +813,21 @@ function contract(name: string, make: () => Promise<Store>) {
     it("reports the analysis timings the window holds, as percentiles", async () => {
       const s2 = await open();
       const { userId } = await s2.upsertDeviceUser(device(), "en");
-      const today = new Date().toISOString().slice(0, 10);
-      const before = (await s2.adminMetrics({ days: 7, today, timezone: "UTC" })).latency.n;
+      const before = (await s2.adminMetrics({ days: 1, today: RUN_TIMING_DATE, timezone: "UTC" })).latency.n;
 
-      const a = await s2.recordAnalysis(userId, today, "photo");
-      const b = await s2.recordAnalysis(userId, today, "photo");
+      const a = await s2.recordAnalysis(userId, RUN_TIMING_DATE, "photo");
+      const b = await s2.recordAnalysis(userId, RUN_TIMING_DATE, "photo");
       expect(await s2.recordTiming(userId, a, { queue: 100, firstItem: 1000, total: 3000 })).toBe(true);
       // A JSON-path turn never streamed an item: queue and total, no firstItem.
       expect(await s2.recordTiming(userId, b, { queue: 300, firstItem: null, total: 5000 })).toBe(true);
       // A write to a row that is not there (or not this user's) lands nowhere.
       expect(await s2.recordTiming(userId, "999999999", { queue: 1, firstItem: 1, total: 1 })).toBe(false);
 
-      const m = await s2.adminMetrics({ days: 7, today, timezone: "UTC" });
+      const m = await s2.adminMetrics({ days: 1, today: RUN_TIMING_DATE, timezone: "UTC" });
       expect(m.latency.n).toBe(before + 2);
+      expect(m.latency.queue.p50).toBe(100);
       expect(m.latency.firstItem.p50).toBe(1000);
-      expect(m.latency.total.p95).toBeGreaterThanOrEqual(m.latency.total.p50 ?? 0);
-      expect(m.latency.queue.p50).toBeGreaterThan(0);
+      expect(m.latency.total.p95).toBe(5000);
     });
 
     // ── The paid tier ──────────────────────────────────────────────────────────────────────

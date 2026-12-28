@@ -1250,3 +1250,69 @@ test("two held offers each stand under their own line, and each is logged by its
   await expect(first.getByRole("button", { name: "Log it" })).toHaveCount(0);
   await expect(other.getByRole("button", { name: "Log it" })).toHaveCount(1);
 });
+
+const cancels = (page: Page) => {
+  const asked: string[] = [];
+  return { asked, watch: page.route("**/api/v1/meals/pending/*/cancel", (r) => { asked.push(r.request().url().split("/").at(-2)!); return r.fulfill({ json: { kind: "cancelled" } }); }) };
+};
+const proposedAnswer = (pendingId: string) => ({ ...heldOffer, held: undefined, pendingId });
+
+test("a new meal typed after Home read a held offer does not cancel it", async ({ inWebApp: page }) => {
+  // Past the first meal: before it, Home draws no offer card.
+  await logMeal(page);
+  const { asked, watch } = cancels(page);
+  await watch;
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: [heldOffer] } }));
+  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? r.fulfill({ json: proposedAnswer("p-new") }) : r.fallback());
+  await page.goto("/#/");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
+  // Home hides its composer while a card is up; the offer it read stays the page's one in Chat.
+  await page.evaluate("location.hash = '#/chat'");
+  await page.locator(".comp textarea, .comp input[type=text]").first().fill("a banana");
+  const answered = page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/messages"));
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await answered;
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+});
+
+test("a held offer corrected by words is still not cancelled by the next meal", async ({ inWebApp: page }) => {
+  const { asked, watch } = cancels(page);
+  await watch;
+  const answers = [proposedAnswer("p-held"), proposedAnswer("p-new")];
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: [heldOffer] } }));
+  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? r.fulfill({ json: answers.shift() }) : r.fallback());
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
+  for (const text of ["half that", "a banana"]) {
+    const answered = page.waitForResponse((res) => res.request().method() === "POST" && res.url().endsWith("/api/v1/messages"));
+    await page.locator(".comp textarea, .comp input[type=text]").first().fill(text);
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await answered;
+    await page.waitForTimeout(500);
+  }
+  expect(asked).toEqual([]);
+});
+
+test("No on a held offer takes its card at once, though the offers cannot be read", async ({ inWebApp: page }) => {
+  const { watch } = cancels(page);
+  await watch;
+  let failing = false;
+  await page.route("**/api/v1/meals/pending", (r) => failing ? r.fulfill({ status: 500, json: { error: "internal" } }) : r.fulfill({ json: { proposals: [heldOffer] } }));
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: [answeredLine("held-2", 2)] } }));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log it" })).toBeVisible();
+  failing = true;
+  await page.getByRole("button", { name: "No", exact: true }).click();
+  await page.waitForTimeout(800);
+  await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(0);
+});
+
+test("a resent correction whose meal is gone says so on the line", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: [{ ...heldLine("failed"), focusMealId: "gone", focusMealNote: true }], before: null } }));
+  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? r.fulfill({ json: { kind: "target-gone", on: "correction" } }) : r.fallback());
+  await page.reload();
+  await resendHeld(page);
+  await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toContainText("There is no meal open here to change.");
+});
