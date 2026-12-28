@@ -79,6 +79,25 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
   removed_item_indexes?: number[] | null | undefined;
 }
 
+export function correctionPosition(row: CorrectionItem, stored: readonly MealItem[]): number | null {
+  const i = row.from_index;
+  return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < stored.length ? i : null;
+}
+
+/** Null means two weights for the same food and position, with no basis to choose. */
+export function distinctCorrectionRows(items: readonly CorrectionItem[], stored: readonly MealItem[]): CorrectionItem[] | null {
+  // Only an explicit claim can repeat. An unkeyed portion may be extra, and two
+  // different foods at one position may be a split. Deduplicate before applying a cap.
+  const rows: CorrectionItem[] = [];
+  for (const row of items) {
+    const i = correctionPosition(row, stored);
+    const prior = i === null ? undefined : rows.find(r => r.from_index === i && r.name === row.name);
+    if (!prior) rows.push(row);
+    else if (prior.grams !== row.grams) return null;
+  }
+  return rows;
+}
+
 /**
  * One name says another: the match `mergeCorrectionItems` makes between an answered row and a
  * stored one, exported so `degenerateEstimate` keys a row to the same stored item the merge will.

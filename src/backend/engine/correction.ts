@@ -1,5 +1,5 @@
 import type { MealAnalysis, MealItem } from "@eait/shared";
-import { degenerateEstimate, itemNameMatch, type AnalyzedMeal, type CorrectedMeal, type CorrectionItem } from "../llm/port.ts";
+import { correctionPosition, distinctCorrectionRows, degenerateEstimate, itemNameMatch, type AnalyzedMeal, type CorrectedMeal, type CorrectionItem } from "../llm/port.ts";
 import { kcalTolerance, prepareAnalysis } from "./analysis.ts";
 
 // Every value the logged correction replaces must still match the model's snapshot.
@@ -14,11 +14,6 @@ type Decision =
   | { kind: "degenerate"; reconciled: AnalyzedMeal }
   | { kind: "corrected"; meal: AnalyzedMeal };
 
-function position(row: CorrectionItem, stored: readonly MealItem[]): number | null {
-  const i = row.from_index;
-  return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < stored.length ? i : null;
-}
-
 function exactName(a: MealItem, b: MealItem): boolean {
   return a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en);
 }
@@ -26,21 +21,12 @@ function exactName(a: MealItem, b: MealItem): boolean {
 export function decideCorrection(
   stored: Plate, answer: Omit<CorrectedMeal, "removed_item_indexes">, removed: readonly number[] | null | undefined,
 ): Decision {
-  // Only an explicit claim can repeat. An unkeyed portion may be extra, and two
-  // different foods at one position may be a split. Deduplicate before applying a cap.
-  const rows: CorrectionItem[] = [];
-  for (const row of answer.items) {
-    const i = position(row, stored.items);
-    const prior = i === null ? undefined : rows.find(r => r.from_index === i && r.name === row.name);
-    if (!prior) rows.push(row);
-    else if (prior.grams !== row.grams && answer.isFood) {
-      return { kind: "degenerate", reconciled: prepareAnalysis(answer).analysis };
-    }
-  }
+  if (!answer.isFood) return { kind: "not-food" };
+  const rows = distinctCorrectionRows(answer.items, stored.items);
+  if (!rows) return { kind: "degenerate", reconciled: prepareAnalysis(answer).analysis };
   const { analysis: reconciled } = prepareAnalysis({ ...answer, items: rows });
   // Except for a valid removal, an empty estimate would zero the meal. Matched rows skip
   // impossibility checks because a stored claim is the person's own arithmetic (#1213).
-  if (!reconciled.isFood) return { kind: "not-food" };
   if (degenerateEstimate(reconciled, stored.items, removed)) return { kind: "degenerate", reconciled };
 
   const items = mergeCorrectionItems(stored.items, reconciled.items, removed);
@@ -102,7 +88,7 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
   // Reserve matching positions before rescuing a misnumbered row by name. Otherwise
   // an earlier answer could steal the target of a later, correctly keyed correction.
   for (const it of after) {
-    const i = position(it, before);
+    const i = correctionPosition(it, before);
     // "Rice" also matches "Fried rice" by containment. Reserve a rename such as
     // "Brown rice" only when there is no exact target elsewhere on the plate.
     if (i === null || taken.has(i)) {
@@ -117,7 +103,7 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
   }
   const byName: CorrectionItem[] = [];
   for (const it of unresolved) {
-    const i = position(it, before);
+    const i = correctionPosition(it, before);
     if (i === null || taken.has(i)) {
       byName.push(it);
       continue;
