@@ -7698,11 +7698,14 @@ export async function postgresStore(
       const candidates = await rawTx((tx) => tx.unsafe(
         `select u.id::text as id from users u where ${qualify} order by u.id`, [at]));
       let deleted = 0;
-      const failed: { id: string; error: Error }[] = [];
+      let failed = 0;
+      let firstError: Error | undefined;
       for (const { id } of candidates as { id: string }[]) {
         // EACH ACCOUNT ITS OWN TRANSACTION, and its own failure: candidates are read in id
         // order, so letting one error end the pass would keep every later account from ever
-        // being swept. Carry on; the caller hears about them all at once below (#1406).
+        // being swept. Carry on; the caller hears about them all at once below — COUNTS, never
+        // the ids: index.ts logs this message, and a down database would print every candidate
+        // id to the log (#1406, #1407).
         try {
           await rawTx(async (tx) => {
             await lockAccountForDelete(tx, id);
@@ -7711,14 +7714,14 @@ export async function postgresStore(
             deleted += rows.length;
           });
         } catch (error) {
-          failed.push({ id, error: error instanceof Error ? error : new Error(String(error)) });
+          failed++;
+          firstError ??= error instanceof Error ? error : new Error(String(error));
         }
       }
-      if (failed.length > 0) {
+      if (failed > 0) {
         throw new Error(
-          `pruneAbandonedAccounts: ${failed.length} of ${candidates.length} accounts failed `
-          + `(${failed.map((f) => f.id).join(", ")}); swept ${deleted}. `
-          + `First error: ${failed[0]!.error.message}`);
+          `pruneAbandonedAccounts: ${failed} of ${candidates.length} accounts failed; `
+          + `swept ${deleted}. First error: ${firstError!.message}`);
       }
       return deleted;
     },

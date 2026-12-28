@@ -801,7 +801,15 @@ if (PG_URL !== undefined) {
           where l.locktype = 'advisory' and not l.granted
             and l.objid = hashtext('account:' || ${b}::uuid::text)`;
         await mutator!`select pg_terminate_backend(${pid as number})`;
-        await expect(swept).rejects.toThrow("pruneAbandonedAccounts");
+        // COUNTS ONLY, never the ids (#1407): index.ts logs the message, and a down database
+        // would print every candidate to the log. B is the only failure; the candidate count
+        // is loose because earlier tests leave back-dated shells.
+        const message = await swept.then(
+          () => { throw new Error("the sweep settled"); },
+          (e) => (e as Error).message);
+        expect(message).toContain("pruneAbandonedAccounts");
+        expect(message).toMatch(/\b1 of \d+ accounts failed\b/);
+        expect(message).not.toContain(b);
       } finally {
         await releaseGate().catch(() => {});
       }

@@ -3125,8 +3125,8 @@ export interface Store {
    * then each account's delete runs with the `deleteUser` lock prelude, the conditions still
    * evaluated inside the delete — an account that stops qualifying between the read and its turn
    * stays — so nothing interleaves between qualifying and going. An error on one account does not
-   * stop the pass: it is skipped, the rest are swept, and the call reports every failure at the
-   * end — an account that fails every time must not shield the ones behind it in id order.
+   * stop the pass: it is skipped, the rest are swept, and the call reports how many failed, and
+   * the first error — an account that fails every time must not shield the ones behind it.
    * Every account's dependents go with it by the cascade `deleteUser` relies on. Returns the
    * number really deleted.
    */
