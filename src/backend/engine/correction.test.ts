@@ -103,10 +103,23 @@ test("photo, date, focus and version changes leave the correction valid", () => 
   expect(sameNumbers(plate, fresh)).toBe(true);
 });
 
+function matchingOutsideDecision(source: string) {
+  // The router may unpack the removal list and forward it unchanged, nothing else.
+  const rest = source.replace(/\/\/[^\n]*/g, "")
+    .replace(/const\s*\{\s*removed_item_indexes\s*,\s*\.\.\.\w+\s*\}\s*=\s*routed\.analysis/, "")
+    .replace(/(decideCorrection\([^;]*?,)\s*removed_item_indexes\s*\)/, "$1)");
+  return rest.match(/\b(mergeCorrectionItems|itemNameMatch|from_index|removed_item_indexes)\b|\.name(?:_en)?\s*[!=]==?\s*\w+\.name(?:_en)?\b/)?.[0];
+}
+
+test("the guard catches independent matching and removal filtering", () => {
+  expect(matchingOutsideDecision("before.find(b => b.name === row.name)")).toBeDefined();
+  expect(matchingOutsideDecision("removed_item_indexes.filter(valid)")).toBeDefined();
+});
+
 test("only the correction decision matches answer rows to stored foods", async () => {
   for (const file of ["meals.ts", "text.ts"]) {
     const source = await Bun.file(new URL(file, import.meta.url)).text();
-    expect(source.match(/\b(mergeCorrectionItems|itemNameMatch|from_index)\b/)?.[0]).toBeUndefined();
+    expect(matchingOutsideDecision(source)).toBeUndefined();
   }
 });
 

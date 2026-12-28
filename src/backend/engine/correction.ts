@@ -73,9 +73,10 @@ export function sameNumbers(a: Snapshot, b: Snapshot): boolean {
  *
  * The correction answer is a DIFF, not a plate: `from_index` on a returned row names the logged
  * row it is the corrected version of, and `removed` lists the logged positions the answer says
- * the user's words took off. Positions — not names — are what let "it was chicken, not salmon"
- * swap one row in place, or "the fried rice was 50 g" land on the fried rice while the plain
- * rice stays. The position is also the ONLY warrant for a drop: an answer that re-emits fewer
+ * the user's words took off. A position allows a swap like "chicken, not salmon". A unique
+ * exact name on another unclaimed row can rescue a misnumbered position, even when the
+ * named position matches by containment alone ("Rice" and "Fried rice").
+ * The removal list is the only warrant for a drop: an answer that re-emits fewer
  * rows than the meal holds is not the person asking for a deletion, and "the rice was 200 g"
  * answered with the rice alone once wrote the other three foods out of the diary. A logged item
  * the answer neither claims nor lists is kept, exactly as logged.
