@@ -79,4 +79,35 @@ describe("a snapshot line as a food_ref row", () => {
       name: { value: "Плов", source: "recipe", record: "recipe:plov.ru" }, lang: { value: "ru" },
     }))).toBeNull();
   });
+  test("a line's translated names land in names as plain text — ru and es only", () => {
+    const r = foodRefFromSnapshotLine(line({
+      names: {
+        ru: { value: "хумус", origin: "mt" },
+        es: { value: "hummus", origin: "mt" },
+        de: { value: "Hummus", origin: "source" },
+      },
+    }))!;
+    expect(r.names).toEqual({ ru: "хумус", es: "hummus" });
+  });
+  test("a line without names works as today", () => {
+    expect(foodRefFromSnapshotLine(line())!.names).toEqual({});
+    expect(foodRefFromSnapshotLine(line({ names: {} }))!.names).toEqual({});
+  });
+  test("a names value that is not a non-empty string is left out", () => {
+    const r = foodRefFromSnapshotLine(line({
+      names: {
+        ru: { value: "", origin: "mt" },
+        es: { value: 42 as unknown as string, origin: "mt" },
+        it: null as unknown as { value: string; origin: string },
+      },
+    }))!;
+    expect(r.names).toEqual({});
+  });
+  test("translated names sit beside the row's own-language name", () => {
+    const r = foodRefFromSnapshotLine(line({
+      name: { value: "Magerquark", source: "bls", record: "bls:M713100" }, lang: { value: "de" },
+      names: { ru: { value: "творог обезжиренный", origin: "mt" } },
+    }))!;
+    expect(r.names).toEqual({ de: "Magerquark", ru: "творог обезжиренный" });
+  });
 });

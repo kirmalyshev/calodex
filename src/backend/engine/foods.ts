@@ -8,7 +8,7 @@
 // show beside the data.
 
 import {
-  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, foodAttributions, isLoggableFood,
+  FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, foodAttributions, isLoggableFood, withoutTranslatedNames,
   type FoodRef, type FoodSearchResponse, type OffProduct, type ProductResponse,
 } from "@eait/shared";
 import { fetchFooddbProduct } from "../foods/product-api.ts";
@@ -67,7 +67,8 @@ export async function foodSearch(deps: EngineDeps, query: string, limit?: number
     ? FOOD_SEARCH_LIMIT
     : Math.min(Math.max(Math.floor(limit), 1), FOOD_SEARCH_MAX_LIMIT);
   // Five times the cap (at most 200), so a group that folds does not eat the caller's limit.
-  const foods = dedupeFoods(await deps.store.searchFoods(query.trim(), Math.min(cap * 5, 200))).slice(0, cap);
+  const foods = dedupeFoods(await deps.store.searchFoods(query.trim(), Math.min(cap * 5, 200)))
+    .slice(0, cap).map(withoutTranslatedNames);
   return { foods, attributions: foodAttributions(foods.map((f) => f.source)) };
 }
 

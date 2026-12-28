@@ -116,6 +116,21 @@ describe("the index answers the words lookupWords actually sends", () => {
     ]);
     expect(candidates(idx, "apple pie")).toEqual(["Pie, apple, commercially prepared, enriched flour"]);
   });
+
+  // calodex#1424 step 2: `names` now carries translated names — the index must not read them, so
+  // matching answers the same candidates with the names filled as without.
+  test("translated names in `names` change nothing the index answers", () => {
+    const filled = buildFoodIndex([
+      ref("Oat flakes", { names: { ru: "овсяные хлопья", es: "copos de avena" } }),
+      ref("Plov", { names: { ru: "плов" } }),
+    ]);
+    const bare = buildFoodIndex([ref("Oat flakes"), ref("Plov")]);
+    for (const q of ["oat flakes", "plov", "oats"])
+      expect(candidates(filled, q)).toEqual(candidates(bare, q));
+    // And no translated word becomes a way in: the matcher only ever reaches name_en.
+    expect(candidates(filled, "овсяные хлопья")).toEqual([]);
+    expect(candidates(filled, "плов")).toEqual([]);
+  });
 });
 
 describe("treatmentsOf reads what was added to the plain food (#1366)", () => {

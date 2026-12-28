@@ -18,7 +18,7 @@ import {
   visibleVerdicts,
 } from "@eait/shared";
 import {
-  FOOD_LOG_DEFAULT_GRAMS, FOOD_LOG_MAX_GRAMS, LANG_TAG, type NumbersLogRequest, PHOTO_MODEL_CALLS, UNIT_KCAL, VERDICT_DIMENSIONS, dateMinus, healthScore, localDate, localTime,
+  FOOD_LOG_DEFAULT_GRAMS, FOOD_LOG_MAX_GRAMS, LANG_TAG, type NumbersLogRequest, PHOTO_MODEL_CALLS, UNIT_KCAL, VERDICT_DIMENSIONS, dateMinus, foodNameIn, healthScore, localDate, localTime,
   mealCopyFor, mealIsGuessed, spellUnit, streamCopyFor, verdictHeadline, verdictInlineText,
   kcalNumbers, verdictLabels, verdictNoun, wholeNumbers, windowStart,
 } from "@eait/shared";
@@ -593,7 +593,7 @@ export async function editMeal(
     const target = base[at];
     const food = target === undefined ? null : await deps.store.foodById(request.swap.ref);
     const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
-    const name = food === null ? "" : (lang === "de" ? food.name_de : lang === "en" ? food.name_en : food.names[lang]) ?? food.name;
+    const name = food === null ? "" : foodNameIn(food, lang);
     const grounded = target === undefined || food === null || !(target.grams > 0) ? null : mealFromFood(food, target.grams, name)?.items[0];
     if (!grounded || target === undefined) return { kind: "target-gone", on: "correction" };
     const swapped: MealItem = { ...grounded, ...(target.role !== undefined ? { role: target.role } : {}) };
@@ -1339,7 +1339,7 @@ export async function logFoodMeal(
     const grams = Math.round(input.grams ?? FOOD_LOG_DEFAULT_GRAMS);
     if (!food || !(grams > 0) || grams > FOOD_LOG_MAX_GRAMS) return { kind: "unknown-food" } as const;
     const lang = profile.lang;
-    const name = (lang === "de" ? food.name_de : lang === "en" ? food.name_en : food.names[lang]) ?? food.name;
+    const name = foodNameIn(food, lang);
     const analysis = mealFromFood(food, grams, name);
     if (!analysis) return { kind: "unknown-food" } as const;
 
