@@ -111,10 +111,11 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
       byName.push(it);
       continue;
     }
-    // A unique exact match can correct a counting error — but never onto a row the answer
-    // removed. With none, the position remains the evidence for a swap such as chicken instead
-    // of salmon. Contradictory exact-name evidence was refused before the merge.
-    const matches = before.flatMap((b, j) => !taken.has(j) && !removed?.includes(j) && exactItemName(b, it) ? [j] : []);
+    // Only a positional containment match may be rescued by exact name: "Rice" pointing at
+    // "Fried rice" can still mean the plain rice. On a true mismatch the position is the
+    // evidence for a swap such as chicken instead of salmon; contradiction was refused above.
+    const matches = !itemNameMatch(before[i]!, it) ? [] : before.flatMap((b, j) =>
+      !taken.has(j) && !removed?.includes(j) && exactItemName(b, it) ? [j] : []);
     const hit = matches.length === 1 ? matches[0]! : i;
     taken.add(hit);
     slots[hit] = strip(it);

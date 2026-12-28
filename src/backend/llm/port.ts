@@ -106,7 +106,10 @@ export function distinctCorrectionRows(
       const exact = stored.flatMap((b, j) => j !== i && exactItemName(b, row) ? [j] : []);
       if (exact.length === 1) {
         const j = exact[0]!;
-        const claimed = items.some(other => correctionPosition(other, stored) === j && exactItemName(stored[j]!, other));
+        const claimed = items.some((other) => {
+          const at = correctionPosition(other, stored);
+          return (at === j || at === null) && exactItemName(stored[j]!, other);
+        });
         if (!removed?.includes(j) && !claimed) return null;
       }
     }

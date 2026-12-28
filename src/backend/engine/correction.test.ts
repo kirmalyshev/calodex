@@ -66,6 +66,8 @@ const cases: {
     reply: answer({ ...swappedChicken, from_index: 0 }), expected: "degenerate" },
   { name: "#1437 removal of the logged twin validates the positional swap", stored: chickenPlate,
     reply: answer({ ...swappedChicken, from_index: 0 }), removed: [2], expected: [["Chicken", "Rice"], 534] },
+  { name: "#1437 an unkeyed exact twin still validates the positional swap", stored: chickenPlate,
+    reply: answer({ ...swappedChicken, from_index: 0 }, rice, chicken), expected: [["Chicken", "Rice", "Chicken"], 714] },
   { name: "#1437 one-based swap and correction together are unusable", stored: plate,
     reply: answer({ ...chicken, from_index: 1 }, { ...less, from_index: 2 }), expected: "degenerate" },
   // A new food without a position or explicit removal could equally be an addition.
