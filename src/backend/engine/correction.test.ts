@@ -43,6 +43,8 @@ const cases: {
   { name: "#1437 misnumbered Rice on broccoli is unusable", stored: plate, reply: answer({ ...less, from_index: 2 }), expected: "degenerate" },
   { name: "one-based Rice must not overwrite Fried rice", stored: both,
     reply: answer({ ...less, from_index: 1 }), expected: [["Rice", "Fried rice"], 440] },
+  { name: "a removed exact twin cannot rescue a positional containment row", stored: both,
+    reply: answer({ ...less, from_index: 1 }), removed: [0], expected: [["Rice"], 240] },
   { name: "correctly keyed Fried rice keeps its position after a misnumbered Rice", stored: both,
     reply: answer({ ...less, from_index: 1 }, { ...food("Fried rice", 180), from_index: 1 }), expected: [["Rice", "Fried rice"], 420] },
   { name: "a containment rename stays in place without an exact alternative", stored: both,
