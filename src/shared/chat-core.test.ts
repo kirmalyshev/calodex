@@ -91,6 +91,12 @@ describe("offers that held messages made", () => {
     expect(fake.cancelled).toEqual([]);
   });
 
+  it("keeps the words of a send that landed as held when the page cannot be read", async () => {
+    const { core } = harness({ pages: [Promise.reject(new Error("connection down"))] });
+    await core.landed({ kind: "held" } as unknown as HeldMessageResponse, { id: "line-1", text: "two eggs" });
+    expect(core.state.entries.flatMap((e) => e.role === "user" ? [e.text] : [])).toEqual(["two eggs"]);
+  });
+
   it("keep the mark when words correct them, and survive the estimate after", async () => {
     const answers = [offer("h1"), offer("p2")];
     const { core, fake } = harness({
