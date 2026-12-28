@@ -60,7 +60,12 @@ const grantsState = async (rt: AccessRuntime, accounts: number): Promise<unknown
        from referral_grants where referred_id = any($1::uuid[]) order by referred_id`,
     [`{${ids.join(",")}}`]);
   return (rows as { r: string; f: string; bucket: string; revoked: boolean }[])
-    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }));
+    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }))
+    // Slot order AFTER mapping — referred_id is a random uuid, so two grants on different friends
+    // would otherwise compare equal states in different orders at random (#1403).
+    .sort((a, b) => typeof a.friend === "number" && typeof b.friend === "number"
+      ? a.friend - b.friend
+      : String(a.friend).localeCompare(String(b.friend)));
 };
 
 const raceState = async (rt: AccessRuntime, accounts: number, withGrants: boolean): Promise<string> =>
