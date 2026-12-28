@@ -1970,8 +1970,9 @@ export interface Store {
    * days. They run from the subscription's end (`referralBonusEnd`); a new period written after a
    * lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
    * part-day lapse spends nothing of that day. A merge or transfer that leaves the row without a
-   * live period turns the unused bank into `bonus_until` instead, so no bank is stranded without
-   * the clock it runs from. 0 when none.
+   * live period turns the unused bank into `bonus_until` instead, and so does a subscription end
+   * written already over but later than the moment the bank started to run — in all three the bank
+   * gets the clock it runs from rather than running twice. 0 when none.
    */
   bankedDays(userId: string): Promise<number>;
   /**
