@@ -2895,6 +2895,27 @@ describe("the soft offer after the plan", () => {
         expect(await store.bonusUntil(b)).not.toBeNull(); // the days are the survivor's
       });
 
+      it("an account deleted — not merged — under the redeem answers the dead-session answer", async () => {
+        // #1342: 'gone' with mergedInto naming nobody is a delete, not a merge — the same answer a
+        // dead cookie gets: back to the gate, eait_web cleared.
+        const { session } = await walk();
+        const a = await webUser(session);
+        await store.putPromoCode(freeCode);
+        const redeem = store.redeemPromoCampaign.bind(store);
+        const mergedInto = store.mergedInto.bind(store);
+        store.redeemPromoCampaign = (uid, code, now) => uid === a ? Promise.resolve("gone" as const) : redeem(uid, code, now);
+        store.mergedInto = (uid) => uid === a ? Promise.resolve(null) : mergedInto(uid);
+        try {
+          const done = await post("/start/redeem", { code: "BLOG30" }, session);
+          expect(done.status).toBe(303);
+          expect(done.headers.get("location")).toBe("/start");
+          expect(done.headers.getSetCookie().some((c) => c.startsWith("eait_web=") && /Max-Age=0/.test(c))).toBe(true);
+        } finally {
+          store.redeemPromoCampaign = redeem;
+          store.mergedInto = mergedInto;
+        }
+      });
+
       it("an unknown or an ended code redraws the field with its sentence and grants nothing", async () => {
         const { session, userId } = await walk();
         await store.putPromoCode({ ...freeCode, code: "OLD", expiresAt: "2020-01-01T00:00:00.000Z" });
