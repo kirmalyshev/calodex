@@ -1,16 +1,16 @@
 // The AI assistants card in Settings (#1180), boards phone/you-mcp*.html: one Copy link button, each connected
 // assistant under it, and Disconnect in the assistant's own panel. Absent where the server answers 404 (the
 // `mcp.server` switch is off) or does not answer. The server alone decides who gets the link: `url` is null without a
-// subscription, and the button is then See plans.
+// subscription, and the button then says what the subscribe dock says, less the goal words.
 
 import type { ConnectionsResponse, McpConnection } from "@eait/shared/contract";
 import { assistantsCopyFor, assistantUsedLine } from "../../shared/app/assistants-copy.ts";
-import { payCopyFor } from "../../shared/app/pay-copy.ts";
+import { dockLabel, payCopyFor, webFreeDays } from "../../shared/app/pay-copy.ts";
 import type { Lang } from "../../shared/types.ts";
 import { api, ApiError, apiSend } from "../api.ts";
 import { kitEl } from "../kit.ts";
 import { openPanel } from "../panel.ts";
-import { COPY, el } from "../shell.ts";
+import { COPY, cachedProfile, el } from "../shell.ts";
 
 const button = (cls: string): HTMLButtonElement => {
   const b = el("button", cls) as HTMLButtonElement;
@@ -37,7 +37,8 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
   card.append(el("span", "lab", c.title), el("p", "t13 m", c.body), main, next, rows, said);
 
   if (url === null) {
-    main.textContent = payCopyFor(lang).seePlansPhone;
+    const me = cachedProfile();
+    main.textContent = dockLabel(payCopyFor(lang), null, webFreeDays(me?.paywall, me?.entitlement.lapsed === true));
     main.addEventListener("click", () => { location.hash = "#/pay"; });
   } else {
     main.append(icon("copy"), document.createTextNode(c.copy));

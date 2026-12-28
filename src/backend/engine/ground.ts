@@ -24,7 +24,7 @@ import type { SwitchKey } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { switchOn } from "./switches.ts";
 import {
-  analyzeFoodRow, norm, singular, words, STATES, SUBSTITUTE,
+  analyzeFoodRow, norm, singular, words, RAW_STATE, STATES, SUBSTITUTE,
   CLS_OTHER, CLS_FILLER, CLS_PRODUCT, CLS_COMPOSITE, CLS_PORTION, CLS_CAP, treatmentsOf,
   type RowAnalysis,
 } from "../food-index.ts";
@@ -79,6 +79,10 @@ const REWRITES: [RegExp, string][] = [
   // #903: a bare oil is a plain vegetable oil; as "oil" alone it ties every "Oil, <x>" row and the
   // shortest name ("Oil, oat") wins.
   [/^\s*(?:cooking\s+)?oil\s*$/gi, "vegetable oil"],
+  // #1373: chocolate is what these are, not a flavor added to them.
+  [/^\s*(truffles?|fudge)\s*$/gi, "chocolate $1"],
+  // #1373: only the sweetened row says "chunks". For fruit alone: "milk chocolate chunks" is no milk.
+  [/\b(pineapple|mango|papaya|melon|watermelon|cantaloupe|peach|apple|banana|strawberry)\s+chunks?\b/gi, "$1"],
   // The plate calls it "french fries"; the catalog calls it "potatoes, french fried". The rewrite
   // keeps "fried" as the wanted preparation and lets "potato" name the food (#615 review).
   [/\bfrench fries\b/gi, "french fried potatoes"], [/\bfries\b/gi, "french fried potatoes"],
@@ -315,8 +319,15 @@ export function pickFood(
   nameEn: string, candidates: FoodRef[], sources: readonly string[] = SOURCE_ORDER,
 ): Complete | null {
   const hit = pickWith(nameEn, candidates, sources, UNASKED_TREATMENT);
-  // A plain row that itself misses the floor must not hide a treated one above it (#1366).
-  return hit || !candidates.some((f) => analyzeFoodRow(f).treatments) ? hit : pickWith(nameEn, candidates, sources, 0);
+  // "Raw", "uncooked" and "dry" do not count: a plain row often names no state ("Yeast") and is raw all the same.
+  const want = new Set(wantedStates(words(rewrite(nameEn))).filter((t) => !RAW_STATE.has(t)));
+  const prepared = (f: Complete | null) => f !== null && analyzeFoodRow(f).states.some((t) => want.has(t));
+  if (hit && (want.size === 0 || prepared(hit))) return hit;
+  if (!candidates.some((f) => analyzeFoodRow(f).treatments)) return hit;
+  // A plain row must not hide a treated one when it misses the floor itself (#1366), or when only the
+  // treated one is prepared as asked: fried semolina with sugar over a dry semolina (#1373).
+  const treated = pickWith(nameEn, candidates, sources, 0);
+  return !hit || prepared(treated) ? treated : hit;
 }
 
 function pickWith(

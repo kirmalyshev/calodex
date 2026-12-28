@@ -4758,13 +4758,16 @@ function contract(name: string, make: () => Promise<Store>) {
           (async () => { await s.setChannel(moved, "testflight"); await s.setChannel(moved, "appstore"); })(),
         ]);
         // Every page, not the first: the store is shared with other suites, so one page of ten can
-        // hold none of these accounts. The walk ends on the null cursor, never on a count.
+        // hold none of these accounts. The walk ends on the null cursor, never on a count, and it
+        // is BOUNDED ABOVE — the history suites leave accounts the store clock dates far ahead, so
+        // an unbounded walk pages them all before reaching these five (#1400).
+        const until = new Date();
         const listed = async (channel?: "appstore" | "testflight" | "dev" | "unknown") => {
           const ids = new Set<string>();
           let cursor: string | undefined;
           do {
             const page = await s.adminListUsers({
-              limit: 10, today: "2026-11-15", from: since, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
+              limit: 10, today: "2026-11-15", from: since, to: until, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
             });
             for (const r of page.rows) ids.add(r.userId);
             cursor = page.nextCursor ?? undefined;
@@ -8255,6 +8258,76 @@ if (PG_URL) {
         expect(await s.bonusUntil(referrer)).toBeNull();
       } finally {
         await raw.end();
+        await s.close();
+      }
+    });
+  });
+
+  // POSTGRES ONLY because the memory store keys its maps on the id string, so a cased id names
+  // nobody there at all. RevenueCat's app_user_id passes its id check un-lowered: the uuid
+  // columns still match it, so the store must decide on the row it locked — a lookup keyed on
+  // the caller's string misses and reads 'never bought', and a stale event that applies then
+  // erases the lifetime unlock.
+  describe("a subscription delivery under an upper-cased id — postgres", () => {
+    it("refuses the stale event, applies the newer one, and keeps the unlock both times", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const { userId } = await s.upsertDeviceUser(device(), "en");
+        await s.putEntitlement(userId, {
+          expiresAt: "2026-09-24T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-14T10:00:00.000Z",
+        });
+        await s.putEntitlement(userId, {
+          lifetimeProductId: "lifetime", productId: "lifetime", eventAt: "2026-08-15T10:00:00.000Z",
+        });
+        const upper = userId.toUpperCase();
+        expect(await s.putEntitlement(upper, {
+          expiresAt: "2026-10-01T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-13T10:00:00.000Z",
+        })).toBe(false);
+        expect(await s.getEntitlement(userId)).toMatchObject({
+          expiresAt: "2026-09-24T10:00:00.000Z", lifetimeProductId: "lifetime",
+        });
+        expect(await s.putEntitlement(upper, {
+          expiresAt: "2026-10-24T10:00:00.000Z", productId: "yearly", eventAt: "2026-08-20T10:00:00.000Z",
+        })).toBe(true);
+        expect(await s.getEntitlement(userId)).toMatchObject({
+          expiresAt: "2026-10-24T10:00:00.000Z", lifetimeProductId: "lifetime", productId: "yearly",
+        });
+      } finally {
+        await s.close();
+      }
+    });
+  });
+
+  // Same case gap, the safe side of it (#1399): `moveEntitlement` read both records off a map
+  // keyed on Postgres's lowercase ids, so a caller-cased id missed and the transfer answered
+  // false. A delivery can still be lost — RevenueCat retries and gives up — so the ids are
+  // lowered once at the boundary, the way `grantReferralWeek` already does.
+  describe("an entitlement transfer under an upper-cased id — postgres", () => {
+    const sub = { expiresAt: "2026-10-24T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-20T10:00:00.000Z" };
+    it("moves the period whichever side's id is cased", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+        const [a, b, c, d] = [await mk(), await mk(), await mk(), await mk()];
+        await s.putEntitlement(a, sub);
+        expect(await s.moveEntitlement(a.toUpperCase(), b, "2026-08-21T10:00:00.000Z")).toBe(true);
+        expect(await s.getEntitlement(b)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+        expect(await s.getEntitlement(a)).toMatchObject({ expiresAt: null });
+        await s.putEntitlement(c, sub);
+        expect(await s.moveEntitlement(c, d.toUpperCase(), "2026-08-21T10:00:00.000Z")).toBe(true);
+        expect(await s.getEntitlement(d)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+      } finally {
+        await s.close();
+      }
+    });
+    it("still answers false when from and into are one account in two cases", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const { userId } = await s.upsertDeviceUser(device(), "en");
+        await s.putEntitlement(userId, sub);
+        expect(await s.moveEntitlement(userId.toUpperCase(), userId, "2026-08-21T10:00:00.000Z")).toBe(false);
+        expect(await s.getEntitlement(userId)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+      } finally {
         await s.close();
       }
     });

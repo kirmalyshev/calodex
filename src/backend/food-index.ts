@@ -105,11 +105,14 @@ export const SUBSTITUTE = /\b(meatless|vegetarian|vegan|imitation|analog|substit
 
 /**
  * What was ADDED to the plain food: salt, sugar, a breadcrumb coat, a flavor. Read from the whole name, not word by word:
- * "with salt" and "without salt" are the same words to the classes above, and "no salt added" adds none.
+ * "with salt" and "without salt" are the same words to the classes above, and "no salt added" adds none. What "with"
+ * adds ends at a "without"; a closed bracket is passed over, or read up to its own denial: "with carrots (without salt)" has no salt,
+ * "with (iodised) salt" and "with (iodised salt)" have.
  */
+const WITH = String.raw`\bwith\b(?! no\b)(?:(?!\bwithout\b)(?:\([^()]*\)|[^,;(]))*(?:\((?:(?!\b(?:without|no)\b)[^(),;])*)?`;
 const TREATMENTS = [
-  /(?<!\b(?:no|not|non)[ -])\b(?:salted|salt added)\b|\bwith\b(?! no\b)[^,;]*\bsalt\b/i,
-  /(?<!\b(?:not|non)[ -])\b(?:sweetened|sugared)\b|\bwith\b(?! no\b)[^,;]*\bsugar/i,
+  new RegExp(String.raw`(?<!\b(?:no|not|non)[ -])\b(?:salted|salt added)\b|${WITH}\bsalt\b(?![ -](?:reduced|free|substitute))`, "i"),
+  new RegExp(String.raw`(?<!\b(?:not|non)[ -])\b(?:sweetened|sugared)\b|${WITH}\bsugar(?!s?[ -]?(?:snap|free|substitute))`, "i"),
   /\b(?:breaded|battered|crumbed|breadcrumbs)\b/i,
   /\b(?:chocolate|flavou?red)\b/i,
 ];

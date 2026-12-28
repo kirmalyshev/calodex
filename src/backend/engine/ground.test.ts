@@ -278,6 +278,40 @@ describe("matcher #637: pool eviction and foreign-head wins", () => {
     expect(pickId("sprouts", [weak, ref("Sprouts, canned, drained, solids, with salt", 20)]))
       .toBe("usda-sr:Sprouts, canned, drained, solids, with salt");
   });
+  test("a plain row of another table answers before the own table's treated one (#1374)", () => {
+    const own = src("bls", "Sprouts, boiled, with salt", 36), other = ref("Sprouts, boiled, without salt", 36);
+    expect(pickFood("sprouts", [own, other], preferredSources("de"))?.id).toBe(other.id);
+    expect(pickFood("sprouts", [own], preferredSources("de"))?.id).toBe(own.id);
+  });
+  test("the asked preparation outweighs a sugar nobody named (#1373)", () => {
+    const fried = src("bls", "Semolina slices fried, with sugar and cinnamon", 220), dry = ref("Semolina, enriched", 360);
+    expect(pickFood("semolina slices fried", [dry, fried], preferredSources("de"))?.id).toBe(fried.id);
+    // …but not when a plain row is prepared as asked too.
+    const plain = ref("Sprouts, boiled, without salt", 36), salted = src("bls", "Sprouts, boiled, with salt", 36);
+    expect(pickFood("boiled sprouts", [salted, plain], preferredSources("de"))?.id).toBe(plain.id);
+    // …nor when neither is: the plain one stays.
+    const raw = ref("Sprouts, raw", 36), rawSalted = src("bls", "Sprouts, raw, with salt", 36);
+    expect(pickFood("fried sprouts", [raw, rawSalted], preferredSources("de"))?.id).toBe(raw.id);
+    // …nor for "raw": the plain row names no state, and the dough that does is another food.
+    const yeast = ref("Yeast", 325), dough = src("bls", "Yeast dough sweetened, with water, raw", 298);
+    expect(pickFood("raw yeast", [yeast, dough], preferredSources("de"))?.id).toBe(yeast.id);
+    const fowl = ref("Chicken, broilers or fryers, meat only, cooked, fried", 219), breaded = ref("Chicken breast tenders, breaded, uncooked", 263);
+    expect(pickFood("uncooked chicken", [fowl, breaded])?.id).toBe(fowl.id);
+  });
+  test("truffles and fudge are chocolate, whatever the country (#1373)", () => {
+    const rows = [src("bls", "Rum truffles", 380), src("matvaretabellen", "Chocolate truffles", 600)];
+    expect(lookupWords("truffles")).toEqual(["chocolate", "truffle"]);
+    for (const c of [null, "de"]) expect(pickFood("truffles", rows, preferredSources(c))?.id).toBe(rows[1]!.id);
+    expect(lookupWords("fudge")).toEqual(["chocolate", "fudge"]);
+    expect(lookupWords("black truffle")).toEqual(["black", "truffle"]);
+  });
+  test("fruit chunks find the plain fruit; other chunks keep the word (#1373)", () => {
+    for (const n of ["pineapple chunks", "pineapple chunk"]) expect(lookupWords(n)).toEqual(["pineapple"]);
+    expect(lookupWords("milk chocolate chunks")).toEqual(["milk", "chocolate", "chunk"]);
+    expect(lookupWords("cheese chunks")).toEqual(["cheese", "chunk"]);
+    expect(pickId("pineapple chunks", [ref("Pineapple, frozen, chunks, sweetened", 86), ref("Pineapple, raw", 50)]))
+      .toBe("usda-sr:Pineapple, raw");
+  });
   test("a computed dish loses a same-food tie to a table row (#646)", () => {
     // A recipe row is computed FROM the tables' rows — a real table entry for the same food
     // always answers the tie, even the last one in the order.

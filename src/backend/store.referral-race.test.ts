@@ -51,7 +51,25 @@ interface RaceResult {
   state: string;
 }
 
-const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, accounts: number): Promise<RaceResult> => {
+/** This run's `referral_grants` rows normalised to slots — the bucket is what a relabel writes. */
+const grantsState = async (rt: AccessRuntime, accounts: number): Promise<unknown[]> => {
+  const ids = await Promise.all(Array.from({ length: accounts }, (_, n) => rt.id(n)));
+  const slot = new Map(ids.map((id, n) => [id, n]));
+  const rows = await readUnscoped(mutator!,
+    `select referrer_id::text as r, referred_id::text as f, bucket, revoked_at is not null as revoked
+       from referral_grants where referred_id = any($1::uuid[]) order by referred_id`,
+    [`{${ids.join(",")}}`]);
+  return (rows as { r: string; f: string; bucket: string; revoked: boolean }[])
+    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }));
+};
+
+const raceState = async (rt: AccessRuntime, accounts: number, withGrants: boolean): Promise<string> =>
+  canonical({
+    accounts: await rt.snapshotAccounts(accounts),
+    ...(withGrants ? { grants: await grantsState(rt, accounts) } : {}),
+  });
+
+const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, accounts: number, withGrants: boolean): Promise<RaceResult> => {
   clock.now = HISTORY_BASE_MS;
   const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
   await rt.createAccounts(accounts);
@@ -61,7 +79,7 @@ const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, acco
     const op = ops[index]!;
     outcomes[op.name] = await op.run(rt);
   }
-  return { outcomes, state: canonical(await rt.snapshotAccounts(accounts)) };
+  return { outcomes, state: await raceState(rt, accounts, withGrants) };
 };
 
 /** Rows the race gates on: `user` holds the users row, `grantOf` the grant row of that friend. */
@@ -144,7 +162,7 @@ const waitParks = async (sql: SQL, n: number): Promise<void> => {
   throw new Error(`fewer than ${n} ungranted locks`);
 };
 
-const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate): Promise<RaceResult> => {
+const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate, withGrants = false): Promise<RaceResult> => {
   clock.now = HISTORY_BASE_MS;
   const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
   await rt.createAccounts(accounts);
@@ -200,7 +218,7 @@ const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: numb
     }
   }
   const pairs = await Promise.all(pending);
-  return { outcomes: Object.fromEntries(pairs), state: canonical(await rt.snapshotAccounts(accounts)) };
+  return { outcomes: Object.fromEntries(pairs), state: await raceState(rt, accounts, withGrants) };
 };
 
 const sameResult = (a: RaceResult, b: RaceResult): boolean =>
@@ -210,13 +228,13 @@ const sameResult = (a: RaceResult, b: RaceResult): boolean =>
  * The concurrent answer is one of the serial orders — or a delivery failed, which is named in the
  * failure rather than allowed to look like a wrong answer.
  */
-async function expectRace(ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate): Promise<void> {
+async function expectRace(ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate, withGrants = false): Promise<void> {
   const serial = [
-    await runOps(ops, [0, 1], prepare, accounts),
-    await runOps(ops, [1, 0], prepare, accounts),
+    await runOps(ops, [0, 1], prepare, accounts, withGrants),
+    await runOps(ops, [1, 0], prepare, accounts, withGrants),
   ];
   for (let i = 0; i < RACE_REPEATS; i++) {
-    const concurrent = await runConcurrent(ops, prepare, accounts, gate);
+    const concurrent = await runConcurrent(ops, prepare, accounts, gate, withGrants);
     const errors = Object.entries(concurrent.outcomes)
       .filter(([, v]) => typeof v === "string" && v.startsWith("ERROR:"))
       .map(([name, v]) => `${name}: ${v}`);
@@ -244,6 +262,17 @@ const purchase = (account: number, at: string, id = 4) =>
   (rt: AccessRuntime) => rt.apply(
     { id, kind: "purchase", account, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 }, at,
   );
+
+const renewal = (account: number, at: string, id = 7) =>
+  (rt: AccessRuntime) => rt.apply(
+    { id, kind: "renewal", account, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 }, at,
+  );
+
+const lifetime = (account: number, product: string, at: string, id = 8) =>
+  (rt: AccessRuntime) => rt.apply({ id, kind: "lifetime", account, product, eventOffsetMs: 0 }, at);
+
+const transfer = (from: number, to: number, at: string, id = 9) =>
+  (rt: AccessRuntime) => rt.apply({ id, kind: "transfer", from, to, eventOffsetMs: 0 }, at);
 
 const merge = (from: number, to: number, id = 5) =>
   (rt: AccessRuntime) => rt.apply({ id, kind: "merge", from, to });
@@ -632,6 +661,92 @@ if (PG_URL !== undefined) {
         `select id::text as id, bonus_until, referral_banked_days
            from users where id = any($1::uuid[]) order by id`, [sixArr]);
       expect(after).toEqual(before); // no free-day column moved on this test's six accounts
+    }, 60_000);
+  });
+
+  // Purchase and transfer deliveries at the same time (#1392). With the guarded `where` lifted
+  // into `decidePurchase`/`decideTransfer` on the locked read, each pair must still land as one of
+  // its two serial orders — the parked reader re-decides on the row the first writer committed.
+  describe("purchases and transfers at the same time on Postgres", () => {
+    const t0 = iso(HISTORY_BASE_MS), t1 = iso(HISTORY_BASE_MS + 60_000), t2 = iso(HISTORY_BASE_MS + 120_000);
+    const holds = (account: number, product: string): RacePrepare =>
+      async (rt) => { await lifetime(account, product, t0)(rt); };
+
+    it("two subscription events on one account", async () => {
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t0) },
+          { name: "renewal", run: renewal(0, t1) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("two lifetime events on one account", async () => {
+      // The proof the NO KEY UPDATE path needs: the second delivery's read waits on the first's
+      // row lock, and READ COMMITTED hands it the row the first committed — so the later event
+      // wins whichever order the locks came in, and the earlier one's write is refused stale.
+      await expectRace(
+        [
+          { name: "newer", run: lifetime(0, "life-b", t1) },
+          { name: "older", run: lifetime(0, "life-a", t0) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("a subscription and a lifetime event on one account", async () => {
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t0) },
+          { name: "lifetime", run: lifetime(0, "life", t1) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("a purchase and a transfer of that account", async () => {
+      // The source holds a live subscription; the destination holds a dated free week with a
+      // live grant on it — whichever order runs, the transfer banks the week and relabels the
+      // grant, so free days and the grant bucket move under the race, not only the record.
+      const holds = async (rt: AccessRuntime) => {
+        await purchase(0, t0)(rt);
+        await invite(1, 2)(rt);
+        await reward(2, 0, 7, 0, t0)(rt);
+      };
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t1) },
+          { name: "transfer", run: transfer(0, 1, t2) },
+        ],
+        holds, 3, { user: 0 }, true,
+      );
+    }, 60_000);
+
+    it("a purchase and a sign-in merge of that account", async () => {
+      // Serial [merge, purchase]: the merge deletes the row and the purchase finds no account.
+      // Serial [purchase, merge]: the merge carries the landed period to the survivor.
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t1) },
+          { name: "merge", run: merge(0, 1) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("two opposite transfers", async () => {
+      const both = async (rt: AccessRuntime) => {
+        await lifetime(0, "life-a", t0)(rt);
+        await lifetime(1, "life-b", t0)(rt);
+      };
+      await expectRace(
+        [
+          { name: "0-to-1", run: transfer(0, 1, t1) },
+          { name: "1-to-0", run: transfer(1, 0, t1) },
+        ],
+        both, 3, { user: 0 },
+      );
     }, 60_000);
   });
 } else {

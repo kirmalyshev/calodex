@@ -168,16 +168,40 @@ test("a late failure speaks only for the newest press of an assistant still ther
   await expect(card).not.toContainText(WRONG);
 });
 
-test("without a subscription the button is See plans", async ({ inWebApp: page }) => {
+test("without a subscription the button says what the dock says", async ({ inWebApp: page }) => {
   const card = await open(page, { url: null, connections: [] });
   await expect(card).toContainText("Part of the Calodex subscription.");
-  await card.getByRole("button", { name: "See plans" }).click();
+  await card.getByRole("button", { name: "Subscribe" }).click();
   await expect(page).toHaveURL(/#\/pay$/);
+});
+
+/** The profile as an account without a subscription on a host that sells a yearly plan with free days. */
+async function unpaid(page: Page, lapsed: boolean) {
+  await page.route("**/v1/profile", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.entitlement = { active: false, status: "none", expiresAt: null, productId: null, lapsed };
+    const plan = { checkoutUrl: "https://pay.example/y", price: "€39.99", pricePerMonth: "€3.33", perMonthSave: "", save: "", trialDays: 7 };
+    body.paywall = { ...body.paywall, trialDays: 7, yearly: plan, promoYearly: null };
+    await route.fulfill({ response: res, json: body });
+  });
+}
+
+test("with free days there the button offers them", async ({ inWebApp: page }) => {
+  await unpaid(page, false);
+  const card = await open(page, { url: null, connections: [] });
+  await expect(card.getByRole("button", { name: "Try it for free" })).toBeVisible();
+});
+
+test("after a subscription ended the free days are not promised", async ({ inWebApp: page }) => {
+  await unpaid(page, true);
+  const card = await open(page, { url: null, connections: [] });
+  await expect(card.getByRole("button", { name: "Subscribe" })).toBeVisible();
 });
 
 test("after a subscription ends the assistants stay, paused", async ({ inWebApp: page }) => {
   const card = await open(page, { url: null, connections: [chatgpt] });
   await expect(card).toContainText("Your assistants are paused. They work again when you subscribe.");
   await expect(card).toContainText(/Paused · used 18 Jan/);
-  await expect(card.getByRole("button", { name: "See plans" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Subscribe" })).toBeVisible();
 });
