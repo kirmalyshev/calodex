@@ -237,6 +237,26 @@ describe("routeText", () => {
     });
   }
 
+  for (const [name, second, draws] of [
+    ["conflicting weights", { grams: 120 }, 2],
+    ["repeat", {}, 1],
+    ["split", { name: "Quinoa", name_en: "quinoa", grams: 120 }, 1],
+    ["another portion", { from_index: null, grams: 120 }, 1],
+  ] as const) {
+    test(`correction claim: ${name} buys ${draws} correction call(s)`, async () => {
+      let calls = 0;
+      const row = { ...FOCUS.items[0]!, from_index: 0 };
+      const impl = (async (_url: string, init: RequestInit) => {
+        if (schemaOf(JSON.parse(String(init.body))) === "route") return reply({ intent: "correction" });
+        calls++;
+        return reply({ ...ANALYSIS, items: [row, { ...row, ...second }] });
+      }) as typeof fetch;
+      const out = await specPorts(impl).routeText(CHIP_INPUT);
+      expect(out.intent).toBe("correction");
+      expect(calls).toBe(draws);
+    });
+  }
+
   test("the focused correction call is fired beside the router, not after it (calodex#1258)", async () => {
     const bodies: Record<string, unknown>[] = [];
     let releaseRoute!: () => void;

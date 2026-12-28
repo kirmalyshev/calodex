@@ -170,6 +170,17 @@ test("the router is told what Calodex asked, so a two-word answer reads as a cor
   expect(buildRouteText(input)).not.toContain("Calodex asked");
 });
 
+for (const build of [buildTextCorrectionText, buildRouteText]) {
+  test(`${build.name} can show zero-based food positions without changing the meal`, () => {
+    const focusMeal = { kcal: 400, items: [{ name: "Rice" }, { name: "Fried rice" }] };
+    const input = { text: "less rice", profile: QPROFILE, targets: QTARGETS, todayMeals: [], week: [], focusMeal };
+    const before = JSON.stringify(focusMeal);
+    expect(build(input, true)).toContain('{"kcal":400,"items":[{"name":"Rice","position":0},{"name":"Fried rice","position":1}]}');
+    expect(JSON.stringify(focusMeal)).toBe(before);
+    expect(build(input)).toContain(before);
+  });
+}
+
 // The router decides "correction", and a SECOND prompt does the work. The two prompts have to say the same thing
 // about the same question, or a chip means one thing to the router and another to the correction.
 test("the correction prompt words the question exactly as the router does", () => {
