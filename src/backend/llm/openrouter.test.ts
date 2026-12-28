@@ -631,6 +631,32 @@ describe("routeText", () => {
     expect(bodies4.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(1);
   });
 
+  test("a contradictory keyed correction row gets exactly one retry", async () => {
+    const item = (name: string, kcal: number, from_index?: number) => ({
+      name, name_en: name.toLowerCase(), grams: 100, kcal, protein_g: 5, carbs_g: 10, fat_g: 2, kcal_per_100g: kcal,
+      ...(from_index === undefined ? {} : { from_index }),
+    });
+    const positionFocus = {
+      ...FOCUS,
+      items: [item("Salmon", 285), item("Rice", 264), item("Broccoli", 54)],
+      kcal: 603, protein_g: 15, carbs_g: 30, fat_g: 6,
+    };
+    const correction = (items: ReturnType<typeof item>[]) => ({
+      isFood: true, items, kcal: items.reduce((n, it) => n + it.kcal, 0), protein_g: 5, carbs_g: 10, fat_g: 2,
+      satfat_g: 1, fiber_g: 2, sugar_g: 1, sodium_mg: 30, confidence: "high", notes: "",
+    });
+    const input = { ...ROUTE_INPUT, text: "the salmon was chicken", focusMeal: positionFocus } as unknown as Parameters<typeof llm.routeText>[0];
+    const { llm, bodies } = ports([
+      { intent: "correction" },
+      correction([item("Rice", 240, 2)]),
+      correction([item("Chicken", 270, 0)]),
+    ]);
+    const out = await llm.routeText(input);
+    expect(out.intent).toBe("correction");
+    expect((out as { analysis: { items: Array<{ name: string }> } }).analysis.items[0]?.name).toBe("Chicken");
+    expect(bodies.filter((b) => schemaOf(b) === "text-correction")).toHaveLength(2);
+  });
+
   test("text-meal wire schema omits statedTotalKcal while text-correction requires it (calodex_app#4663)", async () => {
     const { llm, bodies } = ports([{ intent: "meal", dayOffset: 0 }, ANALYSIS]);
     await llm.routeText({ ...ROUTE_INPUT, text: "Тарелка борща и большой кусок хлеба" });

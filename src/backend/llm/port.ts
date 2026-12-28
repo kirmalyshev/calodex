@@ -79,6 +79,54 @@ export interface CorrectedMeal extends Omit<AnalyzedMeal, "items"> {
   removed_item_indexes?: number[] | null | undefined;
 }
 
+export function correctionPosition(row: CorrectionItem, stored: readonly MealItem[]): number | null {
+  const i = row.from_index;
+  return typeof i === "number" && Number.isInteger(i) && i >= 0 && i < stored.length ? i : null;
+}
+
+export function exactItemName(a: MealItem, b: MealItem): boolean {
+  const fold = (s: string) => s.toLowerCase();
+  return fold(a.name) === fold(b.name)
+    || (a.name_en !== undefined && b.name_en !== undefined && fold(a.name_en) === fold(b.name_en));
+}
+
+/** Whether a keyed row may describe the food at its position without renaming a merely containing one. */
+export function correctionPositionMatch(row: CorrectionItem, target: MealItem, stored: readonly MealItem[]): boolean {
+  return exactItemName(target, row) || (itemNameMatch(target, row) && !stored.some(b => exactItemName(b, row)));
+}
+
+/**
+ * Null means the answer is unusable: two weights for the same food and position, or a keyed row
+ * whose position names a food its name does not match while exactly one other logged food exactly
+ * matches it. That exact position excuses the contradiction when the answer removes it or another
+ * row exactly claims it; an unkeyed exact row counts because the merge claims it by name.
+ */
+export function distinctCorrectionRows(
+  items: readonly CorrectionItem[], stored: readonly MealItem[], removed?: readonly number[] | null,
+): CorrectionItem[] | null {
+  // Only an explicit claim can repeat. An unkeyed portion may be extra, and two
+  // different foods at one position may be a split. Deduplicate before applying a cap.
+  const rows: CorrectionItem[] = [];
+  for (const row of items) {
+    const i = correctionPosition(row, stored);
+    if (i !== null && !itemNameMatch(stored[i]!, row)) {
+      const exact = stored.flatMap((b, j) => j !== i && exactItemName(b, row) ? [j] : []);
+      if (exact.length === 1) {
+        const j = exact[0]!;
+        const claimed = items.some((other) => {
+          const at = correctionPosition(other, stored);
+          return (at === j || at === null) && exactItemName(stored[j]!, other);
+        });
+        if (!removed?.includes(j) && !claimed) return null;
+      }
+    }
+    const prior = i === null ? undefined : rows.find(r => r.from_index === i && r.name === row.name);
+    if (!prior) rows.push(row);
+    else if (prior.grams !== row.grams) return null;
+  }
+  return rows;
+}
+
 /**
  * One name says another: the match `mergeCorrectionItems` makes between an answered row and a
  * stored one, exported so `degenerateEstimate` keys a row to the same stored item the merge will.

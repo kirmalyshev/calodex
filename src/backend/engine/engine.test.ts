@@ -1306,6 +1306,15 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     expect(await store.getPending(userId, first.pendingId)).toEqual(before);
   });
 
+  it("refuses a contradictory keyed row without rewriting the meal", async () => {
+    const userId = await onboard();
+    const d = makeDeps({}, correcting({ ...PLATE, items: [{ ...RICE, grams: 200, from_index: 2 }] }));
+    const first = await logged(d, userId);
+    const before = await store.getMealVersioned(userId, first.mealId);
+    expect((await handleText(d, userId, { text: "the rice was 200 g", focusMealId: first.mealId })).kind).toBe("analysis-failed");
+    expect(await store.getMealVersioned(userId, first.mealId)).toEqual(before);
+  });
+
   it("drops an item only when the answer says it was removed", async () => {
     // The answer keys the removal by position: "no broccoli" lands broccoli in
     // `removed_item_indexes`, and that list is the whole warrant for a drop — never the answer's
