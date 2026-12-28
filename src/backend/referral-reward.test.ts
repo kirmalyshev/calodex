@@ -328,28 +328,28 @@ describe("no day arithmetic in either store method (guard)", () => {
   it("store.pg.ts's referral methods compute no dates", () => {
     for (const name of ["grantReferralWeek", "revokeReferralWeek", "deliverReferralReward"]) {
       const body = method("store.pg.ts", name);
-      expect(body).not.toMatch(/make_interval|greatest\(|referral_banked_days\s*\+|bonus_until\s*\+|86_400_000|86400000|DAY_MS|\*\s*1000\s*\*\s*60|60\s*\*\s*60\s*\*\s*1000/);
+      expect(body).not.toMatch(/make_interval|greatest\(|referral_banked_days\s*\+|bonus_until\s*\+|86_400_000|86400000|3_600_000|3600000|DAY_MS|\*\s*1000\s*\*\s*60|60\s*\*\s*60\s*\*\s*1000|24\s*\*\s*3600\s*\*\s*1000|\.set(?:UTC)?(?:FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds|Time|Year)\(/);
     }
   });
 
   it("store.pg.ts's purchase and transfer methods compute no dates", () => {
     for (const name of ["putEntitlement", "moveEntitlement"]) {
       const body = method("store.pg.ts", name);
-      expect(body).not.toMatch(/make_interval|referral_banked_days\s*\+|bonus_until\s*\+|86_400_000|86400000|DAY_MS|\*\s*1000\s*\*\s*60|60\s*\*\s*60\s*\*\s*1000/);
+      expect(body).not.toMatch(/make_interval|referral_banked_days\s*\+|bonus_until\s*\+|86_400_000|86400000|3_600_000|3600000|DAY_MS|\*\s*1000\s*\*\s*60|60\s*\*\s*60\s*\*\s*1000|24\s*\*\s*3600\s*\*\s*1000|\.set(?:UTC)?(?:FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds|Time|Year)\(/);
     }
   });
 
   it("store.memory.ts's referral methods compute no dates", () => {
     for (const name of ["grantReferralWeek", "revokeReferralWeek", "referralRewardView", "applyReferralReward"]) {
       const body = method("store.memory.ts", name);
-      expect(body).not.toMatch(/86_400_000|86400000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(/);
+      expect(body).not.toMatch(/86_400_000|86400000|3_600_000|3600000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(|24\s*\*\s*3600\s*\*\s*1000|\.set(?:UTC)?(?:FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds|Time|Year)\(/);
     }
   });
 
   it("store.memory.ts's purchase and transfer methods compute no dates", () => {
     for (const name of ["putEntitlement", "moveEntitlement"]) {
       const body = method("store.memory.ts", name);
-      expect(body).not.toMatch(/86_400_000|86400000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(/);
+      expect(body).not.toMatch(/86_400_000|86400000|3_600_000|3600000|DAY_MS|bankedRunningEnd|moveBucket|takeBack|extend\(|24\s*\*\s*3600\s*\*\s*1000|\.set(?:UTC)?(?:FullYear|Month|Date|Day|Hours|Minutes|Seconds|Milliseconds|Time|Year)\(/);
     }
   });
 });
