@@ -2427,8 +2427,8 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   forgetTurnOutcomes: "unscoped",
   // "raw": the sweep takes a second connection per account, and the wrapper's transaction would
   // hold the first for the whole of it — at maxConnections 1 the first `pool.begin` waits on the
-  // connection its own method keeps (#1405). Its caller opens no store call (`index.ts`, the
-  // boot-time sweep), so no ambient transaction exists to keep.
+  // connection its own method keeps (#1405). Its caller opens no store call (`index.ts` — it runs
+  // when a replica takes leadership, then daily), so no ambient transaction exists to keep.
   pruneAbandonedAccounts: "raw",
   pruneExpiredTokens: "unscoped",
   pruneMcp: "unscoped",

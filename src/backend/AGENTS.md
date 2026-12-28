@@ -142,13 +142,13 @@ route. A route that computes is a rule the tests cannot reach.
   transaction holds locked — `decidePurchase`, `decideTransfer` and `decideReferralReward` take
   their state from the `for update` read itself. A lookup keyed on an id is allowed only on an id
   lowered at the boundary — `moveEntitlement`'s `held[...]` reads the args it lowered first (#1399).
-  **`onboarding_content` and `notification_copy` apply this rule to a
-  document.** The per-language write is `jsonb_set` on the locked row, so two admins saving two
-  languages cannot carry each other away. The revision number comes off the `version` COLUMN in the
-  same statement, not off a count the engine took first. `version` is load-bearing. These two
-  document writes bind the object, not `JSON.stringify` of it. The driver already encodes a bound
-  value, so `${JSON.stringify(doc)}::jsonb` is a no-op cast that stores a jsonb STRING, and
-  `jsonb_set` on a string is an error. `setMealReminders` binds its object the same way, and
+  **`onboarding_content` and `notification_copy` apply this rule to a document.** The per-language
+  write is `jsonb_set` on the locked row, so two admins saving two languages cannot carry each
+  other away. The revision number comes off the `version` COLUMN in the same statement, not off a
+  count the engine took first. `version` is load-bearing. These two document writes bind the
+  object, not `JSON.stringify` of it. The driver already encodes a bound value, so
+  `${JSON.stringify(doc)}::jsonb` is a no-op cast that stores a jsonb STRING, and `jsonb_set` on a
+  string is an error. `setMealReminders` binds its object the same way, and
   `mealRemindersOf` reads through `json()`, so a row stored as a jsonb string before ieat-app#3489
   still reads; `store.contract.test.ts` pins both halves.
 - **The admin is a ROLE an account carries** (`users.role`, checked `=== "admin"` AFTER the user is
