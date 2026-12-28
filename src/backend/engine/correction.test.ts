@@ -91,11 +91,16 @@ for (const { name, stored, reply, removed, expected } of cases) {
   });
 }
 
-test("calodex_app#2720: only totals and items invalidate the snapshot", () => {
-  for (const change of [{ sodium_mg: 9 }, { fiber_g: 9 }, { sugar_g: 9 }, { satfat_g: 9 }, { notes: "edited" }])
-    expect(sameNumbers(plate, { ...plate, ...change })).toBe(true);
-  for (const change of [{ kcal: 1 }, { protein_g: 1 }, { carbs_g: 1 }, { fat_g: 1 }, { items: [rice] }])
-    expect(sameNumbers(plate, { ...plate, ...change })).toBe(false);
+test("calodex_app#2720: changes to any correction field invalidate the snapshot", () => {
+  for (const change of [
+    { sodium_mg: 9 }, { fiber_g: 9 }, { sugar_g: 9 }, { satfat_g: 9 }, { notes: "edited" },
+    { kcal: 1 }, { protein_g: 1 }, { carbs_g: 1 }, { fat_g: 1 }, { items: [rice] },
+  ]) expect(sameNumbers(plate, { ...plate, ...change })).toBe(false);
+});
+
+test("photo, date, focus and version changes leave the correction valid", () => {
+  const fresh = { ...structuredClone(plate), photos: 2, date: "2026-11-08", focus: { minutes: 5, completed: true }, version: 7 };
+  expect(sameNumbers(plate, fresh)).toBe(true);
 });
 
 test("only the correction decision matches answer rows to stored foods", async () => {

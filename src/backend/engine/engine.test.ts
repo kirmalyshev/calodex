@@ -1207,20 +1207,23 @@ describe("a correction that re-emits less than the plate (calodex#1224)", () => 
     return res;
   }
 
-  it("uses the fresh sodium after a concurrent edit on a router-picked meal (calodex_app#2720)", async () => {
-    const userId = await onboard();
-    const d = makeDeps({}, correcting(RICE_ONLY));
-    const first = await logged(d, userId);
-    const during = makeDeps({}, {
-      ...correcting(RICE_ONLY),
-      routeText: async () => {
-        await editMeal(d, userId, first.mealId, { sodium_mg: 693 });
-        return { intent: "correction", mealIndex: 0, analysis: RICE_ONLY };
-      },
+  for (const change of [{ sodium_mg: 693 }, { notes: "edited during the turn" }]) {
+    it(`refuses a router-picked correction after a concurrent ${Object.keys(change)[0]} edit (calodex_app#2720)`, async () => {
+      const userId = await onboard();
+      const d = makeDeps({}, correcting(RICE_ONLY));
+      const first = await logged(d, userId);
+      const during = makeDeps({}, {
+        ...correcting(RICE_ONLY),
+        routeText: async () => {
+          if (change.sodium_mg !== undefined) await editMeal(d, userId, first.mealId, { sodium_mg: change.sodium_mg });
+          else await store.updateMeal(userId, first.mealId, { notes: change.notes });
+          return { intent: "correction", mealIndex: 0, analysis: RICE_ONLY };
+        },
+      });
+      expect((await handleText(during, userId, { text: "the rice was 200 g" })).kind).toBe("meal-changed");
+      expect(await store.getMeal(userId, first.mealId)).toMatchObject({ ...change, kcal: 693, items: first.analysis.items });
     });
-    expect((await handleText(during, userId, { text: "the rice was 200 g" })).kind).toBe("updated");
-    expect((await store.getMeal(userId, first.mealId))?.sodium_mg).toBe(669);
-  });
+  }
 
   it("keeps the items a one-item correction does not name — 'the rice was 200 g'", async () => {
     const d = makeDeps({}, correcting(RICE_ONLY));

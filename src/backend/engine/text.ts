@@ -428,25 +428,20 @@ export async function textTurn(
         // business.
         const { removed_item_indexes, ...modelPlate } = routed.analysis;
         const answer = (await ground(groundWhenOn(deps, "grounding.text", modelPlate, profile.country))).analysis;
-        const decision = decideCorrection(focus ?? focusPending?.analysis ?? contextTarget!, answer, removed_item_indexes);
+        const decision = decideCorrection(focus ?? contextTarget ?? focusPending!.analysis, answer, removed_item_indexes);
         if (decision.kind !== "corrected") {
           if (decision.kind === "degenerate") console.error(`[eait] refusing degenerate text correction estimate (${degenerateEstimateSummary(decision.reconciled)})`);
           return { kind: "analysis-failed" };
         }
         if (focus === null && contextTarget !== null) {
-          // The router picked this meal from the list read at turn start, so the correction was
-          // computed from THAT snapshot (#2695). Read it again with its version: if the numbers moved
-          // during the model call the correction is refused, otherwise the write is held to the
-          // version just read.
+          // The router saw the turn-start snapshot. Check every correction input and
+          // overwritten field, then pin the write to the fresh version (#2695). A photo,
+          // redate or focus change leaves the decision valid.
           const fresh = await deps.store.getMealVersioned(userId, contextTarget.id);
           if (!fresh) return { kind: "target-gone", on: "correction" };
           if (!sameNumbers(fresh, contextTarget)) return { kind: "meal-changed" };
           if (!(await heldStillReleased())) return { kind: "meal-changed" };
-          // Refuse bad estimates before the reread, but use the fresh micros for kept foods:
-          // sameNumbers deliberately compares only items and macro totals here.
-          const current = decideCorrection(fresh, answer, removed_item_indexes);
-          if (current.kind !== "corrected") return { kind: "analysis-failed" };
-          return applyCorrection(deps, userId, fresh.id, current.meal, fresh.version);
+          return applyCorrection(deps, userId, fresh.id, decision.meal, fresh.version);
         }
         if (focus !== null) {
           // The version the focus was READ at: the model call between that read and the write is
