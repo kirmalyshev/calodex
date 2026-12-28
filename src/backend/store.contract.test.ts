@@ -6867,6 +6867,25 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await accessEnd(s, into)).toBe(at(0));
     });
 
+    it("takes a refund back off the date an already-over later paid end made of a bank (calodex#1347)", async () => {
+      const s = await open();
+      const { owner, friend, transactionId } = await bankedThenLapsed(s, 7, -2, "lsw");
+      // Stored end at(-2), a bank of 7 running to at(5): the notice ending at(-1) is already
+      // over and later than the bank's start, so the bank becomes its own end — and the grants
+      // it held are relabelled to the date, the same write a transfer's row-end fold makes.
+      expect(await s.putEntitlement(owner, {
+        expiresAt: at(-1), productId: "monthly", eventAt: at(1), trial: false,
+      })).toBe(true);
+      expect(await s.bankedDays(owner)).toBe(0);
+      expect(await s.bonusUntil(owner)).toBe(at(5));
+      expect(await accessEnd(s, owner)).toBe(at(5));
+
+      expect(await s.revokeReferralWeek(friend, transactionId)).toBe(true);
+      expect(await s.bankedDays(owner)).toBe(0);
+      expect(await s.bonusUntil(owner)).toBe(at(0));
+      expect(await accessEnd(s, owner)).toBe(at(0));
+    });
+
     it("banks the date a transfer source kept exactly once when a purchase arrives", async () => {
       const s = await open();
       const source = (await s.upsertDeviceUser(device(), "en")).userId;
