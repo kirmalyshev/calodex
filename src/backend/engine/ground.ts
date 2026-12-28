@@ -298,7 +298,7 @@ export function scoreFood(nameEn: string, f: Complete): number {
  * wins by score, never by being shorter. `recipe` is not a table at all but dishes computed FROM
  * the tables' rows, so it ranks below every one of them — fooddb's resolver holds the same rule.
  */
-const SOURCE_ORDER: string[] = ["usda-sr", "ciqual", "frida", "matvaretabellen", "cofid", "bls", "fineli", "recipe"];
+export const SOURCE_ORDER: string[] = ["usda-sr", "ciqual", "frida", "matvaretabellen", "cofid", "bls", "fineli", "recipe"];
 
 /**
  * The user's own table first (#637 step 2): `users.country` picks the national table the tie

@@ -251,6 +251,10 @@ export const FOOD_ATTRIBUTION: Partial<Record<FoodSource | ProductSource, FoodAt
   },
 };
 
+/** A catalog row the app may offer: the server logs a row only when all four macros are present. */
+export const isLoggableFood = (f: FoodRef): boolean =>
+  f.kcal_per_100g !== null && f.protein_g_per_100g !== null && f.carbs_g_per_100g !== null && f.fat_g_per_100g !== null;
+
 /** The citations the data in `sources` owes — each once, in list order. */
 export const foodAttributions = (sources: Iterable<string>) =>
   [...new Set(sources)].map((s) => FOOD_ATTRIBUTION[s as keyof typeof FOOD_ATTRIBUTION]).filter((a) => a !== undefined);

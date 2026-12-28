@@ -100,6 +100,70 @@ describe("foodSearch", () => {
     expect(foods).toEqual([]);
     expect(attributions).toEqual([]);
   });
+
+  // calodex#1420 — one row per food: spelling-equal names across the tables collapse into the row
+  // the preferred source carries, standing where its group first appeared.
+  it("lists one row per food — the four spellings of 'banana raw' collapse to the USDA row", async () => {
+    await store.putFoodRefs([
+      food({ id: "usda-sr:b1", name: "Banana, raw", source: "usda-sr" }),
+      food({ id: "bls:b2", name: "Banana raw" }),
+      food({ id: "ciqual:b3", name: "BANANA  RAW", source: "ciqual" }),
+      food({ id: "fineli:b4", name: "banana;raw", source: "fineli" }),
+      food({ id: "cofid:c1", name: "Raw banana chips", source: "cofid" }),
+    ]);
+    const { foods, attributions } = await foodSearch(deps, "banana raw");
+    expect(foods.map((f) => f.id)).toEqual(["usda-sr:b1", "cofid:c1"]);
+    // The folded tables cite nothing; the survivor's own table (USDA, CC0) owes none either.
+    expect(attributions.map((a) => a.source)).toEqual(["cofid"]);
+  });
+
+  it("collapses before the limit, keeping the order the search gave", async () => {
+    await store.putFoodRefs([
+      food({ id: "bls:m1", name: "Mischbrot" }),      // 'brot' lands earliest here
+      food({ id: "bls:d1", name: "Dinkelbrot" }),
+      food({ id: "usda-sr:d2", name: "Dinkelbrot!", source: "usda-sr" }),
+      food({ id: "bls:r1", name: "Roggenbrot" }),
+    ]);
+    const { foods } = await foodSearch(deps, "brot", 2);
+    expect(foods.map((f) => f.id)).toEqual(["bls:m1", "usda-sr:d2"]);
+  });
+
+  it("keeps names apart that differ by one word — no similarity guessing", async () => {
+    await store.putFoodRefs([
+      food({ id: "bls:e1", name: "Egg, boiled" }),
+      food({ id: "bls:e2", name: "Egg, soft-boiled" }),
+      food({ id: "bls:e3", name: "Eggs, boiled" }),
+    ]);
+    const { foods } = await foodSearch(deps, "boiled egg");
+    expect(foods.map((f) => f.id).sort()).toEqual(["bls:e1", "bls:e2", "bls:e3"]);
+  });
+
+  // The kept row must be one the app can log: the clients hide rows missing a macro, so an
+  // incomplete survivor would make the food vanish from the list entirely (calodex#1423 review).
+  it("keeps a row the app can log over an earlier-table row it cannot", async () => {
+    await store.putFoodRefs([
+      food({ id: "cofid:c1", name: "Carp, raw", source: "cofid" }),
+      food({
+        id: "bls:c2", name: "Carp raw",
+        kcal_per_100g: 127, protein_g_per_100g: 18, carbs_g_per_100g: 0, fat_g_per_100g: 6,
+      }),
+    ]);
+    const { foods, attributions } = await foodSearch(deps, "carp raw");
+    expect(foods.map((f) => f.id)).toEqual(["bls:c2"]);
+    expect(attributions.map((a) => a.source)).toEqual(["bls"]);
+  });
+
+  it("keeps a loggable row within one table too — the complete row beats the earlier bare name", async () => {
+    await store.putFoodRefs([
+      food({ id: "bls:g1", name: "Gelatine" }),
+      food({
+        id: "bls:g2", name: "Gelatine",
+        kcal_per_100g: 340, protein_g_per_100g: 85, carbs_g_per_100g: 0, fat_g_per_100g: 0,
+      }),
+    ]);
+    const { foods } = await foodSearch(deps, "gelatine");
+    expect(foods.map((f) => f.id)).toEqual(["bls:g2"]);
+  });
 });
 
 describe("productByBarcode", () => {
