@@ -35,13 +35,26 @@ export const norm = (w: string) => stem(w.endsWith("ies") && w.length > 3 ? `${w
 
 /**
  * The words `Store.searchFoods` asks for (calodex#1419): the query split on everything that is
- * not a letter or digit, a plural `s` dropped (`singular`), first-seen order, no repeats. The
- * pieces are letters and digits only, so they can reach a `~*` pattern unescaped and a query
- * holding none — punctuation alone — asks for nothing, never for every row. Both stores split
- * through THIS function so memory and Postgres cannot drift apart.
+ * not a letter or digit, as typed, first-seen order, no repeats. The pieces are letters and
+ * digits only, so they can reach a `~*` pattern unescaped and a query holding none — punctuation
+ * alone — asks for nothing, never for every row. Both stores split through THIS function so
+ * memory and Postgres cannot drift apart. The plural spellings a word also answers are
+ * `searchFoodForms` — counted here BEFORE them, so a lone plural still runs the one-word path.
  */
 export const searchFoodWords = (query: string): string[] =>
-  [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).map(singular).filter((w) => w.length > 0))];
+  [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 0))];
+
+/**
+ * The forms ONE query word stands for in the search patterns (calodex#1419): as typed, its `s`
+ * off (`singular`), `-ies` as `-y` and `-oes` as `-o` — "potatoes" answers potatoes|potatoe|potato,
+ * "strawberries" strawberries|strawberrie|strawberry, "eggs" eggs|egg.
+ */
+export const searchFoodForms = (w: string): string[] =>
+  [...new Set([
+    w, singular(w),
+    w.length > 3 && w.endsWith("ies") ? `${w.slice(0, -3)}y` : w,
+    w.length > 3 && w.endsWith("oes") ? `${w.slice(0, -3)}o` : w,
+  ])];
 
 /**
  * The spellings a token is indexed under: itself plus every form the query side can emit.

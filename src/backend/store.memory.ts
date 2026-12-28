@@ -15,7 +15,7 @@ import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
-import { buildFoodIndex, searchFoodWords } from "./food-index.ts";
+import { buildFoodIndex, searchFoodForms, searchFoodWords } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
@@ -2288,12 +2288,15 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           .map(clone);
       }
       // calodex#1419 — the ladder Postgres's `~*` patterns answer with: \m is a lookbehind for a
-      // non-word char, \M a lookahead (Postgres counts letters, digits and _ as word chars).
+      // non-word char, \M a lookahead (Postgres counts letters, digits and _ as word chars). One
+      // word stands for its plural spellings, and a plural in the name counts as the whole word.
       const WC = "[\\p{L}\\p{N}_]";
-      const starts = ws.map((w) => new RegExp(`(?<!${WC})${w}`, "iu"));
-      const wholes = ws.map((w) => new RegExp(`(?<!${WC})${w}(?!${WC})`, "iu"));
-      const startsWord = new RegExp(`^(${ws.join("|")})(?!${WC})`, "iu");
-      const startsPhrase = new RegExp(`^${ws.map((w) => `(?<!${WC})${w}`).join("[^\\p{L}\\p{N}]+")}`, "iu");
+      const forms = ws.map(searchFoodForms);
+      const alt = (fs: string[]) => `(${fs.join("|")})`;
+      const starts = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}`, "iu"));
+      const wholes = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}(e?s)?(?!${WC})`, "iu"));
+      const startsWord = new RegExp(`^${alt(forms.flat())}(e?s)?(?!${WC})`, "iu");
+      const startsPhrase = new RegExp(`^${forms.map((fs) => `(?<!${WC})${alt(fs)}`).join("[^\\p{L}\\p{N}]+")}`, "iu");
       const names = (f: FoodRef) => [f.name, f.name_de, f.name_en].filter((n): n is string => n !== null);
       const rank = (f: FoodRef): readonly [number, number, number] => [
         names(f).some((n) => startsWord.test(n)) ? 0 : 1,

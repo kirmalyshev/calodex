@@ -26,7 +26,7 @@ import {
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
 import { syncShippedPrompts } from "./llm/prompt.ts";
-import { buildFoodIndex, searchFoodWords } from "./food-index.ts";
+import { buildFoodIndex, searchFoodForms, searchFoodWords } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
   PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, mergeEntitlements, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
@@ -5470,10 +5470,13 @@ export async function postgresStore(
       // "Greek yogurt" query; the old substring match stays beside it with `or`. Order: a query
       // word starting the name as a whole word, the whole phrase at the start among those, then
       // names holding every word whole ahead of mere word starts, then the shorter name.
+      // One word stands for its plural spellings (`searchFoodForms`: potatoes|potatoe|potato),
+      // and a plural in the NAME counts as the whole word, so "Eggs boiled" keeps its rank.
       // Words are letters and digits only (`searchFoodWords`), so they enter the patterns bare —
       // and still reach Postgres only as parameters.
-      const starts = ws.map((w) => `\\m${w}`);                       // $1 .. $n
-      const wholes = ws.map((w) => `\\m${w}\\M`);                    // $n+1 .. $2n
+      const forms = ws.map(searchFoodForms);
+      const starts = forms.map((fs) => `\\m(${fs.join("|")})`);          // $1 .. $n
+      const wholes = forms.map((fs) => `\\m(${fs.join("|")})(e?s)?\\M`); // $n+1 .. $2n
       const pWord = 2 * ws.length + 1;                               // begins with a query word, whole
       const pPhrase = 2 * ws.length + 2;                             // the phrase, at the start
       const pLike = 2 * ws.length + 3;
@@ -5491,7 +5494,7 @@ export async function postgresStore(
            case when ${names(`~* all(${each(ws.length + 1)})`)} then 0 else 1 end,
            length(name), name
          limit $${pLimit}`,
-        [...starts, ...wholes, `^(${ws.join("|")})\\M`, `^${starts.join("[^[:alnum:]]+")}`, like, limit],
+        [...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`, `^${starts.join("[^[:alnum:]]+")}`, like, limit],
       );
       return rows.map(toFoodRef);
     },

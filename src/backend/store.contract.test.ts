@@ -5880,6 +5880,30 @@ function contract(name: string, make: () => Promise<Store>) {
           .toEqual([`${RUN}:milk`, `${RUN}:ysk`]);
       });
 
+      it("a plural query word reaches the singular spelling — -oes and -ies too", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:pot`, name: `Potato, boiled, ${RUN}` }),
+          ref({ id: `${RUN}:straw`, name: `Strawberry, frozen, ${RUN}` }),
+        ]);
+        expect((await s.searchFoods(`${RUN} boiled potatoes`, 10)).map((f) => f.id)).toEqual([`${RUN}:pot`]);
+        expect((await s.searchFoods(`${RUN} frozen strawberries`, 10)).map((f) => f.id)).toEqual([`${RUN}:straw`]);
+        // A lone plural is still ONE word: today's statement, no forms — 'Potato, boiled' stays out.
+        expect(await s.searchFoods(`${RUN}potatoes`, 10)).toEqual([]);
+      });
+
+      it("counts a plural in the name as the whole word — 'Eggs boiled' keeps its rank", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:ebs`, name: `${RUN} Eggs boiled` }),
+          ref({ id: `${RUN}:epb`, name: `${RUN} Egg pasta boiled` }),
+        ]);
+        // Postgres keeps every test's fixtures for the run, so compare the pair only.
+        const mine = (await s.searchFoods(`${RUN} boiled egg`, 10))
+          .map((f) => f.id).filter((id) => id === `${RUN}:ebs` || id === `${RUN}:epb`);
+        expect(mine).toEqual([`${RUN}:ebs`, `${RUN}:epb`]);
+      });
+
       it("needs every word in ONE name — a word found only in another language's name completes nothing", async () => {
         const s = await open();
         await s.putFoodRefs([
