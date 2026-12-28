@@ -268,7 +268,12 @@ describe("#2695", () => {
     expect((await editMeal(always, userId, id, { protein_g: 9 })).kind).toBe("meal-changed");
     expect(calls).toBe(3);
     calls = 0;
-    expect((await editMeal(always, userId, id, { protein_g: 9 }, { readVersion: 0 })).kind).toBe("meal-changed");
+    const meal = (await deps.store.getMealVersioned(userId, id))!;
+    if (false) {
+      // @ts-expect-error A correction must name the version the model saw.
+      await applyCorrection(always, userId, id, meal);
+    }
+    expect((await applyCorrection(always, userId, id, meal, meal.version)).kind).toBe("meal-changed");
     expect(calls).toBe(1);
   });
 

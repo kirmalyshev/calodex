@@ -1580,7 +1580,7 @@ describe("the correction-learned portion prior", () => {
     await applyCorrection(deps, userId, meal.mealId, {
       ...PLATE,
       items: [{ ...rice, grams: 115 }, { ...oil, grams: 0 }],
-    });
+    }, (await store.getMealVersioned(userId, meal.mealId))!.version);
     expect(await store.portionPriors(userId, 1)).toEqual([]);
     // The correction itself still landed.
     expect((await store.getMeal(userId, meal.mealId))!.items[0]!.grams).toBe(115);
@@ -1873,7 +1873,7 @@ describe("editing the answer", () => {
     const userId = await onboard();
     const meal = await logged(userId);
     const half: MealAnalysis = { ...meal.analysis, kcal: Math.round(meal.analysis.kcal / 2) };
-    const out = await applyCorrection(deps, userId, meal.mealId, half);
+    const out = await applyCorrection(deps, userId, meal.mealId, half, (await store.getMealVersioned(userId, meal.mealId))!.version);
     if (out.kind !== "updated") throw new Error("expected updated");
     expect(out.via).toBe("nl");
     expect(out.analysis.kcal).toBe(half.kcal);
@@ -1884,7 +1884,7 @@ describe("editing the answer", () => {
     const userId = await onboard();
     const meal = await logged(userId);
     const corrected: MealAnalysis = { ...meal.analysis, notes: "Now read as laksa, not the first identification." };
-    const out = await applyCorrection(deps, userId, meal.mealId, corrected);
+    const out = await applyCorrection(deps, userId, meal.mealId, corrected, (await store.getMealVersioned(userId, meal.mealId))!.version);
     if (out.kind !== "updated") throw new Error("expected updated");
     expect((await store.getMeal(userId, meal.mealId))!.notes).toBe("Now read as laksa, not the first identification.");
   });
@@ -1893,7 +1893,7 @@ describe("editing the answer", () => {
     const userId = await onboard();
     const meal = await logged(userId);
     const corrected: MealAnalysis = { ...meal.analysis, notes: "" };
-    const out = await applyCorrection(deps, userId, meal.mealId, corrected);
+    const out = await applyCorrection(deps, userId, meal.mealId, corrected, (await store.getMealVersioned(userId, meal.mealId))!.version);
     if (out.kind !== "updated") throw new Error("expected updated");
     expect((await store.getMeal(userId, meal.mealId))!.notes).toBe("");
   });
