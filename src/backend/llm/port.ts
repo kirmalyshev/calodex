@@ -85,7 +85,9 @@ export function correctionPosition(row: CorrectionItem, stored: readonly MealIte
 }
 
 export function exactItemName(a: MealItem, b: MealItem): boolean {
-  return a.name === b.name || (a.name_en !== undefined && a.name_en === b.name_en);
+  const fold = (s: string) => s.toLowerCase();
+  return fold(a.name) === fold(b.name)
+    || (a.name_en !== undefined && b.name_en !== undefined && fold(a.name_en) === fold(b.name_en));
 }
 
 /** Whether a keyed row may describe the food at its position without renaming a merely containing one. */

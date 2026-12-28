@@ -53,6 +53,8 @@ const cases: {
     reply: answer({ ...less, from_index: 1 }, { ...food("Brown rice", 210), from_index: 0 }), expected: "degenerate" },
   { name: "miskeyed exact English name is unusable even with a translated display name", stored: { ...plate, items: [salmon, { ...rice, name_en: "rice" }] },
     reply: answer({ ...less, name: "Reis", name_en: "rice", from_index: 0 }), expected: "degenerate" },
+  { name: "miskeyed lowercase exact name is unusable", stored: plate,
+    reply: answer({ ...less, name: "rice", from_index: 2 }), expected: "degenerate" },
   { name: "two possible rice rows leave the position in charge", stored: { ...plate, items: [salmon, rice, rice] },
     reply: answer(twice), expected: [["Rice", "Rice", "Rice"], 768] },
   { name: "a correct positional claim is reserved even if it comes last", stored: { ...plate, items: [salmon, rice] },
