@@ -9075,6 +9075,28 @@ if (PG_URL) {
       ]);
     });
 
+    it("keeps the no-transaction escape to the set that was argued for", async () => {
+      // "raw" methods run no wrapper transaction at all — the same visible-edit argument as the
+      // unscoped list above: a method opening its own transactions must also set `app.unscoped`
+      // itself, so an escape added without this list is one nobody argued for (#1406).
+      const raw = Object.entries(SCOPE)
+        .filter(([, how]) => how === "raw")
+        .map(([name]) => name)
+        .sort();
+      expect(raw).toEqual([
+        "close",
+        // #615: reads only the in-memory food index — no table, so no transaction.
+        "foodCandidates",
+        // A LISTEN on its own connection: it reads no row; a transaction would hold a pooled
+        // connection for nothing.
+        "onJobNotify",
+        // #1405: the per-account transactions each take a pool connection of their own — a
+        // wrapper transaction would hold one while they wait on the rest.
+        "pruneAbandonedAccounts",
+        "releaseLeadership", "tryLeadership",
+      ]);
+    });
+
     // ── The check that keeps the rule true after the rule is written ───────────────────────────
     //
     // Reads the CATALOG, not a list in this file: a new user-scoped table added by any later change
