@@ -8021,6 +8021,41 @@ if (PG_URL) {
       }
     });
   });
+
+  // POSTGRES ONLY because the memory store keys its maps on the id string, so a cased id names
+  // nobody there at all. RevenueCat's app_user_id passes its id check un-lowered: the uuid
+  // columns still match it, so the store must decide on the row it locked — a lookup keyed on
+  // the caller's string misses and reads 'never bought', and a stale event that applies then
+  // erases the lifetime unlock.
+  describe("a subscription delivery under an upper-cased id — postgres", () => {
+    it("refuses the stale event, applies the newer one, and keeps the unlock both times", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const { userId } = await s.upsertDeviceUser(device(), "en");
+        await s.putEntitlement(userId, {
+          expiresAt: "2026-09-24T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-14T10:00:00.000Z",
+        });
+        await s.putEntitlement(userId, {
+          lifetimeProductId: "lifetime", productId: "lifetime", eventAt: "2026-08-15T10:00:00.000Z",
+        });
+        const upper = userId.toUpperCase();
+        expect(await s.putEntitlement(upper, {
+          expiresAt: "2026-10-01T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-13T10:00:00.000Z",
+        })).toBe(false);
+        expect(await s.getEntitlement(userId)).toMatchObject({
+          expiresAt: "2026-09-24T10:00:00.000Z", lifetimeProductId: "lifetime",
+        });
+        expect(await s.putEntitlement(upper, {
+          expiresAt: "2026-10-24T10:00:00.000Z", productId: "yearly", eventAt: "2026-08-20T10:00:00.000Z",
+        })).toBe(true);
+        expect(await s.getEntitlement(userId)).toMatchObject({
+          expiresAt: "2026-10-24T10:00:00.000Z", lifetimeProductId: "lifetime", productId: "yearly",
+        });
+      } finally {
+        await s.close();
+      }
+    });
+  });
   pendingLifetime("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   pairingCodes("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   mcpCredentials("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));

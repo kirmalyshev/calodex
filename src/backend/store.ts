@@ -3049,9 +3049,12 @@ export interface FreeDaysState {
   bankedDays: number;
 }
 
+/** Where the referral grants go with the free days: `stay` untouched, `to-bank` when a dated week moved into the bank, `to-date` when the bank folded back into a dated week. */
+export type GrantsMove = "stay" | "to-bank" | "to-date";
+
 export interface FreeDaysResult extends FreeDaysState {
-  /** True when unused banked time became part of `bonusUntil` because the row was left without a live period. */
-  bankedBecameDate: boolean;
+  /** What the answer did to the grants — one value, so no caller re-derives it from before/after. */
+  grants: GrantsMove;
 }
 
 export type FreeDaysAction =
@@ -3103,6 +3106,11 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
       bankedDays: s.bankedDays + Math.ceil((bonus - at) / 86_400_000),
     };
   };
+  /** `to-bank` exactly when `bankDated` moved a real date into the bank — a date that was ahead of `at`. */
+  const toBank = (before: FreeDaysState, at: number): GrantsMove => {
+    const bonus = ms(before.bonusUntil);
+    return finite(bonus) && bonus > at ? "to-bank" : "stay";
+  };
   /** The part of a row's bank still unused at `at`, in milliseconds, on the row's own clock. */
   const unusedBankMs = (s: FreeDaysState, at: number): number => {
     if (s.bankedDays <= 0) return 0;
@@ -3120,14 +3128,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
   /** The row-end rule: no live period, so whatever the bank still owes becomes a date and the bank empties. */
   const endRow = (s: FreeDaysState, at: number): FreeDaysResult => {
     const unused = unusedBankMs(s, at);
-    if (unused === 0) return { ...s, bankedDays: 0, bankedBecameDate: false };
+    if (unused === 0) return { ...s, bankedDays: 0, grants: "stay" };
     const bonus = ms(s.bonusUntil);
     const base = Math.max(at, finite(bonus) ? bonus : -Infinity);
     return {
       ...s,
       bonusUntil: new Date(base + unused).toISOString(),
       bankedDays: 0,
-      bankedBecameDate: true,
+      grants: "to-date",
     };
   };
   const laterDate = (a: string | null, b: string | null): string | null => {
@@ -3140,14 +3148,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
 
   if (action.kind === "credit") {
     if (entitlementActive(state.subscriptionExpiresAt, action.at)) {
-      return { ...state, bankedDays: state.bankedDays + action.days, bankedBecameDate: false };
+      return { ...state, bankedDays: state.bankedDays + action.days, grants: "stay" };
     }
     const s = spent(state, action.at);
     const bonus = ms(s.bonusUntil);
     return {
       ...s,
       bonusUntil: new Date(Math.max(action.at, finite(bonus) ? bonus : 0) + action.days * 86_400_000).toISOString(),
-      bankedBecameDate: false,
+      grants: "stay",
     };
   }
 
@@ -3155,14 +3163,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     if (!entitlementActive(action.expiresAt, action.at)) {
       const bonusUntil = laterDate(state.bonusUntil, action.other.bonusUntil);
       const unused = unusedBankMs(state, action.at) + unusedBankMs(action.other, action.at);
-      if (unused === 0) return { ...state, bonusUntil, bankedDays: 0, bankedBecameDate: false };
+      if (unused === 0) return { ...state, bonusUntil, bankedDays: 0, grants: "stay" };
       const bonus = ms(bonusUntil);
       const base = Math.max(action.at, finite(bonus) ? bonus : -Infinity);
       return {
         ...state,
         bonusUntil: new Date(base + unused).toISOString(),
         bankedDays: 0,
-        bankedBecameDate: true,
+        grants: "to-date",
       };
     }
     const here = spent(state, action.at);
@@ -3172,17 +3180,17 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
       bonusUntil: laterDate(here.bonusUntil, there.bonusUntil),
       bankedDays: here.bankedDays + there.bankedDays,
     };
-    return { ...bankDated(merged, action.at), bankedBecameDate: false };
+    return { ...bankDated(merged, action.at), grants: toBank(merged, action.at) };
   }
 
   if (action.kind === "reward-grant") {
     // A referral week lands in the bucket the decider picked: 'banked' queues whole days behind the
     // live period; 'bonus' is a dated week that FOLDS whatever the bank still holds into the same
     // date — the bank runs out on its own clock (the later of the dated week and the subscription's
-    // end, Postgres's `greatest` ignoring a null) — and `bankedBecameDate` flags the relabel so the
+    // end, Postgres's `greatest` ignoring a null) — and `grants: "to-date"` flags the relabel so the
     // store can move the banked grants' bucket with it.
     if (action.bucket === "banked") {
-      return { ...state, bankedDays: state.bankedDays + action.days, bankedBecameDate: false };
+      return { ...state, bankedDays: state.bankedDays + action.days, grants: "stay" };
     }
     const bonus = ms(state.bonusUntil);
     const expires = ms(state.subscriptionExpiresAt);
@@ -3193,7 +3201,7 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
       ...state,
       bonusUntil: new Date(Math.max(action.at, finite(bonus) ? bonus : -Infinity, running) + action.days * 86_400_000).toISOString(),
       bankedDays: 0,
-      bankedBecameDate: state.bankedDays > 0,
+      grants: state.bankedDays > 0 ? "to-date" : "stay",
     };
   }
 
@@ -3201,14 +3209,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     // The grant's bucket moves by delta: the dated week never below now (an unset one stays unset),
     // the bank never below 0.
     if (action.bucket === "banked") {
-      return { ...state, bankedDays: Math.max(0, state.bankedDays + action.delta), bankedBecameDate: false };
+      return { ...state, bankedDays: Math.max(0, state.bankedDays + action.delta), grants: "stay" };
     }
     const bonus = ms(state.bonusUntil);
-    if (!finite(bonus)) return { ...state, bankedBecameDate: false };
+    if (!finite(bonus)) return { ...state, grants: "stay" };
     return {
       ...state,
       bonusUntil: new Date(Math.max(action.at, bonus + action.delta * 86_400_000)).toISOString(),
-      bankedBecameDate: false,
+      grants: "stay",
     };
   }
 
@@ -3216,11 +3224,13 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
 
   if (action.kind === "transfer") {
     if (!entitlementActive(action.expiresAt, action.at)) return endRow(state, action.at);
-    return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
+    const s = spent(state, action.at);
+    return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
   }
 
-  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, bankedBecameDate: false };
-  return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
+  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, grants: "stay" };
+  const s = spent(state, action.at);
+  return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
 }
 
 /**
@@ -3289,7 +3299,7 @@ export interface ReferralRewardDecision {
     refund: { transactionId: string; at: string } | null;
     grant: ReferralGrantWrite | null;
     freeDays: { accountId: string; state: FreeDaysResult } | null;
-    /** `freeDays`'s `bankedBecameDate` lifted out: the store relabels the folded banked grants 'bonus'. */
+    /** `freeDays`'s `grants === "to-date"` lifted out: the store relabels the folded banked grants 'bonus'. */
     relabelBanked: boolean;
   };
 }
@@ -3411,7 +3421,7 @@ function decideReferralRewardIn(view: ReferralRewardView, event: ReferralRewardE
       writes: { ...noWrites,
         grant: { kind: "insert-live", referrerId: friend.referredBy, eventAt: event.eventAt, days: event.days,
                  transactionId: event.transactionId, originalTransactionId: event.originalTransactionId, bucket },
-        freeDays: { accountId: friend.referredBy, state }, relabelBanked: state.bankedBecameDate },
+        freeDays: { accountId: friend.referredBy, state }, relabelBanked: state.grants === "to-date" },
     };
   }
   if (liveGrant !== null) {
@@ -3515,5 +3525,92 @@ export function blankProfile(userId: string, lang: Lang): Profile {
     restrictions: [], medical_limitations: null, food_allergies: null, product_limitations: null,
     onboarded_at: null,
     filled_fields: [],
+  };
+}
+
+/**
+ * What one delivered purchase event does to an account: ONE pure decision for the subscription
+ * clock and the lifetime clock, so `putEntitlement` in both stores only loads, asks and writes.
+ * A patch speaks for exactly one grant's stream: a late renewal is stale only against other
+ * subscription events, never against the unlock, and clearing the unlock is conditional on the
+ * stored product being the one the event names — checked by the decision on the record the caller
+ * read under the row's lock, never re-checked by the write.
+ *
+ * Answers a refusal or the full new record: for a subscription event `freeDays` carries the new
+ * free-day state and where its grants go; a lifetime event does not touch them (`null`).
+ */
+export type PurchaseDecision =
+  | { applied: false; reason: "stale" | "not-this-product" | "empty" }
+  | { applied: true; record: ClockedEntitlement; freeDays: FreeDaysResult | null };
+
+export function decidePurchase(
+  record: ClockedEntitlement | null,
+  free: FreeDaysState,
+  patch: EntitlementPatch,
+  now: number,
+): PurchaseDecision {
+  const at = Date.parse(patch.eventAt);
+  const eventAt = record === null ? patch.eventAt
+    : (Date.parse(record.eventAt) > at ? record.eventAt : patch.eventAt);
+  if (patch.expiresAt !== undefined) {
+    if (record?.expiresEventAt != null && Date.parse(record.expiresEventAt) >= at) {
+      return { applied: false, reason: "stale" };
+    }
+    return {
+      applied: true,
+      record: {
+        expiresAt: patch.expiresAt, expiresEventAt: patch.eventAt,
+        lifetimeProductId: record?.lifetimeProductId ?? null,
+        lifetimeEventAt: record?.lifetimeEventAt ?? null,
+        productId: patch.productId, eventAt,
+        trial: patch.trial === true, store: patch.store ?? null, sandbox: patch.sandbox === true,
+      },
+      freeDays: freeDays(free, { kind: "subscription", expiresAt: patch.expiresAt, at: now }),
+    };
+  }
+  if (patch.lifetimeProductId === undefined) return { applied: false, reason: "empty" };
+  if (record?.lifetimeEventAt != null && Date.parse(record.lifetimeEventAt) >= at) {
+    return { applied: false, reason: "stale" };
+  }
+  if (patch.lifetimeProductId === null && (record?.lifetimeProductId ?? null) !== patch.productId) {
+    return { applied: false, reason: "not-this-product" };
+  }
+  return {
+    applied: true,
+    record: {
+      expiresAt: record?.expiresAt ?? null, expiresEventAt: record?.expiresEventAt ?? null,
+      lifetimeProductId: patch.lifetimeProductId, lifetimeEventAt: patch.eventAt,
+      productId: record?.productId ?? "", eventAt,
+      trial: record?.trial ?? false, store: record?.store ?? null, sandbox: patch.sandbox === true,
+    },
+    freeDays: null,
+  };
+}
+
+/**
+ * What a transfer does to both accounts: `planTransfer` decides the records, and each side's
+ * `freeDays` is null when its free days are not touched — the destination's only when its
+ * resulting record carries a subscription end, live or not, the source's only when its own
+ * period left, decided from the record BEFORE the transfer cleared it.
+ */
+export interface TransferDecision {
+  from: { record: ClockedEntitlement; freeDays: FreeDaysResult | null };
+  into: { record: ClockedEntitlement; freeDays: FreeDaysResult | null };
+}
+
+export function decideTransfer(
+  from: ClockedEntitlement, into: ClockedEntitlement | null,
+  fromFree: FreeDaysState, intoFree: FreeDaysState,
+  eventAt: string, now: number,
+): TransferDecision | null {
+  const plan = planTransfer(from, into, eventAt, now);
+  if (plan === null) return null;
+  const intoDays = plan.into.expiresAt === null ? null
+    : freeDays(intoFree, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now });
+  const fromDays = from.expiresAt === null || plan.from.expiresAt !== null ? null
+    : freeDays({ ...fromFree, subscriptionExpiresAt: from.expiresAt }, { kind: "transfer-source", at: now });
+  return {
+    from: { record: plan.from, freeDays: fromDays },
+    into: { record: plan.into, freeDays: intoDays },
   };
 }

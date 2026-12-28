@@ -19,7 +19,7 @@ import { buildFoodIndex } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, decideReferralReward, freeDays, isTester, mergeEntitlements, planTransfer, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, isTester, mergeEntitlements, portionPriorsFrom, type AdminUserRow, type FunnelAggregate,
   type MealPatch, type MealUndo, type MilestoneRow, type Role,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type ScreenTemplateRecord, type OnboardingExperimentFunnelRow, type ExperimentSurfaceCounts, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type PushToken, type SendLogRow, type SwitchFlip, type AdminValueSet,
   type StoredEntitlement, type Store, type StoreOptions, type StoredPhoto, type LlmCall, type FreeDaysState, type ReferralRefusal, type ReferralRewardDecision, type ReferralRewardEvent, type ReferralRewardView, type ReferralStats,
@@ -403,13 +403,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `campaign_send`: `${userId}|${campaignId}` -> handed. */
   const campaignSends = new Set<string>();
   let campaignKill = false;
-  /** The later of two instants, tolerating the first not existing yet. */
-  const newest = (a: string | undefined, b: string): string =>
-    a !== undefined && Date.parse(a) > Date.parse(b) ? a : b;
-  const blank = (c: StoredWithClocks | undefined): StoredWithClocks => c ?? {
-    expiresAt: null, expiresEventAt: null, lifetimeProductId: null, lifetimeEventAt: null,
-    productId: "", eventAt: "", trial: false,
-  };
   const devices = new Map<string, string>(); // deviceId -> userId
   // Keyed by the HASH of the token, exactly as Postgres is. Storing the raw value here would make
   // demo mode the one environment where a token is recoverable from the store — and demo mode is
@@ -1287,7 +1280,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const free = freeDays(freeState(intoUserId), {
         kind: "merge", other: freeState(fromUserId), expiresAt: paid?.expiresAt ?? null, at: now(),
       });
-      const movedDatedWeek = free.bonusUntil === null && (bonusUntil.has(fromUserId) || bonusUntil.has(intoUserId));
+      const movedDatedWeek = free.grants === "to-bank";
       if (paid) entitlements.set(intoUserId, paid);
       entitlements.delete(fromUserId);
       // The admin's grant moves the same way: into a gap, never over the survivor's own.
@@ -1383,7 +1376,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (movedDatedWeek) {
         for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
       }
-      if (free.bankedBecameDate) {
+      if (free.grants === "to-date") {
         for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
       }
       for (const e of referralShares) if (e.referrerId === fromUserId) e.referrerId = intoUserId;
@@ -1649,8 +1642,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     async moveEntitlement(fromUserId, intoUserId, eventAt) {
       const from = entitlements.get(fromUserId);
       if (!from || fromUserId === intoUserId || !users.has(intoUserId)) return false;
-      const plan = planTransfer(from, entitlements.get(intoUserId) ?? null, eventAt, now());
-      if (plan === null) return false;
+      const into = entitlements.get(intoUserId) ?? null;
+      const d = decideTransfer(from, into, {
+        subscriptionExpiresAt: from.expiresAt,
+        bonusUntil: bonusUntil.get(fromUserId) ?? null,
+        bankedDays: bankedDays.get(fromUserId) ?? 0,
+      }, {
+        subscriptionExpiresAt: into?.expiresAt ?? null,
+        bonusUntil: bonusUntil.get(intoUserId) ?? null,
+        bankedDays: bankedDays.get(intoUserId) ?? 0,
+      }, eventAt, now());
+      if (d === null) return false;
       const writeFree = (userId: string, free: { bonusUntil: string | null; bankedDays: number }): void => {
         bankedDays.set(userId, free.bankedDays);
         if (free.bonusUntil === null) bonusUntil.delete(userId);
@@ -1659,33 +1661,21 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const bankedToBonus = (userId: string): void => {
         for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
       };
-      if (plan.into.expiresAt !== null) {
-        const before = {
-          subscriptionExpiresAt: entitlements.get(intoUserId)?.expiresAt ?? null,
-          bonusUntil: bonusUntil.get(intoUserId) ?? null,
-          bankedDays: bankedDays.get(intoUserId) ?? 0,
-        };
-        const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
-        writeFree(intoUserId, free);
-        if (before.bonusUntil !== null && free.bonusUntil === null) {
+      if (d.into.freeDays !== null) {
+        writeFree(intoUserId, d.into.freeDays);
+        if (d.into.freeDays.grants === "to-bank") {
           for (const g of referralGrants.values()) if (g.referrerId === intoUserId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
         }
-        if (free.bankedBecameDate) bankedToBonus(intoUserId);
+        if (d.into.freeDays.grants === "to-date") bankedToBonus(intoUserId);
       }
       // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
       // becomes the date that keeps the unused free time on the account the period left.
-      if (from.expiresAt !== null && plan.from.expiresAt === null) {
-        const before = {
-          subscriptionExpiresAt: from.expiresAt,
-          bonusUntil: bonusUntil.get(fromUserId) ?? null,
-          bankedDays: bankedDays.get(fromUserId) ?? 0,
-        };
-        const free = freeDays(before, { kind: "transfer-source", at: now() });
-        writeFree(fromUserId, free);
-        if (free.bankedBecameDate) bankedToBonus(fromUserId);
+      if (d.from.freeDays !== null) {
+        writeFree(fromUserId, d.from.freeDays);
+        if (d.from.freeDays.grants === "to-date") bankedToBonus(fromUserId);
       }
-      entitlements.set(intoUserId, plan.into);
-      entitlements.set(fromUserId, plan.from);
+      entitlements.set(intoUserId, d.into.record);
+      entitlements.set(fromUserId, d.from.record);
       return true;
     },
 
@@ -1822,66 +1812,24 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // it also has ids of its own for a device that never signed in here — writing an entitlement
       // for one would create paid state belonging to nobody.
       if (!users.has(userId)) return false;
-      const current = entitlements.get(userId);
-      const at = Date.parse(patch.eventAt);
-
-      // The same conditions store.pg.ts carries in its statements, and the same reason for putting
-      // them in the write. ONE CLOCK PER GRANT: a patch is ordered against the stream it belongs
-      // to and against no other, or a late renewal would be refused by an unrelated unlock.
-      if (patch.expiresAt !== undefined) {
-        if (current && current.expiresEventAt !== null && Date.parse(current.expiresEventAt) >= at) return false;
-        // `freeDays` is the one decider: it spends what the lapse used and moves the unused part
-        // of a dated week into the bank before this new period replaces the record. Postgres makes
-        // the same decision on the row it has locked inside its clock-guarded write.
-        const before = {
-          subscriptionExpiresAt: current?.expiresAt ?? null,
-          bonusUntil: bonusUntil.get(userId) ?? null,
-          bankedDays: bankedDays.get(userId) ?? 0,
-        };
-        const free = freeDays(before, { kind: "subscription", expiresAt: patch.expiresAt, at: now() });
-        bankedDays.set(userId, free.bankedDays);
-        if (free.bonusUntil === null) bonusUntil.delete(userId);
-        else bonusUntil.set(userId, free.bonusUntil);
+      const current = entitlements.get(userId) ?? null;
+      const d = decidePurchase(current, {
+        subscriptionExpiresAt: current?.expiresAt ?? null,
+        bonusUntil: bonusUntil.get(userId) ?? null,
+        bankedDays: bankedDays.get(userId) ?? 0,
+      }, patch, now());
+      if (!d.applied) return false;
+      if (d.freeDays !== null) {
+        bankedDays.set(userId, d.freeDays.bankedDays);
+        if (d.freeDays.bonusUntil === null) bonusUntil.delete(userId);
+        else bonusUntil.set(userId, d.freeDays.bonusUntil);
         // Dated referral rewards moved with the date: their rows say where a refund or a late
         // re-size takes its days back, exactly as the fold into a dated week relabels them there.
-        if (before.bonusUntil !== null && free.bonusUntil === null) {
+        if (d.freeDays.grants === "to-bank") {
           for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
         }
-        entitlements.set(userId, {
-          ...blank(current),
-          expiresAt: patch.expiresAt,
-          expiresEventAt: patch.eventAt,
-          lifetimeProductId: current?.lifetimeProductId ?? null,
-          lifetimeEventAt: current?.lifetimeEventAt ?? null,
-          productId: patch.productId,
-          eventAt: newest(current?.eventAt, patch.eventAt),
-          // Normalised to a boolean because Postgres reads its column back as one; a store that
-          // answered undefined where the other answers false is a divergence only the contract
-          // test would notice.
-          trial: patch.trial === true,
-          store: patch.store ?? null,
-          sandbox: patch.sandbox === true,
-        });
-        return true;
       }
-      if (patch.lifetimeProductId === undefined) return false;
-
-      if (current && current.lifetimeEventAt !== null && Date.parse(current.lifetimeEventAt) >= at) return false;
-      if (patch.lifetimeProductId === null &&
-          (current?.lifetimeProductId ?? null) !== patch.productId) return false;
-      entitlements.set(userId, {
-        ...blank(current),
-        expiresAt: current?.expiresAt ?? null,
-        expiresEventAt: current?.expiresEventAt ?? null,
-        lifetimeProductId: patch.lifetimeProductId,
-        lifetimeEventAt: patch.eventAt,
-        // The subscription's id; a lifetime event does not name it.
-        productId: current?.productId ?? "",
-        eventAt: newest(current?.eventAt, patch.eventAt),
-        // A lifetime event says nothing about the subscription's period.
-        trial: current?.trial ?? false,
-        sandbox: patch.sandbox === true,
-      });
+      entitlements.set(userId, d.record);
       return true;
     },
 

@@ -7,7 +7,7 @@
 // UUIDs or referral codes one particular run minted.
 
 import { entitlementLive, referralBonusEnd } from "@eait/shared";
-import type { Store } from "./store.ts";
+import type { EntitlementPatch, Store } from "./store.ts";
 
 export const HISTORY_DAY_MS = 86_400_000;
 export const HISTORY_BASE_MS = Date.parse("2027-01-01T00:00:00.000Z");
@@ -170,32 +170,33 @@ export class AccessRuntime {
     return `${this.run}-s${series}-original`;
   }
 
+  /** The `EntitlementPatch` a step's delivery carries — the one mapping `apply` uses. */
+  patchFor(step: MutationStep, eventAt?: string): EntitlementPatch | null {
+    const at = eventAt ?? iso(this.clock.now + ("eventOffsetMs" in step ? step.eventOffsetMs : 0));
+    const eventMs = Date.parse(at);
+    if (step.kind === "purchase" || step.kind === "renewal") {
+      return {
+        expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
+        productId: step.product, eventAt: at, trial: step.trial,
+      };
+    }
+    if (step.kind === "refund-subscription") {
+      return {
+        expiresAt: iso(eventMs + step.endOffsetMs),
+        productId: step.product, eventAt: at, trial: false,
+      };
+    }
+    if (step.kind === "lifetime") return { lifetimeProductId: step.product, productId: step.product, eventAt: at };
+    if (step.kind === "refund-lifetime") return { lifetimeProductId: null, productId: step.product, eventAt: at };
+    return null;
+  }
+
   /** Apply one mutation through the public port. `eventAt` is materialised by the player, so a repeat is byte-for-byte the same delivery. */
   async apply(step: MutationStep, eventAt?: string): Promise<unknown> {
     const at = eventAt ?? iso(this.clock.now + ("eventOffsetMs" in step ? step.eventOffsetMs : 0));
-    if (step.kind === "purchase" || step.kind === "renewal") {
-      const eventMs = Date.parse(at);
-      return await this.store.putEntitlement(await this.id(step.account), {
-        expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
-        productId: step.product, eventAt: at, trial: step.trial,
-      });
-    }
-    if (step.kind === "refund-subscription") {
-      const eventMs = Date.parse(at);
-      return await this.store.putEntitlement(await this.id(step.account), {
-        expiresAt: iso(eventMs + step.endOffsetMs),
-        productId: step.product, eventAt: at, trial: false,
-      });
-    }
-    if (step.kind === "lifetime") {
-      return await this.store.putEntitlement(await this.id(step.account), {
-        lifetimeProductId: step.product, productId: step.product, eventAt: at,
-      });
-    }
-    if (step.kind === "refund-lifetime") {
-      return await this.store.putEntitlement(await this.id(step.account), {
-        lifetimeProductId: null, productId: step.product, eventAt: at,
-      });
+    if (step.kind === "purchase" || step.kind === "renewal" || step.kind === "refund-subscription"
+        || step.kind === "lifetime" || step.kind === "refund-lifetime") {
+      return await this.store.putEntitlement(await this.id(step.account), this.patchFor(step, eventAt)!);
     }
     if (step.kind === "transfer") return await this.store.moveEntitlement(await this.id(step.from), await this.id(step.to), at);
     if (step.kind === "merge") {
