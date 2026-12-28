@@ -779,6 +779,38 @@ if (PG_URL !== undefined) {
       expect((left as { id: string }[]).map((r) => r.id)).toEqual([b]);
     }, 60_000);
 
+    it("a failed account does not stop the sweep — the failure is reported at the end", async () => {
+      // #1406: candidates are read in id order, so an account whose transaction fails every time
+      // used to keep every later one from being swept. Terminating tx(B)'s backend while it is
+      // parked on B's gate is the failure: the sweep carries on to C, then answers ONE error
+      // naming the account it lost. A and C are gone; B stands.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(3);
+      const a = await rt.id(0), b = await rt.id(1), c = await rt.id(2);
+      const bound = new Date("2020-06-01T00:00:00Z").getTime();
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`update users set created_at = '2020-01-01T00:00:00Z'
+        where id in (${a}::uuid, ${b}::uuid, ${c}::uuid)`;
+      await mutator!`commit`;
+      const releaseGate = await holdAdvisory(probe!, b);
+      const swept = rt.store.pruneAbandonedAccounts(bound);
+      try {
+        await waitAdvisoryPark(probe!, b);     // tx(B) is parked at B's gate
+        const [{ pid }] = await mutator!`select l.pid::int as pid from pg_locks l
+          where l.locktype = 'advisory' and not l.granted
+            and l.objid = hashtext('account:' || ${b}::uuid::text)`;
+        await mutator!`select pg_terminate_backend(${pid as number})`;
+        await expect(swept).rejects.toThrow("pruneAbandonedAccounts");
+      } finally {
+        await releaseGate().catch(() => {});
+      }
+      const left = await readUnscoped(mutator!,
+        `select id::text as id from users where id = any($1::uuid[]) order by id`,
+        [`{${[a, b, c].join(",")}}`]);
+      expect((left as { id: string }[]).map((r) => r.id)).toEqual([b]);
+    }, 60_000);
+
     it("the sweep finishes on a store holding a single connection", async () => {
       // #1405: with maxConnections 1 an outer transaction holds the pool's only slot, so every
       // per-account transaction would wait on the connection its own method keeps — the sweep
