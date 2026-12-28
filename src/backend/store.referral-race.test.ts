@@ -196,13 +196,18 @@ const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: numb
   if (releaseUser !== undefined && releaseGrant === undefined) {
     // STAGED, only a users barrier: the FIRST op parks on it holding everything it took before;
     // the second launches after that park is seen, so it is the one mid-flight when the barrier
-    // drops — no waiting for a second waiter that a completed op never becomes (#1391).
+    // drops — no waiting for a second waiter that a completed op never becomes (#1391). The
+    // release is a finally: a wait that throws would otherwise leave the barrier's transaction
+    // open on probe, and every later test in the file parks behind it forever (#1396).
     launch(ops[0]!);
-    await waitRowParks(probe!, 1);
-    launch(ops[1]!);
-    // Any locktype — a gated op can park on an advisory key before it ever reaches a row.
-    await waitParks(probe!, 2);
-    await releaseUser();
+    try {
+      await waitRowParks(probe!, 1);
+      launch(ops[1]!);
+      // Any locktype — a gated op can park on an advisory key before it ever reaches a row.
+      await waitParks(probe!, 2);
+    } finally {
+      await releaseUser();
+    }
   } else {
     for (const op of ops) launch(op);
     if (releaseUser !== undefined || releaseGrant !== undefined) {
