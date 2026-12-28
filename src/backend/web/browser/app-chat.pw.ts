@@ -1133,6 +1133,28 @@ test("a held meal answered with an offer shows its card on the open screen, not 
   await expect(page.locator(".thread li.me.failed")).toHaveCount(0);
 });
 
+test("two held messages, an offer and then not food: the offer stands under its own line and the second is a failed send", async ({ inWebApp: page }) => {
+  await entitle(page);
+  const second = { ...heldLine("waiting"), id: "held-2", seq: 2, text: "half that", clientId: "c-held-2" };
+  // The phone's real order: the thread is read just before the first answer, the offers just after.
+  let answered = false;
+  await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { before: null, entries: answered
+    ? [{ ...heldLine("waiting"), held: undefined, pendingId: "p-held" }, { ...second, held: "failed" }]
+    : [heldLine("waiting"), second] } }));
+  await page.route("**/api/v1/meals/pending", (r) => { answered = true; return r.fulfill({ json: { proposals: [heldOffer] } }); });
+  await page.reload();
+  const lines = page.locator(".thread li.me");
+  await expect(lines.filter({ hasText: "half that" })).toHaveClass(/failed/, { timeout: 15_000 });
+  await expect(lines.filter({ hasText: "half that" }).getByRole("button", { name: "Resend", exact: true })).toBeVisible();
+  const underFirst = async () => {
+    await expect(lines.filter({ hasText: "two boiled eggs" }).getByRole("button", { name: "Log it" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(1);
+  };
+  await underFirst();
+  await page.reload();
+  await underFirst();
+});
+
 const resendHeld = (page: Page) => page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
 
 test("Resend with no profile read deletes nothing", async ({ inWebApp: page }) => {
