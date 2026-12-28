@@ -715,8 +715,11 @@ if (PG_URL !== undefined) {
       // find A alone: "into-gone", not "gone" (the source stands), and the merge wrote nothing.
       const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
       await rt.createAccounts(4);
+      // Only rt's own four — an older test's account could carry a referrer that grows the gate.
+      const own = await Promise.all([0, 1, 2, 3].map((i) => rt.id(i)));
       const ids = (await readUnscoped(mutator!, `select u.id::text as id from users u
-        order by hashtext('account:' || u.id::text)`, [])) as { id: string }[];
+        where u.id = any($1::uuid[]) order by hashtext('account:' || u.id::text)`,
+        [`{${own.join(",")}}`])) as { id: string }[];
       const a = ids[0]!.id, b = ids[ids.length - 1]!.id;
       const releaseGate = await holdAdvisory(probe!, a);
       const merged = rt.store.mergeUsers(a, b);
