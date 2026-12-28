@@ -18,7 +18,7 @@ import type { ChatAppend, ChatIntent, HeldMessage, PendingMeal } from "../store.
 import { normalizePromptText } from "../llm/prompt.ts";
 import { itemScanner } from "../llm/partial.ts";
 import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, type AnalyzedMeal } from "../llm/port.ts";
-import { decideCorrection, sameNumbers } from "./correction.ts";
+import { correctionWrite, decideCorrection, sameNumbers } from "./correction.ts";
 import { prepareAnalysis } from "./analysis.ts";
 import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
@@ -300,7 +300,7 @@ export async function textTurn(
     reportTiming();
   }
   // ONE QUESTION, ONE FRAMED TURN. Spent by the turn that was framed as its answer, whatever the
-  // router made of it — a correction clears it through `editMeal` anyway, and every other intent
+  // router made of it — a correction clears it through `applyCorrection` anyway, and every other intent
   // would otherwise leave the framing standing over the next message, and the one after that.
   // Housekeeping, so it can never fail the turn it rides on: that turn is already billed.
   if (answering && focus) {
@@ -421,7 +421,7 @@ export async function textTurn(
         // and a turn that renders nothing leaves the user charged with no idea why.
         const contextTarget = focus === null && routed.mealIndex !== undefined ? todayRows[routed.mealIndex] ?? null : null;
         if (!focus && !focusPending && !contextTarget) return { kind: "target-gone", on: "correction" };
-        // No verdict repair needed on this branch: `applyCorrection` writes through `editMeal`, which
+        // No verdict repair needed on this branch: `applyCorrection`
         // recomputes them from the stored row like every other write. The totals still need
         // reconciling — a correction is an analysis like any other. `removed_item_indexes` is
         // taken off first: it keys the merge below, and it is prompt-side — no stored row's
@@ -508,8 +508,7 @@ async function amendPending(
 ): Promise<HandleTextResult> {
   const verdicts = await gatedVerdicts(deps, userId, reconciled, held.date);
   const analysis: MealAnalysis = {
-    ...reconciled,
-    confidence: "low",
+    ...correctionWrite("proposal", reconciled),
     verdicts,
     healthScore: healthScore({ ...reconciled, verdicts }, profile.restrictions),
   };
@@ -538,7 +537,7 @@ async function amendPending(
 
 /**
  * What of this turn goes in the thread. The user's words (the turn happened); the answer as text; a
- * correction or re-date as the meal it changed (`editMeal` does not write for the chat path — the
+ * correction or re-date as the meal it changed (`applyCorrection` leaves the card to this turn — the
  * words must come first). A proposal writes the words and nothing else: it is not a meal until
  * confirmed, and `confirmPendingMeal` keeps the card then.
  *

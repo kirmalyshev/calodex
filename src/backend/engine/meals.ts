@@ -26,6 +26,7 @@ import type { EngineDeps } from "./deps.ts";
 import type { ChatAppend, UndoTicket, VersionedMeal } from "../store.ts";
 
 import { MAX_OPTION, MAX_QUESTION, normalizePromptText } from "../llm/prompt.ts";
+import { correctionWrite } from "./correction.ts";
 import { isCookingFat, prepareAnalysis } from "./analysis.ts";
 import { dayLedger, dayOf, gatedVerdicts, judged } from "./day-ledger.ts";
 import { catalogMicros, groundWhenOn, mealFromFood, recomputeFromSnapshot } from "./ground.ts";
@@ -519,22 +520,9 @@ export async function editMeal(
   userId: string,
   mealId: string,
   request: EditMealRequest,
-  // The chat path writes its own card AFTER the user's words; the editor has no words, so the card
-  // is written here. One write path, two thread shapes, and both corrections are equals.
-  //
-  // `measure` is off for the natural-language path, and that is the whole reason it exists: an NL
-  // correction is a fresh re-analysis of the WHOLE plate by the text model, so every item it
-  // re-emits with different grams would be recorded as this person's portion — when it is one
-  // estimator disagreeing with the other. The prior learns from the manual editor only, where every
-  // changed number is one a person typed.
-  //
-  // `serverItems` is the NL path's provenance escape (#562): its items were grounded by THIS server
-  // in this same turn, so their `ref`/`food` are ours rather than a client's claim, and reconciling
-  // them against the stored meal would strip the provenance of every new or renamed item. Set by
-  // `applyCorrection` only; the PATCH route and the meal-update job never do.
-  //
+  // The connected assistant edits without teaching the person's portion priors.
   // `undo` is a connected assistant's edit (`engine/undo.ts`): the write copies the meal as it was.
-  opts: { thread?: boolean; measure?: boolean; serverItems?: boolean; attempt?: number; readVersion?: number; notes?: string; undo?: UndoTicket } = {},
+  opts: { measure?: boolean; attempt?: number; undo?: UndoTicket } = {},
 ): Promise<MealUpdated | TargetGone | MealChanged> {
   const existing = await deps.store.getMealVersioned(userId, mealId);
   // Scoped read: another user's meal id resolves to null here, indistinguishable from a deleted one.
@@ -580,7 +568,7 @@ export async function editMeal(
   // client's estimate, as every edited item is. The totals below derive from the RECONCILED
   // items, so a recomputed row moves the header with it.
   const reconciled = patch.items === undefined ? undefined
-    : opts.serverItems === true ? patch.items : reconcileRefs(patch.items, existing.items);
+    : reconcileRefs(patch.items, existing.items);
 
   // A swap (ieat-app#2192): the item becomes a catalog row at ITS OWN grams — `grams × per100`
   // from the row, provenance ours, no model. The row is read here, never taken from the client.
@@ -641,8 +629,6 @@ export async function editMeal(
     sodium_mg: scaled(patch.sodium_mg, existing.sodium_mg, micros.sodium_mg),
   };
 
-  // A caller that computed its edit from an earlier read holds the write to THAT version; a refetch
-  // here would let the stale edit through.
   const updated = await deps.store.updateMealIfVersion(userId, mealId, {
     ...merged,
     verdicts: await gatedVerdicts(deps, userId, merged, existing.date),
@@ -654,19 +640,22 @@ export async function editMeal(
     // question is about a plate that no longer exists, and the next `GET /day` would offer the
     // chips again over an answer already given.
     question: null,
-    ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
-  }, opts.readVersion ?? existing.version, opts.undo);
-  // Another write landed between our read and ours (#2695). A pinned edit (`opts.readVersion`) cannot
-  // be re-merged without becoming last-write-wins, so it returns `meal-changed` on the first
-  // conflict. An unpinned edit re-reads and re-merges, giving up after three attempts (and logging).
-  // Either way nothing is overwritten.
+  }, existing.version, opts.undo);
+  // A manual edit can re-merge the request against a newer row, up to three attempts.
   if (updated === "conflict") {
-    if (opts.readVersion !== undefined || (opts.attempt ?? 0) >= 2) {
-      if (opts.readVersion === undefined) console.error(`[eait] meal edit lost three races in a row: ${mealId}`);
+    if ((opts.attempt ?? 0) >= 2) {
+      console.error(`[eait] meal edit lost three races in a row: ${mealId}`);
       return { kind: "meal-changed" };
     }
     return editMeal(deps, userId, mealId, request, { ...opts, attempt: (opts.attempt ?? 0) + 1 });
   }
+  return finishEdit(deps, userId, existing, updated, "manual", opts.measure === false ? undefined : items);
+}
+
+async function finishEdit(
+  deps: EngineDeps, userId: string, existing: MealRecord, updated: MealRecord | null,
+  via: "manual" | "nl", items?: MealItem[],
+): Promise<MealUpdated | TargetGone> {
   // Not redundant with the read above: the row can vanish between the two (a concurrent account
   // delete). A correction that silently succeeded against nothing is worse than one that says so.
   if (!updated) return { kind: "target-gone", on: "correction" };
@@ -674,7 +663,9 @@ export async function editMeal(
 
   // What the edit measured. AFTER the write and never able to undo it: the correction is what the
   // user asked for, and the measurement is only what we get out of it.
-  if (items && opts.measure !== false) {
+  // Only the editor teaches portion priors. A model changing grams on a second estimate
+  // is not a portion the person weighed.
+  if (via === "manual" && items) {
     const corrections = portionCorrections(existing.items, items);
     if (corrections.length > 0) {
       await deps.store.recordPortionCorrections(userId, corrections).catch((e: unknown) => {
@@ -690,11 +681,12 @@ export async function editMeal(
   // that moved nothing (a rename), which keeps #49's rule: the card, and no line about it. The
   // SAME string rides the result — the screen that made the write is where it is shown first.
   const line = profile ? changeLine((await judged(deps, userId, [existing]))[0]!, updated, profile) : null;
-  if (opts.thread !== false) {
+  // The chat turn writes its own card after the person's words.
+  if (via === "manual") {
     await remember(deps, userId, () => afterCorrection(deps, userId, updated, totals, line));
   }
   return {
-    kind: "updated", mealId, analysis: toAnalysis(updated), totals, date: updated.date, via: "manual",
+    kind: "updated", mealId: existing.id, analysis: toAnalysis(updated), totals, date: updated.date, via,
     line, ...verdictWordsFor(updated.verdicts, lang),
   };
 }
@@ -895,26 +887,19 @@ export function changeLine(
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** Apply an LLM-produced correction. Same write path as a manual edit; only `via` differs. */
+/** Pin the write to the version the model saw (#2695). Retrying on a newer row would
+ * overwrite the edit that won the race. */
 export async function applyCorrection(
-  deps: EngineDeps,
-  userId: string,
-  mealId: string,
-  analysis: AnalyzedMeal,
-  /** The version of the meal the correction was computed from; the write lands only at it (#2695). */
-  readVersion?: number,
+  deps: EngineDeps, userId: string, mealId: string, analysis: AnalyzedMeal, readVersion: number,
 ): Promise<MealUpdated | TargetGone | MealChanged> {
-  const res = await editMeal(deps, userId, mealId, {
-    items: analysis.items, kcal: analysis.kcal, protein_g: analysis.protein_g,
-    carbs_g: analysis.carbs_g, fat_g: analysis.fat_g, satfat_g: analysis.satfat_g,
-    fiber_g: analysis.fiber_g, sugar_g: analysis.sugar_g, sodium_mg: analysis.sodium_mg,
-    // These items are the server's own grounded analysis, so their ref/food are kept, not audited.
-  }, {
-    thread: false, measure: false, serverItems: true,
-    ...(readVersion !== undefined ? { readVersion } : {}),
-    notes: analysis.notes,
-  });
-  return res.kind === "updated" ? { ...res, via: "nl" } : res;
+  const existing = await deps.store.getMealVersioned(userId, mealId);
+  if (!existing) return { kind: "target-gone", on: "correction" };
+  const patch = correctionWrite(existing, analysis);
+  const updated = await deps.store.updateMealIfVersion(userId, mealId, {
+    ...patch, verdicts: await gatedVerdicts(deps, userId, patch, existing.date),
+  }, readVersion);
+  if (updated === "conflict") return { kind: "meal-changed" };
+  return finishEdit(deps, userId, existing, updated, "nl");
 }
 
 /**

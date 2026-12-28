@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { CorrectedMeal, CorrectionItem } from "../llm/port.ts";
-import { decideCorrection, sameNumbers } from "./correction.ts";
+import { correctionWrite, decideCorrection, sameNumbers } from "./correction.ts";
 
 const food = (name: string, kcal: number) => ({
   name, grams: 100, kcal, protein_g: 5, carbs_g: 10, fat_g: 2, ref: "fixture",
@@ -70,3 +70,23 @@ test("only the correction decision matches answer rows to stored foods", async (
     expect(source.match(/\b(mergeCorrectionItems|itemNameMatch|from_index)\b/)?.[0]).toBeUndefined();
   }
 });
+
+const grounded = { ...less, ref: "catalog", name: "Steamed rice" };
+const stored = { ...plate, label: { servings: 2 }, portions: { count: 3 }, confidence: "medium" };
+const corrected = { ...answer(grounded), notes: "changed", label: { servings: 1 } };
+for (const [name, items, expected] of [
+  ["grounded", [grounded], [grounded]],
+  ["all zero", [{ ...less, grams: 0 }], stored.items],
+  ["empty", [], []],
+] as const) {
+  test(`logged write: ${name} leaves servings, portions and confidence alone (calodex_app#3697)`, () => {
+    expect(correctionWrite(stored, { ...corrected, items: [...items] })).toEqual({
+      items: [...expected], kcal: 240, protein_g: 20, carbs_g: 40, fat_g: 8,
+      satfat_g: 1, fiber_g: 2, sugar_g: 3, sodium_mg: 30, notes: "changed", corrected: true, question: null,
+    });
+  });
+  test(`proposal write: ${name} replaces the analysis at low confidence`, () => {
+    const reply = { ...corrected, items: [...items] };
+    expect(correctionWrite("proposal", reply)).toEqual({ ...reply, confidence: "low" });
+  });
+}

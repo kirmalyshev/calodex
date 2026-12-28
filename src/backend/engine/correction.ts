@@ -93,3 +93,23 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
   );
   return [...before.flatMap((it, i) => (dropped.has(i) ? [] : [slots[i] ?? it])), ...added];
 }
+
+type LoggedCorrection = Pick<AnalyzedMeal,
+  "items" | "kcal" | "protein_g" | "carbs_g" | "fat_g" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg" | "notes"
+> & { corrected: true; question: null };
+
+export function correctionWrite(target: "proposal", answer: AnalyzedMeal): AnalyzedMeal;
+export function correctionWrite(target: Plate, answer: AnalyzedMeal): LoggedCorrection;
+export function correctionWrite(target: Plate | "proposal", answer: AnalyzedMeal): LoggedCorrection | AnalyzedMeal {
+  if (target === "proposal") return { ...answer, confidence: "low" };
+
+  // These rows were grounded by the server this turn (#562). Auditing them as client edits
+  // would strip ref/food from new or renamed items. An all-zero plate keeps the old rows,
+  // but the supplied totals still land. Label servings and recipe portions stay untouched.
+  const { items, kcal, protein_g, carbs_g, fat_g, satfat_g, fiber_g, sugar_g, sodium_mg, notes } = answer;
+  return {
+    items: items.length > 0 && items.every(i => i.grams === 0) ? target.items : items,
+    kcal, protein_g, carbs_g, fat_g, satfat_g, fiber_g, sugar_g, sodium_mg, notes,
+    corrected: true, question: null,
+  };
+}

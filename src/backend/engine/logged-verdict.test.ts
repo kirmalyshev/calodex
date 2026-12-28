@@ -219,7 +219,7 @@ describe("a correction keeps the thread about the corrected meal only", () => {
       { role: "assistant", kind: "meal", mealId: res.mealId, event: "updated", speaker: "gabie" },
     ]);
     expect(await verdictRows(userId)).toHaveLength(2);
-    await editMeal(deps, userId, res.mealId, { satfat_g: 1, sodium_mg: 100 }, { thread: true });
+    await editMeal(deps, userId, res.mealId, { satfat_g: 1, sodium_mg: 100 });
     expect(await verdictRows(userId)).toHaveLength(0);
   });
 });
