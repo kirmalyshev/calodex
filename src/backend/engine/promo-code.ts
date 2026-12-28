@@ -49,15 +49,25 @@ export async function redeemPromo(deps: EngineDeps, userId: string, input: unkno
   const c = code === null ? null : await deps.store.promoCode(code);
   if (c === null) {
     // A sponsor code is its own table (calodex_app#4521) and answers as a free one.
-    const sponsor = code === null ? "unknown" : await deps.store.redeemSponsorCode(userId, code, Date.now());
+    let on = userId;
+    let sponsor = code === null ? "unknown" : await deps.store.redeemSponsorCode(on, code, Date.now());
+    if (sponsor === "gone") {
+      // The account was merged or deleted since authentication — the merge's survivor is the
+      // account this session belongs to now. Followed ONCE, as the campaign branch does; a
+      // second "gone" ends the session's answer.
+      const survivor = await deps.store.mergedInto(on);
+      if (survivor === null) return null;
+      sponsor = await deps.store.redeemSponsorCode((on = survivor), code!, Date.now());
+      if (sponsor === "gone") return null;
+    }
     if (sponsor !== "ok") return { kind: sponsor === "unknown" ? "promo-unknown" : "promo-already" };
     // Release first, for the account the grant was written to — before any profile read, so a
-    // failed read cannot skip it and the view sees what the release changed. The survivor the
-    // answer lands on gets its own release after.
-    await releaseHeldMessagesAfterAccess(deps, userId);
-    const landed = await landedOn(deps, userId);
+    // failed read cannot skip it. The order holds for the WRITTEN account's view only: the
+    // survivor's own release runs after landedOn already read its profile.
+    await releaseHeldMessagesAfterAccess(deps, on);
+    const landed = await landedOn(deps, on);
     if (landed === null) return null;
-    if (landed.id !== userId) await releaseHeldMessagesAfterAccess(deps, landed.id);
+    if (landed.id !== on) await releaseHeldMessagesAfterAccess(deps, landed.id);
     return { kind: "free", code: code!, percent: null, discountCode: null, trialDays: null,
       profile: landed.profile };
   }

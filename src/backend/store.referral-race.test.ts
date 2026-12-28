@@ -1015,6 +1015,61 @@ if (PG_URL !== undefined) {
       }
       expect(await rt.store.hasPromoRedemption(b, code)).toBe(true); // moved to the survivor
     }, 60_000);
+
+    it("a sponsor redeem that reaches the account behind a merge parked on its row answers 'gone'", async () => {
+      // #1412, merge-first order, staged as the campaign race: mergeUsers(A->B) parked on users(A)
+      // holding the account's gate. Today's sponsor redeem holds no key of A's: its update's
+      // `exists` sees the not-yet-committed A and spends the code, and creditDays then waits on
+      // the merge's row lock and silently credits nothing — 'ok', spent, no days. Gated, it
+      // parks on the merge's key and answers 'gone'; the code stays UNSPENT.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const a = await rt.id(0), b = await rt.id(1);
+      const sponsorId = crypto.randomUUID(), code = crypto.randomUUID();
+      await rt.store.issueSponsorCode({ sponsorId, login: "octo", days: 7, code });
+      const releaseRow = await holdRow(probe!, `select 1 from users where id = $1::uuid`, a);
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitRowParks(probe!, 1);          // the merge is parked on users(A), gate held
+        const redeemed = rt.store.redeemSponsorCode(a, code, clock.now);
+        await waitAdvisoryPark(probe!, a);      // the redeem is parked on the merge's gate key
+        await releaseRow();
+        expect(await merged).toBeTypeOf("number");
+        expect(await redeemed).toBe("gone");
+      } finally {
+        await releaseRow().catch(() => {});
+      }
+      const row = (await rt.store.sponsorCodes()).find((r) => r.code === code);
+      expect(row?.redeemedAt).toBeNull();      // nothing was redeemed
+    }, 60_000);
+
+    it("a sponsor redeem parked on the code row while a merge removes the account still lands", async () => {
+      // #1412, redeem-first order: today's redeem takes no key of A's, so the merge commits
+      // underneath while its update parks on the sponsor_codes row — released, the `exists`
+      // finds A gone and the redeem answers 'already' though nothing was redeemed (#1410 item 4).
+      // Gated, the merge parks on the account's key, the redeem spends once and credits A, and
+      // the merge carries the days to B — one spend, one grant, on the survivor.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const a = await rt.id(0), b = await rt.id(1);
+      const sponsorId = crypto.randomUUID(), code = crypto.randomUUID();
+      await rt.store.issueSponsorCode({ sponsorId, login: "octo", days: 7, code });
+      const releaseCode = await holdRow(probe!, `select 1 from sponsor_codes where code = $1`, code);
+      const redeemed = rt.store.redeemSponsorCode(a, code, clock.now);
+      try {
+        await waitRowParks(probe!, 1);          // the redeem is parked on the code row, gate held
+        const merged = rt.store.mergeUsers(a, b); // only then — it cannot win the gate
+        await waitAdvisoryPark(probe!, a);      // it is parked on the redeem's key
+        await releaseCode();
+        expect(await redeemed).toBe("ok");
+        expect(await merged).toBeTypeOf("number");
+      } finally {
+        await releaseCode().catch(() => {});
+      }
+      expect(await rt.store.bonusUntil(b)).not.toBeNull(); // the merge carried the days to B
+      const row = (await rt.store.sponsorCodes()).find((r) => r.code === code);
+      expect(row?.redeemedAt).not.toBeNull();   // spent exactly once
+    }, 60_000);
   });
 
   // Purchase and transfer deliveries at the same time (#1392). With the guarded `where` lifted

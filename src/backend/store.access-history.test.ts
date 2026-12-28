@@ -328,7 +328,9 @@ async function sponsorAfterMerge(store: Store, tag: string) {
   const code = `KS${tag}${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
   await store.issueSponsorCode({ sponsorId: `known-${tag}-${crypto.randomUUID()}`, login: "history", days: 7, code });
   expect(await store.mergeUsers(a, b)).toBe(0);
-  return await store.redeemSponsorCode(a, code, HISTORY_BASE_MS);
+  const outcome = await store.redeemSponsorCode(a, code, HISTORY_BASE_MS);
+  const spent = (await store.sponsorCodes()).find((r) => r.code === code)?.redeemedAt !== null;
+  return { outcome, spent };
 }
 
 async function rewardRefundAfterMergeIntoReferrer(store: Store) {
@@ -404,9 +406,14 @@ if (PG_URL !== undefined) {
       expect(postgres).toMatchObject(shape);
     }, 30_000);
 
-    it("a sponsor-code redemption reaching a merged-away account is 'already' in both stores", async () => {
-      expect(await sponsorAfterMerge(freshMemory(), "m")).toBe("already");
-      expect(await sponsorAfterMerge(pg!, "p")).toBe("already");
+    it("calodex#1410 closed: a sponsor-code redemption reaching a merged-away account is 'gone' in both stores", async () => {
+      // #1410 item 4: a dead account used to answer "already" though nothing was redeemed — and
+      // #1412 item 1: on Postgres the spend could even commit while creditDays met a deleted row.
+      // "gone" now, and the code stays UNSPENT for the survivor to take.
+      const memory = await sponsorAfterMerge(freshMemory(), "m");
+      const postgres = await sponsorAfterMerge(pg!, "p");
+      expect(memory).toMatchObject({ outcome: "gone", spent: false });
+      expect(postgres).toMatchObject({ outcome: "gone", spent: false });
     }, 30_000);
 
     it("calodex#1345 closed: a reward refund for a friend merged into the referrer is revoked in both stores", async () => {
