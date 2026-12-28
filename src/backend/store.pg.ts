@@ -29,15 +29,16 @@ import { syncShippedPrompts } from "./llm/prompt.ts";
 import { buildFoodIndex } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
-  PORTION_PRIOR_ROWS, blankProfile, freeDays, mergeEntitlements, planTransfer, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
+  PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, mergeEntitlements, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
   type AdminOnboardingAccount, type AdminOnboardingEvent, NO_EVENT_CONTEXT, type NullableEventContext,
   type OnboardingServedRecord, type OnboardingSurface,
   type MealPatch,
   type CampaignRow, type JobRecord, type OnboardingAssignment, type OnboardingExperiment, type OnboardingExperimentRules, type ScreenTemplateRecord, type OnboardingVariant, type PendingMeal, type PortionCorrection, type ProfilePatch, type PromptRevision, type PushPlatform, type PushStatRow, type SendLogRow, type Store, type SwitchFlip, type SwitchKey, type AdminValueKey,
-  type ClockedEntitlement, type FreeDaysState, type StoreOptions, type StoredPhoto, type Acquisition, type PendingAttribution, type RevenueCatEventRow, type SponsorCode,
+  type ClockedEntitlement, type FreeDaysState, type ReferralRewardEvent, type ReferralRewardView, type StoreOptions, type StoredPhoto, type Acquisition, type PendingAttribution, type RevenueCatEventRow, type SponsorCode,
   type AdminRecognition, type AdminRecognitionListRow,
   PENDING_ATTRIBUTION_TRANSITIONS, pendingAttributionId,
   MCP_USED_REFRESH_MS, type McpTokenPair,
+  HELD_ANSWER_SEQ_RESERVE, HELD_MESSAGE_TRANSITIONS, type HeldMessage, type HeldMessageState, type HeldLinePatch,
 } from "./store.ts";
 
 /**
@@ -118,6 +119,7 @@ export const RLS_TABLES: Readonly<Record<string, string>> = {
   onboarding_assignments: "user_id",
   onboarding_served: "user_id",
   chat_messages: "user_id",
+  held_messages: "user_id",
   push_tokens: "user_id",
   push_slot: "user_id",
   push_claim: "user_id",
@@ -153,6 +155,8 @@ export const MERGE_TABLES: Readonly<Record<string, "moves" | "own" | "dropped">>
   users: "own", meals: "own", meal_photos: "moves", pendings: "moves", portion_corrections: "moves", saved_meals: "own",
   analyses: "moves", llm_calls: "moves", recognitions: "moves", turns: "own",
   onboarding_events: "moves", onboarding_assignments: "own", onboarding_served: "moves", chat_messages: "moves",
+  // The same client id on both sides cannot happen from one phone; if it ever does, the survivor's row stands.
+  held_messages: "own",
   // An address, not a credential: the same phone is now signed into the real account.
   push_tokens: "moves",
   push_slot: "own", push_claim: "own", send_log: "moves", push_open: "moves", campaign_send: "own",
@@ -1092,8 +1096,13 @@ create table if not exists pendings (
   user_id    uuid not null references users(id) on delete cascade,
   analysis   jsonb not null,
   date       text not null,
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  captured_at timestamptz,
+  held_client_id text
 );
+
+alter table pendings add column if not exists captured_at timestamptz;
+alter table pendings add column if not exists held_client_id text;
 
 -- Browser pairing codes, as SHA-256 hashes. Issue #209.
 --
@@ -1575,6 +1584,34 @@ alter table chat_messages add column if not exists model text;
 -- than a turn that cost nothing.
 alter table chat_messages add column if not exists analysis_id bigint;
 create index if not exists chat_messages_user_seq_idx on chat_messages(user_id, seq desc);
+
+-- A typed message accepted before access: the user's line is already in chat_messages,
+-- and this row is the server's promise to answer it once the account has access. line_seq is that
+-- line; answer_seqs are bigserial positions consumed in the same write, so the answer is later
+-- inserted under its own message without a second ordering column. captured_at is when the phone
+-- says the words were typed; the release, not the hold, decides whether a model ever reads them.
+create table if not exists held_messages (
+  user_id      uuid not null references users(id) on delete cascade,
+  client_id    text not null,
+  text         text not null,
+  focus_meal_id uuid,
+  focus_note   boolean not null default false,
+  captured_at  timestamptz,
+  timezone     text,
+  line_seq     bigint not null,
+  answer_seqs  bigint[] not null,
+  state        text not null check (state in ('held','released','answered','failed','removed')),
+  created_at   timestamptz not null default now(),
+  released_at  timestamptz,
+  settled_at   timestamptz,
+  primary key (user_id, client_id),
+  check (cardinality(answer_seqs) = ${HELD_ANSWER_SEQ_RESERVE})
+);
+create index if not exists held_messages_active_idx on held_messages(user_id, line_seq)
+  where state in ('held','released');
+--- Terminal rows outlive the backlog: a failed line must still find its state by the thread line it
+--- belongs to, without scanning every held message the account ever wrote.
+create index if not exists held_messages_line_idx on held_messages(user_id, line_seq);
 
 -- Push tokens. ONE ROW PER DEVICE, keyed on the token itself rather than on (user, token).
 --
@@ -2184,6 +2221,35 @@ function toChat(r: Record<string, unknown>): ChatMessage {
     intent: (r.intent as ChatMessage["intent"]) ?? null,
     model: (r.model as string | null) ?? null,
     analysisId: r.analysis_id === null || r.analysis_id === undefined ? null : String(r.analysis_id),
+    ...(r.held_state === null || r.held_state === undefined ? {} : {
+      heldState: r.held_state as HeldMessageState,
+      heldCapturedAt: r.held_captured_at === null || r.held_captured_at === undefined ? null : new Date(r.held_captured_at as string | Date).toISOString(),
+      heldFocusMealId: (r.held_focus_meal_id as string | null) ?? null,
+      heldFocusMealNote: r.held_focus_note === true,
+    }),
+  };
+}
+
+const toBigintArray = (v: unknown): number[] => {
+  if (Array.isArray(v)) return v.map(Number);
+  if (typeof v === "string" && v.startsWith("{") && v.endsWith("}")) {
+    return v.slice(1, -1).split(",").filter((x) => x !== "").map(Number);
+  }
+  return [];
+};
+
+function toHeld(r: Record<string, unknown>): HeldMessage {
+  return {
+    userId: String(r.user_id), clientId: String(r.client_id), text: String(r.text),
+    focusMealId: (r.focus_meal_id as string | null) ?? null,
+    focusMealNote: r.focus_note === true,
+    capturedAt: r.captured_at === null || r.captured_at === undefined ? null : new Date(r.captured_at as string | Date).toISOString(),
+    timezone: (r.timezone as string | null) ?? null,
+    lineSeq: num(r.line_seq), answerSeqs: toBigintArray(r.answer_seqs),
+    state: r.state as HeldMessageState,
+    createdAt: new Date(r.created_at as string | Date).getTime(),
+    releasedAt: r.released_at === null || r.released_at === undefined ? null : new Date(r.released_at as string | Date).getTime(),
+    settledAt: r.settled_at === null || r.settled_at === undefined ? null : new Date(r.settled_at as string | Date).getTime(),
   };
 }
 
@@ -2420,6 +2486,17 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   putFoodRefs: "unscoped",
   putOffProducts: "unscoped",
 
+  // Held typed messages: one account's rows, by the user id first argument — except the restart
+  // scan, which cannot know whom to scan before it reads the table.
+  holdMessage: 0,
+  getHeldMessage: 0,
+  activeHeldMessages: 0,
+  accessibleHeldAccounts: "unscoped",
+  releaseNextHeldMessage: 0,
+  settleHeldMessage: 0,
+  removeHeldMessage: 0,
+  writeHeldAnswer: 0,
+
   // ── The pool itself, and the election that lives beside it on its own connection.
   tryLeadership: "raw",
   releaseLeadership: "raw",
@@ -2450,6 +2527,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   // Its refund, from the same webhook: the referrer's row again.
   revokeReferralWeek: "unscoped",
   referralOf: "unscoped",
+  referrerOf: 0,
   // The invite page is opened by nobody signed in: the code names the referrer whose count it is.
   recordReferralOpen: "unscoped",
   // A refusal names nobody, and the admin's view counts every account's rows.
@@ -2632,40 +2710,66 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   putPending: (args) => (args[0] as { userId: string }).userId,
 };
 
+/** A selected users row as a `ClockedEntitlement`: null when the row holds no record. */
+function clockedEntitlement(r: Record<string, unknown>): ClockedEntitlement | null {
+  const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+  if (!r.entitlement_event_at) return null;
+  return {
+    expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
+    trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
+    lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
+    lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
+    sandbox: r.entitlement_sandbox === true, store: (r.entitlement_store as string | null) ?? null,
+  };
+}
+
 /** Each account's record with both grant clocks, its row locked: null holds none, absent is no account. */
 async function lockEntitlements(tx: TransactionSQL, ids: string[]): Promise<Record<string, ClockedEntitlement | null>> {
   const rows = await tx`
     select id, entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
            entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
            entitlement_event_at, entitlement_store
-    from users where id = any(${uuidArray(ids)}::uuid[]) for update`;
+    from users where id = any(${uuidArray(ids)}::uuid[]) order by id for update`;
+  return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), clockedEntitlement(r)]));
+}
+
+/** The account's record AND free-day state from the one locked row — never a map keyed on the
+ *  caller's string, whose case the caller need not have lowered (#1398). Absent is no account. */
+async function lockPurchaseState(tx: TransactionSQL, id: string): Promise<{ record: ClockedEntitlement | null; free: FreeDaysState } | null> {
+  const rows = await tx`
+    select entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
+           entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
+           entitlement_event_at, entitlement_store, bonus_until, referral_banked_days
+    from users where id = ${id} for update`;
+  const r = rows[0] as Record<string, unknown> | undefined;
+  if (r === undefined) return null;
   const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
-  return Object.fromEntries(rows.map((r: Record<string, unknown>) => [String(r.id), !r.entitlement_event_at ? null : {
-    expiresAt: iso(r.entitlement_expires_at), expiresEventAt: iso(r.entitlement_expires_event_at),
-    trial: r.entitlement_trial === true, productId: (r.entitlement_product_id as string | null) ?? "",
-    lifetimeProductId: (r.entitlement_lifetime_product_id as string | null) ?? null,
-    lifetimeEventAt: iso(r.entitlement_lifetime_event_at), eventAt: iso(r.entitlement_event_at)!,
-    sandbox: r.entitlement_sandbox === true, store: (r.entitlement_store as string | null) ?? null,
-  }]));
+  return {
+    record: clockedEntitlement(r),
+    free: {
+      subscriptionExpiresAt: iso(r.entitlement_expires_at),
+      bonusUntil: iso(r.bonus_until),
+      bankedDays: num(r.referral_banked_days),
+    },
+  };
 }
 
 /** The account's free-day state with its row locked for the decision. Absent is no account. */
-async function lockFreeDays(tx: TransactionSQL, id: string): Promise<(FreeDaysState & { expiresEventAt: string | null }) | null> {
+async function lockFreeDays(tx: SQL, id: string): Promise<FreeDaysState | null> {
   const rows = await tx`
-    select entitlement_expires_at, entitlement_expires_event_at, bonus_until, referral_banked_days
+    select entitlement_expires_at, bonus_until, referral_banked_days
     from users where id = ${id} for update`;
   const r = rows[0] as Record<string, unknown> | undefined;
   if (r === undefined) return null;
   const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
   return {
     subscriptionExpiresAt: iso(r.entitlement_expires_at),
-    expiresEventAt: iso(r.entitlement_expires_event_at),
     bonusUntil: iso(r.bonus_until),
     bankedDays: num(r.referral_banked_days),
   };
 }
 
-async function writeFreeDays(tx: TransactionSQL, id: string, state: FreeDaysState): Promise<void> {
+async function writeFreeDays(tx: SQL, id: string, state: FreeDaysState): Promise<void> {
   await tx`
     update users set
       bonus_until = ${state.bonusUntil === null ? null : new Date(state.bonusUntil)},
@@ -2677,9 +2781,18 @@ async function writeFreeDays(tx: TransactionSQL, id: string, state: FreeDaysStat
  * The rows that say where a referral reward lives, locked BEFORE the account row so this method
  * and a refund or re-size take the two in one order. Both directions are writes now: a live period
  * can move a date into the bank, and a merge or transfer that leaves no live period folds the bank
- * back into a date.
+ * back into a date. With `orReferred` the lock names rows where the accounts are the FRIEND too —
+ * a merge repoints `referred_id`, so it must hold the account's own grant before any users row,
+ * exactly as a delivery locks `referred_id = friend or referrer_id = any(...)`.
  */
-async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[]): Promise<void> {
+async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[], orReferred = false): Promise<void> {
+  if (orReferred) {
+    await tx`
+      select referred_id from referral_grants
+      where referred_id = any(${uuidArray(ids)}::uuid[]) or referrer_id = any(${uuidArray(ids)}::uuid[])
+      order by referred_id for update`;
+    return;
+  }
   await tx`
     select referred_id from referral_grants
     where referrer_id = any(${uuidArray(ids)}::uuid[]) and revoked_at is null
@@ -2700,6 +2813,20 @@ async function unbankReferralGrants(tx: TransactionSQL, id: string): Promise<voi
   await tx`
     update referral_grants set bucket = 'bonus'
     where referrer_id = ${id} and bucket = 'banked' and revoked_at is null`;
+}
+
+/**
+ * ONE GATE BEFORE ANY ROW for every writer that spans accounts (#1381): transaction-scoped advisory
+ * locks on `account:`+id — the key `mergeUsers` and `chargeAnalysis` already use — taken in ONE
+ * order, by the hashed key, never by role. A first payment locks no grant row, and friend-then-
+ * referrer would cycle on two accounts that referred each other; only an order every writer shares
+ * cannot close a lock cycle. Row-order still holds under the gate: grant rows before account rows.
+ */
+async function lockAccounts(tx: SQL, ids: string[]): Promise<void> {
+  await tx`
+    select pg_advisory_xact_lock(k) from (
+      select distinct hashtext('account:' || (id::uuid)::text) as k from unnest(${uuidArray(ids)}::text[]) as id order by k
+    ) keys order by k`;
 }
 
 /** Free days from a code. `freeDays` decides whether they wait in the bank or are a dated week. */
@@ -2878,6 +3005,218 @@ export async function postgresStore(
     const current = active.getStore();
     if (current) return body(current);
     return pool.begin((tx) => active.run(tx, () => body(tx))) as Promise<T>;
+  };
+
+  /** One thread line, at the sequence's next value or at an explicitly reserved one. */
+  const insertChatLine = async (
+    tx: TransactionSQL, userId: string, line: Parameters<Store["appendChat"]>[1][number], seq: number | null,
+  ): Promise<number> => {
+    const row = seq === null
+      ? await tx`
+        insert into chat_messages (id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
+        values (${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
+                ${"text" in line ? line.text : null},
+                ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
+                ${line.kind === "meal" ? line.event : null},
+                ${line.role === "user" && line.kind === "text" ? line.clientId ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null},
+                ${line.role === "assistant" ? line.speaker ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
+                ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
+                ${line.role === "user" ? line.analysisId ?? null : null})
+        returning seq`
+      : await tx`
+        insert into chat_messages (seq, id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
+        values (${seq}, ${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
+                ${"text" in line ? line.text : null},
+                ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
+                ${line.kind === "meal" ? line.event : null},
+                ${line.role === "user" && line.kind === "text" ? line.clientId ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null},
+                ${line.role === "assistant" ? line.speaker ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
+                ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
+                ${line.role === "user" ? line.analysisId ?? null : null})
+        returning seq`;
+    return num(row[0].seq);
+  };
+
+  /** The line's held words and any offer keyed to them go with the line, in the same statement batch. */
+  const clearHeldLineData = async (tx: TransactionSQL, userId: string, clientId: string): Promise<void> => {
+    if (HELD_MESSAGE_TRANSITIONS.held.includes("removed") && HELD_MESSAGE_TRANSITIONS.released.includes("removed")) {
+      await tx`
+        update held_messages set text = '',
+          state = case when state in ('held', 'released') then 'removed' else state end,
+          settled_at = case when state in ('held', 'released') then ${new Date(now())} else settled_at end
+        where user_id = ${userId} and client_id = ${clientId}`;
+    } else {
+      await tx`update held_messages set text = '' where user_id = ${userId} and client_id = ${clientId}`;
+    }
+    await tx`delete from pendings where user_id = ${userId} and held_client_id = ${clientId}`;
+  };
+
+  /**
+   * Delete one of this account's lines inside the caller's transaction. `failedHeldOnly` is the
+   * resend rule: the line goes only when the held row behind it is `failed`; every other line is
+   * ignored rather than an error.
+   */
+  const deleteChatLineInTx = async (
+    tx: TransactionSQL, userId: string, lineId: string, failedHeldOnly = false,
+  ): Promise<boolean> => {
+    if (!UUID.test(lineId)) return false;
+    const rows = failedHeldOnly
+      ? await tx`
+          delete from chat_messages c using held_messages h
+          where c.id = ${lineId} and c.user_id = ${userId}
+            and h.user_id = c.user_id and h.line_seq = c.seq and h.state = 'failed'
+          returning c.client_id`
+      : await tx`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning client_id`;
+    if (rows.length === 0) return false;
+    const clientId = rows[0].client_id as string | null;
+    if (clientId !== null) await clearHeldLineData(tx, userId, clientId);
+    return true;
+  };
+
+  /**
+   * The ONE referral decision, run under the account gate (#1381): read the view under the locks,
+   * `decideReferralReward` says what the grant row becomes and where its days move, and that is
+   * written — the methods hold no day arithmetic of their own, so memory and Postgres cannot drift.
+   *
+   * The referrer comes from an UNLOCKED read first: `mergeUsers` repoints `referred_by` and
+   * `referrer_id` under its own gate, so the set the decision names — friend, friend.referred_by,
+   * grant.referrer_id (the last two differ after a merge) — is re-checked under the locks and the
+   * try redone on the grown set, at most REFERRAL_LOCK_ATTEMPTS times. Each try is a SAVEPOINT of
+   * the wrapper's one transaction — `inTx` only JOINS it, so a bare redo would take the next
+   * `lockAccounts` while still holding the abandoned try's keys and rows, the out-of-order take
+   * the gate exists to exclude; `rollback to savepoint` gives them back. A delivery that still
+   * cannot settle throws: the webhook answers 500, and RevenueCat sends it again.
+   */
+  const REFERRAL_LOCK_ATTEMPTS = 3;
+  // Thrown to leave a try whose view outgrew the gated set — the savepoint rollback carries out
+  // every lock that try took; caught only by the loop below, never the caller.
+  class ReferralRetry extends Error {}
+  const deliverReferralReward = async (referredIdArg: string, event: ReferralRewardEvent): Promise<boolean> => {
+    // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account.
+    let referredId = referredIdArg.toLowerCase();
+    const accounts = new Set<string>([referredId]);
+    const hint = await sql`
+      select u.referred_by::text as referrer,
+             (select g.referrer_id::text from referral_grants g where g.referred_id = u.id) as granted
+        from users u where u.id = ${referredId}::uuid`;
+    for (const id of [hint[0]?.referrer, hint[0]?.granted]) if (typeof id === "string") accounts.add(id);
+    for (let attempt = 0; ; attempt++) {
+      let settled: { applied: boolean };
+      try {
+        settled = await inTx((tx) => tx.savepoint(async (sp) => {
+          await lockAccounts(sp, [...accounts]);
+          // EVERY grant row the decision may touch, BEFORE any users row, in ONE referred_id order:
+          // the friend's own AND the grants of every referrer the view may name — the banked-fold
+          // relabel writes other friends' grants, and taking one after a users row closes the cycle
+          // a merge opens when two friends referred each other (grants before users, always).
+          const referrerIds = [...accounts].filter((id) => id !== referredId);
+          const gRows = await sp`
+            select referred_id::text, referrer_id::text, event_at, days, transaction_id, original_transaction_id, revoked_at, bucket
+            from referral_grants
+            where referred_id = ${referredId}::uuid or referrer_id = any(${uuidArray(referrerIds)}::uuid[])
+            order by referred_id for update`;
+          const g = (gRows as Record<string, unknown>[]).find((r) => String(r.referred_id) === referredId);
+          // Every account row the decision may touch in ONE id order, before the friend row is
+          // read — the order mergeUsers' repoint and deleteUser's `set null` take referred_by
+          // targets in. Taking the friend ahead of the set would put a users lock out of it
+          // (#1390). Anything the grown `needed` names is re-tried on a wider `accounts` anyway.
+          await sp`select id from users where id = any(${uuidArray([...accounts])}::uuid[]) order by id for update`;
+          const fRows = await sp`
+            select referred_by::text, referred_at from users where id = ${referredId}::uuid for update`;
+          const f = fRows[0] as Record<string, unknown> | undefined;
+          if (f === undefined) {
+            // The friend merged while the gate waited on its locks — follow the person it moved to;
+            // a row that was DELETED has no entry and the decision below answers for null.
+            const into = (await sp`select into_id::text as into from merged_users where from_id = ${referredId}::uuid`)[0]?.into;
+            if (typeof into === "string") {
+              referredId = into;
+              accounts.clear();
+              accounts.add(into);
+              throw new ReferralRetry();
+            }
+          }
+          const needed = new Set<string>([referredId]);
+          if (typeof f?.referred_by === "string") needed.add(f.referred_by as string);
+          if (g !== undefined) needed.add(String(g.referrer_id));
+          if (![...needed].every((id) => accounts.has(id))) {
+            for (const id of needed) accounts.add(id);
+            throw new ReferralRetry();
+          }
+          const referrer: Record<string, FreeDaysState> = {};
+          for (const id of needed) {
+            const state = await lockFreeDays(sp, id);
+            if (state !== null) referrer[id] = state;
+          }
+          const refunded = event.kind === "payment"
+            ? (await sp`select 1 from referral_refunds where transaction_id = ${event.transactionId}`).length > 0
+            : false;
+          const subscriptionTaken = event.kind === "payment" && event.originalTransactionId !== ""
+            ? (await sp`select 1 from referral_grants where original_transaction_id = ${event.originalTransactionId}`).length > 0
+            : false;
+          const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
+          const view: ReferralRewardView = {
+            friend: f === undefined ? null : {
+              referredBy: (f.referred_by as string | null) ?? null,
+              referredAtMs: f.referred_at == null ? null : new Date(f.referred_at as string).getTime(),
+            },
+            grant: g === undefined ? null : {
+              referrerId: String(g.referrer_id), eventAt: iso(g.event_at)!, days: num(g.days),
+              transactionId: String(g.transaction_id), originalTransactionId: String(g.original_transaction_id),
+              revokedAt: iso(g.revoked_at), bucket: g.bucket as "bonus" | "banked",
+            },
+            refunded, subscriptionTaken, referrer, now: now(),
+          };
+          const d = decideReferralReward(view, event);
+          const w = d.writes;
+          if (w.refund !== null) {
+            await sp`insert into referral_refunds (transaction_id, referred_id, at)
+              values (${w.refund.transactionId}, ${referredId}::uuid, ${new Date(w.refund.at)})
+              on conflict do nothing`;
+          }
+          // A grant row that did not land — another friend's payment claimed this subscription's
+          // original first — means the reward is not written either: what the single-statement
+          // version answered with its empty `returning`, the gate still lets collide across friends.
+          let landed = true;
+          if (w.grant?.kind === "insert-void") {
+            await sp`insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, revoked_at)
+              values (${referredId}::uuid, ${w.grant.referrerId}::uuid, ${new Date(w.grant.eventAt)}, 0,
+                      ${w.grant.transactionId}, ${new Date(w.grant.revokedAt)}) on conflict do nothing`;
+          } else if (w.grant?.kind === "insert-live") {
+            const ins = await sp`insert into referral_grants
+              (referred_id, referrer_id, event_at, days, transaction_id, original_transaction_id, bucket)
+              values (${referredId}::uuid, ${w.grant.referrerId}::uuid, ${new Date(w.grant.eventAt)}, ${w.grant.days}::int,
+                      ${w.grant.transactionId}, ${w.grant.originalTransactionId}, ${w.grant.bucket})
+              on conflict do nothing returning referred_id`;
+            landed = ins.length > 0;
+          } else if (w.grant?.kind === "resize") {
+            await sp`update referral_grants g set resized_from = g.days, days = ${w.grant.days}::int,
+              event_at = ${new Date(w.grant.eventAt)}, transaction_id = ${w.grant.transactionId}
+              where g.referred_id = ${referredId}::uuid and g.revoked_at is null`;
+          } else if (w.grant?.kind === "revoke") {
+            await sp`update referral_grants set revoked_at = ${new Date(w.grant.revokedAt)}
+              where referred_id = ${referredId}::uuid and revoked_at is null`;
+          }
+          if (landed && w.relabelBanked && w.grant?.kind === "insert-live") {
+            // The banked days folded into the dated week — their grants live in it now.
+            await sp`update referral_grants o set bucket = 'bonus'
+              where o.referrer_id = ${w.grant.referrerId}::uuid and o.bucket = 'banked' and o.revoked_at is null`;
+          }
+          if (landed && w.freeDays !== null) await writeFreeDays(sp, w.freeDays.accountId, w.freeDays.state);
+          return { applied: landed && d.applied };
+        }));
+      } catch (e) {
+        if (!(e instanceof ReferralRetry)) throw e;
+        if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
+          throw new Error(`deliverReferralReward: ${event.kind} on ${referredId} — the referral's accounts changed under the gate`);
+        }
+        continue;
+      }
+      return settled.applied;
+    }
   };
 
   const insertMcpTokens = async (tx: TransactionSQL, userId: string, connectionId: string, t: McpTokenPair): Promise<void> => {
@@ -3648,20 +3987,31 @@ export async function postgresStore(
         // (a double tap, Apple and an email code in parallel) both pass the engine's "is this
         // anonymous" read; the second waits on the locks below, finds the users row deleted, and
         // returns "gone".
-        // ONE ADVISORY LOCK PER ACCOUNT, FIRST. A job enqueued after the next statement runs is not
-        // in its lock set, and a worker could claim it and charge (job row, then users row) while
-        // this holds the users row and wants that job row — a cycle. `chargeAnalysis` with a job
-        // takes the same lock first, so the two never interleave on one account.
-        await tx`select pg_advisory_xact_lock(hashtext(${"account:" + fromUserId}))`;
+        // ONE ADVISORY LOCK PER ACCOUNT, FIRST — BOTH accounts, one hashed order: a referral
+        // delivery on a friend of either takes the same keys and must not interleave (the merge
+        // repoints `referred_by` and `referrer_id` mid-transaction). A job enqueued after the next
+        // statement runs is not in its lock set, and a worker could claim it and charge (job row,
+        // then users row) while this holds the users row and wants that job row — a cycle.
+        // `chargeAnalysis` with a job takes the same lock first, so the two never interleave on
+        // one account.
+        await lockAccounts(tx, [fromUserId, intoUserId]);
         // JOB ROWS BEFORE THE USER ROW — `chargeAnalysis` takes `pgboss.job` and then `users`, and a
         // merge that took them the other way round is half of a deadlock (40P01) against a charge
         // made while the anonymous session taps Sign in.
         await tx`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
         // The merge can bank a dated reward and relabel its grant rows below. Take those rows
-        // before either account row, the order `putEntitlement` takes them in.
-        await lockReferralGrantsFor(tx, [fromUserId, intoUserId]);
-        const locked = await tx`select id from users where id = ${fromUserId} for update`;
-        if (locked.length === 0) return "gone" as const;
+        // before either account row, the order `putEntitlement` takes them in. BOTH directions:
+        // the repoint below writes `referred_id` as well as `referrer_id`, and the survivor's
+        // `referred_by` update can take a foreign-key key-share on the referrer's users row before
+        // the grant repoint runs — a payment holding that grant and wanting that users row is a
+        // 40P01. One statement, one referred_id order, like the delivery's own grant lock.
+        await lockReferralGrantsFor(tx, [fromUserId, intoUserId], true);
+        // BOTH account rows in one id order, before either is read: a shared referrer's delete
+        // or repoint takes the same rows in that order, and role order — `from` first, `into`
+        // late inside the updates below — could meet it holding the other one (#1390).
+        const locked = await tx`select id::text as id from users
+          where id = any(${uuidArray([fromUserId, intoUserId])}::uuid[]) order by id for update`;
+        if (!(locked as { id: string }[]).some((r) => r.id === fromUserId.toLowerCase())) return "gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
         // `addIdentity` on this account in between (its insert takes a key-share on this row, so it
         // either committed before the lock above or waits for this transaction to commit and then
@@ -3695,6 +4045,11 @@ export async function postgresStore(
           update turns t set outcome = f.outcome from turns f
           where f.user_id = ${fromUserId} and t.user_id = ${intoUserId}
             and f.client_id = t.client_id and t.outcome is null and f.outcome is not null`;
+        // Held messages move under the same impossible-collision rule as turns: a client id both
+        // sides somehow hold keeps the survivor's row, and the other goes with the anonymous account.
+        await tx`
+          update held_messages set user_id = ${intoUserId} where user_id = ${fromUserId}
+            and client_id not in (select client_id from held_messages where user_id = ${intoUserId})`;
         // A source meal the real account already saved keeps ITS row; the other goes with the account.
         await tx`
           update saved_meals set user_id = ${intoUserId} where user_id = ${fromUserId}
@@ -3721,7 +4076,7 @@ export async function postgresStore(
         const free = freeDays(intoFree, {
           kind: "merge", other: fromFree, expiresAt: paid?.expiresAt ?? null, at: now(),
         });
-        const movedDatedWeek = free.bonusUntil === null && (fromFree.bonusUntil !== null || intoFree.bonusUntil !== null);
+        const movedDatedWeek = free.grants === "to-bank";
         if (paid !== null) await writeEntitlement(tx, intoUserId, paid);
         // The admin's grants, which belong to no entitlement and always move.
         await tx`
@@ -3853,7 +4208,11 @@ export async function postgresStore(
         // Reward rows say where their days are held only after the grants have followed the
         // person: a date banked behind a live period, or a bank folded back into a date.
         if (movedDatedWeek) await bankDatedReferralGrants(tx, intoUserId);
-        if (free.bankedBecameDate) await unbankReferralGrants(tx, intoUserId);
+        if (free.grants === "to-date") await unbankReferralGrants(tx, intoUserId);
+        // The friends' rows in ONE id order before the repoint writes them — the order a
+        // delivery locks its account set in and a shared referrer's delete takes them in
+        // (#1390). Locked already, the repoint below never waits.
+        await tx`select id from users where referred_by = ${fromUserId}::uuid and id <> ${intoUserId}::uuid order by id for update`;
         await tx`update users set referred_by = ${intoUserId} where referred_by = ${fromUserId} and id <> ${intoUserId}`;
         await tx`update referral_events set referrer_id = ${intoUserId} where referrer_id = ${fromUserId}`;
         await tx`update referral_refunds set referred_id = ${intoUserId} where referred_id = ${fromUserId}`;
@@ -3903,11 +4262,21 @@ export async function postgresStore(
     },
 
     async redeemReferral(userId, code, days) {
-      // THE GUARDED STATEMENT: it matches only while this account's referred_by is still null and
-      // only a referrer that is not this account. Two redemptions racing apply exactly one. The
-      // credit follows in the same transaction, so the guarded mark and its days commit or roll
-      // back together, and `freeDays` is the only decider of where those days go.
+      // THE GATE, THEN THE GUARDED STATEMENT: the update holds users(me) and takes a foreign-key
+      // key-share on the REFERRER's users row — two users rows, not one — so the pair's account
+      // keys come first, the same {friend, referrer} gate a reward delivery takes. Without them
+      // a redeem and a delivery can hold the two rows in opposite orders and deadlock (#1390).
       const at = new Date(now());
+      const owner = await sql`select id from users where referral_code = ${code}`;
+      if (owner.length === 0) return "unknown";
+      const ownerId = String(owner[0].id);
+      if (ownerId === userId) return "own";
+      await lockAccounts(sql, [userId, ownerId]);
+      // It matches only while this account's referred_by is still null and only a referrer that
+      // is not this account — two redemptions racing still apply exactly one, and a code whose
+      // owner vanished under the gate simply matches nothing. The credit follows in the same
+      // transaction, so the guarded mark and its days commit or roll back together, and
+      // `freeDays` is the only decider of where those days go.
       const applied = await sql`
         update users me set
           referred_by = ref.id,
@@ -3921,10 +4290,11 @@ export async function postgresStore(
         await inTx((tx) => creditDays(tx, userId, days, at));
         return "ok";
       }
-      // Nothing written; these reads only name the refusal.
-      const owner = await sql`select id from users where referral_code = ${code}`;
-      if (owner.length === 0) return "unknown";
-      if (String(owner[0].id) === userId) return "own";
+      // Nothing written; these reads only name the refusal. The owner is re-read because the
+      // gate may have waited on its merge or delete: then the code is gone and it is "unknown",
+      // not "paid" — which `referred_by is null` would answer for a vanished referrer.
+      const ownerAfter = await sql`select id from users where referral_code = ${code}`;
+      if (ownerAfter.length === 0) return "unknown";
       const me = await sql`select referred_by is not null as referred from users where id = ${userId}`;
       return me[0]?.referred === false ? "paid" : "already";
     },
@@ -4049,129 +4419,14 @@ export async function postgresStore(
     async grantReferralWeek(referredId, eventAt, days, transactionId, originalTransactionId) {
       // RevenueCat can name an id that is not one of ours; a uuid column would throw on it.
       if (!UUID.test(referredId)) return false;
-      const at = new Date(eventAt);
-      const t = new Date(now());
-      // THE FRIEND'S ROW, LOCKED for the rest of this call, and by `revokeReferralWeek` too: a
-      // refund committing between this method's refund check and its insert would otherwise leave
-      // the grant standing over a refunded payment. Every statement below runs after it.
-      await sql`select 1 from users where id = ${referredId} for update`;
-      // PAID BEFORE THE CODE APPLIED, delivered late: not a referral at all, so the friend is voided
-      // for good. A grant already made is taken back, from the bucket it went to; with none, a void
-      // row takes the key so no renewal earns. Both guarded on `referred_at > eventAt` in the write.
-      await sql`
-        with g as (
-          update referral_grants g set revoked_at = ${t}
-          from users f
-          where g.referred_id = ${referredId} and g.revoked_at is null
-            and f.id = g.referred_id and f.referred_at > ${at}
-          returning g.referrer_id, g.bucket, -g.days as delta)
-        -- The grant's bucket moves by delta: the dated week never below now (an unset one stays
-        -- unset), the bank never below 0.
-        update users r set
-          bonus_until = case when g.bucket = 'bonus' and r.bonus_until is not null
-            then greatest(${t}::timestamptz, r.bonus_until + make_interval(days => g.delta)) else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then greatest(0, r.referral_banked_days + g.delta) else r.referral_banked_days end
-        from g where r.id = g.referrer_id`;
-      await sql`
-        insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, revoked_at)
-        select id, referred_by, ${at}, 0, ${transactionId}, ${t}
-          from users where id = ${referredId} and referred_by is not null and referred_at > ${at}
-        on conflict do nothing`;
-      // One statement: the insert is the once-per-friend guard (and once per store subscription),
-      // and the referrer's reward moves only when it inserted. WHERE IT GOES is decided in the same
-      // snapshot: a referrer paying for a live period banks the days behind it, any other gets a
-      // dated week from now.
-      const rows = await sql`
-        with g as (
-          insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, original_transaction_id, bucket)
-          select f.id, f.referred_by, ${at}, ${days}::int, ${transactionId}, ${originalTransactionId},
-                 case when r.entitlement_expires_at > ${t} then 'banked' else 'bonus' end
-            from users f join users r on r.id = f.referred_by
-           where f.id = ${referredId} and f.referred_at <= ${at}
-             and not exists (select 1 from referral_refunds x where x.transaction_id = ${transactionId})
-          -- Either key: this friend already granted, or this subscription already earned one.
-          on conflict do nothing
-          returning referrer_id, bucket, days),
-        -- A dated reward FOLDS a running bank into the date (below): the referrer's banked grants
-        -- move to 'bonus' with it, so a later revoke takes their days off the date they now live in.
-        relabel as (
-          update referral_grants o set bucket = 'bonus'
-          from g join users r on r.id = g.referrer_id
-          where g.bucket = 'bonus' and r.referral_banked_days > 0
-            and o.referrer_id = g.referrer_id and o.bucket = 'banked' and o.revoked_at is null
-          returning o.referred_id)
-        update users r set
-          -- Not paying: after whatever is already running — the dated week, or the banked days
-          -- running from the subscription's end — and the bank folded in.
-          bonus_until = case when g.bucket = 'bonus'
-            then greatest(${t}::timestamptz, r.bonus_until,
-                          -- the bank runs from the later of the dated week and the subscription's end
-                          case when r.referral_banked_days > 0
-                               then greatest(r.bonus_until, r.entitlement_expires_at) + make_interval(days => r.referral_banked_days) end)
-                 + make_interval(days => g.days)
-            else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then r.referral_banked_days + g.days else 0 end
-        from g where r.id = g.referrer_id
-        returning r.id`;
-      if (rows.length > 0) return true;
-      // Not a new grant. An EARLIER paid period than the one granted from, delivered late, re-sizes
-      // it — one guarded update: only an unrevoked grant whose own period is later than this one,
-      // and only a payment at or after the code applied — by the difference, in the grant's bucket.
-      const resized = await sql`
-        with g as (
-          update referral_grants g set
-            resized_from = g.days, days = ${days}::int, event_at = ${at}, transaction_id = ${transactionId}
-          from users f
-          where g.referred_id = ${referredId} and g.revoked_at is null and g.event_at > ${at}
-            and f.id = g.referred_id and f.referred_at <= ${at}
-            and not exists (select 1 from referral_refunds x where x.transaction_id = ${transactionId})
-          returning g.referrer_id, g.bucket, g.days - g.resized_from as delta)
-        -- The grant's bucket moves by delta: the dated week never below now (an unset one stays
-        -- unset), the bank never below 0.
-        update users r set
-          bonus_until = case when g.bucket = 'bonus' and r.bonus_until is not null
-            then greatest(${t}::timestamptz, r.bonus_until + make_interval(days => g.delta)) else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then greatest(0, r.referral_banked_days + g.delta) else r.referral_banked_days end
-        from g where r.id = g.referrer_id
-        returning r.id`;
-      return resized.length > 0;
+      return await deliverReferralReward(referredId, {
+        kind: "payment", eventAt, days, transactionId, originalTransactionId,
+      });
     },
 
     async revokeReferralWeek(referredId, transactionId) {
       if (!UUID.test(referredId) || transactionId === "") return false;
-      const t = new Date(now());
-      // The friend's row, locked — see `grantReferralWeek`.
-      await sql`select 1 from users where id = ${referredId} for update`;
-      // Kept first, whether or not there is a grant to revoke yet: its payment may still be on the way.
-      await sql`
-        insert into referral_refunds (transaction_id, referred_id, at)
-        select ${transactionId}, id, ${t} from users where id = ${referredId} and referred_by is not null
-        on conflict do nothing`;
-      // Refunded before any grant: the friend is void, so neither that payment nor a renewal earns.
-      await sql`
-        insert into referral_grants (referred_id, referrer_id, event_at, days, transaction_id, revoked_at)
-        select id, referred_by, ${t}, 0, ${transactionId}, ${t} from users where id = ${referredId} and referred_by is not null
-        on conflict do nothing`;
-      // One statement: the grant is marked only while it is not already, and only for the
-      // transaction it was granted for; its days come out of the bucket they went to.
-      const rows = await sql`
-        with g as (
-          update referral_grants set revoked_at = ${t}
-          where referred_id = ${referredId} and transaction_id = ${transactionId} and revoked_at is null
-          returning referrer_id, bucket, -days as delta)
-        -- The grant's bucket moves by delta: the dated week never below now (an unset one stays
-        -- unset), the bank never below 0.
-        update users r set
-          bonus_until = case when g.bucket = 'bonus' and r.bonus_until is not null
-            then greatest(${t}::timestamptz, r.bonus_until + make_interval(days => g.delta)) else r.bonus_until end,
-          referral_banked_days = case when g.bucket = 'banked'
-            then greatest(0, r.referral_banked_days + g.delta) else r.referral_banked_days end
-        from g where r.id = g.referrer_id
-        returning r.id`;
-      return rows.length > 0;
+      return await deliverReferralReward(referredId, { kind: "refund", transactionId });
     },
 
     async recordReferralShare(userId, via) {
@@ -4253,6 +4508,11 @@ export async function postgresStore(
       };
     },
 
+    async referrerOf(userId) {
+      const rows = await sql`select referred_by from users where id = ${userId}`;
+      return rows.length === 0 ? null : ((rows[0].referred_by as string | null) ?? null);
+    },
+
     async getEntitlement(userId) {
       const rows = await sql`
         select entitlement_expires_at, entitlement_product_id, entitlement_event_at,
@@ -4281,38 +4541,39 @@ export async function postgresStore(
       return rows.length > 0 ? String(rows[0].into_id) : null;
     },
 
-    async moveEntitlement(fromUserId, intoUserId, eventAtIso) {
+    async moveEntitlement(fromUserIdArg, intoUserIdArg, eventAtIso) {
+      // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account.
+      // Lowered BEFORE the self-transfer guard, so 'from' equal to 'into' in another case is still
+      // the same account — and so `held` below is never read through the caller's casing (#1399).
+      const fromUserId = fromUserIdArg.toLowerCase(), intoUserId = intoUserIdArg.toLowerCase();
       if (fromUserId === intoUserId) return false;
       // Both rows locked, the shared rule applied, both written back, all in one transaction: the
       // decision reads only rows this transaction holds, so a concurrent delivery waits for it.
       return await inTx(async (tx) => {
+        await lockAccounts(tx, [fromUserId, intoUserId]);
         await lockReferralGrantsFor(tx, [fromUserId, intoUserId]);
         const held = await lockEntitlements(tx, [fromUserId, intoUserId]);
         const from = held[fromUserId];
         const into = held[intoUserId];
         if (!from || into === undefined) return false;
-        const plan = planTransfer(from, into, eventAtIso, now());
-        if (plan === null) return false;
-        if (plan.into.expiresAt !== null) {
-          const before = await lockFreeDays(tx, intoUserId);
-          if (before === null) return false;
-          const free = freeDays(before, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now() });
-          await writeFreeDays(tx, intoUserId, free);
-          if (before.bonusUntil !== null && free.bonusUntil === null) await bankDatedReferralGrants(tx, intoUserId);
-          if (free.bankedBecameDate) await unbankReferralGrants(tx, intoUserId);
+        const fromFree = await lockFreeDays(tx, fromUserId);
+        const intoFree = await lockFreeDays(tx, intoUserId);
+        if (fromFree === null || intoFree === null) return false;
+        const d = decideTransfer(from, into, fromFree, intoFree, eventAtIso, now());
+        if (d === null) return false;
+        if (d.into.freeDays !== null) {
+          await writeFreeDays(tx, intoUserId, d.into.freeDays);
+          if (d.into.freeDays.grants === "to-bank") await bankDatedReferralGrants(tx, intoUserId);
+          if (d.into.freeDays.grants === "to-date") await unbankReferralGrants(tx, intoUserId);
         }
         // The source decides from the record BEFORE the transfer clears its expiry. Its bank then
         // becomes the date that keeps the unused free time on the account the period left.
-        if (from.expiresAt !== null && plan.from.expiresAt === null) {
-          const sourceFree = await lockFreeDays(tx, fromUserId);
-          if (sourceFree === null) return false;
-          const before = { ...sourceFree, subscriptionExpiresAt: from.expiresAt };
-          const free = freeDays(before, { kind: "transfer-source", at: now() });
-          await writeFreeDays(tx, fromUserId, free);
-          if (free.bankedBecameDate) await unbankReferralGrants(tx, fromUserId);
+        if (d.from.freeDays !== null) {
+          await writeFreeDays(tx, fromUserId, d.from.freeDays);
+          if (d.from.freeDays.grants === "to-date") await unbankReferralGrants(tx, fromUserId);
         }
-        await writeEntitlement(tx, intoUserId, plan.into);
-        await writeEntitlement(tx, fromUserId, plan.from);
+        await writeEntitlement(tx, intoUserId, d.into.record);
+        await writeEntitlement(tx, fromUserId, d.from.record);
         return true;
       });
     },
@@ -4504,62 +4765,69 @@ export async function postgresStore(
     },
 
     async putEntitlement(userId, patch) {
-      const eventAt = new Date(patch.eventAt);
-      // EACH GRANT IS GUARDED BY ITS OWN CLOCK. A patch speaks for exactly one of them, so this is
-      // two statements rather than one with a cross-product of conditions — and each is ordered
-      // against the stream it belongs to. A renewal arriving late is stale only with respect to
-      // other subscription events; it says nothing about the unlock and must not be refused by it.
+      // EACH GRANT IS GUARDED BY ITS OWN CLOCK. A patch speaks for exactly one of them, and
+      // `decidePurchase` orders it against the stream it belongs to — a renewal arriving late is
+      // stale only with respect to other subscription events; it says nothing about the unlock
+      // and must not be refused by it. The row is locked before the decision reads it, so the
+      // condition the write's `where` used to carry now lives in the one pure function, and a
+      // second delivery waits on the lock and re-decides on the newest row (READ COMMITTED).
       //
       // `entitlement_event_at` is bumped by both and read by neither: it is the record's existence
       // marker, which is what tells "bought something once" apart from "never bought".
-      const subscriptionExpiresAt = patch.expiresAt;
-      if (subscriptionExpiresAt !== undefined) {
+      const noFree: FreeDaysState = { subscriptionExpiresAt: null, bonusUntil: null, bankedDays: 0 };
+      if (patch.expiresAt !== undefined) {
         return await inTx(async (tx) => {
+          await lockAccounts(tx, [userId]);
           await lockReferralGrants(tx, userId);
-          const free = await lockFreeDays(tx, userId);
-          if (free === null) return false;
-          if (free.expiresEventAt !== null && Date.parse(free.expiresEventAt) >= eventAt.getTime()) return false;
-          const next = freeDays(free, {
-            kind: "subscription", expiresAt: subscriptionExpiresAt, at: now(),
-          });
-          const rows = await tx`
+          const held = await lockPurchaseState(tx, userId);
+          if (held === null) return false;
+          const d = decidePurchase(held.record, held.free, patch, now());
+          if (!d.applied) return false;
+          // Only the SUBSCRIPTION columns: the lifetime pair is never written back here, so a
+          // record the decision could not see could not be erased by one either.
+          const at = (v: string | null) => (v === null ? null : new Date(v));
+          await tx`
             update users set
-              referral_banked_days = ${next.bankedDays}::int,
-              bonus_until = ${next.bonusUntil === null ? null : new Date(next.bonusUntil)},
-              entitlement_expires_at       = ${new Date(subscriptionExpiresAt)},
-              entitlement_expires_event_at = ${eventAt},
-              entitlement_product_id       = ${patch.productId},
-              entitlement_trial            = ${patch.trial === true},
-              entitlement_store            = ${patch.store ?? null},
-              entitlement_sandbox          = ${patch.sandbox === true},
-              entitlement_event_at = greatest(coalesce(entitlement_event_at, ${eventAt}), ${eventAt})
-            where id = ${userId}
-              and (entitlement_expires_event_at is null or entitlement_expires_event_at < ${eventAt})
-            returning id`;
-          if (rows.length > 0 && free.bonusUntil !== null && next.bonusUntil === null) await bankDatedReferralGrants(tx, userId);
-          return rows.length > 0;
+              referral_banked_days = ${d.freeDays!.bankedDays}::int,
+              bonus_until = ${at(d.freeDays!.bonusUntil)},
+              entitlement_expires_at       = ${at(d.record.expiresAt)},
+              entitlement_expires_event_at = ${at(d.record.expiresEventAt)},
+              entitlement_product_id       = ${d.record.productId},
+              entitlement_trial            = ${d.record.trial === true},
+              entitlement_store            = ${d.record.store ?? null},
+              entitlement_sandbox          = ${d.record.sandbox === true},
+              entitlement_event_at         = ${new Date(d.record.eventAt)}
+            where id = ${userId}`;
+          if (d.freeDays!.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
+          return true;
         });
       }
       if (patch.lifetimeProductId === undefined) return false;
 
-      // Clearing is conditional on the stored unlock having come from this same product, checked
-      // inside the write rather than by the caller: a condition a caller checks with its own read
-      // is not a condition, because deliveries can be concurrent. Every call is its own transaction
-      // now, but that changes nothing here: two deliveries are two transactions, and READ COMMITTED
-      // lets each read before either writes. The condition belongs in the write either way.
-      const clearing = patch.lifetimeProductId === null;
-      const rows = await sql`
-        update users set
-          entitlement_lifetime_product_id = ${patch.lifetimeProductId},
-          entitlement_lifetime_event_at   = ${eventAt},
-          entitlement_sandbox             = ${patch.sandbox === true},
-          entitlement_event_at = greatest(coalesce(entitlement_event_at, ${eventAt}), ${eventAt})
-        where id = ${userId}
-          and (entitlement_lifetime_event_at is null or entitlement_lifetime_event_at < ${eventAt})
-          and (${clearing} = false
-               or entitlement_lifetime_product_id is not distinct from ${patch.productId})
-        returning id`;
-      return rows.length > 0;
+      // The ONE row is the only lock this path takes: NO KEY UPDATE, the strength today's UPDATE
+      // takes — FOR UPDATE would also wait on a foreign-key KEY SHARE holder, and one of those
+      // upgrading its lock is a possible new cycle. Clearing is conditional on the stored unlock
+      // having come from this same product; `decidePurchase` checks it on the locked read, and the
+      // write touches only the lifetime columns, never the subscription's.
+      return await inTx(async (tx) => {
+        const rows = await tx`
+          select entitlement_expires_at, entitlement_expires_event_at, entitlement_trial, entitlement_sandbox,
+                 entitlement_product_id, entitlement_lifetime_product_id, entitlement_lifetime_event_at,
+                 entitlement_event_at, entitlement_store
+          from users where id = ${userId} for no key update`;
+        const r = rows[0] as Record<string, unknown> | undefined;
+        if (r === undefined) return false;
+        const d = decidePurchase(clockedEntitlement(r), noFree, patch, now());
+        if (!d.applied) return false;
+        await tx`
+          update users set
+            entitlement_lifetime_product_id = ${patch.lifetimeProductId},
+            entitlement_lifetime_event_at   = ${new Date(patch.eventAt)},
+            entitlement_sandbox             = ${patch.sandbox === true},
+            entitlement_event_at            = ${new Date(d.record.eventAt)}
+          where id = ${userId}`;
+        return true;
+      });
     },
 
     async getOnboardingContent() {
@@ -5819,8 +6087,9 @@ export async function postgresStore(
     async putPending(p: PendingMeal) {
       // `analysis` bound as the object — see `insertMeal` for why `JSON.stringify` stored text.
       await sql`
-        insert into pendings (id, user_id, analysis, date, expires_at)
-        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()}
+        insert into pendings (id, user_id, analysis, date, expires_at, captured_at, held_client_id)
+        select ${p.id}, ${p.userId}, ${p.analysis}, ${p.date}, ${new Date(p.expiresAt).toISOString()},
+          ${p.capturedAt === undefined ? null : new Date(p.capturedAt).toISOString()}, ${p.heldClientId ?? null}
         where not exists (select 1 from meals where id = ${p.id} and user_id = ${p.userId})`;
     },
 
@@ -5854,6 +6123,8 @@ export async function postgresStore(
       return {
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date), expiresAt,
+        ...(r.captured_at ? { capturedAt: new Date(r.captured_at as string).toISOString() } : {}),
+        ...(r.held_client_id ? { heldClientId: String(r.held_client_id) } : {}),
       };
     },
 
@@ -5865,6 +6136,8 @@ export async function postgresStore(
         id: String(r.id), userId: String(r.user_id),
         analysis: json<PendingMeal["analysis"]>(r.analysis, {} as PendingMeal["analysis"]), date: String(r.date),
         expiresAt: new Date(r.expires_at as string).getTime(),
+        ...(r.captured_at ? { capturedAt: new Date(r.captured_at as string).toISOString() } : {}),
+        ...(r.held_client_id ? { heldClientId: String(r.held_client_id) } : {}),
       }));
     },
 
@@ -5881,7 +6154,7 @@ export async function postgresStore(
 
     async landPending(userId, meal) {
       if (!(await methods.dropPending(userId, meal.id))) return false;
-      await sql`delete from pendings where user_id = ${userId}`;
+      await sql`delete from pendings where user_id = ${userId} and held_client_id is null`;
       return await methods.insertMeal(meal);
     },
 
@@ -6478,38 +6751,33 @@ export async function postgresStore(
       return (rows as Record<string, unknown>[]).map(sendRow);
     },
 
-    async appendChat(userId, lines) {
+    async appendChat(userId, lines, opts) {
       if (lines.length === 0) return;
       // One transaction, and the account's row locked for its length: a bubble and its card land
       // together or not at all, and — because bigserial hands out numbers outside any transaction —
       // the lock is what keeps a concurrent turn of the same account from taking a seq between them.
+      // A resend's failed source line goes in THIS write: if the new words roll back, it stays.
       await inTx(async (tx) => {
         await tx`select id from users where id = ${userId} for update`;
-        for (const line of lines) {
-          await tx`
-            insert into chat_messages (id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
-            values (${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
-                    ${"text" in line ? line.text : null},
-                    ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
-                    ${line.kind === "meal" ? line.event : null},
-                    ${line.role === "user" && line.kind === "text" ? line.clientId ?? null : null},
-                    ${line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null},
-                    ${line.role === "assistant" ? line.speaker ?? null : null},
-                    ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
-                    ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
-                    ${line.role === "user" ? line.analysisId ?? null : null})`;
-        }
+        for (const line of lines) await insertChatLine(tx, userId, line, null);
+        if (opts?.replaceFailedLineId !== undefined) await deleteChatLineInTx(tx, userId, opts.replaceFailedLineId, true);
       });
     },
 
     async chatBefore(userId, before, limit) {
       const rows = before === null
         ? await sql`
-            select * from chat_messages
-            where user_id = ${userId} order by seq desc limit ${limit}`
+            select c.*, h.state as held_state, h.captured_at as held_captured_at,
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+              from chat_messages c
+            left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            where c.user_id = ${userId} order by c.seq desc limit ${limit}`
         : await sql`
-            select * from chat_messages
-            where user_id = ${userId} and seq < ${before} order by seq desc limit ${limit}`;
+            select c.*, h.state as held_state, h.captured_at as held_captured_at,
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+              from chat_messages c
+            left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            where c.user_id = ${userId} and c.seq < ${before} order by c.seq desc limit ${limit}`;
       return (rows as Record<string, unknown>[]).map(toChat);
     },
 
@@ -6538,9 +6806,130 @@ export async function postgresStore(
     },
     async deleteLine(userId, lineId) {
       if (!UUID.test(lineId)) return false;
-      const rows = await sql`delete from chat_messages where id = ${lineId} and user_id = ${userId} returning id`;
+      return await inTx(async (tx) => await deleteChatLineInTx(tx, userId, lineId));
+    },
+    async holdMessage(userId, input) {
+      return await inTx(async (tx) => {
+        // The account row serializes holds and chat writes of this account, exactly as appendChat
+        // already relies on: the user line, the reservations and the row are one write.
+        await tx`select id from users where id = ${userId} for update`;
+        const existing = await tx`select * from held_messages where user_id = ${userId} and client_id = ${input.clientId}`;
+        if (existing.length > 0) return toHeld(existing[0] as Record<string, unknown>);
+        const count = await tx`select count(*)::int as n from held_messages
+          where user_id = ${userId} and state in ('held','released')`;
+        if (num(count[0].n) >= input.maxActive) return "cap" as const;
+        const lineSeq = await insertChatLine(tx, userId, {
+          role: "user", kind: "text", text: input.text, clientId: input.clientId,
+        }, null);
+        const answerSeqs: number[] = [];
+        for (let i = 0; i < HELD_ANSWER_SEQ_RESERVE; i++) {
+          const r = await tx`select nextval('chat_messages_seq_seq')::bigint as seq`;
+          answerSeqs.push(num(r[0].seq));
+        }
+        const literal = `{${answerSeqs.join(",")}}`;
+        const rows = await tx`
+          insert into held_messages (user_id, client_id, text, focus_meal_id, focus_note, captured_at, timezone, line_seq, answer_seqs, state, created_at)
+          values (${userId}, ${input.clientId}, ${input.text}, ${input.focusMealId ?? null}, ${input.focusMealNote === true},
+                  ${input.capturedAt === null || input.capturedAt === undefined ? null : new Date(input.capturedAt)},
+                  ${input.timezone ?? null}, ${lineSeq}, ${literal}::bigint[], 'held', ${new Date(now())})
+          returning *`;
+        if (input.replacesLineId !== undefined) await deleteChatLineInTx(tx, userId, input.replacesLineId, true);
+        return toHeld(rows[0] as Record<string, unknown>);
+      });
+    },
+
+    async getHeldMessage(userId, clientId) {
+      const rows = await sql`select * from held_messages where user_id = ${userId} and client_id = ${clientId}`;
+      return rows.length > 0 ? toHeld(rows[0] as Record<string, unknown>) : null;
+    },
+
+    async activeHeldMessages(userId) {
+      const rows = await sql`select * from held_messages
+        where user_id = ${userId} and state in ('held','released') order by line_seq`;
+      return (rows as Record<string, unknown>[]).map(toHeld);
+    },
+
+    async accessibleHeldAccounts(at) {
+      const rows = await sql`
+        select distinct h.user_id from held_messages h join users u on u.id = h.user_id
+        where h.state in ('held','released') and (
+          u.entitlement_lifetime_product_id is not null
+          or (u.entitlement_expires_at is not null and u.entitlement_expires_at > ${new Date(at)})
+          or coalesce(
+              case
+                when u.referral_banked_days > 0 and u.entitlement_expires_at is not null
+                  then greatest(coalesce(u.bonus_until, '-infinity'::timestamptz), u.entitlement_expires_at)
+                         + (u.referral_banked_days * interval '1 day')
+                else u.bonus_until
+              end,
+              '-infinity'::timestamptz
+            ) > ${new Date(at)}
+        )
+        order by h.user_id`;
+      return (rows as Record<string, unknown>[]).map((r) => String(r.user_id));
+    },
+
+    async releaseNextHeldMessage(userId) {
+      return await inTx(async (tx) => {
+        await tx`select id from users where id = ${userId} for update`;
+        const running = await tx`select 1 from held_messages where user_id = ${userId} and state = 'released' limit 1`;
+        if (running.length > 0) return "busy" as const;
+        if (!HELD_MESSAGE_TRANSITIONS.held.includes("released")) return null;
+        const rows = await tx`
+          update held_messages set state = 'released', released_at = ${new Date(now())}
+          where (user_id, client_id) = (
+            select user_id, client_id from held_messages
+            where user_id = ${userId} and state = 'held'
+            order by line_seq limit 1
+          ) and state = 'held'
+          returning *`;
+        return rows.length > 0 ? toHeld(rows[0] as Record<string, unknown>) : null;
+      });
+    },
+
+    async settleHeldMessage(userId, clientId, state) {
+      if (!HELD_MESSAGE_TRANSITIONS.released.includes(state)) return false;
+      const rows = await sql`
+        update held_messages set state = ${state}, settled_at = ${new Date(now())}, text = ''
+        where user_id = ${userId} and client_id = ${clientId} and state = 'released'
+        returning client_id`;
       return rows.length > 0;
     },
+
+    async removeHeldMessage(userId, clientId) {
+      if (!HELD_MESSAGE_TRANSITIONS.held.includes("removed") || !HELD_MESSAGE_TRANSITIONS.released.includes("removed")) return false;
+      const rows = await sql`
+        update held_messages set state = 'removed', settled_at = ${new Date(now())}, text = ''
+        where user_id = ${userId} and client_id = ${clientId} and state in ('held', 'released')
+        returning client_id`;
+      return rows.length > 0;
+    },
+
+    async writeHeldAnswer(userId, clientId, patch: HeldLinePatch, lines) {
+      return await inTx(async (tx) => {
+        await tx`select id from users where id = ${userId} for update`;
+        const rows = await tx`select * from held_messages where user_id = ${userId} and client_id = ${clientId}`;
+        if (rows.length === 0) return false;
+        const held = toHeld(rows[0] as Record<string, unknown>);
+        if (held.state !== "released") return false;
+        if (lines.length > held.answerSeqs.length) throw new Error("held answer has more lines than its reserved positions");
+        const patched = await tx`
+          update chat_messages set pending_id = ${patch.pendingId}, meal_id = ${patch.mealId},
+                 intent = ${patch.intent}, analysis_id = ${patch.analysisId === null ? null : Number(patch.analysisId)}
+          where user_id = ${userId} and seq = ${held.lineSeq} and client_id = ${clientId}
+          returning seq`;
+        if (patched.length === 0) return false;
+        for (const [i, line] of lines.entries()) await insertChatLine(tx, userId, line, held.answerSeqs[i]!);
+        if (!HELD_MESSAGE_TRANSITIONS.released.includes("answered")) throw new Error("released → answered is not a held-message transition");
+        const settled = await tx`
+          update held_messages set state = 'answered', settled_at = ${new Date(now())}, text = ''
+          where user_id = ${userId} and client_id = ${clientId} and state = 'released'
+          returning client_id`;
+        if (settled.length === 0) throw new Error("held answer wrote without its row still released");
+        return true;
+      });
+    },
+
     async deleteMealLines(userId, mealId) {
       if (!UUID.test(mealId)) return 0;
       const rows = await sql`delete from chat_messages where user_id = ${userId} and kind <> 'photo' and meal_id = ${mealId} returning id`;
@@ -6883,7 +7272,7 @@ export async function postgresStore(
         let stamped: string | null = null;
         if (opts.job) {
           // The per-account lock `mergeUsers` takes first: see there.
-          await tx`select pg_advisory_xact_lock(hashtext(${"account:" + userId}))`;
+          await lockAccounts(tx, [userId]);
           const j = await tx`
             select data->>'analysisId' as analysis_id from pgboss.job
             where data->>'userId' = ${userId} and data->>'clientId' = ${opts.job.clientId}
@@ -7151,7 +7540,26 @@ export async function postgresStore(
     async deleteUser(userId) {
       // `on delete cascade` clears tokens, push tokens, meals, pendings, analyses, portion
       // corrections, the chat thread AND onboarding events with the row. The last one is deliberate — see the note on `deleteUser` in the port.
-      await sql`delete from users where id = ${userId}`;
+      // The gate first: a referral delivery gated on this account serializes against the cascade
+      // instead of inserting a grant row into a vanishing parent.
+      await inTx(async (tx) => {
+        await lockAccounts(tx, [userId]);
+        // Grants before the account row, as every gated writer takes them: the delete's cascade
+        // reaches referral_grants on BOTH foreign keys — a payment of a friend of a referrer locks
+        // this account's grant under `referrer_id` while it waits on users rows the cascade's
+        // `set null` on referred_by already holds, and the pair deadlocks. One referred_id order.
+        // UNSCOPED: the policy keys grants on referrer_id, so the scoped read would never see the
+        // referred_id half — the rows the cascade is about to take.
+        await unscoped(async () => await tx`select referred_id from referral_grants
+          where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
+          order by referred_id for update`);
+        // UNSCOPED the same way: the `set null` cascade takes the friends' users rows in ITS
+        // order — take them first in the one id order a delivery locks its account set in
+        // (#1390).
+        await unscoped(async () => await tx`select id from users
+          where referred_by = ${userId}::uuid order by id for update`);
+        await tx`delete from users where id = ${userId}`;
+      });
     },
 
     async pruneAbandonedAccounts(before) {

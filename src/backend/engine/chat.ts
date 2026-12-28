@@ -14,6 +14,7 @@ import {
 import type { ChatAppend, ChatIntent, ChatMessage } from "../store.ts";
 import { dayLedger, judged } from "./day-ledger.ts";
 import type { EngineDeps } from "./deps.ts";
+import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
 import { onboardingContentFor, type OnboardingSignals } from "./onboarding.ts";
 
 const PAGE_DEFAULT = 50;
@@ -26,6 +27,8 @@ export interface Remembered {
   lines: ChatAppend[];
   /** A meal whose earlier comments these lines replace; they go only once the new lines are certain to be written (#1752). */
   supersede?: string | undefined;
+  /** A failed held line this turn's words replace; it is deleted only inside the same store write as these lines. */
+  replaceFailedLineId?: string | undefined;
 }
 
 /**
@@ -52,7 +55,8 @@ export async function remember(
       return;
     }
     if (r.supersede) await deps.store.deleteMealComments(userId, r.supersede);
-    await deps.store.appendChat(userId, r.lines);
+    await deps.store.appendChat(userId, r.lines,
+      r.replaceFailedLineId === undefined ? undefined : { replaceFailedLineId: r.replaceFailedLineId });
   } catch (e) {
     console.error(`[eait] thread write failed: ${(e as Error)?.message ?? e}`);
   }
@@ -219,6 +223,9 @@ export async function chatHistory(
   userId: string,
   opts: { before?: number | null; limit?: number },
 ): Promise<ChatHistoryResponse> {
+  // Opening the thread is the net for an access grant its path missed (and for a replica that was
+  // down when it landed). The scan is a no-op for an account that holds nothing.
+  await releaseHeldMessagesAfterAccess(deps, userId);
   const { page, meals, lang, before } = await chatPage(deps, userId, opts);
   return { entries: page.map((m) => toEntry(m, meals, lang)), before };
 }
@@ -283,9 +290,20 @@ async function chatPage(deps: EngineDeps, userId: string, opts: { before?: numbe
 function toEntry(m: ChatMessage, meals: Map<string, MealRecord>, lang: Lang): ChatEntry {
   const base = { id: m.id, seq: m.seq, ts: m.ts };
   if (m.role === "user") {
-    return m.kind === "photo"
-      ? { ...base, role: "user", kind: "photo", text: m.text, mealId: m.mealId }
-      : { ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId };
+    if (m.kind === "photo") return { ...base, role: "user", kind: "photo", text: m.text, mealId: m.mealId };
+    const held = m.heldState === "held" || m.heldState === "released" ? "waiting" as const
+      : m.heldState === "failed" ? "failed" as const : undefined;
+    return {
+      ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId,
+      ...(held === undefined ? {} : {
+        held,
+        // The send context a Resend must reproduce. A held send that omitted capturedAt fell back
+        // to the server's receiving instant when it ran, so the line's own stamp is that instant here.
+        capturedAt: m.heldCapturedAt ?? m.ts,
+        ...(m.heldFocusMealId ? { focusMealId: m.heldFocusMealId } : {}),
+        ...(m.heldFocusMealNote === true ? { focusMealNote: true as const } : {}),
+      }),
+    };
   }
   if (m.kind === "meal") {
     return {

@@ -138,7 +138,9 @@ route. A route that computes is a rule the tests cannot reach.
   the new build.
 - **State conditions live in the store's own guarded statements**, never in a read the engine did
   first. Deliveries can be concurrent and nothing is transactional, so a decision made from a stale
-  read is dropped permanently. **`onboarding_content` and `notification_copy` apply this rule to a
+  read is dropped permanently. The condition may also live in a decision on a row the same
+  transaction holds locked — `decidePurchase`, `decideTransfer` and `decideReferralReward` take
+  their state from the `for update` read itself, never from a lookup keyed on the caller's string. **`onboarding_content` and `notification_copy` apply this rule to a
   document.** The per-language write is `jsonb_set` on the locked row, so two admins saving two
   languages cannot carry each other away. The revision number comes off the `version` COLUMN in the
   same statement, not off a count the engine took first. `version` is load-bearing. These two
@@ -328,9 +330,9 @@ naming it too.
   - Each delivery touches exactly one grant. An expiry sets the subscription. `NON_RENEWING_PURCHASE`
     grants the unlock. `CANCELLATION` or `EXPIRATION` with no expiry clears the unlock only when the
     stored unlock came from the same product.
-  - **Every state condition lives in the store's own guarded statements.** See § Invariants a
-    reviewer should check first. The webhook answers 200 either way, so a decision made from a
-    stale read is dropped permanently.
+  - **Every state condition lives in the store's own guarded statements, or in a decision on a row
+    the same transaction holds locked.** See § Invariants a reviewer should check first. The webhook
+    answers 200 either way, so a decision made from a stale read is dropped permanently.
   - **Webhook delivery is not ordered.** `putEntitlement` applies an event only when it is newer
     than the last one applied TO THAT GRANT, the same rule `weight_measured_at` enforces. Without it,
     a cancellation generated before a renewal arrives after it and revokes a subscription somebody

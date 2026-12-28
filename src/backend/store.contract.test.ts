@@ -98,6 +98,7 @@ const RUN = crypto.randomUUID().slice(0, 8);
 const subject = (name: string) => `${name}-${RUN}`;
 /** A date this run owns exclusively, for the cross-user counting test. */
 const RUN_DATE = `2026-${String((Number(RUN.charCodeAt(0)) % 12) + 1).padStart(2, "0")}-${String((Number(RUN.charCodeAt(1)) % 28) + 1).padStart(2, "0")}`;
+const RUN_TIMING_DATE = `19${String(10 + (Number.parseInt(RUN.slice(2, 4), 16) % 80)).padStart(2, "0")}-${String((Number.parseInt(RUN.slice(4, 5), 16) % 12) + 1).padStart(2, "0")}-${String((Number.parseInt(RUN.slice(5, 6), 16) % 28) + 1).padStart(2, "0")}`;
 
 /** Every implementation must satisfy this. */
 function contract(name: string, make: () => Promise<Store>) {
@@ -812,22 +813,21 @@ function contract(name: string, make: () => Promise<Store>) {
     it("reports the analysis timings the window holds, as percentiles", async () => {
       const s2 = await open();
       const { userId } = await s2.upsertDeviceUser(device(), "en");
-      const today = new Date().toISOString().slice(0, 10);
-      const before = (await s2.adminMetrics({ days: 7, today, timezone: "UTC" })).latency.n;
+      const before = (await s2.adminMetrics({ days: 1, today: RUN_TIMING_DATE, timezone: "UTC" })).latency.n;
 
-      const a = await s2.recordAnalysis(userId, today, "photo");
-      const b = await s2.recordAnalysis(userId, today, "photo");
+      const a = await s2.recordAnalysis(userId, RUN_TIMING_DATE, "photo");
+      const b = await s2.recordAnalysis(userId, RUN_TIMING_DATE, "photo");
       expect(await s2.recordTiming(userId, a, { queue: 100, firstItem: 1000, total: 3000 })).toBe(true);
       // A JSON-path turn never streamed an item: queue and total, no firstItem.
       expect(await s2.recordTiming(userId, b, { queue: 300, firstItem: null, total: 5000 })).toBe(true);
       // A write to a row that is not there (or not this user's) lands nowhere.
       expect(await s2.recordTiming(userId, "999999999", { queue: 1, firstItem: 1, total: 1 })).toBe(false);
 
-      const m = await s2.adminMetrics({ days: 7, today, timezone: "UTC" });
+      const m = await s2.adminMetrics({ days: 1, today: RUN_TIMING_DATE, timezone: "UTC" });
       expect(m.latency.n).toBe(before + 2);
+      expect(m.latency.queue.p50).toBe(100);
       expect(m.latency.firstItem.p50).toBe(1000);
-      expect(m.latency.total.p95).toBeGreaterThanOrEqual(m.latency.total.p50 ?? 0);
-      expect(m.latency.queue.p50).toBeGreaterThan(0);
+      expect(m.latency.total.p95).toBe(5000);
     });
 
     // ── The paid tier ──────────────────────────────────────────────────────────────────────
@@ -2376,6 +2376,216 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.chatBefore(a, null, 1))[0]!.text).toBeNull();
     });
 
+    describe("held messages", () => {
+      const user = async () => (await (await open()).upsertDeviceUser(device(), "en")).userId;
+      const hold = (clientId: string, over: Record<string, unknown> = {}) => ({
+        clientId, text: `held ${clientId}`, capturedAt: "2026-08-01T12:30:00.000Z", timezone: "Europe/Berlin",
+        maxActive: 2, ...over,
+      });
+
+      it("holds once per client id, writes the user's line once, and reserves eight thread positions", async () => {
+        const s = await open();
+        const u = await user();
+        const other = await user();
+        const first = await s.holdMessage(u, hold("h1"));
+        expect(first).not.toBe("cap");
+        if (first === "cap") throw new Error("cap");
+        expect(first.state).toBe("held");
+        expect(first.answerSeqs).toHaveLength(8);
+        expect(Math.min(...first.answerSeqs)).toBeGreaterThan(first.lineSeq);
+
+        const correction = await s.holdMessage(u, hold("hc", { focusMealId: crypto.randomUUID(), focusMealNote: true, maxActive: 3 }));
+        if (correction === "cap") throw new Error("cap");
+        expect(correction.focusMealNote).toBe(true);
+
+        const again = await s.holdMessage(u, hold("h1", { text: "a replay may differ on the wire" }));
+        expect(again).not.toBe("cap");
+        if (again === "cap") throw new Error("cap");
+        expect(again.clientId).toBe("h1");
+        const lines = await s.chatBefore(u, null, 10);
+        const own = lines.filter((m) => m.clientId === "h1");
+        expect(own).toHaveLength(1);
+        expect(own[0]!.seq).toBe(first.lineSeq);
+        expect(own[0]!.text).toBe("held h1");
+        expect(own[0]!.heldState).toBe("held");
+        expect(await s.getHeldMessage(other, "h1")).toBeNull();
+      });
+
+      it("counts active held messages against the cap and stores nothing past it", async () => {
+        const s = await open();
+        const u = await user();
+        expect(await s.holdMessage(u, hold("h1"))).not.toBe("cap");
+        expect(await s.holdMessage(u, hold("h2"))).not.toBe("cap");
+        expect(await s.holdMessage(u, hold("h3"))).toBe("cap");
+        expect((await s.chatBefore(u, null, 10)).filter((m) => m.clientId === "h3")).toHaveLength(0);
+        expect(await s.getHeldMessage(u, "h3")).toBeNull();
+      });
+
+      it("releases once under a race, oldest first, and only after the previous one settled", async () => {
+        const s = await open();
+        const u = await user();
+        await s.holdMessage(u, hold("h1"));
+        await s.holdMessage(u, hold("h2"));
+
+        const race = await Promise.all([s.releaseNextHeldMessage(u), s.releaseNextHeldMessage(u)]);
+        expect(race.filter((r) => r !== "busy" && r !== null)).toHaveLength(1);
+        const first = race.find((r) => typeof r === "object" && r !== null);
+        if (first === undefined) throw new Error("no release");
+        expect(first.clientId).toBe("h1");
+        expect(first.state).toBe("released");
+        expect(await s.releaseNextHeldMessage(u)).toBe("busy");
+
+        expect(await s.settleHeldMessage(u, "h1", "answered")).toBe(true);
+        const second = await s.releaseNextHeldMessage(u);
+        expect(second).not.toBe("busy");
+        if (!second || second === "busy") throw new Error("no second release");
+        expect(second.clientId).toBe("h2");
+      });
+
+      it("writes the answer in the reserved positions, under its own message and before later lines", async () => {
+        const s = await open();
+        const u = await user();
+        const held = await s.holdMessage(u, hold("h1"));
+        if (held === "cap") throw new Error("cap");
+        await s.appendChat(u, [{ role: "user", kind: "text", text: "live after it" }]);
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        const pendingId = crypto.randomUUID();
+        await s.putPending({
+          id: pendingId, userId: u, analysis: meal(u), date: "2026-08-01", expiresAt: Date.now() + 600_000,
+          capturedAt: "2026-08-01T12:30:00.000Z", heldClientId: "h1",
+        });
+        expect(await s.writeHeldAnswer(u, "h1", { pendingId, mealId: null, intent: "meal", analysisId: "42" }, [
+          { role: "assistant", kind: "text", text: "answer one", speaker: "gabie" },
+          { role: "assistant", kind: "text", text: "answer two", speaker: "gabie" },
+        ])).toBe(true);
+
+        const thread = (await s.chatBefore(u, null, 10)).reverse();
+        expect(thread.map((m) => m.text)).toEqual(["held h1", "answer one", "answer two", "live after it"]);
+        expect(thread[0]!.pendingId).toBe(pendingId);
+        expect(thread[0]!.intent).toBe("meal");
+        expect(thread[0]!.analysisId).toBe("42");
+        expect(thread[1]!.seq).toBe(held.answerSeqs[0]!);
+        expect(thread[2]!.seq).toBe(held.answerSeqs[1]!);
+        const beforeSecondAnswer = await s.chatBefore(u, thread[2]!.seq, 10);
+        expect(beforeSecondAnswer.reverse().map((m) => m.text)).toEqual(["held h1", "answer one"]);
+        // The answer and the terminal state are one write: a worker cannot die between them and
+        // leave a visible answer on a row still marked as running. The words are no longer needed
+        // in the held row once that answer stands: the thread line is their one copy.
+        expect((await s.getHeldMessage(u, "h1"))!).toMatchObject({ state: "answered", text: "" });
+        // The delete API may have read the line before the answer patched it. The store write
+        // itself therefore drops an offer this held message made, or a delete in that race would
+        // leave a confirmable card with no line behind it.
+        expect(await s.getPending(u, pendingId)).not.toBeNull();
+        expect(await s.deleteLine(u, thread[0]!.id)).toBe(true);
+        expect(await s.getPending(u, pendingId)).toBeNull();
+      });
+
+      it("clears the words when the row settles or its line is deleted, in every state", async () => {
+        const s = await open();
+        const u = await user();
+        const lineOf = async (clientId: string) =>
+          (await s.chatBefore(u, null, 30)).find((m) => m.clientId === clientId)?.id;
+
+        await s.holdMessage(u, hold("answered"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.settleHeldMessage(u, "answered", "answered")).toBe(true);
+        expect((await s.getHeldMessage(u, "answered"))?.text).toBe("");
+
+        await s.holdMessage(u, hold("failed"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.settleHeldMessage(u, "failed", "failed")).toBe(true);
+        expect((await s.getHeldMessage(u, "failed"))).toMatchObject({ state: "failed", text: "" });
+        expect(await s.deleteLine(u, (await lineOf("failed"))!)).toBe(true);
+        expect((await s.getHeldMessage(u, "failed"))).toMatchObject({ state: "failed", text: "" });
+
+        await s.holdMessage(u, hold("running"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.deleteLine(u, (await lineOf("running"))!)).toBe(true);
+        expect((await s.getHeldMessage(u, "running"))).toMatchObject({ state: "removed", text: "" });
+
+        await s.holdMessage(u, hold("waiting"));
+        expect(await s.deleteLine(u, (await lineOf("waiting"))!)).toBe(true);
+        expect((await s.getHeldMessage(u, "waiting"))).toMatchObject({ state: "removed", text: "" });
+      });
+
+      it("names the holders whose access is live, in one read", async () => {
+        const s = await open();
+        const unpaid = await user();
+        const subscribed = await user();
+        const lifetime = await user();
+        const freeWeek = await user();
+        const banked = await user();
+        const lapsed = await user();
+        const answered = await user();
+        for (const u of [unpaid, subscribed, lifetime, freeWeek, banked, lapsed, answered]) {
+          expect(await s.holdMessage(u, { clientId: `scan-${u}`, text: "scan", maxActive: 1 })).not.toBe("cap");
+        }
+
+        const now = Date.now();
+        const iso = (ms: number) => new Date(ms).toISOString();
+        expect(await s.putEntitlement(subscribed, { expiresAt: iso(now + 86_400_000), productId: "monthly", eventAt: iso(now) })).toBe(true);
+        expect(await s.putEntitlement(lifetime, { lifetimeProductId: "lifetime", productId: "lifetime", eventAt: iso(now) })).toBe(true);
+        expect(await s.putEntitlement(lapsed, { expiresAt: iso(now - 1_000), productId: "monthly", eventAt: iso(now) })).toBe(true);
+        expect(await s.putEntitlement(answered, { expiresAt: iso(now + 86_400_000), productId: "monthly", eventAt: iso(now) })).toBe(true);
+        expect(await s.releaseNextHeldMessage(answered)).not.toBe("busy");
+        expect(await s.settleHeldMessage(answered, `scan-${answered}`, "answered")).toBe(true);
+
+        // The dated week is access without a purchase record, and the scan must read it too.
+        expect(await s.redeemReferral(freeWeek, (await s.referralOf(subscribed))!.code, 7)).toBe("ok");
+
+        // A reward banked behind a subscription becomes access when the lapse folds it: the query
+        // cannot stop at `entitlement_expires_at` or it misses exactly the holder a grant was for.
+        expect(await s.putEntitlement(banked, { expiresAt: iso(now + 30 * 86_400_000), productId: "monthly", eventAt: iso(now - 40_000) })).toBe(true);
+        const bankedFriend = await user();
+        expect(await s.redeemReferral(bankedFriend, (await s.referralOf(banked))!.code, 7)).toBe("ok");
+        expect(await s.grantReferralWeek(bankedFriend, iso(now + 2_000), 7, `scan-tx-${RUN}`, "")).toBe(true);
+        expect(await s.putEntitlement(banked, { expiresAt: iso(now - 2_000), productId: "monthly", eventAt: iso(now + 3_000) })).toBe(true);
+
+        // Postgres persists across the whole contract suite, and this read is deliberately cross-account:
+        // exact equality would measure other tests' fixtures, not access. Inclusion is the assertion —
+        // the entitled holders are there, and the three without live access are not.
+        const accessible = await s.accessibleHeldAccounts(now + 500);
+        for (const u of [subscribed, lifetime, freeWeek, banked]) expect(accessible).toContain(u);
+        for (const u of [unpaid, lapsed, answered]) expect(accessible).not.toContain(u);
+      });
+
+      it("follows the transition table and no other move", async () => {
+        const s = await open();
+        const u = await user();
+        await s.holdMessage(u, hold("h1"));
+        expect(await s.settleHeldMessage(u, "h1", "answered")).toBe(false);
+        expect((await s.getHeldMessage(u, "h1"))!.state).toBe("held");
+        expect(await s.removeHeldMessage(u, "h1")).toBe(true);
+        expect((await s.getHeldMessage(u, "h1"))!.state).toBe("removed");
+        expect(await s.removeHeldMessage(u, "h1")).toBe(false);
+        expect(await s.releaseNextHeldMessage(u)).toBeNull();
+
+        await s.holdMessage(u, hold("h2"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.removeHeldMessage(u, "h2")).toBe(true);
+        expect((await s.getHeldMessage(u, "h2"))!.state).toBe("removed");
+        expect(await s.settleHeldMessage(u, "h2", "failed")).toBe(false);
+
+        await s.holdMessage(u, hold("h2b"));
+        expect(await s.releaseNextHeldMessage(u)).not.toBe("busy");
+        expect(await s.settleHeldMessage(u, "h2b", "failed")).toBe(true);
+        expect((await s.chatBefore(u, null, 10)).find((m) => m.clientId === "h2b")?.heldState).toBe("failed");
+        expect(await s.settleHeldMessage(u, "h2b", "answered")).toBe(false);
+      });
+
+      it("moves with a merge, goes with account deletion, and never reads across users", async () => {
+        const s = await open();
+        const anon = await user();
+        const real = await user();
+        await s.holdMessage(anon, hold("h1"));
+        expect(await s.mergeUsers(anon, real)).not.toBe("gone");
+        expect((await s.getHeldMessage(real, "h1"))?.text).toBe("held h1");
+        expect(await s.getHeldMessage(anon, "h1")).toBeNull();
+        await s.deleteUser(real);
+        expect(await s.getHeldMessage(real, "h1")).toBeNull();
+      });
+    });
+
     it("keeps who spoke an assistant line, and Calodex is the default", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
@@ -3265,6 +3475,29 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.pendingsFor(u)).toEqual([]);
       expect(await s.landPending(u, { ...meal(u), id: b.id })).toBe(false);
       expect(await s.getMeal(u, b.id)).toBeNull();
+    });
+
+    it("keeps another held message's offer when one proposal lands, and carries the typing time", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const typed = "2026-08-01T12:30:00.000Z";
+      const offer = (heldClientId: string | null) => ({
+        id: crypto.randomUUID(), userId: u, analysis: meal(u), date: "2026-08-17", expiresAt: Date.now() + 600_000,
+        capturedAt: typed, heldClientId,
+      });
+      const ordinary = offer(null);
+      const first = offer("held-one");
+      const second = offer("held-two");
+      await s.putPending(ordinary);
+      await s.putPending(first);
+      await s.putPending(second);
+      expect((await s.getPending(u, first.id))?.capturedAt).toBe(typed);
+      expect((await s.getPending(u, first.id))?.heldClientId).toBe("held-one");
+
+      expect(await s.landPending(u, { ...meal(u), id: first.id })).toBe(true);
+      expect((await s.pendingsFor(u)).map((p) => p.id)).toEqual([second.id]);
+      expect(await s.landPending(u, { ...meal(u), id: second.id })).toBe(true);
+      expect(await s.pendingsFor(u)).toEqual([]);
     });
 
     it("counts photo analyses per user and every analysis in the day's metrics", async () => {
@@ -4504,13 +4737,16 @@ function contract(name: string, make: () => Promise<Store>) {
           (async () => { await s.setChannel(moved, "testflight"); await s.setChannel(moved, "appstore"); })(),
         ]);
         // Every page, not the first: the store is shared with other suites, so one page of ten can
-        // hold none of these accounts. The walk ends on the null cursor, never on a count.
+        // hold none of these accounts. The walk ends on the null cursor, never on a count, and it
+        // is BOUNDED ABOVE — the history suites leave accounts the store clock dates far ahead, so
+        // an unbounded walk pages them all before reaching these five (#1400).
+        const until = new Date();
         const listed = async (channel?: "appstore" | "testflight" | "dev" | "unknown") => {
           const ids = new Set<string>();
           let cursor: string | undefined;
           do {
             const page = await s.adminListUsers({
-              limit: 10, today: "2026-11-15", from: since, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
+              limit: 10, today: "2026-11-15", from: since, to: until, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
             });
             for (const r of page.rows) ids.add(r.userId);
             cursor = page.nextCursor ?? undefined;
@@ -6435,11 +6671,16 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       const referrer = await s.createUser("en");
       const friend = await s.createUser("en");
       expect(await s.bonusUntil(friend)).toBeNull();
+      expect(await s.referrerOf(friend)).toBeNull();
 
       expect(await s.redeemReferral(friend, await codeOf(s, referrer), 7)).toBe("ok");
       expect(await s.bonusUntil(friend)).toBe(at(7));
       expect((await s.referralOf(friend))!.applied).toBe(true);
       expect((await s.referralOf(friend))!.referredBy).toBe(await codeOf(s, referrer));
+      // The release hook needs the referrer's id, keys only: null before a code applies and for the referrer.
+      expect(await s.referrerOf(friend)).toBe(referrer);
+      expect(await s.referrerOf(referrer)).toBeNull();
+      expect(await s.referrerOf(crypto.randomUUID())).toBeNull();
       expect(await s.referralOf(referrer)).toMatchObject({ applied: false, referredBy: null, joined: 1, subscribed: 0, daysEarned: 0 });
 
       // A second code, or the same one again, is refused and grants nothing more.
@@ -6998,6 +7239,19 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(raced.filter(Boolean)).toHaveLength(1);
       expect(await s.bonusUntil(referrer)).toBe(at(7));
       expect(await s.referralOf(referrer)).toMatchObject({ subscribed: 1, daysEarned: 7 });
+    });
+
+    // Postgres compares ids as uuids, which upper case satisfies; the advisory key and the grant
+    // look-up are text, so a delivery lowers the id once — an upper-cased id is the same account.
+    it("delivers a reward for an upper-cased account id", async () => {
+      const s = await open();
+      const referrer = await s.createUser("en");
+      const friend = await s.createUser("en");
+      await s.redeemReferral(friend, await codeOf(s, referrer), 7);
+      expect(await s.grantReferralWeek(friend.toUpperCase(), at(0), 7, `txn-uc-${RUN}`, "")).toBe(true);
+      expect(await s.bonusUntil(referrer)).toBe(at(7));
+      expect(await s.revokeReferralWeek(friend.toUpperCase(), `txn-uc-${RUN}`)).toBe(true);
+      expect(await s.bonusUntil(referrer)).toBe(at(0));
     });
 
     // Must-fix (#597 review): a refund of the period that earned the reward takes the reward back —
@@ -7987,6 +8241,76 @@ if (PG_URL) {
       }
     });
   });
+
+  // POSTGRES ONLY because the memory store keys its maps on the id string, so a cased id names
+  // nobody there at all. RevenueCat's app_user_id passes its id check un-lowered: the uuid
+  // columns still match it, so the store must decide on the row it locked — a lookup keyed on
+  // the caller's string misses and reads 'never bought', and a stale event that applies then
+  // erases the lifetime unlock.
+  describe("a subscription delivery under an upper-cased id — postgres", () => {
+    it("refuses the stale event, applies the newer one, and keeps the unlock both times", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const { userId } = await s.upsertDeviceUser(device(), "en");
+        await s.putEntitlement(userId, {
+          expiresAt: "2026-09-24T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-14T10:00:00.000Z",
+        });
+        await s.putEntitlement(userId, {
+          lifetimeProductId: "lifetime", productId: "lifetime", eventAt: "2026-08-15T10:00:00.000Z",
+        });
+        const upper = userId.toUpperCase();
+        expect(await s.putEntitlement(upper, {
+          expiresAt: "2026-10-01T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-13T10:00:00.000Z",
+        })).toBe(false);
+        expect(await s.getEntitlement(userId)).toMatchObject({
+          expiresAt: "2026-09-24T10:00:00.000Z", lifetimeProductId: "lifetime",
+        });
+        expect(await s.putEntitlement(upper, {
+          expiresAt: "2026-10-24T10:00:00.000Z", productId: "yearly", eventAt: "2026-08-20T10:00:00.000Z",
+        })).toBe(true);
+        expect(await s.getEntitlement(userId)).toMatchObject({
+          expiresAt: "2026-10-24T10:00:00.000Z", lifetimeProductId: "lifetime", productId: "yearly",
+        });
+      } finally {
+        await s.close();
+      }
+    });
+  });
+
+  // Same case gap, the safe side of it (#1399): `moveEntitlement` read both records off a map
+  // keyed on Postgres's lowercase ids, so a caller-cased id missed and the transfer answered
+  // false. A delivery can still be lost — RevenueCat retries and gives up — so the ids are
+  // lowered once at the boundary, the way `grantReferralWeek` already does.
+  describe("an entitlement transfer under an upper-cased id — postgres", () => {
+    const sub = { expiresAt: "2026-10-24T10:00:00.000Z", productId: "monthly", eventAt: "2026-08-20T10:00:00.000Z" };
+    it("moves the period whichever side's id is cased", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const mk = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+        const [a, b, c, d] = [await mk(), await mk(), await mk(), await mk()];
+        await s.putEntitlement(a, sub);
+        expect(await s.moveEntitlement(a.toUpperCase(), b, "2026-08-21T10:00:00.000Z")).toBe(true);
+        expect(await s.getEntitlement(b)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+        expect(await s.getEntitlement(a)).toMatchObject({ expiresAt: null });
+        await s.putEntitlement(c, sub);
+        expect(await s.moveEntitlement(c, d.toUpperCase(), "2026-08-21T10:00:00.000Z")).toBe(true);
+        expect(await s.getEntitlement(d)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+      } finally {
+        await s.close();
+      }
+    });
+    it("still answers false when from and into are one account in two cases", async () => {
+      const s = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      try {
+        const { userId } = await s.upsertDeviceUser(device(), "en");
+        await s.putEntitlement(userId, sub);
+        expect(await s.moveEntitlement(userId.toUpperCase(), userId, "2026-08-21T10:00:00.000Z")).toBe(false);
+        expect(await s.getEntitlement(userId)).toMatchObject({ expiresAt: "2026-10-24T10:00:00.000Z" });
+      } finally {
+        await s.close();
+      }
+    });
+  });
   pendingLifetime("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   pairingCodes("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
   mcpCredentials("postgres", (o) => postgresStore(PG_URL, { ...o, maxConnections: TEST_POOL }));
@@ -8649,7 +8973,9 @@ if (PG_URL) {
         .map(([name]) => name)
         .sort();
       expect(unscoped).toEqual([
-        "adminListUsers", "adminMetrics",
+        // The rare scan learns which holders already have access in one read; it reads keys only,
+        // never content, and every later write is scoped back to the account it answers for.
+        "accessibleHeldAccounts", "adminListUsers", "adminMetrics",
         // #812: the per-account onboarding flow — the admin's own cross-account read, like the
         // funnel above it; staff exclusion is the method's job, the route names the account.
         "adminOnboardingFlow",
@@ -8671,7 +8997,8 @@ if (PG_URL) {
         // #899: the referrer is found by code, rewarded from a webhook, and its friends counted —
         // each of these touches a second account's row by design.
         "grantReferralWeek",
-        "hasAdmin", "heartbeatJobs", "identityFor",
+        "hasAdmin", "heartbeatJobs",
+        "identityFor",
         // ieat-app#3167: screen templates and their assets are global content, like onboarding_content.
         "issueSponsorCode", "knownTemplateAssets",
         "listCampaigns", "listOnboardingExperiments", "listPushTemplates", "listScreenTemplates",

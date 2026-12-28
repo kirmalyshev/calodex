@@ -1,0 +1,754 @@
+// Referral rewards delivered at the same time on real Postgres (#1381).
+//
+// One pair of deliveries at once must equal one of the two serial orders — never a third state,
+// and never a deadlock (40P01). Every scenario here ran against `main` first: where `main`
+// deadlocked, an issue names it and this change is what closes it.
+//
+// Postgres only — the memory store is single-threaded, so there is nothing to race. Loud-skip
+// outside `./dev test`, like the access-history net.
+
+import { SQL } from "bun";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { AccessRuntime, canonical, HISTORY_BASE_MS, HISTORY_DAY_MS } from "./entitlement-history.testkit.ts";
+import { postgresStore } from "./store.pg.ts";
+import type { Store } from "./store.ts";
+
+const PG_URL = process.env.TEST_DATABASE_URL;
+const TEST_POOL = 4;
+const clock = { now: HISTORY_BASE_MS };
+const iso = (ms: number): string => new Date(ms).toISOString();
+const RACE_REPEATS = Math.max(1, Number.parseInt(process.env.EAIT_REFERRAL_RACE_REPEATS ?? "8", 10));
+
+let pg: Store | undefined;
+let probe: SQL | undefined;
+let probe2: SQL | undefined;
+let probe3: SQL | undefined;
+let mutator: SQL | undefined;
+
+beforeAll(async () => {
+  if (PG_URL !== undefined) {
+    pg = await postgresStore(PG_URL, { maxConnections: TEST_POOL, now: () => clock.now });
+    probe = new SQL(PG_URL, { max: 1 }); // raw connections for the row gates below — one tx each
+    probe2 = new SQL(PG_URL, { max: 1 });
+    probe3 = new SQL(PG_URL, { max: 1 });
+    mutator = new SQL(PG_URL, { max: 1 }); // moves a grant's referrer while a retried try is parked
+  }
+});
+afterAll(async () => {
+  await probe?.close();
+  await probe2?.close();
+  await probe3?.close();
+  await mutator?.close();
+  await pg?.close();
+});
+
+type RaceOp = { name: string; run: (rt: AccessRuntime) => Promise<unknown> };
+type RacePrepare = (rt: AccessRuntime) => Promise<void>;
+const none: RacePrepare = async () => {};
+
+interface RaceResult {
+  outcomes: Record<string, unknown>;
+  state: string;
+}
+
+/** This run's `referral_grants` rows normalised to slots — the bucket is what a relabel writes. */
+const grantsState = async (rt: AccessRuntime, accounts: number): Promise<unknown[]> => {
+  const ids = await Promise.all(Array.from({ length: accounts }, (_, n) => rt.id(n)));
+  const slot = new Map(ids.map((id, n) => [id, n]));
+  const rows = await readUnscoped(mutator!,
+    `select referrer_id::text as r, referred_id::text as f, bucket, revoked_at is not null as revoked
+       from referral_grants where referred_id = any($1::uuid[]) order by referred_id`,
+    [`{${ids.join(",")}}`]);
+  return (rows as { r: string; f: string; bucket: string; revoked: boolean }[])
+    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }));
+};
+
+const raceState = async (rt: AccessRuntime, accounts: number, withGrants: boolean): Promise<string> =>
+  canonical({
+    accounts: await rt.snapshotAccounts(accounts),
+    ...(withGrants ? { grants: await grantsState(rt, accounts) } : {}),
+  });
+
+const runOps = async (ops: RaceOp[], order: number[], prepare: RacePrepare, accounts: number, withGrants: boolean): Promise<RaceResult> => {
+  clock.now = HISTORY_BASE_MS;
+  const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+  await rt.createAccounts(accounts);
+  await prepare(rt);
+  const outcomes: Record<string, unknown> = {};
+  for (const index of order) {
+    const op = ops[index]!;
+    outcomes[op.name] = await op.run(rt);
+  }
+  return { outcomes, state: await raceState(rt, accounts, withGrants) };
+};
+
+/** Rows the race gates on: `user` holds the users row, `grantOf` the grant row of that friend. */
+type RaceGate = { user?: number; grantOf?: number };
+
+const holdRow = async (sql: SQL, sqlText: string, id: string): Promise<() => Promise<void>> => {
+  await sql`begin`;
+  await sql`select set_config('app.unscoped', 'on', true)`;
+  const held = await sql.unsafe(`${sqlText} for update`, [id]);
+  if (held.length === 0) {
+    await sql`rollback`;
+    throw new Error(`gate locked 0 rows for ${id} (${sqlText})`);
+  }
+  return async () => { await sql`rollback`; };
+};
+
+/**
+ * A held transaction-scoped advisory key — the exact one `lockAccounts` takes. An op whose
+ * `lockAccounts` set contains the account parks on it BEFORE it locks a row, so whatever is
+ * written while it waits is what its try reads.
+ */
+const holdAdvisory = async (sql: SQL, uuid: string): Promise<() => Promise<void>> => {
+  await sql`begin`;
+  await sql`select pg_advisory_xact_lock(hashtext('account:' || ${uuid}::uuid::text))`;
+  return async () => { await sql`rollback`; };
+};
+
+/** A read with RLS off on a connection of our own — for assertions on the written state. */
+const readUnscoped = async (sql: SQL, text: string, params: unknown[] = []): Promise<unknown[]> => {
+  await sql`begin`;
+  await sql`select set_config('app.unscoped', 'on', true)`;
+  try {
+    return await sql.unsafe(text, params);
+  } finally {
+    await sql`rollback`;
+  }
+};
+
+/** Wait until a backend is parked on the advisory key `lockAccounts` would take for `uuid`. */
+const waitAdvisoryPark = async (sql: SQL, uuid: string): Promise<void> => {
+  for (let i = 0; i < 500; i++) {
+    const [{ n }] = await sql`select count(*)::int as n from pg_locks
+      where locktype = 'advisory' and not granted
+        and objid = hashtext('account:' || ${uuid}::uuid::text)`;
+    if ((n as number) > 0) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`nothing parked on the account key of ${uuid}`);
+};
+
+/** Wait until a backend of this database is parked on a row lock, and answer its pid. */
+const waitRowPark = async (sql: SQL): Promise<number> => {
+  const pid = await waitRowParks(sql, 1);
+  return pid[0]!;
+};
+
+/** Wait until `n` backends of this database are parked on row locks, and answer their pids. */
+const waitRowParks = async (sql: SQL, n: number): Promise<number[]> => {
+  for (let i = 0; i < 500; i++) {
+    // A `for update` wait shows as 'transactionid' and carries no `database` — scope by the
+    // waiting backend's database instead.
+    const rows = await sql`select l.pid::int as pid from pg_locks l
+      join pg_stat_activity a on a.pid = l.pid
+      where not l.granted and l.locktype <> 'advisory' and a.datname = current_database()`;
+    if (rows.length >= n) return (rows as { pid: number }[]).slice(0, n).map((r) => r.pid);
+    await Bun.sleep(10);
+  }
+  throw new Error(`fewer than ${n} parked on rows`);
+};
+
+/** Wait until `n` backends of this database hold ANY ungranted lock — row or advisory. */
+const waitParks = async (sql: SQL, n: number): Promise<void> => {
+  for (let i = 0; i < 500; i++) {
+    const [{ c }] = await sql`select count(*)::int as c from pg_locks l
+      join pg_stat_activity a on a.pid = l.pid
+      where not l.granted and a.datname = current_database()`;
+    if ((c as number) >= n) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`fewer than ${n} ungranted locks`);
+};
+
+const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate, withGrants = false): Promise<RaceResult> => {
+  clock.now = HISTORY_BASE_MS;
+  const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+  await rt.createAccounts(accounts);
+  await prepare(rt);
+  // A barrier tx on each gated row, on connections of our own. The ops park behind them — the
+  // OTHER writer on the grant row, the payment on the users row. Releasing the grant first lets
+  // the waiting writer take it and reach the users row the payment already wants; releasing that
+  // lets the payment hold it and reach the grant the writer holds — the lock cycle forms on
+  // schedule instead of inside a lucky sleep. With the grants-before-users fix the ops wait while
+  // holding only advisory keys, and the release orders a plain serial run.
+  const releaseUser = gate?.user !== undefined
+    ? await holdRow(probe!, `select 1 from users where id = $1::uuid`, await rt.id(gate.user))
+    : undefined;
+  const releaseGrant = await (async () => {
+    if (gate?.grantOf === undefined) return undefined;
+    try {
+      return await holdRow(probe2!, `select 1 from referral_grants where referred_id = $1::uuid`, await rt.id(gate.grantOf));
+    } catch (error) {
+      await releaseUser?.();
+      throw error;
+    }
+  })();
+  const pending: Promise<readonly [string, unknown]>[] = [];
+  const launch = (op: RaceOp) => pending.push((async () => {
+    try {
+      return [op.name, await op.run(rt)] as const;
+    } catch (error) {
+      return [op.name, `ERROR: ${error instanceof Error ? error.message : String(error)}`] as const;
+    }
+  })());
+  if (releaseUser !== undefined && releaseGrant === undefined) {
+    // STAGED, only a users barrier: the FIRST op parks on it holding everything it took before;
+    // the second launches after that park is seen, so it is the one mid-flight when the barrier
+    // drops — no waiting for a second waiter that a completed op never becomes (#1391).
+    launch(ops[0]!);
+    await waitRowParks(probe!, 1);
+    launch(ops[1]!);
+    // Any locktype — a gated op can park on an advisory key before it ever reaches a row.
+    await waitParks(probe!, 2);
+    await releaseUser();
+  } else {
+    for (const op of ops) launch(op);
+    if (releaseUser !== undefined || releaseGrant !== undefined) {
+      for (let i = 0; i < 250; i++) { // wait until both ops are parked on the gates
+        const [{ n }] = await probe!`select count(*)::int as n from pg_locks where not granted`;
+        if ((n as number) >= 2) break;
+        await Bun.sleep(20);
+      }
+      await Bun.sleep(300); // settle past the park
+      await releaseGrant?.();
+      await Bun.sleep(300); // the grant winner now reaches the users row and parks again
+      await releaseUser?.();
+    }
+  }
+  const pairs = await Promise.all(pending);
+  return { outcomes: Object.fromEntries(pairs), state: await raceState(rt, accounts, withGrants) };
+};
+
+const sameResult = (a: RaceResult, b: RaceResult): boolean =>
+  canonical(a.outcomes) === canonical(b.outcomes) && a.state === b.state;
+
+/**
+ * The concurrent answer is one of the serial orders — or a delivery failed, which is named in the
+ * failure rather than allowed to look like a wrong answer.
+ */
+async function expectRace(ops: RaceOp[], prepare: RacePrepare, accounts: number, gate?: RaceGate, withGrants = false): Promise<void> {
+  const serial = [
+    await runOps(ops, [0, 1], prepare, accounts, withGrants),
+    await runOps(ops, [1, 0], prepare, accounts, withGrants),
+  ];
+  for (let i = 0; i < RACE_REPEATS; i++) {
+    const concurrent = await runConcurrent(ops, prepare, accounts, gate, withGrants);
+    const errors = Object.entries(concurrent.outcomes)
+      .filter(([, v]) => typeof v === "string" && v.startsWith("ERROR:"))
+      .map(([name, v]) => `${name}: ${v}`);
+    if (errors.length > 0) throw new Error(`race iteration ${i}: a delivery failed — ${errors.join("; ")}`);
+    expect(
+      serial.some((s) => sameResult(s, concurrent)),
+      `race iteration ${i} found a third state\nconcurrent: ${canonical(concurrent)}\nserial orders: ${serial.map(canonical).join("\n")}`,
+    ).toBe(true);
+  }
+}
+
+const invite = (referrer: number, friend: number, days = 7) =>
+  async (rt: AccessRuntime) => { await rt.apply({ id: 1, kind: "invite", referrer, friend, days }); };
+
+
+const reward = (friend: number, series: number, days: number, tx: number, at: string, id = 2) =>
+  (rt: AccessRuntime) => rt.apply(
+    { id, kind: "reward", friend, series, days, eventOffsetMs: 0, tx }, at,
+  );
+
+const refund = (friend: number, series: number, tx: number, id = 3) =>
+  (rt: AccessRuntime) => rt.apply({ id, kind: "refund-reward", friend, series, tx });
+
+const purchase = (account: number, at: string, id = 4) =>
+  (rt: AccessRuntime) => rt.apply(
+    { id, kind: "purchase", account, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 }, at,
+  );
+
+const renewal = (account: number, at: string, id = 7) =>
+  (rt: AccessRuntime) => rt.apply(
+    { id, kind: "renewal", account, product: "monthly", durationDays: 30, trial: false, eventOffsetMs: 0 }, at,
+  );
+
+const lifetime = (account: number, product: string, at: string, id = 8) =>
+  (rt: AccessRuntime) => rt.apply({ id, kind: "lifetime", account, product, eventOffsetMs: 0 }, at);
+
+const transfer = (from: number, to: number, at: string, id = 9) =>
+  (rt: AccessRuntime) => rt.apply({ id, kind: "transfer", from, to, eventOffsetMs: 0 }, at);
+
+const merge = (from: number, to: number, id = 5) =>
+  (rt: AccessRuntime) => rt.apply({ id, kind: "merge", from, to });
+
+const deleteAccount = (slot: number) =>
+  async (rt: AccessRuntime) => { await rt.store.deleteUser(await rt.id(slot)); };
+
+if (PG_URL !== undefined) {
+  describe("referral rewards at the same time on Postgres", () => {
+    const t0 = iso(HISTORY_BASE_MS);
+
+    it("the same payment twice", async () => {
+      await expectRace(
+        [
+          { name: "first", run: reward(1, 0, 7, 0, t0) },
+          { name: "second", run: reward(1, 0, 7, 0, t0, 6) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and its refund", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "refund", run: refund(1, 0, 0) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and the referrer's own purchase", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "purchase", run: purchase(0, t0) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and a sign-in merge of the referrer", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "merge", run: merge(0, 2) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and a sign-in merge of the friend", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "merge", run: merge(1, 2) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and the friend merging into its own referrer", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "merge", run: merge(1, 0) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and the friend's account deleted", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "delete", run: deleteAccount(1) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and the referrer's account deleted", async () => {
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "delete", run: deleteAccount(0) },
+        ],
+        invite(0, 1), 3,
+      );
+    }, 60_000);
+
+    it("a payment and the delete of an account the referrer and it referred each other", async () => {
+      // deleteUser(X) cascades to referral_grants on referred_id AND referrer_id and `set null`s
+      // the friends' referred_by: while a friend of the referrer pays, the payment's grant-set lock
+      // holds X's grant (referrer R) and wants users(R) — which the delete's set-null already holds
+      // while its cascade wants that grant. The delete locks the grant set first, referred_id order.
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt); // 1 is referred by 0 — its grant names referrer 0
+        await invite(1, 0)(rt); // 0 is referred by 1 — the delete's set-null wants users(0)
+        await invite(0, 2)(rt); // 2 is referred by 0 — the paying friend
+        await purchase(0, t0)(rt); // referrer 0 is paying, so 1's reward banks
+        await reward(1, 0, 7, 0, t0)(rt); // grant{referred_id: 1, referrer_id: 0}, banked
+        // eventOffsetMs 1: an eventAt equal to the purchase's is refused as stale by putEntitlement.
+        await rt.apply(
+          { id: 9, kind: "refund-subscription", account: 0, product: "monthly", eventOffsetMs: 1, endOffsetMs: -2 },
+        ); // 0's period lapses — 2's reward folds the bank into a date and relabels grant{1,0}
+      };
+      await expectRace(
+        [
+          { name: "payment", run: reward(2, 1, 7, 0, t0) },
+          { name: "delete", run: deleteAccount(1) },
+        ],
+        prepare, 4, { user: 0, grantOf: 1 },
+      );
+    }, 60_000);
+
+    it("a refund and a sign-in merge of the friend", async () => {
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt);
+        await reward(1, 0, 7, 0, t0)(rt);
+      };
+      await expectRace(
+        [
+          { name: "refund", run: refund(1, 0, 0) },
+          { name: "merge", run: merge(1, 2) },
+        ],
+        prepare, 3,
+      );
+    }, 60_000);
+
+    it("two friends of one referrer", async () => {
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt);
+        await invite(0, 2)(rt);
+      };
+      await expectRace(
+        [
+          { name: "first", run: reward(1, 0, 7, 0, t0) },
+          { name: "second", run: reward(2, 1, 7, 0, t0) },
+        ],
+        prepare, 3,
+      );
+    }, 60_000);
+
+    it("two friends of each other", async () => {
+      const prepare: RacePrepare = async (rt) => {
+        await invite(2, 1)(rt); // friend 1 is referred by friend 2
+        await invite(1, 2)(rt); // friend 2 is referred by friend 1
+      };
+      await expectRace(
+        [
+          { name: "first", run: reward(1, 0, 7, 0, t0) },
+          { name: "second", run: reward(2, 1, 7, 0, t0) },
+        ],
+        prepare, 3,
+      );
+    }, 60_000);
+
+    it("a banked-fold relabel and a merge of the referrer's other friend", async () => {
+      // 1 and 2 referred EACH OTHER; friend 3 pays, so referrer 2's banked days fold into a date and
+      // the relabel writes OTHER friends' grants of 2 — friend 1's among them. merge(1 -> 0) gates
+      // {1, 0}, disjoint from the delivery's {3, 2}: its `referred_id` repoint locks that same grant
+      // row, and its `referred_by` repoint then wants users(2), which the delivery's lockFreeDays
+      // already holds. Only locking every grant row BEFORE any users row keeps the cycle open.
+      const prepare: RacePrepare = async (rt) => {
+        await invite(2, 1)(rt); // friend 1 is referred by friend 2 — the mutual pair
+        await invite(1, 2)(rt); // friend 2 is referred by friend 1, so the merge's repoint wants users(2)
+        await invite(2, 3)(rt); // friend 3 is referred by friend 2 — the paying friend
+        await purchase(0, t0, 10)(rt); // the survivor paid — the merge's referred_by coalesce
+        // skips the FK key-share on users(2), so its grant repoint is what parks on the grant gate.
+        await purchase(2, t0)(rt); // referrer 2 is paying, so the first reward banks
+        await reward(1, 0, 7, 0, t0)(rt); // grant{referred_id: 1, referrer_id: 2}, banked
+        await rt.apply(
+          { id: 9, kind: "refund-subscription", account: 2, product: "monthly", eventOffsetMs: 1, endOffsetMs: -2 },
+        ); // 2's period lapses — 3's reward folds the bank into a date and relabels
+      };
+      await expectRace(
+        [
+          { name: "payment", run: reward(3, 1, 7, 0, t0) },
+          { name: "merge", run: merge(1, 0) },
+        ],
+        prepare, 4, { user: 2, grantOf: 1 },
+      );
+    }, 60_000);
+
+    it("a payment and a merge of another rewarded friend into an unpaid account", async () => {
+      // R=0 referred BOTH A=2 (already rewarded — grant{A,R} exists) and F=1 (paying now). A signs
+      // in and merges into B=3, unpaid and unreferred, so the merge's `referred_by` coalesce writes
+      // B.referred_by = R — a foreign-key KEY SHARE on users(R) — BEFORE its `referred_id` repoint
+      // reaches grant{A,R}. The advisory keys {A,B} and {F,R} are disjoint, so the gate cannot
+      // order the pair; only locking A's own grant before any users row does. The users(F) barrier
+      // parks the payment after it holds the grants, so the merge reaches its repoint while the
+      // payment is mid-flight — the reviewer's measured 40P01 (merge was the victim).
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 2)(rt);       // A is referred by R
+        await reward(2, 0, 7, 0, t0)(rt); // grant{A,R} — A already earned R a reward
+        await invite(0, 1)(rt);       // F is referred by R
+      };
+      await expectRace(
+        [
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+          { name: "merge", run: merge(2, 3) },
+        ],
+        prepare, 4, { user: 1 },
+      );
+    }, 60_000);
+
+    it("a payment and the referrer redeeming the friend's own code", async () => {
+      // #1390: redeemReferral's guarded update holds users(me) AND takes a foreign-key key-share
+      // on the referrer's row — TWO users rows, and no gate before this fix. G=0 redeems F=1's
+      // code while F's payment rewards G: the redeem holds users(G) and wants users(F), the
+      // delivery holds users(F) and wants users(G). The users(G) barrier parks the redeem FIRST
+      // in the tuple's queue while the delivery (ungated advisory keys are free) takes users(F)
+      // and queues behind it — the release hands G to the redeem, and the cycle closes on F.
+      const redeem = async (rt: AccessRuntime) => {
+        const ref = await rt.store.referralOf(await rt.id(1));
+        if (ref === null) throw new Error("friend has no referral code");
+        return await rt.store.redeemReferral(await rt.id(0), ref.code, 7);
+      };
+      await expectRace(
+        [
+          { name: "redeem", run: redeem },
+          { name: "payment", run: reward(1, 0, 7, 0, t0) },
+        ],
+        invite(0, 1), 2, { user: 0 },
+      );
+    }, 60_000);
+
+    it("a redeem parked on the gate while the code's owner is deleted answers unknown", async () => {
+      // The gate can wait on a delete (or merge) of the code's owner: when it wakes, the update
+      // matches nothing — and without the owner re-read the refusal named "paid", where the
+      // ungated code answered "unknown" (#1390, round 2). The owner's key is held and its row
+      // deleted in the same transaction, so the park and the vanish line up exactly.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const owner = await rt.id(0), me = await rt.id(1);
+      const ref = await rt.store.referralOf(owner);
+      if (ref === null) throw new Error("owner has no referral code");
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`select pg_advisory_xact_lock(hashtext('account:' || ${owner}::uuid::text))`;
+      const redeem = rt.store.redeemReferral(me, ref.code, 7);
+      await waitAdvisoryPark(probe!, owner); // the redeem is parked on the owner's key
+      await mutator!`delete from users where id = ${owner}`; // the owner goes while it waits
+      await mutator!`commit`;
+      expect(await redeem).toBe("unknown");
+    }, 60_000);
+
+    it("a delivery following a merge and the delete of the referrers' shared referrer", async () => {
+      // #1390: the delivery locks its `needed` account rows in VIEW order — friend, referred_by,
+      // grant referrer — and the last two differ once a merge repointed the grant: friend S=3 is
+      // referred by R2=2 while its grant names R1=1, and BOTH were referred by Y=0. deleteUser(Y)
+      // `set null`s their referred_by in its own scan order on the same rows — no advisory key is
+      // shared. The users(R2) barrier parks the delivery holding users(S); the cascade then takes
+      // R1 and queues on R2 behind it — the release hands R2 to the delivery while the cascade
+      // holds R1: a 40P01 unless every writer takes account rows in one id order.
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt);            // R1 is referred by Y
+        await invite(0, 2)(rt);            // R2 is referred by Y
+        await invite(2, 3)(rt);            // S is referred by R2
+        await invite(1, 4)(rt);            // F is referred by R1
+        await reward(4, 0, 7, 0, t0)(rt);  // grant{F,R1}
+        await merge(4, 3)(rt);             // F folds into S — grant{S,R1} while S.referred_by = R2
+      };
+      await expectRace(
+        [
+          {
+            name: "payment",
+            run: async (rt) => await rt.store.grantReferralWeek(
+              await rt.id(4), t0, 7, `tx-${crypto.randomUUID()}`, `orig-${crypto.randomUUID()}`),
+          },
+          { name: "delete", run: deleteAccount(0) },
+        ],
+        prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("a sign-in merge and the delete of the accounts' shared referrer", async () => {
+      // #1390, round 2: mergeUsers(X->Z) took users(X) by role first and reached users(Z) late,
+      // while deleteUser(Y) takes the friends X and Z in one id order — no advisory key is
+      // shared. With Z.id < X.id the delete holds Z and wants X while the merge holds X and
+      // wants Z — a 40P01. The users(X) barrier parks the merge first in the queue; the delete
+      // takes Z and queues behind it — the release hands X to the merge and the cycle closes on
+      // Z. swapSlots imposes X=1 > Z=2 in id so the serial and concurrent runs agree on who
+      // merges into whom.
+      const prepare: RacePrepare = async (rt) => {
+        if ((await rt.id(1)) < (await rt.id(2))) await rt.swapSlots(1, 2); // slot 1 carries the LARGER id
+        await invite(0, 1)(rt); // X is referred by Y
+        await invite(0, 2)(rt); // Z is referred by Y
+      };
+      await expectRace(
+        [
+          { name: "merge", run: merge(1, 2) },
+          { name: "delete", run: deleteAccount(0) },
+        ],
+        prepare, 3, { user: 1 },
+      );
+    }, 60_000);
+
+    it("one store subscription paying two accounts' referrers", async () => {
+      const shared = `shared-original-${crypto.randomUUID()}`;
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt);
+        await invite(2, 3)(rt);
+      };
+      const pay = (friend: number, tx: string) => async (rt: AccessRuntime) =>
+        await rt.store.grantReferralWeek(await rt.id(friend), t0, 7, tx, shared);
+      await expectRace(
+        [
+          { name: "first", run: pay(1, `tx-a-${shared}`) },
+          { name: "second", run: pay(3, `tx-b-${shared}`) },
+        ],
+        prepare, 4,
+      );
+    }, 60_000);
+
+    it("a delivery that follows the friend's merge drops the abandoned try's locks", async () => {
+      // Try 1 of a delivery on a merged-away friend takes account:F's key, finds the row gone,
+      // follows merged_users to the survivor and retries — in a SAVEPOINT, or try 1's locks survive
+      // into the next lockAccounts, which then takes the grown set while still holding them: the
+      // out-of-order take the gate exists to exclude. While try 2 parks on the survivor's users
+      // row, pg_locks on its backend must name ONLY try 2's key — account:F's still being held
+      // names the bug. (Which of the two hashed keys sorts first is luck; the check is the
+      // stronger one: nothing of the abandoned try remains.)
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(4);
+      await invite(0, 1)(rt);   // F=1 is referred by 0
+      await invite(3, 2)(rt);   // the survivor is referred by 3 — try 2's set grows once more
+      await merge(1, 2)(rt);    // merged_users[1]=2; users(1) is gone
+      const uuid1 = await rt.id(1), uuid2 = await rt.id(2), uuid3 = await rt.id(3);
+      const release = await holdRow(probe!, `select 1 from users where id = $1::uuid`, uuid2);
+      const delivery = rt.store.grantReferralWeek(uuid1, t0, 7, `${crypto.randomUUID()}-tx`, `${crypto.randomUUID()}-orig`);
+      const pid = await waitRowPark(probe!);
+      const held = await probe!`select objid::int as k from pg_locks
+        where pid = ${pid} and locktype = 'advisory' and granted`;
+      const [{ k: wanted }] = await probe!`select hashtext('account:' || ${uuid2}::uuid::text)::int as k`;
+      expect((held as { k: number }[]).map((r) => r.k)).toEqual([wanted]);
+      await release();
+      expect(await delivery).toBe(true); // the reward lands on the survivor's referrer
+      const grant = await readUnscoped(probe!,
+        `select referrer_id::text as r from referral_grants where referred_id = $1::uuid`, [uuid2]);
+      expect((grant as { r: string }[]).map((r) => r.r)).toEqual([uuid3]);
+    }, 60_000);
+
+    it("a delivery that cannot settle in three tries throws and wrote nothing", async () => {
+      // The referrer set keeps changing under the gate: a second writer moves the grant's
+      // referrer_id each time the retried try parks on the next barrier key — what a merge's
+      // repoint does, sequenced so it lands INSIDE the hint-to-locks window every time. The
+      // third unsettled try throws; the handler turns it into the 500 that makes RevenueCat
+      // redeliver (api/revenuecat.ts names the mapping), and the savepoints wrote nothing.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(6);
+      await invite(0, 1)(rt);
+      await reward(1, 0, 7, 0, t0)(rt); // grant{1,0} — the referrer the mutator moves
+      const f = await rt.id(1), r3 = await rt.id(3), r4 = await rt.id(4), r5 = await rt.id(5);
+      const six = await Promise.all([0, 1, 2, 3, 4, 5].map((n) => rt.id(n)));
+      const sixArr = `{${six.join(",")}}`; // array LITERAL: unsafe binds a JS array as csv text
+      const txId = `${crypto.randomUUID()}-tx`;
+      const before = await readUnscoped(mutator!,
+        `select id::text as id, bonus_until, referral_banked_days
+           from users where id = any($1::uuid[]) order by id`, [sixArr]);
+      const relF = await holdAdvisory(probe!, f);
+      const rel3 = await holdAdvisory(probe2!, r3);
+      const rel4 = await holdAdvisory(probe3!, r4);
+      const move = async (to: string) => {
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!.unsafe(
+          `update referral_grants set referrer_id = $1::uuid where referred_id = $2::uuid`, [to, f]);
+        await mutator!`commit`;
+      };
+      const delivery = rt.store.grantReferralWeek(f, t0, 7, txId, `${crypto.randomUUID()}-orig`);
+      for (const [parkedOn, moveTo, release] of [[f, r3, relF], [r3, r4, rel3], [r4, r5, rel4]] as const) {
+        await waitAdvisoryPark(mutator!, parkedOn); // the try is parked at its gate, holding nothing
+        await move(moveTo);                       // its view then names a referrer it never gated
+        await release();
+      }
+      await expect(delivery).rejects.toThrow("accounts changed under the gate");
+      const refunds = await readUnscoped(mutator!,
+        `select count(*)::int as n from referral_refunds where transaction_id = $1`, [txId]);
+      expect((refunds as { n: number }[])[0]!.n).toBe(0);
+      const grants = await readUnscoped(mutator!,
+        `select referrer_id::text as r from referral_grants where referred_id = $1::uuid`, [f]);
+      expect((grants as { r: string }[]).map((r) => r.r)).toEqual([r5]); // the mutator's write stands
+      const after = await readUnscoped(mutator!,
+        `select id::text as id, bonus_until, referral_banked_days
+           from users where id = any($1::uuid[]) order by id`, [sixArr]);
+      expect(after).toEqual(before); // no free-day column moved on this test's six accounts
+    }, 60_000);
+  });
+
+  // Purchase and transfer deliveries at the same time (#1392). With the guarded `where` lifted
+  // into `decidePurchase`/`decideTransfer` on the locked read, each pair must still land as one of
+  // its two serial orders — the parked reader re-decides on the row the first writer committed.
+  describe("purchases and transfers at the same time on Postgres", () => {
+    const t0 = iso(HISTORY_BASE_MS), t1 = iso(HISTORY_BASE_MS + 60_000), t2 = iso(HISTORY_BASE_MS + 120_000);
+    const holds = (account: number, product: string): RacePrepare =>
+      async (rt) => { await lifetime(account, product, t0)(rt); };
+
+    it("two subscription events on one account", async () => {
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t0) },
+          { name: "renewal", run: renewal(0, t1) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("two lifetime events on one account", async () => {
+      // The proof the NO KEY UPDATE path needs: the second delivery's read waits on the first's
+      // row lock, and READ COMMITTED hands it the row the first committed — so the later event
+      // wins whichever order the locks came in, and the earlier one's write is refused stale.
+      await expectRace(
+        [
+          { name: "newer", run: lifetime(0, "life-b", t1) },
+          { name: "older", run: lifetime(0, "life-a", t0) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("a subscription and a lifetime event on one account", async () => {
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t0) },
+          { name: "lifetime", run: lifetime(0, "life", t1) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("a purchase and a transfer of that account", async () => {
+      // The source holds a live subscription; the destination holds a dated free week with a
+      // live grant on it — whichever order runs, the transfer banks the week and relabels the
+      // grant, so free days and the grant bucket move under the race, not only the record.
+      const holds = async (rt: AccessRuntime) => {
+        await purchase(0, t0)(rt);
+        await invite(1, 2)(rt);
+        await reward(2, 0, 7, 0, t0)(rt);
+      };
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t1) },
+          { name: "transfer", run: transfer(0, 1, t2) },
+        ],
+        holds, 3, { user: 0 }, true,
+      );
+    }, 60_000);
+
+    it("a purchase and a sign-in merge of that account", async () => {
+      // Serial [merge, purchase]: the merge deletes the row and the purchase finds no account.
+      // Serial [purchase, merge]: the merge carries the landed period to the survivor.
+      await expectRace(
+        [
+          { name: "purchase", run: purchase(0, t1) },
+          { name: "merge", run: merge(0, 1) },
+        ],
+        none, 3, { user: 0 },
+      );
+    }, 60_000);
+
+    it("two opposite transfers", async () => {
+      const both = async (rt: AccessRuntime) => {
+        await lifetime(0, "life-a", t0)(rt);
+        await lifetime(1, "life-b", t0)(rt);
+      };
+      await expectRace(
+        [
+          { name: "0-to-1", run: transfer(0, 1, t1) },
+          { name: "1-to-0", run: transfer(1, 0, t1) },
+        ],
+        both, 3, { user: 0 },
+      );
+    }, 60_000);
+  });
+} else {
+  describe.skip("referral rewards at the same time on Postgres", () => {});
+}

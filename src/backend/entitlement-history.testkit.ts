@@ -7,7 +7,7 @@
 // UUIDs or referral codes one particular run minted.
 
 import { entitlementLive, referralBonusEnd } from "@eait/shared";
-import type { Store } from "./store.ts";
+import type { EntitlementPatch, Store } from "./store.ts";
 
 export const HISTORY_DAY_MS = 86_400_000;
 export const HISTORY_BASE_MS = Date.parse("2027-01-01T00:00:00.000Z");
@@ -151,6 +151,17 @@ export class AccessRuntime {
     return id;
   }
 
+  /** Point two slots at each other's accounts — to impose an id order the random uuids didn't draw. */
+  async swapSlots(a: number, b: number): Promise<void> {
+    const ia = await this.id(a), ib = await this.id(b);
+    this.ids.set(a, ib);
+    this.ids.set(b, ia);
+    for (const [code, slot] of this.codeOwners) {
+      if (slot === a) this.codeOwners.set(code, b);
+      else if (slot === b) this.codeOwners.set(code, a);
+    }
+  }
+
   private tx(series: number, n: number): string {
     return `${this.run}-s${series}-t${n}`;
   }
@@ -159,32 +170,33 @@ export class AccessRuntime {
     return `${this.run}-s${series}-original`;
   }
 
+  /** The `EntitlementPatch` a step's delivery carries — the one mapping `apply` uses. */
+  patchFor(step: MutationStep, eventAt?: string): EntitlementPatch | null {
+    const at = eventAt ?? iso(this.clock.now + ("eventOffsetMs" in step ? step.eventOffsetMs : 0));
+    const eventMs = Date.parse(at);
+    if (step.kind === "purchase" || step.kind === "renewal") {
+      return {
+        expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
+        productId: step.product, eventAt: at, trial: step.trial,
+      };
+    }
+    if (step.kind === "refund-subscription") {
+      return {
+        expiresAt: iso(eventMs + step.endOffsetMs),
+        productId: step.product, eventAt: at, trial: false,
+      };
+    }
+    if (step.kind === "lifetime") return { lifetimeProductId: step.product, productId: step.product, eventAt: at };
+    if (step.kind === "refund-lifetime") return { lifetimeProductId: null, productId: step.product, eventAt: at };
+    return null;
+  }
+
   /** Apply one mutation through the public port. `eventAt` is materialised by the player, so a repeat is byte-for-byte the same delivery. */
   async apply(step: MutationStep, eventAt?: string): Promise<unknown> {
     const at = eventAt ?? iso(this.clock.now + ("eventOffsetMs" in step ? step.eventOffsetMs : 0));
-    if (step.kind === "purchase" || step.kind === "renewal") {
-      const eventMs = Date.parse(at);
-      return await this.store.putEntitlement(await this.id(step.account), {
-        expiresAt: iso(eventMs + step.durationDays * HISTORY_DAY_MS),
-        productId: step.product, eventAt: at, trial: step.trial,
-      });
-    }
-    if (step.kind === "refund-subscription") {
-      const eventMs = Date.parse(at);
-      return await this.store.putEntitlement(await this.id(step.account), {
-        expiresAt: iso(eventMs + step.endOffsetMs),
-        productId: step.product, eventAt: at, trial: false,
-      });
-    }
-    if (step.kind === "lifetime") {
-      return await this.store.putEntitlement(await this.id(step.account), {
-        lifetimeProductId: step.product, productId: step.product, eventAt: at,
-      });
-    }
-    if (step.kind === "refund-lifetime") {
-      return await this.store.putEntitlement(await this.id(step.account), {
-        lifetimeProductId: null, productId: step.product, eventAt: at,
-      });
+    if (step.kind === "purchase" || step.kind === "renewal" || step.kind === "refund-subscription"
+        || step.kind === "lifetime" || step.kind === "refund-lifetime") {
+      return await this.store.putEntitlement(await this.id(step.account), this.patchFor(step, eventAt)!);
     }
     if (step.kind === "transfer") return await this.store.moveEntitlement(await this.id(step.from), await this.id(step.to), at);
     if (step.kind === "merge") {
@@ -222,37 +234,30 @@ export class AccessRuntime {
     if (step.kind === "reward" || step.kind === "resize-reward") {
       const transaction = this.tx(step.series, step.tx);
       const original = this.rewards.get(step.series)?.original ?? this.original(step.series);
-      const friendId = await this.id(step.friend);
+      // The webhook names the SURVIVING account once the friend has merged away (#1381): it is the
+      // delivery that reaches the states where `referred_by` and the grant's `referrer_id` differ.
+      const friendId = await this.survivingId(step.friend);
       const referral = await this.store.referralOf(friendId);
       const referrer = referral?.referredBy == null ? null : (this.codeOwners.get(referral.referredBy) ?? null);
       const granted = await this.store.grantReferralWeek(friendId, at, step.days, transaction, original);
       if (granted) this.rewards.set(step.series, { transaction, original, days: step.days, friend: step.friend, referrer });
       return granted;
     }
-    // A refund names one store transaction, exactly as the webhook does. Before that payment's
-    // grant it is a well-formed delivery that simply matches nothing.
-    return await this.store.revokeReferralWeek(await this.id(step.friend), this.tx(step.series, step.tx));
+    // A refund names one store transaction, exactly as the webhook does, and names the SURVIVING
+    // account like a payment does. Before that payment's grant it is a well-formed delivery that
+    // simply matches nothing.
+    return await this.store.revokeReferralWeek(await this.survivingId(step.friend), this.tx(step.series, step.tx));
+  }
+
+  /** The account a delivery naming `slot` reaches today — after a sign-in merge, the survivor's. */
+  private async survivingId(slot: number): Promise<string> {
+    const id = await this.id(slot);
+    return (await this.store.mergedInto(id)) ?? id;
   }
 
   /** The length this run last successfully gave a reward series, for the re-size gift's delta. */
   rewardDays(series: number): number | undefined {
     return this.rewards.get(series)?.days;
-  }
-
-  async survivingSlot(slot: number): Promise<number> {
-    const id = await this.id(slot);
-    const survivor = await this.store.mergedInto(id);
-    if (survivor === null) return slot;
-    for (const [slotOfId, userId] of this.ids) if (userId === survivor) return slotOfId;
-    return -1;
-  }
-
-  async refundMergedIntoOwnReferrer(step: Extract<HistoryStep, { kind: "refund-reward" }>): Promise<boolean> {
-    const reward = this.rewards.get(step.series);
-    if (reward === undefined || reward.referrer === null || reward.transaction !== this.tx(step.series, step.tx)) return false;
-    const friend = await this.survivingSlot(reward.friend);
-    const referrer = await this.survivingSlot(reward.referrer);
-    return friend === step.friend && referrer === step.friend;
   }
 
   async snapshotAccount(slot: number): Promise<AccountSnapshot> {
@@ -468,13 +473,9 @@ export async function runAccessHistory(steps: HistoryStep[], stores: StoresForHi
           const priorRewardDays = mutation.step.kind === "resize-reward" ? mem.rewardDays(mutation.step.series) : undefined;
           let memoryOutcome: unknown;
           let postgresOutcome: unknown;
-          const skipped1345 = mutation.step.kind === "refund-reward" && await mem.refundMergedIntoOwnReferrer(mutation.step);
           try {
-            if (skipped1345) memoryOutcome = postgresOutcome = "skipped calodex#1345";
-            else {
-              memoryOutcome = await mem.apply(mutation.step, mutation.eventAt);
-              postgresOutcome = pg === undefined ? undefined : await pg.apply(mutation.step, mutation.eventAt);
-            }
+            memoryOutcome = await mem.apply(mutation.step, mutation.eventAt);
+            postgresOutcome = pg === undefined ? undefined : await pg.apply(mutation.step, mutation.eventAt);
           } catch (error) {
             return { ok: false, failure: {
               kind: "error", stepIndex: index, step,

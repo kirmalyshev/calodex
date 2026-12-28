@@ -225,6 +225,10 @@ export interface PendingMeal {
   analysis: MealAnalysis;
   date: string;
   expiresAt: number;
+  /** When the words that produced a HELD offer were typed; confirm dates that meal by it. Absent on an ordinary offer, which confirmation times. */
+  capturedAt?: string;
+  /** The held message whose answer produced the offer. Such offers name their own message and are not swept by another one. */
+  heldClientId?: string | null;
 }
 
 /** The columns a profile patch may touch. Mirrors `PatchProfileRequest` minus the control flags. */
@@ -522,6 +526,71 @@ export interface ChatMessage {
   /** On an assistant text line a model wrote: which model. Null is code — a scripted line — or before #486. */
   model: string | null;
   /** On the user line that opened a charged turn: the analysis that paid for it. Null anywhere else, and before #525. */
+  analysisId: string | null;
+  /**
+   * On a user text line that is or was held: where its answer stands. `held` and `released` both
+   * read as waiting; absent on every line that was never held. The three fields under it are the
+   * held row's send context, carried so a failed line can be sent again exactly as it first ran.
+   */
+  heldState?: HeldMessageState;
+  heldCapturedAt?: string | null;
+  heldFocusMealId?: string | null;
+  heldFocusMealNote?: boolean;
+}
+
+/** Positions reserved behind a held user line for the answer its release writes. Covers every answer shape the text turn writes today, with headroom. */
+export const HELD_ANSWER_SEQ_RESERVE = 8;
+
+export type HeldMessageState = "held" | "released" | "answered" | "failed" | "removed";
+/** The ONE table of legal moves. Terminal states have no outgoing edge. */
+export const HELD_MESSAGE_TRANSITIONS: Readonly<Record<HeldMessageState, readonly HeldMessageState[]>> = {
+  held: ["released", "removed"],
+  released: ["answered", "failed", "removed"],
+  answered: [],
+  failed: [],
+  removed: [],
+};
+
+/** A typed message accepted before access, with the thread position reserved for its answer. */
+export interface HeldMessage {
+  userId: string;
+  clientId: string;
+  /** Empty once the row settles or its line is gone; the id is enough to recognise a replay. */
+  text: string;
+  focusMealId: string | null;
+  /** True when the words were typed in that meal's correction box rather than chat. */
+  focusMealNote: boolean;
+  capturedAt: string | null;
+  /** The zone the sending request resolved, so a later answer dates the words where they were typed. */
+  timezone: string | null;
+  /** The user line already in the thread. */
+  lineSeq: number;
+  /** Sequence values consumed at hold time and kept for assistant lines of this answer. */
+  answerSeqs: number[];
+  state: HeldMessageState;
+  createdAt: number;
+  releasedAt: number | null;
+  settledAt: number | null;
+}
+
+export interface NewHeldMessage {
+  clientId: string;
+  text: string;
+  focusMealId?: string | null;
+  focusMealNote?: boolean;
+  capturedAt?: string | null;
+  timezone?: string | null;
+  /** Counted over `held` and `released` rows: the unanswered backlog, not a lifetime total. */
+  maxActive: number;
+  /** A failed held line this new line replaces, deleted in the same write when the row is inserted. */
+  replacesLineId?: string;
+}
+
+/** The fields a completed turn writes back onto the user line it already stored. */
+export interface HeldLinePatch {
+  pendingId: string | null;
+  mealId: string | null;
+  intent: ChatIntent | null;
   analysisId: string | null;
 }
 
@@ -2068,6 +2137,8 @@ export interface Store {
   referralStats(range: AdminRange, timezone: string): Promise<ReferralStats>;
   /** Null when there is no such account. Counts other accounts' rows, so it reads unscoped. */
   referralOf(userId: string): Promise<ReferralRow | null>;
+  /** The account whose referral this account applied, or null. Keys only — the cross-account read a grant hook needs to wake the referrer. */
+  referrerOf(userId: string): Promise<string | null>;
 
   // ── Push tokens ────────────────────────────────────────────────────────────────────────────
   //
@@ -2656,7 +2727,7 @@ export interface Store {
    * could leave the bubble without the card, or interleave with a chat turn from the same account.
    * `seq` and `ts` are the store's; the caller never orders the thread.
    */
-  appendChat(userId: string, lines: ChatAppend[]): Promise<void>;
+  appendChat(userId: string, lines: ChatAppend[], opts?: { replaceFailedLineId?: string }): Promise<void>;
   /** Scoped. Newest first, `seq < before` (all when null), at most `limit`. */
   chatBefore(userId: string, before: number | null, limit: number): Promise<ChatMessage[]>;
   /** Lines this account has in the thread. `remember` and `appendLines` refuse past the bound. */
@@ -2671,8 +2742,40 @@ export interface Store {
    * What `DELETE /v1/meals/:id` removes with the meal. Null when no line of theirs carries it.
    */
   carrierLineFor(userId: string, mealId: string): Promise<ChatMessage | null>;
-  /** True when this call removed the caller's line. */
+  /** True when this call removed the caller's line. A held message's words go with it, whatever state its answer is in. */
   deleteLine(userId: string, lineId: string): Promise<boolean>;
+
+  // ── Held typed messages ─────────────────────────────────────────────────────────────────────
+  //
+  // A message the account typed before access. The user's line is already in the thread — the
+  // person sent it — while the row here is the server's promise to answer it later. `lineSeq` and
+  // `answerSeqs` are positions of `chat_messages`' own sequence, reserved in the same write, so the
+  // answer can stand under its own message without a second ordering column.
+  /**
+   * Insert the user line and the held row as ONE write, capped over the active backlog. A repeat
+   * of `clientId` answers the row already held and writes nothing again. `"cap"` writes nothing.
+   */
+  holdMessage(userId: string, input: NewHeldMessage): Promise<HeldMessage | "cap">;
+  /** The caller's row under this client id, or null. */
+  getHeldMessage(userId: string, clientId: string): Promise<HeldMessage | null>;
+  /** The active backlog — states `held` and `released` — oldest first. */
+  activeHeldMessages(userId: string): Promise<HeldMessage[]>;
+  /** Accounts with any active row whose access is live, in one read. Unscoped by necessity: the scan does not know whom to scan before it reads this. */
+  accessibleHeldAccounts(now: number): Promise<string[]>;
+  /**
+   * Move the oldest `held` row to `released`, but only while no row of this account is already
+   * released. The write is guarded by the state it leaves, so two triggers cannot release two.
+   */
+  releaseNextHeldMessage(userId: string): Promise<HeldMessage | "busy" | null>;
+  /** `released` → terminal, guarded. False for every other move. */
+  settleHeldMessage(userId: string, clientId: string, state: "answered" | "failed"): Promise<boolean>;
+  /** `held`/`released` → `removed`, guarded, with the words cleared: the person deleted the line. */
+  removeHeldMessage(userId: string, clientId: string): Promise<boolean>;
+  /**
+   * Write a released turn's answer into its reserved thread positions, patch its existing user
+   * line, and settle its row `released → answered`, as ONE write. True only when all three landed.
+   */
+  writeHeldAnswer(userId: string, clientId: string, patch: HeldLinePatch, lines: ChatAppend[]): Promise<boolean>;
   /** Every non-photo line naming the caller's meal — its cards and what was said about it; how many went. The engine cascades, not the schema, so the memory store cannot drift from Postgres. */
   deleteMealLines(userId: string, mealId: string): Promise<number>;
   /** The assistant's TEXT lines naming the caller's meal — the verdicts and change lines said about it; how many went. Its cards and the user's words stay (#1752). */
@@ -2692,8 +2795,10 @@ export interface Store {
   dropPending(userId: string, pendingId: string): Promise<boolean>;
   /**
    * The confirm, in one transaction: the live proposal under `meal.id` goes, every other offer of the
-   * account goes with it (#69), and the meal is written. False, and nothing written, when no live
-   * proposal stood there — a cancel, an expiry or another confirm came first. A throw leaves the proposal.
+   * account goes with it (#69), and the meal is written. Offers a held message made are the
+   * exception: each belongs to its own message and survives for its own answer. False, and nothing
+   * written, when no live proposal stood there — a cancel, an expiry or another confirm came first.
+   * A throw leaves the proposal.
    */
   landPending(userId: string, meal: MealRecord): Promise<boolean>;
   /**
@@ -3041,9 +3146,12 @@ export interface FreeDaysState {
   bankedDays: number;
 }
 
+/** Where the referral grants go with the free days: `stay` untouched, `to-bank` when a dated week moved into the bank, `to-date` when the bank folded back into a dated week. */
+export type GrantsMove = "stay" | "to-bank" | "to-date";
+
 export interface FreeDaysResult extends FreeDaysState {
-  /** True when unused banked time became part of `bonusUntil` because the row was left without a live period. */
-  bankedBecameDate: boolean;
+  /** What the answer did to the grants — one value, so no caller re-derives it from before/after. */
+  grants: GrantsMove;
 }
 
 export type FreeDaysAction =
@@ -3051,7 +3159,9 @@ export type FreeDaysAction =
   | { kind: "subscription"; expiresAt: string; at: number }
   | { kind: "transfer"; expiresAt: string | null; at: number }
   | { kind: "transfer-source"; at: number }
-  | { kind: "merge"; other: FreeDaysState; expiresAt: string | null; at: number };
+  | { kind: "merge"; other: FreeDaysState; expiresAt: string | null; at: number }
+  | { kind: "reward-grant"; days: number; bucket: "bonus" | "banked"; at: number }
+  | { kind: "reward-move"; bucket: "bonus" | "banked"; delta: number; at: number };
 
 /**
  * The ONE rule both stores apply to free days: they never run inside a subscription period, paid
@@ -3093,6 +3203,11 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
       bankedDays: s.bankedDays + Math.ceil((bonus - at) / 86_400_000),
     };
   };
+  /** `to-bank` exactly when `bankDated` moved a real date into the bank — a date that was ahead of `at`. */
+  const toBank = (before: FreeDaysState, at: number): GrantsMove => {
+    const bonus = ms(before.bonusUntil);
+    return finite(bonus) && bonus > at ? "to-bank" : "stay";
+  };
   /** The part of a row's bank still unused at `at`, in milliseconds, on the row's own clock. */
   const unusedBankMs = (s: FreeDaysState, at: number): number => {
     if (s.bankedDays <= 0) return 0;
@@ -3110,14 +3225,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
   /** The row-end rule: no live period, so whatever the bank still owes becomes a date and the bank empties. */
   const endRow = (s: FreeDaysState, at: number): FreeDaysResult => {
     const unused = unusedBankMs(s, at);
-    if (unused === 0) return { ...s, bankedDays: 0, bankedBecameDate: false };
+    if (unused === 0) return { ...s, bankedDays: 0, grants: "stay" };
     const bonus = ms(s.bonusUntil);
     const base = Math.max(at, finite(bonus) ? bonus : -Infinity);
     return {
       ...s,
       bonusUntil: new Date(base + unused).toISOString(),
       bankedDays: 0,
-      bankedBecameDate: true,
+      grants: "to-date",
     };
   };
   const laterDate = (a: string | null, b: string | null): string | null => {
@@ -3130,14 +3245,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
 
   if (action.kind === "credit") {
     if (entitlementActive(state.subscriptionExpiresAt, action.at)) {
-      return { ...state, bankedDays: state.bankedDays + action.days, bankedBecameDate: false };
+      return { ...state, bankedDays: state.bankedDays + action.days, grants: "stay" };
     }
     const s = spent(state, action.at);
     const bonus = ms(s.bonusUntil);
     return {
       ...s,
       bonusUntil: new Date(Math.max(action.at, finite(bonus) ? bonus : 0) + action.days * 86_400_000).toISOString(),
-      bankedBecameDate: false,
+      grants: "stay",
     };
   }
 
@@ -3145,14 +3260,14 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     if (!entitlementActive(action.expiresAt, action.at)) {
       const bonusUntil = laterDate(state.bonusUntil, action.other.bonusUntil);
       const unused = unusedBankMs(state, action.at) + unusedBankMs(action.other, action.at);
-      if (unused === 0) return { ...state, bonusUntil, bankedDays: 0, bankedBecameDate: false };
+      if (unused === 0) return { ...state, bonusUntil, bankedDays: 0, grants: "stay" };
       const bonus = ms(bonusUntil);
       const base = Math.max(action.at, finite(bonus) ? bonus : -Infinity);
       return {
         ...state,
         bonusUntil: new Date(base + unused).toISOString(),
         bankedDays: 0,
-        bankedBecameDate: true,
+        grants: "to-date",
       };
     }
     const here = spent(state, action.at);
@@ -3162,18 +3277,262 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
       bonusUntil: laterDate(here.bonusUntil, there.bonusUntil),
       bankedDays: here.bankedDays + there.bankedDays,
     };
-    return { ...bankDated(merged, action.at), bankedBecameDate: false };
+    return { ...bankDated(merged, action.at), grants: toBank(merged, action.at) };
+  }
+
+  if (action.kind === "reward-grant") {
+    // A referral week lands in the bucket the decider picked: 'banked' queues whole days behind the
+    // live period; 'bonus' is a dated week that FOLDS whatever the bank still holds into the same
+    // date — the bank runs out on its own clock (the later of the dated week and the subscription's
+    // end, Postgres's `greatest` ignoring a null) — and `grants: "to-date"` flags the relabel so the
+    // store can move the banked grants' bucket with it.
+    if (action.bucket === "banked") {
+      return { ...state, bankedDays: state.bankedDays + action.days, grants: "stay" };
+    }
+    const bonus = ms(state.bonusUntil);
+    const expires = ms(state.subscriptionExpiresAt);
+    const running = state.bankedDays > 0
+      ? Math.max(finite(bonus) ? bonus : -Infinity, finite(expires) ? expires : -Infinity) + state.bankedDays * 86_400_000
+      : -Infinity;
+    return {
+      ...state,
+      bonusUntil: new Date(Math.max(action.at, finite(bonus) ? bonus : -Infinity, running) + action.days * 86_400_000).toISOString(),
+      bankedDays: 0,
+      grants: state.bankedDays > 0 ? "to-date" : "stay",
+    };
+  }
+
+  if (action.kind === "reward-move") {
+    // The grant's bucket moves by delta: the dated week never below now (an unset one stays unset),
+    // the bank never below 0.
+    if (action.bucket === "banked") {
+      return { ...state, bankedDays: Math.max(0, state.bankedDays + action.delta), grants: "stay" };
+    }
+    const bonus = ms(state.bonusUntil);
+    if (!finite(bonus)) return { ...state, grants: "stay" };
+    return {
+      ...state,
+      bonusUntil: new Date(Math.max(action.at, bonus + action.delta * 86_400_000)).toISOString(),
+      grants: "stay",
+    };
   }
 
   if (action.kind === "transfer-source") return endRow(state, action.at);
 
   if (action.kind === "transfer") {
     if (!entitlementActive(action.expiresAt, action.at)) return endRow(state, action.at);
-    return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
+    const s = spent(state, action.at);
+    return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
   }
 
-  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, bankedBecameDate: false };
-  return { ...bankDated(spent(state, action.at), action.at), bankedBecameDate: false };
+  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, grants: "stay" };
+  const s = spent(state, action.at);
+  return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
+}
+
+/**
+ * The state of a friend's row in `referral_grants`. `none` holds no row; `void` is the terminal
+ * row a refund-before-payment or a pre-code payment leaves so nothing later earns; `live` earned
+ * and may still be re-sized or revoked; `revoked` was a live grant taken back. Void and revoked are
+ * both terminal — the distinction is how the row came to be, for readers of the transition table.
+ */
+export type ReferralGrantPhase = "none" | "void" | "live" | "revoked";
+
+/** The only moves a grant row may make. Re-size is `live` to `live` — an event on the row, not a state. */
+export const REFERRAL_GRANT_TRANSITIONS: Record<ReferralGrantPhase, readonly ReferralGrantPhase[]> = {
+  none: ["void", "live"],
+  void: [],
+  live: ["revoked", "live"],
+  revoked: [],
+};
+
+/** A `referral_grants` row as the decider needs it — `revokedAt` non-null covers both terminal shapes. */
+export interface ReferralGrantRow {
+  referrerId: string;
+  eventAt: string;
+  days: number;
+  transactionId: string;
+  originalTransactionId: string;
+  revokedAt: string | null;
+  bucket: "bonus" | "banked";
+}
+
+/**
+ * What `decideReferralReward` needs to see — the stores fetch it under their locks and nothing
+ * else decides. `friend.referredBy` and `grant.referrerId` are held separately ON PURPOSE: after a
+ * merge they can differ (a friend merged into an account somebody else referred carries its grant
+ * with its own referrer), and a new payment pays `friend.referredBy` while a revoke or re-size
+ * moves the days of `grant.referrerId`. `referrer` maps EITHER account id to its free-day state.
+ */
+export interface ReferralRewardView {
+  friend: { referredBy: string | null; referredAtMs: number | null } | null;
+  grant: ReferralGrantRow | null;
+  /** A `referral_refunds` row already stands for this store transaction. */
+  refunded: boolean;
+  /** A grant row already holds this subscription's `original_transaction_id`. */
+  subscriptionTaken: boolean;
+  referrer: Record<string, FreeDaysState>;
+  now: number;
+}
+
+export type ReferralRewardEvent =
+  | { kind: "payment"; eventAt: string; days: number; transactionId: string; originalTransactionId: string }
+  | { kind: "refund"; transactionId: string };
+
+export type ReferralGrantWrite =
+  | { kind: "insert-void"; referrerId: string; eventAt: string; transactionId: string; revokedAt: string }
+  | { kind: "insert-live"; referrerId: string; eventAt: string; days: number; transactionId: string; originalTransactionId: string; bucket: "bonus" | "banked" }
+  | { kind: "resize"; days: number; eventAt: string; transactionId: string }
+  | { kind: "revoke"; revokedAt: string };
+
+export type ReferralRewardOutcome = "nothing" | "void-friend" | "revoke" | "grant" | "resize";
+
+export interface ReferralRewardDecision {
+  /** What the grant row does; `writes.refund` can accompany `nothing` — a mismatched refund still writes its row. */
+  outcome: ReferralRewardOutcome;
+  /** The port's boolean: a payment answers it for `grant`/`resize`, a refund for `revoke`. */
+  applied: boolean;
+  writes: {
+    refund: { transactionId: string; at: string } | null;
+    grant: ReferralGrantWrite | null;
+    freeDays: { accountId: string; state: FreeDaysResult } | null;
+    /** `freeDays`'s `grants === "to-date"` lifted out: the store relabels the folded banked grants 'bonus'. */
+    relabelBanked: boolean;
+  };
+}
+
+/** The phase a row sits in, `void` the terminal shape a zero-day revoked row holds. */
+const referralGrantPhase = (grant: ReferralGrantRow | null): ReferralGrantPhase =>
+  grant === null ? "none" : grant.revokedAt !== null ? (grant.days === 0 ? "void" : "revoked") : "live";
+
+const PHASE_OF_WRITE: Record<ReferralGrantWrite["kind"], ReferralGrantPhase> = {
+  "insert-void": "void",
+  "insert-live": "live",
+  resize: "live",
+  revoke: "revoked",
+};
+
+/**
+ * The ONE referral-reward decision both stores apply (#1381): a payment or a refund names a friend,
+ * and this answers the grant row's move, where its days go, and the port's boolean. Pure, so the
+ * memory and Postgres stores cannot drift; every timestamp written is `view.now`'s.
+ *
+ * The rule in one pass. A payment before the code applied is not a referral: a live grant it
+ * contradicts is taken back (still answering false) and with none a void row takes the key so no
+ * renewal earns. A payment on time earns once: refunded or already-paid subscriptions earn nothing,
+ * a live grant re-sizes to an EARLIER period delivered late by the difference in its own bucket,
+ * and a new grant pays `friend.referredBy` — banked behind a live period, dated week otherwise.
+ * A refund writes its row whenever the friend is referred (a payment may still be on the way),
+ * voids a friend that never earned, and revokes the live grant naming its own transaction.
+ */
+export function decideReferralReward(view: ReferralRewardView, event: ReferralRewardEvent): ReferralRewardDecision {
+  const before = referralGrantPhase(view.grant);
+  const decision = decideReferralRewardIn(view, event);
+  const write = decision.writes.grant;
+  if (write !== null && !REFERRAL_GRANT_TRANSITIONS[before].includes(PHASE_OF_WRITE[write.kind])) {
+    throw new Error(`decideReferralReward: ${before} -> ${write.kind} is not a listed move`);
+  }
+  return decision;
+}
+
+function decideReferralRewardIn(view: ReferralRewardView, event: ReferralRewardEvent): ReferralRewardDecision {
+  const isoNow = new Date(view.now).toISOString();
+  const noWrites: ReferralRewardDecision["writes"] = { refund: null, grant: null, freeDays: null, relabelBanked: false };
+  const nothing = (writes = noWrites): ReferralRewardDecision => ({ outcome: "nothing", applied: false, writes });
+  const grant = view.grant;
+  const phase = referralGrantPhase(grant);
+  const liveGrant = phase === "live" ? grant : null;
+  const referrerOf = (id: string): FreeDaysState => {
+    const state = view.referrer[id];
+    if (state === undefined) throw new Error(`decideReferralReward: the view lacks ${id}'s free-day state`);
+    return state;
+  };
+  const moveDays = (g: ReferralGrantRow, delta: number): ReferralRewardDecision["writes"]["freeDays"] => ({
+    accountId: g.referrerId,
+    state: freeDays(referrerOf(g.referrerId), { kind: "reward-move", bucket: g.bucket, delta, at: view.now }),
+  });
+
+  if (event.kind === "refund") {
+    if (event.transactionId === "") return nothing();
+    const friend = view.friend;
+    // The refund row and the void stand-in are for a referred account; the REVOKE is not gated on
+    // `referred_by` — a friend merged into its own referrer carries a live grant while its
+    // `referred_by` is null, and that refund still takes the grant back (calodex#1345).
+    const referred = friend !== null && friend.referredBy !== null;
+    const refund = referred ? { transactionId: event.transactionId, at: isoNow } : null;
+    if (referred && phase === "none") {
+      // Refunded before any payment was granted: the friend is void, and nothing later earns.
+      return {
+        outcome: "void-friend", applied: false,
+        writes: { ...noWrites, refund,
+          grant: { kind: "insert-void", referrerId: friend!.referredBy!, eventAt: isoNow, transactionId: event.transactionId, revokedAt: isoNow } },
+      };
+    }
+    if (liveGrant !== null && liveGrant.transactionId === event.transactionId) {
+      return {
+        outcome: "revoke", applied: true,
+        writes: { ...noWrites, refund,
+          grant: { kind: "revoke", revokedAt: isoNow }, freeDays: moveDays(liveGrant, -liveGrant.days) },
+      };
+    }
+    // A refund naming another transaction than the live grant's writes the refund row only.
+    return nothing({ ...noWrites, refund });
+  }
+
+  const friend = view.friend;
+  if (friend === null) return nothing();
+  const atMs = Date.parse(event.eventAt);
+  if (friend.referredAtMs === null) return nothing();
+  if (friend.referredAtMs > atMs) {
+    // PAID BEFORE THE CODE APPLIED, delivered late: not a referral at all. A grant already made is
+    // taken back, from the bucket it went to — and still answers false; with none, a void row takes
+    // the key so no renewal earns.
+    if (liveGrant !== null) {
+      return {
+        outcome: "revoke", applied: false,
+        writes: { ...noWrites, grant: { kind: "revoke", revokedAt: isoNow }, freeDays: moveDays(liveGrant, -liveGrant.days) },
+      };
+    }
+    if (phase === "none" && friend.referredBy !== null) {
+      return {
+        outcome: "void-friend", applied: false,
+        writes: { ...noWrites,
+          grant: { kind: "insert-void", referrerId: friend.referredBy, eventAt: event.eventAt, transactionId: event.transactionId, revokedAt: isoNow } },
+      };
+    }
+    return nothing();
+  }
+  if (phase === "none") {
+    if (friend.referredBy === null) return nothing();
+    if (view.refunded) return nothing();
+    // '' is a delivery that named no subscription at all and so never collides.
+    if (event.originalTransactionId !== "" && view.subscriptionTaken) return nothing();
+    const referrer = view.referrer[friend.referredBy];
+    if (referrer === undefined) return nothing();
+    // WHERE IT GOES: a referrer paying for a live period banks the days behind it, any other gets a
+    // dated week from now.
+    const bucket = entitlementActive(referrer.subscriptionExpiresAt, view.now) ? "banked" as const : "bonus" as const;
+    const state = freeDays(referrer, { kind: "reward-grant", days: event.days, bucket, at: view.now });
+    return {
+      outcome: "grant", applied: true,
+      writes: { ...noWrites,
+        grant: { kind: "insert-live", referrerId: friend.referredBy, eventAt: event.eventAt, days: event.days,
+                 transactionId: event.transactionId, originalTransactionId: event.originalTransactionId, bucket },
+        freeDays: { accountId: friend.referredBy, state }, relabelBanked: state.grants === "to-date" },
+    };
+  }
+  if (liveGrant !== null) {
+    if (view.refunded) return nothing();
+    // An EARLIER paid period than the one granted from, delivered late, re-sizes it by the difference.
+    if (Date.parse(liveGrant.eventAt) <= atMs) return nothing();
+    return {
+      outcome: "resize", applied: true,
+      writes: { ...noWrites,
+        grant: { kind: "resize", days: event.days, eventAt: event.eventAt, transactionId: event.transactionId },
+        freeDays: moveDays(liveGrant, event.days - liveGrant.days) },
+    };
+  }
+  return nothing();
 }
 
 /**
@@ -3263,5 +3622,92 @@ export function blankProfile(userId: string, lang: Lang): Profile {
     restrictions: [], medical_limitations: null, food_allergies: null, product_limitations: null,
     onboarded_at: null,
     filled_fields: [],
+  };
+}
+
+/**
+ * What one delivered purchase event does to an account: ONE pure decision for the subscription
+ * clock and the lifetime clock, so `putEntitlement` in both stores only loads, asks and writes.
+ * A patch speaks for exactly one grant's stream: a late renewal is stale only against other
+ * subscription events, never against the unlock, and clearing the unlock is conditional on the
+ * stored product being the one the event names — checked by the decision on the record the caller
+ * read under the row's lock, never re-checked by the write.
+ *
+ * Answers a refusal or the full new record: for a subscription event `freeDays` carries the new
+ * free-day state and where its grants go; a lifetime event does not touch them (`null`).
+ */
+export type PurchaseDecision =
+  | { applied: false; reason: "stale" | "not-this-product" | "empty" }
+  | { applied: true; record: ClockedEntitlement; freeDays: FreeDaysResult | null };
+
+export function decidePurchase(
+  record: ClockedEntitlement | null,
+  free: FreeDaysState,
+  patch: EntitlementPatch,
+  now: number,
+): PurchaseDecision {
+  const at = Date.parse(patch.eventAt);
+  const eventAt = record === null ? patch.eventAt
+    : (Date.parse(record.eventAt) > at ? record.eventAt : patch.eventAt);
+  if (patch.expiresAt !== undefined) {
+    if (record?.expiresEventAt != null && Date.parse(record.expiresEventAt) >= at) {
+      return { applied: false, reason: "stale" };
+    }
+    return {
+      applied: true,
+      record: {
+        expiresAt: patch.expiresAt, expiresEventAt: patch.eventAt,
+        lifetimeProductId: record?.lifetimeProductId ?? null,
+        lifetimeEventAt: record?.lifetimeEventAt ?? null,
+        productId: patch.productId, eventAt,
+        trial: patch.trial === true, store: patch.store ?? null, sandbox: patch.sandbox === true,
+      },
+      freeDays: freeDays(free, { kind: "subscription", expiresAt: patch.expiresAt, at: now }),
+    };
+  }
+  if (patch.lifetimeProductId === undefined) return { applied: false, reason: "empty" };
+  if (record?.lifetimeEventAt != null && Date.parse(record.lifetimeEventAt) >= at) {
+    return { applied: false, reason: "stale" };
+  }
+  if (patch.lifetimeProductId === null && (record?.lifetimeProductId ?? null) !== patch.productId) {
+    return { applied: false, reason: "not-this-product" };
+  }
+  return {
+    applied: true,
+    record: {
+      expiresAt: record?.expiresAt ?? null, expiresEventAt: record?.expiresEventAt ?? null,
+      lifetimeProductId: patch.lifetimeProductId, lifetimeEventAt: patch.eventAt,
+      productId: record?.productId ?? "", eventAt,
+      trial: record?.trial ?? false, store: record?.store ?? null, sandbox: patch.sandbox === true,
+    },
+    freeDays: null,
+  };
+}
+
+/**
+ * What a transfer does to both accounts: `planTransfer` decides the records, and each side's
+ * `freeDays` is null when its free days are not touched — the destination's only when its
+ * resulting record carries a subscription end, live or not, the source's only when its own
+ * period left, decided from the record BEFORE the transfer cleared it.
+ */
+export interface TransferDecision {
+  from: { record: ClockedEntitlement; freeDays: FreeDaysResult | null };
+  into: { record: ClockedEntitlement; freeDays: FreeDaysResult | null };
+}
+
+export function decideTransfer(
+  from: ClockedEntitlement, into: ClockedEntitlement | null,
+  fromFree: FreeDaysState, intoFree: FreeDaysState,
+  eventAt: string, now: number,
+): TransferDecision | null {
+  const plan = planTransfer(from, into, eventAt, now);
+  if (plan === null) return null;
+  const intoDays = plan.into.expiresAt === null ? null
+    : freeDays(intoFree, { kind: "transfer", expiresAt: plan.into.expiresAt, at: now });
+  const fromDays = from.expiresAt === null || plan.from.expiresAt !== null ? null
+    : freeDays({ ...fromFree, subscriptionExpiresAt: from.expiresAt }, { kind: "transfer-source", at: now });
+  return {
+    from: { record: plan.from, freeDays: fromDays },
+    into: { record: plan.into, freeDays: intoDays },
   };
 }

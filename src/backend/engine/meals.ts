@@ -1183,10 +1183,12 @@ async function loggedAs(deps: EngineDeps, userId: string, id: string): Promise<M
  * thread says so. Housekeeping: a failed drop leaves a stale offer, never a failed turn.
  */
 export async function dropOtherPendings(deps: EngineDeps, userId: string, keepId: string): Promise<number> {
+  // One live ORDINARY offer. An offer a held message produced is excepted: it belongs to that
+  // message's own answer and is confirmed or cancelled there, not swept by what another message did.
   const others = await deps.store.pendingsFor(userId).catch(() => []);
   let dropped = 0;
   for (const p of others) {
-    if (p.id === keepId) continue;
+    if (p.id === keepId || p.heldClientId != null) continue;
     if (await deps.store.dropPending(userId, p.id).catch(() => false)) dropped++;
   }
   return dropped;
@@ -1214,7 +1216,7 @@ export async function confirmPendingMeal(
 
   const profile = await deps.store.getProfile(userId);
   const record = await newMeal(deps, userId, profile, pending.analysis, {
-    id: pendingId, ts: new Date(), date: pending.date, model: deps.config.llmModel,
+    id: pendingId, ts: pending.capturedAt === undefined ? new Date() : new Date(pending.capturedAt), date: pending.date, model: deps.config.llmModel,
   });
   // The claim and the meal are ONE write: a confirm and a cancel racing reach one outcome, and a
   // failure leaves the proposal for the retry the screen offers.
@@ -1276,6 +1278,7 @@ export async function pendingMeals(deps: EngineDeps, userId: string): Promise<Me
       // The card's words recomputed with it — a language change between proposal and read-back shows.
       verdictInline: verdictInlineText(verdicts, lang),
       verdictLabels: verdictLabels(verdicts, lang),
+      ...(p.heldClientId != null ? { held: true as const } : {}),
     } satisfies MealProposed;
   }));
 }

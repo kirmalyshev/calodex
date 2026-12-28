@@ -132,6 +132,8 @@ export interface MealProposed {
    */
   verdictInline: string;
   verdictLabels: VerdictLabel[];
+  /** Present in the pending list when a message held for access made this offer; absent on every ordinary one. */
+  held?: true;
 }
 
 /**
