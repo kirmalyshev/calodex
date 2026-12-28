@@ -93,7 +93,12 @@ export function correctionPositionMatch(row: CorrectionItem, target: MealItem, s
   return exactItemName(target, row) || (itemNameMatch(target, row) && !stored.some(b => exactItemName(b, row)));
 }
 
-/** Null means the answer is unusable: conflicting duplicate weights, or a keyed row whose exact name belongs elsewhere. */
+/**
+ * Null means the answer is unusable: two weights for the same food and position, or a keyed row
+ * whose position names a food its name does not match while exactly one other logged food exactly
+ * matches it. That exact position excuses the contradiction when the answer removes it or another
+ * row exactly claims it; an unkeyed exact row counts because the merge claims it by name.
+ */
 export function distinctCorrectionRows(
   items: readonly CorrectionItem[], stored: readonly MealItem[], removed?: readonly number[] | null,
 ): CorrectionItem[] | null {

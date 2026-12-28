@@ -32,6 +32,8 @@ export function decideCorrection(
   // could be an item's own kcal. Only a clearly larger number can cap the whole plate.
   const cap = answer.statedTotalKcal;
   const sum = reconciled.items.reduce((total, it) => total + (it.kcal ?? NaN), 0);
+  // A removal-only answer has no answered subset to compare against. A number matching the
+  // dropped rows' own energy is those rows' number, never a cap on what survived.
   const drops = [...new Set((removed ?? []).filter(i => Number.isInteger(i) && i >= 0 && i < stored.items.length))];
   const removedKcal = answer.items.length === 0 && drops.length > 0 && drops.every(i => typeof stored.items[i]!.kcal === "number")
     ? drops.reduce((total, i) => total + stored.items[i]!.kcal!, 0) : null;
