@@ -2,8 +2,13 @@ import type { MealAnalysis, MealItem } from "@eait/shared";
 import { degenerateEstimate, itemNameMatch, type AnalyzedMeal, type CorrectedMeal, type CorrectionItem } from "../llm/port.ts";
 import { kcalTolerance, prepareAnalysis } from "./analysis.ts";
 
-type Plate = Pick<MealAnalysis, "items" | "kcal" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg">;
-type Snapshot = Pick<MealAnalysis, "items" | "kcal" | "protein_g" | "carbs_g" | "fat_g">;
+// Every value the logged correction replaces must still match the model's snapshot.
+// The decision can only read a subset of those guarded fields.
+const correctionFields = [
+  "items", "kcal", "protein_g", "carbs_g", "fat_g", "satfat_g", "fiber_g", "sugar_g", "sodium_mg", "notes",
+] as const;
+type Snapshot = Pick<MealAnalysis, typeof correctionFields[number]>;
+type Plate = Pick<Snapshot, "items" | "kcal" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg">;
 type Decision =
   | { kind: "not-food" }
   | { kind: "degenerate"; reconciled: AnalyzedMeal }
@@ -57,10 +62,10 @@ export function decideCorrection(
   return { kind: "corrected", meal };
 }
 
-/** Whether two reads of one meal carry the same numbers: what a correction is computed from. */
 export function sameNumbers(a: Snapshot, b: Snapshot): boolean {
-  return a.kcal === b.kcal && a.protein_g === b.protein_g && a.carbs_g === b.carbs_g && a.fat_g === b.fat_g &&
-    JSON.stringify(a.items) === JSON.stringify(b.items);
+  return correctionFields.every(field => field === "items"
+    ? JSON.stringify(a.items) === JSON.stringify(b.items)
+    : a[field] === b[field]);
 }
 
 /**
@@ -142,9 +147,7 @@ function mergeCorrectionItems(before: readonly MealItem[], after: readonly Corre
   return [...before.flatMap((it, i) => (dropped.has(i) ? [] : [slots[i] ?? it])), ...added];
 }
 
-type LoggedCorrection = Pick<AnalyzedMeal,
-  "items" | "kcal" | "protein_g" | "carbs_g" | "fat_g" | "satfat_g" | "fiber_g" | "sugar_g" | "sodium_mg" | "notes"
-> & { corrected: true; question: null };
+type LoggedCorrection = Snapshot & { corrected: true; question: null };
 
 export function correctionWrite(target: "proposal", answer: AnalyzedMeal): AnalyzedMeal;
 export function correctionWrite(target: Plate, answer: AnalyzedMeal): LoggedCorrection;
