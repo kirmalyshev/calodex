@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}” — megjegyeztem, benne van a számokban."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, a mai keret körülbelül {share}-a. Egy kicsit könnyebb következő étkezéssel simán kiegyenlítődik."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Étel felismerése · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Az első bent van. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "A nap hátralévő részében bánj vele csínján."
 
@@ -274,18 +259,8 @@ msgstr "Jó. Itt vagyok a Csevegésben bármikor — egy fotó vagy egy mondat i
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Őszintén: ezt a tányért nem tudtam jól kiolvasni. Vedd durva becslésnek: {kcal}, és nézd át a grammokat, mielőtt elhiszed az összeget. Legközelebb segít egy másik szögből készült fotó."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Hogy halad a hetem?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Ha valami nem stimmel, szólj — „fele annyi rizs”, „avokádó nélkül” — vagy koppints a kártyára, és módosítsd a grammokat."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Túl sok próbálkozás erről a Telegramról. Várj egy kicsit, aztán 
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Elindult a trial — a végén {price}, hacsak le nem mondod. A lejárat előtti napon emlékeztetlek, soha nem utána."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Begépelve, nem fotózva — az adagok tehát az én becslésem. Vedd durva értéknek: {kcal}; ha tudod a grammokat, szólj, és javítom."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

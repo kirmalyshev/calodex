@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — σημειώθηκε, είναι μέσα στους αριθμούς."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, περίπου το {share} για σήμερα. Ένα πιο εлаφρύ επόμενο γεύμα θα το ισορροπήσει μια χαρά."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Αναγνώριση φαγητού · 2 από 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Το πρώτο μπήκε. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Πρόσεχέ το για το υπόλοιπο της μέρας."
 
@@ -274,18 +259,8 @@ msgstr "Ωραία. Είμαι εδώ στη Συνομιλία όποτε θε�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Ειλικρινά: δεν μπόρεσα να διαβάσω καλά αυτό το πιάτο. Πάρε τις {kcal} ως χοντρική εκτίμηση και έλεγξε τα γραμμάρια πριν εμπιστευτείς το σύνολο. Μια δεύτερη γωνία την επόμενη φορά βοηθάει."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Πώς πάει η εβδομάδα μου;"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Αν κάτι δεν ταιριάζει, πες το — «μισό ρύζι», «χωρίς αβοκάντο» — ή πάτησε την κάρτα και άλλαξε τα γραμμάρια."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Πάρα πολλές προσπάθειες από αυτό το Telegr
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Η δωρεάν δοκιμή ξεκίνησε — {price} όταν λήξει, εκτός αν τη σταματήσεις. Θα σου το θυμίσω την παραμονή της λήξης, ποτέ την επόμενη μέρα."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Γραμμένο, όχι φωτογραφημένο — οπότε οι μερίδες είναι δική μου εκτίμηση. Πάρε τις {kcal} κατά προσέγγιση· αν ξέρεις τα γραμμάρια, πες τα και θα το διορθώσω."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

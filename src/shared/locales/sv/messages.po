@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "”{note}” — noterat, det är med i siffrorna."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, ungefär {share} av dagens mål. En lite lättare nästa måltid jämnar ut det fint."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Hittar maten · 2 av 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Den första är inne. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Ta det lugnt med det resten av dagen."
 
@@ -274,18 +259,8 @@ msgstr "Bra. Jag finns här i chatten när som helst — ett foto eller en menin
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Ärligt svar: jag kunde inte läsa av den tallriken bra. Se {kcal} som en grov gissning och kolla grammen innan du litar på totalen. En vinkel till nästa gång hjälper."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Hur går min vecka?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Om något inte stämmer, säg det — ”halva riset”, ”ingen avokado” — eller tryck på kortet och ändra grammen."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "För många försök från det här Telegram-kontot. Vänta en stund och
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trialen är igång — {price} när den slutar, om du inte avslutar den. Jag påminner dig dagen innan den slutar, aldrig dagen efter."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Skrivet, inte fotat — så portionerna är min gissning. Se {kcal} som ungefärligt; om du vet grammen, säg det så rättar jag."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

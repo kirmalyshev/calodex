@@ -32,7 +32,7 @@ import { catalogMicros, groundWhenOn, mealFromFood, recomputeFromSnapshot } from
 import { switchOn } from "./switches.ts";
 import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { afterCorrection, afterLog, firstVerdict, remember } from "./chat.ts";
+import { afterCorrection, afterLog, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, imageMime, itemNameMatch, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";
@@ -306,32 +306,29 @@ async function newMeal(
 
 /**
  * What follows every landed meal: the badges, the day's totals, the card in the thread and the
- * answer. `greets` names the ways that also speak: the first verdict on an account's first meal, and
- * the cap line otherwise. A meal typed as numbers or repeated from a saved one lands quietly.
+ * answer. `capLines` is set where a declared cap that ran high is also said: a meal typed as numbers or
+ * repeated from a saved one lands quietly.
  */
 async function mealLanded(
   deps: EngineDeps, userId: string, profile: Profile | null, analysis: AnalyzedMeal, record: MealRecord,
-  how: { hint: MealLogged["hint"]; greets?: "photo" | "text"; caption?: string | null; before?: ChatAppend[]; question?: MealQuestion | null },
+  how: { hint: MealLogged["hint"]; capLines?: boolean; before?: ChatAppend[]; question?: MealQuestion | null },
 ): Promise<MealLogged> {
   await evaluateMilestones(deps, userId);
   const totals = sumTotals(await deps.store.mealsForDate(userId, record.date));
   const today = await dayOf(deps, userId, record.date, totals);
   await remember(deps, userId, async () => {
-    const greeting = profile && how.greets ? await firstVerdict(deps, userId, profile, record, totals, how.greets, how.caption ?? null) : { lines: [] };
     return {
       lines: [
         ...(how.before ?? []),
         { role: "assistant", kind: "meal", mealId: record.id, event: "logged", speaker: "gabie" },
-        ...greeting.lines,
-        // A declared cap that ran high still gets its line (#130); an empty greeting is exactly
-        // the condition for saying it here: the greeting is spent, and it is already known.
-        ...(how.greets && greeting.lines.length === 0 ? await afterLog(deps, userId, record, totals) : []),
+        // Nothing of our own beside the card, the account's first included: only a declared cap
+        // that ran high gets its line (#130).
+        ...(how.capLines ? await afterLog(deps, userId, record, totals) : []),
         // LAST, and a plain assistant line like any other model prose in this thread: the estimate
         // is delivered, then queried. There is no line kind for it, because a question that needed
         // one would be a question the Chat tab could not show when the app scrolls back to it.
         ...(how.question ? [{ role: "assistant", kind: "text", text: how.question.text, speaker: "gabie", model: deps.config.llmModel } as const] : []),
       ],
-      ...(greeting.undo ? { undo: greeting.undo } : {}),
     };
   });
   return {
@@ -416,7 +413,7 @@ export async function logPhotoTurn(
   );
 
   return mealLanded(deps, userId, profile, analysis, record, {
-    hint: hintFor(analysis), greets: "photo", caption: input.caption ?? null, question,
+    hint: hintFor(analysis), capLines: true, question,
     // The bubble names the meal; the bytes are fetched through the scoped route. One that names a meal
     // with no photo behind it is an empty frame in the thread.
     before: [{ role: "user", kind: "photo", text: input.caption ?? null, mealId: stored ? record.id : null, analysisId }],
@@ -1235,8 +1232,8 @@ export async function confirmPendingMeal(
   }
   if (!landed) return (await alreadyLogged()) ?? { kind: "expired" };
 
-  // The words were kept when they were said; this is the card, and on a first meal the verdict.
-  return mealLanded(deps, userId, profile, pending.analysis, record, { hint: hintFor(pending.analysis), greets: "text" });
+  // The words were kept when they were said; this is the card, and a cap line when one ran high.
+  return mealLanded(deps, userId, profile, pending.analysis, record, { hint: hintFor(pending.analysis), capLines: true });
 }
 
 export async function cancelPendingMeal(
@@ -1350,7 +1347,7 @@ export async function logFoodMeal(
     const date = localDate(d.config.timezone, eaten);
     const record = await newMeal(d, userId, profile, analysis, { ts: eaten, date, model: null });
     await d.store.insertMeal(record);
-    return mealLanded(d, userId, profile, analysis, record, { hint: hintFor(analysis), greets: "text" });
+    return mealLanded(d, userId, profile, analysis, record, { hint: hintFor(analysis), capLines: true });
   });
 }
 

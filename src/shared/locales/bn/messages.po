@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — নোট করেছি, হিসাবে ধরা আছে।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, আজকের বরাদ্দের প্রায় {share}। পরের বেলার খাবারটা একটু হালকা রাখলেই ব্যালান্স হয়ে যাবে।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "খাবার খোঁজা হচ্ছে · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "প্রথমটা লগ হলো। {kcal}kcal।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "আজকের বাকি দিনটা এটা একটু কম রাখুন।"
 
@@ -274,18 +259,8 @@ msgstr "বেশ। আমি চ্যাটে সবসময় আছি �
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "সত্যি বলতে: প্লেটটা আমি ভালোভাবে পড়তে পারিনি। {kcal} একটা মোটামুটি অনুমান হিসেবে ধরুন, আর মোট সংখ্যায় ভরসা করার আগে গ্রাম দেখে নিন। পরের বার আরেকটা অ্যাঙ্গেল থেকে ছবি তুললে সাহায্য হয়।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "আমার সপ্তাহ কেমন যাচ্ছে?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "কিছু ভুল থাকলে বলুন — \"ভাত অর্ধেক\", \"অ্যাভোকাডো নেই\" — অথবা কার্ডে ট্যাপ করে গ্রাম বদলান।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "এই Telegram থেকে অনেক বেশি চেষ্ট�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ট্রায়াল চালু — শেষ হলে {price}, যদি না আপনি থামান। শেষ হওয়ার আগের দিন মনে করিয়ে দেব, পরের দিন কখনো নয়।"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "ছবি নয়, লেখা — তাই পোর্শনগুলো আমার অনুমান। {kcal} মোটামুটি হিসেবে ধরুন; গ্রাম জানলে বলুন, ঠিক করে দেব।"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

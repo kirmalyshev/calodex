@@ -13,7 +13,6 @@ import type { Store } from "../store.ts";
 import { dateMinus, emptyHealthDay, localDate, localTime } from "@eait/shared";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { remember } from "./chat.ts";
 import { LANGS, LANGS_READY } from "@eait/shared";
 import { dietsOf, medicalOptionsOf } from "@eait/shared";
 import { charge } from "./caps.ts";
@@ -80,10 +79,6 @@ beforeEach(() => {
   store = grantEveryAccount(memoryStore(), 1_000_000);
   deps = makeDeps();
 });
-
-/** The first verdict's headline: a fixed sentence, or (ieat-app#3400) the first meal's own figure-and-action line. */
-const isHeadline = (line: string): boolean =>
-  Object.values(threadCopyFor("en").firstVerdict.headline).includes(line) || /^[\d,]+kcal, about \d+% of today\. /.test(line);
 
 describe("onboarding", () => {
   it("refuses every engine call until onboarding completes", async () => {
@@ -2553,14 +2548,11 @@ describe("the thread", () => {
     await confirmPendingMeal(deps, userId, res.pendingId);
     const t = await thread(userId);
     expect(t.map((e) => [e.role, e.kind])).toEqual([
-      ["user", "text"], ["user", "text"], ["assistant", "text"], ["assistant", "meal"], ["assistant", "text"], ["assistant", "text"],
+      ["user", "text"], ["user", "text"], ["assistant", "text"], ["assistant", "meal"],
     ]);
     expect(text(t[0]!)).toBe("two eggs and toast");
-    // Every assistant line the engine wrote is Gabie's (S9, overseer): the answer, the card, the
-    // pills' headline first, then the typed caveat — she signs all of it.
+    // Every assistant line the engine wrote is Gabie's (S9, overseer): the answer and the card.
     expect(t[2]).toMatchObject({ kind: "text", speaker: "gabie" });
-    expect(isHeadline(text(t[4]!)!)).toBe(true);
-    expect(text(t[5]!)).toContain("Typed, not photographed");
     for (const e of t.slice(2)) expect(e).toMatchObject({ speaker: "gabie" });
   });
 
@@ -2689,40 +2681,16 @@ describe("the thread", () => {
     expect(cards[0]!.meal!.kcal).toBe(100);
   });
 
-  it("never fails the turn when even the release fails: logged, not thrown", async () => {
+  it("says nothing of its own after the first meal, photographed or typed", async () => {
     const userId = await onboard();
-    await expect(remember(deps, userId, async () => ({ lines: [], undo: async () => { throw new Error("x"); } }))).resolves.toBeUndefined();
-  });
+    expect((await logPhotoMeal(deps, userId, photo())).kind).toBe("logged");
+    expect((await thread(userId)).map((e) => [e.role, e.kind])).toEqual([["user", "photo"], ["assistant", "meal"]]);
 
-  it("hands a claim back when the thunk built nothing to write", async () => {
-    // Every early exit of `remember` returns what the thunk claimed; a thunk that claims and yields
-    // no lines must not burn the one greeting silently.
-    const userId = await onboard();
-    let released = 0;
-    await remember(deps, userId, async () => ({ lines: [], undo: async () => { released++; } }));
-    expect(released).toBe(1);
-    expect(await thread(userId)).toHaveLength(0);
-  });
-
-  it("speaks the first verdict once, in the design's words, and never again", async () => {
-    const userId = await onboard();
-    // The demo analyzer derives confidence from the bytes; pin it, or this asserts a file size.
-    const sure: LlmPorts = { ...demoPorts(), analyzePhoto: async (i) => ({ ...(await demoPorts().analyzePhoto(i)), confidence: "high" }) };
-    const d = makeDeps({}, sure);
-    const first = await logPhotoMeal(d, userId, photo());
-    if (first.kind !== "logged") throw new Error("expected logged");
-    const t = await thread(userId);
-    expect(t.map((e) => [e.role, e.kind])).toEqual([["user", "photo"], ["assistant", "meal"], ["assistant", "text"], ["assistant", "text"], ["assistant", "text"]]);
-    // #49: the pills' headline first; the meal's own number once, and no day's arithmetic (#1066).
-    expect(isHeadline(text(t[2]!)!)).toBe(true);
-    expect(text(t[3]!)).toMatch(/^First one in\. [\d,]+kcal\.$/);
-    expect(text(t[4]!)).toContain("If anything's off");
-    // The VERDICT is never said again — and nothing else is said under the second card either:
-    // the card already carries the numbers, so the thread adds no line at all (#1066).
-    const second = await logPhotoMeal(d, userId, photo());
-    if (second.kind !== "logged") throw new Error("expected logged");
-    const after = await thread(userId);
-    expect(after.slice(5).map((e) => e.kind)).toEqual(["photo", "meal"]);
+    const typist = await onboard({ device: "t".repeat(40) });
+    const typed = await handleText(deps, typist, { text: "an apple" });
+    if (typed.kind !== "proposed") throw new Error("expected proposed");
+    expect((await confirmPendingMeal(deps, typist, typed.pendingId)).kind).toBe("logged");
+    expect((await thread(typist)).at(-1)!.kind).toBe("meal");
   });
 
   it("does not fail a turn because the thread could not be written — nor because its lines could not be built", async () => {
@@ -2732,8 +2700,8 @@ describe("the thread", () => {
     expect(res.kind).toBe("logged");
     expect((await day(deps, userId))!.meals).toHaveLength(1);
 
-    // The first verdict needs a claim and a profile; a store that fails THOSE must not fail the meal either.
-    const flaky: Store = { ...store, claimFirstVerdict: async () => { throw new Error("timeout"); } };
+    // The cap line needs the day; a store that fails to read it must not fail the meal either.
+    const flaky: Store = { ...store, countUserChat: async () => { throw new Error("timeout"); } };
     expect((await logPhotoMeal({ ...deps, store: flaky }, userId, photo())).kind).toBe("logged");
     const typed = await handleText(deps, userId, { text: "an apple" });
     if (typed.kind !== "proposed") throw new Error("expected proposed");
@@ -2779,7 +2747,7 @@ describe("the thread", () => {
     // A back-dated meal gets no cap lines either — `dayStanding` still gates on today; #119's
     // change line speaks of the edit instead, not the day.
     const userId = await onboard();
-    await logPhotoMeal(deps, userId, photo()); // spends the greeting
+    await logPhotoMeal(deps, userId, photo());
     const back = await handleText(deps, userId, { text: "a banana yesterday" });
     if (back.kind !== "proposed") throw new Error("expected proposed");
     expect(back.date).not.toBe(localDate("Europe/Berlin"));
@@ -2804,25 +2772,6 @@ describe("the thread", () => {
     expect(text(t.at(-1)!)).not.toContain("left today");
   });
 
-  it("saves the first verdict for the first meal that IS today's, and still says it once", async () => {
-    const userId = await onboard();
-    const back = await handleText(deps, userId, { text: "a burger yesterday" });
-    if (back.kind !== "proposed") throw new Error("expected proposed");
-    await confirmPendingMeal(deps, userId, back.pendingId);
-    expect((await thread(userId)).filter((e) => e.kind === "text" && e.role === "assistant")).toHaveLength(0);
-    const sure: LlmPorts = { ...demoPorts(), analyzePhoto: async (i) => ({ ...(await demoPorts().analyzePhoto(i)), confidence: "high" }) };
-    await logPhotoMeal(makeDeps({}, sure), userId, photo());
-    const spoken = (await thread(userId)).filter((e) => e.kind === "text" && e.role === "assistant");
-    // #49: the pills' headline leads the verdict; the meal's number once.
-    expect(isHeadline(text(spoken[0]!)!)).toBe(true);
-    expect(text(spoken[1]!)).toMatch(/^First one in\./);
-    await logPhotoMeal(makeDeps({}, sure), userId, photo());
-    // No new line: the card carries the numbers, and the verdict is not said twice (#1066).
-    const now = (await thread(userId)).filter((e) => e.kind === "text" && e.role === "assistant");
-    expect(now).toHaveLength(spoken.length);
-    expect(now.filter((e) => (text(e) ?? "").startsWith("First one in."))).toHaveLength(1);
-  });
-
   it("keeps a full thread from growing on ANY path, and never fails the turn for it", async () => {
     const userId = await onboard();
     const full: Store = { ...store, countUserChat: async () => 10_000 };
@@ -2842,18 +2791,6 @@ describe("the thread", () => {
     const full: Store = { ...store, countUserChat: async () => 10_000 };
     expect(await appendLines({ ...deps, store: full }, userId, [{ role: "user", text: "one more" }])).toEqual({ appended: 0, reason: "thread-full" });
     expect(await appendLines(deps, userId, [{ role: "user", text: "x".repeat(MAX_USER_LINE + 1) }])).toEqual({ appended: 0, reason: "bad-line" });
-  });
-
-  it("does not spend the greeting on a write that failed", async () => {
-    const userId = await onboard();
-    const sure: LlmPorts = { ...demoPorts(), analyzePhoto: async (i) => ({ ...(await demoPorts().analyzePhoto(i)), confidence: "high" }) };
-    const broken: Store = { ...store, appendChat: async () => { throw new Error("disk full"); } };
-    expect((await logPhotoMeal({ ...makeDeps({}, sure), store: broken }, userId, photo())).kind).toBe("logged");
-    await logPhotoMeal(makeDeps({}, sure), userId, photo());
-    const spoken = (await thread(userId)).filter((e) => e.role === "assistant" && e.kind === "text");
-    // #49: the greeting still leads with the pills' headline, then the arithmetic.
-    expect(isHeadline(text(spoken[0]!)!)).toBe(true);
-    expect(text(spoken[1]!)).toMatch(/^First one in\./);
   });
 
   it("still proposes when the sweep of expired proposals fails — housekeeping never fails a billed turn", async () => {
@@ -2956,12 +2893,10 @@ describe("the thread", () => {
     const askedInGerman = onboardingContentFor("de").screens.find((x) => x.id === "goal")!.asks.goal!.lines[0]!;
     expect((await thread(userId)).map(text)).toContain(askedInGerman);
 
-    // The first verdict; a later meal adds no line at all (#1066 — the card carries the numbers).
+    // A meal adds no words of ours, the first one included: the card carries the numbers.
     const first = await logPhotoMeal(deps, userId, photo());
     if (first.kind !== "logged") throw new Error("expected logged");
-    const spoken = (await thread(userId)).map(text).join("\n");
-    expect(spoken).toContain(de.firstVerdict.fixHint);
-    expect(spoken).not.toContain(threadCopyFor("en").firstVerdict.fixHint);
+    expect((await thread(userId)).at(-1)!.kind).toBe("meal");
 
     const second = await logPhotoMeal(deps, userId, photo(9));
     if (second.kind !== "logged") throw new Error("expected logged");
@@ -3651,8 +3586,8 @@ describe("how a turn was produced", () => {
     await logPhotoMeal(d, userId, photo(9));
     const said = (await lines(userId)).filter((m) => m.role === "assistant" && m.kind === "text");
     expect(said.at(-1)).toMatchObject({ text: "Cooked in oil, or dry?", model: "vision-model" });
-    expect(said.length).toBeGreaterThan(1);
-    expect(said.slice(0, -1).every((m) => m.model === null)).toBe(true);
+    // Nothing of ours stands beside it: the question is the only line.
+    expect(said).toHaveLength(1);
   });
 });
 

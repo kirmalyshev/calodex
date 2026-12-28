@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — annotato, ne ho tenuto conto."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, circa il {share} di oggi. Basta un pasto successivo un po' più leggero per riequilibrare tutto."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -260,11 +250,6 @@ msgstr "Riconoscimento del cibo · 2 di 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Primo pasto registrato: {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Vacci piano per il resto della giornata."
 
@@ -280,18 +265,8 @@ msgstr "Bene. Sono in Chat quando vuoi — una foto o una frase, entrambe regist
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Risposta onesta: quel piatto non l'ho letto bene. Prendi {kcal} come stima approssimativa e controlla i grammi prima di fidarti del totale. La prossima volta una seconda angolazione aiuta."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Come sta andando la settimana?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Se qualcosa non torna, dimmelo — «metà del riso», «niente avocado» — oppure tocca la scheda e cambia i grammi."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Troppi tentativi da questo Telegram. Aspetta un po', poi premi di nuovo 
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Prova avviata — a fine prova {price}, se non la disdici. Te lo ricordo il giorno prima della fine, mai il giorno dopo."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Scritto, non fotografato — quindi le porzioni sono una mia stima. Prendi {kcal} come ordine di grandezza; se sai i grammi, dimmelo e correggo."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

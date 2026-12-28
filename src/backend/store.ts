@@ -2783,14 +2783,6 @@ export interface Store {
   deleteMealComments(userId: string, mealId: string): Promise<number>;
   /** True when the caller's line existed and now holds `text`. */
   updateLineText(userId: string, lineId: string, text: string | null): Promise<boolean>;
-  /**
-   * True exactly once per account: the first verdict is spoken by whoever wins this. An atomic
-   * claim, not a count — two first meals racing, or a first meal dated to another day, would
-   * otherwise burn or double the one greeting. Goes with the account.
-   */
-  claimFirstVerdict(userId: string): Promise<boolean>;
-  /** Give the claim back — the greeting could not be written, so the next meal may take it. */
-  releaseFirstVerdict(userId: string): Promise<void>;
 
   // ── Pending text meals ─────────────────────────────────────────────────────────────────────
   putPending(pending: PendingMeal): Promise<void>;

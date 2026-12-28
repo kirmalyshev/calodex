@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}“ — beriem na vedomie, už je to v číslach."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, okolo {share} dnešného plánu. Ďalšie jedlo stačí dať o niečo ľahšie a pekne sa to vyrovná."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Rozpoznávam jedlo · 2 zo 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Prvé je zapísané. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Do konca dňa s tým už šetri."
 
@@ -274,18 +259,8 @@ msgstr "Výborne. V Chate som kedykoľvek — jedlo zapíšeš fotkou aj vetou."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Úprimne: tanier sa mi nepodarilo dobre prečítať. Ber {kcal} ako hrubý odhad a skôr než uveríš súčtu, skontroluj gramy. Nabudúce pomôže druhý uhol."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Ako mi ide tento týždeň?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Ak niečo nesedí, povedz — „polovica ryže“, „bez avokáda“ — alebo ťukni na kartu a zmeň gramy."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Príliš veľa pokusov z tohto Telegramu. Chvíľu počkaj a potom znova
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trial beží — po jeho skončení {price}, ak ho nezrušíš. Pripomeniem ti to deň pred koncom, nikdy nie deň po ňom."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Napísané, nie odfotené — takže porcie odhadujem. Ber {kcal} ako hrubý odhad; ak poznáš gramy, povedz a opravím to."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

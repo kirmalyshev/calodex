@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}” — primljeno, uračunato je u brojke."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, oko {share} današnjeg plana. Sljedeći obrok neka bude malo lakši i sve se lijepo izravna."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Prepoznavanje hrane · 2 od 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Prvi je zabilježen. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Do kraja dana s time polako."
 
@@ -274,18 +259,8 @@ msgstr "Dobro. Tu sam u Chatu kad god zatrebaš — i fotografija i rečenica bi
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Iskreno: taj se tanjur nije dao dobro pročitati. Uzmi {kcal} kao grubu procjenu i provjeri grame prije nego povjeruješ ukupnom zbroju. Drugi kut sljedeći put pomaže."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Kako mi ide ovaj tjedan?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Ako nešto ne štima, reci — „pola riže”, „bez avokada” — ili dodirni karticu i promijeni grame."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Previše pokušaja s ovog Telegrama. Pričekaj malo, pa ponovno pritisni
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trial je počeo — {price} kad završi, osim ako ga otkažeš. Podsjetit ću te dan prije kraja, nikad dan poslije."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Upisano, ne fotografirano — pa su porcije moja procjena. Uzmi {kcal} okvirno; ako znaš grame, reci i ispravit ću."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

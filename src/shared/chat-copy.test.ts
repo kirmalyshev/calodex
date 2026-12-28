@@ -3,7 +3,7 @@ import { LANGS_READY } from "./lang.ts";
 import { LANGS } from "./types.ts";
 import { streamCopyFor, threadCopyFor } from "./chat-copy.ts";
 import {
-  SCRIPTED_LINES, capVerdictLines, firstVerdictLines,
+  SCRIPTED_LINES, capVerdictLines,
   scriptedLine, startersFor, type ScriptedLineId,
 } from "./chat.ts";
 
@@ -26,29 +26,6 @@ describe("the thread in eight languages", () => {
     for (const lang of LANGS) {
       expect(startersFor({ barriers: null, situations: null, goal: null }, lang).length, lang).toBe(3);
       for (const s of startersFor({ barriers: null, situations: null, goal: null }, lang)) expect(s.length, lang).toBeGreaterThan(0);
-    }
-  });
-
-  it("says the first verdict in every language and on every branch", () => {
-    for (const lang of LANGS) {
-      const said: string[] = [];
-      for (const goal of ["gain", "lose", "maintain"] as const) {
-        for (const via of ["photo", "text"] as const) {
-          for (const confidence of ["high", "low"] as const) {
-            for (const eaten of [EATEN, { kcal: 2100, protein_g: 120, satfat_g: 12, sodium_mg: 1900 }]) {
-              said.push(...firstVerdictLines({
-                goal, targets: TARGETS, meal: { kcal: 520, satfat_g: 8, sodium_mg: 1200, confidence }, eatenToday: eaten, via,
-                verdicts: { weight: "good", kidneys: "bad", ldl: "warn" },
-                caption: "two eggs and toast",
-              }, lang));
-            }
-          }
-        }
-      }
-      for (const [i, line] of said.entries()) {
-        expect(line, `${lang}[${i}]`).toBeTruthy();
-        expect(line, `${lang}[${i}]`).not.toMatch(/\{\w+\}/);
-      }
     }
   });
 
@@ -75,7 +52,6 @@ describe("the thread in eight languages", () => {
     for (const sample of [
       (l: (typeof LANGS)[number]) => scriptedLine("camera-closed", l, {}),
       (l: (typeof LANGS)[number]) => threadCopyFor(l).firstVerdict.headline.caloriesHigh,
-      (l: (typeof LANGS)[number]) => threadCopyFor(l).firstVerdict.firstIn({ kcal: "612" }),
       (l: (typeof LANGS)[number]) => streamCopyFor(l).reading,
       (l: (typeof LANGS)[number]) => startersFor({ barriers: null, situations: null, goal: null }, l)[0]!,
     ]) {
