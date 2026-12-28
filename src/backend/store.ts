@@ -459,7 +459,7 @@ export interface SponsorCode {
   redeemedAt: string | null;
 }
 
-export type PromoRedeemOutcome = "ok" | "expired" | "exhausted" | "already";
+export type PromoRedeemOutcome = "ok" | "expired" | "exhausted" | "already" | "gone";
 
 /** Why redeeming a friend's link refused — every refusal, counted for the admin. */
 export type ReferralRefusal = Exclude<RedeemOutcome, "ok">;
@@ -2078,7 +2078,8 @@ export interface Store {
    * and records the redemption (one campaign redemption per account, ever — the primary key). Only for
    * FREE it also credits the days, and `freeDays` decides whether they wait in the bank behind a live
    * period or extend `bonus_until`. Racing redemptions of the last slot apply one. A TRIAL redeems the
-   * account for its checkout link but grants nothing here.
+   * account for its checkout link but grants nothing here. "gone" names an account that is not there —
+   * merged away or deleted (#1342); the engine follows `mergedInto` once before answering.
    */
   redeemPromoCampaign(userId: string, code: string, nowMs: number): Promise<PromoRedeemOutcome>;
   /**
@@ -2132,8 +2133,8 @@ export interface Store {
   sponsorCodeSent(code: string, sentTo: string): Promise<void>;
   /** Every sponsor code, oldest first. */
   sponsorCodes(): Promise<SponsorCode[]>;
-  /** Redeem once, crediting its days in the same step. `freeDays` decides whether they are banked or dated; `unknown` when no sponsor code is `code`. */
-  redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown">;
+  /** Redeem once, crediting its days in the same step. `freeDays` decides whether they are banked or dated; `unknown` when no sponsor code is `code`. `gone` when the account's row is absent under the gate — merged away or deleted; the caller's engine follows the merge once. */
+  redeemSponsorCode(userId: string, code: string, nowMs: number): Promise<"ok" | "already" | "unknown" | "gone">;
   /** Count one referral redemption refusal. Names no account: the reason and the instant. */
   recordReferralRefusal(reason: ReferralRefusal): Promise<void>;
   /** The admin's view inside `range` (#2776). Global, so unscoped; counts only. */

@@ -3123,6 +3123,24 @@ describe("promo codes (S4, #3695)", () => {
   it("needs a bearer", async () => {
     expect((await post(ROUTES.promoRedeem, { code: "TEN" })).status).toBe(401);
   });
+
+  it("an account deleted — not merged — under the redeem answers 401 unauthenticated", async () => {
+    // #1342: redeemPromoCampaign 'gone' with mergedInto naming nobody is a delete, not a merge —
+    // the session is dead, so the answer is the same one a dead token gets.
+    await store.putPromoCode({ ...code, code: "BLOG30", kind: "free", days: 30 });
+    const token = await session();
+    const redeem = store.redeemPromoCampaign.bind(store);
+    const mergedInto = store.mergedInto.bind(store);
+    store.redeemPromoCampaign = () => Promise.resolve("gone" as const);
+    store.mergedInto = () => Promise.resolve(null);
+    try {
+      const res = await post(ROUTES.promoRedeem, { code: "BLOG30" }, token);
+      expect([res.status, await res.json()]).toEqual([401, { error: "unauthenticated" }]);
+    } finally {
+      store.redeemPromoCampaign = redeem;
+      store.mergedInto = mergedInto;
+    }
+  });
 });
 
 describe("refer a friend (#899)", () => {

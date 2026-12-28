@@ -211,13 +211,10 @@ export class AccessRuntime {
       return await this.store.mergeUsers(await this.id(step.from), to);
     }
     if (step.kind === "free-code") {
-      // KNOWN DIVERGENCE, characterized in store.access-history.test.ts: an authenticated request
-      // can resolve this account before a sign-in merge and reach the store after it. Memory then
-      // answers "already" while Postgres raises the redemption row's foreign key. Until that issue
-      // is fixed this driver does not compare the delivery; the exclusion is not unreachability.
-      const userId = await this.id(step.account);
-      if ((await this.store.referralOf(userId)) === null) return "already";
-      return await this.store.redeemPromoCampaign(userId, this.promoCode(step.days), this.clock.now);
+      // An authenticated request can resolve this account before a sign-in merge and reach the
+      // store after it; both stores answer "gone" there (#1342), so the deliveries compare with
+      // no precondition — unlike a merge target, which needs the referralOf guard above.
+      return await this.store.redeemPromoCampaign(await this.id(step.account), this.promoCode(step.days), this.clock.now);
     }
     if (step.kind === "sponsor-code") {
       // Unlike a campaign redemption, both stores answer "already" for a merged-away account:
