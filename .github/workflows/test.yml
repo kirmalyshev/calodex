@@ -15,22 +15,6 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # ECR Public's mirror of the official image — Docker Hub's anonymous rate limit refuses
-        # pulls from the shared runner IPs (calodex#1136). Same image, same tag.
-        image: public.ecr.aws/docker/library/postgres:17-alpine
-        env:
-          POSTGRES_USER: eait
-          POSTGRES_PASSWORD: eait
-          POSTGRES_DB: eait__test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U eait -d eait__test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       # The store contract suite runs against BOTH implementations when this is set, and skips
       # Postgres loudly when it is not.
@@ -42,7 +26,7 @@ jobs:
       # there is one ephemeral server and nothing to collide with, and that is exactly why the name
       # must not be allowed to drift — a reader who copies it back onto a development machine gets
       # the collision this repo removed.
-      # `eait_app`, not `eait`. The service container's POSTGRES_USER is a SUPERUSER, and a
+      # `eait_app`, not `eait`. The container's POSTGRES_USER is a SUPERUSER, and a
       # superuser bypasses row-level security whatever the policy says — the contract suite's first
       # RLS assertion is that it is NOT connected as one, precisely so a green run here cannot mean
       # "nothing was ever asked". The step below creates the role, with the script production uses.
@@ -57,6 +41,40 @@ jobs:
       # superuser created — had never run anywhere a test looked.
       TEST_SUPERUSER_DATABASE_URL: postgres://eait:eait@127.0.0.1:5432/eait__test
     steps:
+      # Shared runners can exhaust a registry's anonymous download quota (#1136).
+      - name: Start PostgreSQL
+        timeout-minutes: 5
+        env:
+          POSTGRES_USER: eait
+          POSTGRES_PASSWORD: eait
+          POSTGRES_DB: eait__test
+        run: |
+          postgres_failure() {
+            echo "::error::$1"
+            docker ps -a --filter 'name=^/postgres$' || true
+            docker logs postgres || true
+            exit 1
+          }
+          for registry in mirror.gcr.io/library public.ecr.aws/docker/library docker.io/library; do
+            image="$registry/postgres:17-alpine"
+            if docker pull "$image"; then
+              echo "Starting PostgreSQL from $image"
+              if ! docker run --detach --name postgres --publish 127.0.0.1:5432:5432 \
+                --env POSTGRES_USER --env POSTGRES_PASSWORD --env POSTGRES_DB "$image"; then
+                postgres_failure "Could not start the PostgreSQL container"
+              fi
+              # The temporary server during initialization only accepts socket connections.
+              for attempt in {1..10}; do
+                if docker exec postgres pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t 5; then
+                  exit 0
+                fi
+                sleep 5
+              done
+              postgres_failure "PostgreSQL did not become ready after 10 probes"
+            fi
+          done
+          echo "::error::Could not pull postgres:17-alpine from any of the three registries"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
@@ -70,7 +88,7 @@ jobs:
       # globs it sees are lingui.config's own. Nothing else in the lockfile depends on picomatch.
       # Remove the ignore when a patched picomatch ships.
       - run: bun audit --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-fc5q-39xc-vjpf
-      # THE SAME SCRIPT THE DEPLOY RUNS, against the service container instead of compose's `db`.
+      # THE SAME SCRIPT THE DEPLOY RUNS, against the CI container instead of compose's `db`.
       # A second implementation here would be a second thing to keep true, and the one that drifts
       # is always the one nobody looks at.
       - name: The role the policies apply to
