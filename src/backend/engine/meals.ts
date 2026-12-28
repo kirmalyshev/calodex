@@ -32,7 +32,7 @@ import { catalogMicros, groundWhenOn, mealFromFood, recomputeFromSnapshot } from
 import { switchOn } from "./switches.ts";
 import { RAW_STATE, words } from "../food-index.ts";
 import { charge, checkCaps, checkFreeLog, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
-import { afterCorrection, afterLog,  remember } from "./chat.ts";
+import { afterCorrection, afterLog, remember } from "./chat.ts";
 import { itemIndex, scaledItem, scriptedLine } from "@eait/shared";
 import { modelCopy, overPixelCeiling, type ModelCopy } from "./model-copy.ts";
 import { clampDayOffset, degenerateEstimate, degenerateEstimateSummary, imageMime, itemNameMatch, type AnalyzedMeal, type CorrectionItem, type RawAnswer } from "../llm/port.ts";

@@ -4,11 +4,11 @@
 // writes them into the thread, the app may render one before the round trip lands. A sentence
 // changed here is a sentence changed in the product.
 
-import { kcalNumbers, percentNumbers, spellUnit, wholeNumbers } from "./lang.ts";
+import { spellUnit, wholeNumbers } from "./lang.ts";
 import { threadCopyFor } from "./chat-copy.ts";
 import { BARRIERS, LANGS, SITUATIONS, STARTER_FOR_PICK, STARTER_KEYS } from "./types.ts";
 import type {
-  Barrier, FoodTargets, Goal, Lang, MealVerdicts, Profile, Situation, StarterKey,
+  Barrier, FoodTargets, Lang, MealVerdicts, Profile, Situation, StarterKey,
 } from "./types.ts";
 import { verdictOverNoun } from "./verdicts.ts";
 

@@ -13,7 +13,6 @@ import type { Store } from "../store.ts";
 import { dateMinus, emptyHealthDay, localDate, localTime } from "@eait/shared";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { remember } from "./chat.ts";
 import { LANGS, LANGS_READY } from "@eait/shared";
 import { dietsOf, medicalOptionsOf } from "@eait/shared";
 import { charge } from "./caps.ts";

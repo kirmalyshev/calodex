@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { catalogArgs } from "./i18n.ts";
-import { BARRIERS, LANGS, type Lang } from "./types.ts";
+import { BARRIERS, LANGS } from "./types.ts";
 import { threadCopyFor } from "./chat-copy.ts";
 import { MAX_SUGGESTION, SCRIPTED_LINES, SCRIPTED_PARAMS, type ScriptedLineId, capVerdictLines, cleanSuggestions, isScriptedLineId, startersFor, verdictHeadline, scriptedLine, scriptedParams } from "./chat.ts";
 
