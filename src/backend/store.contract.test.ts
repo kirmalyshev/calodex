@@ -4525,13 +4525,16 @@ function contract(name: string, make: () => Promise<Store>) {
           (async () => { await s.setChannel(moved, "testflight"); await s.setChannel(moved, "appstore"); })(),
         ]);
         // Every page, not the first: the store is shared with other suites, so one page of ten can
-        // hold none of these accounts. The walk ends on the null cursor, never on a count.
+        // hold none of these accounts. The walk ends on the null cursor, never on a count, and it
+        // is BOUNDED ABOVE — the history suites leave accounts the store clock dates far ahead, so
+        // an unbounded walk pages them all before reaching these five (#1400).
+        const until = new Date();
         const listed = async (channel?: "appstore" | "testflight" | "dev" | "unknown") => {
           const ids = new Set<string>();
           let cursor: string | undefined;
           do {
             const page = await s.adminListUsers({
-              limit: 10, today: "2026-11-15", from: since, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
+              limit: 10, today: "2026-11-15", from: since, to: until, ...(channel ? { channel } : {}), ...(cursor ? { cursor } : {}),
             });
             for (const r of page.rows) ids.add(r.userId);
             cursor = page.nextCursor ?? undefined;
