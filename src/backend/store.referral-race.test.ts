@@ -666,6 +666,25 @@ if (PG_URL !== undefined) {
       );
     }, 60_000);
 
+    it("two deletes of mutual referrers", async () => {
+      // #1394's known case, on the hook now (#1406): X and Y referred each other. deleteUser(X)
+      // gates on X alone and takes Y's row in the prelude; deleteUser(Y) gates on Y alone and
+      // takes X's — disjoint gates covering the same rows is a cycle: the users(Y) barrier parks
+      // X's delete first, Y's delete takes X and queues on Y, and the release hands Y to X's
+      // delete while it reaches for X — a 40P01 until the gate names the friends too.
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt); // 1 is referred by 0
+        await invite(1, 0)(rt); // 0 is referred by 1 — mutual
+      };
+      await expectRace(
+        [
+          { name: "deleteX", run: deleteAccount(1) },
+          { name: "deleteY", run: deleteAccount(0) },
+        ],
+        prepare, 2, { user: 0 },
+      );
+    }, 60_000);
+
     it("two merges with disjoint account keys, one needing the other's held row", async () => {
       // #1396: X=1 is referred by Y=0 and Z=2 has no referrer. merge(X->Z) holds users(X) and
       // users(Z), then copies X's referred_by into Z — a foreign-key KEY SHARE on users(Y).
