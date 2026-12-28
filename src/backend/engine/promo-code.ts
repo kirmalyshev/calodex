@@ -6,7 +6,7 @@
 // argument resolved from credentials, never read from the request; codes are made by the operator,
 // so a client can only name one.
 
-import type { PromoRedeemResponse } from "@eait/shared";
+import type { ProfileResponse, PromoRedeemResponse } from "@eait/shared";
 import type { PromoCode } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
 import { releaseHeldMessagesAfterAccess } from "./held-release.ts";
@@ -24,28 +24,68 @@ export function normalizePromoCode(input: unknown): string | null {
 
 const live = (c: PromoCode, now: number): boolean => c.expiresAt === null || Date.parse(c.expiresAt) > now;
 
-/** Redeem `input` for the caller. Free and trial: once per account, ever; discount: nothing is written. */
-export async function redeemPromo(deps: EngineDeps, userId: string, input: unknown): Promise<PromoRedeemResponse | PromoRefusal> {
+/**
+ * The account `on`'s session belongs to now, with its profile — itself, or the survivor a sign-in
+ * merged it into, followed ONCE through `mergedInto` (#1342). A redeem can commit on A and the
+ * merge land before the profile read, so the read goes through here for every kind. No ids are
+ * logged. Null: the account is gone for good; the caller answers what a dead session gets today.
+ */
+const landedOn = async (deps: EngineDeps, on: string): Promise<{ id: string; profile: ProfileResponse } | null> => {
+  const own = await profileView(deps, on);
+  if (own !== null) return { id: on, profile: own };
+  const survivor = await deps.store.mergedInto(on);
+  if (survivor === null) return null;
+  const moved = await profileView(deps, survivor);
+  return moved === null ? null : { id: survivor, profile: moved };
+};
+
+/**
+ * Redeem `input` for the caller. Free and trial: once per account, ever; discount: nothing is written.
+ * Null when the session's account is gone and no merge left a survivor — the route's dead-session
+ * answer, not a refusal word.
+ */
+export async function redeemPromo(deps: EngineDeps, userId: string, input: unknown): Promise<PromoRedeemResponse | PromoRefusal | null> {
   const code = normalizePromoCode(input);
   const c = code === null ? null : await deps.store.promoCode(code);
   if (c === null) {
     // A sponsor code is its own table (calodex_app#4521) and answers as a free one.
     const sponsor = code === null ? "unknown" : await deps.store.redeemSponsorCode(userId, code, Date.now());
     if (sponsor !== "ok") return { kind: sponsor === "unknown" ? "promo-unknown" : "promo-already" };
+    // Release first, for the account the grant was written to — before any profile read, so a
+    // failed read cannot skip it and the view sees what the release changed. The survivor the
+    // answer lands on gets its own release after.
     await releaseHeldMessagesAfterAccess(deps, userId);
+    const landed = await landedOn(deps, userId);
+    if (landed === null) return null;
+    if (landed.id !== userId) await releaseHeldMessagesAfterAccess(deps, landed.id);
     return { kind: "free", code: code!, percent: null, discountCode: null, trialDays: null,
-      profile: (await profileView(deps, userId))! };
+      profile: landed.profile };
   }
   const now = Date.now();
   if (!live(c, now)) return { kind: "promo-expired" };
+  let on = userId;
   if (c.kind === "free" || c.kind === "trial") {
-    const out = await deps.store.redeemPromoCampaign(userId, c.code, now);
+    let out = await deps.store.redeemPromoCampaign(on, c.code, now);
+    if (out === "gone") {
+      // The account was merged or deleted since authentication — the merge's survivor is the
+      // account this session belongs to now. Followed ONCE; a stale `mergedInto` or a deleted
+      // account ends the session's answer, not a second chase.
+      const survivor = await deps.store.mergedInto(on);
+      if (survivor === null) return null;
+      out = await deps.store.redeemPromoCampaign((on = survivor), c.code, now);
+      if (out === "gone") return null;
+    }
     if (out !== "ok") return { kind: `promo-${out}` };
-    if (c.kind === "free") await releaseHeldMessagesAfterAccess(deps, userId);
   }
+  // Same order as the sponsor branch: the release runs for the account the code was written to,
+  // THEN the profile is read — and the survivor's held messages go too when it landed elsewhere.
+  if (c.kind === "free") await releaseHeldMessagesAfterAccess(deps, on);
+  const landed = await landedOn(deps, on);
+  if (landed === null) return null;
+  if (landed.id !== on) await releaseHeldMessagesAfterAccess(deps, landed.id);
   return { kind: c.kind, code: c.code, percent: c.kind === "discount" ? c.percent : null,
     discountCode: c.kind === "discount" ? c.discountCode : null, trialDays: c.kind === "trial" ? c.days : null,
-    profile: (await profileView(deps, userId))! };
+    profile: landed.profile };
 }
 
 /** What a live campaign code makes checkout do, or null when checkout ignores it. */

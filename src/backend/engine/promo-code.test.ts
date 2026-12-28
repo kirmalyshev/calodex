@@ -19,7 +19,7 @@ const setup = async () => {
   const trial = { kind: "trial" as const, days: 90, discountCode: null, percent: null, checkoutUrl: "https://pay.rev.cat/trial/{userId}", expiresAt: null, maxRedemptions: null };
   return { store, deps, free, off, trial, userId: await store.createUser("en") };
 };
-const kindOf = (o: object): string => ("kind" in o ? (o as { kind: string }).kind : "");
+const kindOf = (o: object | null): string => (o !== null && "kind" in o ? (o as { kind: string }).kind : "");
 
 describe("normalizePromoCode", () => {
   it("trims and upper-cases, and rejects what is not a code", () => {
@@ -97,6 +97,102 @@ describe("redeemPromo (S4, #3695)", () => {
     const { store, deps, off, userId } = await setup();
     await store.putPromoCode({ code: "TEN", ...off, expiresAt: new Date(Date.now() - 1000).toISOString() });
     expect(await redeemPromo(deps, userId, "TEN")).toEqual({ kind: "promo-expired" });
+  });
+
+  // #1342: the session's account can be merged away or deleted between the request's authentication
+  // and the redemption. "gone" from the store is followed ONCE through mergedInto — the code lands
+  // on the survivor; a deleted account answers what a dead session gets: null, not a refusal word.
+  it("a code redeemed on a merged-away account lands on the survivor, free and discount alike", async () => {
+    const { store, deps, free, off, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.putPromoCode({ code: "MOVED", ...free });
+    await store.putPromoCode({ code: "TEN", ...off });
+    expect(typeof (await store.mergeUsers(userId, other))).toBe("number");
+    const done = await redeemPromo(deps, userId, "moved");
+    expect(done).toMatchObject({ kind: "free", code: "MOVED" });
+    expect((done as { profile: { profile: { user_id: string } } }).profile.profile.user_id).toBe(other);
+    expect(await store.bonusUntil(other)).not.toBeNull();
+    // The discount writes nothing, so its hole was the profile alone — also the survivor's.
+    const ten = await redeemPromo(deps, userId, "TEN");
+    expect(ten).toMatchObject({ kind: "discount", code: "TEN" });
+    expect((ten as { profile: { profile: { user_id: string } } }).profile.profile.user_id).toBe(other);
+  });
+
+  it("the retry on the survivor meets the moved redemption and answers 'already'", async () => {
+    const { store, deps, free, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.putPromoCode({ code: "MOVED", ...free });
+    expect(await store.redeemPromoCampaign(other, "MOVED", Date.now())).toBe("ok");
+    expect(typeof (await store.mergeUsers(userId, other))).toBe("number");
+    expect(await redeemPromo(deps, userId, "MOVED")).toEqual({ kind: "promo-already" });
+  });
+
+  it("a grant committed before the merge still answers the survivor's profile and releases its held messages", async () => {
+    // The redeem's 'ok' committed on A; the merge landed before the profile read. The answer is
+    // free on the survivor with one grant, and ITS held messages go — the release is the landed
+    // account's too, not only the written one's.
+    const { store, deps, free, userId } = await setup();
+    const other = await store.createUser("en");
+    await store.putPromoCode({ code: "MOVED", ...free });
+    expect(await store.holdMessage(other, { clientId: "held-b", text: "waiting", maxActive: 3 })).not.toBe("cap");
+    const redeem = store.redeemPromoCampaign.bind(store);
+    const racing = {
+      ...store,
+      redeemPromoCampaign: async (uid: string, c: string, now: number) => {
+        const out = await redeem(uid, c, now);
+        if (out === "ok" && uid === userId) await store.mergeUsers(userId, other);
+        return out;
+      },
+    };
+    const out = await redeemPromo({ ...deps, store: racing }, userId, "MOVED");
+    expect(out).toMatchObject({ kind: "free", code: "MOVED" });
+    expect((out as { profile: { profile: { user_id: string } } }).profile.profile.user_id).toBe(other);
+    expect(await store.bonusUntil(other)).not.toBeNull();          // the one grant moved with it
+    expect((await store.promoCode("MOVED"))!.redeemed).toBe(1);    // counted once
+    expect((await store.getHeldMessage(other, "held-b"))!.state).toBe("released");
+  });
+
+  it("releases the written account's held messages BEFORE the profile read that can fail", async () => {
+    // The order is the pin: the profile read throws after the grant committed, and the held row
+    // is already released — a failed read must not skip it.
+    const { store, deps, free, userId } = await setup();
+    await store.putPromoCode({ code: "MOVED", ...free });
+    expect(await store.holdMessage(userId, { clientId: "held-a", text: "waiting", maxActive: 3 })).not.toBe("cap");
+    const getProfile = store.getProfile.bind(store);
+    const failing = {
+      ...store,
+      getProfile: async (uid: string) => {
+        if (uid === userId) throw new Error("profile read failed");
+        return getProfile(uid);
+      },
+    };
+    await expect(redeemPromo({ ...deps, store: failing }, userId, "MOVED")).rejects.toThrow("profile read failed");
+    expect((await store.getHeldMessage(userId, "held-a"))!.state).toBe("released");
+  });
+
+  it("a sponsor code releases before the profile read too — the same order in both branches", async () => {
+    const { store, deps, userId } = await setup();
+    await store.issueSponsorCode({ sponsorId: "s1", login: "history", days: 7, code: "SPONSOR7" });
+    expect(await store.holdMessage(userId, { clientId: "held-s", text: "waiting", maxActive: 3 })).not.toBe("cap");
+    const getProfile = store.getProfile.bind(store);
+    const failing = {
+      ...store,
+      getProfile: async (uid: string) => {
+        if (uid === userId) throw new Error("profile read failed");
+        return getProfile(uid);
+      },
+    };
+    await expect(redeemPromo({ ...deps, store: failing }, userId, "SPONSOR7")).rejects.toThrow("profile read failed");
+    expect((await store.getHeldMessage(userId, "held-s"))!.state).toBe("released");
+  });
+
+  it("a deleted — not merged — account answers null: the dead-session answer, for every kind", async () => {
+    const { store, deps, free, off, userId } = await setup();
+    await store.putPromoCode({ code: "GONE", ...free });
+    await store.putPromoCode({ code: "TEN", ...off });
+    await store.deleteUser(userId);
+    expect(await redeemPromo(deps, userId, "GONE")).toBeNull();
+    expect(await redeemPromo(deps, userId, "TEN")).toBeNull();
   });
 });
 

@@ -391,16 +391,17 @@ if (PG_URL !== undefined) {
   // Characterization, not the rule. Each test names its issue and SHOULD be rewritten there;
   // until then it keeps the random net honest about the one delivery class it cannot compare.
   describe("known divergences at a sign-in merge", () => {
-    it("KNOWN calodex#1342: a campaign redemption reaching a merged-away account is 'already' in memory and a foreign-key error in Postgres", async () => {
+    it("calodex#1342 closed: a campaign redemption reaching a merged-away account is 'gone' in both stores", async () => {
+      // Before: memory answered "already" for a redemption that never happened, and Postgres met
+      // the deleted users row at the insert — promo_redemptions_user_id_fkey.
       const memory = await promoAfterMerge(freshMemory(), "m");
       const postgres = await promoAfterMerge(pg!, "p");
-      expect(memory).toMatchObject({
-        outcome: "already", error: null,
+      const shape = {
+        outcome: "gone", error: null,
         redemptionA: false, redemptionB: false, bankedA: 0, bankedB: 0,
-      });
-      expect(postgres.outcome).toBeNull();
-      expect(postgres.error).toContain("promo_redemptions_user_id_fkey");
-      expect(postgres).toMatchObject({ redemptionA: false, redemptionB: false, bankedA: 0, bankedB: 0 });
+      };
+      expect(memory).toMatchObject(shape);
+      expect(postgres).toMatchObject(shape);
     }, 30_000);
 
     it("a sponsor-code redemption reaching a merged-away account is 'already' in both stores", async () => {

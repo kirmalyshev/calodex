@@ -4107,7 +4107,7 @@ export async function postgresStore(
           } catch (e) {
             if (!(e instanceof ReferralRetry)) throw e;
             if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
-              throw new Error(`mergeUsers on ${fromUserId} — the referral's accounts changed under the gate`);
+              throw new Error("mergeUsers: the referral's accounts changed under the gate");
             }
             continue;
           }
@@ -4504,6 +4504,12 @@ export async function postgresStore(
 
     async redeemPromoCampaign(userId, code, nowMs) {
       const at = new Date(nowMs);
+      // The account's gate FIRST, the same `account:`+id key mergeUsers takes (#1342): a redeem
+      // and a merge on one account serialise on it, so the insert's key-share can never queue
+      // behind a merge's row lock and wake to a deleted users row (23503). The probe under the
+      // gate is the answer the engine follows to the survivor.
+      await lockAccounts(sql, [userId]);
+      if ((await sql`select 1 from users where id = ${userId}`).length === 0) return "gone";
       // The code row is locked for the rest of the statement's transaction so the cap is counted
       // against a stable table: two redemptions of the last slot serialise, and one applies.
       const rows = await sql`select kind, days, expires_at, max_redemptions from promo_codes where code = ${code} for update`;

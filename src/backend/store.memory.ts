@@ -1589,8 +1589,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     },
 
     async redeemPromoCampaign(userId, code, nowMs) {
+      // The account check answers FIRST and in the same word as Postgres (#1342): a merged-away
+      // or deleted account is "gone", never "already" — nothing was redeemed.
+      if (!users.has(userId)) return "gone";
       const c = promoCodes.get(code);
-      if (c === undefined || (c.kind !== "free" && c.kind !== "trial") || !users.has(userId)) return "already";
+      if (c === undefined || (c.kind !== "free" && c.kind !== "trial")) return "already";
       if (c.expiresAt !== null && Date.parse(c.expiresAt) <= nowMs) return "expired";
       if (promoRedemptions.has(userId)) return "already";
       if (c.maxRedemptions !== null && [...promoRedemptions.values()].filter((r) => r === code).length >= c.maxRedemptions) return "exhausted";
