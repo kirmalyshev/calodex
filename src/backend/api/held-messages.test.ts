@@ -782,16 +782,21 @@ describe("held unpaid messages", () => {
     expect(await rig.store.countUserAnalyses(userId)).toBe(0);
   });
 
-  it("falls back to the server's receiving time when a held send carried no capturedAt", async () => {
+  it.each([
+    { declared: [], said: 0 },
+    { declared: ["ldl"], said: 1 },
+  ])("times a held send with no capturedAt by its receipt; as the first meal it says $said cap line and nothing else", async ({ declared, said }) => {
     const rig = setup();
     const { token, userId } = await onboard(rig);
+    await rig.store.patchProfile(userId, { restrictions: [...declared] });
     const clientId = crypto.randomUUID();
     setSystemTime(new Date("2026-12-24T13:25:00.000Z").getTime());
     try {
       expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true })).status).toBe(202);
       const receivedAt = new Date().toISOString();
 
-      setSystemTime(new Date("2026-12-27T10:00:00.000Z").getTime());
+      // Later the same day: a cap line is only ever said about a meal of today.
+      setSystemTime(new Date("2026-12-24T18:00:00.000Z").getTime());
       await grantAccess(rig, userId, new Date("2027-01-03T10:00:00.000Z").toISOString());
       await releaseHeldMessages(rig, userId);
       startJobs(rig.deps);
@@ -808,6 +813,12 @@ describe("held unpaid messages", () => {
       const meal = await rig.store.getMeal(userId, logged.mealId);
       expect(meal?.ts).toBe(receivedAt);
       expect(meal?.date).toBe("2026-12-24");
+      const { entries } = await thread(rig, token);
+      expect(entries.some((e) => e.role === "user" && e.kind === "text" && e.text === "rice with chicken")).toBe(true);
+      expect(entries.some((e) => e.kind === "meal")).toBe(true);
+      const ours = entries.flatMap((e) => e.role === "assistant" && e.kind === "text" ? [e.text] : []);
+      expect(ours).toHaveLength(said);
+      for (const line of ours) expect(line.toLowerCase()).toContain("saturated");
     } finally {
       setSystemTime();
       await stop(rig);
