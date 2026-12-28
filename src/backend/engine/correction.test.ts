@@ -1,0 +1,72 @@
+import { expect, test } from "bun:test";
+import type { CorrectedMeal, CorrectionItem } from "../llm/port.ts";
+import { decideCorrection, sameNumbers } from "./correction.ts";
+
+const food = (name: string, kcal: number) => ({
+  name, grams: 100, kcal, protein_g: 5, carbs_g: 10, fat_g: 2, ref: "fixture",
+});
+const salmon = food("Salmon", 285), rice = food("Rice", 264), greens = food("Broccoli", 54), oil = food("Oil", 90);
+const chicken = food("Chicken", 180), less = food("Rice", 240);
+const plate = {
+  items: [salmon, rice, greens, oil], kcal: 693, protein_g: 20, carbs_g: 40, fat_g: 8,
+  satfat_g: 4, fiber_g: 6, sugar_g: 2, sodium_mg: 120, notes: "",
+};
+const one = { ...plate, items: [rice], kcal: 264 };
+const answer = (...items: CorrectionItem[]): CorrectedMeal => ({
+  ...plate, isFood: true, confidence: "high", items, kcal: 240,
+  satfat_g: 1, fiber_g: 2, sugar_g: 3, sodium_mg: 30,
+});
+const both = { ...one, items: [rice, food("Fried rice", 200)], kcal: 464 };
+const twice = { ...less, from_index: 0 };
+const sparse = { name: "Peas", grams: 80 };
+const cases: {
+  name: string; stored: Parameters<typeof decideCorrection>[0];
+  reply: CorrectedMeal; removed?: number[]; expected: "not-food" | "degenerate" | [string[], number, number[]?];
+}[] = [
+  { name: "replace by position", stored: plate, reply: answer({ ...chicken, from_index: 0 }), expected: [["Chicken", "Rice", "Broccoli", "Oil"], 588] },
+  { name: "name and kept micros", stored: plate, reply: answer(less), expected: [["Salmon", "Rice", "Broccoli", "Oil"], 669, [3.9, 5.8, 1.9, 115.8]] },
+  { name: "exact before containing", stored: both, reply: answer(food("Fried rice", 180)), expected: [["Rice", "Fried rice"], 444] },
+  { name: "add", stored: one, reply: answer(oil), expected: [["Rice", "Oil"], 354] },
+  { name: "remove", stored: plate, reply: answer(less), removed: [3], expected: [["Salmon", "Rice", "Broccoli"], 579] },
+  { name: "claim beats removal, answer micros", stored: one, reply: answer(twice), removed: [0], expected: [["Rice"], 240, [1, 2, 3, 30]] },
+  { name: "#1237 duplicate position adds a second rice", stored: one, reply: answer(twice, twice), expected: [["Rice", "Rice"], 480] },
+  { name: "duplicate unkeyed name adds a second rice", stored: one, reply: answer(less, less), expected: [["Rice", "Rice"], 480] },
+  { name: "already claimed name still exempts an impossible addition", stored: one, reply: answer(less, { ...less, grams: 1 }), expected: [["Rice", "Rice"], 480] },
+  { name: "out of range falls back to name", stored: one, reply: answer({ ...less, from_index: 9 }), expected: [["Rice"], 240] },
+  { name: "kept food without numbers", stored: { ...one, items: [sparse, rice] }, reply: answer(less), expected: [["Peas", "Rice"], 240] },
+  { name: "stated total scales the answer", stored: one, reply: { ...answer(less), statedTotalKcal: 120 }, expected: [["Rice"], 120] },
+  { name: "empty", stored: one, reply: answer(), expected: "degenerate" },
+  { name: "zero grams", stored: one, reply: answer({ ...less, grams: 0 }), expected: "degenerate" },
+  { name: "not food", stored: one, reply: { ...answer(), isFood: false }, expected: "not-food" },
+  { name: "#1237 wrong position overwrites broccoli", stored: plate, reply: answer({ ...less, from_index: 2 }), expected: [["Salmon", "Rice", "Rice", "Oil"], 879] },
+  { name: "#1237 unkeyed swap keeps salmon", stored: plate, reply: answer(chicken, rice, greens, oil), expected: [["Salmon", "Rice", "Broccoli", "Oil", "Chicken"], 873] },
+  { name: "#1237 partial stated total", stored: plate, reply: { ...answer(rice), statedTotalKcal: 500 }, expected: [["Salmon", "Rice", "Broccoli", "Oil"], 693] },
+  { name: "#1237 removal alone", stored: plate, reply: answer(), removed: [3], expected: "degenerate" },
+];
+
+for (const { name, stored, reply, removed, expected } of cases) {
+  test(name, () => {
+    const result = decideCorrection(stored, reply, removed);
+    if (typeof expected === "string") return expect(result.kind).toBe(expected);
+    if (result.kind !== "corrected") throw new Error(result.kind);
+    const { items, kcal, satfat_g, fiber_g, sugar_g, sodium_mg } = result.meal;
+    expect(items.map(i => i.name)).toEqual(expected[0]);
+    expect(kcal).toBe(expected[1]);
+    expect(items.some(i => "from_index" in i)).toBe(false);
+    if (expected[2]) expect([satfat_g, fiber_g, sugar_g, sodium_mg]).toEqual(expected[2]);
+  });
+}
+
+test("calodex_app#2720: only totals and items invalidate the snapshot", () => {
+  for (const change of [{ sodium_mg: 9 }, { fiber_g: 9 }, { sugar_g: 9 }, { satfat_g: 9 }, { notes: "edited" }])
+    expect(sameNumbers(plate, { ...plate, ...change })).toBe(true);
+  for (const change of [{ kcal: 1 }, { protein_g: 1 }, { carbs_g: 1 }, { fat_g: 1 }, { items: [rice] }])
+    expect(sameNumbers(plate, { ...plate, ...change })).toBe(false);
+});
+
+test("only the correction decision matches answer rows to stored foods", async () => {
+  for (const file of ["meals.ts", "text.ts"]) {
+    const source = await Bun.file(new URL(file, import.meta.url)).text();
+    expect(source.match(/\b(mergeCorrectionItems|itemNameMatch|from_index)\b/)?.[0]).toBeUndefined();
+  }
+});
