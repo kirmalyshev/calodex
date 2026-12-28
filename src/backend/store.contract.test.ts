@@ -5786,6 +5786,88 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(hits.map((f) => f.names)).toEqual([{ de: "Magerquark", ru: "творог", es: "requesón" }]);
       });
 
+      // calodex#1424 step 3: a ru or es account gets the language's stored name as a fourth
+      // match target; every other language keeps today's three exactly.
+      it("matches the stored name in the account's language — ru and es only", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:t1`, name: `${RUN} Cottage cheese`, names: { ru: `творог ${RUN}т1`, es: `requesón ${RUN}т1` } }),
+        ]);
+        expect((await s.searchFoods(`творог ${RUN}т1`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:t1`]);
+        expect((await s.searchFoods(`requesón ${RUN}т1`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:t1`]);
+        expect(await s.searchFoods(`творог ${RUN}т1`, 10)).toEqual([]);
+        expect(await s.searchFoods(`творог ${RUN}т1`, 10, "en")).toEqual([]);
+        expect(await s.searchFoods(`requesón ${RUN}т1`, 10, "de")).toEqual([]);
+      });
+
+      // Marks are folded on BOTH sides: "черный хлеб" finds "чёрный хлеб", "platano" finds
+      // "plátano" — and a marked query against a plain name folds the same way.
+      it("compares without marks on both sides — ё, á, ñ", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:f1`, name: `${RUN} Rye bread`, names: { ru: `чёрный хлеб ${RUN}м1` } }),
+          ref({ id: `${RUN}:f2`, name: `${RUN} Banana`, names: { es: `plátano ${RUN}м2` } }),
+          ref({ id: `${RUN}:f3`, name: `${RUN} Pepper`, names: { es: `jalapeño ${RUN}м3` } }),
+          ref({ id: `${RUN}:f4`, name: `${RUN} Black bread`, names: { ru: `черный бородинский ${RUN}м4` } }),
+        ]);
+        expect((await s.searchFoods(`черный хлеб ${RUN}м1`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:f1`]);
+        expect((await s.searchFoods(`platano ${RUN}м2`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:f2`]);
+        expect((await s.searchFoods(`jalapeno ${RUN}м3`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:f3`]);
+        expect((await s.searchFoods(`чёрный ${RUN}м4`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:f4`]);
+      });
+
+      // A phone keyboard writes the first letter as a capital — the compare stays
+      // case-insensitive on every target, one word or two (calodex#1424 step 3 review).
+      it("finds rows whatever the capitalisation, on the English and the translated name", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:c1`, name: `Yogurt${RUN}c`, names: { ru: `йогурт ${RUN}ц`, es: `yogur ${RUN}ц` } }),
+          ref({ id: `${RUN}:c2`, name: `${RUN} Yogurt Plain` }),
+        ]);
+        for (const lang of ["ru", "es"] as const) {
+          expect((await s.searchFoods(`Yogurt${RUN}c`, 10, lang)).map((f) => f.id)).toEqual([`${RUN}:c1`]);
+          expect((await s.searchFoods(`YOGURT${RUN}C`, 10, lang)).map((f) => f.id)).toEqual([`${RUN}:c1`]);
+          expect((await s.searchFoods(`${RUN} Yogurt Plain`, 10, lang)).map((f) => f.id)).toEqual([`${RUN}:c2`]);
+        }
+        expect((await s.searchFoods(`Йогурт ${RUN}ц`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:c1`]);
+        expect((await s.searchFoods(`YOGUR ${RUN}ц`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:c1`]);
+      });
+
+      // A query word stands for its plural spellings on EVERY target, not just as typed —
+      // "boiled potatoes" finds "boiled potato", "huevos fritos" finds "huevo frito"
+      // (calodex#1424 step 3 review: the prefilter may never shrink that reach).
+      it("reaches a word's plural spellings in the account's language too", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:p1`, name: `${RUN} Mashed potato` }),
+          ref({ id: `${RUN}:p2`, name: `${RUN} Fried egg`, names: { es: `huevo frito ${RUN}п2` } }),
+          ref({ id: `${RUN}:p3`, name: `${RUN} Lingonberry`, names: { ru: `брусника ${RUN}п3` } }),
+        ]);
+        for (const lang of ["ru", "es"] as const) {
+          expect((await s.searchFoods(`${RUN} mashed potatoes`, 10, lang)).map((f) => f.id)).toEqual([`${RUN}:p1`]);
+          expect((await s.searchFoods(`${RUN} lingonberries`, 10, lang)).map((f) => f.id)).toEqual([`${RUN}:p3`]);
+        }
+        expect((await s.searchFoods(`huevos fritos ${RUN}п2`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:p2`]);
+      });
+
+      // calodex#1424 step 3: a translated language ranks by the name it shows — the length of
+      // the MATCHED name, not the English one.
+      it("orders a translated-language answer by the shown name's length, not the English one", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:shown`, name: `${RUN} a rather long english name of quark with whey`, names: { ru: `творог ${RUN}орд` } }),
+          ref({ id: `${RUN}:engl`, name: `${RUN} curd`, names: { ru: `зернёный творог обезжиренный ${RUN}орд` } }),
+        ]);
+        const hits = await s.searchFoods(`творог ${RUN}орд`, 10, "ru");
+        expect(hits.map((f) => f.id)).toEqual([`${RUN}:shown`, `${RUN}:engl`]);
+      });
+
+      it("answers a translated-language search for a row without names as today", async () => {
+        const s = await open();
+        await s.putFoodRefs([ref({ id: `${RUN}:nn`, name: `${RUN} buckwheat` })]);
+        expect((await s.searchFoods(`${RUN} buckwheat`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:nn`]);
+      });
+
       it("accepts a row from every source the snapshot can write", async () => {
         const s = await open();
         await s.putFoodRefs((["cofid", "fineli", "recipe"] as const).map((source) =>

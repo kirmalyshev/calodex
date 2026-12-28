@@ -62,9 +62,9 @@ describe("a label meal read again (D2)", () => {
   });
 });
 
-// calodex#1424 step 2: `names` stores ru/es now, but a meal's stored item name must not show them
-// until the visible step — logFoodMeal and the edit swap are the two paths that name from the row.
-describe("a catalog row's name lands in the meal, without the stored translations (#1424)", () => {
+// calodex#1424 step 3: `names` stores ru/es and a meal's item name shows the account's language —
+// logFoodMeal and the edit swap are the two paths that name from the row.
+describe("a catalog row's name lands in the meal, in the account's language (#1424)", () => {
   const row = (names: FoodRef["names"] = {}): FoodRef => ({
     id: "bls:M713100", source: "bls", name: "Magerquark", name_de: "Quark, mager", name_en: null,
     names, category: null,
@@ -73,23 +73,23 @@ describe("a catalog row's name lands in the meal, without the stored translation
     nutrients: {}, portions: [], source_url: null, attribution: [],
   });
 
-  it("a ru account's catalog log names the row's own name, not the hidden ru one", async () => {
+  it("a ru account's catalog log names the row's ru name", async () => {
     await patchProfile(deps, user, { lang: "ru" });
     await store.putFoodRefs([row({ de: "Magerquark", ru: "творог обезжиренный", es: "requesón" })]);
     const out = await logFoodMeal(deps, user, { ref: "bls:M713100", grams: 150 });
     if (out.kind !== "logged") throw new Error(JSON.stringify(out));
-    expect(out.analysis.items[0]!.name).toBe("Magerquark");
-    expect((await store.getMeal(user, out.mealId))!.items[0]!.name).toBe("Magerquark");
+    expect(out.analysis.items[0]!.name).toBe("творог обезжиренный");
+    expect((await store.getMeal(user, out.mealId))!.items[0]!.name).toBe("творог обезжиренный");
   });
 
-  it("a ru account's swap names the row's own name too", async () => {
+  it("a ru account's swap names the row's ru name too", async () => {
     await patchProfile(deps, user, { lang: "ru" });
     await store.putFoodRefs([row({ ru: "творог обезжиренный" })]);
     const typed = await logNumbersMeal(deps, user, { name: "Rice", kcal: 300, protein_g: 5, fat_g: 1, carbs_g: 60 });
     if (typed.kind !== "logged") throw new Error(typed.kind);
     const out = await editMeal(deps, user, typed.mealId, { swap: { index: 0, ref: "bls:M713100" } });
     if (out.kind !== "updated") throw new Error(JSON.stringify(out));
-    expect((await store.getMeal(user, typed.mealId))!.items[0]!.name).toBe("Magerquark");
+    expect((await store.getMeal(user, typed.mealId))!.items[0]!.name).toBe("творог обезжиренный");
   });
 
   it("a row in its own language keeps its name — de through its column, fr through names", async () => {

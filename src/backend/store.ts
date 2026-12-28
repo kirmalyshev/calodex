@@ -2554,8 +2554,14 @@ export interface Store {
    * rank: a query word starting the name as a whole word, the whole phrase at the start among
    * those, every word held whole ahead of mere word starts, then the shorter name (calodex#1419).
    * A query without a letter or digit answers nothing. At most `limit`, which the engine clamps.
+   *
+   * `lang` is the account's language (calodex#1424 step 3): for a TRANSLATED_FOOD_LANGS one,
+   * `names[lang]` is a fourth target and the only folded one — marks fold on both sides of ITS
+   * compare (ё = е, á = a, ñ = n), needle included; the English targets compare as today — and
+   * the shorter-name rung measures the name the answer SHOWS — `names[lang] ?? name`.
+   * Any other `lang` changes nothing: three targets, today's order.
    */
-  searchFoods(query: string, limit: number): Promise<FoodRef[]>;
+  searchFoods(query: string, limit: number, lang?: string): Promise<FoodRef[]>;
   /** One catalog row by its `<source>:<code>` id, or null. Global reference data, like the search. */
   foodById(id: string): Promise<FoodRef | null>;
   /**

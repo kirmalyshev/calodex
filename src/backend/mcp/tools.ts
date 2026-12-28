@@ -99,9 +99,9 @@ async function getWeights(deps: EngineDeps, userId: string, range: (typeof WEIGH
   } };
 }
 
-async function searchFoods(deps: EngineDeps, query: string, limit: number | undefined): Promise<Answer> {
+async function searchFoods(deps: EngineDeps, userId: string, query: string, limit: number | undefined): Promise<Answer> {
   if (query.trim() === "") return { refused: "query required" };
-  const r = await foodSearch(deps, query, limit);
+  const r = await foodSearch(deps, userId, query, limit);
   return { ok: {
     foods: r.foods.map((f) => ({
       id: f.id, name: normalizePromptText(f.name_en ?? f.name), source: f.source,
@@ -250,7 +250,7 @@ export function toolServer(deps: EngineDeps, access: McpAccess, limitBilled: Lim
       limit: z.number().int().min(1).max(FOOD_SEARCH_LIMIT).default(10),
     }),
     annotations: READ,
-  }, ({ query, limit }) => run("search_foods", () => searchFoods(deps, query, limit)));
+  }, ({ query, limit }) => run("search_foods", () => searchFoods(deps, userId, query, limit)));
 
   const id = z.uuid();
   const requestId = z.string().min(8).max(100);

@@ -20,7 +20,7 @@ import type {
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
-import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SITUATIONS, STREAK_GOALS, STRUGGLES, dateMinus, emptyHealthDay, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
+import { BARRIERS, COUNTED_BEFORE, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, HEALTH_FIELDS, LANGS, isMealReminders, PRODUCT_SOURCES, PROVIDERS, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, SEARCH_FOLD_FROM, SEARCH_FOLD_TO, SITUATIONS, STREAK_GOALS, STRUGGLES, TRANSLATED_FOOD_LANGS, dateMinus, emptyHealthDay, foldSearchMarks, healthScore, localDate, migrateActivityLevel, pushSenderOf, signsIn, parseApp, parseChannel, ONBOARDING_EVENT_CONTEXT_KEYS } from "@eait/shared";
 import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
@@ -5442,7 +5442,7 @@ export async function postgresStore(
       foodIndex = buildFoodIndex(rows.map(toFoodRef));
       return { rows: foodIndex.size, ms: Date.now() - t0 };
     },
-    async searchFoods(query, limit) {
+    async searchFoods(query, limit, lang) {
       // `%` and `_` in the needle are literals, not pattern chars — the query is a name fragment,
       // never a LIKE the caller composes. `position` ranks the name the match lands earliest in.
       const like = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -5450,19 +5450,46 @@ export async function postgresStore(
       const ws = searchFoodWords(query);
       // A query without any letter or digit asks for nothing — never for every row (calodex#1419).
       if (ws.length === 0) return [];
+      // calodex#1424 step 3: a TRANSLATED language adds `names[lang]` as a fourth target — the
+      // ONLY folded one (translate() is `foldSearchMarks` in SQL, one alphabet both sides): marks
+      // fold on its needle too, so "черный" finds "чёрный" and "platano" finds "plátano". The
+      // English targets compare as today — folding them is four translate() calls per row and the
+      // scan pays for each. The shorter-name rung measures the SHOWN name. Other languages keep
+      // today's statements byte for byte.
+      const searchLang = (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang ?? "") ? lang! : undefined;
+      const folded = searchLang === undefined ? undefined : foldSearchMarks(query);
+      const likeF = folded === undefined ? undefined : `%${folded.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      const needleF = folded?.toLowerCase();
+      const wsF = folded === undefined ? [] : searchFoodWords(folded);
+      const shownLen = searchLang === undefined ? "length(name)" : "length(coalesce(nullif(names->>$3, ''), name))";
       // One word keeps today's statement byte for byte: the rows it finds and their order do not move.
       if (ws.length === 1) {
-        const rows = await sql`
-          select * from food_ref
-          where name ilike ${like} escape '\'
-             or coalesce(name_de, '') ilike ${like} escape '\'
-             or coalesce(name_en, '') ilike ${like} escape '\'
-          order by least(
-              nullif(position(${needle} in lower(name)), 0),
-              nullif(position(${needle} in lower(coalesce(name_de, ''))), 0),
-              nullif(position(${needle} in lower(coalesce(name_en, ''))), 0)
-            ), length(name), name
-          limit ${limit}`;
+        if (searchLang === undefined) {
+          const rows = await sql`
+            select * from food_ref
+            where name ilike ${like} escape '\'
+               or coalesce(name_de, '') ilike ${like} escape '\'
+               or coalesce(name_en, '') ilike ${like} escape '\'
+            order by least(
+                nullif(position(${needle} in lower(name)), 0),
+                nullif(position(${needle} in lower(coalesce(name_de, ''))), 0),
+                nullif(position(${needle} in lower(coalesce(name_en, ''))), 0)
+              ), length(name), name
+            limit ${limit}`;
+          return rows.map(toFoodRef);
+        }
+        const eng = ["name", "coalesce(name_de, '')", "coalesce(name_en, '')"];
+        const pos = ["lower(name)", "lower(coalesce(name_de, ''))", "lower(coalesce(name_en, ''))"];
+        const trg = `translate(lower(coalesce(names->>$3, '')), $1, $2)`;
+        const rows = await sql.unsafe(
+          `select * from food_ref
+           where ${eng.map((t) => `${t} ilike $4 escape '\\'`).join(" or ")}
+              or ${trg} like $5 escape '\\'
+           order by least(${pos.map((t) => `nullif(position($6 in ${t}), 0)`).join(", ")},
+                      nullif(position($7 in ${trg}), 0)),
+             ${shownLen}, name
+           limit $8`,
+          [SEARCH_FOLD_FROM, SEARCH_FOLD_TO, searchLang, like, likeF!, needle, needleF!, limit]);
         return rows.map(toFoodRef);
       }
       // calodex#1419 — every query word stands at a word START (\m) inside ONE of the three names,
@@ -5475,27 +5502,75 @@ export async function postgresStore(
       // Words are letters and digits only (`searchFoodWords`), so they enter the patterns bare —
       // and still reach Postgres only as parameters.
       const forms = ws.map(searchFoodForms);
-      const starts = forms.map((fs) => `\\m(${fs.join("|")})`);          // $1 .. $n
-      const wholes = forms.map((fs) => `\\m(${fs.join("|")})(e?s)?\\M`); // $n+1 .. $2n
-      const pWord = 2 * ws.length + 1;                               // begins with a query word, whole
-      const pPhrase = 2 * ws.length + 2;                             // the phrase, at the start
-      const pLike = 2 * ws.length + 3;
-      const pLimit = 2 * ws.length + 4;
-      const names = (pred: string) =>
-        `(name ${pred} or coalesce(name_de, '') ${pred} or coalesce(name_en, '') ${pred})`;
-      const each = (base: number) => `array[${ws.map((_, i) => `$${base + i}`).join(",")}]`;
+      const formsF = wsF.map(searchFoodForms);
+      const o = searchLang === undefined ? 0 : 3;               // translated: $1..$3 fold/lang
+      const starts = forms.map((fs) => `\\m(${fs.join("|")})`);          // $o+1 .. $o+n
+      const wholes = forms.map((fs) => `\\m(${fs.join("|")})(e?s)?\\M`); // $o+n+1 .. $o+2n
+      const pWord = o + 2 * ws.length + 1;                     // begins with a query word, whole
+      const pPhrase = o + 2 * ws.length + 2;                   // the phrase, at the start
+      const pLike = o + 2 * ws.length + 3;
+      const eng = ["name", "coalesce(name_de, '')", "coalesce(name_en, '')"];
+      const names = (pred: string) => `((${eng.map((t) => `${t} ${pred}`).join(" or ")}))`;
+      const each = (base: number, n: number) => `array[${Array.from({ length: n }, (_, i) => `$${base + i}`).join(",")}]`;
+      if (searchLang === undefined) {
+        const rows = await sql.unsafe(
+          `select * from food_ref
+           where ${names(`~* all(${each(o + 1, ws.length)})`)}
+              or ${names(`ilike $${pLike} escape '\\'`)}
+           order by
+             case when ${names(`~* $${pWord}`)} then 0 else 1 end,
+             case when ${names(`~* $${pPhrase}`)} then 0 else 1 end,
+             case when ${names(`~* all(${each(o + ws.length + 1, ws.length)})`)} then 0 else 1 end,
+             ${shownLen}, name
+           limit $${pLike + 1}`,
+          [...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`,
+            `^${forms.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, like, limit],
+        );
+        return rows.map(toFoodRef);
+      }
+      // The translated statement: the three English targets keep the raw needle and the raw
+      // word patterns (blocks $4.., unchanged); the folded names target gets the folded ones
+      // (a second block), so a marked query can never miss an unmarked name and vice versa.
+      // The `ilike all` disjunct in front is a pure prefilter: every word that stands at a word
+      // start, and every phrase the substring branch finds, is a substring of that same target
+      // first — so the ~* ladder and the second translate() run only on rows that can win.
+      const trg = `translate(lower(coalesce(names->>$3, '')), $1, $2)`;
+      const b2 = pLike + 1;                                      // folded block starts here
+      const startsF = formsF.map((fs) => `\\m(${fs.join("|")})`);          // $b2 .. $b2+n
+      const wholesF = formsF.map((fs) => `\\m(${fs.join("|")})(e?s)?\\M`); // $b2+n .. $b2+2n
+      const pWordF = b2 + 2 * wsF.length;
+      const pPhraseF = pWordF + 1;
+      const pLikeF = pWordF + 2;
+      const pSupR = pLikeF + 1;                                  // %word% ilike superset, raw
+      const pSupF = pSupR + ws.length;                           // and folded, for the names target
+      const pLimit = pSupF + wsF.length;
+      // The superset's piece for one word is the longest COMMON PREFIX of its searchFoodForms —
+      // every spelling the ~* alternatives can match contains it ("potatoes" filters %potato%,
+      // so "boiled potato" survives; "%potatoes%" would drop it).
+      const prefixOf = (fs: string[]) =>
+        fs.reduce((p, f) => { let i = 0; while (i < p.length && p[i] === f[i]) i++; return p.slice(0, i); });
+      const sup = (fs: string[]) => `%${prefixOf(fs)}%`;   // forms are letters and digits — nothing to escape
       const rows = await sql.unsafe(
         `select * from food_ref
-         where ${names(`~* all(${each(1)})`)}
+         where (${eng.map((t) => `${t} ilike all(${each(pSupR, ws.length)})`).join(" or ")}
+                or ${trg} like all(${each(pSupF, wsF.length)}))
+           and (${names(`~* all(${each(o + 1, ws.length)})`)}
+            or ${trg} ~* all(${each(b2, wsF.length)})
             or ${names(`ilike $${pLike} escape '\\'`)}
+            or ${trg} like $${pLikeF} escape '\\')
          order by
-           case when ${names(`~* $${pWord}`)} then 0 else 1 end,
-           case when ${names(`~* $${pPhrase}`)} then 0 else 1 end,
-           case when ${names(`~* all(${each(ws.length + 1)})`)} then 0 else 1 end,
-           length(name), name
+           case when ${names(`~* $${pWord}`)} or ${trg} ~* $${pWordF} then 0 else 1 end,
+           case when ${names(`~* $${pPhrase}`)} or ${trg} ~* $${pPhraseF} then 0 else 1 end,
+           case when ${names(`~* all(${each(o + ws.length + 1, ws.length)})`)}
+                  or ${trg} ~* all(${each(b2 + wsF.length, wsF.length)}) then 0 else 1 end,
+           ${shownLen}, name
          limit $${pLimit}`,
-        [...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`,
-          `^${forms.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, like, limit],
+        [SEARCH_FOLD_FROM, SEARCH_FOLD_TO, searchLang,
+          ...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`,
+          `^${forms.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, like,
+          ...startsF, ...wholesF, `^(${formsF.flat().join("|")})(e?s)?\\M`,
+          `^${formsF.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, likeF!,
+          ...forms.map(sup), ...formsF.map(sup), limit],
       );
       return rows.map(toFoodRef);
     },
