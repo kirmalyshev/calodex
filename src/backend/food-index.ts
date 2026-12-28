@@ -34,6 +34,16 @@ export const singular = (w: string) => (w.length > 3 && w.endsWith("s") && !w.en
 export const norm = (w: string) => stem(w.endsWith("ies") && w.length > 3 ? `${w.slice(0, -3)}y` : singular(w));
 
 /**
+ * The words `Store.searchFoods` asks for (calodex#1419): the query split on everything that is
+ * not a letter or digit, a plural `s` dropped (`singular`), first-seen order, no repeats. The
+ * pieces are letters and digits only, so they can reach a `~*` pattern unescaped and a query
+ * holding none — punctuation alone — asks for nothing, never for every row. Both stores split
+ * through THIS function so memory and Postgres cannot drift apart.
+ */
+export const searchFoodWords = (query: string): string[] =>
+  [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).map(singular).filter((w) => w.length > 0))];
+
+/**
  * The spellings a token is indexed under: itself plus every form the query side can emit.
  * `lookupWords` singularises with `singular()` — "strawberries" arrives as "strawberrie",
  * "cookies" as "cookie", "fries" as "frie" — so every "-ies" word also indexes its "-ie"

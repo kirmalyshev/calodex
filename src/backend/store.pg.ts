@@ -26,7 +26,7 @@ import {
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
 import { syncShippedPrompts } from "./llm/prompt.ts";
-import { buildFoodIndex } from "./food-index.ts";
+import { buildFoodIndex, searchFoodWords } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
   PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, mergeEntitlements, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
@@ -1911,8 +1911,9 @@ alter table food_ref add column if not exists attribution jsonb not null default
 alter table food_ref drop constraint if exists food_ref_source_check;
 alter table food_ref add constraint food_ref_source_check
   check (source in ('bls', 'ciqual', 'cofid', 'fineli', 'frida', 'fcdb', 'matvaretabellen', 'usda-foundation', 'usda-sr', 'usda-fndds', 'recipe', 'curated'));
--- The search is a substring match over the three name columns, no index can serve it, and the
--- table is single-digit thousands of rows: a scan is the right plan here.
+-- The search is a substring match plus a per-word word-start match over the three name columns
+-- (calodex#1419), no index can serve it, and the table is single-digit thousands of rows: a scan
+-- is the right plan here.
 
 -- off_product is the BARCODED table: packaged products, keyed on the barcode itself (GTIN digits)
 -- because the scan, the dump ingest and the label-OCR write-back all address the same row that
@@ -5446,17 +5447,52 @@ export async function postgresStore(
       // never a LIKE the caller composes. `position` ranks the name the match lands earliest in.
       const like = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       const needle = query.toLowerCase();
-      const rows = await sql`
-        select * from food_ref
-        where name ilike ${like} escape '\'
-           or coalesce(name_de, '') ilike ${like} escape '\'
-           or coalesce(name_en, '') ilike ${like} escape '\'
-        order by least(
-            nullif(position(${needle} in lower(name)), 0),
-            nullif(position(${needle} in lower(coalesce(name_de, ''))), 0),
-            nullif(position(${needle} in lower(coalesce(name_en, ''))), 0)
-          ), length(name), name
-        limit ${limit}`;
+      const ws = searchFoodWords(query);
+      // A query without any letter or digit asks for nothing — never for every row (calodex#1419).
+      if (ws.length === 0) return [];
+      // One word keeps today's statement byte for byte: the rows it finds and their order do not move.
+      if (ws.length === 1) {
+        const rows = await sql`
+          select * from food_ref
+          where name ilike ${like} escape '\'
+             or coalesce(name_de, '') ilike ${like} escape '\'
+             or coalesce(name_en, '') ilike ${like} escape '\'
+          order by least(
+              nullif(position(${needle} in lower(name)), 0),
+              nullif(position(${needle} in lower(coalesce(name_de, ''))), 0),
+              nullif(position(${needle} in lower(coalesce(name_en, ''))), 0)
+            ), length(name), name
+          limit ${limit}`;
+        return rows.map(toFoodRef);
+      }
+      // calodex#1419 — every query word stands at a word START (\m) inside ONE of the three names,
+      // in any order, so the catalogue's "Noun, qualifier" spelling ("Yogurt, Greek") answers a
+      // "Greek yogurt" query; the old substring match stays beside it with `or`. Order: a query
+      // word starting the name as a whole word, the whole phrase at the start among those, then
+      // names holding every word whole ahead of mere word starts, then the shorter name.
+      // Words are letters and digits only (`searchFoodWords`), so they enter the patterns bare —
+      // and still reach Postgres only as parameters.
+      const starts = ws.map((w) => `\\m${w}`);                       // $1 .. $n
+      const wholes = ws.map((w) => `\\m${w}\\M`);                    // $n+1 .. $2n
+      const pWord = 2 * ws.length + 1;                               // begins with a query word, whole
+      const pPhrase = 2 * ws.length + 2;                             // the phrase, at the start
+      const pLike = 2 * ws.length + 3;
+      const pLimit = 2 * ws.length + 4;
+      const names = (pred: string) =>
+        `(name ${pred} or coalesce(name_de, '') ${pred} or coalesce(name_en, '') ${pred})`;
+      const each = (base: number) => `array[${ws.map((_, i) => `$${base + i}`).join(",")}]`;
+      const rows = await sql.unsafe(
+        `select * from food_ref
+         where ${names(`~* all(${each(1)})`)}
+            or ${names(`ilike $${pLike} escape '\\'`)}
+         order by
+           case when ${names(`~* $${pWord}`)} then 0 else 1 end,
+           case when ${names(`~* $${pPhrase}`)} then 0 else 1 end,
+           case when ${names(`~* all(${each(ws.length + 1)})`)} then 0 else 1 end,
+           length(name), name
+         limit $${pLimit}`,
+        [...starts, ...wholes, `^(${ws.join("|")})\\M`, `^${starts.join("[^[:alnum:]]+")}`, like, limit],
+      );
       return rows.map(toFoodRef);
     },
 
