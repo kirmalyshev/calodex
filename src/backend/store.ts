@@ -1785,8 +1785,10 @@ export interface Store {
    * Move everything owned by `fromUserId` onto `intoUserId`, then delete the empty account.
    * Returns the number of meals moved (photos move with their meals), `"gone"` when
    * `fromUserId` no longer exists (a parallel merge won, or an earlier attempt merged and then
-   * failed after it), or `"not-anonymous"` when it gained a sign-in identity since the caller's
-   * check, in which case nothing is written. `overlay` is applied to `intoUserId` in the same
+   * failed after it), `"into-gone"` when `intoUserId` no longer exists — it was resolved before
+   * the call and deleted in between, so the caller's answer for it is stale and it should
+   * resolve again — or `"not-anonymous"` when it gained a sign-in identity since the caller's
+   * check. On every refusal nothing is written. `overlay` is applied to `intoUserId` in the same
    * transaction, and only when the merge goes ahead.
    *
    * Called in exactly one situation: an ANONYMOUS session signs in with an identity that already
@@ -1795,7 +1797,7 @@ export interface Store {
    */
   mergeUsers(
     fromUserId: string, intoUserId: string, overlay?: ProfilePatch,
-  ): Promise<number | "gone" | "not-anonymous">;
+  ): Promise<number | "gone" | "into-gone" | "not-anonymous">;
   /**
    * Un-spend the code `spendEmailCode` just consumed, because the sign-in it was spent for failed
    * before it landed. Only a code that is used, unexpired, and whose hash matches; the attempt it
@@ -2039,8 +2041,9 @@ export interface Store {
    * days. They run from the subscription's end (`referralBonusEnd`); a new period written after a
    * lapse (`putEntitlement`) leaves only what the lapse did not use — whole days of it, so a
    * part-day lapse spends nothing of that day. A merge or transfer that leaves the row without a
-   * live period turns the unused bank into `bonus_until` instead, so no bank is stranded without
-   * the clock it runs from. 0 when none.
+   * live period turns the unused bank into `bonus_until` instead, and so does a subscription end
+   * written already over but later than the moment the bank started to run — in all three the bank
+   * gets the clock it runs from rather than running twice. 0 when none.
    */
   bankedDays(userId: string): Promise<number>;
   /**
@@ -2782,14 +2785,6 @@ export interface Store {
   deleteMealComments(userId: string, mealId: string): Promise<number>;
   /** True when the caller's line existed and now holds `text`. */
   updateLineText(userId: string, lineId: string, text: string | null): Promise<boolean>;
-  /**
-   * True exactly once per account: the first verdict is spoken by whoever wins this. An atomic
-   * claim, not a count — two first meals racing, or a first meal dated to another day, would
-   * otherwise burn or double the one greeting. Goes with the account.
-   */
-  claimFirstVerdict(userId: string): Promise<boolean>;
-  /** Give the claim back — the greeting could not be written, so the next meal may take it. */
-  releaseFirstVerdict(userId: string): Promise<void>;
 
   // ── Pending text meals ─────────────────────────────────────────────────────────────────────
   putPending(pending: PendingMeal): Promise<void>;
@@ -3119,10 +3114,15 @@ export interface Store {
    * pure shell, a credential that never produced a funnel row — the install that died before its
    * first flush, or the `/start` mint whose fire-and-forget write never landed.
    *
-   * UNSCOPED, like every sweep, and ONE statement: the conditions are evaluated inside the delete
-   * rather than by a read taken first, so nothing can interleave between "does this account
-   * qualify" and its row going — the strongest version of "one transaction per account", with
-   * every account's dependents going with it by the cascade `deleteUser` relies on.
+   * Global like every sweep — "raw" in SCOPE, because each account's transaction takes a pool
+   * connection of its own — and ONE transaction per account: the candidates are read first,
+   * then each account's delete runs with the `deleteUser` lock prelude, the conditions still
+   * evaluated inside the delete — an account that stops qualifying between the read and its turn
+   * stays — so nothing interleaves between qualifying and going. An error on one account does not
+   * stop the pass: it is skipped, the rest are swept, and the call reports how many failed, and
+   * the first error — an account that fails every time must not shield the ones behind it.
+   * Every account's dependents go with it by the cascade `deleteUser` relies on. Returns the
+   * number really deleted.
    */
   pruneAbandonedAccounts(before: number): Promise<number>;
 
@@ -3190,6 +3190,17 @@ export type FreeDaysAction =
  * whichever is later. A lapsed period arriving by a transfer is not a clock of
  * the destination's, so it cannot move that access end. A live period written by merge or transfer
  * banks what remains of the one surviving date.
+ *
+ * Used free days are not given a second time (calodex#1347). A subscription write whose new end is
+ * already over — and LATER than the moment the bank started to run, the later of the stored end
+ * and any dated week — can no longer describe the bank: re-dating it would run the used part again.
+ * So the bank's end stays where it was, and since a bank cannot exist under the new end's clock,
+ * what it owes becomes a date — `referralBonusEnd` of the state before the write — with `grants:
+ * "to-date"` so the grants bucket follows it. A date, not "subtract the whole days used": floor
+ * gives up to a day back at every late notice, and ceil can cut access the person has right now.
+ * Every other already-over case leaves the state as it was: a new end at or before the stored
+ * one, a stored end that is missing (a bank that never started running), and a live period ended
+ * early, whose bank runs from the new end as before.
  */
 export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDaysResult {
   const ms = (v: string | null | undefined): number => (v ? Date.parse(v) : NaN);
@@ -3333,7 +3344,22 @@ export function freeDays(state: FreeDaysState, action: FreeDaysAction): FreeDays
     return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
   }
 
-  if (!entitlementActive(action.expiresAt, action.at)) return { ...state, grants: "stay" };
+  if (!entitlementActive(action.expiresAt, action.at)) {
+    const end = ms(state.subscriptionExpiresAt);
+    const bonus = ms(state.bonusUntil);
+    const ranFrom = Math.max(finite(end) ? end : -Infinity, finite(bonus) ? bonus : -Infinity);
+    // The new end is later than the moment the bank started to run, so it cannot hold the bank's
+    // clock: what the bank still owes becomes its own end, a date (#1347).
+    if (state.bankedDays > 0 && finite(end) && ranFrom < ms(action.expiresAt)) {
+      return {
+        ...state,
+        bonusUntil: referralBonusEnd(state.bonusUntil, state.bankedDays, state.subscriptionExpiresAt),
+        bankedDays: 0,
+        grants: "to-date",
+      };
+    }
+    return { ...state, grants: "stay" };
+  }
   const s = spent(state, action.at);
   return { ...bankDated(s, action.at), grants: toBank(s, action.at) };
 }

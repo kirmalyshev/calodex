@@ -126,10 +126,10 @@ function legacyPurchase(
         trial: patch.trial === true, store: patch.store ?? null, sandbox: patch.sandbox === true,
       },
       // The OLD caller read the result one way: a set bonusUntil that came back cleared went to
-      // the bank ("to-bank"). `bankedBecameDate` (now "to-date") was not read on this path — and
-      // cannot occur: a dead period leaves `freeDays` answering the state unchanged, "stay". So
-      // nothing else is transcribed, and a "to-date" answer would surface as a decision mismatch.
-      freeDays: { ...days, grants: free.bonusUntil !== null && days.bonusUntil === null ? "to-bank" : "stay" },
+      // the bank ("to-bank"); `bankedBecameDate` (now "to-date") it did not read — the decided
+      // #1347 fold is NEW behaviour, so the answer passes through here and the bucket comparison
+      // on Postgres is what checks the relabel it commands.
+      freeDays: { ...days, grants: days.grants === "to-date" ? "to-date" : free.bonusUntil !== null && days.bonusUntil === null ? "to-bank" : "stay" },
     };
   }
   if (patch.lifetimeProductId === undefined) return { applied: false, reason: "empty" };
@@ -334,10 +334,11 @@ describe("the old and the new answer on the same histories", () => {
             const grantsBefore = where === "postgres" ? await grantRows() : undefined;
             expect(await rt.store.putEntitlement(id, patch), label).toBe(legacy.applied);
             if (grantsBefore !== undefined) {
-              // The subscription path writes only on to-bank: "to-date" cannot occur here — a dead
-              // period answers the state unchanged, "stay" — so nothing is ever relabeled.
+              // The subscription path relabels both ways the decision names them: to-bank on a
+              // cleared date, to-date when an already-over later end folds the bank (#1347).
               const move = !legacy.applied || legacy.freeDays === null ? "stay" as const
-                : legacy.freeDays.grants === "to-bank" ? "to-bank" as const : "stay" as const;
+                : legacy.freeDays.grants === "to-bank" ? "to-bank" as const
+                  : legacy.freeDays.grants === "to-date" ? "to-date" as const : "stay" as const;
               await expectBucketMoves(grantsBefore, [[id, move]], label);
             }
             if (legacy.applied) {

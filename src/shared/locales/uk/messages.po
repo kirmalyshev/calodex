@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — враховано, цифри перераховано."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}ккал — близько {share} денної норми. Наступний прийом їжі можна зробити трохи легшим, і все чудово вирівняється."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}ккал"
 
@@ -254,11 +244,6 @@ msgstr "Шукаємо, що на тарілці · 2 з 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Перший прийом їжі записано. {kcal}ккал."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "До кінця дня не налягай на це."
 
@@ -274,18 +259,8 @@ msgstr "Добре. Я тут, у чаті, будь-коли — і фото, �
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Чесно: тарілку погано видно. Сприймай {kcal} як грубу прикидку й перевір грами, перш ніж довіряти сумі. Наступного разу допоможе другий ракурс."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Як у мене минає тиждень?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Якщо щось не так, скажи — «половина рису», «без авокадо» — або торкнися картки й зміни грами."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Забагато спроб із цього Telegram. Зачекай т�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Тріал почався — після нього {price}, якщо не зупиниш. Нагадаю за день до кінця, ніколи не після."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Це текст, а не фото, — тож порції я оцінюю приблизно. Сприймай {kcal} як грубу оцінку; знаєш грами — скажи, і я виправлю."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

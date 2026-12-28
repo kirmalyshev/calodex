@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — not ettim, sayılara işlendi."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, bugünkü hedefin yaklaşık {share} kadarı. Bir sonraki öğünü biraz hafif tutarak günü rahatça dengelersin."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Yiyecekler bulunuyor · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "İlki kaydedildi. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Günün geri kalanında bunu biraz azalt."
 
@@ -274,18 +259,8 @@ msgstr "Güzel. Sohbet'te her zaman buradayım — bir fotoğraf da bir cümle d
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Dürüst yanıt: bu tabağı iyi okuyamadım. {kcal} değerini kaba bir tahmin olarak al ve toplama güvenmeden önce gramları kontrol et. Bir dahaki sefere ikinci bir açı yardımcı olur."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Haftam nasıl gidiyor?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Bir şey yanlışsa söyle — “pilavın yarısı”, “avokado yok” — ya da karta dokunup gramları değiştir."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Bu Telegram'dan çok fazla deneme yapıldı. Biraz bekle, sonra bağlant
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Deneme başladı — durdurmazsan bitince {price}. Bitmeden önceki gün hatırlatırım, asla bittikten sonraki gün değil."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Fotoğraf değil yazı — yani porsiyonlar benim tahminim. {kcal} değerini kaba al; gramları biliyorsan söyle, düzelteyim."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

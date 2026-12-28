@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — noted, it's in the numbers."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, about {share} of today. A lighter next meal evens it out."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -260,11 +250,6 @@ msgstr "Finding the food · 2 of 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "First one in. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Go easy on it for the rest of today."
 
@@ -280,18 +265,8 @@ msgstr "Good. I'm here in Chat whenever — a photo or a sentence both log a mea
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Honest answer: I couldn't read that plate well. Take {kcal} as a rough guess and check the grams before you trust the total. A second angle next time helps."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "How's my week going?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "If anything's off, say so — \"half the rice\", \"no avocado\" — or tap the card and change the grams."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Too many tries from this Telegram. Wait a while, then press the link aga
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trial's on — {price} when it ends, unless you stop it. I'll remind you the day before it ends, never the day after."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Typed, not photographed — so the portions are my guess. Take {kcal} as rough; if you know the grams, say so and I'll fix it."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

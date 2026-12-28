@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — anotado, está en los números."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, alrededor del {share} de hoy. Con una siguiente comida un poco más ligera se compensa sin problema."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -260,11 +250,6 @@ msgstr "Buscando la comida · 2 de 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Primera comida registrada. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Modéralo el resto del día."
 
@@ -280,18 +265,8 @@ msgstr "Bien. Estoy en el chat cuando quieras — una foto o una frase, las dos 
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Respuesta honesta: ese plato no lo leí bien. Toma {kcal} como estimación aproximada y comprueba los gramos antes de fiarte del total. Un segundo ángulo ayuda la próxima vez."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "¿Cómo va mi semana?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Si algo falla, dilo — \"la mitad del arroz\", \"sin aguacate\" — o toca la ficha y cambia los gramos."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Demasiados intentos desde este Telegram. Espera un poco y vuelve a pulsa
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Prueba activada — al acabar, {price}, salvo que la canceles. Te aviso el día antes de que acabe, nunca el día después."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Escrito, no fotografiado — así que las raciones son mi estimación. Toma {kcal} como una aproximación; si sabes los gramos, dilo y lo corrijo."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

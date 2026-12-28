@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — dicatat, sudah masuk ke angkanya."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, sekitar {share} dari target hari ini. Makan berikutnya cukup lebih ringan sedikit biar tetap seimbang."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -260,11 +250,6 @@ msgstr "Mencari makanannya · 2 dari 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Yang pertama masuk. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Kurangi dulu untuk sisa hari ini."
 
@@ -280,18 +265,8 @@ msgstr "Bagus. Aku ada di Chat kapan saja — satu foto atau satu kalimat, dua-d
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Jawaban jujur: aku tidak bisa membaca piring itu dengan jelas. Anggap {kcal} sebagai perkiraan kasar dan periksa gramnya sebelum percaya pada totalnya. Lain kali satu sudut tambahan sangat membantu."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Bagaimana mingguku?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Kalau ada yang meleset, bilang saja — \"nasinya setengah\", \"tanpa alpukat\" — atau ketuk kartunya dan ubah gramnya."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Terlalu banyak percobaan dari Telegram ini. Tunggu sebentar, lalu tekan 
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Uji coba dimulai — setelah berakhir {price}, kecuali kamu berhenti. Aku ingatkan sehari sebelum berakhir, tidak pernah sehari sesudahnya."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Diketik, bukan difoto — jadi porsinya tebakanku. Anggap {kcal} sebagai angka kasar; kalau kamu tahu gramnya, bilang saja dan aku perbaiki."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

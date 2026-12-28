@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — குறித்துக்கொண்டேன், எண்களில் சேர்ந்துவிட்டது."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, இன்றைய இலக்கில் சுமார் {share}. அடுத்த வேளை உணவை சற்று லேசாக எடுத்துக்கொண்டால் எளிதில் சரியாகிவிடும்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "உணவு கண்டறியப்படுகிறது · 4-�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "முதல் பதிவு. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "இன்றைய மீதி நேரத்தில் இதைக் குறைவாக வைத்துக்கொள்ளுங்கள்."
 
@@ -274,18 +259,8 @@ msgstr "நல்லது. நான் எப்போதும் அரட�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "நேர்மையாகச் சொன்னால்: அந்தத் தட்டை என்னால் சரியாகப் படிக்க முடியவில்லை. {kcal} ஐத் தோராயமான மதிப்பீடாகக் கொள்ளுங்கள், மொத்தத்தை நம்பும் முன் கிராம்களைச் சரிபாருங்கள். அடுத்த முறை இன்னொரு கோணத்திலிருந்தும் எடுத்தால் உதவும்."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "என் வாரம் எப்படிப் போகிறது?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "ஏதாவது தவறாக இருந்தால் சொல்லுங்கள் — \"பாதி சாதம்\", \"அவகேடோ இல்லை\" — அல்லது கார்டைத் தட்டி கிராம்களை மாற்றுங்கள்."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "இந்த Telegram-இலிருந்து அதிக முய
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "சோதனை தொடங்கியது — நீங்கள் நிறுத்தாவிட்டால், அது முடிந்ததும் {price}. முடிவதற்கு முந்தைய நாள் நினைவூட்டுவேன், அடுத்த நாள் ஒருபோதும் இல்லை."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "புகைப்படம் அல்ல, தட்டச்சு — எனவே அளவுகள் என் ஊகம். {kcal} ஐத் தோராயமாகக் கொள்ளுங்கள்; கிராம்கள் தெரிந்தால் சொல்லுங்கள், சரிசெய்கிறேன்."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -817,7 +817,7 @@ create table if not exists referral_refusals (
   reason text not null check (reason in ('unknown', 'own', 'already', 'paid')),
   at     timestamptz not null
 );
--- When Calodex spoke the first verdict. Null until then; the claim is one atomic update.
+-- When the first-meal message was written, while there was one. Nothing writes it now; kept as history.
 alter table users add column if not exists first_verdict_at timestamptz;
 alter table users add column if not exists entitlement_event_at   timestamptz;
 -- Whether the CURRENT period is a free trial. Defaults false, which is what a row written before
@@ -2361,7 +2361,8 @@ const SIGN_IN_PROVIDERS = `{${PROVIDERS.filter(signsIn).join(",")}}`;
  *  - "unscoped" declares `app.unscoped` instead, and every one of them is a deliberate decision
  *    with a reason beside it. This is the escape hatch, and it is spelled out precisely so that
  *    adding one is an edit a reviewer sees.
- *  - "raw" runs no transaction at all. `close` only, because it ends the pool.
+ *  - "raw" runs no transaction at all — the method opens its own when it needs one, and the
+ *    entry carries the reason (`close`, which ends the pool, is not alone).
  */
 export type Scoping = number | "unscoped" | "raw" | ((args: readonly unknown[]) => unknown);
 
@@ -2424,7 +2425,11 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
 
   // ── Sweeps. Global by definition — scoped to one user they would sweep one user.
   forgetTurnOutcomes: "unscoped",
-  pruneAbandonedAccounts: "unscoped",
+  // "raw": the sweep takes a second connection per account, and the wrapper's transaction would
+  // hold the first for the whole of it — at maxConnections 1 the first `pool.begin` waits on the
+  // connection its own method keeps (#1405). Its caller opens no store call (`index.ts` — it runs
+  // when a replica takes leadership, then daily), so no ambient transaction exists to keep.
+  pruneAbandonedAccounts: "raw",
   pruneExpiredTokens: "unscoped",
   pruneMcp: "unscoped",
   pruneExpiredPendings: "unscoped",
@@ -2641,8 +2646,6 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   deleteMealLines: 0,
   deleteMealComments: 0,
   updateLineText: 0,
-  claimFirstVerdict: 0,
-  releaseFirstVerdict: 0,
   getPending: 0,
   pendingsFor: 0,
   dropPending: 0,
@@ -2787,7 +2790,7 @@ async function writeFreeDays(tx: SQL, id: string, state: FreeDaysState): Promise
  * a merge repoints `referred_id`, so it must hold the account's own grant before any users row,
  * exactly as a delivery locks `referred_id = friend or referrer_id = any(...)`.
  */
-async function lockReferralGrantsFor(tx: TransactionSQL, ids: string[], orReferred = false): Promise<void> {
+async function lockReferralGrantsFor(tx: SQL, ids: string[], orReferred = false): Promise<void> {
   if (orReferred) {
     await tx`
       select referred_id from referral_grants
@@ -3379,6 +3382,61 @@ export async function postgresStore(
     }
   };
 
+  /**
+   * The prelude every account DELETE takes before its `delete from users` (#1396): the gate,
+   * the grant rows the cascade reaches on BOTH foreign keys, then the users rows the delete
+   * touches — the account's own AND the friends' — in ONE id order, the order a delivery locks
+   * its account set in, so the `set null` cascade never waits mid-delete on a row a gated writer
+   * already holds. THE GATE NAMES THE FRIENDS TOO (#1406): two deletes of mutual referrers hold
+   * each other's friend row, and gate keys disjoint from {id} cannot order them — the hint read
+   * names them unlocked first, the re-read under the lock retries the prelude on the grown set,
+   * as mergeUsers does. UNSCOPED where deleteUser is: the policy keys grants on referrer_id, so
+   * the scoped read would never see the referred_id half, and the friends are not this account's
+   * rows.
+   */
+  const lockAccountForDelete = async (tx: TransactionSQL, id: string): Promise<void> => {
+    const hint = await unscoped(async () => await tx`select id::text as id
+      from users where referred_by = ${id}::uuid`);
+    const accounts = new Set<string>([id, ...(hint as { id: string }[]).map((r) => r.id)]);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await tx.savepoint(async (sp) => {
+          await lockAccounts(sp, [...accounts]);
+          await unscoped(async () => await sp`select referred_id from referral_grants
+            where referred_id = ${id}::uuid or referrer_id = ${id}::uuid
+            order by referred_id for update`);
+          await unscoped(async () => await sp`select id from users
+            where id = ${id}::uuid or referred_by = ${id}::uuid order by id for update`);
+          const cur = await unscoped(async () => await sp`select id::text as id
+            from users where referred_by = ${id}::uuid`);
+          const grown = (cur as { id: string }[]).filter((r) => !accounts.has(r.id));
+          if (grown.length > 0) {
+            for (const r of grown) accounts.add(r.id);
+            throw new ReferralRetry();
+          }
+        });
+        break;
+      } catch (e) {
+        if (!(e instanceof ReferralRetry)) throw e;
+        if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
+          // No id: this text can surface through the sweep's "First error:" line, which index.ts
+          // logs under a counts-only rule (#1408).
+          throw new Error("lockAccountForDelete — the referral's accounts changed under the gate");
+        }
+        continue;
+      }
+    }
+  };
+
+  // ONE unscoped transaction, for a method SCOPE marks "raw": `pool.begin` is the real commit
+  // boundary — `inTx` would join a caller's, and a raw method has none to join. `active.run`
+  // arms `unscoped()` on THIS transaction's connection.
+  const rawTx = async <T>(body: (tx: TransactionSQL) => Promise<T>): Promise<T> =>
+    await pool.begin(async (tx) => {
+      await tx`select set_config('app.unscoped', 'on', true)`;
+      return await active.run(tx, () => body(tx));
+    });
+
 
   /**
    * Delete every token idle past its lifetime, and say how many.
@@ -3678,6 +3736,9 @@ export async function postgresStore(
       // last way in" test are a single decision, and a delivery that interleaves between them
       // deletes an account somebody can still reach.
       return await inTx(async (tx) => {
+        // The account-deletion prelude first — the `not exists` delete below fires the same
+        // `set null` cascade deleteUser's does, with no gate a delivery shares (#1396).
+        await lockAccountForDelete(tx, userId);
         // The account row, LOCKED, before anything is read or written.
         //
         // The transaction this call runs in is READ COMMITTED, where every statement takes a fresh
@@ -3981,7 +4042,10 @@ export async function postgresStore(
       return (rows[0]?.email as string | undefined) ?? null;
     },
 
-    async mergeUsers(fromUserId, intoUserId, overlay) {
+    async mergeUsers(fromUserIdArg, intoUserIdArg, overlay) {
+      // Ids arrive as text but the rows compare as uuids: an upper-cased id is the same account —
+      // and the grown-set retry below compares stored `::text` values, all lowercase (#1399).
+      const fromUserId = fromUserIdArg.toLowerCase(), intoUserId = intoUserIdArg.toLowerCase();
       // One transaction. A half-applied merge leaves meals owned by a user row that is about to be
       // deleted, and `on delete cascade` would then destroy the data this operation exists to save.
       return await inTx(async (tx) => {
@@ -3996,24 +4060,66 @@ export async function postgresStore(
         // then users row) while this holds the users row and wants that job row — a cycle.
         // `chargeAnalysis` with a job takes the same lock first, so the two never interleave on
         // one account.
-        await lockAccounts(tx, [fromUserId, intoUserId]);
-        // JOB ROWS BEFORE THE USER ROW — `chargeAnalysis` takes `pgboss.job` and then `users`, and a
-        // merge that took them the other way round is half of a deadlock (40P01) against a charge
-        // made while the anonymous session taps Sign in.
-        await tx`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
-        // The merge can bank a dated reward and relabel its grant rows below. Take those rows
-        // before either account row, the order `putEntitlement` takes them in. BOTH directions:
-        // the repoint below writes `referred_id` as well as `referrer_id`, and the survivor's
-        // `referred_by` update can take a foreign-key key-share on the referrer's users row before
-        // the grant repoint runs — a payment holding that grant and wanting that users row is a
-        // 40P01. One statement, one referred_id order, like the delivery's own grant lock.
-        await lockReferralGrantsFor(tx, [fromUserId, intoUserId], true);
-        // BOTH account rows in one id order, before either is read: a shared referrer's delete
-        // or repoint takes the same rows in that order, and role order — `from` first, `into`
-        // late inside the updates below — could meet it holding the other one (#1390).
-        const locked = await tx`select id::text as id from users
-          where id = any(${uuidArray([fromUserId, intoUserId])}::uuid[]) order by id for update`;
-        if (!(locked as { id: string }[]).some((r) => r.id === fromUserId.toLowerCase())) return "gone" as const;
+        //
+        // THE GATE NAMES THE REFERRER TOO (#1396). The `referred_by` copy below writes the
+        // survivor's row with `from`'s referrer — a foreign-key KEY SHARE on that account's users
+        // row — and a merge OF the referrer holds its row while its own repoint wants `from`'s,
+        // on gate keys disjoint from {from, into}. Read unlocked first, re-read under the users
+        // locks: a referrer that changed between them retries the prelude on the grown set, as
+        // `deliverReferralReward`'s savepoint does — `rollback to savepoint` frees the try's
+        // locks, and nothing is written before the set settles. NO ROW LOCK on the referrer:
+        // the key-share never waits on a writer that gated on the same advisory key.
+        const hint = await tx`select referred_by::text as r from users where id = ${fromUserId}::uuid`;
+        const accounts = new Set<string>([fromUserId, intoUserId]);
+        if (typeof hint[0]?.r === "string") accounts.add(hint[0].r);
+        let locked: string[] = [];
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await tx.savepoint(async (sp) => {
+              await lockAccounts(sp, [...accounts]);
+              // JOB ROWS BEFORE THE USER ROW — `chargeAnalysis` takes `pgboss.job` and then
+              // `users`, and a merge that took them the other way round is half of a deadlock
+              // (40P01) against a charge made while the anonymous session taps Sign in.
+              await sp`select id from pgboss.job where data->>'userId' = ${fromUserId} for update`;
+              // The merge can bank a dated reward and relabel its grant rows below. Take those
+              // rows before either account row, the order `putEntitlement` takes them in. BOTH
+              // directions: the repoint below writes `referred_id` as well as `referrer_id`, and
+              // the survivor's `referred_by` update can take a foreign-key key-share on the
+              // referrer's users row before the grant repoint runs — a payment holding that
+              // grant and wanting that users row is a 40P01. One statement, one referred_id
+              // order, like the delivery's own grant lock.
+              await lockReferralGrantsFor(sp, [fromUserId, intoUserId], true);
+              // BOTH account rows in one id order, before either is read: a shared referrer's
+              // delete or repoint takes the same rows in that order, and role order — `from`
+              // first, `into` late inside the updates below — could meet it holding the other
+              // one (#1390).
+              const rows = await sp`select id::text as id from users
+                where id = any(${uuidArray([fromUserId, intoUserId])}::uuid[]) order by id for update`;
+              locked = (rows as { id: string }[]).map((r) => r.id);
+              const cur = await sp`select referred_by::text as r from users where id = ${fromUserId}::uuid`;
+              const referrer = cur[0]?.r;
+              if (typeof referrer === "string" && !accounts.has(referrer)) {
+                accounts.add(referrer);
+                throw new ReferralRetry();
+              }
+            });
+            break;
+          } catch (e) {
+            if (!(e instanceof ReferralRetry)) throw e;
+            if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
+              throw new Error(`mergeUsers on ${fromUserId} — the referral's accounts changed under the gate`);
+            }
+            continue;
+          }
+        }
+        if (!locked.includes(fromUserId)) return "gone" as const;
+        // THE TARGET MISSING IS ITS OWN ANSWER (#1343), named before anything is written: the
+        // engine resolved `into` a moment ago and a delete landed in between — without it the
+        // meals repoint below dies on the foreign key, or the empty-A case falls through to the
+        // free-days read and answers "gone", which the caller reads as "the source was already
+        // merged". A's rows, paid time and codes all stay put; what the caller does about it is
+        // the engine's branch, not this store's.
+        if (!locked.includes(intoUserId)) return "into-gone" as const;
         // ANONYMITY IS RE-CHECKED UNDER THE LOCK. The engine read it before the transaction, and an
         // `addIdentity` on this account in between (its insert takes a key-share on this row, so it
         // either committed before the lock above or waits for this transaction to commit and then
@@ -4056,7 +4162,7 @@ export async function postgresStore(
         await tx`
           update saved_meals set user_id = ${intoUserId} where user_id = ${fromUserId}
             and source_meal_id not in (select source_meal_id from saved_meals where user_id = ${intoUserId})`;
-        // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
+        // Old rows keep their history through a merge.
         await tx`
           update users set first_verdict_at = coalesce(
             first_verdict_at, (select first_verdict_at from users where id = ${fromUserId}))
@@ -4073,7 +4179,12 @@ export async function postgresStore(
         const { [fromUserId]: fromPaid, [intoUserId]: intoPaid } = await lockEntitlements(tx, [fromUserId, intoUserId]);
         const fromFree = await lockFreeDays(tx, fromUserId);
         const intoFree = await lockFreeDays(tx, intoUserId);
-        if (fromFree === null || intoFree === null) return "gone" as const;
+        // Both rows were locked `for update` above, so a null here is impossible — "gone" has ONE
+        // meaning (the source) now that the target answers for itself (#1343). If it ever fires,
+        // the lock order above broke, and that is a bug to hear about, not an answer to give.
+        if (fromFree === null || intoFree === null) {
+          throw new Error("mergeUsers: a locked account row read back absent");
+        }
         const paid = mergeEntitlements(fromPaid ?? null, intoPaid ?? null, now());
         const free = freeDays(intoFree, {
           kind: "merge", other: fromFree, expiresAt: paid?.expiresAt ?? null, at: now(),
@@ -4801,6 +4912,8 @@ export async function postgresStore(
               entitlement_event_at         = ${new Date(d.record.eventAt)}
             where id = ${userId}`;
           if (d.freeDays!.grants === "to-bank") await bankDatedReferralGrants(tx, userId);
+          // An already-over later end folds the bank into a date (#1347): its grants follow it.
+          if (d.freeDays!.grants === "to-date") await unbankReferralGrants(tx, userId);
           return true;
         });
       }
@@ -6956,17 +7069,6 @@ export async function postgresStore(
       return rows.length > 0;
     },
 
-    async releaseFirstVerdict(userId) {
-      await sql`update users set first_verdict_at = null where id = ${userId}`;
-    },
-
-    async claimFirstVerdict(userId) {
-      const rows = await sql`
-        update users set first_verdict_at = ${new Date(now())}
-        where id = ${userId} and first_verdict_at is null returning id`;
-      return rows.length > 0;
-    },
-
     async countUserPhotos(userId, date) {
       const rows = await sql`
         select count(*)::int as n from analyses
@@ -7556,21 +7658,7 @@ export async function postgresStore(
       // The gate first: a referral delivery gated on this account serializes against the cascade
       // instead of inserting a grant row into a vanishing parent.
       await inTx(async (tx) => {
-        await lockAccounts(tx, [userId]);
-        // Grants before the account row, as every gated writer takes them: the delete's cascade
-        // reaches referral_grants on BOTH foreign keys — a payment of a friend of a referrer locks
-        // this account's grant under `referrer_id` while it waits on users rows the cascade's
-        // `set null` on referred_by already holds, and the pair deadlocks. One referred_id order.
-        // UNSCOPED: the policy keys grants on referrer_id, so the scoped read would never see the
-        // referred_id half — the rows the cascade is about to take.
-        await unscoped(async () => await tx`select referred_id from referral_grants
-          where referred_id = ${userId}::uuid or referrer_id = ${userId}::uuid
-          order by referred_id for update`);
-        // UNSCOPED the same way: the `set null` cascade takes the friends' users rows in ITS
-        // order — take them first in the one id order a delivery locks its account set in
-        // (#1390).
-        await unscoped(async () => await tx`select id from users
-          where referred_by = ${userId}::uuid order by id for update`);
+        await lockAccountForDelete(tx, userId);
         await tx`delete from users where id = ${userId}`;
       });
     },
@@ -7586,10 +7674,14 @@ export async function postgresStore(
       // the pure shell: a credential that never produced an event.
       //
       // The `not exists` clauses are IN the delete, the same guarded-statement rule as
-      // `pruneHealthDaysBefore`: nothing interleaves between qualifying and going.
-      const rows = await sql`
-        delete from users u
-        where u.created_at < ${new Date(before)}
+      // `pruneHealthDaysBefore`: nothing interleaves between qualifying and going. ONE statement
+      // for the whole sweep used to mean its `set null` cascade took friends' rows in scan order
+      // with no gate a delivery shares — the deadlock #1396 reproduced. Now: candidate ids first,
+      // then ONE transaction per account running the delete prelude before the guarded delete.
+      // The condition is one string shared by the candidate read and the delete — written twice
+      // is how a rule drifts.
+      const at = new Date(before);
+      const qualify = `u.created_at < $1
           and u.entitlement_event_at is null
           and not exists (
             select 1 from identities i
@@ -7597,12 +7689,42 @@ export async function postgresStore(
           and not exists (select 1 from meals m where m.user_id = u.id)
           and not exists (
             select 1 from tokens t
-            where t.user_id = u.id and t.last_used_at >= ${new Date(before)})
+            where t.user_id = u.id and t.last_used_at >= $1)
           and not exists (
             select 1 from onboarding_events e
-            where e.user_id = u.id)
-        returning u.id`;
-      return rows.length;
+            where e.user_id = u.id)`;
+      // The candidate read is ONE short transaction, each account's its own — `rawTx`, because
+      // SCOPE marks this method "raw": there is no outer transaction, so nothing holds a
+      // connection while a per-account one waits for the next slot of the pool.
+      const candidates = await rawTx((tx) => tx.unsafe(
+        `select u.id::text as id from users u where ${qualify} order by u.id`, [at]));
+      let deleted = 0;
+      let failed = 0;
+      let firstError: Error | undefined;
+      for (const { id } of candidates as { id: string }[]) {
+        // EACH ACCOUNT ITS OWN TRANSACTION, and its own failure: candidates are read in id
+        // order, so letting one error end the pass would keep every later account from ever
+        // being swept. Carry on; the caller hears about them all at once below — COUNTS, never
+        // the ids: index.ts logs this message, and a down database would print every candidate
+        // id to the log (#1406, #1407).
+        try {
+          await rawTx(async (tx) => {
+            await lockAccountForDelete(tx, id);
+            const rows = await tx.unsafe(
+              `delete from users u where u.id = $2::uuid and ${qualify} returning u.id`, [at, id]);
+            deleted += rows.length;
+          });
+        } catch (error) {
+          failed++;
+          firstError ??= error instanceof Error ? error : new Error(String(error));
+        }
+      }
+      if (failed > 0) {
+        throw new Error(
+          `pruneAbandonedAccounts: ${failed} of ${candidates.length} accounts failed; `
+          + `swept ${deleted}. First error: ${firstError!.message}`);
+      }
+      return deleted;
     },
 
     async tryLeadership() {

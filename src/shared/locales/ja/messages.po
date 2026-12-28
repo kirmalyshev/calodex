@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "「{note}」— 了解です、数字に反映しました。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal、今日の約{share}分です。次の食事を少し軽めにすればバランスよく整いますよ。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "食べ物を特定中 · 2/4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "1食目を記録。{kcal}kcalです。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "今日の残りは控えめにしましょう。"
 
@@ -274,18 +259,8 @@ msgstr "了解です。チャットでいつでも待っています。写真で
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "正直に言うと、このお皿はうまく読み取れませんでした。{kcal}はおおよその推測として、合計を信じる前にグラム数を確認してください。次回は別の角度からもう1枚あると助かります。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "今週の調子はどうですか？"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "違うところがあれば教えてください。「ごはんは半分」「アボカドなし」など。カードをタップしてグラム数を変えることもできます。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "このTelegramからの試行が多すぎます。しばらく待って�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "トライアルが始まりました。停止しない限り、終了後は{price}になります。終了の前日にお知らせします。終了後に知らせることはありません。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "写真ではなく文字での入力なので、量は推測です。{kcal}はおおよその値として見てください。グラム数がわかれば教えてください。直します。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

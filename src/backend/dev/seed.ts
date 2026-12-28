@@ -25,7 +25,7 @@ import {
   type Lang, type MealItem, type MealRecord, type OnboardingPlace,
 } from "@eait/shared";
 import {
-  localDate, dateMinus, emptyHealthDay, firstVerdictLines, zonedMidnight, FIXTURE_THREAD,
+  localDate, dateMinus, emptyHealthDay, zonedMidnight, FIXTURE_THREAD,
   type HealthDay, type HealthWorkoutDay,
 } from "@eait/shared";
 import type { ChatAppend, OnboardingExperiment, ProfilePatch, Store } from "../store.ts";
@@ -735,16 +735,6 @@ export async function seedDevData(store: Store, opts: SeedOptions): Promise<Seed
     }
 
     thread.sort((a, b) => b.back - a.back);
-    // The greeting is IN the thread, at the oldest meal — a flag with no transcript behind it would
-    // be the one thing this thread exists to make impossible.
-    const oldest = thread[0];
-    if (oldest) {
-      oldest.lines.push(...firstVerdictLines({
-        goal: profile.goal ?? "maintain", targets, via: "photo", verdicts: oldest.record.verdicts,
-        meal: { kcal: oldest.record.kcal, satfat_g: oldest.record.satfat_g, sodium_mg: oldest.record.sodium_mg, confidence: oldest.record.confidence },
-        eatenToday: { kcal: oldest.record.kcal, protein_g: oldest.record.protein_g, satfat_g: oldest.record.satfat_g, sodium_mg: oldest.record.sodium_mg },
-      }, lang).map((text) => ({ role: "assistant", kind: "text", text, speaker: "gabie" } as const)));
-    }
     for (const t of thread) await store.appendChat(userId, t.lines);
 
     // The fixed thread, for the persona whose whole job is to look the same on every run. Written
@@ -755,10 +745,6 @@ export async function seedDevData(store: Store, opts: SeedOptions): Promise<Seed
         (text) => ({ role: "user", kind: "text", text } as const),
       ));
     }
-
-    // A week-old account has heard its first verdict. Without this, its next meal would be greeted
-    // as the first — a fixture disagreeing with the product.
-    if (meals > 0) await store.claimFirstVerdict(userId);
 
     // ── the health trend ──
     //

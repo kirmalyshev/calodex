@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "「{note}」——記下了，已算進數字裡。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}大卡，約佔今天預算的{share}。下一餐吃得清淡一點，就能輕鬆平衡回來。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}大卡"
 
@@ -254,11 +244,6 @@ msgstr "正在辨識食物 · 2／4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "第一餐記錄好了。{kcal}大卡。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "今天剩下的時間少吃一點。"
 
@@ -274,18 +259,8 @@ msgstr "很好。我隨時都在聊天裡，一張照片或一句話都能記錄
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "老實說：這盤我看得不太清楚。{kcal} 請當作粗估，相信總數之前先檢查一下公克數。下次多拍一個角度會有幫助。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "我這週過得怎麼樣？"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "如果有不對的地方，直接說，例如「飯減半」、「不要酪梨」，或點一下卡片修改公克數。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "這個 Telegram 嘗試次數太多。請稍等一下，再按一次連�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "試用已開始，結束後收費 {price}，除非你取消。我會在試用結束前一天提醒你，絕不會在結束後才說。"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "是打字輸入而不是拍照，所以份量是我估的。{kcal} 請當作粗估；如果你知道公克數，告訴我，我會修正。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "“{note}” — గమనించాను, ఇది లెక్కల్లో చేరింది."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, నేటి లక్ష్యంలో దాదాపు {share}. తదుపరి భోజనం కొంచెం తేలికగా తీసుకుంటే అంతా సులభంగా సర్దుకుంటుంది."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "ఆహారాన్ని గుర్తిస్తోంది · 4
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "మొదటిది నమోదైంది. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "ఈరోజు మిగతా సమయంలో దీన్ని తక్కువగా తీసుకోండి."
 
@@ -274,18 +259,8 @@ msgstr "బాగుంది. నేను ఎప్పుడైనా చా�
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "నిజం చెప్పాలంటే: ఆ ప్లేట్‌ను నేను సరిగ్గా చదవలేకపోయాను. {kcal} అనేది స్థూల అంచనా అనుకోండి, మొత్తాన్ని నమ్మే ముందు గ్రాములను తనిఖీ చేయండి. ఈసారి మరో కోణం నుండి కూడా ఫోటో తీస్తే సహాయపడుతుంది."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "నా వారం ఎలా సాగుతోంది?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "ఏదైనా తప్పుగా ఉంటే చెప్పండి — \"సగం అన్నం\", \"అవకాడో లేదు\" — లేదా కార్డ్‌ను ట్యాప్ చేసి గ్రాములు మార్చండి."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "ఈ Telegram నుండి చాలా ప్రయత్నాలు
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "ట్రయల్ మొదలైంది — మీరు ఆపకపోతే, ముగిసినప్పుడు {price}. అది ముగియడానికి ముందు రోజు గుర్తు చేస్తాను, తర్వాతి రోజు ఎప్పుడూ కాదు."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "ఫోటో కాదు, టైప్ చేసినది — కాబట్టి పోర్షన్‌లు నా అంచనా. {kcal} స్థూల అంచనా అనుకోండి; గ్రాములు తెలిస్తే చెప్పండి, సరిదిద్దుతాను."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

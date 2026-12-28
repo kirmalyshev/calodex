@@ -60,7 +60,12 @@ const grantsState = async (rt: AccessRuntime, accounts: number): Promise<unknown
        from referral_grants where referred_id = any($1::uuid[]) order by referred_id`,
     [`{${ids.join(",")}}`]);
   return (rows as { r: string; f: string; bucket: string; revoked: boolean }[])
-    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }));
+    .map((g) => ({ referrer: slot.get(g.r) ?? g.r, friend: slot.get(g.f) ?? g.f, bucket: g.bucket, revoked: g.revoked }))
+    // Slot order AFTER mapping — referred_id is a random uuid, so two grants on different friends
+    // would otherwise compare equal states in different orders at random (#1403).
+    .sort((a, b) => typeof a.friend === "number" && typeof b.friend === "number"
+      ? a.friend - b.friend
+      : String(a.friend).localeCompare(String(b.friend)));
 };
 
 const raceState = async (rt: AccessRuntime, accounts: number, withGrants: boolean): Promise<string> =>
@@ -196,13 +201,18 @@ const runConcurrent = async (ops: RaceOp[], prepare: RacePrepare, accounts: numb
   if (releaseUser !== undefined && releaseGrant === undefined) {
     // STAGED, only a users barrier: the FIRST op parks on it holding everything it took before;
     // the second launches after that park is seen, so it is the one mid-flight when the barrier
-    // drops — no waiting for a second waiter that a completed op never becomes (#1391).
+    // drops — no waiting for a second waiter that a completed op never becomes (#1391). The
+    // release is a finally: a wait that throws would otherwise leave the barrier's transaction
+    // open on probe, and every later test in the file parks behind it forever (#1396).
     launch(ops[0]!);
-    await waitRowParks(probe!, 1);
-    launch(ops[1]!);
-    // Any locktype — a gated op can park on an advisory key before it ever reaches a row.
-    await waitParks(probe!, 2);
-    await releaseUser();
+    try {
+      await waitRowParks(probe!, 1);
+      launch(ops[1]!);
+      // Any locktype — a gated op can park on an advisory key before it ever reaches a row.
+      await waitParks(probe!, 2);
+    } finally {
+      await releaseUser();
+    }
   } else {
     for (const op of ops) launch(op);
     if (releaseUser !== undefined || releaseGrant !== undefined) {
@@ -279,6 +289,15 @@ const merge = (from: number, to: number, id = 5) =>
 
 const deleteAccount = (slot: number) =>
   async (rt: AccessRuntime) => { await rt.store.deleteUser(await rt.id(slot)); };
+
+/** Imposes an id order the random uuids didn't draw: after this, rt.id(slots[i]) < rt.id(slots[i+1]). */
+const imposeIdOrder = async (rt: AccessRuntime, slots: number[]): Promise<void> => {
+  for (let i = 1; i < slots.length; i++) {
+    for (let j = 0; j < slots.length - i; j++) {
+      if ((await rt.id(slots[j]!)) > (await rt.id(slots[j + 1]!))) await rt.swapSlots(slots[j]!, slots[j + 1]!);
+    }
+  }
+};
 
 if (PG_URL !== undefined) {
   describe("referral rewards at the same time on Postgres", () => {
@@ -570,6 +589,289 @@ if (PG_URL !== undefined) {
         ],
         prepare, 3, { user: 1 },
       );
+    }, 60_000);
+
+    it("a delivery following a merge and the identity removal that deletes the shared referrer", async () => {
+      // #1396: removeIdentity(Y) deletes users(Y) when the removed identity was its last way in,
+      // and the `set null` cascade writes the friends' rows in scan order — with NO account gate
+      // and NO ordered pre-lock, the pair deleteUser takes. Same shape as the shared-referrer
+      // delete above: friend S=3 is referred by R2=2 while its grant names R1=1, and BOTH were
+      // referred by Y=0. The users(R2) barrier parks the delivery holding users(S); the removal's
+      // cascade takes R1 and queues on R2; the release hands R2 to the delivery while the cascade
+      // holds R1 — a 40P01 until the removal takes the same gate and ordered locks.
+      // swapSlots imposes id(S) < id(R2) < id(R1), so the delivery's id-ordered take parks on R2
+      // still owing R1 — the row the cascade's own scan reaches first (created earlier).
+      const prepare: RacePrepare = async (rt) => {
+        await imposeIdOrder(rt, [3, 2, 1]);
+        await invite(0, 1)(rt);            // R1 is referred by Y
+        await invite(0, 2)(rt);            // R2 is referred by Y
+        await invite(2, 3)(rt);            // S is referred by R2
+        await invite(1, 4)(rt);            // F is referred by R1
+        await reward(4, 0, 7, 0, t0)(rt);  // grant{F,R1}
+        await merge(4, 3)(rt);             // F folds into S — grant{S,R1} while S.referred_by = R2
+      };
+      const removal = async (rt: AccessRuntime) => {
+        const y = await rt.id(0);
+        const rows = await readUnscoped(mutator!,
+          `select device_id::text as d from users where id = $1::uuid`, [y]);
+        const deviceId = (rows as { d: string | null }[])[0]?.d;
+        if (typeof deviceId !== "string") throw new Error("the shared referrer holds no device id");
+        return await rt.store.removeIdentity(y, "device", deviceId);
+      };
+      await expectRace(
+        [
+          {
+            name: "payment",
+            run: async (rt) => await rt.store.grantReferralWeek(
+              await rt.id(4), t0, 7, `tx-${crypto.randomUUID()}`, `orig-${crypto.randomUUID()}`),
+          },
+          { name: "removal", run: removal },
+        ],
+        prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("a delivery following a merge and the sweep deleting the shared referrer", async () => {
+      // #1396: pruneAbandonedAccounts is the second unguarded delete — one statement across every
+      // shell account, whose `set null` cascade writes friends' rows in scan order. The delivery's
+      // shape is the shared-referrer one again; Y=0 alone is back-dated past the sweep's bound so
+      // only its `set null` reaches R1 and R2 mid-race.
+      const prepare: RacePrepare = async (rt) => {
+        await imposeIdOrder(rt, [3, 2, 1]);
+        await invite(0, 1)(rt);            // R1 is referred by Y
+        await invite(0, 2)(rt);            // R2 is referred by Y
+        await invite(2, 3)(rt);            // S is referred by R2
+        await invite(1, 4)(rt);            // F is referred by R1
+        await reward(4, 0, 7, 0, t0)(rt);  // grant{F,R1}
+        await merge(4, 3)(rt);             // F folds into S — grant{S,R1} while S.referred_by = R2
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!.unsafe(
+          `update users set created_at = $1::timestamptz where id = $2::uuid`,
+          ["2020-01-01T00:00:00Z", await rt.id(0)]);
+        await mutator!`commit`;
+      };
+      const sweep = async (rt: AccessRuntime) =>
+        await rt.store.pruneAbandonedAccounts(new Date("2020-06-01T00:00:00Z").getTime());
+      await expectRace(
+        [
+          {
+            name: "payment",
+            run: async (rt) => await rt.store.grantReferralWeek(
+              await rt.id(4), t0, 7, `tx-${crypto.randomUUID()}`, `orig-${crypto.randomUUID()}`),
+          },
+          { name: "sweep", run: sweep },
+        ],
+        prepare, 5, { user: 2 },
+      );
+    }, 60_000);
+
+    it("two deletes of mutual referrers", async () => {
+      // #1394's known case, on the hook now (#1406): X and Y referred each other. deleteUser(X)
+      // gates on X alone and takes Y's row in the prelude; deleteUser(Y) gates on Y alone and
+      // takes X's — disjoint gates covering the same rows is a cycle: the users(Y) barrier parks
+      // X's delete first, Y's delete takes X and queues on Y, and the release hands Y to X's
+      // delete while it reaches for X — a 40P01 until the gate names the friends too.
+      const prepare: RacePrepare = async (rt) => {
+        await invite(0, 1)(rt); // 1 is referred by 0
+        await invite(1, 0)(rt); // 0 is referred by 1 — mutual
+      };
+      await expectRace(
+        [
+          { name: "deleteX", run: deleteAccount(1) },
+          { name: "deleteY", run: deleteAccount(0) },
+        ],
+        prepare, 2, { user: 0 },
+      );
+    }, 60_000);
+
+    it("two merges with disjoint account keys, one needing the other's held row", async () => {
+      // #1396: X=1 is referred by Y=0 and Z=2 has no referrer. merge(X->Z) holds users(X) and
+      // users(Z), then copies X's referred_by into Z — a foreign-key KEY SHARE on users(Y).
+      // merge(Y->W) holds users(Y), then its friends' repoint wants users(X) — Y's friend.
+      // The gates {X,Z} and {Y,W} share no key, so nothing orders the pair: the X barrier parks
+      // merge(X->Z) holding Z, merge(Y->W) takes Y and W and queues on X, and the release walks
+      // merge(X->Z) onto Y — a 40P01. swapSlots imposes id(Z) < id(X) so the id-ordered take
+      // parks on X holding Z.
+      const prepare: RacePrepare = async (rt) => {
+        await imposeIdOrder(rt, [2, 1]);
+        await invite(0, 1)(rt); // X is referred by Y
+      };
+      await expectRace(
+        [
+          { name: "mergeXtoZ", run: merge(1, 2) },
+          { name: "mergeYtoW", run: merge(0, 3) },
+        ],
+        prepare, 4, { user: 1 },
+      );
+    }, 60_000);
+
+    it("a merge whose target was deleted while it waited on the gate answers 'into-gone'", async () => {
+      // #1343: the sign-in resolved B, then B was deleted before mergeUsers' locks landed.
+      // A's advisory key is held so the merge parks at its gate; deleteUser(B) gates {B} plus
+      // its friends — disjoint from {A,B} on an unlinked pair — and commits underneath. For the
+      // park to leave B's key FREE, A's must sort first (lockAccounts takes them in hash order),
+      // so the pair is picked by the hashed key, not the slot. The release lets the users read
+      // find A alone: "into-gone", not "gone" (the source stands), and the merge wrote nothing.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(4);
+      // Only rt's own four — an older test's account could carry a referrer that grows the gate.
+      const own = await Promise.all([0, 1, 2, 3].map((i) => rt.id(i)));
+      const ids = (await readUnscoped(mutator!, `select u.id::text as id from users u
+        where u.id = any($1::uuid[]) order by hashtext('account:' || u.id::text)`,
+        [`{${own.join(",")}}`])) as { id: string }[];
+      const a = ids[0]!.id, b = ids[ids.length - 1]!.id;
+      const releaseGate = await holdAdvisory(probe!, a);
+      const merged = rt.store.mergeUsers(a, b);
+      try {
+        await waitAdvisoryPark(probe!, a);
+        await rt.store.deleteUser(b);
+        await releaseGate();
+        expect(await merged).toBe("into-gone");
+      } finally {
+        await releaseGate().catch(() => {});
+      }
+      expect(await rt.store.getProfile(a)).not.toBeNull();
+    }, 60_000);
+
+    it("a merge whose 'from' referrer changed between the hint and the lock retries on the grown set", async () => {
+      // #1396: mergeUsers reads from.referred_by unlocked, gates {from, into, referrer}, then
+      // re-reads under the users locks and retries the prelude on the grown set when it moved.
+      // The staging holds users(X) by an uncommitted `referred_by = Y` write: the hint still reads
+      // NULL, the try parks on the row, and the commit lands the referrer under it. The retried
+      // try's gate then parks on Y's held advisory key — that park IS the proof the set grew —
+      // and the merge writes the referrer the locked read saw, not the one the hint missed.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(3);
+      const y = await rt.id(0), x = await rt.id(1), z = await rt.id(2);
+      const releaseGate = await holdAdvisory(probe!, y);   // the grown set's key, held first
+      await probe2!`begin`;
+      await probe2!`select set_config('app.unscoped', 'on', true)`;
+      await probe2!`update users set referred_by = ${y}::uuid where id = ${x}::uuid`;
+      const merged = rt.store.mergeUsers(x, z);
+      try {
+        await waitRowPark(probe!);             // the try is parked on users(X), holding {X,Z}
+        await probe2!`commit`;                 // referred_by = Y lands under its feet
+        await waitAdvisoryPark(probe!, y);     // the retried try's gate names Y
+        await releaseGate();
+        expect(typeof await merged).toBe("number"); // merged, not "gone" for a row that lives
+      } finally {
+        await releaseGate().catch(() => {});
+        await probe2!`rollback`.catch(() => {});
+      }
+      const ref = await readUnscoped(mutator!,
+        `select referred_by::text as r from users where id = $1::uuid`, [z]);
+      expect((ref as { r: string | null }[])[0]!.r).toBe(y); // the locked read's referrer stands
+    }, 60_000);
+
+    it("the sweep keeps an account that stops qualifying after the candidate read", async () => {
+      // #1396: pruneAbandonedAccounts reads the candidates ONCE, then runs each delete under its
+      // own transaction with the conditions still inside it. Park tx(B) on B's advisory key, set
+      // its entitlement_event_at — one of the vetoes — while it waits, and release: the delete
+      // re-evaluates on the committed row and leaves B standing. A, a candidate too, is gone.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(2);
+      const a = await rt.id(0), b = await rt.id(1);
+      const bound = new Date("2020-06-01T00:00:00Z").getTime();
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`update users set created_at = '2020-01-01T00:00:00Z'
+        where id in (${a}::uuid, ${b}::uuid)`;
+      await mutator!`commit`;
+      // The candidates the read will name — other tests in this file leave back-dated shells too,
+      // so the expected count is the list minus the one that stops qualifying, not a literal.
+      const candidates = await readUnscoped(mutator!,
+        `select u.id::text as id from users u
+         where u.created_at < $1 and u.entitlement_event_at is null
+           and not exists (select 1 from identities i where i.user_id = u.id and i.provider <> 'device')
+           and not exists (select 1 from meals m where m.user_id = u.id)
+           and not exists (select 1 from tokens t where t.user_id = u.id and t.last_used_at >= $1)
+           and not exists (select 1 from onboarding_events e where e.user_id = u.id)`,
+        [new Date(bound)]);
+      const releaseGate = await holdAdvisory(probe!, b);
+      const swept = rt.store.pruneAbandonedAccounts(bound);
+      try {
+        await waitAdvisoryPark(probe!, b);     // tx(B) is parked at B's gate
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!`update users set entitlement_event_at = now() where id = ${b}::uuid`;
+        await mutator!`commit`;                // B stops qualifying while the sweep is parked
+        await releaseGate();
+        expect(await swept).toBe(candidates.length - 1); // every candidate but B went
+      } finally {
+        await releaseGate().catch(() => {});
+      }
+      const left = await readUnscoped(mutator!,
+        `select id::text as id from users where id = any($1::uuid[]) order by id`,
+        [`{${[a, b].join(",")}}`]);
+      expect((left as { id: string }[]).map((r) => r.id)).toEqual([b]);
+    }, 60_000);
+
+    it("a failed account does not stop the sweep — the failure is reported at the end", async () => {
+      // #1406: candidates are read in id order, so an account whose transaction fails every time
+      // used to keep every later one from being swept. Terminating tx(B)'s backend while it is
+      // parked on B's gate is the failure: the sweep carries on to C, then answers ONE error
+      // naming the account it lost. A and C are gone; B stands.
+      const rt = new AccessRuntime(pg!, clock, crypto.randomUUID());
+      await rt.createAccounts(3);
+      const a = await rt.id(0), b = await rt.id(1), c = await rt.id(2);
+      const bound = new Date("2020-06-01T00:00:00Z").getTime();
+      await mutator!`begin`;
+      await mutator!`select set_config('app.unscoped', 'on', true)`;
+      await mutator!`update users set created_at = '2020-01-01T00:00:00Z'
+        where id in (${a}::uuid, ${b}::uuid, ${c}::uuid)`;
+      await mutator!`commit`;
+      const releaseGate = await holdAdvisory(probe!, b);
+      const swept = rt.store.pruneAbandonedAccounts(bound);
+      try {
+        await waitAdvisoryPark(probe!, b);     // tx(B) is parked at B's gate
+        const [{ pid }] = await mutator!`select l.pid::int as pid from pg_locks l
+          where l.locktype = 'advisory' and not l.granted
+            and l.objid = hashtext('account:' || ${b}::uuid::text)`;
+        await mutator!`select pg_terminate_backend(${pid as number})`;
+        // COUNTS ONLY, never the ids (#1407): index.ts logs the message, and a down database
+        // would print every candidate to the log. B is the only failure; the candidate count
+        // is loose because earlier tests leave back-dated shells.
+        const message = await swept.then(
+          () => { throw new Error("the sweep settled"); },
+          (e) => (e as Error).message);
+        expect(message).toContain("pruneAbandonedAccounts");
+        expect(message).toMatch(/\b1 of \d+ accounts failed\b/);
+        expect(message).not.toContain(b);
+      } finally {
+        await releaseGate().catch(() => {});
+      }
+      const left = await readUnscoped(mutator!,
+        `select id::text as id from users where id = any($1::uuid[]) order by id`,
+        [`{${[a, b, c].join(",")}}`]);
+      expect((left as { id: string }[]).map((r) => r.id)).toEqual([b]);
+    }, 60_000);
+
+    it("the sweep finishes on a store holding a single connection", async () => {
+      // #1405: with maxConnections 1 an outer transaction holds the pool's only slot, so every
+      // per-account transaction would wait on the connection its own method keeps — the sweep
+      // must open them with no outer transaction at all. The bound names the hang rather than
+      // waiting on it.
+      const one = await postgresStore(PG_URL!, { maxConnections: 1, now: () => clock.now });
+      try {
+        const rt = new AccessRuntime(one, clock, crypto.randomUUID());
+        await rt.createAccounts(2);
+        const bound = new Date("2020-06-01T00:00:00Z").getTime();
+        await mutator!`begin`;
+        await mutator!`select set_config('app.unscoped', 'on', true)`;
+        await mutator!.unsafe(`update users set created_at = '2020-01-01T00:00:00Z'
+          where id in ($1::uuid, $2::uuid)`, [await rt.id(0), await rt.id(1)]);
+        await mutator!`commit`;
+        const swept = await Promise.race([
+          one.pruneAbandonedAccounts(bound),
+          Bun.sleep(10_000).then(() => "hung" as const),
+        ]);
+        expect(swept).not.toBe("hung");
+        // This test's two, plus whatever shells other runs of this file left back-dated.
+        expect(swept).toBeGreaterThanOrEqual(2);
+      } finally {
+        await one.close();
+      }
     }, 60_000);
 
     it("one store subscription paying two accounts' referrers", async () => {

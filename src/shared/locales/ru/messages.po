@@ -120,16 +120,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — учёл, цифры пересчитаны."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}ккал — около {share} нормы на день. Следующий приём можно сделать полегче, и всё выровняется."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}ккал"
 
@@ -260,11 +250,6 @@ msgstr "Ищем, что на тарелке · 2 из 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Первая запись есть. {kcal}ккал."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Не налегай на это до конца дня."
 
@@ -280,18 +265,8 @@ msgstr "Хорошо. Я всегда здесь, в чате: пришли фо
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Честно: я плохо разглядел тарелку. Считай {kcal} грубой прикидкой и проверь граммы, прежде чем доверять сумме. В следующий раз поможет второй ракурс."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Как проходит моя неделя?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Если что-то не так, скажи — «риса половина», «без авокадо» — или нажми на карточку и поменяй граммы."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -597,11 +572,6 @@ msgstr "Слишком много попыток с этого Telegram. Под�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Триал начался. Потом {price}, если не отменишь. Напомню за день до конца, а не на следующий день после."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Это текст, а не фото — значит, порции я прикинул. Считай {kcal} грубой оценкой; знаешь граммы — скажи, и я поправлю."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

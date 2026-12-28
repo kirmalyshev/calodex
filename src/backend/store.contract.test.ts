@@ -275,6 +275,44 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(await s.mergeUsers(anon, real)).toBe("gone");
       });
 
+      it("answers 'into-gone' when the target was deleted since the caller resolved it (#1343)", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.deleteUser(real);
+        // An empty anonymous account was the case a sign-in actually hit: "gone" there read as
+        // "the source was already merged" and the session was told its data moved into a dead id.
+        expect(await s.mergeUsers(anon, real)).toBe("into-gone");
+        expect(await s.getProfile(anon)).not.toBeNull();
+      });
+
+      it("answers 'into-gone' with meals on the source — no foreign-key error, nothing moved", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.insertMeal(meal(anon));
+        await s.deleteUser(real);
+        // Before #1343 the repoint reached `update meals set user_id = <dead id>` and the
+        // foreign key turned the answer into a 500 with the whole merge rolled back.
+        expect(await s.mergeUsers(anon, real)).toBe("into-gone");
+        expect((await s.mealsSince(anon, "2026-01-01", "2026-12-31", 100)).length).toBe(1);
+      });
+
+      it("checks the source first: both accounts gone still answers 'gone'", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.deleteUser(anon);
+        await s.deleteUser(real);
+        // Both stores answer in the same order — gone, into-gone, not-anonymous (#1343).
+        expect(await s.mergeUsers(anon, real)).toBe("gone");
+      });
+
+      it("answers 'into-gone' before 'not-anonymous' — a real source against a dead target", async () => {
+        const s = await open();
+        const { anon, real } = await anonAndReal(s);
+        await s.addIdentity(anon, "apple", `linked-${crypto.randomUUID()}`);
+        await s.deleteUser(real);
+        expect(await s.mergeUsers(anon, real)).toBe("into-gone");
+      });
+
       it("merges once when two merges of one account run at the same time", async () => {
         const s = await open();
         const { anon, real } = await anonAndReal(s);
@@ -2915,27 +2953,6 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.getTurn(real, both))?.outcome).toEqual({ kind: "answered", text: "theirs" });
       await s.deleteUser(real);
       expect(await s.getTurn(real, id)).toBeNull();
-    });
-
-    it("hands out the first verdict exactly once per account", async () => {
-      const s = await open();
-      const a = (await s.upsertDeviceUser(device(), "en")).userId;
-      const b = (await s.upsertDeviceUser(device(), "en")).userId;
-      expect(await s.claimFirstVerdict(a)).toBe(true);
-      expect(await s.claimFirstVerdict(a)).toBe(false);
-      expect(await s.claimFirstVerdict(b)).toBe(true);
-      // Released when the greeting could not be written: the next meal may take it again.
-      await s.releaseFirstVerdict(a);
-      expect(await s.claimFirstVerdict(a)).toBe(true);
-    });
-
-    it("carries the first-verdict claim through an anonymous → real merge", async () => {
-      const s = await open();
-      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
-      const real = (await s.upsertDeviceUser(device(), "en")).userId;
-      expect(await s.claimFirstVerdict(anon)).toBe(true);
-      await s.mergeUsers(anon, real);
-      expect(await s.claimFirstVerdict(real)).toBe(false);
     });
 
     it("sweeps expired proposals, which carry the user's words", async () => {
@@ -7105,6 +7122,25 @@ function referrals(name: string, make: (opts: StoreOptions) => Promise<Store>) {
       expect(await accessEnd(s, into)).toBe(at(0));
     });
 
+    it("takes a refund back off the date an already-over later paid end made of a bank (calodex#1347)", async () => {
+      const s = await open();
+      const { owner, friend, transactionId } = await bankedThenLapsed(s, 7, -2, "lsw");
+      // Stored end at(-2), a bank of 7 running to at(5): the notice ending at(-1) is already
+      // over and later than the bank's start, so the bank becomes its own end — and the grants
+      // it held are relabelled to the date, the same write a transfer's row-end fold makes.
+      expect(await s.putEntitlement(owner, {
+        expiresAt: at(-1), productId: "monthly", eventAt: at(1), trial: false,
+      })).toBe(true);
+      expect(await s.bankedDays(owner)).toBe(0);
+      expect(await s.bonusUntil(owner)).toBe(at(5));
+      expect(await accessEnd(s, owner)).toBe(at(5));
+
+      expect(await s.revokeReferralWeek(friend, transactionId)).toBe(true);
+      expect(await s.bankedDays(owner)).toBe(0);
+      expect(await s.bonusUntil(owner)).toBe(at(0));
+      expect(await accessEnd(s, owner)).toBe(at(0));
+    });
+
     it("banks the date a transfer source kept exactly once when a purchase arrives", async () => {
       const s = await open();
       const source = (await s.upsertDeviceUser(device(), "en")).userId;
@@ -9037,7 +9073,7 @@ if (PG_URL) {
         // ieat-app#3693: promo stats are the admin's cross-account cohort read. Its rows are
         // internal account keys for the engine; the API answer erases them into counts.
         "promoStats",
-        "promptRevisions", "pruneAbandonedAccounts", "pruneExpiredPendings", "pruneExpiredTokens",
+        "promptRevisions", "pruneExpiredPendings", "pruneExpiredTokens",
         "pruneHealthDaysBefore", "pruneMcp", "pruneMealUndo", "pushAudience", "pushOpenStats",
         // email_codes belongs to no account — the address is the subject of a future identity,
         // and scoping to a user that may not exist yet is not a concept the table has (#569).
@@ -9053,6 +9089,28 @@ if (PG_URL) {
         // calodex_app#3917: takes back an email send whose mail failed — email_codes, like putEmailCode.
         "unsendEmailCode", "updateCampaign",
         "upsertDeviceUser", "userIdForIdentity", "userIdForToken",
+      ]);
+    });
+
+    it("keeps the no-transaction escape to the set that was argued for", async () => {
+      // "raw" methods run no wrapper transaction at all — the same visible-edit argument as the
+      // unscoped list above: a method opening its own transactions must also set `app.unscoped`
+      // itself, so an escape added without this list is one nobody argued for (#1406).
+      const raw = Object.entries(SCOPE)
+        .filter(([, how]) => how === "raw")
+        .map(([name]) => name)
+        .sort();
+      expect(raw).toEqual([
+        "close",
+        // #615: reads only the in-memory food index — no table, so no transaction.
+        "foodCandidates",
+        // A LISTEN on its own connection: it reads no row; a transaction would hold a pooled
+        // connection for nothing.
+        "onJobNotify",
+        // #1405: the per-account transactions each take a pool connection of their own — a
+        // wrapper transaction would hold one while they wait on the rest.
+        "pruneAbandonedAccounts",
+        "releaseLeadership", "tryLeadership",
       ]);
     });
 

@@ -471,7 +471,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   /** `held_messages`, keyed by its primary key. The seq positions of its answer live in `chatSeq` itself. */
   const heldMessages = new Map<string, HeldMessage>();
   const heldKey = (userId: string, clientId: string) => `${userId}\n${clientId}`;
-  const firstVerdictSpoken = new Set<string>();
   let notificationCopy = (opts.seed?.notificationCopy ?? null) as NotificationCopySet | null;
   let onboardingExamples: { table: ExampleTable; version: number } | null = null;
   // Keyed (key, lang, variant), as the Postgres primary key is.
@@ -689,7 +688,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
     // The thread holds the medical free text a person typed at Calodex. It goes with the account.
     for (let i = chat.length - 1; i >= 0; i--) if (chat[i]!.userId === userId) chat.splice(i, 1);
     for (const [k, h] of heldMessages) if (h.userId === userId) heldMessages.delete(k);
-    firstVerdictSpoken.delete(userId);
     for (let i = analyses.length - 1; i >= 0; i--) {
       if (analyses[i]!.userId === userId) analyses.splice(i, 1);
     }
@@ -1224,6 +1222,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
 
     async mergeUsers(fromUserId, intoUserId, overlay) {
       if (!users.has(fromUserId)) return "gone";
+      // The target missing is its own answer, named before the anonymity check and before
+      // anything is written — the same order store.pg.ts answers in under its users-row lock
+      // (gone, into-gone, not-anonymous; #1343).
+      if (!users.has(intoUserId)) return "into-gone";
       // Anonymity, re-checked at the merge itself the way store.pg.ts re-checks it under its lock.
       if (identities.some((i) => i.userId === fromUserId && i.provider !== "device" && signsIn(i.provider))) {
         return "not-anonymous";
@@ -1323,8 +1325,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         const into = heldKey(intoUserId, h.clientId);
         if (!heldMessages.has(into)) heldMessages.set(into, { ...h, userId: intoUserId });
       }
-      // The greeting travels with the thread that holds it, or Calodex says "First one in." twice.
-      if (firstVerdictSpoken.delete(fromUserId)) firstVerdictSpoken.add(intoUserId);
       // The paid tier moves too: `mergeEntitlements`, the rule both stores apply. The free-day
       // decision is taken before either side's referral state is combined: without a live period
       // each bank's unused remainder becomes a date, two dates keep only the later one, and a live
@@ -1889,6 +1889,10 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         // re-size takes its days back, exactly as the fold into a dated week relabels them there.
         if (d.freeDays.grants === "to-bank") {
           for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "bonus" && !g.revoked) g.bucket = "banked";
+        }
+        // An already-over later end folds the bank into a date (#1347): its grants follow it.
+        if (d.freeDays.grants === "to-date") {
+          for (const g of referralGrants.values()) if (g.referrerId === userId && g.bucket === "banked" && !g.revoked) g.bucket = "bonus";
         }
       }
       entitlements.set(userId, d.record);
@@ -3319,16 +3323,6 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (!m) return false;
       m.text = text;
       return true;
-    },
-
-    async claimFirstVerdict(userId) {
-      if (!users.has(userId) || firstVerdictSpoken.has(userId)) return false;
-      firstVerdictSpoken.add(userId);
-      return true;
-    },
-
-    async releaseFirstVerdict(userId) {
-      firstVerdictSpoken.delete(userId);
     },
 
     async countUserPhotos(userId, date) {

@@ -4,11 +4,11 @@
 // writes them into the thread, the app may render one before the round trip lands. A sentence
 // changed here is a sentence changed in the product.
 
-import { kcalNumbers, percentNumbers, spellUnit, wholeNumbers } from "./lang.ts";
+import { spellUnit, wholeNumbers } from "./lang.ts";
 import { threadCopyFor } from "./chat-copy.ts";
 import { BARRIERS, LANGS, SITUATIONS, STARTER_FOR_PICK, STARTER_KEYS } from "./types.ts";
 import type {
-  Barrier, FoodTargets, Goal, Lang, MealVerdicts, Profile, Situation, StarterKey,
+  Barrier, FoodTargets, Lang, MealVerdicts, Profile, Situation, StarterKey,
 } from "./types.ts";
 import { verdictOverNoun } from "./verdicts.ts";
 
@@ -262,40 +262,11 @@ export function capVerdictLines(
 }
 
 /**
- * A user's words, fit to be quoted inside Calodex's bubble: whitespace flattened, cut at a word inside
- * the scripted-parameter bound and marked as cut, and never split inside a character — a quote
- * attributed to somebody must read as one thing they said.
- */
-function quotable(caption: string | null | undefined): string {
-  const flat = neutral(caption ?? "");
-  const chars = Array.from(flat);
-  if (chars.length <= MAX_PARAM_LENGTH) return flat;
-  const head = chars.slice(0, MAX_PARAM_LENGTH).join("");
-  const space = head.lastIndexOf(" ");
-  return (space > MAX_PARAM_LENGTH / 3 ? head.slice(0, space) : head) + "…";
-}
-
-export interface FirstVerdictInput {
-  goal: Goal;
-  targets: FoodTargets;
-  meal: { kcal: number; satfat_g: number; sodium_mg: number; confidence: string };
-  /** The day's totals AFTER this meal, which is what the cap tails are measured from. */
-  eatenToday: { kcal: number; protein_g: number; satfat_g: number; sodium_mg: number };
-  via: "photo" | "text";
-  verdicts: MealVerdicts;
-  /** The camera note, quoted back first. */
-  caption?: string | null;
-}
-
-/**
- * THE PILLS' VERDICT IN ONE SENTENCE (#49), and the only judgement a first verdict passes: the
- * arithmetic around it states the day and nothing more. So a meal whose calories pill is high can
+ * THE PILLS' VERDICT IN ONE SENTENCE (#49), the only judgement in words a card carries. So a meal whose calories pill is high can
  * never read "On plan", and no calories pill is no claim at all. The worst pill decides: calories
  * very high or high, then calories on plan with a declared marker high (that marker's own line
- * follows), then on plan. The server speaks it first in `firstVerdictLines`; a client that
- * re-renders a card after an edit says it again from the verdicts the server just returned.
- * EXCEPT `warn` on the account's first meal: `firstVerdictLines` says `caloriesHighFirst` there
- * (ieat-app#3400), so a client that draws this on the first meal's card must not show the scold.
+ * follows), then on plan. A client that re-renders a card after an edit says it again from the
+ * verdicts the server just returned.
  */
 export function verdictHeadline(verdicts: MealVerdicts, lang: Lang): string | null {
   const h = threadCopyFor(lang).firstVerdict.headline;
@@ -306,53 +277,6 @@ export function verdictHeadline(verdicts: MealVerdicts, lang: Lang): string | nu
     case "good": return high(verdicts.ldl) || high(verdicts.kidneys) ? h.caloriesOnPlan : h.onPlan;
     default: return null;
   }
-}
-
-/**
- * Calodex's first verdict. Spoken ONCE, on the account's first
- * meal; later meals get the card and, in time, the 20:30 line. Deterministic on purpose: the model
- * is never asked for a verdict, and neither is it asked for these sentences.
- *
- * THE BRANCHES ARE HERE AND THE SENTENCES ARE IN THE CATALOGS (`chat-copy.ts` names the ids).
- * Which of them a meal takes is a claim about that meal; the wording is not, and a translator
- * moving a branch would be moving a rule.
- *
- * NO DAY'S ARITHMETIC anywhere in it (#1066): the card already carries the meal's numbers and the
- * day's remainder, so the thread does not restate them. What remains is the greeting, the fix
- * hint, and any declared-cap warning — a nutrient line is not a calorie remark.
- */
-export function firstVerdictLines(i: FirstVerdictInput, lang: Lang): string[] {
-  const copy = threadCopyFor(lang).firstVerdict;
-  const kcal = kcalNumbers(lang)(i.meal.kcal);
-  const lines: string[] = [];
-
-  if (i.via === "text") {
-    lines.push(copy.typed({ kcal }));
-  } else if (i.meal.confidence === "low") {
-    // The design's "— sauce over everything" is an example reason; nothing here can name one.
-    lines.push(copy.lowConfidence({ kcal }));
-  } else {
-    lines.push(copy.firstIn({ kcal }));
-    lines.push(copy.fixHint);
-  }
-
-  // Step 13's promise: a pill and a sentence only for something the user declared, and only when
-  // it actually ran high. `verdicts` carries a dimension only when the restriction was declared.
-  // #130: the sentence is computed — the cap line names the nutrient, the meal's amount and the
-  // cap it ran past.
-  lines.push(...capVerdictLines(i, lang));
-  // Client text in Calodex's bubble: flattened and as short as a scripted parameter, so a caption
-  // cannot draw a second line inside the bubble or impersonate the sentence that follows.
-  const note = quotable(i.caption);
-  if (note) lines.unshift(copy.noted({ note }));
-  // #49: the headline is the pills' verdict, said first — see `verdictHeadline`.
-  // ieat-app#3400: the account's FIRST meal over its share gets a figure and an action, not the
-  // later-meal warning — she never logged a second one after being scolded for the first.
-  const headline = i.verdicts.weight === "warn"
-    ? threadCopyFor(lang).firstVerdict.headline.caloriesHighFirst({ kcal, share: percentNumbers(lang)(i.meal.kcal / i.targets.kcal) })
-    : verdictHeadline(i.verdicts, lang);
-  if (headline) lines.unshift(headline);
-  return lines;
 }
 
 /**

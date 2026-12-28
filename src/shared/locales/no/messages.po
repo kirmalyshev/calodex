@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — notert, det er med i tallene."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, rundt {share} av dagsmålet. Et litt lettere neste måltid jevner det fint ut."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Finner maten · 2 av 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Det første er inne. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Gå forsiktig fram med det resten av dagen."
 
@@ -274,18 +259,8 @@ msgstr "Bra. Jeg er her i Chat når som helst — både et bilde og en setning l
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Ærlig svar: Jeg klarte ikke å lese den tallerkenen godt. Ta {kcal} som et grovt anslag, og sjekk grammene før du stoler på totalen. En vinkel til neste gang hjelper."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Hvordan går uken min?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Hvis noe er feil, si ifra — «halvparten av risen», «uten avokado» — eller trykk på kortet og endre grammene."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "For mange forsøk fra denne Telegram-kontoen. Vent litt, og trykk på le
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trialen er i gang — {price} når den slutter, med mindre du sier den opp. Jeg minner deg på det dagen før den slutter, aldri dagen etter."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Skrevet, ikke fotografert — så porsjonene er min gjetning. Ta {kcal} som et grovt anslag; hvis du vet grammene, si ifra, så korrigerer jeg det."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

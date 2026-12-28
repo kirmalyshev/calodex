@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}“ — отбелязано е, влиза в сметката."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}ккал, около {share} от дневния план. С по-леко следващо хранене всичко се балансира."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}ккал"
 
@@ -254,11 +244,6 @@ msgstr "Намиране на храната · 2 от 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Първият за днес. {kcal}ккал."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Пести го през остатъка от деня."
 
@@ -274,18 +259,8 @@ msgstr "Добре. Тук съм в чата по всяко време — и 
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Честен отговор: чинията не се четеше добре. Приеми {kcal} като груба оценка и провери грамовете, преди да се довериш на сумата. Следващия път втори ъгъл помага."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Как върви седмицата ми?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Ако нещо не е вярно, кажи — „половината ориз“, „без авокадо“ — или докосни картата и поправи грамовете."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Твърде много опити от този Telegram. Изчака�
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Триалът тръгна — {price}, когато изтече, освен ако не го спреш. Ще напомня ден преди края му, никога след това."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Написано, не снимано — порциите са моя догадка. Приеми {kcal} като груба сметка; ако знаеш грамовете, кажи и ще го поправя."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

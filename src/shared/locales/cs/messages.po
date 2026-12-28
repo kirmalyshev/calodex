@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "„{note}“ — beru na vědomí, je to v číslech."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, zhruba {share} dnešního limitu. Další jídlo stačí dát o něco lehčí a v klidu se to srovná."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Hledám jídlo · 2 ze 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "První je tam. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Do konce dne s tím šetři."
 
@@ -274,18 +259,8 @@ msgstr "Dobře. Jsem tu v chatu kdykoli — fotka i věta zapíše jídlo."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Upřímně: tenhle talíř se mi nepodařilo dobře přečíst. Ber {kcal} jako hrubý odhad a zkontroluj gramy, než se na součet spolehneš. Příště pomůže druhý úhel."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Jak mi jde tenhle týden?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Jestli něco nesedí, řekni — „polovina rýže“, „bez avokáda“ — nebo klepni na kartu a změň gramy."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Z tohoto Telegramu bylo příliš mnoho pokusů. Chvíli počkej a pak s
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trial běží — po jeho skončení {price}, pokud ho nezastavíš. Připomenu ti to den před koncem, nikdy den poté."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Napsané, ne vyfocené — porce jsou tedy můj odhad. Ber {kcal} jako hrubý odhad; jestli znáš gramy, řekni a opravím to."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

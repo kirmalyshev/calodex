@@ -140,13 +140,15 @@ route. A route that computes is a rule the tests cannot reach.
   first. Deliveries can be concurrent and nothing is transactional, so a decision made from a stale
   read is dropped permanently. The condition may also live in a decision on a row the same
   transaction holds locked — `decidePurchase`, `decideTransfer` and `decideReferralReward` take
-  their state from the `for update` read itself, never from a lookup keyed on the caller's string. **`onboarding_content` and `notification_copy` apply this rule to a
-  document.** The per-language write is `jsonb_set` on the locked row, so two admins saving two
-  languages cannot carry each other away. The revision number comes off the `version` COLUMN in the
-  same statement, not off a count the engine took first. `version` is load-bearing. These two
-  document writes bind the object, not `JSON.stringify` of it. The driver already encodes a bound
-  value, so `${JSON.stringify(doc)}::jsonb` is a no-op cast that stores a jsonb STRING, and
-  `jsonb_set` on a string is an error. `setMealReminders` binds its object the same way, and
+  their state from the `for update` read itself. A lookup keyed on an id is allowed only on an id
+  lowered at the boundary — `moveEntitlement`'s `held[...]` reads the args it lowered first (#1399).
+  **`onboarding_content` and `notification_copy` apply this rule to a document.** The per-language
+  write is `jsonb_set` on the locked row, so two admins saving two languages cannot carry each
+  other away. The revision number comes off the `version` COLUMN in the same statement, not off a
+  count the engine took first. `version` is load-bearing. These two document writes bind the
+  object, not `JSON.stringify` of it. The driver already encodes a bound value, so
+  `${JSON.stringify(doc)}::jsonb` is a no-op cast that stores a jsonb STRING, and `jsonb_set` on a
+  string is an error. `setMealReminders` binds its object the same way, and
   `mealRemindersOf` reads through `json()`, so a row stored as a jsonb string before ieat-app#3489
   still reads; `store.contract.test.ts` pins both halves.
 - **The admin is a ROLE an account carries** (`users.role`, checked `=== "admin"` AFTER the user is
@@ -379,8 +381,8 @@ naming it too.
   `logPhotoMeal`, `confirmPendingMeal`, `cancelPendingMeal`, `editMeal` via `engine/chat.ts`).
   The app may add ONLY through `POST /v1/messages/lines`: the user's own words, and the app's scripted
   lines BY ID (`SCRIPTED_LINES` in `src/shared/chat.ts`) — never assistant prose from a client,
-  because a phone must not be able to write an assistant line itself. The first verdict is
-  `firstVerdictLines`, deterministic and written once. The Chat tab (`GET /v1/messages`) is the
+  because a phone must not be able to write an assistant line itself. A logged meal is its card and no words of ours,
+  the first included; a declared cap that ran high adds `capVerdictLines`. The Chat tab (`GET /v1/messages`) is the
   thread's continuation, so it never shows a line the server does not have. A photo bubble carries
   the meal id and fetches the picture through the scoped route; no bytes travel in a line. A meal card stores the meal ID and is resolved on READ (`chatHistory`),
   so it shows the meal as it is now and a verdict never outlives its numbers. A proposal writes

@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "«{note}» — anotat, ja és als números."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, al voltant del {share} d'avui. Un àpat següent una mica més lleuger ho compensa fàcilment."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Identificant els aliments · 2 de 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Primer àpat registrat. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Ves-hi amb compte la resta del dia."
 
@@ -274,18 +259,8 @@ msgstr "Bé. Soc al Xat sempre que vulguis — una foto o una frase serveixen pe
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Resposta sincera: no he pogut llegir bé aquest plat. Pren {kcal} com una estimació aproximada i revisa els grams abans de fiar-te del total. La propera vegada, un segon angle ajuda."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Com va la meva setmana?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Si alguna cosa no quadra, digues-ho — «la meitat de l'arròs», «sense alvocat» — o toca la fitxa i canvia els grams."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "Massa intents des d'aquest Telegram. Espera una estona i torna a prémer
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "La prova ha començat — {price} quan acabi, tret que l'aturis. T'ho recordaré el dia abans que acabi, mai l'endemà."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Escrit, no fotografiat — així que les porcions són una estimació meva. Pren {kcal} com a aproximació; si saps els grams, digues-ho i ho corregeixo."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

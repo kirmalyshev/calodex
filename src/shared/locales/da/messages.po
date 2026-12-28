@@ -114,16 +114,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.noted"
-msgstr "»{note}« — noteret, det er med i tallene."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.headline.caloriesHighFirst"
-msgstr "{kcal}kcal, omkring {share} af dagens mål. Et lidt lettere næste måltid udligner det fint."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "stream.push.title"
 msgstr "{names} · {kcal}kcal"
 
@@ -254,11 +244,6 @@ msgstr "Finder maden · 2 af 4"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.firstIn"
-msgstr "Første måltid er inde. {kcal}kcal."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.capLine.easyTail"
 msgstr "Skru ned for det resten af dagen."
 
@@ -274,18 +259,8 @@ msgstr "Godt. Jeg er her i Chat når som helst — et foto eller en sætning reg
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.lowConfidence"
-msgstr "Ærligt svar: Jeg kunne ikke læse den tallerken godt. Tag {kcal} som et groft skøn, og tjek grammene, før du stoler på totalen. En anden vinkel næste gang hjælper."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
 msgid "thread.coachStarters.consistency"
 msgstr "Hvordan går min uge?"
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.fixHint"
-msgstr "Hvis noget er forkert, så sig det — »halvdelen af risene«, »ingen avocado« — eller tryk på kortet og ret grammene."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
@@ -591,11 +566,6 @@ msgstr "For mange forsøg fra dette Telegram. Vent lidt, og tryk på linket igen
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.trial-started"
 msgstr "Trialen er i gang — {price}, når den slutter, medmindre du stopper den. Jeg minder dig om det dagen før, den slutter, aldrig dagen efter."
-
-#. js-lingui-explicit-id
-#: src/shared/chat-copy.ts
-msgid "thread.firstVerdict.typed"
-msgstr "Skrevet, ikke fotograferet — så portionerne er mit gæt. Tag {kcal} som et groft skøn; hvis du kender grammene, så sig det, så retter jeg det."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

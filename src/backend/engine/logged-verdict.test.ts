@@ -72,7 +72,7 @@ describe("the logged-meal verdict line", () => {
   it("is the board's line for a cap that ran high — the numbers are the stored meal's", async () => {
     deps = makeDeps(plates([0, 0, 300], [5, 300]));
     const userId = await onboard({ restrictions: ["ldl"] });
-    await logPhotoMeal(deps, userId, photo()); // an on-plan plate spends the greeting
+    await logPhotoMeal(deps, userId, photo()); // an earlier, on-plan plate
     const res = await logPhotoMeal(deps, userId, photo());
     expect(res.kind).toBe("logged");
     const t = await thread(userId);
@@ -194,7 +194,7 @@ describe("a correction keeps the thread about the corrected meal only", () => {
     const plate = (await plates([8, 1100]).analyzePhoto({ images: [jpeg()] } as never)) as never;
     deps = makeDeps({ ...demoPorts(), routeText: async () => ({ intent: "meal", analysis: plate, dayOffset: 0 }) });
     const userId = await onboard({ restrictions: ["ldl", "kidneys"] });
-    await logPhotoMeal(deps, userId, photo()); // spend the greeting
+    await logPhotoMeal(deps, userId, photo()); // an earlier meal
     const res = await handleText(deps, userId, { text: "burger and fries" });
     if (res.kind !== "proposed") throw new Error(res.kind);
     const c = await confirmPendingMeal(deps, userId, res.pendingId);
