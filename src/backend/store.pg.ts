@@ -3421,7 +3421,9 @@ export async function postgresStore(
       } catch (e) {
         if (!(e instanceof ReferralRetry)) throw e;
         if (attempt >= REFERRAL_LOCK_ATTEMPTS - 1) {
-          throw new Error(`lockAccountForDelete on ${id} — the referral's accounts changed under the gate`);
+          // No id: this text can surface through the sweep's "First error:" line, which index.ts
+          // logs under a counts-only rule (#1408).
+          throw new Error("lockAccountForDelete — the referral's accounts changed under the gate");
         }
         continue;
       }
