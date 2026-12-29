@@ -7715,11 +7715,16 @@
             "items": {
               "$ref": "#/components/schemas/FoodAttribution"
             }
+          },
+          "lang": {
+            "type": "string",
+            "description": "The account's language the search and fold were personalized by (calodex#1424/#1448)."
           }
         },
         "required": [
           "foods",
-          "attributions"
+          "attributions",
+          "lang"
         ],
         "additionalProperties": false,
         "description": "`GET /v1/foods`: the generic foods whose names contain `q`, ranked closest-first, capped server- side. `attributions` carries the citation each source in the result owes — the client renders them rather than knowing which databases it searched."

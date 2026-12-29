@@ -848,8 +848,17 @@ describe("the read tools", () => {
     ]);
     const { userId, tokens } = await connected();
     await store.patchProfile(userId, { lang: "ru" });
-    const { data } = await call(await assistant(tokens.access_token), "search_foods", { query: "творог" });
+    const client = await assistant(tokens.access_token);
+    const { data } = await call(client, "search_foods", { query: "творог" });
     expect(data.foods).toMatchObject([{ id: "recipe:tv1", name: "творог" }]);
+    // A row with no translated name folded on `name` — the answer names that same name,
+    // not the English name_en the account never saw.
+    await store.putFoodRefs([
+      { ...food("bls:X3", "bls", "Quark mager", "Skyr quark"), names: {} },
+    ]);
+    const plain = await call(client, "search_foods", { query: "quark" });
+    expect(plain.data.foods.map((f: { id: string }) => f.id)).toContain("bls:X3");
+    expect(plain.data.foods.find((f: { id: string }) => f.id === "bls:X3")?.name).toBe("Quark mager");
   });
 
   it("logs which connection called what, never whose account it is, and nothing of the diary", async () => {

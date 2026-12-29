@@ -102,11 +102,11 @@ async function getWeights(deps: EngineDeps, userId: string, range: (typeof WEIGH
 async function searchFoods(deps: EngineDeps, userId: string, query: string, limit: number | undefined): Promise<Answer> {
   if (query.trim() === "") return { refused: "query required" };
   const r = await foodSearch(deps, userId, query, limit);
-  // The rows were folded by the name a ru/es account sees, so the answer names that name —
-  // answering name_en would show the survivor's English name for a fold the account never saw.
-  const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
+  // For a ru/es account the rows were folded by `names[lang] ?? name` — the answer names THAT
+  // name so the agent sees the name the account sees; other languages keep the English answer.
+  const lang = r.lang;
   const shown = (f: (typeof r.foods)[number]): string =>
-    (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? (f.names[lang] ?? f.name_en ?? f.name) : (f.name_en ?? f.name);
+    (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? (f.names[lang] ?? f.name) : (f.name_en ?? f.name);
   return { ok: {
     foods: r.foods.map((f) => ({
       id: f.id, name: normalizePromptText(shown(f)), source: f.source,
