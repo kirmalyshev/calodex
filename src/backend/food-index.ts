@@ -151,12 +151,12 @@ const ruStems = (w: string): string[] => {
   return stems;
 };
 
-/** The forms a folded Spanish word gains — the other grammatical gender(s) and their plurals. */
+/** The forms a folded Spanish word gains — the adjective plural's other gender, only: the
+ * singular o/a swap invents different words ("pato"→"pata", "vino"→"viña"), so it stays out. */
 const esForms = (w: string): string[] => {
   const out: string[] = [];
   const swap = (s: string, end: string, to: string) => { if (s.endsWith(end)) out.push(`${s.slice(0, -end.length)}${to}`); };
   swap(w, "os", "as"); swap(w, "as", "os");
-  swap(w, "o", "a"); swap(w, "a", "o");
   for (const s of [...out]) out.push(singular(s));
   return out;
 };
