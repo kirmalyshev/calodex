@@ -1159,8 +1159,9 @@ export async function render(): Promise<void> {
   wrap.className = `wmain${route.startsWith("#/meal/") ? "" : " one"}`;
   // The profile BEFORE the navigation, because whether the admin tab exists is on it. Drawing the
   // bar first and adding a tab a moment later is a menu that moves under the cursor.
+  let me: ProfileResponse | null = null;
   try {
-    await profile();
+    me = await profile();
   } catch (err) {
     if (mine !== drawing) return;
     if (err instanceof Unauthenticated) { app.append(chrome(null), wrap); body.textContent = COPY.loading; toStart(); return; }
@@ -1174,7 +1175,7 @@ export async function render(): Promise<void> {
   app.append(chrome(route, right), wrap);
   body.textContent = COPY.loading;
   try {
-    const screen = await screenFor(route, { me: profileCache, bar: right, side });
+    const screen = await screenFor(route, { me, bar: right, side });
     if (mine !== drawing) return;
     clear(body).append(screen);
     // A screen that filled its side column takes the boards' two-column `wmain` (W4's Home);
