@@ -147,9 +147,13 @@ export async function patchProfile(body: Record<string, unknown>): Promise<Profi
  * the cached profile in place, so a screen built on it still draws (Home's diary, its composer
  * and its outbox) instead of the error a cleared cache would have made the next `profile()` throw.
  */
+let profileReads = 0;
 export const refreshProfile = async (): Promise<ProfileResponse> => {
+  const mine = ++profileReads;
   const fresh = await api<ProfileResponse>("/profile");
-  profileCache = fresh;
+  // A read is as old as its start: an answer of one that a newer read has already passed must not
+  // put the older profile back into the cache every screen reads.
+  if (mine === profileReads) profileCache = fresh;
   return fresh;
 };
 
@@ -918,6 +922,15 @@ let redraw: (() => Promise<void>) | null = null;
 export const setRedraw = (fn: (() => Promise<void>) | null): void => { redraw = fn; };
 /** Redraw whatever screen is up — the photo queue's rows landing as meals (#1318). */
 export const redrawScreen = (): void => { void redraw?.().catch(() => {}); };
+
+/** A part of the page told when the tab comes back. `main.ts` owns the browser listener; a
+ *  screen registers here rather than adding a second visibility mechanism of its own. */
+const tabReturnListeners = new Set<() => void>();
+export const onTabReturn = (fn: () => void): (() => void) => {
+  tabReturnListeners.add(fn);
+  return () => { tabReturnListeners.delete(fn); };
+};
+export const tabReturned = (): void => { for (const fn of [...tabReturnListeners]) fn(); };
 
 /**
  * What a turn's answer changes on this page: a proposal is held until it is logged or dropped. A

@@ -14,6 +14,7 @@ import { ico } from "../shared/ui/kit.ts";
 interface OpenPanel {
   scrim: HTMLElement;
   restore: Element | null;
+  onClose: (() => void) | null;
 }
 
 const stack: OpenPanel[] = [];
@@ -23,6 +24,7 @@ const drop = (entry: OpenPanel): void => {
   stack.splice(stack.indexOf(entry), 1);
   entry.scrim.remove();
   if (entry.restore instanceof HTMLElement && entry.restore.isConnected) entry.restore.focus();
+  entry.onClose?.();
 };
 
 /** Close the topmost panel, if one is open. */
@@ -49,10 +51,10 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("hashchange", closeAllPanels);
 
 /** Put a card on the scrim stack — focus moves to `focus`, Esc/scrim-tap close the top only. */
-function present(card: HTMLElement, focus: HTMLElement): { close: () => void } {
+function present(card: HTMLElement, focus: HTMLElement, onClose: (() => void) | null = null): { close: () => void } {
   const scrim = el("div", "scrim");
   scrim.append(card);
-  const entry: OpenPanel = { scrim, restore: document.activeElement };
+  const entry: OpenPanel = { scrim, restore: document.activeElement, onClose };
   scrim.addEventListener("click", (e) => { if (e.target === scrim) drop(entry); });
   stack.push(entry);
   document.body.append(scrim);
@@ -64,9 +66,10 @@ function present(card: HTMLElement, focus: HTMLElement): { close: () => void } {
  * Open a panel: × | title | spacer, then the caller's rows in `body`.
  *
  * `aria-label` carries the title because the visible one is a span, not a heading — the screen's
- * one h1 stays the screen's.
+ * one h1 stays the screen's. `onClose` runs when the panel leaves the stack, whichever of Esc,
+ * the scrim, its × or a hash change took it down.
  */
-export function openPanel(title: string): {
+export function openPanel(title: string, onClose?: () => void): {
   body: HTMLElement;
   close: () => void;
   /** Swap the panel's page in place: a new title and, with `onBack`, a back chevron in the × slot. */
@@ -88,7 +91,7 @@ export function openPanel(title: string): {
   head.append(close, heading, spacer);
   const body = el("div", "pbody");
   card.append(head, body);
-  const shown = present(card, close);
+  const shown = present(card, close, onClose ?? null);
   let back: (() => void) | null = null;
   close.addEventListener("click", () => (back ?? shown.close)());
   const setPage = (t: string, onBack: (() => void) | null, backLabel?: string): void => {
