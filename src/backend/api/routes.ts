@@ -1456,7 +1456,7 @@ export function createRouter(
         if (q === null || q.trim() === "") return json({ error: "q required" }, 400);
         if (q.length > MAX_FOOD_QUERY) return json({ error: "q too long" }, 400);
         const askLimit = Number(url.searchParams.get("limit"));
-        return json(await foodSearch(own, q, Number.isInteger(askLimit) && askLimit > 0 ? askLimit : undefined) satisfies FoodSearchResponse);
+        return json(await foodSearch(own, userId, q, Number.isInteger(askLimit) && askLimit > 0 ? askLimit : undefined) satisfies FoodSearchResponse);
       }
       if (req.method === "POST" && pathname === ROUTES.foodLog) {
         // A write, so it is per-ADDRESS bounded like the unbilled meal edit; it calls no model.

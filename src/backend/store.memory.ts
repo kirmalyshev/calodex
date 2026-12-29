@@ -5,7 +5,7 @@
 // resolves to null" is proving something about the engine rather than about a mock's mood.
 
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
-import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, entitlementLive, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
+import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, TRANSLATED_FOOD_LANGS, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, entitlementLive, foldSearchMarks, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
   DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
@@ -2267,23 +2267,37 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       foodIndex = buildFoodIndex([...foodRefs.values()]);
       return { rows: foodIndex.size, ms: Date.now() - t0 };
     },
-    async searchFoods(query, limit) {
+    async searchFoods(query, limit, lang) {
       // Same match and same order as Postgres: case-insensitive substring in any of the three
       // name columns, earliest position first, then shortest name, then alphabetical.
+      // calodex#1424 step 3: a TRANSLATED language adds `names[lang]` as a fourth target — the
+      // only folded one (`foldSearchMarks`, the alphabet Postgres' translate() gets) — needle
+      // included; the English targets compare raw, exactly as today. The shorter-name rung
+      // measures the SHOWN name — `names[lang] ?? name`.
+      const searchLang = (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang ?? "") ? lang! : undefined;
       const needle = query.toLowerCase();
+      const needleF = searchLang === undefined ? undefined : foldSearchMarks(query);
       const ws = searchFoodWords(query);
       // A query without any letter or digit asks for nothing — never for every row (calodex#1419).
       if (ws.length === 0) return [];
+      const engTexts = (f: FoodRef) => [f.name, f.name_de, f.name_en].filter((n): n is string => n !== null);
+      const langText = (f: FoodRef) =>
+        searchLang === undefined ? null : (f.names[searchLang] === undefined ? null : foldSearchMarks(f.names[searchLang]));
+      const shown = (f: FoodRef) => (searchLang === undefined ? f.name : (f.names[searchLang] ?? f.name));
       // One word keeps today's match and today's order.
       if (ws.length === 1) {
         const score = (f: FoodRef) =>
-          Math.min(...[f.name, f.name_de, f.name_en]
-            .filter((n): n is string => n !== null)
+          Math.min(...engTexts(f)
             .map((n) => { const i = n.toLowerCase().indexOf(needle); return i < 0 ? Infinity : i; }));
+        const scoreF = (f: FoodRef) => {
+          const t = langText(f);
+          return t === null ? Infinity : t.toLowerCase().indexOf(needleF ?? needle) < 0 ? Infinity : t.toLowerCase().indexOf(needleF ?? needle);
+        };
+        const pos = (f: FoodRef) => Math.min(score(f), scoreF(f));
         return [...foodRefs.values()]
-          .filter((f) => score(f) !== Infinity)
+          .filter((f) => pos(f) !== Infinity)
           .sort((a, b) =>
-            score(a) - score(b) || a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+            pos(a) - pos(b) || shown(a).length - shown(b).length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
           .slice(0, limit)
           .map(clone);
       }
@@ -2291,24 +2305,36 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // non-word char, \M a lookahead (Postgres counts letters, digits and _ as word chars). One
       // word stands for its plural spellings, and a plural in the name counts as the whole word.
       const WC = "[\\p{L}\\p{N}_]";
-      const forms = ws.map(searchFoodForms);
-      const alt = (fs: string[]) => `(${fs.join("|")})`;
-      const starts = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}`, "iu"));
-      const wholes = forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}(e?s)?(?!${WC})`, "iu"));
-      const startsWord = new RegExp(`^${alt(forms.flat())}(e?s)?(?!${WC})`, "iu");
-      const startsPhrase = new RegExp(`^${forms.map((fs) => `(?<!${WC})${alt(fs)}(e?s)?`).join("[^\\p{L}\\p{N}]+")}`, "iu");
-      const names = (f: FoodRef) => [f.name, f.name_de, f.name_en].filter((n): n is string => n !== null);
+      const ladder = (words: string[]) => {
+        const forms = words.map(searchFoodForms);
+        const alt = (fs: string[]) => `(${fs.join("|")})`;
+        return {
+          starts: forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}`, "iu")),
+          wholes: forms.map((fs) => new RegExp(`(?<!${WC})${alt(fs)}(e?s)?(?!${WC})`, "iu")),
+          startsWord: new RegExp(`^${alt(forms.flat())}(e?s)?(?!${WC})`, "iu"),
+          startsPhrase: new RegExp(`^${forms.map((fs) => `(?<!${WC})${alt(fs)}(e?s)?`).join("[^\\p{L}\\p{N}]+")}`, "iu"),
+        };
+      };
+      const eng = ladder(ws);
+      const tra = searchLang === undefined ? null : ladder(searchFoodWords(needleF!));
+      const engHit = (f: FoodRef) => engTexts(f).some((n) =>
+        eng.starts.every((r) => r.test(n)) || n.toLowerCase().includes(needle));
+      const langHit = (f: FoodRef) => {
+        const t = langText(f);
+        return tra !== null && t !== null &&
+          (tra.starts.every((r) => r.test(t)) || t.toLowerCase().includes(needleF!));
+      };
       const rank = (f: FoodRef): readonly [number, number, number] => [
-        names(f).some((n) => startsWord.test(n)) ? 0 : 1,
-        names(f).some((n) => startsPhrase.test(n)) ? 0 : 1,
-        names(f).some((n) => wholes.every((r) => r.test(n))) ? 0 : 1,
+        engTexts(f).some((n) => eng.startsWord.test(n)) || (langText(f) !== null && tra!.startsWord.test(langText(f)!)) ? 0 : 1,
+        engTexts(f).some((n) => eng.startsPhrase.test(n)) || (langText(f) !== null && tra!.startsPhrase.test(langText(f)!)) ? 0 : 1,
+        engTexts(f).some((n) => eng.wholes.every((r) => r.test(n))) || (langText(f) !== null && tra!.wholes.every((r) => r.test(langText(f)!))) ? 0 : 1,
       ];
       return [...foodRefs.values()]
-        .filter((f) => names(f).some((n) => starts.every((r) => r.test(n)) || n.toLowerCase().includes(needle)))
+        .filter((f) => engHit(f) || langHit(f))
         .sort((a, b) => {
           const ra = rank(a), rb = rank(b);
           for (let i = 0; i < 3; i++) if (ra[i] !== rb[i]) return ra[i]! - rb[i]!;
-          return a.name.length - b.name.length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+          return shown(a).length - shown(b).length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
         })
         .slice(0, limit)
         .map(clone);

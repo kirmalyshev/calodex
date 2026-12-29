@@ -5,7 +5,7 @@
 // because store.contract.test.ts runs the same suite against both.
 
 import { beforeEach, describe, expect, it } from "bun:test";
-import { FOOD_SEARCH_MAX_LIMIT, normalizeBarcode, type FoodRef, type OffProduct } from "@eait/shared";
+import { FOOD_SEARCH_MAX_LIMIT, normalizeBarcode, type FoodRef, type Lang, type OffProduct } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { demoPorts } from "../llm/demo.ts";
 import { fakePush } from "../push/fake.ts";
@@ -54,7 +54,7 @@ describe("foodSearch", () => {
       food({ id: "bls:1", name: "Haferflocken" }),
       food({ id: "bls:2", name: "Vollkornbrot" }),
     ]);
-    const { foods } = await foodSearch(deps, "HAFER");
+    const { foods } = await foodSearch(deps, "u1", "HAFER");
     expect(foods.map((f) => f.id)).toEqual(["bls:1"]);
   });
 
@@ -63,8 +63,8 @@ describe("foodSearch", () => {
       food({ id: "bls:1", name: "Haferflocken", name_en: "Oat flakes" }),
       food({ id: "usda-sr:2", name: "Rolled oats" }),
     ]);
-    expect((await foodSearch(deps, "oat flakes")).foods.map((f) => f.id)).toEqual(["bls:1"]);
-    expect((await foodSearch(deps, "oats")).foods.map((f) => f.id)).toEqual(["usda-sr:2"]);
+    expect((await foodSearch(deps, "u1", "oat flakes")).foods.map((f) => f.id)).toEqual(["bls:1"]);
+    expect((await foodSearch(deps, "u1", "oats")).foods.map((f) => f.id)).toEqual(["usda-sr:2"]);
   });
 
   it("ranks the name the match lands earliest in first", async () => {
@@ -72,7 +72,7 @@ describe("foodSearch", () => {
       food({ id: "bls:1", name: "Vollkorn-Haferflocken" }),   // 'hafer' at position 9
       food({ id: "bls:2", name: "Haferflocken" }),            // position 0
     ]);
-    const { foods } = await foodSearch(deps, "hafer");
+    const { foods } = await foodSearch(deps, "u1", "hafer");
     expect(foods.map((f) => f.id)).toEqual(["bls:2", "bls:1"]);
   });
 
@@ -80,7 +80,7 @@ describe("foodSearch", () => {
     await store.putFoodRefs(
       Array.from({ length: 60 }, (_, i) => food({ id: `bls:${i}`, name: `Hafer ${i}` })),
     );
-    expect((await foodSearch(deps, "hafer", 500)).foods.length).toBe(FOOD_SEARCH_MAX_LIMIT);
+    expect((await foodSearch(deps, "u1", "hafer", 500)).foods.length).toBe(FOOD_SEARCH_MAX_LIMIT);
   });
 
   it("names the sources it answered from, once each", async () => {
@@ -90,13 +90,13 @@ describe("foodSearch", () => {
       food({ id: "usda-sr:2", name: "Apple", source: "usda-sr" }),
     ]);
     // Two BLS rows still owe ONE citation; the USDA row — CC0, no citation owed — adds none.
-    const { attributions } = await foodSearch(deps, "apf");
+    const { attributions } = await foodSearch(deps, "u1", "apf");
     expect(attributions.map((a) => a.source)).toEqual(["bls"]);
   });
 
   it("returns nothing for a query nothing matches", async () => {
     await store.putFoodRefs([food({ id: "bls:1", name: "Hafer" })]);
-    const { foods, attributions } = await foodSearch(deps, "quinoa");
+    const { foods, attributions } = await foodSearch(deps, "u1", "quinoa");
     expect(foods).toEqual([]);
     expect(attributions).toEqual([]);
   });
@@ -111,7 +111,7 @@ describe("foodSearch", () => {
       food({ id: "fineli:b4", name: "banana;raw", source: "fineli" }),
       food({ id: "cofid:c1", name: "Raw banana chips", source: "cofid" }),
     ]);
-    const { foods, attributions } = await foodSearch(deps, "banana raw");
+    const { foods, attributions } = await foodSearch(deps, "u1", "banana raw");
     expect(foods.map((f) => f.id)).toEqual(["usda-sr:b1", "cofid:c1"]);
     // The folded tables cite nothing; the survivor's own table (USDA, CC0) owes none either.
     expect(attributions.map((a) => a.source)).toEqual(["cofid"]);
@@ -124,7 +124,7 @@ describe("foodSearch", () => {
       food({ id: "usda-sr:d2", name: "Dinkelbrot!", source: "usda-sr" }),
       food({ id: "bls:r1", name: "Roggenbrot" }),
     ]);
-    const { foods } = await foodSearch(deps, "brot", 2);
+    const { foods } = await foodSearch(deps, "u1", "brot", 2);
     expect(foods.map((f) => f.id)).toEqual(["bls:m1", "usda-sr:d2"]);
   });
 
@@ -134,7 +134,7 @@ describe("foodSearch", () => {
       food({ id: "bls:e2", name: "Egg, soft-boiled" }),
       food({ id: "bls:e3", name: "Eggs, boiled" }),
     ]);
-    const { foods } = await foodSearch(deps, "boiled egg");
+    const { foods } = await foodSearch(deps, "u1", "boiled egg");
     expect(foods.map((f) => f.id).sort()).toEqual(["bls:e1", "bls:e2", "bls:e3"]);
   });
 
@@ -148,7 +148,7 @@ describe("foodSearch", () => {
         kcal_per_100g: 127, protein_g_per_100g: 18, carbs_g_per_100g: 0, fat_g_per_100g: 6,
       }),
     ]);
-    const { foods, attributions } = await foodSearch(deps, "carp raw");
+    const { foods, attributions } = await foodSearch(deps, "u1", "carp raw");
     expect(foods.map((f) => f.id)).toEqual(["bls:c2"]);
     expect(attributions.map((a) => a.source)).toEqual(["bls"]);
   });
@@ -161,22 +161,73 @@ describe("foodSearch", () => {
         kcal_per_100g: 340, protein_g_per_100g: 85, carbs_g_per_100g: 0, fat_g_per_100g: 0,
       }),
     ]);
-    const { foods } = await foodSearch(deps, "gelatine");
+    const { foods } = await foodSearch(deps, "u1", "gelatine");
     expect(foods.map((f) => f.id)).toEqual(["bls:g2"]);
   });
 
-  // calodex#1424 step 2: `names` now stores the translated names the clients must not see yet —
-  // they show `names[lang]` as soon as it is there. The answer carries the row's own-language
-  // names and hides the translations until the visible step.
-  it("answers without the translated names — the row's own-language names stay", async () => {
+  // calodex#1424 step 3: the translations are visible — the answer carries `names` as stored,
+  // and a ru or es profile finds and shows the stored name in its language.
+  it("answers with the stored names, translations included", async () => {
     await store.putFoodRefs([
       food({
         id: "bls:q1", name: "Magerquark",
         names: { de: "Magerquark", ru: "творог обезжиренный", es: "requesón desnatado" },
       }),
     ]);
-    const { foods } = await foodSearch(deps, "magerquark");
-    expect(foods.map((f) => f.names)).toEqual([{ de: "Magerquark" }]);
+    const { foods } = await foodSearch(deps, "u1", "magerquark");
+    expect(foods.map((f) => f.names)).toEqual([{ de: "Magerquark", ru: "творог обезжиренный", es: "requesón desnatado" }]);
+  });
+
+  const account = async (lang: Lang): Promise<string> =>
+    (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), lang)).userId;
+
+  it("a ru account finds the row by its stored ru name; other accounts see today's answer", async () => {
+    const ru = await account("ru");
+    const de = await account("de");
+    await store.putFoodRefs([
+      food({ id: "usda-sr:t1", source: "usda-sr", name: "Cottage cheese", names: { ru: "творог" } }),
+    ]);
+    expect((await foodSearch(deps, ru, "творог")).foods.map((f) => f.id)).toEqual(["usda-sr:t1"]);
+    expect((await foodSearch(deps, de, "творог")).foods).toEqual([]);
+  });
+
+  // calodex#1424 step 3: the fold compares the name that is shown, not `name` — different English
+  // names carrying the same ru name are ONE row, and our own recipe, written for the language,
+  // comes before SOURCE_ORDER inside it.
+  it("a ru account folds rows whose shown names are equal — the recipe twin wins", async () => {
+    const ru = await account("ru");
+    await store.putFoodRefs([
+      food({
+        id: "usda-sr:t1", source: "usda-sr", name: "Cottage cheese", names: { ru: "творог" },
+        kcal_per_100g: 82, protein_g_per_100g: 11, carbs_g_per_100g: 3, fat_g_per_100g: 2,
+      }),
+      food({
+        id: "recipe:tvorog", source: "recipe", name: "Tvorog", names: { ru: "творог" },
+        kcal_per_100g: 169, protein_g_per_100g: 12, carbs_g_per_100g: 4, fat_g_per_100g: 11,
+      }),
+      food({
+        id: "ciqual:t3", source: "ciqual", name: "Fromage frais", names: { ru: "творог" },
+        kcal_per_100g: 90, protein_g_per_100g: 8, carbs_g_per_100g: 4, fat_g_per_100g: 4,
+      }),
+    ]);
+    const { foods } = await foodSearch(deps, ru, "творог");
+    expect(foods.map((f) => f.id)).toEqual(["recipe:tvorog"]);
+  });
+
+  it("the same fold for es keeps SOURCE_ORDER — the recipe precedence is Russian only", async () => {
+    const es = await account("es");
+    await store.putFoodRefs([
+      food({
+        id: "usda-sr:t1", source: "usda-sr", name: "Cottage cheese", names: { es: "requesón" },
+        kcal_per_100g: 82, protein_g_per_100g: 11, carbs_g_per_100g: 3, fat_g_per_100g: 2,
+      }),
+      food({
+        id: "recipe:requeson", source: "recipe", name: "Requeson dish", names: { es: "requesón" },
+        kcal_per_100g: 169, protein_g_per_100g: 12, carbs_g_per_100g: 4, fat_g_per_100g: 11,
+      }),
+    ]);
+    const { foods } = await foodSearch(deps, es, "requesón");
+    expect(foods.map((f) => f.id)).toEqual(["usda-sr:t1"]);
   });
 });
 
