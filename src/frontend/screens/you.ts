@@ -185,6 +185,8 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   // the row opens something, a plain row where the boards draw none (Apple Health opens nothing —
   // "on your iPhone"; ieat-app STATES). ─────────────────────────────────────────────────────────
 
+  const labeledValue = (label: string, value: string): string => fill(you.phone.labeledValue, { label, value });
+
   /** A label + value row: a plain div when it opens nothing, a button with the chevron when it does. */
   function optRow(label: string, value: string): HTMLElement;
   function optRow(label: string, value: string, onOpen: () => void): HTMLButtonElement;
@@ -201,7 +203,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       el("span", "ov", value),
       kitEl(`<i class="ico i-chevron-right" aria-hidden="true"></i>`),
     );
-    b.setAttribute("aria-label", value === "" ? label : fill(you.phone.labeledValue, { label, value }));
+    b.setAttribute("aria-label", value === "" ? label : labeledValue(label, value));
     b.addEventListener("click", onOpen);
     return b;
   }
@@ -288,30 +290,36 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     }
   };
 
-  const subscriptionRow = (): HTMLElement => {
-    // The Subscription row names its state — the board's trial is one of five; `subscriptionState`
-    // is the one rule and the date is "24 Oct" in the language's locale, the year only off this
-    // year. A live one opens its status panel; an account with nothing to show goes to #/pay,
-    // the web's one surface that can change it (ended included — resubscribing IS its panel).
+  const subscriptionValue = (): string => {
+    // The board's trial is one of five; `subscriptionState` is the one rule and the date is
+    // "24 Oct" in the language's locale, the year only off this year.
     const sub = subscriptionState(me!.entitlement);
-    const subValue =
-      sub.kind === "trial" ? fill(you.freeTrialDay, { n: nWhole(Math.max(1, trialLength() - sub.daysLeft)) })
+    return sub.kind === "trial" ? fill(you.freeTrialDay, { n: nWhole(Math.max(1, trialLength() - sub.daysLeft)) })
       : sub.kind === "until" ? fill(you.subscriptionUntil, { date: subDate(sub.date) })
       : sub.kind === "lifetime" ? you.subscriptionLifetime
       : sub.kind === "ended"
         ? (sub.date === null ? you.subscriptionEndedNoDate : fill(you.subscriptionEnded, { date: subDate(sub.date) }))
       : you.subscriptionFree;
-    return me!.entitlement.active
-      ? optRow(you.subscription, subValue, () => openSubscription())
-      : optRow(you.subscription, subValue, () => { location.hash = "#/pay"; });
   };
 
-  const replaceSubscriptionRow = (): void => {
-    const oldRow = subscriptionRowEl;
-    if (oldRow?.isConnected !== true) return;
-    const next = subscriptionRow();
-    oldRow.replaceWith(next);
-    subscriptionRowEl = next;
+  const subscriptionRow = (): HTMLElement => {
+    // A live one opens its status panel; an account with nothing to show goes to #/pay, the web's
+    // one surface that can change it (ended included — resubscribing IS its panel). Which one is
+    // read when the row is pressed, not when it is drawn: the same button survives the redraw.
+    return optRow(you.subscription, subscriptionValue(), () => {
+      if (me!.entitlement.active) openSubscription();
+      else location.hash = "#/pay";
+    });
+  };
+
+  const updateSubscriptionRow = (): void => {
+    const row = subscriptionRowEl;
+    if (row?.isConnected !== true) return;
+    // Paint the same button, never replace it: this row is the opener the panel gives focus back to.
+    const value = subscriptionValue();
+    const shown = row.querySelector(".ov");
+    if (shown !== null) shown.textContent = value;
+    row.setAttribute("aria-label", labeledValue(you.subscription, value));
   };
 
   const rowsCard = (ids: IdentitiesResponse | null, noticeBox: { tell: (w: string | null) => void }): HTMLElement => {
@@ -1058,7 +1066,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         painted = mine;
         me = fresh;
         draw(fresh);
-        replaceSubscriptionRow();
+        updateSubscriptionRow();
       }).catch(() => {});
     });
   }
@@ -1198,7 +1206,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     const mine = ++drawing;
     // EVERY READ DEGRADES ALONE: one refused fetch must not blank the surface — a card that can
     // still answer does, and the notice under the columns says what did not.
-    const assistantsRead = mode === "settings" ? assistantsCard(lang, zone) : null;
+    const assistantsRead = mode === "settings" ? assistantsCard(lang, zone, me!) : null;
     const ids = await api<IdentitiesResponse>("/auth/identities").catch(() => null);
     // The option labels are read once — a language change reloads the page rather than refetching.
     if (content === null) {
