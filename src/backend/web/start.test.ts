@@ -4191,6 +4191,58 @@ describe("signing out of this browser", () => {
     expect(back.status).toBe(200);
   });
 
+  it("ends THIS browser only — the phone, a second browser and another account stay signed in (calodex#5534)", async () => {
+    // THE REPRODUCTION. The You panel promises "Sign out of this browser" beside "Sign out
+    // everywhere", and the route swept every token of the account: the phone in the person's
+    // pocket was signed out by a click on the desktop.
+    router({ ...CONFIG }, undefined, undefined, true);
+    // Browser A, two tabs: one cookie, one bearer each.
+    const a = await session();
+    const tabA2 = ((await (await post("/start/session/token", {}, a.cookie)).json()) as { token: string }).token;
+    expect(tabA2).not.toBe(a.bearer);
+    // Browser B of the SAME account — the same identity signs in twice.
+    const b = await session();
+    expect(b.userId).toBe(a.userId);
+    // The phone.
+    const phone = await store.issueToken(a.userId);
+    // A bearer this browser minted before the deploy knew parents: a lifetime, no parent.
+    const legacy = await store.issueToken(a.userId, 3_600_000);
+    // Another account entirely, in the same shape.
+    const start = await post("/start/auth/google", { terms: "yes" });
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    const res = await get(
+      `/start/auth/google/callback?code=signout-other-subject&state=${encodeURIComponent(state)}`,
+      cookieFrom(start, "eait_oauth"),
+    );
+    const otherCookie = res.headers.getSetCookie().find((c) => c.startsWith("eait_web="))!.split(";")[0]!;
+    const otherUser = (await store.userIdForToken(decodeURIComponent(otherCookie.split("=")[1]!)))!;
+    expect(otherUser).not.toBe(a.userId);
+    const otherBearer = ((await (await post("/start/session/token", {}, otherCookie)).json()) as { token: string }).token;
+
+    const out = await post("/start/session/signout", {}, a.cookie);
+    expect(out.status).toBe(200);
+
+    // Browser A is over: its cookie, both tabs' bearers, and the unmigrated legacy one.
+    const tokenOf = (cookie: string) => decodeURIComponent(cookie.split("=")[1]!);
+    expect(await store.userIdForToken(tokenOf(a.cookie))).toBeNull();
+    expect(await store.userIdForToken(a.bearer)).toBeNull();
+    expect(await store.userIdForToken(tabA2)).toBeNull();
+    expect(await store.userIdForToken(legacy)).toBeNull();
+
+    // Everything else lives.
+    expect(await store.userIdForToken(phone)).toBe(a.userId);
+    expect(await store.userIdForToken(tokenOf(b.cookie))).toBe(a.userId);
+    expect(await store.userIdForToken(b.bearer)).toBe(a.userId);
+    expect(await store.userIdForToken(tokenOf(otherCookie))).toBe(otherUser);
+    expect(await store.userIdForToken(otherBearer)).toBe(otherUser);
+
+    // A repeated sign-out — the double-click — answers without breaking anything still alive.
+    const again = await post("/start/session/signout", {}, a.cookie);
+    expect(again.status).toBe(200);
+    expect(await store.userIdForToken(phone)).toBe(a.userId);
+    expect(await store.userIdForToken(tokenOf(b.cookie))).toBe(a.userId);
+  });
+
   it("is a POST, like every other write on this surface", async () => {
     // A GET that ends a session is a session another site can end with an <img> tag.
     const { cookie } = await session();
