@@ -5975,6 +5975,73 @@ function contract(name: string, make: () => Promise<Store>) {
         expect(hits.map((f) => f.id)).toEqual([`${RUN}:r1`, `${RUN}:r2`]);
       });
 
+      // calodex#1455 — a pair can change the gender ("frijol" is stored as "judía"), so the
+      // adjective beside it must swap too: the o/a forms fire only when ANOTHER word of the
+      // query fired a pair. The issue's four singular queries are the contract.
+      it("swaps the adjective's gender when another word of the query fired a pair", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:g1`, name: `${RUN} Black beans`, names: { es: `judías negras ${RUN}ж1` } }),
+          ref({ id: `${RUN}:g2`, name: `${RUN} Red beans`, names: { es: `judías rojas ${RUN}ж2` } }),
+          ref({ id: `${RUN}:g3`, name: `${RUN} Red cabbage`, names: { es: `col roja ${RUN}ж3` } }),
+          ref({ id: `${RUN}:g4`, name: `${RUN} Fried shrimp`, names: { es: `gambas fritas ${RUN}ж4` } }),
+        ]);
+        expect((await s.searchFoods(`frijol negro ${RUN}ж1`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:g1`]);
+        expect((await s.searchFoods(`poroto rojo ${RUN}ж2`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:g2`]);
+        expect((await s.searchFoods(`repollo rojo ${RUN}ж3`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:g3`]);
+        expect((await s.searchFoods(`camarón frito ${RUN}ж4`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:g4`]);
+      });
+
+      // The same gate keeps the SINGULAR swap off where no word pairs: "pato" gained "patas
+      // de pollo" and "vino" gained "viña". The plural os/as swap stays on every query, as
+      // on main — "patos"→"patas" is accepted noise appended below the direct hits.
+      it("adds no singular-swapped form when no other word of the query fired a pair", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:v1`, name: `${RUN} Duck`, names: { es: `pato ${RUN}ч1` } }),
+          ref({ id: `${RUN}:v2`, name: `${RUN} Chicken feet`, names: { es: `patas de pollo ${RUN}ч1` } }),
+          ref({ id: `${RUN}:v7`, name: `${RUN} Wine`, names: { es: `vino ${RUN}ч1` } }),
+          ref({ id: `${RUN}:v8`, name: `${RUN} Snails`, names: { es: `caracoles de viña ${RUN}ч1` } }),
+        ]);
+        expect((await s.searchFoods(`pato ${RUN}ч1`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:v1`]);
+        expect((await s.searchFoods(`vino ${RUN}ч1`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:v7`]);
+      });
+
+      // The Russian stems are NOT part of the gate — they work on every query, as on main:
+      // a word with no pair behind it still strips its ending to reach the catalogue's
+      // inflected names ("жареной курицы"→"курица жареная"), even where the stem lands on a
+      // different food ("печенье"→"печень говяжья"), appended below the direct hits.
+      it("strips Russian endings on pair-less queries", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:k1`, name: `${RUN} Cookies`, names: { ru: `печенье ${RUN}й1` } }),
+          ref({ id: `${RUN}:k2`, name: `${RUN} Beef liver`, names: { ru: `печень говяжья ${RUN}й1` } }),
+          ref({ id: `${RUN}:k3`, name: `${RUN} Milk`, names: { ru: `молоко ${RUN}й1` } }),
+          ref({ id: `${RUN}:k4`, name: `${RUN} Herring milt`, names: { ru: `молоки сельди ${RUN}й1` } }),
+          ref({ id: `${RUN}:k5`, name: `${RUN} Roast chicken`, names: { ru: `курица жареная в духовке ${RUN}й2` } }),
+          ref({ id: `${RUN}:k6`, name: `${RUN} Chicken patty`, names: { ru: `котлета куриная в панировке ${RUN}й3` } }),
+          ref({ id: `${RUN}:k7`, name: `${RUN} Raw tomato`, names: { ru: `помидор сырой ${RUN}й4` } }),
+        ]);
+        expect((await s.searchFoods(`печенье ${RUN}й1`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:k1`, `${RUN}:k2`]);
+        expect((await s.searchFoods(`молоко ${RUN}й1`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:k3`, `${RUN}:k4`]);
+        expect((await s.searchFoods(`жареной курицы ${RUN}й2`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:k5`]);
+        expect((await s.searchFoods(`куриные котлеты ${RUN}й3`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:k6`]);
+        expect((await s.searchFoods(`помидоры ${RUN}й4`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:k7`]);
+      });
+
+      // calodex#1453 — the widened tier's span key counts the REST of the name too: "жареный
+      // картофель с филе трески на сковороде" (span 8) beat "картофель жареный с яйцом" (span
+      // 10) only because жареный is two letters shorter; the short dish IS the widened query.
+      it("ranks the compact widened dish above a longer dish that merely contains the words", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:z1`, name: `${RUN} Cod dinner`, names: { ru: `${RUN}я жареный картофель с филе трески на сковороде` } }),
+          ref({ id: `${RUN}:z2`, name: `${RUN} Fried potato`, names: { ru: `${RUN}я картофель жареный с яйцом` } }),
+        ]);
+        const hits = await s.searchFoods(`жареная картошка ${RUN}я`, 10, "ru");
+        expect(hits.map((f) => f.id)).toEqual([`${RUN}:z2`, `${RUN}:z1`]);
+      });
+
       // The widening is per translated language: en and de answer exactly as before, and the
       // pair never renames a food — the row comes back with its own names untouched.
       it("changes nothing for en and de, and never renames the row", async () => {
