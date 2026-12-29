@@ -97,14 +97,14 @@ export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
     const txt = el("div", "fs-txt");
     const fail = el("div", "fs-fail");
     fail.hidden = true;
+    const name = f.names[o.lang] ?? (o.lang === "de" ? f.name_de : o.lang === "en" ? f.name_en : null) ?? f.name;
     txt.append(
-      el("b", "", f.names[o.lang] ?? (o.lang === "de" ? f.name_de : o.lang === "en" ? f.name_en : null) ?? f.name),
+      el("b", "", name),
       el("div", "fs-sub", fill(c.serving, { label: ch.label ?? c.hundredGrams, kcal: num(ch.kcal) })),
       fail,
     );
     const add = el("button", "fs-add") as HTMLButtonElement;
     add.type = "button";
-    const name = f.name;
     const face = (done: boolean): void => {
       add.classList.toggle("fs-done", done);
       add.setAttribute("aria-label", fill(done ? c.logged : c.log, { name }));

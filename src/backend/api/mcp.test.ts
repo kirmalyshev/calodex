@@ -833,6 +833,25 @@ describe("the read tools", () => {
     expect(data.attributions).toHaveLength(1);
   });
 
+  // calodex#1445: for a ru/es account the rows are folded by the name shown, so rows with
+  // different English names collapse into one — the answer must name the name the fold kept,
+  // not the survivor's English one, or the agent never sees "творог".
+  it("answers the name a translated-language fold kept, not the English survivor", async () => {
+    const food = (id: string, source: FoodRef["source"], name: string, name_en: string | null): FoodRef => ({
+      id, source, name, name_de: null, name_en, names: { ru: "творог" }, category: null,
+      kcal_per_100g: 100, protein_g_per_100g: 10, carbs_g_per_100g: 3, fat_g_per_100g: 5, satfat_g_per_100g: 3,
+      fiber_g_per_100g: null, sugar_g_per_100g: null, sodium_mg_per_100g: null, nutrients: {}, portions: [], source_url: null, attribution: [],
+    });
+    await store.putFoodRefs([
+      food("recipe:tv1", "recipe", "Tvorog", null),
+      food("bls:X2", "bls", "Quark", "Cottage cheese"),
+    ]);
+    const { userId, tokens } = await connected();
+    await store.patchProfile(userId, { lang: "ru" });
+    const { data } = await call(await assistant(tokens.access_token), "search_foods", { query: "творог" });
+    expect(data.foods).toMatchObject([{ id: "recipe:tv1", name: "творог" }]);
+  });
+
   it("logs which connection called what, never whose account it is, and nothing of the diary", async () => {
     const lines: string[] = [];
     const was = console.log;
