@@ -2559,6 +2559,11 @@ export interface Store {
    * `names[lang]` is a fourth target and the only folded one — marks fold on both sides of ITS
    * compare (ё = е, á = a, ñ = n), needle included; the English targets compare as today — and
    * the shorter-name rung measures the name the answer SHOWS — `names[lang] ?? name`.
+   * A translated language also WIDENS (calodex#1446): each query word may stand for its own
+   * inflection stems and the small SEARCH_WORD_PAIRS list's targets, word-bounded on both
+   * ends. A row matching only through a widened form ranks below every row the words reach
+   * as typed, and inside that second tier the name that IS the widened query — smallest sum
+   * of match positions — leads.
    * Any other `lang` changes nothing: three targets, today's order.
    */
   searchFoods(query: string, limit: number, lang?: string): Promise<FoodRef[]>;

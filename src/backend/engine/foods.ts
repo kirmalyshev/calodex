@@ -23,10 +23,10 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
  * case, every run of non-letter/digit folded to one space. "Banana, raw" and "Banana raw" are one;
  * "Bananas, raw" and "Egg, soft-boiled" stay apart — no similarity guessing.
  *
- * The fold compares the name the list SHOWS (calodex#1424 step 3): `names[lang]` where the
- * account speaks a translated language, `name` otherwise — marks folded away, so "черный хлеб"
- * and "чёрный хлеб" are one row. Different English names carrying the same translated one fall
- * together; two rows whose shown names still differ stay apart — no similarity guessing.
+ * The fold compares the name the list SHOWS (calodex#1424 step 3) — `foodNameIn`, the one name
+ * rule — marks folded away, so "черный хлеб" and "чёрный хлеб" are one row. Different English
+ * names carrying the same translated one fall together; two rows whose shown names still differ
+ * stay apart — no similarity guessing.
  */
 const sameFood = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 

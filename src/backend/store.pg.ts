@@ -26,7 +26,7 @@ import {
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
 import { syncShippedPrompts } from "./llm/prompt.ts";
-import { buildFoodIndex, searchFoodForms, searchFoodWords } from "./food-index.ts";
+import { buildFoodIndex, searchFoodForms, searchFoodWords, searchWordExtras, extraTail } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
   PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, mergeEntitlements, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
@@ -5481,15 +5481,23 @@ export async function postgresStore(
         const eng = ["name", "coalesce(name_de, '')", "coalesce(name_en, '')"];
         const pos = ["lower(name)", "lower(coalesce(name_de, ''))", "lower(coalesce(name_en, ''))"];
         const trg = `translate(lower(coalesce(names->>$3, '')), $1, $2)`;
+        // calodex#1446 — the word's pair targets and inflection stems widen the match only:
+        // each extra carries its own bounded tail between word edges, so it can never land
+        // inside another word ("higa" in "hígado"), and it holds no position under the TYPED
+        // needle, so every direct hit still ranks ahead.
+        const extras = searchWordExtras(needleF!, searchLang);
+        const xRe = extras.length === 0 ? null
+          : `\\m(${extras.map((e) => `${e}${extraTail(e, searchLang)}\\M`).join("|")})`;
         const rows = await sql.unsafe(
           `select * from food_ref
            where ${eng.map((t) => `${t} ilike $4 escape '\\'`).join(" or ")}
               or ${trg} like $5 escape '\\'
+              ${xRe !== null ? `or ${trg} ~* $8` : ""}
            order by least(${pos.map((t) => `nullif(position($6 in ${t}), 0)`).join(", ")},
                       nullif(position($7 in ${trg}), 0)),
              ${shownLen}, name
-           limit $8`,
-          [SEARCH_FOLD_FROM, SEARCH_FOLD_TO, searchLang, like, likeF!, needle, needleF!, limit]);
+           limit $${xRe !== null ? 9 : 8}`,
+          [SEARCH_FOLD_FROM, SEARCH_FOLD_TO, searchLang, like, likeF!, needle, needleF!, ...(xRe !== null ? [xRe] : []), limit]);
         return rows.map(toFoodRef);
       }
       // calodex#1419 — every query word stands at a word START (\m) inside ONE of the three names,
@@ -5541,36 +5549,68 @@ export async function postgresStore(
       const pWordF = b2 + 2 * wsF.length;
       const pPhraseF = pWordF + 1;
       const pLikeF = pWordF + 2;
-      const pSupR = pLikeF + 1;                                  // %word% ilike superset, raw
+      // calodex#1446 — each folded word's alternation gains its pair targets and inflection
+      // stems (`searchWordExtras`): a SECOND starts-pattern per word, so a row matching only
+      // through them is tier two — the first ORDER BY key replays the as-typed disjunct and
+      // keeps every direct hit above. Each extra is closed by its own bounded tail and a word
+      // edge (\M), so a stem can never land inside another word ("higa" in "hígado", "col" in
+      // "cola"). The superset opens one alternative per extra, so the prefilter stays a
+      // superset of the widened reach too (#1444's bug shape).
+      const extrasF = wsF.map((w) => searchWordExtras(w, searchLang));
+      const startsX = formsF.map((fs, i) =>
+        `\\m(${[...fs, ...extrasF[i]!.map((e) => `${e}${extraTail(e, searchLang)}\\M`)].join("|")})`);
+      const pStartsX = pLikeF + 1;                               // $pStartsX .. +n
+      const pSupR = pStartsX + wsF.length;                       // %word% ilike superset, raw
       const pSupF = pSupR + ws.length;                           // and folded, for the names target
-      const pLimit = pSupF + wsF.length;
       // The superset's piece for one word is the longest COMMON PREFIX of its searchFoodForms —
       // every spelling the ~* alternatives can match contains it ("potatoes" filters %potato%,
-      // so "boiled potato" survives; "%potatoes%" would drop it).
+      // so "boiled potato" survives; "%potatoes%" would drop it). Each extra is a stem and its
+      // own alternative; an alternative another alternative already covers is dropped.
       const prefixOf = (fs: string[]) =>
         fs.reduce((p, f) => { let i = 0; while (i < p.length && p[i] === f[i]) i++; return p.slice(0, i); });
       const sup = (fs: string[]) => `%${prefixOf(fs)}%`;   // forms are letters and digits — nothing to escape
-      const rows = await sql.unsafe(
-        `select * from food_ref
-         where (${eng.map((t) => `${t} ilike all(${each(pSupR, ws.length)})`).join(" or ")}
-                or ${trg} like all(${each(pSupF, wsF.length)}))
-           and (${names(`~* all(${each(o + 1, ws.length)})`)}
-            or ${trg} ~* all(${each(b2, wsF.length)})
+      const supAltsF = formsF.map((fs, i) =>
+        [...new Set([prefixOf(fs), ...extrasF[i]!])]
+          .filter((a, j, alts) => !alts.some((b, k) => k !== j && a !== b && a.startsWith(b))));
+      let supAt = pSupF;
+      const supGroupsF = supAltsF.map((alts) =>
+        `(${alts.map(() => `w.trg like $${supAt++}`).join(" or ")})`).join(" and ");
+      const pLimit = supAt;
+      // calodex#1446 review — the folded name and the as-typed disjunct are each computed ONCE
+      // per row, in subqueries the planner may not flatten (`offset 0`): the folded translate
+      // per scanned row, the typed-match flag once per row surviving the prefilter. Outer clauses then reference
+      // plain columns, so the ladder and the ordering never re-run those expressions.
+      const typedMatch = (t: string) => `${names(`~* all(${each(o + 1, ws.length)})`)}
+            or ${t} ~* all(${each(b2, wsF.length)})
             or ${names(`ilike $${pLike} escape '\\'`)}
-            or ${trg} like $${pLikeF} escape '\\')
+            or ${t} like $${pLikeF} escape '\\'`;
+      const stmt = `select * from (
+           select w.*, (${typedMatch("w.trg")}) as typed
+           from (select *, ${trg} as trg from food_ref offset 0) w
+           where (${eng.map((t) => `${t} ilike all(${each(pSupR, ws.length)})`).join(" or ")}
+                  or ${supGroupsF})
+           offset 0
+         ) t
+         where (t.typed or t.trg ~* all(${each(pStartsX, wsF.length)}))
          order by
-           case when ${names(`~* $${pWord}`)} or ${trg} ~* $${pWordF} then 0 else 1 end,
-           case when ${names(`~* $${pPhrase}`)} or ${trg} ~* $${pPhraseF} then 0 else 1 end,
+           case when t.typed then 0 else 1 end,
+           case when t.typed then 0 else
+             (${wsF.map((_, i) => `coalesce(regexp_instr(t.trg, $${pStartsX + i}), 0)`).join(" + ")}) end,
+           case when ${names(`~* $${pWord}`)} or t.trg ~* $${pWordF} then 0 else 1 end,
+           case when ${names(`~* $${pPhrase}`)} or t.trg ~* $${pPhraseF} then 0 else 1 end,
            case when ${names(`~* all(${each(o + ws.length + 1, ws.length)})`)}
-                  or ${trg} ~* all(${each(b2 + wsF.length, wsF.length)}) then 0 else 1 end,
+                  or t.trg ~* all(${each(b2 + wsF.length, wsF.length)}) then 0 else 1 end,
            ${shownLen}, name
-         limit $${pLimit}`,
+         limit $${pLimit}`;
+      const rows = await sql.unsafe(
+        stmt,
         [SEARCH_FOLD_FROM, SEARCH_FOLD_TO, searchLang,
           ...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`,
           `^${forms.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, like,
           ...startsF, ...wholesF, `^(${formsF.flat().join("|")})(e?s)?\\M`,
           `^${formsF.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, likeF!,
-          ...forms.map(sup), ...formsF.map(sup), limit],
+          ...startsX,
+          ...forms.map(sup), ...supAltsF.flat().map((a) => `%${a}%`), limit],
       );
       return rows.map(toFoodRef);
     },

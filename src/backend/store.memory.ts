@@ -15,7 +15,7 @@ import {
   DEFAULT_SESSION_TTL_MS, hashToken, newSessionToken, sessionRefreshAfterMs,
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
-import { buildFoodIndex, searchFoodForms, searchFoodWords } from "./food-index.ts";
+import { buildFoodIndex, searchFoodForms, searchFoodWords, searchWordExtras, extraTail } from "./food-index.ts";
 import { PROMPT_DEFAULTS, PROMPT_KEYS } from "./llm/prompt.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, SWITCH_KEYS, VALUE_KEYS, ADMIN_USER_PAGE_MAX,
@@ -2284,6 +2284,9 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       const langText = (f: FoodRef) =>
         searchLang === undefined ? null : (f.names[searchLang] === undefined ? null : foldSearchMarks(f.names[searchLang]));
       const shown = (f: FoodRef) => (searchLang === undefined ? f.name : (f.names[searchLang] ?? f.name));
+      // calodex#1419 — \m is a lookbehind for a non-word char, \M a lookahead (Postgres counts
+      // letters, digits and _ as word chars).
+      const WC = "[\\p{L}\\p{N}_]";
       // One word keeps today's match and today's order.
       if (ws.length === 1) {
         const score = (f: FoodRef) =>
@@ -2293,18 +2296,28 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           const t = langText(f);
           return t === null ? Infinity : t.toLowerCase().indexOf(needleF ?? needle) < 0 ? Infinity : t.toLowerCase().indexOf(needleF ?? needle);
         };
+        // calodex#1446 — the word's pair targets and inflection stems widen the match only.
+        // Each extra carries its own bounded tail (a word edge follows it), so a stem can
+        // never land inside another word ("higa" in "hígado", "col" in "brócoli").
+        const extras = searchLang === undefined ? [] : searchWordExtras(needleF!, searchLang);
+        const xRe = extras.length === 0 ? null :
+          new RegExp(`(?<!${WC})(?:${extras.map((e) => `${e}${extraTail(e, searchLang!)}`).join("|")})(?!${WC})`, "iu");
+        const scoreX = (f: FoodRef) => {
+          const t = langText(f);
+          if (t === null || xRe === null) return Infinity;
+          const i = t.search(xRe);
+          return i < 0 ? Infinity : i;
+        };
         const pos = (f: FoodRef) => Math.min(score(f), scoreF(f));
         return [...foodRefs.values()]
-          .filter((f) => pos(f) !== Infinity)
+          .filter((f) => pos(f) !== Infinity || scoreX(f) !== Infinity)
           .sort((a, b) =>
             pos(a) - pos(b) || shown(a).length - shown(b).length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
           .slice(0, limit)
           .map(clone);
       }
-      // calodex#1419 — the ladder Postgres's `~*` patterns answer with: \m is a lookbehind for a
-      // non-word char, \M a lookahead (Postgres counts letters, digits and _ as word chars). One
-      // word stands for its plural spellings, and a plural in the name counts as the whole word.
-      const WC = "[\\p{L}\\p{N}_]";
+      // calodex#1419 — the ladder Postgres's `~*` patterns answer with. One word stands for its
+      // plural spellings, and a plural in the name counts as the whole word.
       const ladder = (words: string[]) => {
         const forms = words.map(searchFoodForms);
         const alt = (fs: string[]) => `(${fs.join("|")})`;
@@ -2316,7 +2329,18 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         };
       };
       const eng = ladder(ws);
-      const tra = searchLang === undefined ? null : ladder(searchFoodWords(needleF!));
+      const traWords = searchLang === undefined ? [] : searchFoodWords(needleF!);
+      const tra = searchLang === undefined ? null : ladder(traWords);
+      // calodex#1446 — the folded block gains a second alternation per word: its pair targets
+      // and inflection stems, each closed by its own bounded tail and a word edge, so an extra
+      // can never match inside another word. A row matching only through them is tier two —
+      // below every row that matches the words as typed.
+      const traXStarts = tra === null ? null : traWords.map((w, i) => {
+        const ex = searchWordExtras(w, searchLang!);
+        return ex.length === 0 ? tra.starts[i]!
+          : new RegExp(`(?<!${WC})(${[...searchFoodForms(w),
+              ...ex.map((e) => `${e}${extraTail(e, searchLang!)}(?!${WC})`)].join("|")})`, "iu");
+      });
       const engHit = (f: FoodRef) => engTexts(f).some((n) =>
         eng.starts.every((r) => r.test(n)) || n.toLowerCase().includes(needle));
       const langHit = (f: FoodRef) => {
@@ -2324,14 +2348,31 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         return tra !== null && t !== null &&
           (tra.starts.every((r) => r.test(t)) || t.toLowerCase().includes(needleF!));
       };
+      const expandedHit = (f: FoodRef) => {
+        const t = langText(f);
+        return traXStarts !== null && t !== null && traXStarts.every((r) => r.test(t));
+      };
+      const direct = (f: FoodRef) => engHit(f) || langHit(f);
+      // calodex#1446 — inside the widened tier, rows whose matched words sit compactly at the
+      // start of the name ARE the dish the query names: for "жареная картошка" the
+      // "картофель жареный" rows (matches at 0 and ~10) outrank "жареная курица с картофелем"
+      // (0 and ~17), and "patatas fritas" (0+8) outranks "pollo frito con patatas" (6+16).
+      const span = (f: FoodRef) => {
+        const t = langText(f);
+        if (t === null || traXStarts === null) return 0;
+        return traXStarts.reduce((k, r) => k + Math.max(0, t.search(r)), 0);
+      };
       const rank = (f: FoodRef): readonly [number, number, number] => [
         engTexts(f).some((n) => eng.startsWord.test(n)) || (langText(f) !== null && tra!.startsWord.test(langText(f)!)) ? 0 : 1,
         engTexts(f).some((n) => eng.startsPhrase.test(n)) || (langText(f) !== null && tra!.startsPhrase.test(langText(f)!)) ? 0 : 1,
         engTexts(f).some((n) => eng.wholes.every((r) => r.test(n))) || (langText(f) !== null && tra!.wholes.every((r) => r.test(langText(f)!))) ? 0 : 1,
       ];
       return [...foodRefs.values()]
-        .filter((f) => engHit(f) || langHit(f))
+        .filter((f) => direct(f) || expandedHit(f))
         .sort((a, b) => {
+          const tier = (direct(a) ? 0 : 1) - (direct(b) ? 0 : 1);
+          if (tier !== 0) return tier;
+          if (!direct(a)) { const sp = span(a) - span(b); if (sp !== 0) return sp; }
           const ra = rank(a), rb = rank(b);
           for (let i = 0; i < 3; i++) if (ra[i] !== rb[i]) return ra[i]! - rb[i]!;
           return shown(a).length - shown(b).length || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);

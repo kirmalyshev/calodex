@@ -57,6 +57,126 @@ export const searchFoodForms = (w: string): string[] =>
   ])];
 
 /**
+ * calodex#1446 — the everyday↔catalogue word pairs: what a person types (left, folded) → the
+ * word the stored names use (right, folded stem). A pair fires only when the typed word IS the
+ * trigger plus one of its own endings (`papas` fires `papa` → patata; `papaya`, `papada`,
+ * `manioca`, `manitas` never do). `searchWordExtras` adds the right side as EXTRA forms of the
+ * word, so a row matching only through a pair ranks below every row matching as typed, and a
+ * pair can never rename or reorder a direct hit. Keys are per language: ru and es carry the
+ * Spain-Spanish / formal-Russian spellings the catalogue uses; the form is open for other
+ * languages to add theirs. Every target was checked against the catalogue's translated names;
+ * words that also name another food stay OUT or rely on the typed-first ordering ("картошка" is
+ * a pastry too — it still answers the pastry first).
+ */
+export const SEARCH_WORD_PAIRS: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  ru: {
+    "картошк": ["картофел"],          // картошка/картошки/картошкой → картофель/картофеля
+    "сгущенк": ["сгущенн"],           // сгущёнка → сгущённое молоко
+  },
+  es: {
+    "papa": ["patat"],                // papa(s) → patata(s)
+    "frijol": ["judi", "alubi"],      // frijol(es) → judía(s) / alubia(s)
+    "porot": ["judi", "alubi"],       // poroto(s)
+    "habichuel": ["judi", "alubi"],   // habichuela(s)
+    "vainit": ["judi"],               // vainita(s)
+    "ejote": ["judi"],                // ejote(s)
+    "mani": ["cacahuete"],            // maní → cacahuete
+    "palta": ["aguacate"],            // palta → aguacate
+    "camaron": ["gamba"],             // camarón/camarones → gamba(s)
+    "frutill": ["fresa"],             // frutilla(s) → fresa(s)
+    "damasc": ["albaricoque"],        // damasco(s) → albaricoque(s)
+    "elote": ["maiz"],                // elote(s) → maíz
+    "choclo": ["maiz"],               // choclo → maíz
+    "camot": ["batat", "boniat"],     // camote(s) → batata / boniato
+    "guineo": ["banan", "platan"],    // guineo → banana / plátano
+    "repollo": ["col"],               // repollo → col
+    "arvej": ["guisante"],            // arveja(s) → guisante(s)
+    "chicharo": ["guisante"],         // chícharo(s) → guisante(s)
+    "jitomat": ["tomate"],            // jitomate → tomate
+    "nieve": ["helad"],               // nieve → helado
+    "zapallit": ["calabacin"],        // zapallito → calabacín
+    "zapall": ["calabaz"],            // zapallo → calabaza
+  },
+};
+
+/**
+ * Russian inflection endings whose stripped stem still names the same word — adjective
+ * ("жареная"→"жарен") and common noun cases ("молока"→"молок", "сельди"→"сельд"). Longest
+ * first; the chain stops when no ending leaves a stem of ≥4 letters.
+ */
+const RU_STEM_ENDINGS = [
+  "ами", "ями", "ого", "его", "ому", "ему", "ыми", "ими", "ою", "ею",
+  "ая", "яя", "ое", "ее", "ый", "ий", "ой", "ые", "ие", "ую", "юю",
+  "ом", "ем", "ах", "ях", "ам", "ям", "ов", "ев", "ей",
+  "а", "я", "ы", "и", "е", "у", "ю", "о", "ь", "ью",
+] as const;
+
+/**
+ * The endings an ADDED form (pair target or inflection stem) may still carry in a stored name —
+ * the name word must be the extra plus one of these, never the extra plus an arbitrary tail:
+ * "patat" reaches "patata(s)" but "higa" never reaches "hígado", and a short extra like "col"
+ * only takes plural tails so "cola"/"brócoli" stay out. The derivational tails keep ru
+ * adjectives ("картофельный" from "картофел") reachable.
+ */
+const RU_EXTRA_TAILS = [
+  "ьного", "ьному", "ьными", "ьный", "ьная", "ьное", "ьные", "ьным", "ьном", "ьных", "ьнюю",
+  "ского", "скому", "скими", "ский", "ская", "ское", "ские", "ским", "ском", "ских", "скую",
+  "ьского", "ьскому", "ьскими", "ьский", "ьская", "ьское", "ьские", "ьским", "ьском", "ьских", "ьскую",
+  "иной", "иному", "иным", "ином", "иных", "ина", "ины", "ину",
+  ...RU_STEM_ENDINGS,
+] as const;
+const ES_EXTRA_TAILS = ["as", "os", "es", "a", "o", "e", "s"] as const;
+const ES_SHORT_TAILS = ["es", "s"] as const;
+
+/** The endings regex-group one extra may carry — the caller anchors the word edges. */
+export const extraTail = (extra: string, lang: string): string =>
+  lang === "ru" ? `(?:${RU_EXTRA_TAILS.join("|")})?`
+    : `(?:${(extra.length >= 4 ? ES_EXTRA_TAILS : ES_SHORT_TAILS).join("|")})?`;
+
+/** The word-trailing-half test a pair trigger and a stored extra share. */
+const takesTail = (word: string, stem: string, lang: string): boolean =>
+  word === stem ||
+  (word.startsWith(stem) && new RegExp(`^${extraTail(stem, lang)}$`, "u").test(word.slice(stem.length)));
+
+/** The stems a folded Russian word gains — one ending at a time until none strips. */
+const ruStems = (w: string): string[] => {
+  const stems: string[] = [];
+  let cur = w;
+  for (let i = 0; i < 3; i++) {
+    const e = RU_STEM_ENDINGS.find((x) => cur.endsWith(x) && cur.length - x.length >= 4);
+    if (e === undefined) break;
+    cur = cur.slice(0, -e.length);
+    stems.push(cur);
+  }
+  return stems;
+};
+
+/** The forms a folded Spanish word gains — the adjective plural's other gender, only: the
+ * singular o/a swap invents different words ("pato"→"pata", "vino"→"viña"), so it stays out. */
+const esForms = (w: string): string[] => {
+  const out: string[] = [];
+  const swap = (s: string, end: string, to: string) => { if (s.endsWith(end)) out.push(`${s.slice(0, -end.length)}${to}`); };
+  swap(w, "os", "as"); swap(w, "as", "os");
+  for (const s of [...out]) out.push(singular(s));
+  return out;
+};
+
+/**
+ * The EXTRA forms a folded query word matches in a translated language (calodex#1446): its
+ * pair targets and its inflection stems. These are tier two — a row needing only them ranks
+ * below every row matching the word's own `searchFoodForms`, so widening can never push a
+ * direct hit down. Other languages get nothing: their statements stay byte for byte.
+ */
+export const searchWordExtras = (foldedWord: string, lang: string): string[] => {
+  const out = new Set<string>(
+    lang === "ru" ? ruStems(foldedWord) : lang === "es" ? esForms(foldedWord) : []);
+  for (const [trigger, targets] of Object.entries(SEARCH_WORD_PAIRS[lang] ?? {}))
+    if (takesTail(foldedWord, trigger, lang))
+      for (const t of targets) out.add(t);
+  return [...out];
+};
+
+/**
  * The spellings a token is indexed under: itself plus every form the query side can emit.
  * `lookupWords` singularises with `singular()` — "strawberries" arrives as "strawberrie",
  * "cookies" as "cookie", "fries" as "frie" — so every "-ies" word also indexes its "-ie"

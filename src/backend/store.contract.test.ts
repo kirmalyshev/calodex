@@ -5850,6 +5850,145 @@ function contract(name: string, make: () => Promise<Store>) {
         expect((await s.searchFoods(`huevos fritos ${RUN}п2`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:p2`]);
       });
 
+      // calodex#1446 — a small word-pair list widens ONLY what is found: an everyday word a
+      // stored name does not use (`картошка` for `картофель`, `papa` for `patata`, `frijol` for
+      // `judía`) still reaches the food; the issue's three queries are the contract.
+      it("finds the food behind an everyday word — the issue's three queries", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:w1`, name: `${RUN} Fried potato`, names: { ru: `картофель жареный ${RUN}ш1` } }),
+          ref({ id: `${RUN}:w2`, name: `${RUN} French fries`, names: { es: `patatas fritas ${RUN}ш2` } }),
+          ref({ id: `${RUN}:w3`, name: `${RUN} Black beans`, names: { es: `judías negras ${RUN}ш3` } }),
+        ]);
+        expect((await s.searchFoods(`жареная картошка ${RUN}ш1`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:w1`]);
+        expect((await s.searchFoods(`papas fritas ${RUN}ш2`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:w2`]);
+        expect((await s.searchFoods(`frijoles negros ${RUN}ш3`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:w3`]);
+      });
+
+      // Inflections on both ends: the pair fires from the word as inflected, and the target
+      // name's own case/gender still reads through the stored spelling.
+      it("widens through inflected and plural forms, and a capital", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:i1`, name: `${RUN} Fried potato`, names: { ru: `картофель жареный ${RUN}и1` } }),
+          ref({ id: `${RUN}:i2`, name: `${RUN} Black beans`, names: { es: `judías negras ${RUN}и2` } }),
+        ]);
+        expect((await s.searchFoods(`Жареной Картошки ${RUN}и1`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:i1`]);
+        expect((await s.searchFoods(`FRIJOLES NEGROS ${RUN}и2`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:i2`]);
+      });
+
+      // A wrong pair must not push an exact match down: rows that match the words AS TYPED stay
+      // above rows found only through a pair. "картошка" is also a pastry's name.
+      it("keeps a row matching the words as typed above rows found only through a pair", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:d1`, name: `${RUN} Kartoshka pastry`, names: { ru: `пирожное картошка ${RUN}д1` } }),
+          ref({ id: `${RUN}:d2`, name: `${RUN} Baked potato`, names: { ru: `картофель запечённый ${RUN}д1` } }),
+        ]);
+        const hits = await s.searchFoods(`картошка ${RUN}д1`, 10, "ru");
+        expect(hits.map((f) => f.id)).toEqual([`${RUN}:d1`, `${RUN}:d2`]);
+      });
+
+      // Inside the widened set the widened WORD still leads: a row that needed BOTH extras is
+      // the dish the query names; a row that matched one word as typed and widened the other
+      // is a dish merely containing it — the chicken dinner under the potato.
+      it("ranks the dish the widened query names above a dish merely containing it", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:o1`, name: `${RUN} Chicken dinner`, names: { ru: `жареная курица с картофелем ${RUN}о1` } }),
+          ref({ id: `${RUN}:o2`, name: `${RUN} Fried potato`, names: { ru: `картофель жареный ${RUN}о1` } }),
+        ]);
+        const hits = await s.searchFoods(`жареная картошка ${RUN}о1`, 10, "ru");
+        expect(hits.map((f) => f.id)).toEqual([`${RUN}:o2`, `${RUN}:o1`]);
+      });
+
+      // A pair's trigger is the word ITSELF plus its own endings — never a word that merely
+      // starts like it: manioca is cassava, papaya and papada are not papa, manitas are not maní.
+      it("fires a pair only on the word itself, not a word starting like it", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:e1`, name: `${RUN} Peanut`, names: { es: `cacahuete ${RUN}х` } }),
+          ref({ id: `${RUN}:e2`, name: `${RUN} Pork jowl`, names: { es: `papada de cerdo ${RUN}х` } }),
+          ref({ id: `${RUN}:e3`, name: `${RUN} Papaya`, names: { es: `papaya ${RUN}х` } }),
+          ref({ id: `${RUN}:e4`, name: `${RUN} Potato`, names: { es: `patata ${RUN}х` } }),
+          ref({ id: `${RUN}:e5`, name: `${RUN} Cassava`, names: { es: `manioca ${RUN}х` } }),
+          ref({ id: `${RUN}:e6`, name: `${RUN} Pig trotters`, names: { es: `manitas de cerdo ${RUN}х` } }),
+        ]);
+        expect((await s.searchFoods(`papaya ${RUN}х`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:e3`]);
+        expect((await s.searchFoods(`papada ${RUN}х`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:e2`]);
+        expect((await s.searchFoods(`manioca ${RUN}х`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:e5`]);
+        expect((await s.searchFoods(`manitas ${RUN}х`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:e6`]);
+        // and the same trigger still fires on the word's own plural — "papaya"/"papada" arrive
+        // through the as-typed "papa" form (typed words prefix-match as before), the patata
+        // row only through the pair, so it sorts last
+        expect((await s.searchFoods(`papas ${RUN}х`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:e3`, `${RUN}:e2`, `${RUN}:e4`]);
+      });
+
+      // An added form is a word and its own endings — never a piece inside another word:
+      // higo must not reach hígado, repollo's col must not reach cola or brócoli — while a
+      // name's own inflections (ensalada de col, суп картофельный) still land.
+      it("matches an added form at word edges only, never inside another word", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:b1`, name: `${RUN} Fig`, names: { es: `higo ${RUN}у` } }),
+          ref({ id: `${RUN}:b2`, name: `${RUN} Liver`, names: { es: `hígado ${RUN}у` } }),
+          ref({ id: `${RUN}:b3`, name: `${RUN} Cabbage`, names: { es: `repollo ${RUN}у` } }),
+          ref({ id: `${RUN}:b4`, name: `${RUN} Cola drink`, names: { es: `cola ${RUN}у` } }),
+          ref({ id: `${RUN}:b5`, name: `${RUN} Broccoli`, names: { es: `brócoli ${RUN}у` } }),
+          ref({ id: `${RUN}:b6`, name: `${RUN} Cole slaw`, names: { es: `ensalada de col ${RUN}у` } }),
+          ref({ id: `${RUN}:b7`, name: `${RUN} Potato soup`, names: { ru: `суп картофельный ${RUN}у` } }),
+        ]);
+        expect((await s.searchFoods(`higo ${RUN}у`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:b1`]);
+        expect((await s.searchFoods(`repollo ${RUN}у`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:b3`, `${RUN}:b6`]);
+        expect((await s.searchFoods(`ensalada de repollo ${RUN}у`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:b6`]);
+        expect((await s.searchFoods(`картошка ${RUN}у`, 10, "ru")).map((f) => f.id)).toEqual([`${RUN}:b7`]);
+      });
+
+      // The same edge rule on the ONE-word branch, where every other case adds a scoping word
+      // and so never exercises it: "repollo" lists a "col" name but not the chocolate "col"
+      // hides inside, and "nieve" reaches "helado" but not the "michelada" hiding "helad".
+      it("bounds added forms on a one-word query too — repollo finds col, never chocolate", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:ow1`, name: `${RUN} Chocolate`, names: { es: `chocolate ${RUN}щ1` } }),
+          ref({ id: `${RUN}:ow2`, name: `${RUN} Red cabbage`, names: { es: `col rizada ${RUN}щ1` } }),
+          ref({ id: `${RUN}:ow3`, name: `${RUN} Michelada`, names: { es: `michelada ${RUN}щ1` } }),
+          ref({ id: `${RUN}:ow4`, name: `${RUN} Ice cream`, names: { es: `helado ${RUN}щ1` } }),
+          ref({ id: `${RUN}:ow5`, name: `${RUN} Liver`, names: { es: `hígado ${RUN}щ1` } }),
+        ]);
+        const mine = (hits: { id: string }[]) => hits.map((f) => f.id).filter((i) => i.startsWith(`${RUN}:ow`));
+        expect(mine(await s.searchFoods("repollo", 50, "es"))).toEqual([`${RUN}:ow2`]);
+        expect(mine(await s.searchFoods("nieve", 50, "es"))).toEqual([`${RUN}:ow4`]);
+        expect(mine(await s.searchFoods("higo", 50, "es"))).toEqual([]);
+      });
+
+      // A row whose OWN names carry the typed words is a direct hit even when the typed words
+      // live in its other-language name: the catalogue's "Arroz con frijoles negros" answers an
+      // es `frijoles negros` search above rows found only through the pair.
+      it("keeps a row naming the typed words in another language above pair-only rows", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:r1`, name: `${RUN}щ2 Arroz con frijoles negros (rice and black beans)`, names: { es: `arroz con judías negras ${RUN}щ2` } }),
+          ref({ id: `${RUN}:r2`, name: `${RUN} Black beans`, names: { es: `judías negras ${RUN}щ2` } }),
+        ]);
+        const hits = await s.searchFoods(`frijoles negros ${RUN}щ2`, 10, "es");
+        expect(hits.map((f) => f.id)).toEqual([`${RUN}:r1`, `${RUN}:r2`]);
+      });
+
+      // The widening is per translated language: en and de answer exactly as before, and the
+      // pair never renames a food — the row comes back with its own names untouched.
+      it("changes nothing for en and de, and never renames the row", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:n1`, name: `${RUN} Fried potato`, names: { ru: `картофель жареный ${RUN}н1` } }),
+        ]);
+        expect(await s.searchFoods(`жареная картошка ${RUN}н1`, 10, "en")).toEqual([]);
+        expect(await s.searchFoods(`жареная картошка ${RUN}н1`, 10, "de")).toEqual([]);
+        const [hit] = await s.searchFoods(`жареная картошка ${RUN}н1`, 10, "ru");
+        expect(hit?.name).toBe(`${RUN} Fried potato`);
+        expect(hit?.names.ru).toBe(`картофель жареный ${RUN}н1`);
+      });
+
       // calodex#1424 step 3: a translated language ranks by the name it shows — the length of
       // the MATCHED name, not the English one.
       it("orders a translated-language answer by the shown name's length, not the English one", async () => {
