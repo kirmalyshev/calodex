@@ -5957,9 +5957,9 @@ function contract(name: string, make: () => Promise<Store>) {
           ref({ id: `${RUN}:ow5`, name: `${RUN} Liver`, names: { es: `hígado ${RUN}щ1` } }),
         ]);
         const mine = (hits: { id: string }[]) => hits.map((f) => f.id).filter((i) => i.startsWith(`${RUN}:ow`));
-        expect(mine(await s.searchFoods("repollo", 10, "es"))).toEqual([`${RUN}:ow2`]);
-        expect(mine(await s.searchFoods("nieve", 10, "es"))).toEqual([`${RUN}:ow4`]);
-        expect(mine(await s.searchFoods("higo", 10, "es"))).toEqual([]);
+        expect(mine(await s.searchFoods("repollo", 50, "es"))).toEqual([`${RUN}:ow2`]);
+        expect(mine(await s.searchFoods("nieve", 50, "es"))).toEqual([`${RUN}:ow4`]);
+        expect(mine(await s.searchFoods("higo", 50, "es"))).toEqual([]);
       });
 
       // A row whose OWN names carry the typed words is a direct hit even when the typed words

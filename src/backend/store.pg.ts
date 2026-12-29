@@ -5574,28 +5574,36 @@ export async function postgresStore(
           .filter((a, j, alts) => !alts.some((b, k) => k !== j && a !== b && a.startsWith(b))));
       let supAt = pSupF;
       const supGroupsF = supAltsF.map((alts) =>
-        `(${alts.map(() => `${trg} like $${supAt++}`).join(" or ")})`).join(" and ");
+        `(${alts.map(() => `w.trg like $${supAt++}`).join(" or ")})`).join(" and ");
       const pLimit = supAt;
-      const typedMatch = `${names(`~* all(${each(o + 1, ws.length)})`)}
-            or ${trg} ~* all(${each(b2, wsF.length)})
+      // calodex#1446 review — the folded name and the as-typed disjunct are each computed ONCE
+      // per row, in subqueries the planner may not flatten (`offset 0`): the folded translate
+      // per scanned row, `typed` per row surviving the prefilter. Outer clauses then reference
+      // plain columns, so the ladder and the ordering never re-run those expressions.
+      const typedMatch = (t: string) => `${names(`~* all(${each(o + 1, ws.length)})`)}
+            or ${t} ~* all(${each(b2, wsF.length)})
             or ${names(`ilike $${pLike} escape '\\'`)}
-            or ${trg} like $${pLikeF} escape '\\'`;
-      const rows = await sql.unsafe(
-        `select * from food_ref
-         where (${eng.map((t) => `${t} ilike all(${each(pSupR, ws.length)})`).join(" or ")}
-                or ${supGroupsF})
-           and (${typedMatch}
-            or ${trg} ~* all(${each(pStartsX, wsF.length)}))
+            or ${t} like $${pLikeF} escape '\\'`;
+      const stmt = `select * from (
+           select w.*, (${typedMatch("w.trg")}) as typed
+           from (select *, ${trg} as trg from food_ref offset 0) w
+           where (${eng.map((t) => `${t} ilike all(${each(pSupR, ws.length)})`).join(" or ")}
+                  or ${supGroupsF})
+           offset 0
+         ) t
+         where (t.typed or t.trg ~* all(${each(pStartsX, wsF.length)}))
          order by
-           case when ${typedMatch} then 0 else 1 end,
-           case when ${typedMatch} then 0 else
-             (${wsF.map((_, i) => `coalesce(regexp_instr(${trg}, $${pStartsX + i}), 0)`).join(" + ")}) end,
-           case when ${names(`~* $${pWord}`)} or ${trg} ~* $${pWordF} then 0 else 1 end,
-           case when ${names(`~* $${pPhrase}`)} or ${trg} ~* $${pPhraseF} then 0 else 1 end,
+           case when t.typed then 0 else 1 end,
+           case when t.typed then 0 else
+             (${wsF.map((_, i) => `coalesce(regexp_instr(t.trg, $${pStartsX + i}), 0)`).join(" + ")}) end,
+           case when ${names(`~* $${pWord}`)} or t.trg ~* $${pWordF} then 0 else 1 end,
+           case when ${names(`~* $${pPhrase}`)} or t.trg ~* $${pPhraseF} then 0 else 1 end,
            case when ${names(`~* all(${each(o + ws.length + 1, ws.length)})`)}
-                  or ${trg} ~* all(${each(b2 + wsF.length, wsF.length)}) then 0 else 1 end,
+                  or t.trg ~* all(${each(b2 + wsF.length, wsF.length)}) then 0 else 1 end,
            ${shownLen}, name
-         limit $${pLimit}`,
+         limit $${pLimit}`;
+      const rows = await sql.unsafe(
+        stmt,
         [SEARCH_FOLD_FROM, SEARCH_FOLD_TO, searchLang,
           ...starts, ...wholes, `^(${forms.flat().join("|")})(e?s)?\\M`,
           `^${forms.map((fs) => `\\m(${fs.join("|")})(e?s)?`).join("[^[:alnum:]]+")}`, like,
