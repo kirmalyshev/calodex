@@ -78,7 +78,9 @@ export const bearerEpochNow = (): number => bearerEpoch;
  * Forgetting the bearer is not signing out. The `/start` session cookie is HttpOnly, so this script
  * cannot clear it and it stays valid; the next press of "Sign in" would answer 303 to the diary and
  * mint a fresh bearer from the same session. On a shared browser that is the next person reading
- * the last person's diary. The route revokes every token on the account and clears the cookie.
+ * the last person's diary. The route ends THIS browser's session — the cookie's token and every
+ * bearer minted from it — and clears the cookie. The phone and other browsers stay signed in;
+ * ending those is "Sign out everywhere" (calodex#5534).
  */
 export async function signOut(): Promise<void> {
   try {

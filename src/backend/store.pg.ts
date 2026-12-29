@@ -968,6 +968,11 @@ create table if not exists tokens (
 --
 -- Added separately, like every other column here, so a host deployed before this gains it on boot.
 alter table tokens add column if not exists ttl_ms bigint;
+-- WHICH session this token was minted from, as the parent's hash — never the token. The browser's
+-- bearer is minted from the session cookie, and "Sign out of this browser" (calodex#5534) ends the
+-- cookie and every token that came from it, so the link has to live on the row. NULL is every token
+-- minted before this column existed, every phone, and every session cookie itself.
+alter table tokens add column if not exists parent_hash text;
 -- Migration off the plaintext column, for a host deployed before this existed.
 --
 -- Lossless on purpose: the old rows hold the token itself, so its hash is computable and every
@@ -2545,6 +2550,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   bonusUntil: 0,
   bankedDays: 0,
   recordReferralShare: 0,
+  revokeBrowserSession: 0,
   revokeTokensFor: 0,
   addIdentity: 0,
   setIdentityEmail: 0,
@@ -3610,11 +3616,12 @@ export async function postgresStore(
       return id;
     },
 
-    async issueToken(userId, ttlMs) {
+    async issueToken(userId, ttlMs, parentToken) {
       const token = newSessionToken();
       const at = new Date(now());
-      await sql`insert into tokens (token_hash, user_id, created_at, last_used_at, ttl_ms)
-                values (${await hashToken(token)}, ${userId}, ${at}, ${at}, ${ttlMs ?? null})`;
+      await sql`insert into tokens (token_hash, user_id, created_at, last_used_at, ttl_ms, parent_hash)
+                values (${await hashToken(token)}, ${userId}, ${at}, ${at}, ${ttlMs ?? null},
+                        ${parentToken === undefined ? null : await hashToken(parentToken)})`;
       // Minting is rare — a first launch, a sign-in, a 401 recovery — so this is the one write path
       // that can afford to sweep, and it means the table stays bounded without a scheduler.
       //
@@ -3777,6 +3784,22 @@ export async function postgresStore(
           returning id`;
         return deleted.length > 0 ? "account-deleted" : "removed";
       });
+    },
+
+    async revokeBrowserSession(userId, token) {
+      const parent = await hashToken(token);
+      // Three rows of one browser, and no fourth:
+      //  - the cookie's own token — the session itself;
+      //  - every bearer minted FROM it, known by the parent hash written at the mint;
+      //  - this account's bearers with a browser lifetime and no parent — minted before the link
+      //    existed. Only browser bearers carry `ttl_ms` at all, and losing one is invisible: its
+      //    tab re-mints from its cookie on the next 401, writes included, while the cookie lives.
+      //    Keeping them instead would be a live credential "sign out of this browser" failed to end.
+      await sql`delete from tokens
+                where user_id = ${userId}
+                  and (token_hash = ${parent}
+                       or parent_hash = ${parent}
+                       or (ttl_ms is not null and parent_hash is null))`;
     },
 
     async revokeTokensFor(userId) {

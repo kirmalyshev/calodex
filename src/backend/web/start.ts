@@ -1700,7 +1700,8 @@ async function routeStart(
   //
   // A SECOND TOKEN, NOT THE COOKIE'S OWN VALUE. The session cookie is HttpOnly precisely so script
   // cannot read it; handing its value back would undo that. A separate token means the cookie
-  // never enters JavaScript and the two can be revoked apart.
+  // never enters JavaScript and the two can be revoked apart — and the mint records WHICH session
+  // it came from, as the parent's hash, so sign-out can end exactly that family (calodex#5534).
   //
   // IN THE BODY, NEVER IN A URL. A bearer in a query string lands in history, in a `Referer` and in
   // every log between here and the browser — the thing this document refuses by name.
@@ -1715,14 +1716,17 @@ async function routeStart(
   // answered 303 to the diary and minted a fresh bearer from the SAME session. On a shared browser
   // that is the next person reading the last person's diary, having supplied no credential.
   //
-  // `revokeTokensFor`, not `revokeToken`: the page holds a SECOND credential minted from this same
-  // session above, and there is no way for it to hand that one back. "Sign out of this browser"
-  // that leaves a live bearer behind is a promise the product does not keep.
+  // `revokeBrowserSession`, not `revokeToken`: the page holds a SECOND credential minted from this
+  // same session above, and there is no way for it to hand that one back — so the store follows
+  // the parent link written at the mint and ends the cookie's token and every bearer that came
+  // from it. And not `revokeTokensFor` either (calodex#5534): the panel promises "Sign out of
+  // this browser", and the sweep that ends the phone in the person's pocket is the OTHER row,
+  // "Sign out everywhere".
   //
   // A POST, like every other write here: a GET that ends a session is a session another site can
   // end with an <img> tag.
   if (req.method === "POST" && pathname === `${START_PREFIX}/session/signout`) {
-    await ctx.store.revokeTokensFor(userId);
+    await ctx.store.revokeBrowserSession(userId, session);
     const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
     // Cleared on the way out, so the browser stops presenting a token that is already dead.
     headers.append("set-cookie", clearCookie(SESSION_COOKIE, secure));
@@ -1734,7 +1738,7 @@ async function routeStart(
     // cookie on every page load and after any 401, so the long one buys the browser nothing and
     // leaves a working credential behind for every tab anybody ever opened — on the origin that
     // also serves the admin. See `BROWSER_SESSION_TTL_MS`.
-    return new Response(JSON.stringify({ token: await ctx.store.issueToken(userId, BROWSER_SESSION_TTL_MS) }), {
+    return new Response(JSON.stringify({ token: await ctx.store.issueToken(userId, BROWSER_SESSION_TTL_MS, session) }), {
       headers: {
         "content-type": "application/json",
         // Not a page, and not something an intermediary may keep.
