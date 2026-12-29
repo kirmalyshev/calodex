@@ -25,7 +25,7 @@ const KEYS = [
   "welcomeTitle", "welcomeSub", "welcomeBack",
   "subscribingPhone",
   "goalCtaPhone", "subscribePhone", "heldTitle", "heldNote",
-  "trialEnds", "trialEndsNote", "trialEndsCancel", "renewsLabelPhone",
+  "trialEnds", "trialEndsNote", "trialEndsCancel",
   "lapsedTitlePhone",
   "closeLabel", "restoreLink", "redeemLink", "termsLink", "privacyLink",
   "plansFreeTitle", "plansUnlockTitle", "planSave", "billedYearly", "perMonthShort",
@@ -278,7 +278,6 @@ describe("PAY_COPY", () => {
     expect(en.trialEnds).toBe("Your free trial ends tomorrow");
     expect(en.trialEndsNote).toBe("Then {renewal}. Cancel today and nothing is charged.");
     expect(en.trialEndsCancel).toBe("Cancel today and nothing is charged.");
-    expect(en.renewsLabelPhone).toBe("Renews");
     // pay-lapsed (phone)
     expect(en.lapsedTitlePhone).toBe("Your subscription has ended");
     // every modal board's chrome and the legal footer
