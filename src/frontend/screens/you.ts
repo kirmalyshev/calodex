@@ -1039,10 +1039,9 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         nodes.push(statRow(you.subscription, you.subscriptionFree));
       }
       if (bonus === null && e.active) nodes.push(el("p", "t13 m mnote", e.source === "web" ? you.subscriptionOnWeb : you.web.subscriptionWithApple));
-      // The close control is outside `body`; the rows alone are replaced, at the scroll they had.
-      const scroll = body.scrollTop;
+      // The close control is outside `body`, and the panel's own scroll is above both: replacing
+      // these rows takes neither away.
       body.replaceChildren(...nodes);
-      body.scrollTop = scroll;
     };
     draw(me!);
 

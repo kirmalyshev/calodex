@@ -29,13 +29,13 @@ const stubProfile = async (page: Page, edit: Edit, fails: () => boolean = () => 
   return { count: () => count, reset: () => { count = 0; } };
 };
 
-const trial = (body: ProfileResponse, ends: Date): void => {
+const trial = (body: ProfileResponse, ends: Date, daysLeft = 2): void => {
   body.entitlement = {
     ...body.entitlement,
     active: true,
     expiresAt: ends.toISOString(),
     trial: true,
-    trialDaysLeft: 2,
+    trialDaysLeft: daysLeft,
     lapsed: false,
     productId: "yearly",
     source: "app_store",
@@ -147,6 +147,31 @@ test("a failed return read leaves the panel as it was, without an error", async 
   await page.waitForTimeout(100);
   await expect(panel).toContainText("Your free trial");
   await expect(panel.locator(".error, .notice")).toHaveCount(0);
+});
+
+
+test("a return read keeps the panel's scroll place", async ({ inWebApp: page }) => {
+  await page.setViewportSize({ width: 390, height: 280 });
+  const firstEnds = new Date(Date.now() + 2 * DAY_MS);
+  const laterEnds = new Date(Date.now() + 5 * DAY_MS);
+  let daysLeft = 2;
+  const reads = await stubProfile(page, (body) => trial(body, daysLeft === 2 ? firstEnds : laterEnds, daysLeft));
+  const panel = await openSubscription(page);
+  await expect(panel).toContainText("Your free trial");
+  const before = await panel.innerText();
+  const scroll = await panel.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  expect(scroll).toBeGreaterThan(0);
+
+  daysLeft = 5;
+  reads.reset();
+  await tabReturns(page);
+
+  await expect(panel).not.toHaveText(before);
+  expect(reads.count()).toBe(1);
+  expect(await panel.evaluate((el) => el.scrollTop)).toBe(scroll);
 });
 
 test("nothing is read for the panel once it is closed", async ({ inWebApp: page }) => {
