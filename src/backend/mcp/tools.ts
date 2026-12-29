@@ -10,7 +10,8 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  DIARY_RANGE_MAX_DAYS, FOOD_SEARCH_LIMIT, MAX_FOOD_QUERY, MAX_ITEM_NAME, MAX_USER_LINE, TRANSLATED_FOOD_LANGS, WEIGHT_RANGES,
+  DIARY_RANGE_MAX_DAYS, FOOD_SEARCH_LIMIT, MAX_FOOD_QUERY, MAX_ITEM_NAME, MAX_USER_LINE, WEIGHT_RANGES,
+  foodNameIn,
   dateMinus, dayBudget, isCalendarDate, isEditMealRequest, localDate, localTime, macroLeft, mealIsGuessed,
   type EditMealRequest, type MealAnalysis, type MealRecord,
 } from "@eait/shared";
@@ -102,11 +103,10 @@ async function getWeights(deps: EngineDeps, userId: string, range: (typeof WEIGH
 async function searchFoods(deps: EngineDeps, userId: string, query: string, limit: number | undefined): Promise<Answer> {
   if (query.trim() === "") return { refused: "query required" };
   const r = await foodSearch(deps, userId, query, limit);
-  // For a ru/es account the rows were folded by `names[lang] ?? name` — the answer names THAT
-  // name so the agent sees the name the account sees; other languages keep the English answer.
+  // The rows were folded by the name the account sees — the answer names THAT name, through the
+  // same foodNameIn the row uses (calodex#1450).
   const lang = r.lang;
-  const shown = (f: (typeof r.foods)[number]): string =>
-    (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? (f.names[lang] ?? f.name) : (f.name_en ?? f.name);
+  const shown = (f: (typeof r.foods)[number]): string => foodNameIn(f, lang);
   return { ok: {
     foods: r.foods.map((f) => ({
       id: f.id, name: normalizePromptText(shown(f)), source: f.source,

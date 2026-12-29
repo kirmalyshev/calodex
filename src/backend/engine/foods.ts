@@ -9,7 +9,7 @@
 
 import {
   FOOD_SEARCH_LIMIT, FOOD_SEARCH_MAX_LIMIT, TRANSLATED_FOOD_LANGS, foodAttributions, foldSearchMarks,
-  isLoggableFood, type FoodRef, type FoodSearchResponse, type OffProduct, type ProductResponse,
+  foodNameIn, isLoggableFood, type FoodRef, type FoodSearchResponse, type OffProduct, type ProductResponse,
 } from "@eait/shared";
 import { fetchFooddbProduct } from "../foods/product-api.ts";
 import { offProductFromResolved } from "../foods/product.ts";
@@ -29,10 +29,6 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
  * together; two rows whose shown names still differ stay apart — no similarity guessing.
  */
 const sameFood = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-
-/** The name a person in `lang` sees on this row — what the fold compares and the clients show. */
-const shownName = (row: FoodRef, lang: string): string =>
-  (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? (row.names[lang] ?? row.name) : row.name;
 
 /** A table's preference, earliest first — the same list grounding picks with, so search and photo agree. */
 const tableRank = (source: string) => {
@@ -56,7 +52,7 @@ const dedupeFoods = (rows: FoodRef[], lang: string): FoodRef[] => {
   const result: FoodRef[] = [];
   const at = new Map<string, number>();
   for (const row of rows) {
-    const shown = shownName(row, lang);
+    const shown = foodNameIn(row, lang);
     const key = sameFood(
       (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? foldSearchMarks(shown) : shown);
     const i = at.get(key);
