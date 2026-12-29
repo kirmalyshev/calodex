@@ -109,15 +109,20 @@ describe("food search row's spoken name (#1448)", () => {
       const field = sheet.querySelector("input")!;
       field.value = "творог";
       field.fire("input");
-      await new Promise((r) => setTimeout(r, 400)); // DEBOUNCE_MS + api round trip
-      const row = sheet.querySelector(".fs-row")!;
+      let row: FakeEl | null = null;
+      for (let i = 0; i < 100 && !row; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        row = sheet.querySelector(".fs-row");
+      }
       expect(row).toBeTruthy();
-      const shown = row.querySelector("b")!.textContent;
-      const spoken = row.querySelector(".fs-add")!.getAttribute("aria-label");
+      const shown = row!.querySelector("b")!.textContent;
+      const spoken = row!.querySelector(".fs-add")!.getAttribute("aria-label");
       expect(shown).toBe("творог");
       expect(spoken).toContain("творог");
       expect(spoken).not.toContain("Tvorog");
     } finally {
+      const { forget } = await import("../api.ts");
+      forget();
       g.document = was.document; g.DOMParser = was.DOMParser; g.fetch = was.fetch;
     }
   });
