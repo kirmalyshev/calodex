@@ -10,7 +10,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
-  DIARY_RANGE_MAX_DAYS, FOOD_SEARCH_LIMIT, MAX_FOOD_QUERY, MAX_ITEM_NAME, MAX_USER_LINE, WEIGHT_RANGES,
+  DIARY_RANGE_MAX_DAYS, FOOD_SEARCH_LIMIT, MAX_FOOD_QUERY, MAX_ITEM_NAME, MAX_USER_LINE, TRANSLATED_FOOD_LANGS, WEIGHT_RANGES,
   dateMinus, dayBudget, isCalendarDate, isEditMealRequest, localDate, localTime, macroLeft, mealIsGuessed,
   type EditMealRequest, type MealAnalysis, type MealRecord,
 } from "@eait/shared";
@@ -102,9 +102,14 @@ async function getWeights(deps: EngineDeps, userId: string, range: (typeof WEIGH
 async function searchFoods(deps: EngineDeps, userId: string, query: string, limit: number | undefined): Promise<Answer> {
   if (query.trim() === "") return { refused: "query required" };
   const r = await foodSearch(deps, userId, query, limit);
+  // The rows were folded by the name a ru/es account sees, so the answer names that name —
+  // answering name_en would show the survivor's English name for a fold the account never saw.
+  const lang = (await deps.store.getProfile(userId))?.lang ?? "en";
+  const shown = (f: (typeof r.foods)[number]): string =>
+    (TRANSLATED_FOOD_LANGS as readonly string[]).includes(lang) ? (f.names[lang] ?? f.name_en ?? f.name) : (f.name_en ?? f.name);
   return { ok: {
     foods: r.foods.map((f) => ({
-      id: f.id, name: normalizePromptText(f.name_en ?? f.name), source: f.source,
+      id: f.id, name: normalizePromptText(shown(f)), source: f.source,
       per_100g: { kcal: f.kcal_per_100g, protein_g: f.protein_g_per_100g, carbs_g: f.carbs_g_per_100g, fat_g: f.fat_g_per_100g },
       portions: f.portions, attribution: f.attribution,
     })),
