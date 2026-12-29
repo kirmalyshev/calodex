@@ -26,7 +26,7 @@ import {
 } from "./auth/tokens.ts";
 import { timingSafeEqual } from "./auth/timingsafe.ts";
 import { syncShippedPrompts } from "./llm/prompt.ts";
-import { buildFoodIndex, searchFoodForms, searchFoodWords, searchWordExtras, extraTail } from "./food-index.ts";
+import { buildFoodIndex, searchFoodForms, searchFoodWords, searchPairTargets, searchWordExtras, extraTail } from "./food-index.ts";
 import { type ChatMessage,
   ADMIN_METRICS_MAX_DAYS, ADMIN_USER_PAGE_MAX,
   PORTION_PRIOR_ROWS, blankProfile, decidePurchase, decideReferralReward, decideTransfer, freeDays, mergeEntitlements, portionPriorsFrom, storeDeadline, type AdminUserRow, type FunnelAggregate,
@@ -5481,11 +5481,12 @@ export async function postgresStore(
         const eng = ["name", "coalesce(name_de, '')", "coalesce(name_en, '')"];
         const pos = ["lower(name)", "lower(coalesce(name_de, ''))", "lower(coalesce(name_en, ''))"];
         const trg = `translate(lower(coalesce(names->>$3, '')), $1, $2)`;
-        // calodex#1446 — the word's pair targets and inflection stems widen the match only:
-        // each extra carries its own bounded tail between word edges, so it can never land
-        // inside another word ("higa" in "hígado"), and it holds no position under the TYPED
-        // needle, so every direct hit still ranks ahead.
-        const extras = searchWordExtras(needleF!, searchLang);
+        // calodex#1446 — the word's pair targets widen the match; its inflection forms join
+        // only when the word itself fired a pair (calodex#1455). Each
+        // extra carries its own bounded tail between word edges, so it can never land inside
+        // another word ("col" in "brócoli"), and it holds no position under the TYPED needle,
+        // so every direct hit still ranks ahead.
+        const extras = searchWordExtras(needleF!, searchLang, searchPairTargets(needleF!, searchLang).length > 0);
         const xRe = extras.length === 0 ? null
           : `\\m(${extras.map((e) => `${e}${extraTail(e, searchLang)}\\M`).join("|")})`;
         const rows = await sql.unsafe(
@@ -5556,7 +5557,12 @@ export async function postgresStore(
       // edge (\M), so a stem can never land inside another word ("higa" in "hígado", "col" in
       // "cola"). The superset opens one alternative per extra, so the prefilter stays a
       // superset of the widened reach too (#1444's bug shape).
-      const extrasF = wsF.map((w) => searchWordExtras(w, searchLang));
+      // calodex#1455 — a word's inflection forms fire only when a word of the query fired a
+      // pair (its own trigger counts: "картошка" keeps "картошкой"); on a pair-less query the
+      // stripped endings land on different foods ("печенье"→"печень", "patos"→"patas"), so
+      // they stay off.
+      const anyPairedF = wsF.some((w) => searchPairTargets(w, searchLang).length > 0);
+      const extrasF = wsF.map((w) => searchWordExtras(w, searchLang, anyPairedF));
       const startsX = formsF.map((fs, i) =>
         `\\m(${[...fs, ...extrasF[i]!.map((e) => `${e}${extraTail(e, searchLang)}\\M`)].join("|")})`);
       const pStartsX = pLikeF + 1;                               // $pStartsX .. +n
@@ -5595,7 +5601,7 @@ export async function postgresStore(
          order by
            case when t.typed then 0 else 1 end,
            case when t.typed then 0 else
-             (${wsF.map((_, i) => `coalesce(regexp_instr(t.trg, $${pStartsX + i}), 0)`).join(" + ")}) end,
+             (${wsF.map((_, i) => `coalesce(regexp_instr(t.trg, $${pStartsX + i}), 0)`).join(" + ")} + length(t.trg)) end,
            case when ${names(`~* $${pWord}`)} or t.trg ~* $${pWordF} then 0 else 1 end,
            case when ${names(`~* $${pPhrase}`)} or t.trg ~* $${pPhraseF} then 0 else 1 end,
            case when ${names(`~* all(${each(o + ws.length + 1, ws.length)})`)}

@@ -151,28 +151,44 @@ const ruStems = (w: string): string[] => {
   return stems;
 };
 
-/** The forms a folded Spanish word gains — the adjective plural's other gender, only: the
- * singular o/a swap invents different words ("pato"→"pata", "vino"→"viña"), so it stays out. */
+/** The forms a folded Spanish word gains — the other grammatical gender and its plurals. On a
+ * word alone the swap invents different words ("pato"→"pata", "vino"→"viña"), so the caller
+ * asks for it only when another word of the query fired a pair (calodex#1455). */
 const esForms = (w: string): string[] => {
   const out: string[] = [];
   const swap = (s: string, end: string, to: string) => { if (s.endsWith(end)) out.push(`${s.slice(0, -end.length)}${to}`); };
   swap(w, "os", "as"); swap(w, "as", "os");
+  swap(w, "o", "a"); swap(w, "a", "o");
   for (const s of [...out]) out.push(singular(s));
   return out;
 };
 
 /**
- * The EXTRA forms a folded query word matches in a translated language (calodex#1446): its
- * pair targets and its inflection stems. These are tier two — a row needing only them ranks
- * below every row matching the word's own `searchFoodForms`, so widening can never push a
- * direct hit down. Other languages get nothing: their statements stay byte for byte.
+ * The pair targets a folded query word fires — the word itself must take the trigger's stem
+ * at a word edge ("papa" and "papas" fire "papa→patat"; "papaya" never does).
  */
-export const searchWordExtras = (foldedWord: string, lang: string): string[] => {
-  const out = new Set<string>(
-    lang === "ru" ? ruStems(foldedWord) : lang === "es" ? esForms(foldedWord) : []);
+export const searchPairTargets = (foldedWord: string, lang: string): string[] => {
+  const out = new Set<string>();
   for (const [trigger, targets] of Object.entries(SEARCH_WORD_PAIRS[lang] ?? {}))
     if (takesTail(foldedWord, trigger, lang))
       for (const t of targets) out.add(t);
+  return [...out];
+};
+
+/**
+ * The EXTRA forms a folded query word matches in a translated language (calodex#1446): its
+ * pair targets, and — only when `inflect`, i.e. a word of the query fired a pair, its own
+ * trigger included (calodex#1455) — its inflection stems and gender forms. On a pair-less
+ * query the endings land on different foods ("печенье"→liver, "pato"→feet), so they stay off. These are tier
+ * two — a row needing only them ranks below every row matching the word's own
+ * `searchFoodForms`, so widening can never push a direct hit down. Other languages get
+ * nothing: their statements stay byte for byte.
+ */
+export const searchWordExtras = (foldedWord: string, lang: string, inflect: boolean): string[] => {
+  const out = new Set(searchPairTargets(foldedWord, lang));
+  if (inflect)
+    for (const f of lang === "ru" ? ruStems(foldedWord) : lang === "es" ? esForms(foldedWord) : [])
+      out.add(f);
   return [...out];
 };
 
