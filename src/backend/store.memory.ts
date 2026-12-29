@@ -410,7 +410,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
   // where the sign-in flows get driven, so it is the environment where that would be noticed last.
   // `ttlMs` is the row's OWN idle lifetime and undefined means the store's (#407). Postgres holds
   // the same thing in a nullable column, so both implementations answer the same question.
-  const tokens = new Map<string, { userId: string; lastUsedAt: number; ttlMs?: number }>();
+  const tokens = new Map<string, { userId: string; lastUsedAt: number; ttlMs?: number; parentHash?: string }>();
   const meals = new Map<string, MealRecord>(); // mealId -> record
   // Must match `NUMBER_COLUMNS` in store.pg.ts: the writes that move a meal's version.
   const NUMBER_KEYS = new Set(["items", "kcal", "protein_g", "carbs_g", "fat_g", "satfat_g", "fiber_g", "sugar_g", "sodium_mg", "verdicts", "notes", "corrected", "model", "confidence", "portions"]);
@@ -950,10 +950,11 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       return userId;
     },
 
-    async issueToken(userId, ttlMs) {
+    async issueToken(userId, ttlMs, parentToken) {
       const token = newSessionToken();
       tokens.set(await hashToken(token), {
         userId, lastUsedAt: now(), ...(ttlMs === undefined ? {} : { ttlMs }),
+        ...(parentToken === undefined ? {} : { parentHash: await hashToken(parentToken) }),
       });
       prune();
       return token;
@@ -1046,6 +1047,17 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (identities.some((i) => i.userId === userId && signsIn(i.provider))) return "removed";
       eraseUser(userId);
       return "account-deleted";
+    },
+
+    async revokeBrowserSession(userId, token) {
+      // The mirror of store.pg.ts, down to the legacy sweep — see the comment there.
+      const parent = await hashToken(token);
+      for (const [h, row] of tokens) {
+        if (row.userId !== userId) continue;
+        if (h === parent || row.parentHash === parent || (row.ttlMs !== undefined && row.parentHash === undefined)) {
+          tokens.delete(h);
+        }
+      }
     },
 
     async revokeTokensFor(userId) {

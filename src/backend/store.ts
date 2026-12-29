@@ -1485,8 +1485,13 @@ export interface Store {
    * `BROWSER_SESSION_TTL_MS` (#407): it is re-minted from the session cookie on every page load,
    * so six idle months would be a credential nobody needs outliving the tab it was made for — and
    * it is minted on the origin that also serves the admin.
+   *
+   * `parentToken` is the session the new token is minted FROM — the `/start` cookie behind a
+   * browser bearer. The store keeps `hashToken()` of it, never the token, and it is what "Sign
+   * out of this browser" (calodex_app#5534) follows: the session ends, and every token minted from it
+   * ends with it. Absent is a token that belongs to nobody else — a phone's, or the cookie's own.
    */
-  issueToken(userId: string, ttlMs?: number): Promise<string>;
+  issueToken(userId: string, ttlMs?: number, parentToken?: string): Promise<string>;
   /**
    * Resolve a bearer token to a user id, or null. The ONLY way a request becomes a userId.
    *
@@ -1608,6 +1613,19 @@ export interface Store {
     provider: Provider,
     subject: string,
   ): Promise<"removed" | "account-deleted" | "not-found">;
+  /**
+   * End ONE browser session: the cookie's token, every bearer minted from it, and this account's
+   * bearers that carry a browser lifetime with no parent — minted before the link existed, and
+   * indistinguishable from one this browser owns. A bearer of another browser in that shape goes
+   * with them: its tab re-mints from its own cookie on the next 401, writes included, so the cost
+   * is one round trip — where keeping it would be a live credential the sign-out failed to end.
+   *
+   * The phone, the other browsers' sessions and every other account are untouched; "sign out
+   * everywhere" is `revokeTokensFor`. Scoped by `userId` like every other write, and ending a
+   * session that is already ended ends nothing more.
+   */
+  revokeBrowserSession(userId: string, token: string): Promise<void>;
+
   /**
    * Drop every token of one account. Sign-out on every device the person ever used.
    *

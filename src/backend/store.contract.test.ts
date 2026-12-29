@@ -3995,6 +3995,103 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getProfile(u)).not.toBeNull();
     });
 
+    it("ends ONE browser session — its cookie, its bearers and the legacy unmigrated ones — and nothing else (calodex_app#5534)", async () => {
+      // THE PROMISE: "Sign out of this browser" ends THIS browser. The cookie is the session, the
+      // bearers are minted from it with `BROWSER_SESSION_TTL_MS`, and a bearer minted before the
+      // deploy has no parent recorded — it is still this account's, and the browser re-mints it
+      // from the cookie on the next 401, so losing it is invisible while the cookie lives.
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const other = (await s.upsertDeviceUser(device(), "en")).userId;
+
+      const phone = await s.issueToken(u);
+      const cookieA = await s.issueToken(u);
+      // Two tabs of browser A: one session, a bearer each, both minted FROM the cookie.
+      const bearerA1 = await s.issueToken(u, 3_600_000, cookieA);
+      const bearerA2 = await s.issueToken(u, 3_600_000, cookieA);
+      // Browser B of the same account, signed in on its own.
+      const cookieB = await s.issueToken(u);
+      const bearerB = await s.issueToken(u, 3_600_000, cookieB);
+      // A bearer minted before the deploy: a browser lifetime and no parent.
+      const legacy = await s.issueToken(u, 3_600_000);
+      // Another account, in every shape the first one has.
+      const otherPhone = await s.issueToken(other);
+      const otherCookie = await s.issueToken(other);
+      const otherBearer = await s.issueToken(other, 3_600_000, otherCookie);
+      const otherLegacy = await s.issueToken(other, 3_600_000);
+
+      await s.revokeBrowserSession(u, cookieA);
+
+      // Browser A is over, all of it.
+      expect(await s.userIdForToken(cookieA)).toBeNull();
+      expect(await s.userIdForToken(bearerA1)).toBeNull();
+      expect(await s.userIdForToken(bearerA2)).toBeNull();
+      // The legacy bearer goes too — see the header. Nobody can tell which browser it belonged to,
+      // and keeping it would be a live credential "sign out of this browser" failed to end.
+      expect(await s.userIdForToken(legacy)).toBeNull();
+
+      // The phone, browser B, and the other account — in every shape — are untouched.
+      expect(await s.userIdForToken(phone)).toBe(u);
+      expect(await s.userIdForToken(cookieB)).toBe(u);
+      expect(await s.userIdForToken(bearerB)).toBe(u);
+      expect(await s.userIdForToken(otherPhone)).toBe(other);
+      expect(await s.userIdForToken(otherCookie)).toBe(other);
+      expect(await s.userIdForToken(otherBearer)).toBe(other);
+      expect(await s.userIdForToken(otherLegacy)).toBe(other);
+    });
+
+    it("a bearer with no parent survives the ending of a session it was never minted from", async () => {
+      // The phone's shape, pinned directly: no browser lifetime, no parent, so neither half of the
+      // sweep can reach it — not the children of the cookie, and not the legacy bearers.
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const phone = await s.issueToken(u);
+      const cookie = await s.issueToken(u);
+      await s.revokeBrowserSession(u, cookie);
+      expect(await s.userIdForToken(phone)).toBe(u);
+    });
+
+    it("signing out everywhere still ends every session of the account, children included", async () => {
+      // `revokeTokensFor` is the lost-phone answer and stays the whole sweep: a bearer is a row of
+      // this account like any other, parent or not.
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const cookie = await s.issueToken(u);
+      const bearer = await s.issueToken(u, 3_600_000, cookie);
+      const phone = await s.issueToken(u);
+
+      await s.revokeTokensFor(u);
+
+      expect(await s.userIdForToken(cookie)).toBeNull();
+      expect(await s.userIdForToken(bearer)).toBeNull();
+      expect(await s.userIdForToken(phone)).toBeNull();
+    });
+
+    it("a repeated sign-out and a merge of accounts break nothing", async () => {
+      // Ending an already-ended session is the second click of a double-clicker: nothing left of
+      // it, and nothing else taken with it.
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const cookie = await s.issueToken(u);
+      const bearer = await s.issueToken(u, 3_600_000, cookie);
+      await s.revokeBrowserSession(u, cookie);
+      await s.revokeBrowserSession(u, cookie);
+      expect(await s.userIdForToken(bearer)).toBeNull();
+
+      // A merge deletes the anonymous account's tokens with the account, so a browser session
+      // ending afterwards belongs to the SURVIVOR — and still ends only its own browser.
+      const anon = (await s.upsertDeviceUser(device(), "en")).userId;
+      const real = (await s.upsertDeviceUser(device(), "en")).userId;
+      await s.mergeUsers(anon, real);
+      const realCookie = await s.issueToken(real);
+      const realBearer = await s.issueToken(real, 3_600_000, realCookie);
+      const realPhone = await s.issueToken(real);
+      await s.revokeBrowserSession(real, realCookie);
+      expect(await s.userIdForToken(realCookie)).toBeNull();
+      expect(await s.userIdForToken(realBearer)).toBeNull();
+      expect(await s.userIdForToken(realPhone)).toBe(real);
+    });
+
     it("MERGES meals across and DROPS the anonymous device identity", async () => {
       // The exact divergence that shipped between these two implementations. Dropping is required:
       // repointing would let plain device auth walk back in after a sign-out.
@@ -6351,6 +6448,29 @@ if (PG_URL) {
       // The column and the JSON agree on the last one — they are written in the same statement.
       const row = await stores[0]!.getOnboardingContent();
       expect(row?.en?.version).toBe(Math.max(...versions));
+    });
+  });
+
+  describe("the parent hash of a browser bearer (calodex_app#5534)", () => {
+    it("stores hashToken of the parent, never the token itself", async () => {
+      // POSTGRES ONLY, because it reads the table directly. What a dump may hold of a token is its
+      // hash — the parent link is no exception, or the row of a child hands whoever reads it the
+      // session it was minted from.
+      const store = await postgresStore(PG_URL, { maxConnections: TEST_POOL });
+      const u = (await store.upsertDeviceUser(device(), "en")).userId;
+      const cookie = await store.issueToken(u);
+      await store.issueToken(u, 3_600_000, cookie);
+
+      const sql = await rawSql();
+      const rows = await sql`select parent_hash from tokens where parent_hash is not null and user_id = ${u}`;
+      expect(rows).toHaveLength(1);
+      expect(String(rows[0]!.parent_hash)).toBe(await hashToken(cookie));
+      expect(String(rows[0]!.parent_hash)).not.toBe(cookie);
+      // And the parent itself carries none — only a token minted FROM another does.
+      const parents = await sql`select parent_hash from tokens where token_hash = ${await hashToken(cookie)}`;
+      expect(parents[0]!.parent_hash).toBeNull();
+      await sql.end();
+      await store.close();
     });
   });
 
