@@ -7,7 +7,7 @@ const src = await Bun.file(new URL("../screens/you.ts", import.meta.url)).text()
 
 test("the running trial's length comes from its own product's plan", () => {
   expect(src).toContain('const yearly = !e.productId || /year/i.test(e.productId);');
-  expect(src).toContain('me!.paywall?.yearly?.trialDays : me!.paywall?.monthly?.trialDays');
+  expect(src).toContain('current.paywall?.yearly?.trialDays : current.paywall?.monthly?.trialDays');
 });
 
 // The profile editor's Diet row (calodex_app#4027): the onboarding diets as one multi-select,

@@ -59,7 +59,7 @@ import { openWeighIn } from "../weigh.ts";
 import * as analytics from "../analytics.ts";
 import {
   patchProfile,
-  clear, COPY, el, forgetProfile, keptWords, lang, refusalWords, render, setHeldProposal,
+  clear, COPY, el, forgetProfile, keptWords, lang, onTabReturn, refreshProfile, refusalWords, render, setHeldProposal,
   setLastThread, sourcesRow, type Frame,
 } from "../shell.ts";
 import { profileBar } from "../shell.ts";
@@ -92,6 +92,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
 
   let saving = false;
   let drawing = 0;
+  let subscriptionRowEl: HTMLElement | null = null;
 
   /** One shared alert line for a refused write — under the card that asked for it. */
   const noticeFor = (): { notice: HTMLElement; tell: (w: string | null) => void } => {
@@ -305,12 +306,22 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       : optRow(you.subscription, subValue, () => { location.hash = "#/pay"; });
   };
 
+  const replaceSubscriptionRow = (): void => {
+    const oldRow = subscriptionRowEl;
+    if (oldRow?.isConnected !== true) return;
+    const next = subscriptionRow();
+    oldRow.replaceWith(next);
+    subscriptionRowEl = next;
+  };
+
   const rowsCard = (ids: IdentitiesResponse | null, noticeBox: { tell: (w: string | null) => void }): HTMLElement => {
     const card = el("div", "card flat urows");
     // Profile's one card — Milestones, Subscription, then the door to Settings.
     if (mode === "profile") {
       card.append(optRow(milestonesCopyFor(lang).title, "", () => { location.hash = "#/you/milestones"; }));
-      card.append(subscriptionRow());
+      const row = subscriptionRow();
+      subscriptionRowEl = row;
+      card.append(row);
       card.append(optRow(COPY.settings, "", () => { location.hash = "#/you/settings"; }));
       return card;
     }
@@ -972,51 +983,83 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
    * card is the trial state — the day off the server's `trialDaysLeft`, the length off the
    * host's plan (`TRIAL_DAYS` the fallback) — then the what-happens rows, "Then"
    * priced off the plan the trial rides on (`productId`), a plan the host never configured
-   * drawing no row. "free"/"ended" never reach this — their row goes to #/pay.
+   * drawing no row. "free"/"ended" never open it — their row goes to #/pay — but a live period can
+   * end while the panel is up, and the same rows then say so.
    */
   /** The active trial's length off the plan its product id names, `TRIAL_DAYS` the fallback —
       a monthly trial already sold stays honest while it runs even though new trials are Yearly-only. */
-  const trialLength = (): number => {
-    const e = me!.entitlement;
+  const trialLength = (current: ProfileResponse = me!): number => {
+    const e = current.entitlement;
     const yearly = !e.productId || /year/i.test(e.productId);
-    return (yearly ? me!.paywall?.yearly?.trialDays : me!.paywall?.monthly?.trialDays) || TRIAL_DAYS;
+    return (yearly ? current.paywall?.yearly?.trialDays : current.paywall?.monthly?.trialDays) || TRIAL_DAYS;
   };
 
   function openSubscription(): void {
-    const e = me!.entitlement;
-    const sub = subscriptionState(e);
-    // Sent only while a promo code or the referral week is the one grant keeping the account in.
-    const bonus = e.bonusUntil ?? null;
-    const { body } = openPanel(you.subscription);
-    if (sub.kind === "trial") {
-      const trialLen = trialLength();
-      const trialDay = Math.max(1, trialLen - sub.daysLeft);
-      const ends = e.expiresAt !== null ? weekdayDayMonthAt(lang, zone, new Date(e.expiresAt)) : null;
-      const card = el("div", "card flat");
-      card.append(el("span", "lab", you.phone.freeTrialTitle));
-      const day = el("div", "row between");
-      day.style.marginTop = "6px";
-      day.append(el("b", "d d22", fill(you.phone.dayOfTotal, { n: nWhole(trialDay), total: nWhole(trialLen) })));
-      if (ends !== null) day.append(el("span", "t13 m", fill(you.phone.untilDate, { date: ends })));
-      card.append(day);
-      const bar = el("div", "bar");
-      const fillEl = el("i", "");
-      fillEl.style.width = `${Math.min(100, (trialDay / trialLen) * 100)}%`;
-      bar.append(fillEl);
-      card.append(bar);
-      body.append(card, statRow(you.phone.beforeEnds, you.phone.weRemind));
-      const yearly = /year/i.test(e.productId ?? "");
-      const plan = yearly ? me!.paywall?.yearly : me!.paywall?.monthly;
-      // The web price is the web's: an App Store subscription renews at Apple's own.
-      if (plan && e.source !== "app_store") body.append(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
-    } else if (bonus !== null) {
-      body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
-    } else if (sub.kind === "until") {
-      body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) })));
-    } else if (sub.kind === "lifetime") {
-      body.append(statRow(you.subscription, you.subscriptionLifetime));
-    }
-    if (bonus === null) body.append(el("p", "t13 m mnote", e.source === "web" ? you.subscriptionOnWeb : you.web.subscriptionWithApple));
+    const uid = me!.profile.user_id;
+    let stop = (): void => {};
+    const { body } = openPanel(you.subscription, () => stop());
+
+    const draw = (current: ProfileResponse): void => {
+      const e = current.entitlement;
+      const sub = subscriptionState(e);
+      // Sent only while a promo code or the referral week is the one grant keeping the account in.
+      const bonus = e.bonusUntil ?? null;
+      const nodes: HTMLElement[] = [];
+      if (sub.kind === "trial") {
+        const trialLen = trialLength(current);
+        const trialDay = Math.max(1, trialLen - sub.daysLeft);
+        const ends = e.expiresAt !== null ? weekdayDayMonthAt(lang, zone, new Date(e.expiresAt)) : null;
+        const card = el("div", "card flat");
+        card.append(el("span", "lab", you.phone.freeTrialTitle));
+        const day = el("div", "row between");
+        day.style.marginTop = "6px";
+        day.append(el("b", "d d22", fill(you.phone.dayOfTotal, { n: nWhole(trialDay), total: nWhole(trialLen) })));
+        if (ends !== null) day.append(el("span", "t13 m", fill(you.phone.untilDate, { date: ends })));
+        card.append(day);
+        const bar = el("div", "bar");
+        const fillEl = el("i", "");
+        fillEl.style.width = `${Math.min(100, (trialDay / trialLen) * 100)}%`;
+        bar.append(fillEl);
+        card.append(bar);
+        nodes.push(card, statRow(you.phone.beforeEnds, you.phone.weRemind));
+        const yearly = /year/i.test(e.productId ?? "");
+        const plan = yearly ? current.paywall?.yearly : current.paywall?.monthly;
+        // The web price is the web's: an App Store subscription renews at Apple's own.
+        if (plan && e.source !== "app_store") nodes.push(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
+      } else if (bonus !== null) {
+        nodes.push(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
+      } else if (sub.kind === "until") {
+        nodes.push(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) })));
+      } else if (sub.kind === "lifetime") {
+        nodes.push(statRow(you.subscription, you.subscriptionLifetime));
+      } else if (sub.kind === "ended") {
+        nodes.push(statRow(you.subscription,
+          sub.date === null ? you.subscriptionEndedNoDate : fill(you.subscriptionEnded, { date: dayMonthAt(lang, zone, new Date(sub.date)) })));
+      } else {
+        nodes.push(statRow(you.subscription, you.subscriptionFree));
+      }
+      if (bonus === null && e.active) nodes.push(el("p", "t13 m mnote", e.source === "web" ? you.subscriptionOnWeb : you.web.subscriptionWithApple));
+      // The close control is outside `body`; the rows alone are replaced, at the scroll they had.
+      const scroll = body.scrollTop;
+      body.replaceChildren(...nodes);
+      body.scrollTop = scroll;
+    };
+    draw(me!);
+
+    // One return is one read. Its answer draws only while it is the panel's newest read, the panel
+    // is still open, and it is still the account the panel was opened for; a refused read leaves
+    // what is already drawn.
+    let reads = 0;
+    stop = onTabReturn(() => {
+      if (!body.isConnected) return;
+      const mine = ++reads;
+      void refreshProfile().then((fresh) => {
+        if (mine !== reads || !body.isConnected || fresh.profile.user_id !== uid) return;
+        me = fresh;
+        draw(fresh);
+        replaceSubscriptionRow();
+      }).catch(() => {});
+    });
   }
 
   /**
