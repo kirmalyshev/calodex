@@ -152,3 +152,10 @@ test("single picks are radios in a named radiogroup, multi picks stay toggles", 
   expect(src).toContain('b.setAttribute("role", "radio");\n      b.setAttribute("aria-checked", String(held));');
   expect(src).not.toContain('b.setAttribute("aria-pressed", String(held));');
 });
+
+test("an active paid period shows access until the date without promising renewal", () => {
+  const panel = src.slice(src.indexOf("function openSubscription()"));
+  const paid = panel.split('else if (sub.kind === "until") {')[1]!.split("} else")[0]!;
+  expect(paid).not.toContain("renewsLabelPhone");
+  expect(paid).toContain("statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) }))");
+});

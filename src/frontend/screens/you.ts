@@ -1012,7 +1012,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     } else if (bonus !== null) {
       body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
     } else if (sub.kind === "until") {
-      body.append(statRow(pay.renewsLabelPhone, weekdayDayMonthAt(lang, zone, new Date(sub.date))));
+      body.append(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) })));
     } else if (sub.kind === "lifetime") {
       body.append(statRow(you.subscription, you.subscriptionLifetime));
     }
