@@ -292,3 +292,32 @@ test("a newer failed read does not erase an older answer", async ({ inWebApp: pa
   await expect(panel).toContainText(`until ${shownDate(zone, answeredEnds)}`);
   await expect(panel).not.toContainText("Your free trial");
 });
+
+test("closing after a return hands focus back to the Subscription row", async ({ inWebApp: page }) => {
+  const trialEnds = new Date(Date.now() + 2 * DAY_MS);
+  const renewedEnds = new Date(Date.now() + 300 * DAY_MS);
+  let zone = "UTC";
+  let state: "trial" | "paid" = "trial";
+  const reads = await stubProfile(page, (body) => {
+    zone = body.timezone;
+    if (state === "trial") trial(body, trialEnds);
+    else paid(body, renewedEnds);
+  });
+  const row = page.getByRole("button", { name: /^Subscription/ });
+  await page.goto("/#/you");
+  await page.reload();
+  await expect(row).toBeVisible();
+  await row.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Subscription" });
+  await expect(panel).toContainText("Your free trial");
+
+  state = "paid";
+  reads.reset();
+  await tabReturns(page);
+  await expect(panel).toContainText(`until ${shownDate(zone, renewedEnds)}`);
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(row).toBeFocused();
+});
