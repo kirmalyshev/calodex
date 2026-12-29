@@ -81,7 +81,7 @@ export async function foodSearch(deps: EngineDeps, userId: string, query: string
   // Five times the cap (at most 200), so a group that folds does not eat the caller's limit.
   const foods = dedupeFoods(await deps.store.searchFoods(query.trim(), Math.min(cap * 5, 200), lang), lang)
     .slice(0, cap);
-  return { foods, attributions: foodAttributions(foods.map((f) => f.source)) };
+  return { foods, attributions: foodAttributions(foods.map((f) => f.source)), lang };
 }
 
 /**

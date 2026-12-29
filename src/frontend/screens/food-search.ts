@@ -9,6 +9,7 @@ import type { FoodSearchResponse } from "@eait/shared/contract";
 import type { FoodRef, MealLogged } from "@eait/shared";
 import { numbersCopyFor } from "../../shared/app/numbers-copy.ts";
 import { foodLogChoice, foodSearchCopyFor, isLoggableFood } from "../../shared/app/food-search-copy.ts";
+import { foodNameIn } from "../../shared/foods.ts";
 import { kcalNumbers } from "../../shared/lang.ts";
 import type { Lang } from "../../shared/types.ts";
 import { ApiError, api } from "../api.ts";
@@ -97,7 +98,7 @@ export function foodSearchSheet(o: FoodSearchOpts): HTMLElement {
     const txt = el("div", "fs-txt");
     const fail = el("div", "fs-fail");
     fail.hidden = true;
-    const name = f.names[o.lang] ?? (o.lang === "de" ? f.name_de : o.lang === "en" ? f.name_en : null) ?? f.name;
+    const name = foodNameIn(f, o.lang);
     txt.append(
       el("b", "", name),
       el("div", "fs-sub", fill(c.serving, { label: ch.label ?? c.hundredGrams, kcal: num(ch.kcal) })),
