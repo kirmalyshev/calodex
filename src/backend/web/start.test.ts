@@ -3761,7 +3761,10 @@ describe("the session account, before and after sign-up (S8)", () => {
       items: [{ name: "Rice", grams: 200 }], kcal: 300, protein_g: 5, carbs_g: 60, fat_g: 2, satfat_g: 1, fiber_g: 1,
       sugar_g: 1, sodium_mg: 100, verdicts: {}, healthScore: null, confidence: "high", notes: "", corrected: false, model: "test",
     });
-    /** Where the provider callback sends a session that signs in again as `subject`. */
+    /** Where the provider callback sends a session that signs in again as `subject` — and the
+     * cookie it answers, which is what the browser carries afterwards: the sign-in ends the
+     * session it replaces (calodex_app#5534), so handing the OLD one forward is not what a
+     * browser does. */
     const callbackLocation = async (subject: string, session: string) => {
       const start = await post("/start/auth/apple", { terms: "yes" }, session);
       const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
@@ -3769,7 +3772,7 @@ describe("the session account, before and after sign-up (S8)", () => {
         `/start/auth/apple/callback?code=${subject}&state=${encodeURIComponent(state)}`,
         `${cookieFrom(start, "eait_oauth")}; ${session}`);
       expect(back.status).toBe(303);
-      return back.headers.get("location");
+      return { location: back.headers.get("location"), cookie: cookieFrom(back, "eait_web") };
     };
     // The web has no web app in this file's router, so the product is the chat.
     const PRODUCT = "/start/chat";
@@ -3777,20 +3780,26 @@ describe("the session account, before and after sign-up (S8)", () => {
     it("sends a signed-in account with a meal and no country to the product, from every caller", async () => {
       // An app user finishes streak AFTER the first meal and may never have answered country. The
       // web walk in progress (no meal yet) still goes to /start/country; past the first meal it does not.
-      const earlier = await signIn("meal-no-country", "apple");
-      const real = await webUser(earlier);
+      let session = await signIn("meal-no-country", "apple");
+      const real = await webUser(session);
       await store.patchProfile(real, { onboarded_at: new Date().toISOString(), goal: "lose", streak_goal_days: 14 });
-      expect((await get("/start", earlier)).headers.get("location")).toBe("/start/country");
-      expect(await callbackLocation("meal-no-country", earlier)).toBe("/start/country");
+      expect((await get("/start", session)).headers.get("location")).toBe("/start/country");
+      // Every re-sign-in replaces the cookie (calodex_app#5534) — the browser carries what the
+      // callback answers, never the one it sent.
+      let back = await callbackLocation("meal-no-country", session);
+      expect(back.location).toBe("/start/country");
+      session = back.cookie;
       await meal(real);
-      expect((await get("/start", earlier)).headers.get("location")).toBe(PRODUCT);
-      expect((await get("/start/signup", earlier)).headers.get("location")).toBe(PRODUCT);
-      expect(await callbackLocation("meal-no-country", earlier)).toBe(PRODUCT);
+      expect((await get("/start", session)).headers.get("location")).toBe(PRODUCT);
+      expect((await get("/start/signup", session)).headers.get("location")).toBe(PRODUCT);
+      back = await callbackLocation("meal-no-country", session);
+      expect(back.location).toBe(PRODUCT);
+      session = back.cookie;
       // A country the app only FILLED from the device is no different once a meal exists.
       await store.patchProfile(real, { country: "de", filled_fields: ["country"] });
-      expect((await get("/start", earlier)).headers.get("location")).toBe(PRODUCT);
+      expect((await get("/start", session)).headers.get("location")).toBe(PRODUCT);
       // Typing the URL still lets a person answer it.
-      expect((await get("/start/country", earlier)).status).toBe(200);
+      expect((await get("/start/country", session)).status).toBe(200);
     });
 
     it("never sends an account with the streak goal unanswered to /start/streak (#3906)", async () => {
@@ -4191,7 +4200,7 @@ describe("signing out of this browser", () => {
     expect(back.status).toBe(200);
   });
 
-  it("ends THIS browser only — the phone, a second browser and another account stay signed in (calodex#5534)", async () => {
+  it("ends THIS browser only — the phone, a second browser and another account stay signed in (calodex_app#5534)", async () => {
     // THE REPRODUCTION. The You panel promises "Sign out of this browser" beside "Sign out
     // everywhere", and the route swept every token of the account: the phone in the person's
     // pocket was signed out by a click on the desktop.
@@ -4241,6 +4250,140 @@ describe("signing out of this browser", () => {
     expect(again.status).toBe(200);
     expect(await store.userIdForToken(phone)).toBe(a.userId);
     expect(await store.userIdForToken(tokenOf(b.cookie))).toBe(a.userId);
+  });
+
+  it("signing in again on the same account ends the session it replaces — the provider callback (calodex_app#5534)", async () => {
+    // THE GAP THE OLD SWEEP COVERED. The callback sets a NEW cookie and leaves the replaced one's
+    // token — and every bearer minted from it — alive. A tab opened before the second sign-in
+    // holds one of those bearers, so "Sign out of this browser" later leaves that tab signed in.
+    router({ ...CONFIG }, undefined, undefined, true);
+    const first = await signIn("resign-subject", "google");
+    const userId = await webUser(first);
+    // Tab 1, opened before the second sign-in, holds a bearer of the first session.
+    const tab1 = ((await (await post("/start/session/token", {}, first)).json()) as { token: string }).token;
+    const phone = await store.issueToken(userId);
+
+    // The same browser signs in again on the SAME account, carrying its cookie through the flow.
+    const second = await signIn("resign-subject", "google", undefined, first);
+    expect(await webUser(second)).toBe(userId);
+
+    // The replaced session is over: its cookie, and the bearer tab 1 was holding.
+    expect(await store.userIdForToken(decodeURIComponent(first.split("=")[1]!))).toBeNull();
+    expect(await store.userIdForToken(tab1)).toBeNull();
+
+    // The NEW cookie was never revoked — the legacy rule cannot reach it, it carries no lifetime —
+    // and it mints a bearer for the tab that asks.
+    expect(await store.userIdForToken(decodeURIComponent(second.split("=")[1]!))).toBe(userId);
+    const minted = await post("/start/session/token", {}, second);
+    expect(minted.status).toBe(200);
+    const tab2 = ((await minted.json()) as { token: string }).token;
+    expect(tab2).not.toBe(tab1);
+
+    // The phone lives throughout, untouched by anything the browser does to itself.
+    expect(await store.userIdForToken(phone)).toBe(userId);
+
+    // And signing out now leaves nothing of this browser alive.
+    await post("/start/session/signout", {}, second);
+    expect(await store.userIdForToken(decodeURIComponent(second.split("=")[1]!))).toBeNull();
+    expect(await store.userIdForToken(tab2)).toBeNull();
+    expect(await store.userIdForToken(phone)).toBe(userId);
+  });
+
+  it("signing in again on the same account ends the session it replaces — the email code (calodex_app#5534)", async () => {
+    router({ ...CONFIG }, undefined, undefined, true);
+    let code = "";
+    deps.mail.sendSignInCode = async (_to, sent) => { code = sent; };
+    const first = await signIn("resign-email-subject", "google");
+    const userId = await webUser(first);
+    const tab1 = ((await (await post("/start/session/token", {}, first)).json()) as { token: string }).token;
+    const phone = await store.issueToken(userId);
+
+    // The same browser, the same account, by mail this time.
+    const kickoff = await post("/start/email", { terms: "yes" }, first);
+    const emailc = cookieFrom(kickoff, "eait_emailc");
+    const sent = await post("/start/email/address", { email: "resign@example.com" }, `${first}; ${emailc}`);
+    expect(sent.status).toBe(303);
+    const res = await post("/start/email/code", { code },
+      `${first}; ${emailc}; ${cookieFrom(sent, "eait_email")}`);
+    expect(res.status).toBe(303);
+    const second = cookieFrom(res, "eait_web");
+    expect(await webUser(second)).toBe(userId);
+
+    // The replaced session is over, the new one works, the phone lives.
+    expect(await store.userIdForToken(decodeURIComponent(first.split("=")[1]!))).toBeNull();
+    expect(await store.userIdForToken(tab1)).toBeNull();
+    expect(await store.userIdForToken(decodeURIComponent(second.split("=")[1]!))).toBe(userId);
+    expect(await store.userIdForToken(phone)).toBe(userId);
+  });
+
+  it("signing up from an anonymous session ends the replaced session too (calodex_app#5534)", async () => {
+    // The walk's own case: the questions ran on an account with no identity, a tab of it holds a
+    // bearer, and the sign-up LINKS the identity onto that same account — no merge, nothing else
+    // ending the first cookie's family. The reviewer pinned exactly this walk.
+    router({ ...CONFIG }, undefined, undefined, true);
+    const anon = await answerAll(undefined, ANSWERS);
+    const userId = await webUser(anon);
+    const tab1 = ((await (await post("/start/session/token", {}, anon)).json()) as { token: string }).token;
+    const phone = await store.issueToken(userId);
+
+    const signed = await signIn("anon-signup-subject", "google", undefined, anon);
+    // The sign-up landed on the SAME account — the anonymous one, now with an identity.
+    expect(await webUser(signed)).toBe(userId);
+
+    // First cookie and first bearer dead, new cookie alive, phone alive throughout.
+    expect(await store.userIdForToken(decodeURIComponent(anon.split("=")[1]!))).toBeNull();
+    expect(await store.userIdForToken(tab1)).toBeNull();
+    expect(await store.userIdForToken(decodeURIComponent(signed.split("=")[1]!))).toBe(userId);
+    expect(await store.userIdForToken(phone)).toBe(userId);
+
+    // And the sign-out after it leaves nothing of this browser, exactly as the review walked it.
+    await post("/start/session/signout", {}, signed);
+    expect(await store.userIdForToken(decodeURIComponent(signed.split("=")[1]!))).toBeNull();
+    expect(await store.userIdForToken(phone)).toBe(userId);
+  });
+
+  it("a failed ending of the replaced session fails no sign-in — logged, and the cookie still lands (calodex_app#5534)", async () => {
+    // The sweep is last and never fatal: the lesser evil is a tab that lives its idle hours, the
+    // worse one a person who cannot sign in.
+    router({ ...CONFIG }, undefined, undefined, true);
+    const first = await signIn("resign-throwing-subject", "google");
+    const userId = await webUser(first);
+    const real = store.revokeBrowserSession.bind(store);
+    store.revokeBrowserSession = async () => { throw new Error("db down"); };
+    const error = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const second = await signIn("resign-throwing-subject", "google", undefined, first);
+      // The sign-in succeeded and the new cookie is whole.
+      expect(await webUser(second)).toBe(userId);
+      expect(error.mock.calls.map((c) => String(c[0]))
+        .some((l) => l.startsWith(`[eait] start: ending the replaced session failed, user ${userId}`))).toBe(true);
+    } finally {
+      error.mockRestore();
+      store.revokeBrowserSession = real;
+    }
+  });
+
+  it("a sign-in landing on ANOTHER account leaves the old session exactly as it was (calodex_app#5534)", async () => {
+    // "Switched": the browser was signed in on one account and the sign-in lands on a second,
+    // already-existing one. Nothing was replaced — the first account's session is not this
+    // browser's sign-in to end, and a shared-browser sign-out of somebody else's session is the
+    // bug's mirror image.
+    router({ ...CONFIG }, undefined, undefined, true);
+    const otherBrowser = await signIn("switch-target-subject", "google");
+    const otherUser = await webUser(otherBrowser);
+
+    const first = await signIn("switch-source-subject", "google");
+    const ownUser = await webUser(first);
+    expect(ownUser).not.toBe(otherUser);
+    const tab1 = ((await (await post("/start/session/token", {}, first)).json()) as { token: string }).token;
+
+    // The browser signs into the OTHER account.
+    const landed = await signIn("switch-target-subject", "google", undefined, first);
+    expect(await webUser(landed)).toBe(otherUser);
+
+    // The old session is exactly as it was: cookie, bearer, both alive.
+    expect(await store.userIdForToken(decodeURIComponent(first.split("=")[1]!))).toBe(ownUser);
+    expect(await store.userIdForToken(tab1)).toBe(ownUser);
   });
 
   it("is a POST, like every other write on this surface", async () => {
@@ -4868,8 +5011,12 @@ describe("the whole onboarding flow, in every language the app speaks", () => {
       expect(signupHtml, `${lang}.signup privacy`).toContain(escape(signupCopyFor(lang).privacyLink));
 
       // Sign up — the identity attaches to the account the answers already live on (S8).
+      // Read BEFORE it: the sign-in mints a new cookie and ends the session it replaces
+      // (calodex_app#5534), so the walk's cookie answers nothing afterwards — the browser itself
+      // never presents it again either, since the callback's Set-Cookie is what it carries now.
+      const answeredOn = await webUser(cookie!);
       const signed = await signIn(`web-${lang}`, "google", lang, cookie);
-      expect(await webUser(signed), lang).toBe(await webUser(cookie!));
+      expect(await webUser(signed), lang).toBe(answeredOn);
 
       // The sign-up's handoff is the deferred country question, in the account's own language.
       const countryPage = await get("/start/country", signed, headers);

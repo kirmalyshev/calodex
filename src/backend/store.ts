@@ -1488,7 +1488,7 @@ export interface Store {
    *
    * `parentToken` is the session the new token is minted FROM — the `/start` cookie behind a
    * browser bearer. The store keeps `hashToken()` of it, never the token, and it is what "Sign
-   * out of this browser" (calodex#5534) follows: the session ends, and every token minted from it
+   * out of this browser" (calodex_app#5534) follows: the session ends, and every token minted from it
    * ends with it. Absent is a token that belongs to nobody else — a phone's, or the cookie's own.
    */
   issueToken(userId: string, ttlMs?: number, parentToken?: string): Promise<string>;

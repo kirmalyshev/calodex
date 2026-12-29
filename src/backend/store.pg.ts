@@ -969,7 +969,7 @@ create table if not exists tokens (
 -- Added separately, like every other column here, so a host deployed before this gains it on boot.
 alter table tokens add column if not exists ttl_ms bigint;
 -- WHICH session this token was minted from, as the parent's hash — never the token. The browser's
--- bearer is minted from the session cookie, and "Sign out of this browser" (calodex#5534) ends the
+-- bearer is minted from the session cookie, and "Sign out of this browser" (calodex_app#5534) ends the
 -- cookie and every token that came from it, so the link has to live on the row. NULL is every token
 -- minted before this column existed, every phone, and every session cookie itself.
 alter table tokens add column if not exists parent_hash text;

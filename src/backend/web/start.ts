@@ -177,6 +177,36 @@ const LANG_MAX_AGE = 30 * 24 * 60 * 60;
 
 /** The session, and the ten minutes of OAuth state that precedes it. */
 const SESSION_COOKIE = "eait_web";
+
+/**
+ * End the session a sign-in REPLACES — when, and only when, it was a session of the SAME account.
+ *
+ * The callback and the email-code route answer with a NEW cookie, and nothing else ever ends the
+ * old one: its token — and every bearer a tab minted from it — would live out its idle months
+ * while "Sign out of this browser" can no longer even name it, because the sign-out ends the
+ * family of the cookie the browser PRESENTS. On a shared browser that is the diary left open in
+ * a tab nobody signed out (calodex_app#5534). Ending it costs the old tab one re-mint from the
+ * new cookie on its next 401.
+ *
+ * NOT when the sign-in lands on ANOTHER account: nothing was replaced — the session the browser
+ * carried belongs to the account it names, and ending it signs out somebody who never asked. An
+ * anonymous session merging away needs nothing here either: its tokens die with the account.
+ *
+ * LAST in the sign-in, and never fatal: a failed sweep leaves the old tab its idle hours, which
+ * is the lesser evil next to a sign-in that does not succeed. It can never take the NEW cookie —
+ * the fresh token carries no lifetime and no parent, so neither half of the sweep can see it, and
+ * the equality guard is a belt over those suspenders.
+ */
+const endReplacedSession = async (
+  store: Store, session: string, userId: string | null, result: { userId: string; token: string },
+): Promise<void> => {
+  if (session === "" || userId === null || userId !== result.userId || session === result.token) return;
+  try {
+    await store.revokeBrowserSession(userId, session);
+  } catch (e) {
+    console.error(`[eait] start: ending the replaced session failed, user ${userId}: ${(e as Error)?.message}`);
+  }
+};
 /**
  * How far this browser got through the server-rendered offer chain. It is not a credential and it
  * decides nothing a user can buy: the later interstitials render either way. What it gates is only
@@ -1151,6 +1181,8 @@ async function routeStart(
     // older one holding an older answer: a Decline given here must not lose to it.
     const consentCookies = await consentAfterSignIn(ctx.store, result.userId, consent, secure);
     const landed = await ctx.store.getProfile(result.userId);
+    // Last, after everything that can fail the sign-in: the session this one replaces is over.
+    await endReplacedSession(ctx.store, session, userId, result);
     return seeOther(
       await afterSignIn(result.userId, landed),
       [
@@ -1307,6 +1339,8 @@ async function routeStart(
     // As on the provider callback: this browser's answer onto the account it landed on.
     const consentCookies = await consentAfterSignIn(ctx.store, result.userId, consent, secure);
     const landed = await ctx.store.getProfile(result.userId);
+    // As on the callback: the session this one replaces is over — same helper, same rules.
+    await endReplacedSession(ctx.store, session, userId, result);
     return seeOther(
       await afterSignIn(result.userId, landed),
       [
@@ -1701,7 +1735,7 @@ async function routeStart(
   // A SECOND TOKEN, NOT THE COOKIE'S OWN VALUE. The session cookie is HttpOnly precisely so script
   // cannot read it; handing its value back would undo that. A separate token means the cookie
   // never enters JavaScript and the two can be revoked apart — and the mint records WHICH session
-  // it came from, as the parent's hash, so sign-out can end exactly that family (calodex#5534).
+  // it came from, as the parent's hash, so sign-out can end exactly that family (calodex_app#5534).
   //
   // IN THE BODY, NEVER IN A URL. A bearer in a query string lands in history, in a `Referer` and in
   // every log between here and the browser — the thing this document refuses by name.
@@ -1719,7 +1753,7 @@ async function routeStart(
   // `revokeBrowserSession`, not `revokeToken`: the page holds a SECOND credential minted from this
   // same session above, and there is no way for it to hand that one back — so the store follows
   // the parent link written at the mint and ends the cookie's token and every bearer that came
-  // from it. And not `revokeTokensFor` either (calodex#5534): the panel promises "Sign out of
+  // from it. And not `revokeTokensFor` either (calodex_app#5534): the panel promises "Sign out of
   // this browser", and the sweep that ends the phone in the person's pocket is the OTHER row,
   // "Sign out everywhere".
   //

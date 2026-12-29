@@ -80,7 +80,7 @@ export const bearerEpochNow = (): number => bearerEpoch;
  * mint a fresh bearer from the same session. On a shared browser that is the next person reading
  * the last person's diary. The route ends THIS browser's session — the cookie's token and every
  * bearer minted from it — and clears the cookie. The phone and other browsers stay signed in;
- * ending those is "Sign out everywhere" (calodex#5534).
+ * ending those is "Sign out everywhere" (calodex_app#5534).
  */
 export async function signOut(): Promise<void> {
   try {

@@ -3995,7 +3995,7 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getProfile(u)).not.toBeNull();
     });
 
-    it("ends ONE browser session — its cookie, its bearers and the legacy unmigrated ones — and nothing else (calodex#5534)", async () => {
+    it("ends ONE browser session — its cookie, its bearers and the legacy unmigrated ones — and nothing else (calodex_app#5534)", async () => {
       // THE PROMISE: "Sign out of this browser" ends THIS browser. The cookie is the session, the
       // bearers are minted from it with `BROWSER_SESSION_TTL_MS`, and a bearer minted before the
       // deploy has no parent recorded — it is still this account's, and the browser re-mints it
@@ -6384,7 +6384,7 @@ if (PG_URL) {
     });
   });
 
-  describe("the parent hash of a browser bearer (calodex#5534)", () => {
+  describe("the parent hash of a browser bearer (calodex_app#5534)", () => {
     it("stores hashToken of the parent, never the token itself", async () => {
       // POSTGRES ONLY, because it reads the table directly. What a dump may hold of a token is its
       // hash — the parent link is no exception, or the row of a child hands whoever reads it the
