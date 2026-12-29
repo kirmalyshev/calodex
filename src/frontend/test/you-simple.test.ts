@@ -7,7 +7,7 @@ const src = await Bun.file(new URL("../screens/you.ts", import.meta.url)).text()
 
 test("the running trial's length comes from its own product's plan", () => {
   expect(src).toContain('const yearly = !e.productId || /year/i.test(e.productId);');
-  expect(src).toContain('me!.paywall?.yearly?.trialDays : me!.paywall?.monthly?.trialDays');
+  expect(src).toContain('current.paywall?.yearly?.trialDays : current.paywall?.monthly?.trialDays');
 });
 
 // The profile editor's Diet row (calodex_app#4027): the onboarding diets as one multi-select,
@@ -157,5 +157,5 @@ test("an active paid period shows access until the date without promising renewa
   const panel = src.slice(src.indexOf("function openSubscription()"));
   const paid = panel.split('else if (sub.kind === "until") {')[1]!.split("} else")[0]!;
   expect(paid).not.toContain("renewsLabelPhone");
-  expect(paid).toContain("statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) }))");
+  expect(paid).toContain("statRow(you.subscription, fill(you.subscriptionUntil, { date: subDate(sub.date) }))");
 });

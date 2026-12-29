@@ -111,18 +111,37 @@ export const clear = (node: HTMLElement): HTMLElement => { node.replaceChildren(
  * necessarily the same person.
  */
 let profileCache: ProfileResponse | null = null;
+let profileReadClock = 0;
+let profileCacheRead = 0;
+let profileCacheEpoch = 0;
+
+/** One profile GET, ordered against the others. A read is as old as its START, but only a
+ *  successful answer moves the cache: a newer read that fails does not erase an older answer. */
+const readProfile = async (): Promise<ProfileResponse> => {
+  const mine = ++profileReadClock;
+  const epoch = profileCacheEpoch;
+  const fresh = await api<ProfileResponse>("/profile");
+  if (epoch === profileCacheEpoch && mine >= profileCacheRead) {
+    profileCache = fresh;
+    profileCacheRead = mine;
+  }
+  return fresh;
+};
+
 export const profile = async (): Promise<ProfileResponse> => {
   if (profileCache === null) {
-    profileCache = await api<ProfileResponse>("/profile");
+    const fresh = await readProfile();
+    const current = profileCache ?? fresh;
     // THE ONE PLACE THE ACCOUNT'S LANGUAGE IS SET. Everything drawn before it — the signed-out
     // screen — is in the browser's language, set at load below.
-    lang = profileCache.profile.lang;
+    lang = current.profile.lang;
     COPY = webCopyFor(lang);
     document.documentElement.lang = lang;
     // The deadline a queued send is bounded by reads this: the per-call budget THIS server runs.
-    setModelCallTimeout(profileCache.limits.modelCallTimeoutMs);
+    setModelCallTimeout(current.limits.modelCallTimeoutMs);
     // Our id, never the email; the context rides as super properties. A repeat with the same id is a no-op.
-    analytics.identify(profileCache.profile.user_id, profileCache.analytics);
+    analytics.identify(current.profile.user_id, current.analytics);
+    return current;
   }
   return profileCache;
 };
@@ -147,17 +166,13 @@ export async function patchProfile(body: Record<string, unknown>): Promise<Profi
  * the cached profile in place, so a screen built on it still draws (Home's diary, its composer
  * and its outbox) instead of the error a cleared cache would have made the next `profile()` throw.
  */
-export const refreshProfile = async (): Promise<ProfileResponse> => {
-  const fresh = await api<ProfileResponse>("/profile");
-  profileCache = fresh;
-  return fresh;
-};
+export const refreshProfile = async (): Promise<ProfileResponse> => readProfile();
 
 /** The last profile fetched in this tab, or null before the first read. */
 export const cachedProfile = (): ProfileResponse | null => profileCache;
 
 /** Forget the profile — the sign-out in `youScreen` calls it before re-rendering. */
-export const forgetProfile = (): void => { profileCache = null; };
+export const forgetProfile = (): void => { profileCache = null; profileCacheEpoch += 1; };
 
 /**
  * A turn's answer that LOGGED a meal: the cached profile's `hasLoggedMeal` is true from here on,
@@ -919,6 +934,15 @@ export const setRedraw = (fn: (() => Promise<void>) | null): void => { redraw = 
 /** Redraw whatever screen is up — the photo queue's rows landing as meals (#1318). */
 export const redrawScreen = (): void => { void redraw?.().catch(() => {}); };
 
+/** A part of the page told when the tab comes back. `main.ts` owns the browser listener; a
+ *  screen registers here rather than adding a second visibility mechanism of its own. */
+const tabReturnListeners = new Set<() => void>();
+export const onTabReturn = (fn: () => void): (() => void) => {
+  tabReturnListeners.add(fn);
+  return () => { tabReturnListeners.delete(fn); };
+};
+export const tabReturned = (): void => { for (const fn of [...tabReturnListeners]) fn(); };
+
 /**
  * What a turn's answer changes on this page: a proposal is held until it is logged or dropped. A
  * kept turn does not answer after a newer one — a turn said while kept ones wait joins their end
@@ -1135,8 +1159,9 @@ export async function render(): Promise<void> {
   wrap.className = `wmain${route.startsWith("#/meal/") ? "" : " one"}`;
   // The profile BEFORE the navigation, because whether the admin tab exists is on it. Drawing the
   // bar first and adding a tab a moment later is a menu that moves under the cursor.
+  let me: ProfileResponse | null = null;
   try {
-    await profile();
+    me = await profile();
   } catch (err) {
     if (mine !== drawing) return;
     if (err instanceof Unauthenticated) { app.append(chrome(null), wrap); body.textContent = COPY.loading; toStart(); return; }
@@ -1150,7 +1175,7 @@ export async function render(): Promise<void> {
   app.append(chrome(route, right), wrap);
   body.textContent = COPY.loading;
   try {
-    const screen = await screenFor(route, { me: profileCache, bar: right, side });
+    const screen = await screenFor(route, { me, bar: right, side });
     if (mine !== drawing) return;
     clear(body).append(screen);
     // A screen that filled its side column takes the boards' two-column `wmain` (W4's Home);

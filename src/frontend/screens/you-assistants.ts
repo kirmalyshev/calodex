@@ -3,7 +3,7 @@
 // `mcp.server` switch is off) or does not answer. The server alone decides who gets the link: `url` is null without a
 // subscription, and the button then says what the subscribe dock says, less the goal words.
 
-import type { ConnectionsResponse, McpConnection } from "@eait/shared/contract";
+import type { ConnectionsResponse, McpConnection, ProfileResponse } from "@eait/shared/contract";
 import { assistantsCopyFor, assistantUsedLine } from "../../shared/app/assistants-copy.ts";
 import { dockLabel, payCopyFor, webFreeDays } from "../../shared/app/pay-copy.ts";
 import type { Lang } from "../../shared/types.ts";
@@ -19,7 +19,7 @@ const button = (cls: string): HTMLButtonElement => {
 };
 const icon = (name: string): Element => kitEl(`<i class="ico i-${name}" aria-hidden="true"></i>`);
 
-export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElement | null> {
+export async function assistantsCard(lang: Lang, zone: string, me: ProfileResponse): Promise<HTMLElement | null> {
   const first = await api<ConnectionsResponse>("/connections").catch(() => null);
   if (first === null) return null;
   const { url } = first;
@@ -37,8 +37,10 @@ export async function assistantsCard(lang: Lang, zone: string): Promise<HTMLElem
   card.append(el("span", "lab", c.title), el("p", "t13 m", c.body), main, next, rows, said);
 
   if (url === null) {
-    const me = cachedProfile();
-    main.textContent = dockLabel(payCopyFor(lang), null, webFreeDays(me?.paywall, me?.entitlement.lapsed === true));
+    // The cache can hold a newer answer than the frame this card is painting; the frame is the
+    // fallback when a forgotten read never refilled it.
+    const current = cachedProfile() ?? me;
+    main.textContent = dockLabel(payCopyFor(lang), null, webFreeDays(current.paywall, current.entitlement.lapsed === true));
     main.addEventListener("click", () => { location.hash = "#/pay"; });
   } else {
     main.append(icon("copy"), document.createTextNode(c.copy));

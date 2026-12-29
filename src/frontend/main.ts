@@ -4,7 +4,7 @@
 // cache, the turn/outbox plumbing — is `shell.ts`; each surface is one module under `screens/`
 // (#87). This file is the route table and the boot: W-packages add their route as ONE LINE here —
 // `#/meal/` (W6) binds the prefix, `#/progress` (W8) binds exactly — and never touch the shell.
-import { screen, start } from "./shell.ts";
+import { screen, start, tabReturned } from "./shell.ts";
 import { chatScreen } from "./screens/chat.ts";
 import { logScreen } from "./screens/log.ts";
 import { progressScreen } from "./screens/progress.ts";
@@ -42,5 +42,9 @@ screen("#/", (frame) => homeScreen(frame));
 void start().then(restoreJobs).then(() => startPush().catch(() => {}));
 acceptDrops();
 addEventListener("online", () => { void flushQueue(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) void flushQueue(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  void flushQueue();
+  tabReturned();
+});
 setInterval(() => { void flushQueue(); }, 30_000);
