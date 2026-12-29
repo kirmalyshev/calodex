@@ -2587,7 +2587,7 @@ export interface FoodSearchResponse {
   foods: FoodRef[];
   attributions: FoodAttribution[];
   /** The account's language the search and fold were personalized by (calodex#1424/#1448). */
-  lang: string;
+  lang: Lang;
 }
 /**
  * `GET /v1/products/:barcode`. `product` is null on a miss — an ordinary answer, since a miss is

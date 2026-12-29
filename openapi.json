@@ -7717,7 +7717,7 @@
             }
           },
           "lang": {
-            "type": "string",
+            "$ref": "#/components/schemas/Lang",
             "description": "The account's language the search and fold were personalized by (calodex#1424/#1448)."
           }
         },
