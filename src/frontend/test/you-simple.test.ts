@@ -157,5 +157,5 @@ test("an active paid period shows access until the date without promising renewa
   const panel = src.slice(src.indexOf("function openSubscription()"));
   const paid = panel.split('else if (sub.kind === "until") {')[1]!.split("} else")[0]!;
   expect(paid).not.toContain("renewsLabelPhone");
-  expect(paid).toContain("statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) }))");
+  expect(paid).toContain("statRow(you.subscription, fill(you.subscriptionUntil, { date: subDate(sub.date) }))");
 });

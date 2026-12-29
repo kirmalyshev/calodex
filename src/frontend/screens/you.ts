@@ -1027,14 +1027,14 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         // The web price is the web's: an App Store subscription renews at Apple's own.
         if (plan && e.source !== "app_store") nodes.push(statRow(you.phone.thenLabel, fill(yearly ? pay.pricePerYear : pay.pricePerMonth, { price: plan.price })));
       } else if (bonus !== null) {
-        nodes.push(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(bonus)) })));
+        nodes.push(statRow(you.subscription, fill(you.subscriptionUntil, { date: subDate(bonus) })));
       } else if (sub.kind === "until") {
-        nodes.push(statRow(you.subscription, fill(you.subscriptionUntil, { date: dayMonthAt(lang, zone, new Date(sub.date)) })));
+        nodes.push(statRow(you.subscription, fill(you.subscriptionUntil, { date: subDate(sub.date) })));
       } else if (sub.kind === "lifetime") {
         nodes.push(statRow(you.subscription, you.subscriptionLifetime));
       } else if (sub.kind === "ended") {
         nodes.push(statRow(you.subscription,
-          sub.date === null ? you.subscriptionEndedNoDate : fill(you.subscriptionEnded, { date: dayMonthAt(lang, zone, new Date(sub.date)) })));
+          sub.date === null ? you.subscriptionEndedNoDate : fill(you.subscriptionEnded, { date: subDate(sub.date) })));
       } else {
         nodes.push(statRow(you.subscription, you.subscriptionFree));
       }
