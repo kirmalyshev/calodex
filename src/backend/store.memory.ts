@@ -2296,13 +2296,12 @@ export function memoryStore(opts: StoreOptions = {}): Store {
           const t = langText(f);
           return t === null ? Infinity : t.toLowerCase().indexOf(needleF ?? needle) < 0 ? Infinity : t.toLowerCase().indexOf(needleF ?? needle);
         };
-        // calodex#1446 — the word's pair targets widen the match; its inflection forms join
-        // only when the word itself fired a pair (calodex#1455: "печенье" may not reach
-        // "печень", "pato" not "pata" — but "картошка" keeps its own "картошкой"). Each extra
+        // calodex#1446 — the word's pair targets and inflection forms widen the match; the
+        // singular o/a swap stays off (calodex#1455: one word has no OTHER word that could
+        // fire a pair, and on its own the swap invents words — "pato"→"pata"). Each extra
         // carries its own bounded tail (a word edge follows it), so a stem can never land
         // inside another word ("col" in "brócoli").
-        const extras = searchLang === undefined ? [] :
-          searchWordExtras(needleF!, searchLang, searchPairTargets(needleF!, searchLang).length > 0);
+        const extras = searchLang === undefined ? [] : searchWordExtras(needleF!, searchLang);
         const xRe = extras.length === 0 ? null :
           new RegExp(`(?<!${WC})(?:${extras.map((e) => `${e}${extraTail(e, searchLang!)}`).join("|")})(?!${WC})`, "iu");
         const scoreX = (f: FoodRef) => {
@@ -2337,13 +2336,13 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       // calodex#1446 — the folded block gains a second alternation per word: its pair targets
       // and inflection stems, each closed by its own bounded tail and a word edge, so an extra
       // can never match inside another word. A row matching only through them is tier two —
-      // below every row that matches the words as typed. calodex#1455 — the inflection forms
-      // fire only when a word of the query fired a pair (its own trigger counts: "картошка"
-      // keeps "картошкой"): endings stripped off a pair-less query land on different foods
-      // ("молоко"→"молоки", "patos"→"patas").
-      const anyPaired = tra !== null && traWords.some((w) => searchPairTargets(w, searchLang!).length > 0);
+      // below every row that matches the words as typed. calodex#1455 — the singular o/a
+      // swap joins a word's extras only when ANOTHER word of the query fired a pair: on a
+      // pair-less word it invents different words ("pato"→"pata", "vino"→"viña"), but a pair
+      // like "frijol→judía" needs the adjective beside it to swap too ("negro"→"negra").
+      const paired = tra === null ? [] : traWords.map((w) => searchPairTargets(w, searchLang!).length > 0);
       const traXStarts = tra === null ? null : traWords.map((w, i) => {
-        const ex = searchWordExtras(w, searchLang!, anyPaired);
+        const ex = searchWordExtras(w, searchLang!, paired.some((p, j) => p && j !== i));
         return ex.length === 0 ? tra.starts[i]!
           : new RegExp(`(?<!${WC})(${[...searchFoodForms(w),
               ...ex.map((e) => `${e}${extraTail(e, searchLang!)}(?!${WC})`)].join("|")})`, "iu");

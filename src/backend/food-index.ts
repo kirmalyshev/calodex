@@ -151,15 +151,22 @@ const ruStems = (w: string): string[] => {
   return stems;
 };
 
-/** The forms a folded Spanish word gains — the other grammatical gender and its plurals. On a
- * word alone the swap invents different words ("pato"→"pata", "vino"→"viña"), so the caller
- * asks for it only when another word of the query fired a pair (calodex#1455). */
+/** The forms a folded Spanish word gains — the adjective plural's other gender, only: the
+ * singular o/a swap invents different words ("pato"→"pata", "vino"→"viña"), so it lives in
+ * `esGenderForms` and fires only when another word of the query fired a pair (calodex#1455). */
 const esForms = (w: string): string[] => {
   const out: string[] = [];
   const swap = (s: string, end: string, to: string) => { if (s.endsWith(end)) out.push(`${s.slice(0, -end.length)}${to}`); };
   swap(w, "os", "as"); swap(w, "as", "os");
-  swap(w, "o", "a"); swap(w, "a", "o");
   for (const s of [...out]) out.push(singular(s));
+  return out;
+};
+
+/** The singular o/a swap a folded Spanish word gains — gated on another word's pair firing. */
+const esGenderForms = (w: string): string[] => {
+  const out: string[] = [];
+  if (w.endsWith("o")) out.push(`${w.slice(0, -1)}a`);
+  if (w.endsWith("a")) out.push(`${w.slice(0, -1)}o`);
   return out;
 };
 
@@ -177,18 +184,20 @@ export const searchPairTargets = (foldedWord: string, lang: string): string[] =>
 
 /**
  * The EXTRA forms a folded query word matches in a translated language (calodex#1446): its
- * pair targets, and — only when `inflect`, i.e. a word of the query fired a pair, its own
- * trigger included (calodex#1455) — its inflection stems and gender forms. On a pair-less
- * query the endings land on different foods ("печенье"→liver, "pato"→feet), so they stay off. These are tier
+ * pair targets and its inflection stems — the Russian stems and the Spanish plural swap on
+ * every query, as they always fired; plus the singular o/a swap only when `genderSwap`,
+ * i.e. ANOTHER word of the query fired a pair (calodex#1455) — on a pair-less word it
+ * invents different words ("pato"→"pata" feet, "vino"→"viña" snails). These are tier
  * two — a row needing only them ranks below every row matching the word's own
  * `searchFoodForms`, so widening can never push a direct hit down. Other languages get
  * nothing: their statements stay byte for byte.
  */
-export const searchWordExtras = (foldedWord: string, lang: string, inflect: boolean): string[] => {
-  const out = new Set(searchPairTargets(foldedWord, lang));
-  if (inflect)
-    for (const f of lang === "ru" ? ruStems(foldedWord) : lang === "es" ? esForms(foldedWord) : [])
-      out.add(f);
+export const searchWordExtras = (foldedWord: string, lang: string, genderSwap = false): string[] => {
+  const out = new Set(
+    lang === "ru" ? ruStems(foldedWord) : lang === "es" ? esForms(foldedWord) : []);
+  if (genderSwap && lang === "es")
+    for (const f of esGenderForms(foldedWord)) out.add(f);
+  for (const t of searchPairTargets(foldedWord, lang)) out.add(t);
   return [...out];
 };
 

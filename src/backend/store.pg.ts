@@ -5481,12 +5481,12 @@ export async function postgresStore(
         const eng = ["name", "coalesce(name_de, '')", "coalesce(name_en, '')"];
         const pos = ["lower(name)", "lower(coalesce(name_de, ''))", "lower(coalesce(name_en, ''))"];
         const trg = `translate(lower(coalesce(names->>$3, '')), $1, $2)`;
-        // calodex#1446 — the word's pair targets widen the match; its inflection forms join
-        // only when the word itself fired a pair (calodex#1455). Each
-        // extra carries its own bounded tail between word edges, so it can never land inside
-        // another word ("col" in "brócoli"), and it holds no position under the TYPED needle,
-        // so every direct hit still ranks ahead.
-        const extras = searchWordExtras(needleF!, searchLang, searchPairTargets(needleF!, searchLang).length > 0);
+        // calodex#1446 — the word's pair targets and inflection forms widen the match; the
+        // singular o/a swap stays off (calodex#1455 — one word has no OTHER word to fire a
+        // pair). Each extra carries its own bounded tail between word edges, so it can never
+        // land inside another word ("col" in "brócoli"), and it holds no position under the
+        // TYPED needle, so every direct hit still ranks ahead.
+        const extras = searchWordExtras(needleF!, searchLang);
         const xRe = extras.length === 0 ? null
           : `\\m(${extras.map((e) => `${e}${extraTail(e, searchLang)}\\M`).join("|")})`;
         const rows = await sql.unsafe(
@@ -5557,12 +5557,12 @@ export async function postgresStore(
       // edge (\M), so a stem can never land inside another word ("higa" in "hígado", "col" in
       // "cola"). The superset opens one alternative per extra, so the prefilter stays a
       // superset of the widened reach too (#1444's bug shape).
-      // calodex#1455 — a word's inflection forms fire only when a word of the query fired a
-      // pair (its own trigger counts: "картошка" keeps "картошкой"); on a pair-less query the
-      // stripped endings land on different foods ("печенье"→"печень", "patos"→"patas"), so
-      // they stay off.
-      const anyPairedF = wsF.some((w) => searchPairTargets(w, searchLang).length > 0);
-      const extrasF = wsF.map((w) => searchWordExtras(w, searchLang, anyPairedF));
+      // calodex#1455 — a word's singular o/a swap joins its extras only when ANOTHER word of
+      // the query fired a pair: on a pair-less word the swap invents different words
+      // ("pato"→"pata", "vino"→"viña"), but a pair like "frijol→judía" needs the adjective
+      // beside it to swap too ("negro"→"negra").
+      const pairedF = wsF.map((w) => searchPairTargets(w, searchLang).length > 0);
+      const extrasF = wsF.map((w, i) => searchWordExtras(w, searchLang, pairedF.some((p, j) => p && j !== i)));
       const startsX = formsF.map((fs, i) =>
         `\\m(${[...fs, ...extrasF[i]!.map((e) => `${e}${extraTail(e, searchLang)}\\M`)].join("|")})`);
       const pStartsX = pLikeF + 1;                               // $pStartsX .. +n
