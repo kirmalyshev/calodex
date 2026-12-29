@@ -1045,15 +1045,17 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     };
     draw(me!);
 
-    // One return is one read. Its answer draws only while it is the panel's newest read, the panel
+    // One return is one read. Its answer draws only while no newer answer has painted, the panel
     // is still open, and it is still the account the panel was opened for; a refused read leaves
-    // what is already drawn.
+    // what is already drawn and does not erase an older answer still on its way.
     let reads = 0;
+    let painted = 0;
     stop = onTabReturn(() => {
       if (!body.isConnected) return;
       const mine = ++reads;
       void refreshProfile().then((fresh) => {
-        if (mine !== reads || !body.isConnected || fresh.profile.user_id !== uid) return;
+        if (mine < painted || !body.isConnected || fresh.profile.user_id !== uid) return;
+        painted = mine;
         me = fresh;
         draw(fresh);
         replaceSubscriptionRow();

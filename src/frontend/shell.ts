@@ -111,18 +111,37 @@ export const clear = (node: HTMLElement): HTMLElement => { node.replaceChildren(
  * necessarily the same person.
  */
 let profileCache: ProfileResponse | null = null;
+let profileReadClock = 0;
+let profileCacheRead = 0;
+let profileCacheEpoch = 0;
+
+/** One profile GET, ordered against the others. A read is as old as its START, but only a
+ *  successful answer moves the cache: a newer read that fails does not erase an older answer. */
+const readProfile = async (): Promise<ProfileResponse> => {
+  const mine = ++profileReadClock;
+  const epoch = profileCacheEpoch;
+  const fresh = await api<ProfileResponse>("/profile");
+  if (epoch === profileCacheEpoch && mine >= profileCacheRead) {
+    profileCache = fresh;
+    profileCacheRead = mine;
+  }
+  return fresh;
+};
+
 export const profile = async (): Promise<ProfileResponse> => {
   if (profileCache === null) {
-    profileCache = await api<ProfileResponse>("/profile");
+    const fresh = await readProfile();
+    const current = profileCache ?? fresh;
     // THE ONE PLACE THE ACCOUNT'S LANGUAGE IS SET. Everything drawn before it — the signed-out
     // screen — is in the browser's language, set at load below.
-    lang = profileCache.profile.lang;
+    lang = current.profile.lang;
     COPY = webCopyFor(lang);
     document.documentElement.lang = lang;
     // The deadline a queued send is bounded by reads this: the per-call budget THIS server runs.
-    setModelCallTimeout(profileCache.limits.modelCallTimeoutMs);
+    setModelCallTimeout(current.limits.modelCallTimeoutMs);
     // Our id, never the email; the context rides as super properties. A repeat with the same id is a no-op.
-    analytics.identify(profileCache.profile.user_id, profileCache.analytics);
+    analytics.identify(current.profile.user_id, current.analytics);
+    return current;
   }
   return profileCache;
 };
@@ -147,21 +166,13 @@ export async function patchProfile(body: Record<string, unknown>): Promise<Profi
  * the cached profile in place, so a screen built on it still draws (Home's diary, its composer
  * and its outbox) instead of the error a cleared cache would have made the next `profile()` throw.
  */
-let profileReads = 0;
-export const refreshProfile = async (): Promise<ProfileResponse> => {
-  const mine = ++profileReads;
-  const fresh = await api<ProfileResponse>("/profile");
-  // A read is as old as its start: an answer of one that a newer read has already passed must not
-  // put the older profile back into the cache every screen reads.
-  if (mine === profileReads) profileCache = fresh;
-  return fresh;
-};
+export const refreshProfile = async (): Promise<ProfileResponse> => readProfile();
 
 /** The last profile fetched in this tab, or null before the first read. */
 export const cachedProfile = (): ProfileResponse | null => profileCache;
 
 /** Forget the profile — the sign-out in `youScreen` calls it before re-rendering. */
-export const forgetProfile = (): void => { profileCache = null; };
+export const forgetProfile = (): void => { profileCache = null; profileCacheEpoch += 1; };
 
 /**
  * A turn's answer that LOGGED a meal: the cached profile's `hasLoggedMeal` is true from here on,

@@ -253,3 +253,42 @@ test("an older return answer does not replace a newer one", async ({ inWebApp: p
   await expect(panel).not.toContainText(shownDate(zone, olderEnds));
   expect(returns).toBe(2);
 });
+
+test("a newer failed read does not erase an older answer", async ({ inWebApp: page }) => {
+  const trialEnds = new Date(Date.now() + 2 * DAY_MS);
+  const answeredEnds = new Date(Date.now() + 40 * DAY_MS);
+  let zone = "UTC";
+  let open = false;
+  let returns = 0;
+  const gates = new Map<number, () => void>();
+
+  await page.route("**/v1/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const res = await route.fetch();
+    const body = await res.json() as ProfileResponse;
+    zone = body.timezone;
+    if (!open) {
+      trial(body, trialEnds);
+      return route.fulfill({ response: res, json: body });
+    }
+    returns += 1;
+    const read = returns;
+    if (read === 1) paid(body, answeredEnds);
+    await new Promise<void>((resolve) => gates.set(read, resolve));
+    if (read === 2) return route.fulfill({ status: 500, json: { error: "down" } });
+    return route.fulfill({ response: res, json: body });
+  });
+
+  const panel = await openSubscription(page);
+  await expect(panel).toContainText("Your free trial");
+  open = true;
+  await page.evaluate(`document.dispatchEvent(new Event("visibilitychange")); document.dispatchEvent(new Event("visibilitychange"));`);
+  await expect.poll(() => gates.size).toBe(2);
+
+  gates.get(2)!();
+  await expect.poll(() => returns).toBe(2);
+  gates.get(1)!();
+
+  await expect(panel).toContainText(`until ${shownDate(zone, answeredEnds)}`);
+  await expect(panel).not.toContainText("Your free trial");
+});
