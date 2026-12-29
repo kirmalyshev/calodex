@@ -5992,6 +5992,18 @@ function contract(name: string, make: () => Promise<Store>) {
         expect((await s.searchFoods(`camarón frito ${RUN}ж4`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:g4`]);
       });
 
+      // ANOTHER word, not the word itself: "repollo" fires the "col" pair, but that pair may
+      // NOT unlock repollo's own swap — "repolla" is not a word and nothing may find it. Only
+      // a second pair-less word's swap opens: this test is red without `j !== i`.
+      it("gates the swap on another word's pair, never the word's own", async () => {
+        const s = await open();
+        await s.putFoodRefs([
+          ref({ id: `${RUN}:w1`, name: `${RUN} Red cabbage`, names: { es: `col morada ${RUN}ф1` } }),
+          ref({ id: `${RUN}:w2`, name: `${RUN} Invented`, names: { es: `repolla ${RUN}ф1` } }),
+        ]);
+        expect((await s.searchFoods(`repollo ${RUN}ф1`, 10, "es")).map((f) => f.id)).toEqual([`${RUN}:w1`]);
+      });
+
       // The same gate keeps the SINGULAR swap off where no word pairs: "pato" gained "patas
       // de pollo" and "vino" gained "viña". The plural os/as swap stays on every query, as
       // on main — "patos"→"patas" is accepted noise appended below the direct hits.
