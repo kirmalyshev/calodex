@@ -5578,7 +5578,7 @@ export async function postgresStore(
       const pLimit = supAt;
       // calodex#1446 review — the folded name and the as-typed disjunct are each computed ONCE
       // per row, in subqueries the planner may not flatten (`offset 0`): the folded translate
-      // per scanned row, `typed` per row surviving the prefilter. Outer clauses then reference
+      // per scanned row, the typed-match flag once per row surviving the prefilter. Outer clauses then reference
       // plain columns, so the ladder and the ordering never re-run those expressions.
       const typedMatch = (t: string) => `${names(`~* all(${each(o + 1, ws.length)})`)}
             or ${t} ~* all(${each(b2, wsF.length)})
