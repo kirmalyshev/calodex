@@ -10,12 +10,17 @@ const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 const ASK = "What did you eat?";
 const box = (page: Page) => page.locator(".compose .box");
 
+async function expectChatOpen(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { name: "Chat" })).toBeAttached();
+  await expect(box(page)).toBeVisible();
+}
+
 async function enterChat(page: Page, subject: string): Promise<void> {
   await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
   await signIn(page, subject);
   await onboardFast(page);
   await page.goto("/#/chat");
-  await expect(page.getByPlaceholder(ASK)).toBeVisible();
+  await expectChatOpen(page);
 }
 
 async function homeThenChat(page: Page): Promise<void> {
@@ -40,7 +45,7 @@ async function enterChatWithMeals(page: Page, subject: string, count: number): P
   await onboardFast(page);
   const ids = await mealIds(page, count);
   await page.goto("/#/chat");
-  await expect(box(page)).toBeVisible();
+  await expectChatOpen(page);
   return ids;
 }
 
@@ -217,6 +222,7 @@ test("sign-out clears the plain and every meal correction draft", async ({ page 
 
   await signInAgain(page, subject);
   await page.goto("/#/chat");
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
   await hashToRebuiltComposer(page, `#/chat?focus=${mealId}`);
   await expect(box(page)).toHaveValue("");
@@ -278,6 +284,7 @@ test("a draft is cleared on sign-out", async ({ page }) => {
 
   await signInAgain(page, subject);
   await page.goto("/#/chat");
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
