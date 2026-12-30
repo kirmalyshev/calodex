@@ -30,12 +30,12 @@ afterAll(() => {
 it("typing with an unchanged attachment writes the words row alone", async () => {
   const user = "draft-unit-typing";
   const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
-  await chatDrafts.save(user, "", [photo]);
+  await chatDrafts.save(user, "plain", "", [photo]);
 
   writes.length = 0;
-  await chatDrafts.save(user, "h", [photo]);
-  await chatDrafts.save(user, "hi", [photo]);
-  expect(writes.map((w) => w.key)).toEqual([`chat-draft:${user}:words`, `chat-draft:${user}:words`]);
+  await chatDrafts.save(user, "plain", "h", [photo]);
+  await chatDrafts.save(user, "plain", "hi", [photo]);
+  expect(writes.map((w) => w.key)).toEqual([`chat-draft:${user}:plain:words`, `chat-draft:${user}:plain:words`]);
   expect(writes[1]!.row.text).toBe("hi");
 });
 
@@ -43,15 +43,41 @@ it("changing the attachment list writes the photos row, and clear takes both row
   const user = "draft-unit-photos";
   const first = new File(["x"], "a.jpg", { type: "image/jpeg" });
   const second = new File(["y"], "b.jpg", { type: "image/jpeg" });
-  await chatDrafts.save(user, "lunch", [first]);
+  await chatDrafts.save(user, "plain", "lunch", [first]);
   writes.length = 0;
-  await chatDrafts.save(user, "lunch", [first, second]);
-  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:photos`);
+  await chatDrafts.save(user, "plain", "lunch", [first, second]);
+  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:plain:photos`);
 
-  const kept = await chatDrafts.load(user);
+  const kept = await chatDrafts.load(user, "plain");
   expect(kept?.text).toBe("lunch");
   expect(kept?.photos.map((f) => f.name)).toEqual(["a.jpg", "b.jpg"]);
   await chatDrafts.clear(user);
   expect([...rows.keys()].filter((key) => key.startsWith(`chat-draft:${user}:`))).toEqual([]);
-  expect(await chatDrafts.load(user)).toBeNull();
+  expect(await chatDrafts.load(user, "plain")).toBeNull();
+});
+
+it("keeps plain and meal drafts apart, clears one place, and clears the account on sign-out", async () => {
+  const user = "draft-unit-places";
+  const plainPhoto = new File(["p"], "plain.jpg", { type: "image/jpeg" });
+  const mealPhoto = new File(["m"], "meal.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "plain", "plain words", [plainPhoto]);
+  await chatDrafts.save(user, "meal:first", "first correction", [mealPhoto]);
+  await chatDrafts.save(user, "meal:second", "second correction", []);
+
+  expect((await chatDrafts.load(user, "plain"))?.text).toBe("plain words");
+  expect((await chatDrafts.load(user, "plain"))?.photos[0]?.name).toBe("plain.jpg");
+  expect((await chatDrafts.load(user, "meal:first"))?.text).toBe("first correction");
+  expect((await chatDrafts.load(user, "meal:first"))?.photos[0]?.name).toBe("meal.jpg");
+  expect((await chatDrafts.load(user, "meal:second"))?.text).toBe("second correction");
+  expect(rows.get(`chat-draft:${user}:plain:photos`)).toBeDefined();
+  expect(rows.get(`chat-draft:${user}:meal:first:photos`)).toBeDefined();
+
+  await chatDrafts.clear(user, "meal:first");
+  expect(await chatDrafts.load(user, "meal:first")).toBeNull();
+  expect((await chatDrafts.load(user, "plain"))?.text).toBe("plain words");
+  expect((await chatDrafts.load(user, "meal:second"))?.text).toBe("second correction");
+
+  await chatDrafts.clear(user);
+  expect(await chatDrafts.load(user, "plain")).toBeNull();
+  expect(await chatDrafts.load(user, "meal:second")).toBeNull();
 });

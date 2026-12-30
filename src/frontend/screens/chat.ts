@@ -34,7 +34,7 @@ import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { blobSrc, eaitIconEl, fitHero, gramMacsEl, optionRowEl, verdictListEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
-import { chatDrafts } from "../draft-keep.ts";
+import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
@@ -84,6 +84,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const focusId = new URLSearchParams(location.hash.split("?")[1] ?? "").get("focus");
   const focusMeal = focusId === null || me === null ? null
     : (await findMeal(focusId, me.timezone).catch(() => null))?.meal ?? null;
+  // Where this composer sends is where its unfinished state belongs: plain chat, or this one meal.
+  // An unfound focus falls back to plain exactly as the send below does.
+  const draftPlace = chatDraftPlace(focusMeal?.id ?? null);
   const thread = el("div", "thread-holder");
   // Announced, not only shown: a refusal only the sighted can see is silence to everybody else.
   const notice = el("p", "");
@@ -704,15 +707,20 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const cfield = words.parentElement!;
   /** What is attached, in the order it was picked: chips above the field, nothing sent until Send. */
   let attached: File[] = [];
+  /** Photos a send has taken over. They stay out of the draft while the send is out; a throw hands
+      them back, while a kept or answered send has its own owner. */
+  let sendingPhotos: readonly File[] = [];
+  const draftPhotos = (): File[] =>
+    sendingPhotos.length === 0 ? [...attached] : attached.filter((photo) => !sendingPhotos.includes(photo));
   /** Persist the composer's unfinished state under this account alone. Best-effort: a full or
       refused store must not break the composer, and the error never carries what she typed. */
-  const saveDraft = (): void => {
-    if (uid === null) return;
-    void chatDrafts.save(uid, words.value, [...attached]).catch((err: unknown) => console.warn("chat draft: save failed", err));
+  const saveDraft = (): Promise<void> => {
+    if (uid === null) return Promise.resolve();
+    return chatDrafts.save(uid, draftPlace, words.value, draftPhotos()).catch((err: unknown) => console.warn("chat draft: save failed", err));
   };
   const clearDraft = async (): Promise<void> => {
     if (uid === null) return;
-    await chatDrafts.clear(uid).catch((err: unknown) => console.warn("chat draft: clear failed", err));
+    await chatDrafts.clear(uid, draftPlace).catch((err: unknown) => console.warn("chat draft: clear failed", err));
   };
   const typeLabel = (f: File): string => (f.type.split("/")[1] ?? "file").toUpperCase().replace("JPEG", "JPG");
   const sizeLabel = (n: number): string => {
@@ -722,14 +730,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   /** The composer as the mode says: the chips, the send's colour, and its NAME for what this press sends. */
   const armTell = (): void => {
     for (const b of wrap.querySelectorAll<HTMLButtonElement>(".fs-tell")) b.disabled = lockedSend();
+    for (const x of chips.querySelectorAll<HTMLButtonElement>("button")) x.disabled = lockedSend();
   };
-  const arm = (): void => {
+  const arm = (): Promise<void> => {
     chips.replaceChildren(...attached.map((f) => {
       const chip = el("span", "chip");
       const label = el("span", "");
       label.append(el("b", "", f.name), el("em", "", `${typeLabel(f)} · ${sizeLabel(f.size)}`));
       const x = el("button", "") as HTMLButtonElement;
       x.type = "button";
+      x.disabled = lockedSend();
       x.setAttribute("aria-label", fill(shellCopyFor(lang).removeFile, { name: f.name }));
       x.append(el("i", "ico i-x"));
       x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); arm(); });
@@ -744,7 +754,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // the arrow does not.
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
     voice?.sync();
-    saveDraft();
+    return saveDraft();
   };
   // The mic (#570, on-device only since calodex_app#4105): takes Send's slot while there is nothing
   // to send, sits left of it otherwise — and only once the server's `voice.input` switch is on.
@@ -759,7 +769,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     : null;
   // A draft is the account's own, read back before the first draw of the composer. A failed read is
   // an empty composer, never somebody else's words: the store key and the row both name the user.
-  const keptDraft = uid === null ? null : await chatDrafts.load(uid).catch((err: unknown) => {
+  const keptDraft = uid === null ? null : await chatDrafts.load(uid, draftPlace).catch((err: unknown) => {
     console.warn("chat draft: read failed", err);
     return null;
   });
@@ -808,15 +818,27 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       if (maxEdge !== undefined) form.append("maxEdge", String(maxEdge));
       if (files.length > 0 && focusMeal !== null) {
         // ANGLES ON THE FOCUSED MEAL, not a new turn: the sheet's upload posts to the meal's own
-        // collection — the words in the box stay for the correction turn that reads them.
-        await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
-        attached = [];
-        arm();
-        return;
+        // collection — the words in the box stay for the correction turn that reads them. The photos
+        // leave the draft when the upload takes them, and return if that upload throws.
+        sendingPhotos = files;
+        try {
+          await arm();
+          await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
+          attached = [];
+          arm();
+          return;
+        } catch (e) {
+          sendingPhotos = [];
+          await arm();
+          throw e;
+        } finally {
+          sendingPhotos = [];
+        }
       }
       // The field gives the words up NOW — her bubble already carries them ("web-chat-busy", #70) —
       // and takes them back only when the send throws before the turn ever took the line.
       if (files.length > 0) {
+        sendingPhotos = files;
         words.value = ""; voice?.sent(); arm();
         await clearDraft();
         try {
@@ -827,7 +849,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           attached = [];
           arm();
           return saved;
-        } catch (e) { words.value = text; arm(); throw e; }
+        } catch (e) { sendingPhotos = []; words.value = text; await arm(); throw e; }
+        finally { sendingPhotos = []; }
       }
       words.value = ""; voice?.sent(); arm();
       await clearDraft();
@@ -837,7 +860,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           capturedAt: new Date().toISOString(),
           ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
         });
-      } catch (e) { words.value = text; arm(); throw e; }
+      } catch (e) { words.value = text; await arm(); throw e; }
     }, false);
   });
   arm();

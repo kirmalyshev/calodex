@@ -1,19 +1,26 @@
 // The web chat composer keeps an unfinished turn: input is never lost to a tab switch or a reload.
 // These drive the SPA as a person does; the account switch clears the session cookie without a
 // sign-out, because the draft must still stay scoped to whoever typed it.
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { expect, onboardFast, signIn, test } from "./fixtures.ts";
+import type { DayResponse } from "@eait/shared/contract";
+import { expect, logMeal, onboardFast, sessionToken, signIn, test } from "./fixtures.ts";
 
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 const ASK = "What did you eat?";
 const box = (page: Page) => page.locator(".compose .box");
+
+async function expectChatOpen(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { name: "Chat" })).toBeAttached();
+  await expect(box(page)).toBeVisible();
+}
 
 async function enterChat(page: Page, subject: string): Promise<void> {
   await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
   await signIn(page, subject);
   await onboardFast(page);
   await page.goto("/#/chat");
-  await expect(page.getByPlaceholder(ASK)).toBeVisible();
+  await expectChatOpen(page);
 }
 
 async function homeThenChat(page: Page): Promise<void> {
@@ -21,6 +28,42 @@ async function homeThenChat(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
   await page.getByRole("link", { name: "Chat" }).click();
   await expect(page.getByRole("heading", { name: "Chat" })).toBeAttached();
+}
+
+async function mealIds(page: Page, count: number): Promise<string[]> {
+  for (let i = 0; i < count; i++) await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  expect(day.status()).toBe(200);
+  return ((await day.json()) as DayResponse).meals.map((meal) => meal.id);
+}
+
+async function enterChatWithMeals(page: Page, subject: string, count: number): Promise<string[]> {
+  await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
+  await signIn(page, subject);
+  await onboardFast(page);
+  const ids = await mealIds(page, count);
+  await page.goto("/#/chat");
+  await expectChatOpen(page);
+  return ids;
+}
+
+function hashTo(page: Page, hash: string): Promise<void> {
+  return page.evaluate((h) => { Reflect.get(globalThis, "location").hash = h; }, hash);
+}
+
+/** Set the hash and wait for the rebuilt composer's own node: plain and an unfound focus look alike. */
+async function hashToRebuiltComposer(page: Page, hash: string): Promise<void> {
+  await box(page).evaluate((node) => node.setAttribute("data-before-hash", ""));
+  await hashTo(page, hash);
+  await page.waitForFunction(() => {
+    const doc = Reflect.get(globalThis, "document") as {
+      querySelector(selector: string): { hasAttribute(name: string): boolean } | null;
+    };
+    const composer = doc.querySelector(".compose .box");
+    return composer !== null && !composer.hasAttribute("data-before-hash");
+  });
 }
 
 /** An onboarded account signing in again lands in the app, not back on the first-run questions. */
@@ -33,6 +76,159 @@ async function signInAgain(page: Page, subject: string): Promise<void> {
   await expect(page).toHaveURL(/\/$|\/start\/(q|country)/);
 }
 
+test("a plain draft with a photo does not open in a meal correction", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-place-photo-${Date.now()}`, 1);
+  await box(page).fill("plain chat words with their photo");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send the photo" })).toHaveCount(0);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+});
+
+test("plain and two meal corrections keep their own drafts across hash changes", async ({ page }) => {
+  const [first, second] = await enterChatWithMeals(page, `draft-place-meals-${Date.now()}`, 2);
+  await box(page).fill("the plain chat draft");
+
+  await hashTo(page, `#/chat?focus=${first}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("first meal correction");
+
+  await hashTo(page, `#/chat?focus=${second}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("second meal correction");
+
+  await hashTo(page, `#/chat?focus=${first}`);
+  await expect(box(page)).toHaveValue("first meal correction");
+  await hashTo(page, `#/chat?focus=${second}`);
+  await expect(box(page)).toHaveValue("second meal correction");
+  await hashTo(page, "#/chat");
+  await expect(box(page)).toHaveValue("the plain chat draft");
+});
+
+test("send clears only the place it was made in", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-place-send-${Date.now()}`, 1);
+  await box(page).fill("how did my week go?");
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("correction to send");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.me", { hasText: "correction to send" })).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+
+  await hashTo(page, "#/chat");
+  await expect(box(page)).toHaveValue("how did my week go?");
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("correction draft survives a plain send");
+  await hashTo(page, "#/chat");
+  await expect(box(page)).toHaveValue("how did my week go?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("correction draft survives a plain send");
+});
+
+test("photos handed to a send are not saved again while it is out", async ({ page }) => {
+  await enterChat(page, `draft-inflight-photo-${Date.now()}`);
+  const bytes = readFileSync(FIXTURE);
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "first-meal.png", mimeType: "image/png", buffer: bytes },
+    { name: "second-meal.png", mimeType: "image/png", buffer: bytes },
+  ]);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let seen!: () => void;
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  await page.route("**/api/v1/meals/photo", async (route) => {
+    seen();
+    await held;
+    await route.fallback().catch(() => {});
+  });
+  try {
+    await page.getByRole("button", { name: "Send the photo" }).click();
+    await requested;
+    const removes = page.locator(".chips .chip button");
+    await expect(removes.first()).toBeDisabled();
+    await expect(removes.nth(1)).toBeDisabled();
+
+    await page.reload();
+    await expectChatOpen(page);
+    await expect(page.locator(".chips .chip")).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test("photos handed to a focused meal upload are not kept as a draft", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-inflight-focus-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
+  const bytes = readFileSync(FIXTURE);
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "first-angle.png", mimeType: "image/png", buffer: bytes },
+    { name: "second-angle.png", mimeType: "image/png", buffer: bytes },
+  ]);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let seen!: () => void;
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  await page.route("**/api/v1/meals/*/photos", async (route) => {
+    seen();
+    await held;
+    await route.fallback().catch(() => {});
+  });
+  try {
+    await page.getByRole("button", { name: "Send the photo" }).click();
+    await requested;
+    await page.reload();
+    await expectChatOpen(page);
+    await expect(page.locator(".chips .chip")).toHaveCount(0);
+  } finally {
+    release();
+  }
+});
+
+test("an unfound focus id is plain chat for the draft, as it is for sending", async ({ page }) => {
+  await enterChat(page, `draft-place-gone-${Date.now()}`);
+  await box(page).fill("plain draft behind a missing meal");
+  await hashToRebuiltComposer(page, "#/chat?focus=meal-that-is-not-there");
+  await expect(page.getByPlaceholder(ASK)).toBeVisible();
+  await expect(box(page)).toHaveValue("plain draft behind a missing meal");
+});
+
+test("sign-out clears the plain and every meal correction draft", async ({ page }) => {
+  const subject = `draft-place-signout-${Date.now()}`;
+  const [mealId] = await enterChatWithMeals(page, subject, 1);
+  await box(page).fill("plain draft to clear");
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("correction draft to clear");
+
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/start$/);
+
+  await signInAgain(page, subject);
+  await page.goto("/#/chat");
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("");
+  await hashToRebuiltComposer(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+});
+
+
 test("a half-written text draft survives a tab switch", async ({ page }) => {
   await enterChat(page, `draft-tab-${Date.now()}`);
   await box(page).fill("half a thought about dinner");
@@ -44,6 +240,7 @@ test("a half-written text draft survives a reload", async ({ page }) => {
   await enterChat(page, `draft-reload-${Date.now()}`);
   await box(page).fill("half a thought about lunch");
   await page.reload();
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("half a thought about lunch");
 });
 
@@ -54,6 +251,7 @@ test("a chosen photo survives a tab switch and a reload, and still sends", async
   await homeThenChat(page);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await page.reload();
+  await expectChatOpen(page);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect(page.locator(".thread")).toContainText("kcal");
@@ -65,6 +263,7 @@ test("a sent draft is cleared and does not come back on reload", async ({ page }
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
   await page.reload();
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
 
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
@@ -73,6 +272,7 @@ test("a sent draft is cleared and does not come back on reload", async ({ page }
   await expect(page.locator(".thread")).toContainText("kcal");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
   await page.reload();
+  await expectChatOpen(page);
   await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
 
@@ -88,6 +288,7 @@ test("a draft is cleared on sign-out", async ({ page }) => {
 
   await signInAgain(page, subject);
   await page.goto("/#/chat");
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
@@ -106,6 +307,7 @@ test("another account in the same browser never sees the first account's draft",
   await signIn(page, second);
   await onboardFast(page);
   await page.goto("/#/chat");
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
