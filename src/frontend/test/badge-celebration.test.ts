@@ -2,13 +2,16 @@
 // badge's screen names the day it belongs to so it never reads as the meal's reward.
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { BADGES } from "../../shared/milestones.ts";
 
 const screen = readFileSync(new URL("../screens/milestones.ts", import.meta.url), "utf8");
 const today = readFileSync(new URL("../screens/today.ts", import.meta.url), "utf8");
 
-test("each new web medal has a served bitmap", () => {
-  for (const id of ["42-double-take", "43-hat-trick"])
-    expect(existsSync(new URL(`../static/medals/${id}.webp`, import.meta.url))).toBe(true);
+test("every badge has a web medal bitmap", () => {
+  const missing = BADGES.map(({ id }) => id).filter(
+    (id) => !existsSync(new URL(`../static/medals/${id}.webp`, import.meta.url)),
+  );
+  expect(missing).toEqual([]);
 });
 
 test("web awards open on the spot, every unseen id presented and marked seen together", () => {
