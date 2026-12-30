@@ -34,7 +34,7 @@ import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { blobSrc, eaitIconEl, fitHero, gramMacsEl, optionRowEl, verdictListEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
-import { chatDrafts } from "../draft-keep.ts";
+import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
@@ -84,6 +84,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const focusId = new URLSearchParams(location.hash.split("?")[1] ?? "").get("focus");
   const focusMeal = focusId === null || me === null ? null
     : (await findMeal(focusId, me.timezone).catch(() => null))?.meal ?? null;
+  // Where this composer sends is where its unfinished state belongs: plain chat, or this one meal.
+  // An unfound focus falls back to plain exactly as the send below does.
+  const draftPlace = chatDraftPlace(focusMeal?.id ?? null);
   const thread = el("div", "thread-holder");
   // Announced, not only shown: a refusal only the sighted can see is silence to everybody else.
   const notice = el("p", "");
@@ -708,11 +711,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       refused store must not break the composer, and the error never carries what she typed. */
   const saveDraft = (): void => {
     if (uid === null) return;
-    void chatDrafts.save(uid, words.value, [...attached]).catch((err: unknown) => console.warn("chat draft: save failed", err));
+    void chatDrafts.save(uid, draftPlace, words.value, [...attached]).catch((err: unknown) => console.warn("chat draft: save failed", err));
   };
   const clearDraft = async (): Promise<void> => {
     if (uid === null) return;
-    await chatDrafts.clear(uid).catch((err: unknown) => console.warn("chat draft: clear failed", err));
+    await chatDrafts.clear(uid, draftPlace).catch((err: unknown) => console.warn("chat draft: clear failed", err));
   };
   const typeLabel = (f: File): string => (f.type.split("/")[1] ?? "file").toUpperCase().replace("JPEG", "JPG");
   const sizeLabel = (n: number): string => {
@@ -759,7 +762,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     : null;
   // A draft is the account's own, read back before the first draw of the composer. A failed read is
   // an empty composer, never somebody else's words: the store key and the row both name the user.
-  const keptDraft = uid === null ? null : await chatDrafts.load(uid).catch((err: unknown) => {
+  const keptDraft = uid === null ? null : await chatDrafts.load(uid, draftPlace).catch((err: unknown) => {
     console.warn("chat draft: read failed", err);
     return null;
   });
