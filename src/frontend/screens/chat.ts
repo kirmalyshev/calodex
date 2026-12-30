@@ -14,6 +14,7 @@ import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
+import { queuedTurnAt } from "../../shared/outbox.ts";
 import { orderThread } from "../../shared/thread-order.ts";
 import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
@@ -210,7 +211,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     for (const row of threadRows(fromHistory(entries))) {
       const entry = stored.get(row.entry.id)!;
       if (replaced.has(entry.id)) continue;
-      const add = (li: HTMLElement) => bubbles.push({ id: entry.id, at: Date.parse(entry.ts), mine: entry.role === "user", li });
+      const add = (li: HTMLElement) => bubbles.push({ id: entry.id, at: Date.parse(entry.ts), mine: entry.role === "user" || entry.kind === "meal", li });
       if (entry.role === "user") {
         const next = row.kind === "me" && row.outcome !== null ? stored.get(row.outcome.id) : undefined;
         const li = el("li", `me${entry.kind === "photo" ? " pic" : ""}${rise(entry.id, idx++)}`);
@@ -359,7 +360,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       addReply("sug", li);
     }
 
-    // KEPT FOR LATER, in the order they go (#708): her bubble, and what is happening to it ON it —
+    // KEPT FOR LATER (#708): her bubble, and what is happening to it ON it —
     // pending (a clock: the outbox sends it on its own), failed (the red !, Resend; nothing will
     // send it again by itself) or refused (the server's reason inside, and Resend or Delete; the
     // turns behind it go on without it). Calodex never speaks for her send, and her words never go back to the field.
@@ -370,8 +371,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
       const drop = (): void => turn(async () => { await dropKept(e); void flush(); }, false);
       const li = keptLineEl(e, "li", { resend, drop });
-      li.className += rise(e.id, idx++);
-      const at = Date.parse(e.capturedAt);
+      li.className += rise(e.id, e.held ? 0 : idx++);
+      const at = queuedTurnAt(e);
       return { rows: [{ id: e.id, at, mine: true, li }], at, sending: e.held === undefined };
     });
     for (const bubble of orderThread(bubbles, local, {
