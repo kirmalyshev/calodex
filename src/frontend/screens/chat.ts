@@ -829,7 +829,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           return;
         } catch (e) {
           sendingPhotos = [];
-          arm();
+          await arm();
           throw e;
         } finally {
           sendingPhotos = [];
@@ -849,7 +849,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           attached = [];
           arm();
           return saved;
-        } catch (e) { sendingPhotos = []; words.value = text; arm(); throw e; }
+        } catch (e) { sendingPhotos = []; words.value = text; await arm(); throw e; }
         finally { sendingPhotos = []; }
       }
       words.value = ""; voice?.sent(); arm();
@@ -860,7 +860,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           capturedAt: new Date().toISOString(),
           ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
         });
-      } catch (e) { words.value = text; arm(); throw e; }
+      } catch (e) { words.value = text; await arm(); throw e; }
     }, false);
   });
   arm();
