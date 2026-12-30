@@ -12,6 +12,7 @@
 // recomputed view. Nothing here derives a target or counts a day.
 
 import { clearQueue } from "../queue.ts";
+import { subscriptionSourceNote } from "../subscription-source.ts";
 import { localDate } from "../../shared/dates.ts";
 import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
@@ -1046,7 +1047,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       } else {
         nodes.push(statRow(you.subscription, you.subscriptionFree));
       }
-      if (bonus === null && e.active) nodes.push(el("p", "t13 m mnote", e.source === "web" ? you.subscriptionOnWeb : you.web.subscriptionWithApple));
+      if (bonus === null && e.active) nodes.push(el("p", "t13 m mnote", subscriptionSourceNote(you, e.source)));
       // The close control is outside `body`, and the panel's own scroll is above both: replacing
       // these rows takes neither away.
       body.replaceChildren(...nodes);

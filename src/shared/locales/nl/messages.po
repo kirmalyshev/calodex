@@ -350,12 +350,12 @@ msgstr "Volgens plan."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Nog iets waar iOS zo naar vraagt: meldingen. Eén per dag en nooit meer — het bericht van 20:30, plus een herinnering de dag voordat je trial eindigt, als je er een hebt. Verder nooit iets."
+msgstr "Nog iets: je telefoon vraagt zo om meldingen. Eén per dag en nooit meer — het bericht van 20:30, plus een herinnering de dag voordat je trial eindigt, als je er een hebt. Verder nooit iets."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Eerst één ding: iOS vraagt zo om de camera. Ik gebruik die voor het bord en voor niets anders — de foto blijft bij de maaltijd zodat je hem in je dagboek ziet, en wordt gewist met je account."
+msgstr "Eerst één ding: je telefoon vraagt zo om de camera. Ik gebruik die voor het bord en voor niets anders — de foto blijft bij de maaltijd zodat je hem in je dagboek ziet, en wordt gewist met je account."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

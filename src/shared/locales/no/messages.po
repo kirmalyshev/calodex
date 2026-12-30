@@ -350,12 +350,12 @@ msgstr "Innenfor planen."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Én ting til som iOS snart spør om: varslinger. Én om dagen og aldri flere — kveldsmeldingen kl. 20:30, pluss en påminnelse dagen før trialen slutter hvis du har en. Ingenting annet, noensinne."
+msgstr "Én ting til: telefonen din spør nå om varslinger. Én om dagen og aldri flere — kveldsmeldingen kl. 20:30, pluss en påminnelse dagen før trialen slutter hvis du har en. Ingenting annet, noensinne."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Én ting først: iOS kommer til å spørre om kameraet. Jeg bruker det til tallerkenen og ingenting annet — bildet lagres med måltidet så du kan se det i dagboken, og slettes sammen med kontoen din."
+msgstr "Én ting først: telefonen din kommer til å spørre om kameraet. Jeg bruker det til tallerkenen og ingenting annet — bildet lagres med måltidet så du kan se det i dagboken, og slettes sammen med kontoen din."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

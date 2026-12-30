@@ -350,12 +350,12 @@ msgstr "Conform planului."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Încă un lucru despre care te va întreba iOS: notificările. Una pe zi și niciodată mai multe — mesajul de la 20:30, plus un memento cu o zi înainte să se încheie proba, dacă ești în ea. Nimic altceva, niciodată."
+msgstr "Încă un lucru: telefonul tău te va întreba acum despre notificări. Una pe zi și niciodată mai multe — mesajul de la 20:30, plus un memento cu o zi înainte să se încheie proba, dacă ești în ea. Nimic altceva, niciodată."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Mai întâi un lucru: iOS îți va cere acces la cameră. O folosesc pentru farfurie și pentru nimic altceva — fotografia e păstrată împreună cu masa ca s-o vezi în jurnal și se șterge odată cu contul tău."
+msgstr "Mai întâi un lucru: telefonul tău îți va cere acces la cameră. O folosesc pentru farfurie și pentru nimic altceva — fotografia e păstrată împreună cu masa ca s-o vezi în jurnal și se șterge odată cu contul tău."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

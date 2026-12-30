@@ -350,12 +350,12 @@ msgstr "符合計畫。"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "還有一件事 iOS 馬上會問：通知。一天一則，絕不會更多：20:30 的總結，如果你在試用期，試用結束前一天還會有一則提醒。除此之外，什麼都不會有。"
+msgstr "還有一件事：你的手機馬上會詢問通知權限。一天一則，絕不會更多：20:30 的總結，如果你在試用期，試用結束前一天還會有一則提醒。除此之外，什麼都不會有。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "先說一件事：iOS 會要求相機權限。我只用它拍餐盤，不做其他用途。照片會和餐點一起保存，方便你在日記裡查看，並會隨你的帳號一起刪除。"
+msgstr "先說一件事：你的手機會要求相機權限。我只用它拍餐盤，不做其他用途。照片會和餐點一起保存，方便你在日記裡查看，並會隨你的帳號一起刪除。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -350,12 +350,12 @@ msgstr "플랜대로예요."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "iOS가 곧 하나 더 물어볼 거예요. 알림이에요. 하루 한 번, 그 이상은 절대 없어요. 20:30 요약, 그리고 무료 체험 중이라면 체험이 끝나기 전날 알림 하나. 그 외에는 아무것도 보내지 않아요."
+msgstr "하나 더 알려드릴게요. 휴대폰이 곧 알림 권한을 물어봐요. 하루 한 번, 그 이상은 절대 없어요. 20:30 요약, 그리고 무료 체험 중이라면 체험이 끝나기 전날 알림 하나. 그 외에는 아무것도 보내지 않아요."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "먼저 하나만요. iOS가 카메라 권한을 물어볼 거예요. 카메라는 접시를 찍는 데만 써요. 사진은 다이어리에서 볼 수 있도록 식사와 함께 보관되고, 계정을 삭제하면 함께 지워져요."
+msgstr "먼저 하나만요. 휴대폰이 카메라 권한을 물어볼 거예요. 카메라는 접시를 찍는 데만 써요. 사진은 다이어리에서 볼 수 있도록 식사와 함께 보관되고, 계정을 삭제하면 함께 지워져요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

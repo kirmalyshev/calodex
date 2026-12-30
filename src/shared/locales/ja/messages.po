@@ -350,12 +350,12 @@ msgstr "プランどおりです。"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "もうひとつ、iOSがこれから通知について確認します。通知は1日1回だけ。20:30のまとめと、トライアル中なら終了前日のリマインダーです。それ以外は一切送りません。"
+msgstr "もうひとつ。まもなく携帯が通知について確認します。通知は1日1回だけ。20:30のまとめと、トライアル中なら終了前日のリマインダーです。それ以外は一切送りません。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "まずひとつ：iOSがカメラへのアクセスを確認します。カメラはお皿を撮るためだけに使います。写真は日記で見返せるよう食事と一緒に保存され、アカウントを削除すると消去されます。"
+msgstr "まずひとつ：スマートフォンがカメラへのアクセスを確認します。カメラはお皿を撮るためだけに使います。写真は日記で見返せるよう食事と一緒に保存され、アカウントを削除すると消去されます。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -350,12 +350,12 @@ msgstr "U planu."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Još nešto što će iOS uskoro pitati: obavijesti. Jedna dnevno i nikad više — sažetak u 20:30, plus podsjetnik dan prije kraja triala ako ga koristiš. Ništa drugo, nikad."
+msgstr "Još nešto: tvoj će telefon sada pitati za obavijesti. Jedna dnevno i nikad više — sažetak u 20:30, plus podsjetnik dan prije kraja triala ako ga imaš. Ništa drugo, nikad."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Prvo jedna stvar: iOS će tražiti pristup kameri. Koristim je za tanjur i ništa drugo — fotografija se čuva uz obrok da je vidiš u dnevniku, a briše se zajedno s računom."
+msgstr "Prvo jedna stvar: telefon će tražiti pristup kameri. Koristim je za tanjur i ništa drugo — fotografija se čuva uz obrok da je vidiš u dnevniku, a briše se zajedno s računom."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -356,12 +356,12 @@ msgstr "En el plan."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Una cosa más que iOS va a preguntar: las notificaciones. Una al día y nunca más — la línea de las 20:30, más un recordatorio el día antes de que termine tu prueba, si tienes una. Nada más, nunca."
+msgstr "Una cosa más: tu teléfono va a preguntar por las notificaciones. Una al día y nunca más — la línea de las 20:30, más un recordatorio el día antes de que termine tu prueba, si tienes una. Nada más, nunca."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Una cosa primero: iOS va a pedir la cámara. La uso para el plato y para nada más — la foto se guarda con la comida para que la veas en tu diario, y se borra con tu cuenta."
+msgstr "Una cosa primero: tu teléfono va a pedir la cámara. La uso para el plato y para nada más — la foto se guarda con la comida para que la veas en tu diario, y se borra con tu cuenta."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

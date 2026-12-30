@@ -79,6 +79,35 @@ describe("YOU_COPY", () => {
     }
   });
 
+  it("sign-out everywhere names no operating system or device brand in any language", () => {
+    // The sentence's English source is about this phone because the action signs this device out
+    // too; a translation that narrows it to iPhone is wrong on Android and a translation that
+    // narrows it to Android is wrong on iOS.
+    for (const lang of LANGS_READY) {
+      const body = YOU_COPY[lang]?.phone.signOutEverywhereBody;
+      expect(body, lang).not.toMatch(/\biOS\b|\biPhone\b|\bAndroid\b/);
+    }
+  });
+
+  it("the web reminder note names the phone, never one operating system", () => {
+    expect(YOU_COPY.en.reminders.webNote).toBe("Reminders arrive on your phone.");
+    for (const lang of LANGS_READY) {
+      expect(YOU_COPY[lang]?.reminders.webNote, lang).not.toMatch(/\biOS\b|\biPhone\b|\bAndroid\b/);
+    }
+  });
+
+  it("says where a Google Play subscription is managed, in every language", () => {
+    expect(YOU_COPY.en.web.subscriptionWithGoogle).toBe(
+      "Your subscription is with Google: manage or cancel it in Google Play.",
+    );
+    for (const lang of LANGS_READY) {
+      const text = YOU_COPY[lang]?.web.subscriptionWithGoogle;
+      expect(typeof text, lang).toBe("string");
+      expect(text, lang).toContain("Google Play");
+      expect(text, lang).not.toContain("App Store");
+    }
+  });
+
   it("draws the boards' words in English", () => {
     const en = youCopyFor("en" as Lang);
     // web/you.html + phone/you.html — the screen itself.

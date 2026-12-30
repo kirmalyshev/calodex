@@ -350,12 +350,12 @@ msgstr "Podle plánu."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Ještě jedna věc, na kterou se iOS hned zeptá: oznámení. Jedno denně a nikdy víc — souhrn ve 20:30, plus připomínka den před koncem trialu, pokud ho máš. Nic jiného, nikdy."
+msgstr "Ještě jedna věc: telefon se teď zeptá na oznámení. Jedno denně a nikdy víc — souhrn ve 20:30, plus připomínka den před koncem trialu, pokud ho máš. Nic jiného, nikdy."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Nejdřív jedna věc: iOS se zeptá na kameru. Používám ji na talíř a na nic jiného — fotka se uloží k jídlu, aby byla vidět v deníku, a smaže se spolu s účtem."
+msgstr "Nejdřív jedna věc: telefon se zeptá na kameru. Používám ji na talíř a na nic jiného — fotka se uloží k jídlu, aby byla vidět v deníku, a smaže se spolu s účtem."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
