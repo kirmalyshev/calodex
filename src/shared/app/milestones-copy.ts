@@ -10,7 +10,7 @@
 
 import { dateMinus } from "../dates.ts";
 import type { DaysResponse } from "../contract.ts";
-import { LANG_TAG, fill, numbers, t, weekdayLong, type CountForms, type Localized } from "../lang.ts";
+import { LANG_TAG, UNIT_KCAL, fill, numbers, t, weekdayLong, type CountForms, type Localized } from "../lang.ts";
 import type { Lang } from "../types.ts";
 
 export interface StreakLine { lead: string; rest?: string }
@@ -2610,7 +2610,11 @@ export function streakCardLine(
   });
   const today = d.days.find((x) => x.when === "today");
   if (today?.streak === "pending" && today.logged && today.underFloor) {
-    return { rest: fill(c.loggedUnderFloor, { floor }) };
+    // `floor` carries its unit for the bent-day lines, whose templates name no unit. The approved
+    // under-floor sentence carries the unit in its own template, so interpolate only the figure.
+    const unit = UNIT_KCAL[lang];
+    const figure = floor.endsWith(unit) ? floor.slice(0, -unit.length) : floor;
+    return { rest: fill(c.loggedUnderFloor, { floor: figure }) };
   }
   if (d.streakState === "ended") {
     const at = n(d.streakEndedAt);

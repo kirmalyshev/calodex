@@ -46,6 +46,14 @@ describe("streakCardLine", () => {
       .toEqual({ rest: "Logged. Today counts from 1200kcal." });
   });
 
+  it("does not repeat the unit when the caller honours the floor argument's contract", () => {
+    // Web passes the formatted figure with UNIT_KCAL, as bent-floor lines need; the approved
+    // under-floor sentence carries its own unit, so only the figure may be interpolated there.
+    const today = day("2026-10-10", { logged: true, kcal: 900, streak: "pending", underFloor: true });
+    expect(streakCardLine(response(today, 0), milestonesCopyFor("en").streak, "en", "1,500kcal"))
+      .toEqual({ rest: "Logged. Today counts from 1,500kcal." });
+  });
+
   it("keeps the nothing-logged lines apart: no streak starts, a held streak continues", () => {
     const today = day("2026-10-10", { streak: "pending" });
     expect(line(response(today, 0))).toEqual({ rest: "Log today to start your streak." });
