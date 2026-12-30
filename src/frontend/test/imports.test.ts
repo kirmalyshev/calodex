@@ -48,6 +48,7 @@ const WEB_MODULES = new Set([
   "stream.ts",         // the NDJSON path only — its Lingui-fed readers live in chat-copy.ts
   "outbox.ts",
   "results.ts",
+  "thread-order.ts",   // chronological placement of locally kept turns
   "thread-rows.ts",    // the chat's rows, the rule the phone draws by (calodex_app#4899) — pure
   "contract.ts",
   "entitlement.ts",    // the Subscription row's state rule (#175) — pure, reads dates.ts

@@ -1355,3 +1355,36 @@ test("a resent correction whose meal is gone says so on the line", async ({ inWe
   await resendHeld(page);
   await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toContainText("There is no meal open here to change.");
 });
+
+test("a failed question stays above the next question and its answer", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/messages", (route) => route.fulfill({
+    status: 200, contentType: "application/x-ndjson",
+    body: `\n${JSON.stringify({ kind: "analysis-failed" })}\n`,
+  }), { times: 1 });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await page.getByPlaceholder(ASK).fill("is butter ok?");
+  await send.click();
+  await expect(page.locator(".thread li.failed")).toBeVisible();
+  await page.locator(".compose .box").fill("how did my week go?");
+  await send.click();
+  await expect(page.locator(".thread > li:not(.sug)")).toHaveText([/is butter ok\?/, /how did my week go\?/, /\S+/]);
+  await expect(page.locator(".thread > li:nth-child(3) .say")).toBeVisible();
+});
+
+test("a kept question stands between standalone meal cards without an entrance delay", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/messages", (route) => route.fulfill({
+    contentType: "application/x-ndjson", body: '\n{"kind":"analysis-failed"}\n',
+  }), { times: 1 });
+  await page.getByPlaceholder(ASK).fill("is butter ok?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.failed")).toBeVisible();
+
+  const entries = [-1, 1, 2].map((day, seq) => ({
+    id: String(seq), seq, ts: new Date(Date.now() + day * 86_400_000).toISOString(),
+    role: "assistant", kind: "meal", event: "logged", mealId: null, meal: null, speaker: null,
+  }));
+  await page.route("**/api/v1/messages?**", (route) => route.fulfill({ json: { entries, before: null } }));
+  await page.reload();
+  await expect(page.locator(".thread > li")).toHaveClass([/mealb/, /failed/, /mealb/, /mealb/]);
+  await expect(page.locator(".thread li.failed")).not.toHaveClass(/dly-[1-9]/);
+});

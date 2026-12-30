@@ -1,6 +1,7 @@
+import { orderThread } from "./thread-order.ts";
 import { describe, expect, it } from "bun:test";
 import { OUTCOME_UNKNOWN } from "./contract.ts";
-import { attemptOf, createOutbox, createOutboxOrder, joinsQueue, type OutboxEvent, type OutboxPorts, type Queued } from "./outbox.ts";
+import { queuedTurnAt, attemptOf, createOutbox, createOutboxOrder, joinsQueue, type OutboxEvent, type OutboxPorts, type Queued } from "./outbox.ts";
 import { LOST, UNANSWERED, keptState, type RefusedTurn } from "./results.ts";
 
 /** Thrown by the fake transport, carrying what the client's extractor would have read off it. */
@@ -458,4 +459,34 @@ describe("the outbox order (#4650)", () => {
     order.setJobs([{ ...noteJob("2026-09-17T08:10:00.000Z", "waiting"), absent: true }]);
     expect(order.waits({ kind: "text", capturedAt: "2026-09-17T08:11:00.000Z" })).toBe(false);
   });
+});
+
+it("draining offline A then B keeps failed B below A and its answer after reload", async () => {
+  const h = harness([text("A", "first", "u1", new Date(10).toISOString()), text("B", "second", "u1", new Date(20).toISOString())]);
+  h.answer(async (entry) => {
+    if (entry.id === "B") throw new Failed({ kind: "analysis-failed" });
+    return { kind: "answered" };
+  });
+  await h.box.ready;
+  await h.box.drain("u1");
+  const again = harness(h.disk());
+  await again.box.ready;
+  const [b] = again.box.entries;
+  expect(b?.id).toBe("B");
+  const thread = [{ id: "A", at: 100 }, { id: "answer", at: 101 }];
+  const at = queuedTurnAt(b!);
+  expect(orderThread(thread, [{ rows: [{ id: b!.id, at }], at, sending: false }], {
+    id: r => r.id, at: r => r.at, mine: r => r.id === "A",
+  }).map(r => r.id)).toEqual(["A", "answer", "B"]);
+});
+
+it("loads older holds unchanged and timestamps new live refusals", async () => {
+  const old = { ...photo("old"), held: { kind: "not-food" } };
+  const h = harness([old]);
+  await h.box.ready;
+  expect(h.box.entries).toEqual([old]);
+  expect(queuedTurnAt(h.box.entries[0]!)).toBe(Date.parse(old.capturedAt));
+  const start = Date.now();
+  await h.box.add({ ...old, id: "new" });
+  expect(Date.parse(h.disk()[1]!.heldAt!)).toBeGreaterThanOrEqual(start);
 });

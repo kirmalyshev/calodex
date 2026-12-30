@@ -14,6 +14,8 @@ import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
+import { queuedTurnAt } from "../../shared/outbox.ts";
+import { orderThread } from "../../shared/thread-order.ts";
 import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
@@ -203,10 +205,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       lead: offerLead(p.date), accept: copy().proposalAccept, decline: copy().proposalDecline,
       ...(proposalLive(p.expiresAt, Date.now()) ? {} : { expired: copy().expired }),
     }, { settled: () => { heldOffers = heldOffers.filter((o) => o.pendingId !== p.pendingId); } });
+    type Bubble = { id: string; at: number; mine: boolean; li: HTMLElement };
+    const bubbles: Bubble[] = [];
     const placed = new Set<string>();
     for (const row of threadRows(fromHistory(entries))) {
       const entry = stored.get(row.entry.id)!;
       if (replaced.has(entry.id)) continue;
+      const add = (li: HTMLElement) => bubbles.push({ id: entry.id, at: Date.parse(entry.ts), mine: entry.role === "user" || entry.kind === "meal", li });
       if (entry.role === "user") {
         const next = row.kind === "me" && row.outcome !== null ? stored.get(row.outcome.id) : undefined;
         const li = el("li", `me${entry.kind === "photo" ? " pic" : ""}${rise(entry.id, idx++)}`);
@@ -278,7 +283,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         }
         // No action row on a thread line (#173): an edit is the meal detail's Correct, a delete its
         // ⋯ menu's.
-        list.append(li);
+        add(li);
         lastMe = li;
       } else if (entry.kind === "meal") {
         // A card with no line of hers above is still hers.
@@ -286,7 +291,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         if (entry.meal !== null) li.append(mealCard(entry.meal, false, true));
         else li.append(el("p", "dl m", mealLine(null)));
         li.append(el("div", "ts", timeFmt(new Date(entry.ts), entry.meal?.logged_zone)));
-        list.append(li);
+        add(li);
         lastMe = li;
       } else {
         // An assistant line — the coach's, or the app's own (`states-offline`'s stored line) — is a
@@ -299,10 +304,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           if (live !== null && live.focus !== null) col.append(focusBar(live.focus));
           col.append(el("p", "say-p", entry.text), el("div", "ts", timeFmt(new Date(entry.ts))));
         }));
-        list.append(li);
+        add(li);
       }
     }
 
+    // Standalone cards and suggestions belong to the end of the stored conversation.
+    const addReply = (id: string, li: HTMLElement) =>
+      bubbles.push({ id, at: bubbles.at(-1)?.at ?? -Infinity, mine: false, li });
     // The proposal a live turn is holding is HER bubble too: under the words that made it, or on
     // its own when those words are not on this page.
     const lastLine = entries.at(-1);
@@ -330,7 +338,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       } else {
         const li = el("li", `me mealb${rise(`prop:${held.pendingId}`, idx++)}`);
         li.append(card, el("div", "ts", timeFmt(new Date())));
-        list.append(li);
+        addReply(held.pendingId, li);
       }
     }
 
@@ -339,7 +347,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       if (placed.has(p.pendingId) || entries.some((e) => e.role === "user" && e.kind === "text" && e.pendingId === p.pendingId)) continue;
       const li = el("li", `me mealb${rise(`prop:${p.pendingId}`, idx++)}`);
       li.append(offerCard(p), el("div", "ts", timeFmt(new Date())));
-      list.append(li);
+      addReply(p.pendingId, li);
     }
 
     // The live answer's suggestion rows — the option card, under the line they follow.
@@ -349,23 +357,27 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         lastEntry.speaker === "gabie" && lastEntry.text === liveAnswer.text) {
       const li = el("li", `them sug${rise("sug", idx++)}`);
       li.append(optCard(liveAnswer.suggestions.map((s) => ({ icon: coachRowIcon(s, lang), text: s })), sendText));
-      list.append(li);
+      addReply("sug", li);
     }
 
-    // KEPT FOR LATER, in the order they go (#708): her bubble, and what is happening to it ON it —
+    // KEPT FOR LATER (#708): her bubble, and what is happening to it ON it —
     // pending (a clock: the outbox sends it on its own), failed (the red !, Resend; nothing will
     // send it again by itself) or refused (the server's reason inside, and Resend or Delete; the
     // turns behind it go on without it). Calodex never speaks for her send, and her words never go back to the field.
-    for (const e of keptLines) {
+    const local = keptLines.map((e) => {
       // Resend and Delete are the outbox's own writes, never a live composer turn: their drain
       // still runs INSIDE this turn with the controls locked, the way it did before #4650.
       const resend = (): void => turn(async () => { if (e.held === undefined) { await flush(); } else { await outbox.resend(e.id, uid!); } }, false);
       // Deleting a held turn drops it; nothing was waiting on it, so the flush is only a courtesy.
       const drop = (): void => turn(async () => { await dropKept(e); void flush(); }, false);
       const li = keptLineEl(e, "li", { resend, drop });
-      li.className += rise(e.id, idx++);
-      list.append(li);
-    }
+      li.className += rise(e.id, e.held ? 0 : idx++);
+      const at = queuedTurnAt(e);
+      return { rows: [{ id: e.id, at, mine: true, li }], at, sending: e.held === undefined };
+    });
+    for (const bubble of orderThread(bubbles, local, {
+      id: (b) => b.id, at: (b) => b.at, mine: (b) => b.mine,
+    })) list.append(bubble.li);
 
     // The FIRST OPEN (`chat-empty`): the coach's greeting and the three starters, only while the stored
     // thread holds nothing — the greeting's say is a line of his too, first AND newest then.

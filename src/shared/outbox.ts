@@ -48,9 +48,15 @@ export interface Queued<Photo> {
    * It steps aside: the drain skips it and the entries behind it go on (#2686).
    */
   held?: RefusedTurn;
+  /** When this attempt stopped, for placement among server writes. Older saved holds lack it. */
+  heldAt?: string;
   /** The hold is for an attempt nothing answered: a resend keeps the id, so a turn that did land is not run twice. */
   open?: true;
 }
+
+/** An offline queue can drain much later than capture. Keep the original capture time for sends. */
+export const queuedTurnAt = (entry: Pick<Queued<unknown>, "heldAt" | "capturedAt">): number =>
+  Date.parse(entry.heldAt ?? entry.capturedAt);
 
 /** A queued turn's attempt: try later (nothing answered it), or hold it (something did). */
 export type Attempt = "retry" | "hold";
@@ -298,7 +304,7 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
           await change((prev) => {
             const now = prev.find((x) => x.id === next.id);
             const open = e === SEND_DEADLINE || failure.kind === "internal";
-            const held = { ...(now ?? next), held: failure, ...(open ? { open: true as const } : {}) };
+            const held = { ...(now ?? next), held: failure, heldAt: new Date().toISOString(), ...(open ? { open: true as const } : {}) };
             return { next: prev.map((x) => (x.id === next.id ? held : x)), out: undefined, ...(now ? { event: { kind: "held", entry: held } as const } : {}) };
           });
           sendingNow(null);
@@ -338,7 +344,9 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
     },
     // A turn a client keeps already held says the same thing the drain would have.
     add: (entry) => change((prev) => ({
-      next: [...prev, entry.held?.kind === "internal" ? { ...entry, open: true as const } : entry], out: undefined,
+      next: [...prev, entry.held ? {
+        ...entry, heldAt: new Date().toISOString(), ...(entry.held.kind === "internal" ? { open: true as const } : {}),
+      } : entry], out: undefined,
     })),
     drain,
     async resend(id, userId) {
@@ -346,7 +354,7 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
       await change((prev) => ({
         next: prev.map((e) => {
           if (e.id !== id) return e;
-          const { held: _refused, open, ...rest } = e;
+          const { held: _refused, heldAt: _heldAt, open, ...rest } = e;
           return open ? rest : { ...rest, id: uid };
         }),
         out: undefined,

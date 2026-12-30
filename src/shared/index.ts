@@ -44,6 +44,7 @@ export * from "./lang.ts";
 export * from "./i18n.ts";
 export * from "./verdicts.ts";
 export * from "./thread.ts";
+export * from "./thread-order.ts";
 export * from "./chat-core.ts";
 export * from "./notifications.ts";
 export * from "./push-templates.ts";
