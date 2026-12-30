@@ -350,7 +350,7 @@ msgstr "Innenfor planen."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Én ting til som iOS snart spør om: varslinger. Én om dagen og aldri flere — kveldsmeldingen kl. 20:30, pluss en påminnelse dagen før trialen slutter hvis du har en. Ingenting annet, noensinne."
+msgstr "Én ting til: telefonen din spør nå om varslinger. Én om dagen og aldri flere — kveldsmeldingen kl. 20:30, pluss en påminnelse dagen før trialen slutter hvis du har en. Ingenting annet, noensinne."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

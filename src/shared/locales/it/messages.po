@@ -356,7 +356,7 @@ msgstr "In linea con il piano."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Ancora una cosa che iOS sta per chiedere: le notifiche. Una al giorno e mai di più — la riga delle 20:30, più un promemoria il giorno prima che la tua prova finisca, se ne hai una. Nient'altro, mai."
+msgstr "Ancora una cosa: il telefono sta per chiederti le notifiche. Una al giorno e mai di più — la riga delle 20:30, più un promemoria il giorno prima che la tua prova finisca, se ne hai una. Nient’altro, mai."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

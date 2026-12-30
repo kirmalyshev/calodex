@@ -350,7 +350,7 @@ msgstr "符合计划。"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "iOS 马上还会问一件事：通知。每天一条，绝不多发——20:30 的那条小结，如果你在试用期，还会在试用结束前一天提醒你。除此之外，什么都不会发。"
+msgstr "还有一件事：你的手机马上会询问通知权限。每天一条，绝不多发——20:30 的那条小结，如果你在试用期，还会在试用结束前一天提醒你。除此之外，什么都不会发。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

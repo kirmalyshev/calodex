@@ -356,7 +356,7 @@ msgstr "Im Plan."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Noch etwas, wonach iOS gleich fragt: Mitteilungen. Eine am Tag und nie mehr — die Nachricht um 20:30, dazu eine Erinnerung am Tag vor dem Ende deiner Testphase, falls du sie gerade nutzt. Sonst nie etwas."
+msgstr "Noch etwas: Dein Telefon fragt gleich nach Mitteilungen. Eine am Tag und nie mehr — die Nachricht um 20:30, dazu eine Erinnerung am Tag vor dem Ende deiner Testphase, falls du sie gerade nutzt. Sonst nie etwas."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

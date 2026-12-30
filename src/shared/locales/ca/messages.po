@@ -350,7 +350,7 @@ msgstr "Dins del pla."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Una cosa més que iOS està a punt de preguntar: les notificacions. Una al dia i mai més — el missatge de les 20:30, i un recordatori el dia abans que acabi la prova si en tens una. Res més, mai."
+msgstr "Una cosa més: el telèfon et preguntarà ara per les notificacions. Una al dia i mai més — el missatge de les 20:30, i un recordatori el dia abans que acabi la prova si en tens una. Res més, mai."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

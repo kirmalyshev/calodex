@@ -356,7 +356,7 @@ msgstr "Đúng kế hoạch."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Còn một thứ iOS sắp hỏi: thông báo. Mỗi ngày một cái và không bao giờ nhiều hơn — dòng 20:30, cộng một lời nhắc vào ngày trước khi bản dùng thử của bạn hết hạn, nếu bạn đang dùng thử. Ngoài ra tuyệt đối không có gì khác."
+msgstr "Còn một việc: điện thoại của bạn sắp hỏi về thông báo. Mỗi ngày một cái và không bao giờ nhiều hơn — dòng 20:30, cộng một lời nhắc vào ngày trước khi bản dùng thử của bạn hết hạn, nếu bạn đang dùng thử. Ngoài ra tuyệt đối không có gì khác."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

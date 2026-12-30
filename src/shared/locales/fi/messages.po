@@ -350,7 +350,7 @@ msgstr "Suunnitelman mukaan."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Vielä yksi asia, jota iOS kohta kysyy: ilmoitukset. Yksi päivässä eikä koskaan enempää – klo 20.30 tuleva katsaus sekä muistutus kokeilun päättymistä edeltävänä päivänä, jos sinulla on sellainen. Ei koskaan mitään muuta."
+msgstr "Vielä yksi asia: puhelimesi kysyy kohta ilmoituksista. Yksi päivässä eikä koskaan enempää – klo 20.30 tuleva katsaus sekä muistutus kokeilun päättymistä edeltävänä päivänä, jos sinulla on sellainen. Ei koskaan mitään muuta."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

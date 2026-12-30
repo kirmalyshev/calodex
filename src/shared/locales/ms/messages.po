@@ -350,7 +350,7 @@ msgstr "Ikut pelan."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Satu lagi perkara yang akan ditanya oleh iOS: pemberitahuan. Satu sehari dan tidak lebih — ringkasan 20:30, serta peringatan sehari sebelum percubaan anda tamat jika anda sedang menggunakannya. Tiada yang lain, sampai bila-bila."
+msgstr "Satu lagi perkara: telefon anda akan bertanya tentang pemberitahuan. Satu sehari dan tidak lebih — ringkasan 20:30, serta peringatan sehari sebelum percubaan anda tamat jika anda sedang menggunakannya. Tiada yang lain, sampai bila-bila."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

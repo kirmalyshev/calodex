@@ -350,7 +350,7 @@ msgstr "Brenda planit."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Edhe një gjë për të cilën iOS do të pyesë: njoftimet. Një në ditë e kurrë më shumë — rreshti i 20:30, plus një kujtesë ditën para mbarimit të provës nëse ke një të tillë. Asgjë tjetër, kurrë."
+msgstr "Edhe një gjë: telefoni yt do të pyesë tani për njoftimet. Një në ditë e kurrë më shumë — rreshti i 20:30, plus një kujtesë ditën para mbarimit të provës nëse ke një të tillë. Asgjë tjetër, kurrë."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

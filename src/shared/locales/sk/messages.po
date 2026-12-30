@@ -350,7 +350,7 @@ msgstr "Podľa plánu."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Ešte jedna vec, na ktorú sa iOS hneď spýta: hlásenia. Jedno denne a nikdy viac — správa o 20:30, plus pripomienka deň pred koncom trialu, ak ho máš. Nič iné, nikdy."
+msgstr "Ešte jedna vec: telefón sa teraz spýta na hlásenia. Jedno denne a nikdy viac — správa o 20:30, plus pripomienka deň pred koncom trialu, ak ho máš. Nič iné, nikdy."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

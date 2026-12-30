@@ -350,7 +350,7 @@ msgstr "符合計畫。"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "還有一件事 iOS 馬上會問：通知。一天一則，絕不會更多：20:30 的總結，如果你在試用期，試用結束前一天還會有一則提醒。除此之外，什麼都不會有。"
+msgstr "還有一件事：你的手機馬上會詢問通知權限。一天一則，絕不會更多：20:30 的總結，如果你在試用期，試用結束前一天還會有一則提醒。除此之外，什麼都不會有。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

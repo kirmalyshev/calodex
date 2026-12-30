@@ -350,7 +350,7 @@ msgstr "Plana uygun."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "iOS'un sormak üzere olduğu bir şey daha: bildirimler. Günde bir tane, asla fazla değil — 20:30 mesajı ve ücretsiz denemedeysen bitmeden önceki gün bir hatırlatma. Başka hiçbir şey, asla."
+msgstr "Bir şey daha: telefonun birazdan bildirimleri soracak. Günde bir tane, asla fazla değil — 20:30 mesajı ve ücretsiz denemedeysen bitmeden önceki gün bir hatırlatma. Başka hiçbir şey, asla."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

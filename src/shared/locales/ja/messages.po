@@ -350,7 +350,7 @@ msgstr "プランどおりです。"
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "もうひとつ、iOSがこれから通知について確認します。通知は1日1回だけ。20:30のまとめと、トライアル中なら終了前日のリマインダーです。それ以外は一切送りません。"
+msgstr "もうひとつ。まもなく携帯が通知について確認します。通知は1日1回だけ。20:30のまとめと、トライアル中なら終了前日のリマインダーです。それ以外は一切送りません。"
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

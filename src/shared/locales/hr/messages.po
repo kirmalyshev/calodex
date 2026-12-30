@@ -350,7 +350,7 @@ msgstr "U planu."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Još nešto što će iOS uskoro pitati: obavijesti. Jedna dnevno i nikad više — sažetak u 20:30, plus podsjetnik dan prije kraja triala ako ga koristiš. Ništa drugo, nikad."
+msgstr "Još nešto: tvoj će telefon sada pitati za obavijesti. Jedna dnevno i nikad više — sažetak u 20:30, plus podsjetnik dan prije kraja triala ako ga imaš. Ništa drugo, nikad."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

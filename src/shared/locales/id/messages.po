@@ -356,7 +356,7 @@ msgstr "Sesuai rencana."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Satu hal lagi yang sebentar lagi ditanyakan iOS: notifikasi. Sehari satu dan tidak pernah lebih — baris pukul 20:30, plus satu pengingat sehari sebelum masa uji cobamu berakhir kalau kamu sedang menjalaninya. Selain itu tidak pernah ada."
+msgstr "Satu hal lagi: ponselmu akan menanyakan soal notifikasi. Satu kali sehari dan tidak pernah lebih — ringkasan 20:30, plus pengingat sehari sebelum masa uji coba berakhir jika kamu sedang memakainya. Tidak ada yang lain, selamanya."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

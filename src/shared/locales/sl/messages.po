@@ -350,7 +350,7 @@ msgstr "Po načrtu."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Še nekaj, za kar bo iOS kmalu vprašal: obvestila. Eno na dan in nikoli več — sporočilo ob 20:30 in opomnik dan pred koncem triala, če ga imaš. Nič drugega, nikoli."
+msgstr "Še nekaj: telefon bo zdaj vprašal za obvestila. Eno na dan in nikoli več — sporočilo ob 20:30 in opomnik dan pred koncem triala, če ga imaš. Nič drugega, nikoli."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

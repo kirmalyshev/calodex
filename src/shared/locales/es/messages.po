@@ -356,7 +356,7 @@ msgstr "En el plan."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Una cosa más que iOS va a preguntar: las notificaciones. Una al día y nunca más — la línea de las 20:30, más un recordatorio el día antes de que termine tu prueba, si tienes una. Nada más, nunca."
+msgstr "Una cosa más: tu teléfono va a preguntar por las notificaciones. Una al día y nunca más — la línea de las 20:30, más un recordatorio el día antes de que termine tu prueba, si tienes una. Nada más, nunca."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
