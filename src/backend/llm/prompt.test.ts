@@ -186,6 +186,13 @@ test("the correction prompt words the question exactly as the router does", () =
   expect(buildTextCorrectionText(input)).not.toContain("Calodex asked");
 });
 
+test("a renamed topping displaces its row and contributes nutrition without losing side dishes", () => {
+  expect(SYSTEM_TEXT_CORRECTION).toContain("replace the old topping, spread or ingredient in that role");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("estimate a usual portion and include its weight, kcal and macros");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("An amount change alone never removes another food");
+  expect(CorrectionAnalysisSchema.shape.removed_item_indexes.description).toContain("displaced ingredient merged into another row");
+});
+
 // The stored photo goes back to the model with the words, and the prompt says so only when it does:
 // a text-logged meal has no picture, and a sentence claiming one is attached would send the model
 // looking for what is not there.
