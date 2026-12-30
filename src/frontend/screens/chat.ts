@@ -34,6 +34,7 @@ import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { blobSrc, eaitIconEl, fitHero, gramMacsEl, optionRowEl, verdictListEl } from "../kit.ts";
 import { failureOf, outbox } from "../outbox.ts";
+import { chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
@@ -703,6 +704,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const cfield = words.parentElement!;
   /** What is attached, in the order it was picked: chips above the field, nothing sent until Send. */
   let attached: File[] = [];
+  /** Persist the composer's unfinished state under this account alone. Best-effort: a full or
+      refused store must not break the composer, and the error never carries what she typed. */
+  const saveDraft = (): void => {
+    if (uid === null) return;
+    void chatDrafts.save(uid, words.value, [...attached]).catch((err: unknown) => console.warn("chat draft: save failed", err));
+  };
+  const clearDraft = async (): Promise<void> => {
+    if (uid === null) return;
+    await chatDrafts.clear(uid).catch((err: unknown) => console.warn("chat draft: clear failed", err));
+  };
   const typeLabel = (f: File): string => (f.type.split("/")[1] ?? "file").toUpperCase().replace("JPEG", "JPG");
   const sizeLabel = (n: number): string => {
     const nf = new Intl.NumberFormat(LANG_TAG[lang], { maximumFractionDigits: 1 });
@@ -733,6 +744,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // the arrow does not.
     send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
     voice?.sync();
+    saveDraft();
   };
   // The mic (#570, on-device only since calodex_app#4105): takes Send's slot while there is nothing
   // to send, sits left of it otherwise — and only once the server's `voice.input` switch is on.
@@ -745,6 +757,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       enabled: () => !lockedSend(),
     })
     : null;
+  // A draft is the account's own, read back before the first draw of the composer. A failed read is
+  // an empty composer, never somebody else's words: the store key and the row both name the user.
+  const keptDraft = uid === null ? null : await chatDrafts.load(uid).catch((err: unknown) => {
+    console.warn("chat draft: read failed", err);
+    return null;
+  });
+  if (keptDraft !== null) {
+    words.value = keptDraft.text;
+    attached = [...keptDraft.photos];
+  }
   const attach = (files: File[]): void => {
     attached = [...attached, ...files];
     arm();
@@ -796,6 +818,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // and takes them back only when the send throws before the turn ever took the line.
       if (files.length > 0) {
         words.value = ""; voice?.sent(); arm();
+        await clearDraft();
         try {
           const saved = await sendHers({
             id: crypto.randomUUID(), userId: uid ?? "", kind: "photo", text: text === "" ? null : text, photos: shrunk, compress, maxEdge,
@@ -807,6 +830,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         } catch (e) { words.value = text; arm(); throw e; }
       }
       words.value = ""; voice?.sent(); arm();
+      await clearDraft();
       try {
         return await sendHers({
           id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
