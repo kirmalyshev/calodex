@@ -1154,6 +1154,31 @@ describe("coach", () => {
     expect(out).toEqual({ reply: "You're at 1,200kcal so far — 800 left.", suggestions: [] });
   });
 
+  test("a question with no meals gets one schema-bound answer after a missing reply", async () => {
+    const { llm, bodies } = coachPorts([
+      { content: { suggestions: [] } },
+      { content: { reply: "Try a regular dinner.", suggestions: [] } },
+    ]);
+    const seen: LlmCallMetric[] = [];
+    const answer = await llm.coach({
+      ...COACH_INPUT, text: "Why am I hungry at night?", history: [], onCall: (m) => seen.push(m),
+    }, { get_meals: async () => [] });
+    expect(answer.reply).toBe("Try a regular dinner.");
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]!.messages).toEqual(bodies[0]!.messages);
+    expect(schemaOf(bodies[1]!)).toBe("coach_reply");
+    expect(bodies[1]!.tool_choice).toBe("none");
+    expect(seen.map((m) => [m.attempt, m.status])).toEqual([[0, "schema_retry"], [1, "ok"]]);
+  });
+
+  test("two blank coach responses end in a parse error within the same turn", async () => {
+    const { llm, bodies } = coachPorts([{ prose: " " }, { content: { reply: " " } }]);
+    const seen: LlmCallMetric[] = [];
+    await expect(llm.coach({ ...COACH_INPUT, onCall: (m) => seen.push(m) }, {})).rejects.toThrow(/empty/);
+    expect(bodies).toHaveLength(2);
+    expect(seen.map((m) => m.status)).toEqual(["schema_retry", "parse_error"]);
+  });
+
   test("an empty reply with nothing to act on is refused, never returned as a blank bubble", async () => {
     const { llm } = coachPorts([{ prose: "   " }]);
     await expect(llm.coach(COACH_INPUT, {})).rejects.toThrow(/empty/);
