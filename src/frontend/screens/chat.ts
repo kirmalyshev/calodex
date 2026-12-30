@@ -730,6 +730,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   /** The composer as the mode says: the chips, the send's colour, and its NAME for what this press sends. */
   const armTell = (): void => {
     for (const b of wrap.querySelectorAll<HTMLButtonElement>(".fs-tell")) b.disabled = lockedSend();
+    for (const x of chips.querySelectorAll<HTMLButtonElement>("button")) x.disabled = lockedSend();
   };
   const arm = (): Promise<void> => {
     chips.replaceChildren(...attached.map((f) => {
