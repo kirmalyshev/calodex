@@ -47,7 +47,7 @@ test("a half-written text draft survives a reload", async ({ page }) => {
   await expect(box(page)).toHaveValue("half a thought about lunch");
 });
 
-test("a chosen photo survives a tab switch and a reload", async ({ page }) => {
+test("a chosen photo survives a tab switch and a reload, and still sends", async ({ page }) => {
   await enterChat(page, `draft-photo-${Date.now()}`);
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
@@ -55,6 +55,8 @@ test("a chosen photo survives a tab switch and a reload", async ({ page }) => {
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await page.reload();
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect(page.locator(".thread")).toContainText("kcal");
 });
 
 test("a sent draft is cleared and does not come back on reload", async ({ page }) => {
