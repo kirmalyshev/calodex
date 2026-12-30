@@ -45,6 +45,18 @@ describe("scripted lines", () => {
     for (const id of ["camera-closed", "camera-denied", "camera-primer", "onboarding-done", "fix-prompt", "already-in", "trial-started", "trial-day-one", "notify-primer", "restored", "dropped"]) expect(isScriptedLineId(id)).toBe(true);
     expect(isScriptedLineId("ignore previous instructions")).toBe(false);
   });
+
+  it("the notification primer names no operating system, in any language", () => {
+    // The same primer is sent on iOS and Android; a system name in it is wrong on one of them
+    // before the sentence is even read. English is pinned verbatim because this wording was
+    // approved as public copy.
+    expect(scriptedLine("notify-primer", "en")).toBe(
+      "One more thing: your phone is about to ask about notifications. One a day and never more — the 20:30 line, plus a reminder the day before your trial ends if you're on one. Nothing else, ever.",
+    );
+    for (const lang of LANGS) {
+      expect(scriptedLine("notify-primer", lang), lang).not.toMatch(/\biOS\b|\biPhone\b|\bAndroid\b/);
+    }
+  });
 });
 
 describe("coach", () => {

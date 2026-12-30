@@ -123,4 +123,10 @@ describe("MEAL_COPY", () => {
     expect(mealCopyFor("nl").portionsWhole).toBe("Het hele recept");
     expect(mealCopyFor("nl").portionsBasisWhole).toBe("het hele recept · {count}");
   });
+
+  it("uses the Russian plural for protein, like the other macro rows and Home", () => {
+    // «белок» is one serving of the substance; the nutrient row is the category «белки»,
+    // beside «углеводы» and «жиры».
+    expect(mealCopyFor("ru").macroProtein).toBe("белки");
+  });
 });

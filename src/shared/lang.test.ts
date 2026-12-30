@@ -3,7 +3,7 @@ import { LANGS, type Lang } from "./types.ts";
 import {
   LANGS_READY, LANG_LABEL, LANG_TAG, UNIT_KCAL, countText, dayLabel, dayMonthAt, genderedRussian,
   localizedGaps, latn, kcalNumbers, monthLabel, monthYear, numbers, decimalNumbers, signedWholeNumbers, timeAt, weekdayLetters, weekdayLong, weekdayShort, wholeNumbers,
-  acceptLang, acceptLanguageTags, narrowLang, spellUnit, t,
+  acceptLang, acceptLanguageTags, cleanDecimalInput, decimalInputNumbers, narrowLang, parseDecimalInput, spellUnit, t,
   type Localized,
 } from "./lang.ts";
 import { localDate } from "./dates.ts";
@@ -112,6 +112,24 @@ describe("numbers and dates", () => {
     expect(decimalNumbers("en")(25.02)).toBe("25.0");
     expect(decimalNumbers("de")(25.02)).toBe("25,0");
     expect(decimalNumbers("ru")(30.46)).toBe("30,5");
+  });
+
+  it("a typed decimal uses the language's own mark, and reads back through it", () => {
+    // The target-weight editor is a typed field rather than a sentence, so grouping never enters
+    // it; what matters is that a Russian reader sees and types 65,5 rather than 65.5.
+    expect(decimalInputNumbers("ru")(65.5)).toBe("65,5");
+    expect(decimalInputNumbers("en")(65.5)).toBe("65.5");
+    expect(decimalInputNumbers("ru")(65)).toBe("65");
+    expect(parseDecimalInput("ru", "65,5")).toBe(65.5);
+    expect(parseDecimalInput("en", "65.5")).toBe(65.5);
+  });
+
+  it("cleanDecimalInput keeps the language's decimal mark and accepts the keyboard's other one", () => {
+    expect(cleanDecimalInput("ru", "65.5")).toBe("65,5");
+    expect(cleanDecimalInput("ru", "65,5")).toBe("65,5");
+    expect(cleanDecimalInput("en", "65,5")).toBe("65.5");
+    expect(cleanDecimalInput("ru", "6a5,,5")).toBe("65,5");
+    expect(cleanDecimalInput("en", "6a5..5")).toBe("65.5");
   });
 
   it("the week strip is the language's own on every ICU that can render it (ieat-app#3371)", () => {
