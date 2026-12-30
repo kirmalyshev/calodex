@@ -53,6 +53,7 @@ import { fillCopy as fill } from "../copy.ts";
 import { kitEl, macEl } from "../kit.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import { outbox } from "../outbox.ts";
+import { chatDrafts } from "../draft-keep.ts";
 import { closeAllPanels, openDialog, openPanel, toast } from "../panel.ts";
 import { sourcesCopyFor } from "../../shared/app/sources-copy.ts";
 import { heldPlanArc, holdPlanArc, renderPlan } from "./plan.ts";
@@ -423,6 +424,7 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
   const leave = async (): Promise<void> => {
     await outbox.clear().catch(() => {});
     await clearQueue();
+    await chatDrafts.clear().catch(() => {});
     await signOut();
     analytics.reset();
     closeAllPanels();
