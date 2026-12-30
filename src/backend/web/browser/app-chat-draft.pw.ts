@@ -1,6 +1,7 @@
 // The web chat composer keeps an unfinished turn: input is never lost to a tab switch or a reload.
 // These drive the SPA as a person does; the account switch clears the session cookie without a
 // sign-out, because the draft must still stay scoped to whoever typed it.
+import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import type { DayResponse } from "@eait/shared/contract";
 import { expect, logMeal, onboardFast, sessionToken, signIn, test } from "./fixtures.ts";
@@ -128,6 +129,39 @@ test("send clears only the place it was made in", async ({ page }) => {
 
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(box(page)).toHaveValue("correction draft survives a plain send");
+});
+
+test("photos handed to a send are not saved again while it is out", async ({ page }) => {
+  await enterChat(page, `draft-inflight-photo-${Date.now()}`);
+  const bytes = readFileSync(FIXTURE);
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "first-meal.png", mimeType: "image/png", buffer: bytes },
+    { name: "second-meal.png", mimeType: "image/png", buffer: bytes },
+  ]);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let seen!: () => void;
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  await page.route("**/api/v1/meals/photo", async (route) => {
+    seen();
+    await held;
+    await route.fallback();
+  });
+  try {
+    await page.getByRole("button", { name: "Send the photo" }).click();
+    await requested;
+    const removes = page.locator(".chips .chip button");
+    await expect(removes.first()).toBeDisabled();
+    await expect(removes.nth(1)).toBeDisabled();
+
+    await page.reload();
+    await expect(box(page)).toBeVisible();
+    await expect(page.locator(".chips .chip")).toHaveCount(0);
+  } finally {
+    release();
+  }
 });
 
 test("an unfound focus id is plain chat for the draft, as it is for sending", async ({ page }) => {
