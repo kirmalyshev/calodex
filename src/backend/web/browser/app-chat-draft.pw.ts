@@ -64,12 +64,22 @@ test("a sent draft is cleared and does not come back on reload", async ({ page }
   await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
   await page.reload();
   await expect(box(page)).toHaveValue("");
+
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect(page.locator(".thread")).toContainText("kcal");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
 
 test("a draft is cleared on sign-out", async ({ page }) => {
   const subject = `draft-signout-${Date.now()}`;
   await enterChat(page, subject);
   await box(page).fill("draft that must leave with me");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await page.goto("/#/you/settings");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/start$/);
@@ -77,6 +87,7 @@ test("a draft is cleared on sign-out", async ({ page }) => {
   await signInAgain(page, subject);
   await page.goto("/#/chat");
   await expect(box(page)).toHaveValue("");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
 
 test("another account in the same browser never sees the first account's draft", async ({ page }) => {
@@ -84,6 +95,8 @@ test("another account in the same browser never sees the first account's draft",
   const second = `draft-second-${Date.now()}`;
   await enterChat(page, first);
   await box(page).fill("the first account's unfinished words");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
 
   // The session disappears without the sign-out path running: the local draft survives, but only
   // for the account whose id is on it.
@@ -92,4 +105,5 @@ test("another account in the same browser never sees the first account's draft",
   await onboardFast(page);
   await page.goto("/#/chat");
   await expect(box(page)).toHaveValue("");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
