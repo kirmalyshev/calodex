@@ -47,6 +47,19 @@ function hashTo(page: Page, hash: string): Promise<void> {
   return page.evaluate((h) => { Reflect.get(globalThis, "location").hash = h; }, hash);
 }
 
+/** Set the hash and wait for the rebuilt composer's own node: plain and an unfound focus look alike. */
+async function hashToRebuiltComposer(page: Page, hash: string): Promise<void> {
+  await box(page).evaluate((node) => node.setAttribute("data-before-hash", ""));
+  await hashTo(page, hash);
+  await page.waitForFunction(() => {
+    const doc = Reflect.get(globalThis, "document") as {
+      querySelector(selector: string): { hasAttribute(name: string): boolean } | null;
+    };
+    const composer = doc.querySelector(".compose .box");
+    return composer !== null && !composer.hasAttribute("data-before-hash");
+  });
+}
+
 /** An onboarded account signing in again lands in the app, not back on the first-run questions. */
 async function signInAgain(page: Page, subject: string): Promise<void> {
   await page.goto("/start");
@@ -94,7 +107,7 @@ test("plain and two meal corrections keep their own drafts across hash changes",
 test("an unfound focus id is plain chat for the draft, as it is for sending", async ({ page }) => {
   await enterChat(page, `draft-place-gone-${Date.now()}`);
   await box(page).fill("plain draft behind a missing meal");
-  await hashTo(page, "#/chat?focus=meal-that-is-not-there");
+  await hashToRebuiltComposer(page, "#/chat?focus=meal-that-is-not-there");
   await expect(page.getByPlaceholder(ASK)).toBeVisible();
   await expect(box(page)).toHaveValue("plain draft behind a missing meal");
 });
@@ -114,7 +127,7 @@ test("sign-out clears the plain and every meal correction draft", async ({ page 
   await signInAgain(page, subject);
   await page.goto("/#/chat");
   await expect(box(page)).toHaveValue("");
-  await hashTo(page, `#/chat?focus=${mealId}`);
+  await hashToRebuiltComposer(page, `#/chat?focus=${mealId}`);
   await expect(box(page)).toHaveValue("");
 });
 
