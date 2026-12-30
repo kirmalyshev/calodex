@@ -1,4 +1,4 @@
-/** One kept turn: its rows, when it was said, and whether it is on its way now. */
+/** One kept turn: its rows, its placement time, and whether it is on its way now. */
 export type Kept<R> = {
   rows: readonly R[];
   at: number;
@@ -10,7 +10,7 @@ export type Kept<R> = {
 type Read<R> = { id: (row: R) => string; at: (row: R) => number; mine: (row: R) => boolean };
 
 /**
- * A kept turn stands at its own time, below the last row that is not newer; one on its way stands
+ * A kept turn stands at its own time, before the next newer turn of hers; one on its way stands
  * last, where its stored line will land. Never between a message and its answer.
  */
 export function orderThread<R>(thread: readonly R[], kept: readonly Kept<R>[], read: Read<R>): readonly R[] {
@@ -20,10 +20,9 @@ export function orderThread<R>(thread: readonly R[], kept: readonly Kept<R>[], r
     const line = k.after === undefined ? -1 : thread.findIndex((r) => read.id(r) === k.after);
     if (line >= 0) return line + 1;
     if (Number.isNaN(k.at)) return thread.length;
-    let i = thread.findIndex((r) => !(read.at(r) <= k.at));
-    if (i < 0) return thread.length;
-    if (i > 0 && read.mine(thread[i - 1]!)) while (i < thread.length && !read.mine(thread[i]!)) i++;
-    return i;
+    // A reply can be written much later into a reserved position under its question.
+    const i = thread.findIndex((r) => read.mine(r) && !(read.at(r) <= k.at));
+    return i < 0 ? thread.length : i;
   };
   const placed = kept
     .map((k) => ({ k, slot: slotOf(k) }))

@@ -10,6 +10,10 @@ const ids = (thread: Row[], kept: Kept<Row>[]) =>
   orderThread(thread, kept, { id: (r) => r.id, at: (r) => r.at, mine: (r) => r.mine }).map((r) => r.id);
 
 describe("orderThread", () => {
+  test("late answers in reserved positions do not move a kept turn above an older question", () => {
+    expect(ids([me("a", 10), them("reply-a", 500), me("b", 50), them("reply-b", 501)], [held("c", 60)]))
+      .toEqual(["a", "reply-a", "b", "reply-b", "c"]);
+  });
   test("a photo not logged yesterday stands at its own time, not under today's message", () => {
     expect(ids([me("m1", 10), them("a1", 11), me("m2", 50), them("card", 51)], [held("photo", 20)]))
       .toEqual(["m1", "a1", "photo", "m2", "card"]);
