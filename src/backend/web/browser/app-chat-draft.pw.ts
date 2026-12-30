@@ -2,7 +2,8 @@
 // These drive the SPA as a person does; the account switch clears the session cookie without a
 // sign-out, because the draft must still stay scoped to whoever typed it.
 import type { Page } from "@playwright/test";
-import { expect, onboardFast, signIn, test } from "./fixtures.ts";
+import type { DayResponse } from "@eait/shared/contract";
+import { expect, logMeal, onboardFast, sessionToken, signIn, test } from "./fixtures.ts";
 
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 const ASK = "What did you eat?";
@@ -23,6 +24,29 @@ async function homeThenChat(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Chat" })).toBeAttached();
 }
 
+async function mealIds(page: Page, count: number): Promise<string[]> {
+  for (let i = 0; i < count; i++) await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+  });
+  expect(day.status()).toBe(200);
+  return ((await day.json()) as DayResponse).meals.map((meal) => meal.id);
+}
+
+async function enterChatWithMeals(page: Page, subject: string, count: number): Promise<string[]> {
+  await page.addInitScript("delete window.SpeechRecognition; delete window.webkitSpeechRecognition;");
+  await signIn(page, subject);
+  await onboardFast(page);
+  const ids = await mealIds(page, count);
+  await page.goto("/#/chat");
+  await expect(page.getByPlaceholder(ASK)).toBeVisible();
+  return ids;
+}
+
+function hashTo(page: Page, hash: string): Promise<void> {
+  return page.evaluate((h) => { Reflect.get(globalThis, "location").hash = h; }, hash);
+}
+
 /** An onboarded account signing in again lands in the app, not back on the first-run questions. */
 async function signInAgain(page: Page, subject: string): Promise<void> {
   await page.goto("/start");
@@ -32,6 +56,68 @@ async function signInAgain(page: Page, subject: string): Promise<void> {
   await page.getByRole("button").click();
   await expect(page).toHaveURL(/\/$|\/start\/(q|country)/);
 }
+
+test("a plain draft with a photo does not open in a meal correction", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-place-photo-${Date.now()}`, 1);
+  await box(page).fill("plain chat words with their photo");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send the photo" })).toHaveCount(0);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+});
+
+test("plain and two meal corrections keep their own drafts across hash changes", async ({ page }) => {
+  const [first, second] = await enterChatWithMeals(page, `draft-place-meals-${Date.now()}`, 2);
+  await box(page).fill("the plain chat draft");
+
+  await hashTo(page, `#/chat?focus=${first}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("first meal correction");
+
+  await hashTo(page, `#/chat?focus=${second}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("second meal correction");
+
+  await hashTo(page, `#/chat?focus=${first}`);
+  await expect(box(page)).toHaveValue("first meal correction");
+  await hashTo(page, `#/chat?focus=${second}`);
+  await expect(box(page)).toHaveValue("second meal correction");
+  await hashTo(page, "#/chat");
+  await expect(box(page)).toHaveValue("the plain chat draft");
+});
+
+test("an unfound focus id is plain chat for the draft, as it is for sending", async ({ page }) => {
+  await enterChat(page, `draft-place-gone-${Date.now()}`);
+  await box(page).fill("plain draft behind a missing meal");
+  await hashTo(page, "#/chat?focus=meal-that-is-not-there");
+  await expect(page.getByPlaceholder(ASK)).toBeVisible();
+  await expect(box(page)).toHaveValue("plain draft behind a missing meal");
+});
+
+test("sign-out clears the plain and every meal correction draft", async ({ page }) => {
+  const subject = `draft-place-signout-${Date.now()}`;
+  const [mealId] = await enterChatWithMeals(page, subject, 1);
+  await box(page).fill("plain draft to clear");
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("correction draft to clear");
+
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/start$/);
+
+  await signInAgain(page, subject);
+  await page.goto("/#/chat");
+  await expect(box(page)).toHaveValue("");
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+});
+
 
 test("a half-written text draft survives a tab switch", async ({ page }) => {
   await enterChat(page, `draft-tab-${Date.now()}`);
