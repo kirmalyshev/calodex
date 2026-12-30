@@ -104,6 +104,32 @@ test("plain and two meal corrections keep their own drafts across hash changes",
   await expect(box(page)).toHaveValue("the plain chat draft");
 });
 
+test("send clears only the place it was made in", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-place-send-${Date.now()}`, 1);
+  await box(page).fill("plain draft survives a correction send");
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("correction to send");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.me", { hasText: "correction to send" })).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+
+  await hashTo(page, "#/chat");
+  await expect(box(page)).toHaveValue("plain draft survives a correction send");
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("");
+  await box(page).fill("correction draft survives a plain send");
+  await hashTo(page, "#/chat");
+  await expect(box(page)).toHaveValue("plain draft survives a correction send");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
+
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(box(page)).toHaveValue("correction draft survives a plain send");
+});
+
 test("an unfound focus id is plain chat for the draft, as it is for sending", async ({ page }) => {
   await enterChat(page, `draft-place-gone-${Date.now()}`);
   await box(page).fill("plain draft behind a missing meal");
