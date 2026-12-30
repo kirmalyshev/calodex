@@ -744,7 +744,7 @@ export function openRouterPorts(opts: Options): LlmPorts {
    * THE WHOLE TURN SHARES ONE `timeoutMs`, not one per call. The phone gives up at twice the
    * server's budget — a router call and one behind it — and five calls each allowed the full
    * budget would keep this process working, and paying, for minutes after the app had stopped
-   * waiting. A round that finds the budget spent throws, and `handleText` answers from the router.
+   * waiting. A round that finds the budget spent throws, and the turn fails.
    */
   const coach: Coach = async (input, tools) => {
     const defs = COACH_TOOL_DEFS.filter((d) => Object.hasOwn(tools, d.function.name));
@@ -755,8 +755,9 @@ export function openRouterPorts(opts: Options): LlmPorts {
       ...input.history.map((h): AgentMessage => ({ role: h.role, content: coachLine(h.text) })),
       { role: "user", content: coachLine(input.text) },
     ];
+    let retryReply = false;
     for (let round = 0; ; round++) {
-      const last = round >= MAX_COACH_ROUNDS;
+      const last = retryReply || round >= MAX_COACH_ROUNDS;
       // THE SCHEMA AND THE TOOLS DO NOT GO TOGETHER. A JSON schema is enforced as a grammar over
       // the content, and a tool call is not content — so a request carrying both cannot make one,
       // and every round answered with a sentence about the data it would have fetched. Measured
@@ -800,21 +801,22 @@ export function openRouterPorts(opts: Options): LlmPorts {
       }
 
       const raw = (choice?.message?.content ?? "").trim();
-      if (raw === "") {
-        emitCall(draft, "parse_error");
-        throw new Error(`coach returned an empty reply after ${round} tool round(s)`);
-      }
       let parsed: unknown = null;
       try { parsed = JSON.parse(raw); } catch { /* prose, handled below */ }
       // A model that answered with a bare JSON string said a sentence, in quotes. Take the sentence.
       if (typeof parsed === "string") parsed = { reply: parsed };
-      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        const p = parsed as Record<string, unknown>;
-        const reply = typeof p.reply === "string" ? p.reply.trim() : "";
-        if (reply === "") {
-          emitCall(draft, "parse_error");
-          throw new Error("coach returned JSON with an empty reply");
-        }
+      const p = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown> : null;
+      const reply = typeof p?.reply === "string" ? p.reply.trim() : "";
+      if (raw === "" || (p && !reply)) {
+        // Spend one remaining round on a schema-bound answer. Keep the tool results and
+        // original deadline, without replaying the job or feeding back invalid content.
+        emitCall(draft, last ? "parse_error" : "schema_retry");
+        if (last) throw new Error("coach returned an empty reply");
+        retryReply = true;
+        continue;
+      }
+      if (p) {
         // `focus` passes as the model wrote it — a string or nothing; the engine is the one
         // that decides whether what was named is a nutrient the bar knows.
         emitCall(draft, "ok");
