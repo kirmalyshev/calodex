@@ -802,7 +802,7 @@ export const MEAL_COPY: Localized<MealCopy> = {
   },
   ru: {
     sheetWhen: "{day} · {time}",
-    macroProtein: "белок",
+    macroProtein: "белки",
     macroCarbs: "углеводы",
     macroFat: "жиры",
     coachLine: "{coach}",
