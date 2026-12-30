@@ -355,7 +355,7 @@ msgstr "하나 더 알려드릴게요. 휴대폰이 곧 알림 권한을 물어�
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "먼저 하나만요. iOS가 카메라 권한을 물어볼 거예요. 카메라는 접시를 찍는 데만 써요. 사진은 다이어리에서 볼 수 있도록 식사와 함께 보관되고, 계정을 삭제하면 함께 지워져요."
+msgstr "먼저 하나만요. 휴대폰이 카메라 권한을 물어볼 거예요. 카메라는 접시를 찍는 데만 써요. 사진은 다이어리에서 볼 수 있도록 식사와 함께 보관되고, 계정을 삭제하면 함께 지워져요."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

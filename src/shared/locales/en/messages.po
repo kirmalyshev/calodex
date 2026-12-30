@@ -361,7 +361,7 @@ msgstr "One more thing: your phone is about to ask about notifications. One a da
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "One thing first: iOS will ask for the camera. I use it for the plate and nothing else — the photo is kept with the meal so you can see it in your diary, and erased with your account."
+msgstr "One thing first: your phone will ask for the camera. I use it for the plate and nothing else — the photo is kept with the meal so you can see it in your diary, and erased with your account."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -57,6 +57,17 @@ describe("scripted lines", () => {
       expect(scriptedLine("notify-primer", lang), lang).not.toMatch(/\biOS\b|\biPhone\b|\bAndroid\b/);
     }
   });
+
+  it("the camera primer names no operating system, in any language", () => {
+    // The same primer is sent before the first photo on iOS and Android. English is pinned
+    // verbatim because this wording was approved as public copy.
+    expect(scriptedLine("camera-primer", "en")).toBe(
+      "One thing first: your phone will ask for the camera. I use it for the plate and nothing else — the photo is kept with the meal so you can see it in your diary, and erased with your account.",
+    );
+    for (const lang of LANGS) {
+      expect(scriptedLine("camera-primer", lang), lang).not.toMatch(/\biOS\b|\biPhone\b|\bAndroid\b/);
+    }
+  });
 });
 
 describe("coach", () => {

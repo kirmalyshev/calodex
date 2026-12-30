@@ -355,7 +355,7 @@ msgstr "Még egy dolog: a telefonod most az értesítésekre kérdez rá. Napont
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Egy dolog előbb: az iOS engedélyt kér a kamerához. Csak a tányérhoz használom, semmi máshoz — a fotó az étkezéssel együtt megmarad, hogy lásd a naplódban, és a fiókoddal együtt törlődik."
+msgstr "Egy dolog előbb: a telefonod engedélyt kér a kamerához. Csak a tányérhoz használom, semmi máshoz — a fotó az étkezéssel együtt megmarad, hogy lásd a naplódban, és a fiókoddal együtt törlődik."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

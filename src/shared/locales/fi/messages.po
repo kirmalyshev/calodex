@@ -355,7 +355,7 @@ msgstr "Vielä yksi asia: puhelimesi kysyy kohta ilmoituksista. Yksi päivässä
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Ensin yksi asia: iOS kysyy kohta lupaa kameraan. Käytän sitä lautaseen enkä mihinkään muuhun – kuva säilytetään aterian kanssa, jotta näet sen päiväkirjassasi, ja se poistetaan tilisi mukana."
+msgstr "Ensin yksi asia: puhelimesi kysyy kohta lupaa kameraan. Käytän sitä lautaseen enkä mihinkään muuhun – kuva säilytetään aterian kanssa, jotta näet sen päiväkirjassasi, ja se poistetaan tilisi mukana."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -355,7 +355,7 @@ msgstr "还有一件事：你的手机马上会询问通知权限。每天一条
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "先说一件事：iOS 会请求相机权限。我只用它拍餐盘，别无他用——照片会和这一餐一起保存，方便你在日记中查看，并会随账户一起删除。"
+msgstr "先说一件事：你的手机会请求相机权限。我只用它拍餐盘，别无他用——照片会和这一餐一起保存，方便你在日记中查看，并会随账户一起删除。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

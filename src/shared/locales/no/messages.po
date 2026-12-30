@@ -355,7 +355,7 @@ msgstr "Én ting til: telefonen din spør nå om varslinger. Én om dagen og ald
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Én ting først: iOS kommer til å spørre om kameraet. Jeg bruker det til tallerkenen og ingenting annet — bildet lagres med måltidet så du kan se det i dagboken, og slettes sammen med kontoen din."
+msgstr "Én ting først: telefonen din kommer til å spørre om kameraet. Jeg bruker det til tallerkenen og ingenting annet — bildet lagres med måltidet så du kan se det i dagboken, og slettes sammen med kontoen din."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

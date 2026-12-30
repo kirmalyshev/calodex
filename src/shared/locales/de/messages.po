@@ -361,7 +361,7 @@ msgstr "Noch etwas: Dein Telefon fragt gleich nach Mitteilungen. Eine am Tag und
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Eins vorweg: iOS fragt gleich nach der Kamera. Ich nutze sie für den Teller und für nichts sonst — das Foto bleibt bei der Mahlzeit, damit du es im Tagebuch siehst, und wird mit deinem Konto gelöscht."
+msgstr "Eins vorweg: dein Telefon fragt gleich nach der Kamera. Ich nutze sie für den Teller und für nichts sonst — das Foto bleibt bei der Mahlzeit, damit du es im Tagebuch siehst, und wird mit deinem Konto gelöscht."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

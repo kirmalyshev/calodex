@@ -355,7 +355,7 @@ msgstr "もうひとつ。まもなく携帯が通知について確認します
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "まずひとつ：iOSがカメラへのアクセスを確認します。カメラはお皿を撮るためだけに使います。写真は日記で見返せるよう食事と一緒に保存され、アカウントを削除すると消去されます。"
+msgstr "まずひとつ：スマートフォンがカメラへのアクセスを確認します。カメラはお皿を撮るためだけに使います。写真は日記で見返せるよう食事と一緒に保存され、アカウントを削除すると消去されます。"
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

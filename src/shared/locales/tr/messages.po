@@ -355,7 +355,7 @@ msgstr "Bir şey daha: telefonun birazdan bildirimleri soracak. Günde bir tane,
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Önce bir şey: iOS kamera izni isteyecek. Onu yalnızca tabak için kullanırım — fotoğraf günlüğünde görebilmen için öğünle birlikte saklanır ve hesabınla birlikte silinir."
+msgstr "Önce bir şey: telefonun kamera izni isteyecek. Onu yalnızca tabak için kullanırım — fotoğraf günlüğünde görebilmen için öğünle birlikte saklanır ve hesabınla birlikte silinir."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

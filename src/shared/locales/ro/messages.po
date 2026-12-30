@@ -355,7 +355,7 @@ msgstr "Încă un lucru: telefonul tău te va întreba acum despre notificări. 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Mai întâi un lucru: iOS îți va cere acces la cameră. O folosesc pentru farfurie și pentru nimic altceva — fotografia e păstrată împreună cu masa ca s-o vezi în jurnal și se șterge odată cu contul tău."
+msgstr "Mai întâi un lucru: telefonul tău îți va cere acces la cameră. O folosesc pentru farfurie și pentru nimic altceva — fotografia e păstrată împreună cu masa ca s-o vezi în jurnal și se șterge odată cu contul tău."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

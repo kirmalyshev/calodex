@@ -355,7 +355,7 @@ msgstr "Mais uma coisa: seu celular vai perguntar sobre as notificações. Uma p
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Uma coisa antes: o iOS vai pedir acesso à câmera. Uso só para o prato e nada mais — a foto fica com a refeição para você ver no seu diário, e é apagada junto com sua conta."
+msgstr "Uma coisa antes: seu celular vai pedir acesso à câmera. Uso só para o prato e nada mais — a foto fica com a refeição para você ver no seu diário, e é apagada junto com sua conta."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -355,7 +355,7 @@ msgstr "Jeszcze jedno: telefon zaraz zapyta o powiadomienia. Jedno dziennie i ni
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Najpierw jedno: iOS zapyta o aparat. Używam go tylko do zdjęć talerza — zdjęcie zostaje przy posiłku, więc zobaczysz je w dzienniku, i znika razem z twoim kontem."
+msgstr "Najpierw jedno: telefon zapyta o aparat. Używam go tylko do zdjęć talerza — zdjęcie zostaje przy posiłku, więc zobaczysz je w dzienniku, i znika razem z twoim kontem."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

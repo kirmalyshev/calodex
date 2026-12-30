@@ -361,7 +361,7 @@ msgstr "Còn một việc: điện thoại của bạn sắp hỏi về thông b
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Một điều trước đã: iOS sẽ hỏi quyền camera. Mình dùng nó cho cái đĩa và không cho gì khác — ảnh được giữ cùng bữa ăn để bạn xem lại trong nhật ký, và xóa cùng tài khoản của bạn."
+msgstr "Một điều trước đã: điện thoại của bạn sẽ hỏi quyền camera. Mình dùng nó cho cái đĩa và không cho gì khác — ảnh được giữ cùng bữa ăn để bạn xem lại trong nhật ký, và xóa cùng tài khoản của bạn."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

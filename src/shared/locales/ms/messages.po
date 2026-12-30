@@ -355,7 +355,7 @@ msgstr "Satu lagi perkara: telefon anda akan bertanya tentang pemberitahuan. Sat
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Satu perkara dahulu: iOS akan meminta akses kamera. Saya menggunakannya untuk pinggan dan tiada yang lain — foto itu kekal bersama hidangan supaya anda boleh melihatnya dalam diari, dan dipadam bersama akaun anda."
+msgstr "Satu perkara dahulu: telefon anda akan meminta akses kamera. Saya menggunakannya untuk pinggan dan tiada yang lain — foto itu kekal bersama hidangan supaya anda boleh melihatnya dalam diari, dan dipadam bersama akaun anda."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

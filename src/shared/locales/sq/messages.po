@@ -355,7 +355,7 @@ msgstr "Edhe një gjë: telefoni yt do të pyesë tani për njoftimet. Një në 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Së pari një gjë: iOS do të kërkojë kamerën. E përdor vetëm për pjatën — foton e ruajm bashkë me vaktin që ta shohësh në ditar, dhe fshihet bashkë me llogarinë tënde."
+msgstr "Së pari një gjë: telefoni yt do të kërkojë kamerën. E përdor vetëm për pjatën — foton e ruajm bashkë me vaktin që ta shohësh në ditar, dhe fshihet bashkë me llogarinë tënde."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts

@@ -361,7 +361,7 @@ msgstr "Satu hal lagi: ponselmu akan menanyakan soal notifikasi. Satu kali sehar
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.camera-primer"
-msgstr "Satu hal dulu: iOS akan minta izin kamera. Aku memakainya untuk piringnya dan tidak untuk apa pun lagi — fotonya disimpan bersama makanannya supaya bisa kamu lihat di buku harian, dan terhapus bersama akunmu."
+msgstr "Satu hal dulu: ponselmu akan minta izin kamera. Aku memakainya untuk piringnya dan tidak untuk apa pun lagi — fotonya disimpan bersama makanannya supaya bisa kamu lihat di buku harian, dan terhapus bersama akunmu."
 
 #. js-lingui-explicit-id
 #: src/backend/telegram/copy.ts
