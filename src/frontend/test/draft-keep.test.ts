@@ -1,0 +1,57 @@
+// The draft store's write split: typing rewrites the small words row, never every attached photo.
+import { afterAll, expect, it } from "bun:test";
+
+// Browser modules, loaded by a computed path: this tsconfig has no DOM, and a literal import would pull them into it.
+const { chatDrafts, draftRows } = await import("../draft-keep.ts");
+
+const realKeyRange = (globalThis as Record<string, unknown>).IDBKeyRange;
+const realRows = { ...draftRows };
+(globalThis as Record<string, unknown>).IDBKeyRange = {
+  bound: (lower: string, upper: string) => ({ lower, upper }),
+};
+
+const rows = new Map<string, Record<string, unknown>>();
+const writes: { key: string; row: Record<string, unknown> }[] = [];
+const lowerOf = (range: unknown): string => String((range as { lower: string }).lower);
+Object.assign(draftRows, {
+  all: async (range: unknown) => [...rows.entries()].filter(([key]) => key.startsWith(lowerOf(range))).map(([, row]) => row),
+  put: async (key: string, row: Record<string, unknown>) => { writes.push({ key, row }); rows.set(key, row); },
+  deleteRange: async (range: unknown) => {
+    for (const key of [...rows.keys()]) if (key.startsWith(lowerOf(range))) rows.delete(key);
+  },
+});
+
+afterAll(() => {
+  Object.assign(draftRows, realRows);
+  if (realKeyRange === undefined) delete (globalThis as Record<string, unknown>).IDBKeyRange;
+  else (globalThis as Record<string, unknown>).IDBKeyRange = realKeyRange;
+});
+
+it("typing with an unchanged attachment writes the words row alone", async () => {
+  const user = "draft-unit-typing";
+  const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "", [photo]);
+
+  writes.length = 0;
+  await chatDrafts.save(user, "h", [photo]);
+  await chatDrafts.save(user, "hi", [photo]);
+  expect(writes.map((w) => w.key)).toEqual([`chat-draft:${user}:words`, `chat-draft:${user}:words`]);
+  expect(writes[1]!.row.text).toBe("hi");
+});
+
+it("changing the attachment list writes the photos row, and clear takes both rows", async () => {
+  const user = "draft-unit-photos";
+  const first = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  const second = new File(["y"], "b.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "lunch", [first]);
+  writes.length = 0;
+  await chatDrafts.save(user, "lunch", [first, second]);
+  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:photos`);
+
+  const kept = await chatDrafts.load(user);
+  expect(kept?.text).toBe("lunch");
+  expect(kept?.photos.map((f) => f.name)).toEqual(["a.jpg", "b.jpg"]);
+  await chatDrafts.clear(user);
+  expect([...rows.keys()].filter((key) => key.startsWith(`chat-draft:${user}:`))).toEqual([]);
+  expect(await chatDrafts.load(user)).toBeNull();
+});
