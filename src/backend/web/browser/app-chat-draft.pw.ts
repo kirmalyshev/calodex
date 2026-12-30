@@ -107,7 +107,7 @@ test("plain and two meal corrections keep their own drafts across hash changes",
 
 test("send clears only the place it was made in", async ({ page }) => {
   const [mealId] = await enterChatWithMeals(page, `draft-place-send-${Date.now()}`, 1);
-  await box(page).fill("plain draft survives a correction send");
+  await box(page).fill("how did my week go?");
 
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(box(page)).toHaveValue("");
@@ -117,13 +117,13 @@ test("send clears only the place it was made in", async ({ page }) => {
   await expect(box(page)).toHaveValue("");
 
   await hashTo(page, "#/chat");
-  await expect(box(page)).toHaveValue("plain draft survives a correction send");
+  await expect(box(page)).toHaveValue("how did my week go?");
 
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(box(page)).toHaveValue("");
   await box(page).fill("correction draft survives a plain send");
   await hashTo(page, "#/chat");
-  await expect(box(page)).toHaveValue("plain draft survives a correction send");
+  await expect(box(page)).toHaveValue("how did my week go?");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
 
