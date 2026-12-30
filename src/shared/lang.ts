@@ -361,6 +361,52 @@ export const decimalNumbers = (lang: Lang) => {
   return (x: number): string => format.format(Math.round(x * 10) / 10);
 };
 
+/** The decimal mark a language writes inside a typed number ("." or "," for the shipped languages). */
+export const decimalSeparator = (lang: Lang): string =>
+  decimalNumbers(lang)(0).match(/0([^0-9])0/)?.[1] ?? ".";
+
+/**
+ * A typed decimal field's display formatter: no grouping, because a field is not a sentence, and
+ * the language's own decimal mark. `numbers` localizes a figure already written into copy; this is
+ * for the value a user can still edit.
+ */
+export const decimalInputNumbers = (lang: Lang) => {
+  const mark = decimalSeparator(lang);
+  return (x: number): string => {
+    const rounded = Math.round(x * 10) / 10;
+    const canonical = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return canonical.replace(".", mark);
+  };
+};
+
+/**
+ * The text of a typed decimal field, cleaned rather than interpreted. ASCII digits stay digits,
+ * either keyboard decimal mark becomes the language's own, letters drop out, and only the first
+ * decimal mark survives — the display-side half of `parseDecimalInput`.
+ */
+export const cleanDecimalInput = (lang: Lang, raw: string): string => {
+  const mark = decimalSeparator(lang);
+  let seen = false;
+  let out = "";
+  for (const ch of raw.trim()) {
+    if (/[0-9]/.test(ch)) {
+      out += ch;
+    } else if (ch === mark || ch === "." || ch === ",") {
+      if (!seen) {
+        out += mark;
+        seen = true;
+      }
+    }
+  }
+  return out;
+};
+
+/** A typed decimal as a number, through the language's mark; either keyboard mark is accepted. */
+export const parseDecimalInput = (lang: Lang, raw: string): number => {
+  const clean = cleanDecimalInput(lang, raw);
+  return clean === "" ? NaN : Number(clean.replace(decimalSeparator(lang), "."));
+};
+
 /**
  * A WHOLE NUMBER CARRYING ITS SIGN — "+450", "−500" — for the deltas the boards draw signed (the
  * basis rows' "your days" and "your pace"). Hermes' `Intl.NumberFormat` silently ignores
