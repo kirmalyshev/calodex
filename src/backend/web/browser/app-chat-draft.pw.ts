@@ -152,7 +152,7 @@ test("photos handed to a send are not saved again while it is out", async ({ pag
   await page.route("**/api/v1/meals/photo", async (route) => {
     seen();
     await held;
-    await route.fallback();
+    await route.fallback().catch(() => {});
   });
   try {
     await page.getByRole("button", { name: "Send the photo" }).click();
@@ -187,7 +187,7 @@ test("photos handed to a focused meal upload are not kept as a draft", async ({ 
   await page.route("**/api/v1/meals/*/photos", async (route) => {
     seen();
     await held;
-    await route.fallback();
+    await route.fallback().catch(() => {});
   });
   try {
     await page.getByRole("button", { name: "Send the photo" }).click();
