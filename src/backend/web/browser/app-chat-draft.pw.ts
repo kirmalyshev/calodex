@@ -39,7 +39,7 @@ async function enterChatWithMeals(page: Page, subject: string, count: number): P
   await onboardFast(page);
   const ids = await mealIds(page, count);
   await page.goto("/#/chat");
-  await expect(page.getByPlaceholder(ASK)).toBeVisible();
+  await expect(box(page)).toBeVisible();
   return ids;
 }
 
