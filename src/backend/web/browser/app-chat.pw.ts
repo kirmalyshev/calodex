@@ -1355,3 +1355,18 @@ test("a resent correction whose meal is gone says so on the line", async ({ inWe
   await resendHeld(page);
   await expect(page.locator(".thread li.me", { hasText: "two boiled eggs" })).toContainText("There is no meal open here to change.");
 });
+
+test("a failed question stays above the next question and its answer", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/messages", (route) => route.fulfill({
+    status: 200, contentType: "application/x-ndjson",
+    body: `\n${JSON.stringify({ kind: "analysis-failed" })}\n`,
+  }), { times: 1 });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await page.getByPlaceholder(ASK).fill("is butter ok?");
+  await send.click();
+  await expect(page.locator(".thread li.failed")).toBeVisible();
+  await page.locator(".compose .box").fill("how did my week go?");
+  await send.click();
+  await expect(page.locator(".thread > li:not(.sug)")).toHaveText([/is butter ok\?/, /how did my week go\?/, /\S+/]);
+  await expect(page.locator(".thread > li:nth-child(3) .say")).toBeVisible();
+});
