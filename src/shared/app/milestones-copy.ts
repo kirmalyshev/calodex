@@ -40,6 +40,8 @@ export interface MilestonesCopy {
     logToday: string;
     /** Holding with no streak at all yet. */
     logToStart: string;
+    /** Today already has a meal, but not enough yet for the day to count. */
+    loggedUnderFloor: string;
     /** Bent by a missed day that the next day held: `{day}` slipped, `{next}` held. */
     bentMissed: StreakLine;
     /** Bent by a day under the floor: `{day}` and `{next}` as above, `{floor}` the kcal figure. */
@@ -90,6 +92,7 @@ const EN: MilestonesCopy = {
     floor: "floor",
     logToday: "Log today to make it {n}.",
     logToStart: "Log today to start your streak.",
+    loggedUnderFloor: "Logged. Today counts from {floor}kcal.",
     bentMissed: {
       lead: "{day} slipped; {next} held it.",
       rest: "One missed day bends the streak, two in a row end it. A bent day adds nothing, so it stays at {n}.",
@@ -123,7 +126,7 @@ const EN: MilestonesCopy = {
     celebrationsSub: "A screen when you unlock a badge.",
     streakOnHome: "Streak on Home",
     streakOnHomeSub: "The flame and the count by the brand.",
-    note: "Both are on by default. With celebrations off, badges still count on Milestones; nothing pops up. \"Not enjoying badge celebrations?\" opens this page.",
+    note: "With celebrations off you still earn badges. Nothing pops up.",
     saveFailed: "Couldn't save that. Try again.",
   },
 };
@@ -146,6 +149,7 @@ const FR: MilestonesCopy = {
     floor: "plancher",
     logToday: "Enregistre un repas aujourd'hui pour atteindre {n}.",
     logToStart: "Enregistre un repas aujourd'hui pour lancer ta série.",
+    loggedUnderFloor: "Enregistré. Aujourd’hui compte à partir de {floor} kcal.",
     bentMissed: {
       lead: "{day} a flanché ; {next} l'a sauvée.",
       rest: "Un jour manqué plie la série, deux de suite la terminent. Un jour plié n'ajoute rien, elle reste à {n}.",
@@ -179,7 +183,7 @@ const FR: MilestonesCopy = {
     celebrationsSub: "Un écran quand tu débloques un badge.",
     streakOnHome: "Série sur l'accueil",
     streakOnHomeSub: "La flamme et le compteur à côté de la marque.",
-    note: "Les deux sont activés par défaut. Sans célébrations, les badges comptent toujours dans Étapes ; rien ne s'affiche. « Les célébrations de badges ne te plaisent pas ? » ouvre cette page.",
+    note: "Même sans célébrations, tu gagnes quand même des badges. Rien ne s’affiche.",
     saveFailed: "Impossible d'enregistrer. Réessaie.",
   },
 };
@@ -202,6 +206,7 @@ const DE: MilestonesCopy = {
     floor: "Untergrenze",
     logToday: "Trag heute etwas ein, dann sind es {n}.",
     logToStart: "Trag heute etwas ein, um deine Serie zu starten.",
+    loggedUnderFloor: "Eingetragen. Heute zählt ab {floor} kcal.",
     bentMissed: {
       lead: "{day} ist ausgefallen; {next} hat die Serie gehalten.",
       rest: "Ein verpasster Tag biegt die Serie, zwei hintereinander beenden sie. Ein gebogener Tag zählt nicht, die Serie bleibt bei {n}.",
@@ -235,7 +240,7 @@ const DE: MilestonesCopy = {
     celebrationsSub: "Ein Bildschirm, wenn du ein Abzeichen freischaltest.",
     streakOnHome: "Serie auf Start",
     streakOnHomeSub: "Die Flamme und die Zahl neben der Marke.",
-    note: "Beides ist standardmäßig an. Ohne Feiern zählen Abzeichen weiter unter Meilensteine; nichts poppt auf. „Gefallen dir die Abzeichen-Feiern nicht?“ öffnet diese Seite.",
+    note: "Auch ohne Feiern sammelst du weiter Abzeichen. Nichts springt auf.",
     saveFailed: "Das ließ sich nicht speichern. Versuch es noch einmal.",
   },
 };
@@ -258,6 +263,7 @@ const IT: MilestonesCopy = {
     floor: "soglia",
     logToday: "Registra qualcosa oggi per arrivare a {n}.",
     logToStart: "Registra qualcosa oggi per iniziare la serie.",
+    loggedUnderFloor: "Registrato. Oggi conta da {floor} kcal.",
     bentMissed: {
       lead: "{day} è saltato; {next} l'ha tenuta.",
       rest: "Un giorno saltato piega la serie, due di fila la chiudono. Un giorno piegato non aggiunge nulla, quindi resta a {n}.",
@@ -291,7 +297,7 @@ const IT: MilestonesCopy = {
     celebrationsSub: "Una schermata quando sblocchi un badge.",
     streakOnHome: "Serie nella Home",
     streakOnHomeSub: "La fiamma e il conteggio accanto al marchio.",
-    note: "Entrambe sono attive di default. Con le celebrazioni spente, i badge contano comunque in Traguardi; non compare nulla. «Non ti piacciono le celebrazioni dei badge?» apre questa pagina.",
+    note: "Anche con le celebrazioni spente continui a guadagnare badge. Non compare nulla.",
     saveFailed: "Non è stato possibile salvare. Riprova.",
   },
 };
@@ -314,6 +320,7 @@ const ES: MilestonesCopy = {
     floor: "mínimo",
     logToday: "Registra algo hoy para llegar a {n}.",
     logToStart: "Registra algo hoy para empezar tu racha.",
+    loggedUnderFloor: "Registrado. Hoy cuenta a partir de {floor} kcal.",
     bentMissed: {
       lead: "{day} falló; {next} la sostuvo.",
       rest: "Un día perdido dobla la racha, dos seguidos la terminan. Un día doblado no suma, así que se queda en {n}.",
@@ -347,7 +354,7 @@ const ES: MilestonesCopy = {
     celebrationsSub: "Una pantalla cuando desbloqueas una insignia.",
     streakOnHome: "Racha en Inicio",
     streakOnHomeSub: "La llama y la cuenta junto a la marca.",
-    note: "Ambas vienen activadas. Con las celebraciones apagadas, las insignias siguen contando en Hitos; no aparece nada. «¿No te gustan las celebraciones de insignias?» abre esta página.",
+    note: "Aunque apagues las celebraciones, sigues ganando insignias. No aparece nada.",
     saveFailed: "No se pudo guardar. Inténtalo de nuevo.",
   },
 };
@@ -370,6 +377,7 @@ const VI: MilestonesCopy = {
     floor: "mức sàn",
     logToday: "Ghi bữa ăn hôm nay để lên {n}.",
     logToStart: "Ghi bữa ăn hôm nay để bắt đầu chuỗi.",
+    loggedUnderFloor: "Đã ghi. Hôm nay được tính từ {floor} kcal.",
     bentMissed: {
       lead: "{day} bị lỡ; {next} đã giữ chuỗi.",
       rest: "Lỡ một ngày làm chuỗi bị cong, lỡ hai ngày liên tiếp thì chuỗi kết thúc. Ngày bị cong không được cộng thêm, nên chuỗi vẫn là {n}.",
@@ -403,7 +411,7 @@ const VI: MilestonesCopy = {
     celebrationsSub: "Một màn hình khi bạn mở khóa huy hiệu.",
     streakOnHome: "Chuỗi ngày ở Trang chủ",
     streakOnHomeSub: "Ngọn lửa và số đếm cạnh thương hiệu.",
-    note: "Cả hai đều bật sẵn. Khi tắt chúc mừng, huy hiệu vẫn được tính trong Cột mốc; không có gì hiện lên. \"Không thích màn chúc mừng huy hiệu?\" mở trang này.",
+    note: "Khi tắt chúc mừng, bạn vẫn nhận huy hiệu. Không có gì hiện lên.",
     saveFailed: "Không lưu được. Hãy thử lại.",
   },
 };
@@ -426,6 +434,7 @@ const ID: MilestonesCopy = {
     floor: "batas bawah",
     logToday: "Catat hari ini agar jadi {n}.",
     logToStart: "Catat hari ini untuk memulai rangkaianmu.",
+    loggedUnderFloor: "Tercatat. Hari ini dihitung mulai {floor} kcal.",
     bentMissed: {
       lead: "{day} terlewat; {next} menjaganya.",
       rest: "Satu hari terlewat membengkokkan rangkaian, dua hari berturut-turut mengakhirinya. Hari yang bengkok tidak menambah apa pun, jadi tetap {n}.",
@@ -459,7 +468,7 @@ const ID: MilestonesCopy = {
     celebrationsSub: "Satu layar saat kamu membuka lencana.",
     streakOnHome: "Rangkaian di Beranda",
     streakOnHomeSub: "Api dan hitungannya di samping merek.",
-    note: "Keduanya aktif secara bawaan. Saat perayaan mati, lencana tetap dihitung di Pencapaian; tidak ada yang muncul. \"Tidak suka perayaan lencana?\" membuka halaman ini.",
+    note: "Dengan perayaan mati, kamu tetap mendapatkan lencana. Tidak ada yang muncul.",
     saveFailed: "Tidak bisa menyimpan. Coba lagi.",
   },
 };
@@ -482,6 +491,7 @@ const RU: MilestonesCopy = {
     floor: "минимум",
     logToday: "Запиши что-нибудь сегодня, чтобы стало {n}.",
     logToStart: "Запиши что-нибудь сегодня, чтобы начать серию.",
+    loggedUnderFloor: "Записано. День засчитается с {floor} ккал.",
     bentMissed: {
       lead: "{day}: пропуск. {next}: серия держится.",
       rest: "Один пропуск серию не обрывает, два подряд обрывают. Пропущенный день в счёт не идёт, поэтому серия остаётся на {n}.",
@@ -515,7 +525,7 @@ const RU: MilestonesCopy = {
     celebrationsSub: "Экран, когда ты получаешь значок.",
     streakOnHome: "Серия на главной",
     streakOnHomeSub: "Огонёк и число рядом с логотипом.",
-    note: "И то и другое включено по умолчанию. Если поздравления выключить, значки всё равно копятся в «Достижениях», просто ничего не всплывает. Ссылка «Не нравятся поздравления?» ведёт сюда же.",
+    note: "Без поздравлений значки всё равно копятся. Ничего не всплывает.",
     saveFailed: "Не удалось сохранить. Попробуй ещё раз.",
   },
 };
@@ -538,6 +548,7 @@ const SQ: MilestonesCopy = {
     floor: "minimumi",
     logToday: "Regjistro diçka sot që të bëhen {n}.",
     logToStart: "Regjistro diçka sot për ta nisur serinë.",
+    loggedUnderFloor: "E regjistruar. Dita llogaritet nga {floor} kcal.",
     bentMissed: {
       lead: "{day} u humb; {next} e mbajti serinë.",
       rest: "Një ditë e humbur e përkul serinë, dy rresht e mbarojnë. Dita e përkulur s'shton gjë, prandaj seria mbetet në {n}.",
@@ -571,7 +582,7 @@ const SQ: MilestonesCopy = {
     celebrationsSub: "Një ekran kur zhbllokon një distinktiv.",
     streakOnHome: "Seria në faqen kryesore",
     streakOnHomeSub: "Flaka dhe numri pranë emrit.",
-    note: "Të dyja janë ndezur si parazgjedhje. Pa festime, distinktivët numërohen gjithësesi te Arritje; asgjë s'shfaqet. „Nuk të pëlqejnë festimet e distinktivëve?“ hap këtë faqe.",
+    note: "Edhe pa festime, vazhdon të fitosh distinktivë. Asgjë nuk shfaqet.",
     saveFailed: "S'u ruajt dot. Provo sërish.",
   },
 };
@@ -594,6 +605,7 @@ const BG: MilestonesCopy = {
     floor: "минимум",
     logToday: "Запиши нещо днес, за да стане {n}.",
     logToStart: "Запиши нещо днес, за да започне серията ти.",
+    loggedUnderFloor: "Записано. Денят се брои от {floor} kcal.",
     bentMissed: {
       lead: "{day} бе пропуснат; {next} я удържа.",
       rest: "Един пропуснат ден огъва серията, два поредни я прекратяват. Огънатият ден не добавя нищо, затова тя си остава на {n}.",
@@ -627,7 +639,7 @@ const BG: MilestonesCopy = {
     celebrationsSub: "Екран, когато отключиш значка.",
     streakOnHome: "Серия на началния екран",
     streakOnHomeSub: "Пламъкът и числото до логото.",
-    note: "И двете са включени по подразбиране. Без празнувания значките пак се броят в Постижения; нищо не изскача. „Не ти харесват празнуванията за значки?“ отваря тази страница.",
+    note: "И без поздравления значките продължават да се трупат. Нищо не изскача.",
     saveFailed: "Не можа да се запази. Опитай пак.",
   },
 };
@@ -650,6 +662,7 @@ const TE: MilestonesCopy = {
     floor: "కనీస పరిమితి",
     logToday: "దీన్ని {n} చేయడానికి ఈరోజు నమోదు చేయండి.",
     logToStart: "మీ స్ట్రీక్ మొదలుపెట్టడానికి ఈరోజు నమోదు చేయండి.",
+    loggedUnderFloor: "నమోదైంది. ఈరోజు {floor} kcal నుండి లెక్కించబడుతుంది.",
     bentMissed: {
       lead: "{day} తప్పిపోయింది; {next} దాన్ని నిలబెట్టింది.",
       rest: "ఒక రోజు తప్పితే స్ట్రీక్ వంగుతుంది, వరుసగా రెండు రోజులు తప్పితే ముగుస్తుంది. వంగిన రోజు ఏమీ జోడించదు, కాబట్టి అది {n} వద్దే ఉంటుంది.",
@@ -683,7 +696,7 @@ const TE: MilestonesCopy = {
     celebrationsSub: "బ్యాడ్జ్ అన్‌లాక్ అయినప్పుడు ఒక స్క్రీన్.",
     streakOnHome: "హోమ్‌లో స్ట్రీక్",
     streakOnHomeSub: "బ్రాండ్ పక్కన జ్వాల, లెక్క.",
-    note: "రెండూ డిఫాల్ట్‌గా ఆన్‌లో ఉంటాయి. సంబరాలు ఆఫ్ చేసినా, మైలురాళ్ళలో బ్యాడ్జ్‌లు లెక్కిస్తాయి; ఏదీ పాప్ అప్ కాదు. \"బ్యాడ్జ్ సంబరాలు నచ్చడం లేదా?\" ఈ పేజీని తెరుస్తుంది.",
+    note: "వేడుకలు ఆపివేసినా మీరు బ్యాడ్జ్‌లను ఇంకా సంపాదిస్తారు. ఏమీ పాప్ అవ్వదు.",
     saveFailed: "సేవ్ చేయడం కుదరలేదు. మళ్ళీ ప్రయత్నించండి.",
   },
 };
@@ -706,6 +719,7 @@ const TA: MilestonesCopy = {
     floor: "குறைந்தபட்ச வரம்பு",
     logToday: "அதை {n} ஆக்க இன்று பதிவுசெய்யவும்.",
     logToStart: "உங்கள் ஸ்ட்ரீக்கைத் தொடங்க இன்று பதிவுசெய்யவும்.",
+    loggedUnderFloor: "பதிவு செய்யப்பட்டது. இன்று {floor} kcal முதல் கணக்கிடப்படும்.",
     bentMissed: {
       lead: "{day} தவறியது; {next} அதைத் தக்கவைத்தது.",
       rest: "ஒரு நாள் தவறினால் ஸ்ட்ரீக் வளையும், தொடர்ந்து இரண்டு நாள் தவறினால் முடியும். வளைந்த நாள் எதையும் சேர்க்காது, எனவே எண்ணிக்கை {n} ஆகவே இருக்கும்.",
@@ -739,7 +753,7 @@ const TA: MilestonesCopy = {
     celebrationsSub: "பேட்ஜைத் திறக்கும்போது ஒரு திரை.",
     streakOnHome: "முகப்பில் ஸ்ட்ரீக்",
     streakOnHomeSub: "பிராண்ட் பெயருக்கு அருகில் தீச்சுடரும் எண்ணிக்கையும்.",
-    note: "இரண்டும் இயல்பாக ஆன் நிலையில் இருக்கும். கொண்டாட்டங்கள் ஆஃப் ஆனாலும், பேட்ஜ்கள் மைல்கற்களில் கணக்கிடப்படும்; எதுவும் திரையில் தோன்றாது. \"பேட்ஜ் கொண்டாட்டங்கள் பிடிக்கவில்லையா?\" இந்தப் பக்கத்தைத் திறக்கும்.",
+    note: "கொண்டாட்டங்கள் அணைத்திருந்தாலும் பேட்ஜ்களை நீங்கள் தொடர்ந்து பெறுவீர்கள். எதுவும் தோன்றாது.",
     saveFailed: "சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.",
   },
 };
@@ -762,6 +776,7 @@ const PA: MilestonesCopy = {
     floor: "ਘੱਟੋ-ਘੱਟ ਸੀਮਾ",
     logToday: "ਇਸ ਨੂੰ {n} ਬਣਾਉਣ ਲਈ ਅੱਜ ਦਰਜ ਕਰੋ।",
     logToStart: "ਆਪਣੀ ਸਟ੍ਰੀਕ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਅੱਜ ਦਰਜ ਕਰੋ।",
+    loggedUnderFloor: "ਦਰਜ ਹੋ ਗਿਆ। ਅੱਜ {floor} kcal ਤੋਂ ਗਿਣਿਆ ਜਾਵੇਗਾ।",
     bentMissed: {
       lead: "{day} ਖੁੰਝ ਗਿਆ; {next} ਨੇ ਇਸ ਨੂੰ ਸੰਭਾਲ ਲਿਆ।",
       rest: "ਇੱਕ ਖੁੰਝਿਆ ਦਿਨ ਸਟ੍ਰੀਕ ਨੂੰ ਝੁਕਾ ਦਿੰਦਾ ਹੈ, ਲਗਾਤਾਰ ਦੋ ਦਿਨ ਇਸ ਨੂੰ ਖ਼ਤਮ ਕਰ ਦਿੰਦੇ ਹਨ। ਝੁਕਿਆ ਦਿਨ ਕੁਝ ਨਹੀਂ ਜੋੜਦਾ, ਇਸ ਲਈ ਇਹ {n} 'ਤੇ ਹੀ ਰਹਿੰਦੀ ਹੈ।",
@@ -795,7 +810,7 @@ const PA: MilestonesCopy = {
     celebrationsSub: "ਬੈਜ ਅਨਲੌਕ ਹੋਣ 'ਤੇ ਇੱਕ ਸਕ੍ਰੀਨ।",
     streakOnHome: "ਹੋਮ 'ਤੇ ਸਟ੍ਰੀਕ",
     streakOnHomeSub: "ਬ੍ਰਾਂਡ ਦੇ ਕੋਲ ਲਾਟ ਅਤੇ ਗਿਣਤੀ।",
-    note: "ਦੋਵੇਂ ਡਿਫ਼ੌਲਟ ਤੌਰ 'ਤੇ ਚਾਲੂ ਹਨ। ਜਸ਼ਨ ਬੰਦ ਹੋਣ 'ਤੇ ਵੀ ਬੈਜ ਪੜਾਅ ਵਿੱਚ ਗਿਣੇ ਜਾਂਦੇ ਹਨ; ਬੱਸ ਕੁਝ ਪੌਪ ਅੱਪ ਨਹੀਂ ਹੁੰਦਾ। \"ਬੈਜ ਦੇ ਜਸ਼ਨ ਪਸੰਦ ਨਹੀਂ ਆ ਰਹੇ?\" ਇਹੀ ਪੇਜ ਖੋਲ੍ਹਦਾ ਹੈ।",
+    note: "ਜਸ਼ਨ ਬੰਦ ਹੋਣ ਦੇ ਬਾਵਜੂਦ ਤੁਸੀਂ ਬੈਜ ਹਾਸਲ ਕਰਦੇ ਰਹੋਗੇ। ਕੁਝ ਵੀ ਪੌਪ-ਅੱਪ ਨਹੀਂ ਹੋਵੇਗਾ।",
     saveFailed: "ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   },
 };
@@ -818,6 +833,7 @@ const OR: MilestonesCopy = {
     floor: "ସର୍ବନିମ୍ନ ସୀମା",
     logToday: "ଏହାକୁ {n} କରିବାକୁ ଆଜି ଲଗ୍ କରନ୍ତୁ।",
     logToStart: "ଆପଣଙ୍କ ଷ୍ଟ୍ରିକ୍ ଆରମ୍ଭ କରିବାକୁ ଆଜି ଲଗ୍ କରନ୍ତୁ।",
+    loggedUnderFloor: "ଲଗ୍ ହୋଇଛି। ଆଜି {floor} kcalରୁ ଗଣାଯିବ।",
     bentMissed: {
       lead: "{day} ଛୁଟିଗଲା; {next} ଏହାକୁ ବଜାୟ ରଖିଲା।",
       rest: "ଗୋଟିଏ ଛୁଟିଥିବା ଦିନ ଷ୍ଟ୍ରିକ୍‌କୁ ବଙ୍କା କରେ, ଲଗାତାର ଦୁଇଟି ଏହାକୁ ଶେଷ କରେ। ବଙ୍କା ଦିନ କିଛି ଯୋଡ଼େ ନାହିଁ, ତେଣୁ ଏହା {n} ରେ ରହେ।",
@@ -851,7 +867,7 @@ const OR: MilestonesCopy = {
     celebrationsSub: "ବ୍ୟାଜ୍ ଅନଲକ୍ ହେଲେ ଏକ ସ୍କ୍ରିନ୍।",
     streakOnHome: "ହୋମ୍‌ରେ ଷ୍ଟ୍ରିକ୍",
     streakOnHomeSub: "ବ୍ରାଣ୍ଡ ପାଖରେ ଶିଖା ଓ ଗଣନା।",
-    note: "ଦୁଇଟିଯାକ ଡିଫଲ୍ଟ ଭାବେ ଚାଲୁ। ଉତ୍ସବ ବନ୍ଦ ଥିଲେ ବି ବ୍ୟାଜ୍ ମାଇଲଷ୍ଟୋନ୍‌ରେ ଗଣାଯାଏ; କିଛି ପପ୍ ଅପ୍ ହୁଏ ନାହିଁ। \"ବ୍ୟାଜ୍ ଉତ୍ସବ ଭଲ ଲାଗୁନାହିଁ?\" ଏହି ପେଜ୍ ଖୋଲେ।",
+    note: "ଉତ୍ସବ ବନ୍ଦ ଥିଲେ ମଧ୍ୟ ଆପଣ ବ୍ୟାଜ ଅର୍ଜନ କରିବେ। କିଛି ପପ୍ ହେବ ନାହିଁ।",
     saveFailed: "ସେଭ୍ ହୋଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
   },
 };
@@ -874,6 +890,7 @@ const MR: MilestonesCopy = {
     floor: "किमान मर्यादा",
     logToday: "आज जेवण नोंदवा म्हणजे तो {n} होईल.",
     logToStart: "तुमचा स्ट्रीक सुरू करण्यासाठी आज जेवण नोंदवा.",
+    loggedUnderFloor: "नोंद झाली. आजचा दिवस {floor} kcal पासून मोजला जाईल.",
     bentMissed: {
       lead: "{day} चुकला; पण {next} रोजी स्ट्रीक टिकला.",
       rest: "एक दिवस चुकला तर स्ट्रीक वाकतो, सलग दोन चुकले तर संपतो. वाकलेला दिवस काहीही जोडत नाही, म्हणून तो {n} वर राहतो.",
@@ -907,7 +924,7 @@ const MR: MilestonesCopy = {
     celebrationsSub: "बॅज अनलॉक झाल्यावर एक स्क्रीन.",
     streakOnHome: "होमवर स्ट्रीक",
     streakOnHomeSub: "ब्रँडशेजारी ज्योत आणि संख्या.",
-    note: "दोन्ही डीफॉल्टने सुरू आहेत. सेलिब्रेशन बंद असले तरी बॅज टप्पे पेजवर मोजले जातात; काहीही पॉप अप होत नाही. \"बॅज सेलिब्रेशन आवडत नाही?\" हे पेज उघडते.",
+    note: "सेलिब्रेशन बंद असूनही तुम्ही बॅज कमावत राहता. काहीही पॉप अप होत नाही.",
     saveFailed: "सेव्ह झाले नाही. पुन्हा प्रयत्न करा.",
   },
 };
@@ -930,6 +947,7 @@ const ML: MilestonesCopy = {
     floor: "മിനിമം",
     logToday: "ഇത് {n} ആക്കാൻ ഇന്ന് രേഖപ്പെടുത്തൂ.",
     logToStart: "നിങ്ങളുടെ സ്ട്രീക്ക് തുടങ്ങാൻ ഇന്ന് രേഖപ്പെടുത്തൂ.",
+    loggedUnderFloor: "രേഖപ്പെടുത്തി. ഇന്ന് {floor} kcal മുതലാണ് കണക്കാക്കുക.",
     bentMissed: {
       lead: "{day} വിട്ടുപോയി; {next} അത് പിടിച്ചുനിർത്തി.",
       rest: "ഒരു ദിവസം വിട്ടുപോയാൽ സ്ട്രീക്ക് വളയും, തുടർച്ചയായി രണ്ട് ദിവസം വിട്ടാൽ അത് അവസാനിക്കും. വളഞ്ഞ ദിവസം ഒന്നും കൂട്ടില്ല, അതിനാൽ എണ്ണം {n} ആയി തുടരും.",
@@ -963,7 +981,7 @@ const ML: MilestonesCopy = {
     celebrationsSub: "ബാഡ്ജ് അൺലോക്ക് ചെയ്യുമ്പോൾ ഒരു സ്ക്രീൻ.",
     streakOnHome: "ഹോമിൽ സ്ട്രീക്ക്",
     streakOnHomeSub: "ബ്രാൻഡിന് അരികിൽ ജ്വാലയും എണ്ണവും.",
-    note: "രണ്ടും ഡിഫോൾട്ടായി ഓണാണ്. ആഘോഷങ്ങൾ ഓഫാക്കിയാലും ബാഡ്ജുകൾ നാഴികക്കല്ലുകളിൽ എണ്ണും; ഒന്നും പോപ്പ് അപ്പ് ആകില്ല. \"ബാഡ്ജ് ആഘോഷങ്ങൾ ഇഷ്ടമല്ലേ?\" ഈ പേജ് തുറക്കും.",
+    note: "ആഘോഷങ്ങൾ ഓഫാക്കിയാലും നിങ്ങൾ ബാഡ്ജുകൾ നേടും. ഒന്നും പൊപ്പ് അപ്പാകില്ല.",
     saveFailed: "സംരക്ഷിക്കാനായില്ല. വീണ്ടും ശ്രമിക്കൂ.",
   },
 };
@@ -986,6 +1004,7 @@ const KN: MilestonesCopy = {
     floor: "ಕನಿಷ್ಠ ಮಿತಿ",
     logToday: "{n} ತಲುಪಲು ಇಂದು ದಾಖಲಿಸಿ.",
     logToStart: "ನಿಮ್ಮ ಸ್ಟ್ರೀಕ್ ಆರಂಭಿಸಲು ಇಂದು ದಾಖಲಿಸಿ.",
+    loggedUnderFloor: "ದಾಖಲಾಗಿದೆ. ಇಂದು {floor} kcal ರಿಂದ ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತದೆ.",
     bentMissed: {
       lead: "{day} ತಪ್ಪಿತು; {next} ಸ್ಟ್ರೀಕ್ ಮುಂದುವರಿಸಿತು.",
       rest: "ಒಂದು ದಿನ ತಪ್ಪಿದರೆ ಸ್ಟ್ರೀಕ್ ಬಾಗುತ್ತದೆ, ಸತತ ಎರಡು ದಿನ ತಪ್ಪಿದರೆ ಕೊನೆಯಾಗುತ್ತದೆ. ಬಾಗಿದ ದಿನ ಏನನ್ನೂ ಸೇರಿಸುವುದಿಲ್ಲ, ಹಾಗಾಗಿ ಅದು {n} ನಲ್ಲೇ ಇರುತ್ತದೆ.",
@@ -1019,7 +1038,7 @@ const KN: MilestonesCopy = {
     celebrationsSub: "ಬ್ಯಾಡ್ಜ್ ಅನ್‌ಲಾಕ್ ಮಾಡಿದಾಗ ಒಂದು ಪರದೆ.",
     streakOnHome: "ಹೋಮ್‌ನಲ್ಲಿ ಸ್ಟ್ರೀಕ್",
     streakOnHomeSub: "ಬ್ರ್ಯಾಂಡ್ ಪಕ್ಕದಲ್ಲಿ ಜ್ವಾಲೆ ಮತ್ತು ಎಣಿಕೆ.",
-    note: "ಎರಡೂ ಡೀಫಾಲ್ಟ್ ಆಗಿ ಆನ್ ಆಗಿವೆ. ಸಂಭ್ರಮಗಳು ಆಫ್ ಆಗಿದ್ದರೂ ಬ್ಯಾಡ್ಜ್‌ಗಳು ಮೈಲಿಗಲ್ಲುಗಳಲ್ಲಿ ಎಣಿಕೆಯಾಗುತ್ತವೆ; ಏನೂ ಪಾಪ್ ಅಪ್ ಆಗುವುದಿಲ್ಲ. \"ಬ್ಯಾಡ್ಜ್ ಸಂಭ್ರಮ ಇಷ್ಟವಾಗುತ್ತಿಲ್ಲವೇ?\" ಈ ಪುಟವನ್ನು ತೆರೆಯುತ್ತದೆ.",
+    note: "ಆಚರಣೆಗಳನ್ನು ಆಫ್ ಮಾಡಿದರೂ ನೀವು ಬ್ಯಾಡ್ಜ್‌ಗಳನ್ನು ಗಳಿಸುತ್ತೀರಿ. ಏನೂ ಪಾಪ್ ಅಪ್ ಆಗುವುದಿಲ್ಲ.",
     saveFailed: "ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   },
 };
@@ -1042,6 +1061,7 @@ const GU: MilestonesCopy = {
     floor: "ન્યૂનતમ મર્યાદા",
     logToday: "તેને {n} બનાવવા માટે આજે નોંધો.",
     logToStart: "તમારી સ્ટ્રીક શરૂ કરવા માટે આજે નોંધો.",
+    loggedUnderFloor: "નોંધાઈ ગયું. આજે {floor} kcalથી ગણાશે.",
     bentMissed: {
       lead: "{day} ચૂકાયો; {next} એ તેને ટકાવી રાખી.",
       rest: "એક ચૂકેલો દિવસ સ્ટ્રીકને વાળે છે, સળંગ બે દિવસ તેને પૂરી કરે છે. વળેલો દિવસ કંઈ ઉમેરતો નથી, તેથી તે {n} પર જ રહે છે.",
@@ -1075,7 +1095,7 @@ const GU: MilestonesCopy = {
     celebrationsSub: "બેજ અનલૉક થાય ત્યારે એક સ્ક્રીન.",
     streakOnHome: "હોમ પર સ્ટ્રીક",
     streakOnHomeSub: "બ્રાન્ડની બાજુમાં જ્યોત અને ગણતરી.",
-    note: "બંને ડિફૉલ્ટ રૂપે ચાલુ છે. ઉજવણી બંધ હોય ત્યારે પણ બેજ માઇલસ્ટોનમાં ગણાય છે; બસ કંઈ પૉપ અપ થતું નથી. \"બેજની ઉજવણી પસંદ નથી આવતી?\" આ જ પેજ ખોલે છે.",
+    note: "ઉજવણીઓ બંધ હોવા છતાં તમે બેજ મેળવતા રહેશો. કંઈ પણ પોપ અપ થશે નહીં.",
     saveFailed: "સેવ થઈ શક્યું નહીં. ફરી પ્રયાસ કરો.",
   },
 };
@@ -1098,6 +1118,7 @@ const BN: MilestonesCopy = {
     floor: "ন্যূনতম সীমা",
     logToday: "আজ লগ করুন, তাহলে {n} হবে।",
     logToStart: "স্ট্রিক শুরু করতে আজ লগ করুন।",
+    loggedUnderFloor: "লগ হয়েছে। আজ {floor} kcal থেকে গণনা হবে।",
     bentMissed: {
       lead: "{day} বাদ পড়েছিল; {next} সেটি ধরে রেখেছে।",
       rest: "একদিন বাদ পড়লে স্ট্রিক বেঁকে যায়, পরপর দুদিন বাদ পড়লে শেষ হয়ে যায়। বাঁকা দিন কিছু যোগ করে না, তাই এটি {n}-এ থাকে।",
@@ -1131,7 +1152,7 @@ const BN: MilestonesCopy = {
     celebrationsSub: "ব্যাজ আনলক হলে একটি স্ক্রিন।",
     streakOnHome: "হোমে স্ট্রিক",
     streakOnHomeSub: "ব্র্যান্ডের পাশে শিখা ও সংখ্যা।",
-    note: "দুটোই ডিফল্টভাবে চালু। উদযাপন বন্ধ থাকলেও মাইলফলকে ব্যাজ গণনা হয়; শুধু কিছু পপ আপ হয় না। \"ব্যাজ উদযাপন ভালো লাগছে না?\" এই পেজটি খোলে।",
+    note: "উদযাপন বন্ধ থাকলেও আপনি ব্যাজ অর্জন করবেন। কিছুই পপ আপ হবে না।",
     saveFailed: "সেভ করা যায়নি। আবার চেষ্টা করুন।",
   },
 };
@@ -1154,6 +1175,7 @@ const PT_PT: MilestonesCopy = {
     floor: "mínimo",
     logToday: "Regista hoje para chegar a {n}.",
     logToStart: "Regista hoje para começar a tua sequência.",
+    loggedUnderFloor: "Registado. Hoje conta a partir de {floor} kcal.",
     bentMissed: {
       lead: "{day} falhou; {next} manteve a sequência.",
       rest: "Um dia falhado verga a sequência; dois seguidos terminam-na. Um dia vergado não soma nada, por isso ela fica em {n}.",
@@ -1187,7 +1209,7 @@ const PT_PT: MilestonesCopy = {
     celebrationsSub: "Um ecrã quando desbloqueias uma medalha.",
     streakOnHome: "Sequência no Início",
     streakOnHomeSub: "A chama e a contagem junto à marca.",
-    note: "Ambas estão ativadas por predefinição. Com as celebrações desativadas, as medalhas continuam a contar em Marcos; nada aparece no ecrã. \"Não gostas das celebrações de medalhas?\" abre esta página.",
+    note: "Mesmo com as celebrações desativadas, continuas a ganhar distintivos. Nada aparece.",
     saveFailed: "Não foi possível guardar. Tenta novamente.",
   },
 };
@@ -1210,6 +1232,7 @@ const MS: MilestonesCopy = {
     floor: "had minimum",
     logToday: "Catat hari ini untuk menjadikannya {n}.",
     logToStart: "Catat hari ini untuk memulakan rentetan anda.",
+    loggedUnderFloor: "Direkodkan. Hari ini dikira bermula daripada {floor} kcal.",
     bentMissed: {
       lead: "{day} terlepas; {next} mempertahankannya.",
       rest: "Satu hari terlepas membengkokkan rentetan, dua hari berturut-turut menamatkannya. Hari yang bengkok tidak menambah apa-apa, jadi ia kekal pada {n}.",
@@ -1243,7 +1266,7 @@ const MS: MilestonesCopy = {
     celebrationsSub: "Satu skrin apabila anda membuka kunci lencana.",
     streakOnHome: "Rentetan di Utama",
     streakOnHomeSub: "Api dan kiraan di sebelah jenama.",
-    note: "Kedua-duanya hidup secara lalai. Jika sambutan dimatikan, lencana masih dikira dalam Pencapaian; tiada apa yang muncul. \"Tidak suka sambutan lencana?\" membuka halaman ini.",
+    note: "Walaupun sambutan dimatikan, anda masih memperoleh lencana. Tiada apa yang muncul.",
     saveFailed: "Tidak dapat menyimpannya. Cuba lagi.",
   },
 };
@@ -1266,6 +1289,7 @@ const CA: MilestonesCopy = {
     floor: "mínim",
     logToday: "Registra avui per arribar a {n}.",
     logToStart: "Registra avui per començar la ratxa.",
+    loggedUnderFloor: "Registrat. Avui compta a partir de {floor} kcal.",
     bentMissed: {
       lead: "{day} va fallar; {next} la va mantenir.",
       rest: "Un dia perdut doblega la ratxa; dos seguits l'acaben. Un dia doblegat no hi suma res, així que es queda en {n}.",
@@ -1299,7 +1323,7 @@ const CA: MilestonesCopy = {
     celebrationsSub: "Una pantalla quan desbloqueges una insígnia.",
     streakOnHome: "Ratxa a l'inici",
     streakOnHomeSub: "La flama i el comptador al costat de la marca.",
-    note: "Totes dues opcions estan activades per defecte. Sense celebracions, les insígnies continuen comptant a Fites; no apareix res. «No t'agraden les celebracions d'insígnies?» obre aquesta pàgina.",
+    note: "Tot i tenir les celebracions desactivades, seguiràs guanyant insígnies. No apareix res.",
     saveFailed: "No s'ha pogut desar. Torna-ho a provar.",
   },
 };
@@ -1322,6 +1346,7 @@ const SL: MilestonesCopy = {
     floor: "spodnja meja",
     logToday: "Zabeleži danes in niz bo {n}.",
     logToStart: "Zabeleži danes in začni svoj niz.",
+    loggedUnderFloor: "Zabeleženo. Današnji dan šteje od {floor} kcal.",
     bentMissed: {
       lead: "Izpuščen dan: {day}; z dnem {next} je niz ohranjen.",
       rest: "En izpuščen dan niz upogne, dva zapored ga končata. Upognjen dan ne doda ničesar, zato niz ostane pri {n}.",
@@ -1355,7 +1380,7 @@ const SL: MilestonesCopy = {
     celebrationsSub: "Zaslon, ko odkleneš značko.",
     streakOnHome: "Niz na začetnem zaslonu",
     streakOnHomeSub: "Plamen in število ob logotipu.",
-    note: "Oboje je privzeto vklopljeno. Ko so praznovanja izklopljena, se značke še vedno štejejo v Mejnikih; nič se ne prikaže. »Ti praznovanja značk niso všeč?« odpre to stran.",
+    note: "Tudi brez praznovanj še vedno zaslužiš značke. Nič se ne pojavi.",
     saveFailed: "Shranjevanje ni uspelo. Poskusi znova.",
   },
 };
@@ -1378,6 +1403,7 @@ const HR: MilestonesCopy = {
     floor: "donja granica",
     logToday: "Zabilježi danas i bit će {n}.",
     logToStart: "Zabilježi danas i započni niz.",
+    loggedUnderFloor: "Zabilježeno. Današnji dan računa se od {floor} kcal.",
     bentMissed: {
       lead: "{day}: propušteno; {next}: niz održan.",
       rest: "Jedan propušten dan savija niz, dva zaredom ga prekidaju. Savijen dan ne dodaje ništa, pa niz ostaje na {n}.",
@@ -1411,7 +1437,7 @@ const HR: MilestonesCopy = {
     celebrationsSub: "Zaslon kad otključaš značku.",
     streakOnHome: "Niz na Početnoj",
     streakOnHomeSub: "Plamen i broj uz logotip.",
-    note: "Oboje je zadano uključeno. Kad su proslave isključene, značke se i dalje broje u Prekretnicama; ništa ne iskače. „Ne sviđaju ti se proslave znački?” otvara ovu stranicu.",
+    note: "I bez slavlja i dalje zarađuješ značke. Ništa ne iskače.",
     saveFailed: "Spremanje nije uspjelo. Pokušaj ponovno.",
   },
 };
@@ -1434,6 +1460,7 @@ const SK: MilestonesCopy = {
     floor: "minimum",
     logToday: "Zapíš dnes a bude to {n}.",
     logToStart: "Zapíš dnes a začni sériu.",
+    loggedUnderFloor: "Zaznamenané. Dnes sa počíta od {floor} kcal.",
     bentMissed: {
       lead: "{day}: vynechané; {next}: séria udržaná.",
       rest: "Jeden vynechaný deň sériu ohne, dva za sebou ju ukončia. Ohnutý deň nič nepridá, takže zostáva na {n}.",
@@ -1467,7 +1494,7 @@ const SK: MilestonesCopy = {
     celebrationsSub: "Obrazovka, keď odomkneš odznak.",
     streakOnHome: "Séria na obrazovke Domov",
     streakOnHomeSub: "Plamienok a počet pri logu.",
-    note: "Obe sú predvolene zapnuté. S vypnutými oslavami sa odznaky stále počítajú v Míľnikoch; nič nevyskočí. „Nebavia ťa oslavy odznakov?“ otvorí túto stránku.",
+    note: "Aj s vypnutými oslavami odznaky získavaš ďalej. Nič nevyskakuje.",
     saveFailed: "Nepodarilo sa uložiť. Skús to znova.",
   },
 };
@@ -1490,6 +1517,7 @@ const NO: MilestonesCopy = {
     floor: "nedre grense",
     logToday: "Logg i dag for å gjøre den til {n}.",
     logToStart: "Logg i dag for å starte rekken din.",
+    loggedUnderFloor: "Logget. I dag teller fra {floor} kcal.",
     bentMissed: {
       lead: "{day} glapp; {next} holdt rekken.",
       rest: "Én tapt dag bøyer rekken, to på rad avslutter den. En bøyd dag legger ikke til noe, så den står på {n}.",
@@ -1523,7 +1551,7 @@ const NO: MilestonesCopy = {
     celebrationsSub: "En skjerm når du låser opp et merke.",
     streakOnHome: "Rekke på Hjem",
     streakOnHomeSub: "Flammen og tallet ved logoen.",
-    note: "Begge er på som standard. Med feiringer av teller merkene fortsatt under Milepæler; ingenting dukker opp. «Liker du ikke merkefeiringer?» åpner denne siden.",
+    note: "Selv med feiringer av tjener du fortsatt merker. Ingenting dukker opp.",
     saveFailed: "Kunne ikke lagre det. Prøv igjen.",
   },
 };
@@ -1546,6 +1574,7 @@ const FI: MilestonesCopy = {
     floor: "alaraja",
     logToday: "Kirjaa tänään, niin lukema on {n}.",
     logToStart: "Kirjaa tänään aloittaaksesi putken.",
+    loggedUnderFloor: "Kirjattu. Tämä päivä lasketaan {floor} kcal:sta alkaen.",
     bentMissed: {
       lead: "{day} jäi väliin; {next} piti putken.",
       rest: "Yksi väliin jäänyt päivä taivuttaa putken, kaksi peräkkäin katkaisee sen. Taivutettu päivä ei lisää mitään, joten lukema on yhä {n}.",
@@ -1579,7 +1608,7 @@ const FI: MilestonesCopy = {
     celebrationsSub: "Näkymä, kun avaat merkin.",
     streakOnHome: "Putki Koti-näkymässä",
     streakOnHomeSub: "Liekki ja lukema logon vieressä.",
-    note: "Molemmat ovat oletuksena päällä. Kun juhlat ovat pois päältä, merkit lasketaan yhä Virstanpylväissä, mutta mitään ei ponnahda esiin. ”Etkö pidä merkkijuhlista?” avaa tämän sivun.",
+    note: "Vaikka juhlinnat ovat pois päältä, ansaitset edelleen merkkejä. Mitään ei pomppaa esiin.",
     saveFailed: "Tallennus ei onnistunut. Yritä uudelleen.",
   },
 };
@@ -1602,6 +1631,7 @@ const DA: MilestonesCopy = {
     floor: "bundgrænse",
     logToday: "Registrér i dag for at nå {n}.",
     logToStart: "Registrér i dag for at starte din stime.",
+    loggedUnderFloor: "Logget. I dag tæller fra {floor} kcal.",
     bentMissed: {
       lead: "{day} gled; {next} holdt den.",
       rest: "Én manglende dag bøjer stimen, to i træk afslutter den. En bøjet dag tæller ikke med, så den bliver på {n}.",
@@ -1635,7 +1665,7 @@ const DA: MilestonesCopy = {
     celebrationsSub: "En skærm, når du låser et mærke op.",
     streakOnHome: "Stime på Hjem",
     streakOnHomeSub: "Flammen og tallet ved logoet.",
-    note: "Begge er slået til som standard. Med fejringer slået fra tæller mærker stadig under Milepæle; intet dukker op. »Bryder du dig ikke om mærkefejringer?« åbner denne side.",
+    note: "Selv når fejringer er slået fra, optjener du stadig badges. Intet dukker op.",
     saveFailed: "Det kunne ikke gemmes. Prøv igen.",
   },
 };
@@ -1658,6 +1688,7 @@ const HU: MilestonesCopy = {
     floor: "alsó határ",
     logToday: "Rögzíts ma valamit, és {n} napos lesz.",
     logToStart: "Rögzíts ma valamit, és elindul a sorozatod.",
+    loggedUnderFloor: "Rögzítve. A mai nap {floor} kcal-tól számít.",
     bentMissed: {
       lead: "{day} kimaradt; {next} megtartotta.",
       rest: "Egy kihagyott nap meghajlítja a sorozatot, két egymást követő véget vet neki. A meghajlott nap nem ad hozzá semmit, így a sorozat {n} marad.",
@@ -1691,7 +1722,7 @@ const HU: MilestonesCopy = {
     celebrationsSub: "Egy képernyő, amikor feloldasz egy jelvényt.",
     streakOnHome: "Sorozat a Kezdőlapon",
     streakOnHomeSub: "A láng és a szám a logó mellett.",
-    note: "Alapból mindkettő be van kapcsolva. Kikapcsolt ünnepléssel a jelvények a Mérföldkövekben továbbra is számítanak; semmi sem ugrik fel. A „Nem tetszik a jelvényünneplés?” ezt az oldalt nyitja meg.",
+    note: "Kikapcsolt ünneplés mellett is gyűjtöd a jelvényeket. Semmi sem ugrik fel.",
     saveFailed: "Nem sikerült menteni. Próbáld újra.",
   },
 };
@@ -1714,6 +1745,7 @@ const EL: MilestonesCopy = {
     floor: "κατώτατο όριο",
     logToday: "Κατάγραψε κάτι σήμερα για να γίνει {n}.",
     logToStart: "Κατάγραψε κάτι σήμερα για να ξεκινήσεις το σερί σου.",
+    loggedUnderFloor: "Καταγράφηκε. Η σημερινή ημέρα μετρά από {floor} kcal.",
     bentMissed: {
       lead: "{day}: χωρίς καταγραφή· {next}: το σερί κρατήθηκε.",
       rest: "Μία χαμένη μέρα λυγίζει το σερί, δύο στη σειρά το τερματίζουν. Μια λυγισμένη μέρα δεν προσθέτει τίποτα, οπότε το σερί μένει στο {n}.",
@@ -1747,7 +1779,7 @@ const EL: MilestonesCopy = {
     celebrationsSub: "Μια οθόνη όταν ξεκλειδώνεις ένα σήμα.",
     streakOnHome: "Σερί στην Αρχική",
     streakOnHomeSub: "Η φλόγα και ο αριθμός δίπλα στο λογότυπο.",
-    note: "Και τα δύο είναι ενεργά από προεπιλογή. Με τις γιορτές ανενεργές, τα σήματα μετράνε κανονικά στα Ορόσημα· δεν εμφανίζεται τίποτα. Το «Δεν σου αρέσουν οι γιορτές για τα σήματα;» ανοίγει αυτή τη σελίδα.",
+    note: "Ακόμα και με τις γιορτές ανενεργές, εξακολουθείς να κερδίζεις σήματα. Δεν εμφανίζεται τίποτα.",
     saveFailed: "Η αποθήκευση απέτυχε. Δοκίμασε ξανά.",
   },
 };
@@ -1770,6 +1802,7 @@ const RO: MilestonesCopy = {
     floor: "prag",
     logToday: "Înregistrează azi ca seria să ajungă la {n}.",
     logToStart: "Înregistrează azi ca să-ți începi seria.",
+    loggedUnderFloor: "Înregistrat. Astăzi contează de la {floor} kcal.",
     bentMissed: {
       lead: "{day} a scăpat; {next} a ținut-o.",
       rest: "O zi ratată îndoaie seria, două la rând o încheie. O zi îndoită nu adaugă nimic, așa că rămâne la {n}.",
@@ -1803,7 +1836,7 @@ const RO: MilestonesCopy = {
     celebrationsSub: "Un ecran când deblochezi o insignă.",
     streakOnHome: "Seria pe Acasă",
     streakOnHomeSub: "Flacăra și numărul de lângă logo.",
-    note: "Ambele sunt activate implicit. Cu celebrările dezactivate, insignele se numără în continuare în Repere; nu apare nimic. „Nu-ți plac celebrările insignelor?” deschide această pagină.",
+    note: "Chiar dacă celebrările sunt oprite, câștigi în continuare insigne. Nimic nu apare.",
     saveFailed: "Nu am putut salva. Încearcă din nou.",
   },
 };
@@ -1826,6 +1859,7 @@ const CS: MilestonesCopy = {
     floor: "minimum",
     logToday: "Zapiš dnes a bude jich {n}.",
     logToStart: "Zapiš dnes a začni svou sérii.",
+    loggedUnderFloor: "Zaznamenáno. Dnešek se počítá od {floor} kcal.",
     bentMissed: {
       lead: "{day}: vynecháno; {next}: série udržena.",
       rest: "Jeden vynechaný den sérii ohne, dva v řadě ji ukončí. Ohnutý den nic nepřidá, takže zůstává na {n}.",
@@ -1859,7 +1893,7 @@ const CS: MilestonesCopy = {
     celebrationsSub: "Obrazovka, když odemkneš odznak.",
     streakOnHome: "Série na Domů",
     streakOnHomeSub: "Plamínek a počet vedle loga.",
-    note: "Obojí je ve výchozím stavu zapnuté. S vypnutými oslavami se odznaky v Milnících pořád počítají; jen nic nevyskakuje. „Oslavy odznaků tě nebaví?“ otevře tuto stránku.",
+    note: "I bez oslav odznaky získáváš dál. Nic nevyskakuje.",
     saveFailed: "Nepodařilo se uložit. Zkus to znovu.",
   },
 };
@@ -1882,6 +1916,7 @@ const HI: MilestonesCopy = {
     floor: "न्यूनतम सीमा",
     logToday: "इसे {n} बनाने के लिए आज दर्ज करें।",
     logToStart: "अपनी स्ट्रीक शुरू करने के लिए आज दर्ज करें।",
+    loggedUnderFloor: "लॉग हो गया। आज {floor} kcal से गिना जाएगा।",
     bentMissed: {
       lead: "{day} छूट गया; {next} ने उसे थाम लिया।",
       rest: "एक छूटा दिन स्ट्रीक को झुका देता है, लगातार दो दिन उसे खत्म कर देते हैं। झुका हुआ दिन कुछ नहीं जोड़ता, इसलिए यह {n} पर ही रहती है।",
@@ -1915,7 +1950,7 @@ const HI: MilestonesCopy = {
     celebrationsSub: "बैज अनलॉक होने पर एक स्क्रीन।",
     streakOnHome: "होम पर स्ट्रीक",
     streakOnHomeSub: "ब्रैंड के पास लौ और गिनती।",
-    note: "दोनों डिफ़ॉल्ट रूप से चालू हैं। जश्न बंद होने पर भी बैज पड़ाव में गिने जाते हैं; बस कुछ पॉप अप नहीं होता। \"बैज के जश्न पसंद नहीं आ रहे?\" यही पेज खोलता है।",
+    note: "जश्न बंद होने पर भी आप बैज कमाते रहेंगे। कुछ भी पॉप अप नहीं होगा।",
     saveFailed: "सेव नहीं हो पाया। फिर से कोशिश करें।",
   },
 };
@@ -1938,6 +1973,7 @@ const TH: MilestonesCopy = {
     floor: "ขั้นต่ำ",
     logToday: "จดวันนี้เพื่อให้เป็น {n}",
     logToStart: "จดวันนี้เพื่อเริ่มสตรีคของคุณ",
+    loggedUnderFloor: "บันทึกแล้ว วันนี้จะนับตั้งแต่ {floor} kcal",
     bentMissed: {
       lead: "{day} พลาดไป แต่ {next} รักษาสตรีคไว้ได้",
       rest: "พลาด 1 วัน สตรีคจะสะดุด พลาด 2 วันติดกัน สตรีคจะจบ วันที่สะดุดไม่นับเพิ่ม สตรีคจึงคงอยู่ที่ {n}",
@@ -1971,7 +2007,7 @@ const TH: MilestonesCopy = {
     celebrationsSub: "แสดงหน้าจอเมื่อคุณปลดล็อกเหรียญ",
     streakOnHome: "สตรีคในหน้าหลัก",
     streakOnHomeSub: "เปลวไฟและตัวเลขข้างโลโก้",
-    note: "ทั้งสองอย่างเปิดไว้เป็นค่าเริ่มต้น ถ้าปิดการฉลอง เหรียญยังนับในหมุดหมาย แค่ไม่มีอะไรเด้งขึ้นมา “ไม่ชอบการฉลองเหรียญใช่ไหม?” จะเปิดหน้านี้",
+    note: "แม้ปิดการฉลอง คุณยังได้รับเหรียญอยู่ ไม่มีอะไรเด้งขึ้นมา",
     saveFailed: "บันทึกไม่สำเร็จ ลองอีกครั้ง",
   },
 };
@@ -1994,6 +2030,7 @@ const SV: MilestonesCopy = {
     floor: "lägsta gräns",
     logToday: "Logga i dag så blir det {n}.",
     logToStart: "Logga i dag för att starta din svit.",
+    loggedUnderFloor: "Loggat. I dag räknas från {floor} kcal.",
     bentMissed: {
       lead: "{day} föll bort; {next} höll den.",
       rest: "En missad dag böjer sviten, två i rad avslutar den. En böjd dag lägger inte till något, så den stannar på {n}.",
@@ -2027,7 +2064,7 @@ const SV: MilestonesCopy = {
     celebrationsSub: "En skärm när du låser upp ett märke.",
     streakOnHome: "Svit på Hem",
     streakOnHomeSub: "Lågan och antalet vid logotypen.",
-    note: "Båda är på som standard. Med firandet av räknas märken fortfarande under Milstolpar; inget dyker upp. ”Gillar du inte märkesfirandet?” öppnar den här sidan.",
+    note: "Även med firandet avslaget fortsätter du att samla märken. Inget dyker upp.",
     saveFailed: "Det gick inte att spara. Försök igen.",
   },
 };
@@ -2050,6 +2087,7 @@ const UK: MilestonesCopy = {
     floor: "нижня межа",
     logToday: "Запиши щось сьогодні, щоб стало {n}.",
     logToStart: "Запиши щось сьогодні, щоб почати серію.",
+    loggedUnderFloor: "Записано. День зарахується від {floor} ккал.",
     bentMissed: {
       lead: "{day}: пропуск; {next}: серію втримано.",
       rest: "Один пропущений день згинає серію, два поспіль — обривають її. Зігнутий день нічого не додає, тому серія лишається на {n}.",
@@ -2083,7 +2121,7 @@ const UK: MilestonesCopy = {
     celebrationsSub: "Екран, коли ти відкриваєш значок.",
     streakOnHome: "Серія на головній",
     streakOnHomeSub: "Вогник і число біля логотипа.",
-    note: "Обидва ввімкнено за замовчуванням. Якщо святкування вимкнено, значки й далі зараховуються у Віхах; нічого не спливає. «Не подобаються святкування значків?» відкриває цю сторінку.",
+    note: "Без привітань значки все одно накопичуються. Нічого не спливає.",
     saveFailed: "Не вдалося зберегти. Спробуй ще раз.",
   },
 };
@@ -2106,6 +2144,7 @@ const NL: MilestonesCopy = {
     floor: "ondergrens",
     logToday: "Log vandaag om er {n} van te maken.",
     logToStart: "Log vandaag om je reeks te starten.",
+    loggedUnderFloor: "Geregistreerd. Vandaag telt vanaf {floor} kcal.",
     bentMissed: {
       lead: "{day} ging mis; {next} hield hem vast.",
       rest: "Eén gemiste dag buigt de reeks, twee op rij beëindigen hem. Een gebogen dag telt niet mee, dus hij blijft op {n}.",
@@ -2139,7 +2178,7 @@ const NL: MilestonesCopy = {
     celebrationsSub: "Een scherm als je een badge ontgrendelt.",
     streakOnHome: "Reeks op Home",
     streakOnHomeSub: "De vlam en het aantal naast het logo.",
-    note: "Beide staan standaard aan. Met vieringen uit tellen badges nog steeds mee bij Mijlpalen; er springt niets op. “Geen fan van badgevieringen?” opent deze pagina.",
+    note: "Ook met vieringen uit blijf je badges verdienen. Er springt niets op.",
     saveFailed: "Opslaan lukte niet. Probeer het opnieuw.",
   },
 };
@@ -2162,6 +2201,7 @@ const PL: MilestonesCopy = {
     floor: "minimum",
     logToday: "Zapisz coś dziś, aby było {n}.",
     logToStart: "Zapisz coś dziś, aby zacząć serię.",
+    loggedUnderFloor: "Zapisano. Dzień liczy się od {floor} kcal.",
     bentMissed: {
       lead: "{day} — przerwa; {next} — seria utrzymana.",
       rest: "Jeden pominięty dzień nagina serię, dwa z rzędu ją kończą. Nagięty dzień nic nie dodaje, więc seria zostaje na {n}.",
@@ -2195,7 +2235,7 @@ const PL: MilestonesCopy = {
     celebrationsSub: "Ekran po odblokowaniu odznaki.",
     streakOnHome: "Seria na ekranie głównym",
     streakOnHomeSub: "Płomień i licznik obok logo.",
-    note: "Oba są domyślnie włączone. Gdy świętowanie jest wyłączone, odznaki nadal liczą się w Osiągnięciach; nic nie wyskakuje. „Nie lubisz świętowania odznak?” otwiera tę stronę.",
+    note: "Nawet przy wyłączonym świętowaniu nadal zdobywasz odznaki. Nic nie wyskakuje.",
     saveFailed: "Nie udało się zapisać. Spróbuj ponownie.",
   },
 };
@@ -2218,6 +2258,7 @@ const TR: MilestonesCopy = {
     floor: "alt sınır",
     logToday: "Bugün kayıt yap, seri {n} olsun.",
     logToStart: "Serini başlatmak için bugün kayıt yap.",
+    loggedUnderFloor: "Kaydedildi. Bugün {floor} kcal’den itibaren sayılır.",
     bentMissed: {
       lead: "{day} kaçtı; seriyi {next} korudu.",
       rest: "Kaçırılan bir gün seriyi büker, art arda iki gün bitirir. Bükülen gün bir şey eklemez, bu yüzden seri {n} olarak kalır.",
@@ -2251,7 +2292,7 @@ const TR: MilestonesCopy = {
     celebrationsSub: "Bir rozet açtığında gösterilen ekran.",
     streakOnHome: "Ana ekranda seri",
     streakOnHomeSub: "Logonun yanındaki alev ve sayı.",
-    note: "İkisi de varsayılan olarak açık. Kutlamalar kapalıyken rozetler Kilometre taşları'nda sayılmaya devam eder; hiçbir şey açılmaz. \"Rozet kutlamalarını sevmedin mi?\" bu sayfayı açar.",
+    note: "Kutlamalar kapalı olsa bile rozet kazanmaya devam edersin. Hiçbir şey açılmaz.",
     saveFailed: "Kaydedilemedi. Tekrar dene.",
   },
 };
@@ -2274,6 +2315,7 @@ const ZH_HANT: MilestonesCopy = {
     floor: "下限",
     logToday: "今天記錄就能達到 {n} 天。",
     logToStart: "今天記錄，開始你的連續紀錄。",
+    loggedUnderFloor: "已記錄。今天的進度從 {floor} kcal 起算。",
     bentMissed: {
       lead: "{day}漏記了；{next}保住了連續紀錄。",
       rest: "漏記一天，連續紀錄會出現缺口；連續漏記兩天就會中斷。有缺口的那天不計入，所以維持在 {n}。",
@@ -2307,7 +2349,7 @@ const ZH_HANT: MilestonesCopy = {
     celebrationsSub: "解鎖徽章時顯示一個畫面。",
     streakOnHome: "在首頁顯示連續紀錄",
     streakOnHomeSub: "品牌名稱旁的火焰和天數。",
-    note: "兩者預設都是開啟。關閉慶祝畫面後，徽章仍會計入「里程碑」，只是不會跳出畫面。「不喜歡徽章慶祝畫面？」會打開這個頁面。",
+    note: "關閉慶祝後，你仍然會獲得徽章，只是不會跳出任何畫面。",
     saveFailed: "無法儲存，請再試一次。",
   },
 };
@@ -2330,6 +2372,7 @@ const ZH_HANS: MilestonesCopy = {
     floor: "下限",
     logToday: "今天记录一下，就能到 {n}。",
     logToStart: "今天记录一下，开始你的连续记录。",
+    loggedUnderFloor: "已记录。今天从 {floor} kcal 起计入。",
     bentMissed: {
       lead: "{day}漏掉了；{next}把它保住了。",
       rest: "漏掉一天，连续记录会弯折；连续漏掉两天，就会中断。弯折的那天不计数，所以仍停在 {n}。",
@@ -2363,7 +2406,7 @@ const ZH_HANS: MilestonesCopy = {
     celebrationsSub: "解锁徽章时显示一个页面。",
     streakOnHome: "在首页显示连续记录",
     streakOnHomeSub: "品牌标志旁的火焰和天数。",
-    note: "两项默认都开启。关闭庆祝后，徽章仍会在里程碑中计数，只是不会弹出。“不喜欢徽章庆祝？”会打开这个页面。",
+    note: "关闭庆祝后，你仍会获得徽章，只是不会弹出任何内容。",
     saveFailed: "没能保存。再试一次。",
   },
 };
@@ -2386,6 +2429,7 @@ const KO: MilestonesCopy = {
     floor: "최솟값",
     logToday: "오늘 기록하면 {n}일이 돼요.",
     logToStart: "오늘 기록하고 연속 기록을 시작해 보세요.",
+    loggedUnderFloor: "기록했어요. 오늘은 {floor} kcal부터 계산돼요.",
     bentMissed: {
       lead: "{day}은(는) 놓쳤지만 {next}에 다시 이어졌어요.",
       rest: "하루를 놓치면 연속 기록이 흔들리고, 이틀 연속 놓치면 끝나요. 흔들린 날은 더해지지 않아서 {n}일에 머물러 있어요.",
@@ -2419,7 +2463,7 @@ const KO: MilestonesCopy = {
     celebrationsSub: "배지를 얻으면 축하 화면이 떠요.",
     streakOnHome: "홈에 연속 기록 표시",
     streakOnHomeSub: "로고 옆의 불꽃과 숫자예요.",
-    note: "둘 다 기본으로 켜져 있어요. 축하를 꺼도 배지는 업적에 계속 쌓이고, 화면만 뜨지 않아요. \"배지 축하 화면이 별로인가요?\"를 누르면 이 페이지가 열려요.",
+    note: "축하를 꺼도 배지는 계속 쌓여요. 화면은 뜨지 않아요.",
     saveFailed: "저장하지 못했어요. 다시 시도해 주세요.",
   },
 };
@@ -2442,6 +2486,7 @@ const JA: MilestonesCopy = {
     floor: "下限",
     logToday: "今日記録すると{n}日になります。",
     logToStart: "今日記録して、連続記録をスタートしましょう。",
+    loggedUnderFloor: "記録しました。今日は{floor}kcalからカウントされます。",
     bentMissed: {
       lead: "{day}は記録が途切れましたが、{next}でつなぎました。",
       rest: "1日抜けると連続記録は「曲がり」、2日続けて抜けると途切れます。曲がった日はカウントされないため、{n}のままです。",
@@ -2475,7 +2520,7 @@ const JA: MilestonesCopy = {
     celebrationsSub: "バッジを獲得したときに画面を表示します。",
     streakOnHome: "ホームに連続記録を表示",
     streakOnHomeSub: "ロゴの横に炎と日数を表示します。",
-    note: "どちらも初期設定でオンです。お祝いをオフにしても、バッジはマイルストーンでカウントされ、何も表示されなくなるだけです。「バッジのお祝い表示が気になりますか？」からこのページを開けます。",
+    note: "お祝いをオフにしてもバッジは獲得できます。画面は表示されません。",
     saveFailed: "保存できませんでした。もう一度お試しください。",
   },
 };
@@ -2498,6 +2543,7 @@ const PT_BR: MilestonesCopy = {
     floor: "piso",
     logToday: "Registre hoje para chegar a {n}.",
     logToStart: "Registre hoje para começar sua sequência.",
+    loggedUnderFloor: "Registrado. Hoje conta a partir de {floor} kcal.",
     bentMissed: {
       lead: "{day} falhou; {next} a segurou.",
       rest: "Um dia perdido entorta a sequência, dois seguidos a encerram. Um dia entortado não soma nada, então ela fica em {n}.",
@@ -2531,7 +2577,7 @@ const PT_BR: MilestonesCopy = {
     celebrationsSub: "Uma tela quando você desbloqueia um selo.",
     streakOnHome: "Sequência no Início",
     streakOnHomeSub: "A chama e a contagem ao lado da marca.",
-    note: "As duas vêm ativadas por padrão. Com as comemorações desativadas, os selos continuam contando em Marcos; nada aparece na tela. “Não curte as comemorações de selos?” abre esta página.",
+    note: "Mesmo com as comemorações desativadas, você ainda ganha selos. Nada aparece na tela.",
     saveFailed: "Não deu para salvar. Tente de novo.",
   },
 };
@@ -2563,6 +2609,9 @@ export function streakCardLine(
     ...(l.rest !== undefined ? { rest: fill(l.rest, rest) } : {}),
   });
   const today = d.days.find((x) => x.when === "today");
+  if (today?.streak === "pending" && today.logged && today.underFloor) {
+    return { rest: fill(c.loggedUnderFloor, { floor }) };
+  }
   if (d.streakState === "ended") {
     const at = n(d.streakEndedAt);
     return line(c.ended, { n: at }, { n: at });
