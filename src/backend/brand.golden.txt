@@ -684,8 +684,8 @@ shared.milestonesCopyFor ru 4ecdb32324d2b089
 shared.milestonesCopyFor pt-BR 1b8c1587baea185f
 shared.milestonesCopyFor ja 5425a9a88e2273e0
 shared.milestonesCopyFor ko 6f5ce6b4a7c96429
-shared.milestonesCopyFor zh-Hans 3ee895d44c6f4c97
-shared.milestonesCopyFor zh-Hant ed00759c6f92298c
+shared.milestonesCopyFor zh-Hans 9c78dffb3916c0ac
+shared.milestonesCopyFor zh-Hant 04bfab950f6de92c
 shared.milestonesCopyFor tr cbf7b7f4e14bc43f
 shared.milestonesCopyFor pl 9a3d0a60b82cd4c8
 shared.milestonesCopyFor nl e6222f007aa864e8
@@ -716,7 +716,7 @@ shared.milestonesCopyFor pa 23e83d28b9481d57
 shared.milestonesCopyFor ta 6f1c62605d1017e7
 shared.milestonesCopyFor te bf3b8490642fe505
 shared.milestonesCopyFor ar 76a6052c40ae4609
-shared.milestonesCopyFor bg 6bd881ebd3a17b94
+shared.milestonesCopyFor bg eec4ee35afe81722
 shared.milestonesCopyFor sq 5f608d0b79f86a79
 shared.notificationCopyFor en 5751e2bfb89b94c2
 shared.notificationCopyFor fr ae5877f28f09139f

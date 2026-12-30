@@ -605,7 +605,7 @@ const BG: MilestonesCopy = {
     floor: "минимум",
     logToday: "Запиши нещо днес, за да стане {n}.",
     logToStart: "Запиши нещо днес, за да започне серията ти.",
-    loggedUnderFloor: "Записано. Денят се брои от {floor}kcal.",
+    loggedUnderFloor: "Записано. Денят се брои от {floor}ккал.",
     bentMissed: {
       lead: "{day} бе пропуснат; {next} я удържа.",
       rest: "Един пропуснат ден огъва серията, два поредни я прекратяват. Огънатият ден не добавя нищо, затова тя си остава на {n}.",
@@ -2315,7 +2315,7 @@ const ZH_HANT: MilestonesCopy = {
     floor: "下限",
     logToday: "今天記錄就能達到 {n} 天。",
     logToStart: "今天記錄，開始你的連續紀錄。",
-    loggedUnderFloor: "已記錄。今天的進度從 {floor}kcal 起算。",
+    loggedUnderFloor: "已記錄。今天的進度從 {floor}大卡 起算。",
     bentMissed: {
       lead: "{day}漏記了；{next}保住了連續紀錄。",
       rest: "漏記一天，連續紀錄會出現缺口；連續漏記兩天就會中斷。有缺口的那天不計入，所以維持在 {n}。",
@@ -2372,7 +2372,7 @@ const ZH_HANS: MilestonesCopy = {
     floor: "下限",
     logToday: "今天记录一下，就能到 {n}。",
     logToStart: "今天记录一下，开始你的连续记录。",
-    loggedUnderFloor: "已记录。今天从 {floor}kcal 起计入。",
+    loggedUnderFloor: "已记录。今天从 {floor}千卡 起计入。",
     bentMissed: {
       lead: "{day}漏掉了；{next}把它保住了。",
       rest: "漏掉一天，连续记录会弯折；连续漏掉两天，就会中断。弯折的那天不计数，所以仍停在 {n}。",

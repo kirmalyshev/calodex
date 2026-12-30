@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "bun:test";
 import type { DaysResponse, DiaryDay } from "../contract.ts";
-import { LANGS_READY } from "../lang.ts";
+import { LANGS_READY, UNIT_KCAL } from "../lang.ts";
 import { milestonesCopyFor, streakCardLine } from "./milestones-copy.ts";
 
 const day = (date: string, over: Partial<DiaryDay>): DiaryDay => ({
@@ -60,11 +60,11 @@ describe("streakCardLine", () => {
     expect(line(response(today, 4))).toEqual({ rest: "Log today to make it 5." });
   });
 
-  it("has the under-floor line in every shipped language, with the floor placeholder intact", () => {
+  it("has the under-floor line in every shipped language, with the floor placeholder and its own unit intact", () => {
     for (const lang of LANGS_READY) {
       const template = milestonesCopyFor(lang).streak.loggedUnderFloor;
       expect(template, lang).toBeTruthy();
-      expect(template, lang).toContain("{floor}");
+      expect(template, lang).toContain(`{floor}${UNIT_KCAL[lang]}`);
     }
   });
 
