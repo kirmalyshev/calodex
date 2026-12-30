@@ -350,7 +350,7 @@ msgstr "A terv szerint."
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts
 msgid "thread.scripted.notify-primer"
-msgstr "Még egy dolog: a telefonod most az értesítésekre kérdez rá. Naponta egy, és soha több — a 20:30-as összefoglaló, plusz egy emlékeztető a próbaidő végét megelőző napon, ha van ilyened. Semmi más, soha."
+msgstr "Még egy dolog: a telefonod most az értesítésekre kérdez rá. Naponta egy, és soha több — a 20:30-as összefoglaló, plusz egy emlékeztető a trial vége előtti napon, ha épp abban vagy. Semmi más, soha."
 
 #. js-lingui-explicit-id
 #: src/shared/chat-copy.ts

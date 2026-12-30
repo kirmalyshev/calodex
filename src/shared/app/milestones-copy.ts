@@ -149,7 +149,7 @@ const FR: MilestonesCopy = {
     floor: "plancher",
     logToday: "Enregistre un repas aujourd'hui pour atteindre {n}.",
     logToStart: "Enregistre un repas aujourd'hui pour lancer ta série.",
-    loggedUnderFloor: "Enregistré. Aujourd’hui compte à partir de {floor} kcal.",
+    loggedUnderFloor: "Enregistré. Aujourd’hui compte à partir de {floor}kcal.",
     bentMissed: {
       lead: "{day} a flanché ; {next} l'a sauvée.",
       rest: "Un jour manqué plie la série, deux de suite la terminent. Un jour plié n'ajoute rien, elle reste à {n}.",
@@ -206,7 +206,7 @@ const DE: MilestonesCopy = {
     floor: "Untergrenze",
     logToday: "Trag heute etwas ein, dann sind es {n}.",
     logToStart: "Trag heute etwas ein, um deine Serie zu starten.",
-    loggedUnderFloor: "Eingetragen. Heute zählt ab {floor} kcal.",
+    loggedUnderFloor: "Eingetragen. Heute zählt ab {floor}kcal.",
     bentMissed: {
       lead: "{day} ist ausgefallen; {next} hat die Serie gehalten.",
       rest: "Ein verpasster Tag biegt die Serie, zwei hintereinander beenden sie. Ein gebogener Tag zählt nicht, die Serie bleibt bei {n}.",
@@ -263,7 +263,7 @@ const IT: MilestonesCopy = {
     floor: "soglia",
     logToday: "Registra qualcosa oggi per arrivare a {n}.",
     logToStart: "Registra qualcosa oggi per iniziare la serie.",
-    loggedUnderFloor: "Registrato. Oggi conta da {floor} kcal.",
+    loggedUnderFloor: "Registrato. Oggi conta da {floor}kcal.",
     bentMissed: {
       lead: "{day} è saltato; {next} l'ha tenuta.",
       rest: "Un giorno saltato piega la serie, due di fila la chiudono. Un giorno piegato non aggiunge nulla, quindi resta a {n}.",
@@ -320,7 +320,7 @@ const ES: MilestonesCopy = {
     floor: "mínimo",
     logToday: "Registra algo hoy para llegar a {n}.",
     logToStart: "Registra algo hoy para empezar tu racha.",
-    loggedUnderFloor: "Registrado. Hoy cuenta a partir de {floor} kcal.",
+    loggedUnderFloor: "Registrado. Hoy cuenta a partir de {floor}kcal.",
     bentMissed: {
       lead: "{day} falló; {next} la sostuvo.",
       rest: "Un día perdido dobla la racha, dos seguidos la terminan. Un día doblado no suma, así que se queda en {n}.",
@@ -377,7 +377,7 @@ const VI: MilestonesCopy = {
     floor: "mức sàn",
     logToday: "Ghi bữa ăn hôm nay để lên {n}.",
     logToStart: "Ghi bữa ăn hôm nay để bắt đầu chuỗi.",
-    loggedUnderFloor: "Đã ghi. Hôm nay được tính từ {floor} kcal.",
+    loggedUnderFloor: "Đã ghi. Hôm nay được tính từ {floor}kcal.",
     bentMissed: {
       lead: "{day} bị lỡ; {next} đã giữ chuỗi.",
       rest: "Lỡ một ngày làm chuỗi bị cong, lỡ hai ngày liên tiếp thì chuỗi kết thúc. Ngày bị cong không được cộng thêm, nên chuỗi vẫn là {n}.",
@@ -434,7 +434,7 @@ const ID: MilestonesCopy = {
     floor: "batas bawah",
     logToday: "Catat hari ini agar jadi {n}.",
     logToStart: "Catat hari ini untuk memulai rangkaianmu.",
-    loggedUnderFloor: "Tercatat. Hari ini dihitung mulai {floor} kcal.",
+    loggedUnderFloor: "Tercatat. Hari ini dihitung mulai {floor}kcal.",
     bentMissed: {
       lead: "{day} terlewat; {next} menjaganya.",
       rest: "Satu hari terlewat membengkokkan rangkaian, dua hari berturut-turut mengakhirinya. Hari yang bengkok tidak menambah apa pun, jadi tetap {n}.",
@@ -491,7 +491,7 @@ const RU: MilestonesCopy = {
     floor: "минимум",
     logToday: "Запиши что-нибудь сегодня, чтобы стало {n}.",
     logToStart: "Запиши что-нибудь сегодня, чтобы начать серию.",
-    loggedUnderFloor: "Записано. День засчитается с {floor} ккал.",
+    loggedUnderFloor: "Записано. День засчитается с {floor}ккал.",
     bentMissed: {
       lead: "{day}: пропуск. {next}: серия держится.",
       rest: "Один пропуск серию не обрывает, два подряд обрывают. Пропущенный день в счёт не идёт, поэтому серия остаётся на {n}.",
@@ -548,7 +548,7 @@ const SQ: MilestonesCopy = {
     floor: "minimumi",
     logToday: "Regjistro diçka sot që të bëhen {n}.",
     logToStart: "Regjistro diçka sot për ta nisur serinë.",
-    loggedUnderFloor: "E regjistruar. Dita llogaritet nga {floor} kcal.",
+    loggedUnderFloor: "E regjistruar. Dita llogaritet nga {floor}kcal.",
     bentMissed: {
       lead: "{day} u humb; {next} e mbajti serinë.",
       rest: "Një ditë e humbur e përkul serinë, dy rresht e mbarojnë. Dita e përkulur s'shton gjë, prandaj seria mbetet në {n}.",
@@ -605,7 +605,7 @@ const BG: MilestonesCopy = {
     floor: "минимум",
     logToday: "Запиши нещо днес, за да стане {n}.",
     logToStart: "Запиши нещо днес, за да започне серията ти.",
-    loggedUnderFloor: "Записано. Денят се брои от {floor} kcal.",
+    loggedUnderFloor: "Записано. Денят се брои от {floor}kcal.",
     bentMissed: {
       lead: "{day} бе пропуснат; {next} я удържа.",
       rest: "Един пропуснат ден огъва серията, два поредни я прекратяват. Огънатият ден не добавя нищо, затова тя си остава на {n}.",
@@ -662,7 +662,7 @@ const TE: MilestonesCopy = {
     floor: "కనీస పరిమితి",
     logToday: "దీన్ని {n} చేయడానికి ఈరోజు నమోదు చేయండి.",
     logToStart: "మీ స్ట్రీక్ మొదలుపెట్టడానికి ఈరోజు నమోదు చేయండి.",
-    loggedUnderFloor: "నమోదైంది. ఈరోజు {floor} kcal నుండి లెక్కించబడుతుంది.",
+    loggedUnderFloor: "నమోదైంది. ఈరోజు {floor}kcal నుండి లెక్కించబడుతుంది.",
     bentMissed: {
       lead: "{day} తప్పిపోయింది; {next} దాన్ని నిలబెట్టింది.",
       rest: "ఒక రోజు తప్పితే స్ట్రీక్ వంగుతుంది, వరుసగా రెండు రోజులు తప్పితే ముగుస్తుంది. వంగిన రోజు ఏమీ జోడించదు, కాబట్టి అది {n} వద్దే ఉంటుంది.",
@@ -719,7 +719,7 @@ const TA: MilestonesCopy = {
     floor: "குறைந்தபட்ச வரம்பு",
     logToday: "அதை {n} ஆக்க இன்று பதிவுசெய்யவும்.",
     logToStart: "உங்கள் ஸ்ட்ரீக்கைத் தொடங்க இன்று பதிவுசெய்யவும்.",
-    loggedUnderFloor: "பதிவு செய்யப்பட்டது. இன்று {floor} kcal முதல் கணக்கிடப்படும்.",
+    loggedUnderFloor: "பதிவு செய்யப்பட்டது. இன்று {floor}kcal முதல் கணக்கிடப்படும்.",
     bentMissed: {
       lead: "{day} தவறியது; {next} அதைத் தக்கவைத்தது.",
       rest: "ஒரு நாள் தவறினால் ஸ்ட்ரீக் வளையும், தொடர்ந்து இரண்டு நாள் தவறினால் முடியும். வளைந்த நாள் எதையும் சேர்க்காது, எனவே எண்ணிக்கை {n} ஆகவே இருக்கும்.",
@@ -776,7 +776,7 @@ const PA: MilestonesCopy = {
     floor: "ਘੱਟੋ-ਘੱਟ ਸੀਮਾ",
     logToday: "ਇਸ ਨੂੰ {n} ਬਣਾਉਣ ਲਈ ਅੱਜ ਦਰਜ ਕਰੋ।",
     logToStart: "ਆਪਣੀ ਸਟ੍ਰੀਕ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਅੱਜ ਦਰਜ ਕਰੋ।",
-    loggedUnderFloor: "ਦਰਜ ਹੋ ਗਿਆ। ਅੱਜ {floor} kcal ਤੋਂ ਗਿਣਿਆ ਜਾਵੇਗਾ।",
+    loggedUnderFloor: "ਦਰਜ ਹੋ ਗਿਆ। ਅੱਜ {floor}kcal ਤੋਂ ਗਿਣਿਆ ਜਾਵੇਗਾ।",
     bentMissed: {
       lead: "{day} ਖੁੰਝ ਗਿਆ; {next} ਨੇ ਇਸ ਨੂੰ ਸੰਭਾਲ ਲਿਆ।",
       rest: "ਇੱਕ ਖੁੰਝਿਆ ਦਿਨ ਸਟ੍ਰੀਕ ਨੂੰ ਝੁਕਾ ਦਿੰਦਾ ਹੈ, ਲਗਾਤਾਰ ਦੋ ਦਿਨ ਇਸ ਨੂੰ ਖ਼ਤਮ ਕਰ ਦਿੰਦੇ ਹਨ। ਝੁਕਿਆ ਦਿਨ ਕੁਝ ਨਹੀਂ ਜੋੜਦਾ, ਇਸ ਲਈ ਇਹ {n} 'ਤੇ ਹੀ ਰਹਿੰਦੀ ਹੈ।",
@@ -833,7 +833,7 @@ const OR: MilestonesCopy = {
     floor: "ସର୍ବନିମ୍ନ ସୀମା",
     logToday: "ଏହାକୁ {n} କରିବାକୁ ଆଜି ଲଗ୍ କରନ୍ତୁ।",
     logToStart: "ଆପଣଙ୍କ ଷ୍ଟ୍ରିକ୍ ଆରମ୍ଭ କରିବାକୁ ଆଜି ଲଗ୍ କରନ୍ତୁ।",
-    loggedUnderFloor: "ଲଗ୍ ହୋଇଛି। ଆଜି {floor} kcalରୁ ଗଣାଯିବ।",
+    loggedUnderFloor: "ଲଗ୍ ହୋଇଛି। ଆଜି {floor}kcalରୁ ଗଣାଯିବ।",
     bentMissed: {
       lead: "{day} ଛୁଟିଗଲା; {next} ଏହାକୁ ବଜାୟ ରଖିଲା।",
       rest: "ଗୋଟିଏ ଛୁଟିଥିବା ଦିନ ଷ୍ଟ୍ରିକ୍‌କୁ ବଙ୍କା କରେ, ଲଗାତାର ଦୁଇଟି ଏହାକୁ ଶେଷ କରେ। ବଙ୍କା ଦିନ କିଛି ଯୋଡ଼େ ନାହିଁ, ତେଣୁ ଏହା {n} ରେ ରହେ।",
@@ -890,7 +890,7 @@ const MR: MilestonesCopy = {
     floor: "किमान मर्यादा",
     logToday: "आज जेवण नोंदवा म्हणजे तो {n} होईल.",
     logToStart: "तुमचा स्ट्रीक सुरू करण्यासाठी आज जेवण नोंदवा.",
-    loggedUnderFloor: "नोंद झाली. आजचा दिवस {floor} kcal पासून मोजला जाईल.",
+    loggedUnderFloor: "नोंद झाली. आजचा दिवस {floor}kcal पासून मोजला जाईल.",
     bentMissed: {
       lead: "{day} चुकला; पण {next} रोजी स्ट्रीक टिकला.",
       rest: "एक दिवस चुकला तर स्ट्रीक वाकतो, सलग दोन चुकले तर संपतो. वाकलेला दिवस काहीही जोडत नाही, म्हणून तो {n} वर राहतो.",
@@ -947,7 +947,7 @@ const ML: MilestonesCopy = {
     floor: "മിനിമം",
     logToday: "ഇത് {n} ആക്കാൻ ഇന്ന് രേഖപ്പെടുത്തൂ.",
     logToStart: "നിങ്ങളുടെ സ്ട്രീക്ക് തുടങ്ങാൻ ഇന്ന് രേഖപ്പെടുത്തൂ.",
-    loggedUnderFloor: "രേഖപ്പെടുത്തി. ഇന്ന് {floor} kcal മുതലാണ് കണക്കാക്കുക.",
+    loggedUnderFloor: "രേഖപ്പെടുത്തി. ഇന്ന് {floor}kcal മുതലാണ് കണക്കാക്കുക.",
     bentMissed: {
       lead: "{day} വിട്ടുപോയി; {next} അത് പിടിച്ചുനിർത്തി.",
       rest: "ഒരു ദിവസം വിട്ടുപോയാൽ സ്ട്രീക്ക് വളയും, തുടർച്ചയായി രണ്ട് ദിവസം വിട്ടാൽ അത് അവസാനിക്കും. വളഞ്ഞ ദിവസം ഒന്നും കൂട്ടില്ല, അതിനാൽ എണ്ണം {n} ആയി തുടരും.",
@@ -1004,7 +1004,7 @@ const KN: MilestonesCopy = {
     floor: "ಕನಿಷ್ಠ ಮಿತಿ",
     logToday: "{n} ತಲುಪಲು ಇಂದು ದಾಖಲಿಸಿ.",
     logToStart: "ನಿಮ್ಮ ಸ್ಟ್ರೀಕ್ ಆರಂಭಿಸಲು ಇಂದು ದಾಖಲಿಸಿ.",
-    loggedUnderFloor: "ದಾಖಲಾಗಿದೆ. ಇಂದು {floor} kcal ರಿಂದ ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತದೆ.",
+    loggedUnderFloor: "ದಾಖಲಾಗಿದೆ. ಇಂದು {floor}kcal ರಿಂದ ಲೆಕ್ಕ ಹಾಕಲಾಗುತ್ತದೆ.",
     bentMissed: {
       lead: "{day} ತಪ್ಪಿತು; {next} ಸ್ಟ್ರೀಕ್ ಮುಂದುವರಿಸಿತು.",
       rest: "ಒಂದು ದಿನ ತಪ್ಪಿದರೆ ಸ್ಟ್ರೀಕ್ ಬಾಗುತ್ತದೆ, ಸತತ ಎರಡು ದಿನ ತಪ್ಪಿದರೆ ಕೊನೆಯಾಗುತ್ತದೆ. ಬಾಗಿದ ದಿನ ಏನನ್ನೂ ಸೇರಿಸುವುದಿಲ್ಲ, ಹಾಗಾಗಿ ಅದು {n} ನಲ್ಲೇ ಇರುತ್ತದೆ.",
@@ -1061,7 +1061,7 @@ const GU: MilestonesCopy = {
     floor: "ન્યૂનતમ મર્યાદા",
     logToday: "તેને {n} બનાવવા માટે આજે નોંધો.",
     logToStart: "તમારી સ્ટ્રીક શરૂ કરવા માટે આજે નોંધો.",
-    loggedUnderFloor: "નોંધાઈ ગયું. આજે {floor} kcalથી ગણાશે.",
+    loggedUnderFloor: "નોંધાઈ ગયું. આજે {floor}kcalથી ગણાશે.",
     bentMissed: {
       lead: "{day} ચૂકાયો; {next} એ તેને ટકાવી રાખી.",
       rest: "એક ચૂકેલો દિવસ સ્ટ્રીકને વાળે છે, સળંગ બે દિવસ તેને પૂરી કરે છે. વળેલો દિવસ કંઈ ઉમેરતો નથી, તેથી તે {n} પર જ રહે છે.",
@@ -1118,7 +1118,7 @@ const BN: MilestonesCopy = {
     floor: "ন্যূনতম সীমা",
     logToday: "আজ লগ করুন, তাহলে {n} হবে।",
     logToStart: "স্ট্রিক শুরু করতে আজ লগ করুন।",
-    loggedUnderFloor: "লগ হয়েছে। আজ {floor} kcal থেকে গণনা হবে।",
+    loggedUnderFloor: "লগ হয়েছে। আজ {floor}kcal থেকে গণনা হবে।",
     bentMissed: {
       lead: "{day} বাদ পড়েছিল; {next} সেটি ধরে রেখেছে।",
       rest: "একদিন বাদ পড়লে স্ট্রিক বেঁকে যায়, পরপর দুদিন বাদ পড়লে শেষ হয়ে যায়। বাঁকা দিন কিছু যোগ করে না, তাই এটি {n}-এ থাকে।",
@@ -1175,7 +1175,7 @@ const PT_PT: MilestonesCopy = {
     floor: "mínimo",
     logToday: "Regista hoje para chegar a {n}.",
     logToStart: "Regista hoje para começar a tua sequência.",
-    loggedUnderFloor: "Registado. Hoje conta a partir de {floor} kcal.",
+    loggedUnderFloor: "Registado. Hoje conta a partir de {floor}kcal.",
     bentMissed: {
       lead: "{day} falhou; {next} manteve a sequência.",
       rest: "Um dia falhado verga a sequência; dois seguidos terminam-na. Um dia vergado não soma nada, por isso ela fica em {n}.",
@@ -1232,7 +1232,7 @@ const MS: MilestonesCopy = {
     floor: "had minimum",
     logToday: "Catat hari ini untuk menjadikannya {n}.",
     logToStart: "Catat hari ini untuk memulakan rentetan anda.",
-    loggedUnderFloor: "Direkodkan. Hari ini dikira bermula daripada {floor} kcal.",
+    loggedUnderFloor: "Direkodkan. Hari ini dikira bermula daripada {floor}kcal.",
     bentMissed: {
       lead: "{day} terlepas; {next} mempertahankannya.",
       rest: "Satu hari terlepas membengkokkan rentetan, dua hari berturut-turut menamatkannya. Hari yang bengkok tidak menambah apa-apa, jadi ia kekal pada {n}.",
@@ -1289,7 +1289,7 @@ const CA: MilestonesCopy = {
     floor: "mínim",
     logToday: "Registra avui per arribar a {n}.",
     logToStart: "Registra avui per començar la ratxa.",
-    loggedUnderFloor: "Registrat. Avui compta a partir de {floor} kcal.",
+    loggedUnderFloor: "Registrat. Avui compta a partir de {floor}kcal.",
     bentMissed: {
       lead: "{day} va fallar; {next} la va mantenir.",
       rest: "Un dia perdut doblega la ratxa; dos seguits l'acaben. Un dia doblegat no hi suma res, així que es queda en {n}.",
@@ -1346,7 +1346,7 @@ const SL: MilestonesCopy = {
     floor: "spodnja meja",
     logToday: "Zabeleži danes in niz bo {n}.",
     logToStart: "Zabeleži danes in začni svoj niz.",
-    loggedUnderFloor: "Zabeleženo. Današnji dan šteje od {floor} kcal.",
+    loggedUnderFloor: "Zabeleženo. Današnji dan šteje od {floor}kcal.",
     bentMissed: {
       lead: "Izpuščen dan: {day}; z dnem {next} je niz ohranjen.",
       rest: "En izpuščen dan niz upogne, dva zapored ga končata. Upognjen dan ne doda ničesar, zato niz ostane pri {n}.",
@@ -1403,7 +1403,7 @@ const HR: MilestonesCopy = {
     floor: "donja granica",
     logToday: "Zabilježi danas i bit će {n}.",
     logToStart: "Zabilježi danas i započni niz.",
-    loggedUnderFloor: "Zabilježeno. Današnji dan računa se od {floor} kcal.",
+    loggedUnderFloor: "Zabilježeno. Današnji dan računa se od {floor}kcal.",
     bentMissed: {
       lead: "{day}: propušteno; {next}: niz održan.",
       rest: "Jedan propušten dan savija niz, dva zaredom ga prekidaju. Savijen dan ne dodaje ništa, pa niz ostaje na {n}.",
@@ -1460,7 +1460,7 @@ const SK: MilestonesCopy = {
     floor: "minimum",
     logToday: "Zapíš dnes a bude to {n}.",
     logToStart: "Zapíš dnes a začni sériu.",
-    loggedUnderFloor: "Zaznamenané. Dnes sa počíta od {floor} kcal.",
+    loggedUnderFloor: "Zaznamenané. Dnes sa počíta od {floor}kcal.",
     bentMissed: {
       lead: "{day}: vynechané; {next}: séria udržaná.",
       rest: "Jeden vynechaný deň sériu ohne, dva za sebou ju ukončia. Ohnutý deň nič nepridá, takže zostáva na {n}.",
@@ -1517,7 +1517,7 @@ const NO: MilestonesCopy = {
     floor: "nedre grense",
     logToday: "Logg i dag for å gjøre den til {n}.",
     logToStart: "Logg i dag for å starte rekken din.",
-    loggedUnderFloor: "Logget. I dag teller fra {floor} kcal.",
+    loggedUnderFloor: "Logget. I dag teller fra {floor}kcal.",
     bentMissed: {
       lead: "{day} glapp; {next} holdt rekken.",
       rest: "Én tapt dag bøyer rekken, to på rad avslutter den. En bøyd dag legger ikke til noe, så den står på {n}.",
@@ -1574,7 +1574,7 @@ const FI: MilestonesCopy = {
     floor: "alaraja",
     logToday: "Kirjaa tänään, niin lukema on {n}.",
     logToStart: "Kirjaa tänään aloittaaksesi putken.",
-    loggedUnderFloor: "Kirjattu. Tämä päivä lasketaan {floor} kcal:sta alkaen.",
+    loggedUnderFloor: "Kirjattu. Tämä päivä lasketaan {floor}kcal:sta alkaen.",
     bentMissed: {
       lead: "{day} jäi väliin; {next} piti putken.",
       rest: "Yksi väliin jäänyt päivä taivuttaa putken, kaksi peräkkäin katkaisee sen. Taivutettu päivä ei lisää mitään, joten lukema on yhä {n}.",
@@ -1631,7 +1631,7 @@ const DA: MilestonesCopy = {
     floor: "bundgrænse",
     logToday: "Registrér i dag for at nå {n}.",
     logToStart: "Registrér i dag for at starte din stime.",
-    loggedUnderFloor: "Logget. I dag tæller fra {floor} kcal.",
+    loggedUnderFloor: "Logget. I dag tæller fra {floor}kcal.",
     bentMissed: {
       lead: "{day} gled; {next} holdt den.",
       rest: "Én manglende dag bøjer stimen, to i træk afslutter den. En bøjet dag tæller ikke med, så den bliver på {n}.",
@@ -1688,7 +1688,7 @@ const HU: MilestonesCopy = {
     floor: "alsó határ",
     logToday: "Rögzíts ma valamit, és {n} napos lesz.",
     logToStart: "Rögzíts ma valamit, és elindul a sorozatod.",
-    loggedUnderFloor: "Rögzítve. A mai nap {floor} kcal-tól számít.",
+    loggedUnderFloor: "Rögzítve. A mai nap {floor}kcal-tól számít.",
     bentMissed: {
       lead: "{day} kimaradt; {next} megtartotta.",
       rest: "Egy kihagyott nap meghajlítja a sorozatot, két egymást követő véget vet neki. A meghajlott nap nem ad hozzá semmit, így a sorozat {n} marad.",
@@ -1745,7 +1745,7 @@ const EL: MilestonesCopy = {
     floor: "κατώτατο όριο",
     logToday: "Κατάγραψε κάτι σήμερα για να γίνει {n}.",
     logToStart: "Κατάγραψε κάτι σήμερα για να ξεκινήσεις το σερί σου.",
-    loggedUnderFloor: "Καταγράφηκε. Η σημερινή ημέρα μετρά από {floor} kcal.",
+    loggedUnderFloor: "Καταγράφηκε. Η σημερινή ημέρα μετρά από {floor}kcal.",
     bentMissed: {
       lead: "{day}: χωρίς καταγραφή· {next}: το σερί κρατήθηκε.",
       rest: "Μία χαμένη μέρα λυγίζει το σερί, δύο στη σειρά το τερματίζουν. Μια λυγισμένη μέρα δεν προσθέτει τίποτα, οπότε το σερί μένει στο {n}.",
@@ -1802,7 +1802,7 @@ const RO: MilestonesCopy = {
     floor: "prag",
     logToday: "Înregistrează azi ca seria să ajungă la {n}.",
     logToStart: "Înregistrează azi ca să-ți începi seria.",
-    loggedUnderFloor: "Înregistrat. Astăzi contează de la {floor} kcal.",
+    loggedUnderFloor: "Înregistrat. Astăzi contează de la {floor}kcal.",
     bentMissed: {
       lead: "{day} a scăpat; {next} a ținut-o.",
       rest: "O zi ratată îndoaie seria, două la rând o încheie. O zi îndoită nu adaugă nimic, așa că rămâne la {n}.",
@@ -1859,7 +1859,7 @@ const CS: MilestonesCopy = {
     floor: "minimum",
     logToday: "Zapiš dnes a bude jich {n}.",
     logToStart: "Zapiš dnes a začni svou sérii.",
-    loggedUnderFloor: "Zaznamenáno. Dnešek se počítá od {floor} kcal.",
+    loggedUnderFloor: "Zaznamenáno. Dnešek se počítá od {floor}kcal.",
     bentMissed: {
       lead: "{day}: vynecháno; {next}: série udržena.",
       rest: "Jeden vynechaný den sérii ohne, dva v řadě ji ukončí. Ohnutý den nic nepřidá, takže zůstává na {n}.",
@@ -1916,7 +1916,7 @@ const HI: MilestonesCopy = {
     floor: "न्यूनतम सीमा",
     logToday: "इसे {n} बनाने के लिए आज दर्ज करें।",
     logToStart: "अपनी स्ट्रीक शुरू करने के लिए आज दर्ज करें।",
-    loggedUnderFloor: "लॉग हो गया। आज {floor} kcal से गिना जाएगा।",
+    loggedUnderFloor: "लॉग हो गया। आज {floor}kcal से गिना जाएगा।",
     bentMissed: {
       lead: "{day} छूट गया; {next} ने उसे थाम लिया।",
       rest: "एक छूटा दिन स्ट्रीक को झुका देता है, लगातार दो दिन उसे खत्म कर देते हैं। झुका हुआ दिन कुछ नहीं जोड़ता, इसलिए यह {n} पर ही रहती है।",
@@ -1973,7 +1973,7 @@ const TH: MilestonesCopy = {
     floor: "ขั้นต่ำ",
     logToday: "จดวันนี้เพื่อให้เป็น {n}",
     logToStart: "จดวันนี้เพื่อเริ่มสตรีคของคุณ",
-    loggedUnderFloor: "บันทึกแล้ว วันนี้จะนับตั้งแต่ {floor} kcal",
+    loggedUnderFloor: "บันทึกแล้ว วันนี้จะนับตั้งแต่ {floor}kcal",
     bentMissed: {
       lead: "{day} พลาดไป แต่ {next} รักษาสตรีคไว้ได้",
       rest: "พลาด 1 วัน สตรีคจะสะดุด พลาด 2 วันติดกัน สตรีคจะจบ วันที่สะดุดไม่นับเพิ่ม สตรีคจึงคงอยู่ที่ {n}",
@@ -2030,7 +2030,7 @@ const SV: MilestonesCopy = {
     floor: "lägsta gräns",
     logToday: "Logga i dag så blir det {n}.",
     logToStart: "Logga i dag för att starta din svit.",
-    loggedUnderFloor: "Loggat. I dag räknas från {floor} kcal.",
+    loggedUnderFloor: "Loggat. I dag räknas från {floor}kcal.",
     bentMissed: {
       lead: "{day} föll bort; {next} höll den.",
       rest: "En missad dag böjer sviten, två i rad avslutar den. En böjd dag lägger inte till något, så den stannar på {n}.",
@@ -2087,7 +2087,7 @@ const UK: MilestonesCopy = {
     floor: "нижня межа",
     logToday: "Запиши щось сьогодні, щоб стало {n}.",
     logToStart: "Запиши щось сьогодні, щоб почати серію.",
-    loggedUnderFloor: "Записано. День зарахується від {floor} ккал.",
+    loggedUnderFloor: "Записано. День зарахується від {floor}ккал.",
     bentMissed: {
       lead: "{day}: пропуск; {next}: серію втримано.",
       rest: "Один пропущений день згинає серію, два поспіль — обривають її. Зігнутий день нічого не додає, тому серія лишається на {n}.",
@@ -2144,7 +2144,7 @@ const NL: MilestonesCopy = {
     floor: "ondergrens",
     logToday: "Log vandaag om er {n} van te maken.",
     logToStart: "Log vandaag om je reeks te starten.",
-    loggedUnderFloor: "Geregistreerd. Vandaag telt vanaf {floor} kcal.",
+    loggedUnderFloor: "Geregistreerd. Vandaag telt vanaf {floor}kcal.",
     bentMissed: {
       lead: "{day} ging mis; {next} hield hem vast.",
       rest: "Eén gemiste dag buigt de reeks, twee op rij beëindigen hem. Een gebogen dag telt niet mee, dus hij blijft op {n}.",
@@ -2201,7 +2201,7 @@ const PL: MilestonesCopy = {
     floor: "minimum",
     logToday: "Zapisz coś dziś, aby było {n}.",
     logToStart: "Zapisz coś dziś, aby zacząć serię.",
-    loggedUnderFloor: "Zapisano. Dzień liczy się od {floor} kcal.",
+    loggedUnderFloor: "Zapisano. Dzień liczy się od {floor}kcal.",
     bentMissed: {
       lead: "{day} — przerwa; {next} — seria utrzymana.",
       rest: "Jeden pominięty dzień nagina serię, dwa z rzędu ją kończą. Nagięty dzień nic nie dodaje, więc seria zostaje na {n}.",
@@ -2258,7 +2258,7 @@ const TR: MilestonesCopy = {
     floor: "alt sınır",
     logToday: "Bugün kayıt yap, seri {n} olsun.",
     logToStart: "Serini başlatmak için bugün kayıt yap.",
-    loggedUnderFloor: "Kaydedildi. Bugün {floor} kcal’den itibaren sayılır.",
+    loggedUnderFloor: "Kaydedildi. Bugün {floor}kcal’den itibaren sayılır.",
     bentMissed: {
       lead: "{day} kaçtı; seriyi {next} korudu.",
       rest: "Kaçırılan bir gün seriyi büker, art arda iki gün bitirir. Bükülen gün bir şey eklemez, bu yüzden seri {n} olarak kalır.",
@@ -2315,7 +2315,7 @@ const ZH_HANT: MilestonesCopy = {
     floor: "下限",
     logToday: "今天記錄就能達到 {n} 天。",
     logToStart: "今天記錄，開始你的連續紀錄。",
-    loggedUnderFloor: "已記錄。今天的進度從 {floor} kcal 起算。",
+    loggedUnderFloor: "已記錄。今天的進度從 {floor}kcal 起算。",
     bentMissed: {
       lead: "{day}漏記了；{next}保住了連續紀錄。",
       rest: "漏記一天，連續紀錄會出現缺口；連續漏記兩天就會中斷。有缺口的那天不計入，所以維持在 {n}。",
@@ -2372,7 +2372,7 @@ const ZH_HANS: MilestonesCopy = {
     floor: "下限",
     logToday: "今天记录一下，就能到 {n}。",
     logToStart: "今天记录一下，开始你的连续记录。",
-    loggedUnderFloor: "已记录。今天从 {floor} kcal 起计入。",
+    loggedUnderFloor: "已记录。今天从 {floor}kcal 起计入。",
     bentMissed: {
       lead: "{day}漏掉了；{next}把它保住了。",
       rest: "漏掉一天，连续记录会弯折；连续漏掉两天，就会中断。弯折的那天不计数，所以仍停在 {n}。",
@@ -2429,7 +2429,7 @@ const KO: MilestonesCopy = {
     floor: "최솟값",
     logToday: "오늘 기록하면 {n}일이 돼요.",
     logToStart: "오늘 기록하고 연속 기록을 시작해 보세요.",
-    loggedUnderFloor: "기록했어요. 오늘은 {floor} kcal부터 계산돼요.",
+    loggedUnderFloor: "기록했어요. 오늘은 {floor}kcal부터 계산돼요.",
     bentMissed: {
       lead: "{day}은(는) 놓쳤지만 {next}에 다시 이어졌어요.",
       rest: "하루를 놓치면 연속 기록이 흔들리고, 이틀 연속 놓치면 끝나요. 흔들린 날은 더해지지 않아서 {n}일에 머물러 있어요.",
@@ -2543,7 +2543,7 @@ const PT_BR: MilestonesCopy = {
     floor: "piso",
     logToday: "Registre hoje para chegar a {n}.",
     logToStart: "Registre hoje para começar sua sequência.",
-    loggedUnderFloor: "Registrado. Hoje conta a partir de {floor} kcal.",
+    loggedUnderFloor: "Registrado. Hoje conta a partir de {floor}kcal.",
     bentMissed: {
       lead: "{day} falhou; {next} a segurou.",
       rest: "Um dia perdido entorta a sequência, dois seguidos a encerram. Um dia entortado não soma nada, então ela fica em {n}.",
