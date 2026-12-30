@@ -186,9 +186,15 @@ test("the correction prompt words the question exactly as the router does", () =
   expect(buildTextCorrectionText(input)).not.toContain("Calodex asked");
 });
 
+test("a replacement inherits the index but gets its own serving size", () => {
+  expect(SYSTEM_TEXT_CORRECTION).toContain("Use the amount the user gives for the replacement");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("estimate a usual portion of the new food for this dish");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("Never copy the displaced food's grams as a default");
+});
+
 test("a renamed topping displaces its row and contributes nutrition without losing side dishes", () => {
   expect(SYSTEM_TEXT_CORRECTION).toContain("replace the old topping, spread or ingredient in that role");
-  expect(SYSTEM_TEXT_CORRECTION).toContain("estimate a usual portion and include its weight, kcal and macros");
+  expect(SYSTEM_TEXT_CORRECTION).toContain("Include the new portion's weight, kcal and macros");
   expect(SYSTEM_TEXT_CORRECTION).toContain("An amount change alone never removes another food");
   expect(CorrectionAnalysisSchema.shape.removed_item_indexes.description).toContain("displaced ingredient merged into another row");
 });
