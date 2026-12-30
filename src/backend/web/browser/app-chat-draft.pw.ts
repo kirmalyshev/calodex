@@ -162,7 +162,7 @@ test("photos handed to a send are not saved again while it is out", async ({ pag
     await expect(removes.nth(1)).toBeDisabled();
 
     await page.reload();
-    await expect(box(page)).toBeVisible();
+    await expectChatOpen(page);
     await expect(page.locator(".chips .chip")).toHaveCount(0);
   } finally {
     release();
@@ -193,7 +193,7 @@ test("photos handed to a focused meal upload are not kept as a draft", async ({ 
     await page.getByRole("button", { name: "Send the photo" }).click();
     await requested;
     await page.reload();
-    await expect(box(page)).toBeVisible();
+    await expectChatOpen(page);
     await expect(page.locator(".chips .chip")).toHaveCount(0);
   } finally {
     release();
@@ -240,6 +240,7 @@ test("a half-written text draft survives a reload", async ({ page }) => {
   await enterChat(page, `draft-reload-${Date.now()}`);
   await box(page).fill("half a thought about lunch");
   await page.reload();
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("half a thought about lunch");
 });
 
@@ -250,6 +251,7 @@ test("a chosen photo survives a tab switch and a reload, and still sends", async
   await homeThenChat(page);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await page.reload();
+  await expectChatOpen(page);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect(page.locator(".thread")).toContainText("kcal");
@@ -261,6 +263,7 @@ test("a sent draft is cleared and does not come back on reload", async ({ page }
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
   await page.reload();
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
 
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
@@ -269,6 +272,7 @@ test("a sent draft is cleared and does not come back on reload", async ({ page }
   await expect(page.locator(".thread")).toContainText("kcal");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
   await page.reload();
+  await expectChatOpen(page);
   await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
 
@@ -303,6 +307,7 @@ test("another account in the same browser never sees the first account's draft",
   await signIn(page, second);
   await onboardFast(page);
   await page.goto("/#/chat");
+  await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
 });
