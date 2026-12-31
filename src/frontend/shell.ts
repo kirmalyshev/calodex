@@ -45,7 +45,7 @@ import type {
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
 import { blobSrc, ctaEl, eaitMarkEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
-import { finishLiveSend, liveSend, noteLiveSend, rereadUpdating, expireKeptTurns, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
+import { finishLiveSend, liveSend, noteLiveSend, rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue, webDockBlocked, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
@@ -1150,7 +1150,6 @@ export async function flush(): Promise<void> {
   // Which typed-turn jobs are running, asked before text goes: a reload, another tab or the phone
   // started updates this tab has not heard of. Not while the composer is out: every typed drain
   // holds behind it regardless, so the read would only cost a round trip and change nothing.
-  await expireKeptTurns(outbox);
   if (!outboxOrder.composerInFlight() && outbox.entries.some((e) => e.kind === "text" && !e.held)) await rereadUpdating();
   await outbox.drain(uid);
 }

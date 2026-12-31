@@ -3,7 +3,8 @@
 // composition with the per-meal hold (#4361) is exercised here as CODE, not grepped as source.
 // `queue.ts` and `shell.ts` themselves need the DOM bun does not carry; what they hand in is this.
 import { describe, expect, it } from "bun:test";
-import { expireKeptTurns, finishLiveSend, noteLiveSend, outboxOrder, outboxWaits, holdWhileUpdating, type WebQueued } from "../outbox.ts";
+import { finishLiveSend, noteLiveSend, outboxOrder, outboxWaits, holdWhileUpdating, type WebQueued } from "../outbox.ts";
+import { createOutbox } from "../../shared/outbox.ts";
 
 describe("the web outbox's typed-turn order (#4650)", () => {
   const text = (capturedAt: string, focusMealId?: string, id = "typed") => ({
@@ -12,9 +13,7 @@ describe("the web outbox's typed-turn order (#4650)", () => {
   const noteJob = (capturedAt: string, state: "reading" | "waiting" | "done", absent = false) => ({
     capturedAt, state, update: { kind: "note" as const }, ...(absent ? { absent: true } : {}),
   });
-  // The ordering fixtures are September 2026; ask the predicate as of that afternoon, so its new
-  // replay-memory expiry does not read them as months old.
-  const waits = (entry: Parameters<typeof outboxWaits>[0]) => outboxWaits(entry, Date.parse("2026-09-17T08:12:00.000Z"));
+  const waits = (entry: Parameters<typeof outboxWaits>[0]) => outboxWaits(entry);
 
   it("holds typed text behind the composer's live round trip, and lets a photo go", () => {
     outboxOrder.setComposerInFlight(true);
@@ -72,24 +71,28 @@ describe("the web outbox's typed-turn order (#4650)", () => {
   });
 });
 
-describe("a kept turn older than the server's replay memory", () => {
-  const entry = (id: string, capturedAt: string, held?: WebQueued["held"]): WebQueued => ({
-    id, userId: "u1", kind: "text", text: id, photos: [], capturedAt, ...(held ? { held } : {}),
-  });
-
-  it("is held as the unknown it now is, and never sent on its own; a fresh one still goes", async () => {
-    const now = Date.parse("2026-09-18T08:00:00.000Z");
-    const old = entry("old", "2026-09-17T07:59:59.000Z");
-    const fresh = entry("fresh", "2026-09-17T08:00:01.000Z");
-    const already = entry("already", "2026-09-17T07:00:00.000Z", { kind: "cap-exceeded", scope: "user" });
-    const held: [string, unknown][] = [];
-    const box = {
-      entries: [old, fresh, already],
-      hold: async (id: string, failure: unknown) => { held.push([id, failure]); return undefined; },
+describe("a kept turn captured days ago, never sent", () => {
+  it("goes out on the drain by itself, once — the server answers its replay, whenever it arrives", async () => {
+    // The server never forgets a turn's ID: the claim row stays after the answer is swept, so a
+    // replay is answered the unknown rather than run again — age alone is no reason to hold a turn.
+    const old: WebQueued = {
+      id: "two-days", userId: "u1", kind: "text", text: "two boiled eggs", photos: [],
+      capturedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
     };
-    await expireKeptTurns(box, now);
-    expect(held).toEqual([["old", { kind: "outcome-unknown" }]]);
-    expect(outboxWaits(old, now)).toBe(true);
-    expect(outboxWaits(fresh, now)).toBe(false);
+    const disk: WebQueued[] = [structuredClone(old)];
+    const sent: string[] = [];
+    const box = createOutbox<File>({
+      load: async () => structuredClone(disk),
+      save: async (entries) => { disk.splice(0, disk.length, ...structuredClone(entries)); },
+      send: (entry) => { sent.push(entry.id); return Promise.resolve({ kind: "logged" }); },
+      waits: outboxWaits,
+      failureOf: () => ({ kind: "offline" }),
+      release: () => {},
+      uid: () => "minted",
+    });
+    await box.ready;
+    await box.drain("u1");
+    expect(sent).toEqual(["two-days"]);
+    expect(disk).toEqual([]);
   });
 });

@@ -9,13 +9,13 @@
 // The order, the holds and what counts as "try again later" are `src/shared/outbox.ts`, by RELATIVE
 // path for the reason `main.ts` gives for `stream.ts`.
 
-import { createOutbox, createOutboxOrder, queuedTurnAt, type Outbox, type Queued } from "../shared/outbox.ts";
+import { createOutbox, createOutboxOrder, type Outbox, type Queued } from "../shared/outbox.ts";
 import {
-  OUTCOME_UNKNOWN, PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, TURN_OUTCOME_TTL_MS,
+  PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS,
   clientModelTimeoutMs, uploadAllowanceMs,
 } from "../shared/contract.ts";
 import { isRefusal, type RefusedTurn } from "../shared/results.ts";
-import type { IDEMPOTENCY_KEY, MessageLast, MessageRequest, MessageResponse, PhotoLast, ROUTES } from "@eait/shared/contract";
+import type { IDEMPOTENCY_KEY, MessageLast, MessageRequest, MessageResponse, OUTCOME_UNKNOWN, PhotoLast, ROUTES } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, apiStream } from "./api.ts";
 
 type Under<P extends string> = P extends `/v1${infer R}` ? R : never;
@@ -160,32 +160,15 @@ export const finishLiveSend = (id: string): void => { liveSends.delete(id); };
 /** Whether the entry is the one its own tab is sending now — drawn by the busy turn, not as a second kept bubble. */
 export const liveSend = (id: string): boolean => liveSends.has(id);
 
-/** Past the server's replay memory, from the turn's own clock. Equality is still inside, as it is server-side. */
-export const turnOutcomeExpired = (entry: Pick<WebQueued, "capturedAt" | "heldAt">, now = Date.now()): boolean =>
-  now - queuedTurnAt(entry) > TURN_OUTCOME_TTL_MS;
-
-/**
- * Move every waiting entry too old to be replayable into the existing held-unknown state. It does
- * not go out by itself again; her explicit Resend is a NEW id, because the server no longer keeps
- * what the old one did. Returns when the writes are durable — the outbox's own save is the proof.
- */
-export const expireKeptTurns = async (
-  box: Pick<Outbox<File>, "entries" | "hold"> = outbox,
-  now = Date.now(),
-): Promise<void> => {
-  for (const entry of box.entries) {
-    if (entry.held === undefined && turnOutcomeExpired(entry, now)) await box.hold(entry.id, { kind: OUTCOME_UNKNOWN }, false);
-  }
-};
-
 /**
  * The web outbox's one drain predicate, exported so the behavioural test exercises IT rather than
  * the source text (#4650): typed turns wait behind either live typed shape; a kept correction also
  * waits while its own meal is being updated (calodex_app#4361). Every Resend and drain asks here.
- * The entry a LIVE send owns waits too, and so does one too old for the server to answer as a replay.
+ * The entry a LIVE send owns waits too. Age alone holds nothing: the server never forgets a turn's
+ * id — only the answer is swept — so a replay is always safe, however late it leaves.
  */
-export const outboxWaits = (entry: Pick<WebQueued, "id" | "kind" | "capturedAt" | "heldAt" | "focusMealId">, now = Date.now()): boolean =>
-  liveSends.has(entry.id) || turnOutcomeExpired(entry, now)
+export const outboxWaits = (entry: Pick<WebQueued, "id" | "kind" | "capturedAt" | "focusMealId">): boolean =>
+  liveSends.has(entry.id)
   || outboxOrder.waits(entry) || (entry.focusMealId !== undefined && mealBusy(entry.focusMealId));
 
 export const outbox: Outbox<File> = createOutbox<File>({
