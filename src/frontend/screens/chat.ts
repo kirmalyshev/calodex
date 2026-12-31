@@ -33,7 +33,7 @@ import type {
 import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { blobSrc, eaitIconEl, fitHero, gramMacsEl, optionRowEl, verdictListEl } from "../kit.ts";
-import { failureOf, liveSend, outbox } from "../outbox.ts";
+import { failureOf, liveSend, noAnswer, outbox } from "../outbox.ts";
 import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
@@ -713,6 +713,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   /** Photos a send has taken over. They stay out of the draft while the send is out; a throw hands
       them back, while a kept or answered send has its own owner. */
   let sendingPhotos: readonly File[] = [];
+  /** The repeat key the focused meal's upload goes out under (kirmalyshev-org/calodex_app#5893),
+      bound to exactly the attached list: a pick or a removal invalidates it, the draft's photos
+      row carries it across a reload, and a failure the server ANSWERED rotates it — because once()
+      replays what the first try settled, and 'too many' must not outlive the list it answered. */
+  let attachKey: string | undefined;
   const draftPhotos = (): File[] =>
     sendingPhotos.length === 0 ? [...attached] : attached.filter((photo) => !sendingPhotos.includes(photo));
   /** Persist the composer's unfinished state under this account alone. Best-effort: a full or
@@ -745,7 +750,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       x.disabled = lockedSend();
       x.setAttribute("aria-label", fill(shellCopyFor(lang).removeFile, { name: f.name }));
       x.append(el("i", "ico i-x"));
-      x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); arm(); });
+      x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); attachKey = undefined; arm(); });
       chip.append(el("i", "ico i-file"), label, x);
       return chip;
     }));
@@ -779,9 +784,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   if (keptDraft !== null) {
     words.value = keptDraft.text;
     attached = [...keptDraft.photos];
+    attachKey = keptDraft.photoKey;
   }
   const attach = (files: File[]): void => {
     attached = [...attached, ...files];
+    attachKey = undefined;
     arm();
   };
   picker.addEventListener("change", () => { attach([...(picker.files ?? [])]); picker.value = ""; });
@@ -803,7 +810,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (me !== null && files.length > 0) {
       const { maxPhotosPerMeal } = me.limits;
       const stored = focusMeal?.photos ?? 0;
-      if (stored + files.length > maxPhotosPerMeal) { tell(fill(COPY.photosMax, { n: wholeNumbers(lang)(maxPhotosPerMeal) })); return; }
+      // A list that carries its sent key is the repeat of an upload, not a new try: its photos may
+      // already BE in the stored count, so adding them again here refuses the only send that could
+      // answer — and removing one then sends a new key, doubling one. The server decides it.
+      if (attachKey === undefined && stored + files.length > maxPhotosPerMeal) { tell(fill(COPY.photosMax, { n: wholeNumbers(lang)(maxPhotosPerMeal) })); return; }
     }
     turn(async () => {
       liveAnswer = null;
@@ -822,20 +832,36 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       if (files.length > 0 && focusMeal !== null) {
         // ANGLES ON THE FOCUSED MEAL, not a new turn: the sheet's upload posts to the meal's own
         // collection — the words in the box stay for the correction turn that reads them. The photos
-        // leave the draft when the upload takes them, and return if that upload throws.
-        sendingPhotos = files;
+        // STAY in the draft while the upload is out: no answer or a reload hands them back to the
+        // composer, and the repeat goes under the SAME key, so the meal gains them once. They leave
+        // the draft only when the server answered 'attached'.
+        attachKey ??= crypto.randomUUID();
+        const key = attachKey;
+        // Durable BEFORE the POST, like the outbox write — but the key goes either way: the seal only
+        // carries it across a reload, and a keyless send that lands with its answer lost is one no
+        // later key can ever take back.
+        form.append("clientId", key);
+        if (uid !== null) await chatDrafts.sealKey(uid, draftPlace, files, key).catch((err: unknown) => console.warn("chat draft: key seal failed", err));
         try {
           await arm();
           await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
           attached = [];
+          attachKey = undefined;
           arm();
           return;
         } catch (e) {
-          sendingPhotos = [];
           await arm();
+          if (e instanceof ApiError && !noAnswer(e)) {
+            // The server ANSWERED: the turn is settled under this key and a repeat of it only replays
+            // the stored answer — 'too-many' included, which the person may have removed a photo over.
+            // The next try is a new turn even for the very same list. A failure with NO answer keeps
+            // the key — an offline fetch, and an edge 5xx with no body of ours alike: nobody knows
+            // whether the server took the photos, and the same key is what makes the repeat cost
+            // nothing. The unknown keeps today's words either way.
+            attachKey = crypto.randomUUID();
+            if (uid !== null) void chatDrafts.sealKey(uid, draftPlace, files, attachKey).catch((err: unknown) => console.warn("chat draft: key rotation failed", err));
+          }
           throw e;
-        } finally {
-          sendingPhotos = [];
         }
       }
       // The field gives the words up once the turn is SAFE — durable in the outbox first, or answered

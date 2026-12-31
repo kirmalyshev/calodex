@@ -81,3 +81,36 @@ it("keeps plain and meal drafts apart, clears one place, and clears the account 
   expect(await chatDrafts.load(user, "plain")).toBeNull();
   expect(await chatDrafts.load(user, "meal:second")).toBeNull();
 });
+
+// kirmalyshev-org/calodex_app#5893: the photos row carries the repeat key the focused meal's upload
+// goes out under — durable before the POST, dropped the moment the list it is bound to changes.
+it("a sealed key survives typing but not a changed list", async () => {
+  const user = "draft-unit-key";
+  const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  const other = new File(["y"], "b.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "meal:m1", "", [photo]);
+  await chatDrafts.sealKey(user, "meal:m1", [photo], "key-one");
+
+  // Typing rewrites the words row alone; the key in the photos row is not touched.
+  await chatDrafts.save(user, "meal:m1", "words", [photo]);
+  expect((await chatDrafts.load(user, "meal:m1"))?.photoKey).toBe("key-one");
+
+  // A pick or a removal is a new list, and the key bound to the old one is gone with it.
+  await chatDrafts.save(user, "meal:m1", "words", [photo, other]);
+  expect((await chatDrafts.load(user, "meal:m1"))?.photoKey).toBeUndefined();
+
+  // A keyless row — the shape every build before this one writes — answers undefined, and a seal writes it.
+  expect((await chatDrafts.load(user, "meal:m1"))?.photoKey).toBeUndefined();
+  await chatDrafts.sealKey(user, "meal:m1", [photo, other], "key-two");
+  expect((await chatDrafts.load(user, "meal:m1"))?.photoKey).toBe("key-two");
+});
+
+it("a rotation rewrites the key under the same list", async () => {
+  const user = "draft-unit-rotate";
+  const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "meal:m2", "", [photo]);
+  await chatDrafts.sealKey(user, "meal:m2", [photo], "key-old");
+  await chatDrafts.sealKey(user, "meal:m2", [photo], "key-new");
+  expect((await chatDrafts.load(user, "meal:m2"))?.photoKey).toBe("key-new");
+  expect((await chatDrafts.load(user, "meal:m2"))?.photos.map((f) => f.name)).toEqual(["a.jpg"]);
+});

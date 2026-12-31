@@ -207,17 +207,23 @@ standaloneIt("a keyless attach is not touched by the turn's bound, a keyed one i
     const userA = await onboardOne(stall);
     const mealA = await logPhotoMeal(deps(stall), userA, { images: [async () => jpeg(8)] });
     if (mealA.kind !== "logged") throw new Error("expected logged");
-
-    // Keyed: the bound fires mid-write and the request settles the overrun.
-    const keyed = attachPhotos(deps(stall), userA, mealA.mealId, [jpeg(9)], undefined, undefined, crypto.randomUUID());
-    await expect(keyed).rejects.toThrow(/outran|unknown/i);
-
-    // Keyless: the same stalled write runs to its own end, as it always has — no clock owns it.
     const userB = await onboardOne(stall);
     const mealB = await logPhotoMeal(deps(stall), userB, { images: [async () => jpeg(8)] });
     if (mealB.kind !== "logged") throw new Error("expected logged");
-    const keyless = await attachPhotos(deps(stall), userB, mealB.mealId, [jpeg(9)]);
-    expect(keyless).toEqual({ kind: "attached", mealId: mealB.mealId, photos: 2 });
+
+    // Both halves at once — the stall is wall-clock and the two turns share nothing, so the
+    // eleven seconds are paid once rather than twice.
+    const [keyed, keyless] = await Promise.allSettled([
+      attachPhotos(deps(stall), userA, mealA.mealId, [jpeg(9)], undefined, undefined, crypto.randomUUID()),
+      attachPhotos(deps(stall), userB, mealB.mealId, [jpeg(9)]),
+    ]);
+
+    // Keyed: the bound fires mid-write and the request settles the overrun.
+    if (keyed.status !== "rejected") throw new Error(`keyed attach was not cut by the bound: ${JSON.stringify(keyed)}`);
+    expect(String(keyed.reason)).toMatch(/outran|unknown/i);
+
+    // Keyless: the same stalled write runs to its own end, as it always has — no clock owns it.
+    expect(keyless).toEqual({ status: "fulfilled", value: { kind: "attached", mealId: mealB.mealId, photos: 2 } });
   } finally {
     await base.close();
   }
