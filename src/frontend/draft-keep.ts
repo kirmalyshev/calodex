@@ -20,6 +20,9 @@ export interface KeptChatDraft {
   userId: string;
   text: string;
   photos: File[];
+  /** The repeat key exactly THIS photo list goes out under (kirmalyshev-org/calodex_app#5893):
+      sealed before the upload, gone with any pick or removal, absent on rows older builds wrote. */
+  photoKey?: string;
   updatedAt: string;
 }
 
@@ -34,6 +37,9 @@ interface PhotosRow {
   userId: string;
   place: ChatDraftPlace;
   photos: File[];
+  /** The repeat key this exact list is sent under. Written durably BEFORE the upload and dropped
+      with the row's next rewrite, so the key never outlives the list it was bound to. */
+  key?: string;
   updatedAt: string;
 }
 
@@ -92,8 +98,15 @@ export const chatDrafts = {
       userId,
       text: words?.text ?? "",
       photos,
+      ...(photoRow?.key !== undefined ? { photoKey: photoRow.key } : {}),
       updatedAt: [words?.updatedAt ?? "", photoRow?.updatedAt ?? ""].sort().at(-1) ?? "",
     };
+  }),
+  /** Bind the repeat key to exactly this list, durably, BEFORE the upload that uses it. The row is
+      rewritten whole — the photos with it — so a read never finds a key beside the wrong list. */
+  sealKey: (userId: string, place: ChatDraftPlace, photos: File[], key: string): Promise<void> => serialized(async () => {
+    await draftRows.put(photosKey(userId, place), { userId, place, photos, key, updatedAt: new Date().toISOString() });
+    writtenPhotos.set(cacheKey(userId, place), [...photos]);
   }),
   save: (userId: string, place: ChatDraftPlace, text: string, photos: File[]): Promise<void> => serialized(async () => {
     const key = cacheKey(userId, place);

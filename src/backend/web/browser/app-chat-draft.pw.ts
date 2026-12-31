@@ -185,37 +185,6 @@ test("photos handed to a send are not saved again while it is out", async ({ pag
   }
 });
 
-test("photos handed to a focused meal upload are not kept as a draft", async ({ page }) => {
-  const [mealId] = await enterChatWithMeals(page, `draft-inflight-focus-${Date.now()}`, 1);
-  await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
-  const bytes = readFileSync(FIXTURE);
-  await page.locator('input[type="file"]').setInputFiles([
-    { name: "first-angle.png", mimeType: "image/png", buffer: bytes },
-    { name: "second-angle.png", mimeType: "image/png", buffer: bytes },
-  ]);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
-
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  let seen!: () => void;
-  const requested = new Promise<void>((resolve) => { seen = resolve; });
-  await page.route("**/api/v1/meals/*/photos", async (route) => {
-    seen();
-    await held;
-    await route.fallback().catch(() => {});
-  });
-  try {
-    await page.getByRole("button", { name: "Send the photo" }).click();
-    await requested;
-    await page.reload();
-    await expectChatOpen(page);
-    await expect(page.locator(".chips .chip")).toHaveCount(0);
-  } finally {
-    release();
-  }
-});
-
 test("an unfound focus id is plain chat for the draft, as it is for sending", async ({ page }) => {
   await enterChat(page, `draft-place-gone-${Date.now()}`);
   await box(page).fill("plain draft behind a missing meal");
