@@ -5,7 +5,7 @@
 // `WeightEntry.source` — and refuses an edit of an imported day with 404, so this screen never
 // guesses. The chart, the changes and the BMI recount on the next Progress draw.
 
-import { decimalNumbers } from "../../shared/lang.ts";
+import { decimalInputNumbers, decimalNumbers, parseDecimalInput } from "../../shared/lang.ts";
 import { chatScreenCopyFor } from "../../shared/app/chat-copy.ts";
 import { dayMonthOn } from "../../shared/lang.ts";
 import { localDate } from "../../shared/dates.ts";
@@ -19,6 +19,7 @@ import { kitEl } from "../kit.ts";
 import { el, lang, refusalWords, type Frame } from "../shell.ts";
 import { ico } from "../../shared/ui/kit.ts";
 import { openWeighIn } from "../weigh.ts";
+import { bindDecimalInput } from "../decimal-input.ts";
 
 export async function weighInsScreen(frame: Frame): Promise<HTMLElement> {
   const c = weighHistoryCopyFor(lang);
@@ -76,14 +77,17 @@ export async function weighInsScreen(frame: Frame): Promise<HTMLElement> {
     figure.setAttribute("type", "button");
     figure.addEventListener("click", () => {
       const input = el("input", "wihi") as HTMLInputElement;
-      input.type = "number"; input.step = "0.1"; input.inputMode = "decimal";
-      input.value = String(Math.round(weightDisplayValue(e.kg, units) * 10) / 10);
+      bindDecimalInput(input, lang);
+      input.value = decimalInputNumbers(lang)(Math.round(weightDisplayValue(e.kg, units) * 10) / 10);
       input.setAttribute("aria-label", c.historyTitle);
       figure.replaceWith(input);
       input.focus();
       input.addEventListener("keydown", (k) => {
         if (k.key === "Escape") input.replaceWith(figure);
-        if (k.key === "Enter" && !Number.isNaN(input.valueAsNumber)) void send(e, "PATCH", weightToKg(units, input.valueAsNumber));
+        if (k.key === "Enter") {
+          const typed = parseDecimalInput(lang, input.value);
+          if (Number.isFinite(typed)) void send(e, "PATCH", weightToKg(units, typed));
+        }
       });
     });
     const del = el("button", "wihd", chatScreenCopyFor(lang).phone.delete) as HTMLButtonElement;

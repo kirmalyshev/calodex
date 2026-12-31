@@ -10,7 +10,7 @@
 
 import { healthScreenCopyFor } from "../shared/health-copy.ts";
 import { localDate } from "../shared/dates.ts";
-import { dayMonth, fill, kcalNumbers, numbers, spellUnit, timeAt, wholeNumbers } from "../shared/lang.ts";
+import { dayMonth, decimalInputNumbers, fill, kcalNumbers, numbers, parseDecimalInput, spellUnit, timeAt, wholeNumbers } from "../shared/lang.ts";
 import { homeCopyFor } from "../shared/app/home-copy.ts";
 import { explainTargetsAtAge, MAX_WEIGHT_KG, MIN_WEIGHT_KG } from "../shared/targets.ts";
 import { weightDisplayValue, weightToKg, type UnitSystem } from "../shared/ui/units.ts";
@@ -19,6 +19,7 @@ import type { ProfileRejected, ProfileResponse, WeightsResponse } from "@eait/sh
 import { api, ApiError, Unauthenticated } from "./api.ts";
 import { patchProfile, clear, el, keptWords, lang, render } from "./shell.ts";
 import { openPanel, toast } from "./panel.ts";
+import { bindDecimalInput } from "./decimal-input.ts";
 
 /**
  * Cut a filled figure phrase at the figure's own prefix — the phone's `leadTail`, for the
@@ -50,10 +51,7 @@ export function openWeighIn(me: ProfileResponse, onSaved: (res: ProfileResponse)
   const check = el("p", "m");
   // ── The figure — an input in the board's 48px display type, the unit beside it. ──
   const field = document.createElement("input");
-  field.type = "number";
-  field.step = "0.1";
-  field.min = "0";
-  field.inputMode = "decimal";
+  bindDecimalInput(field, lang);
   field.className = "wbig num";
   field.setAttribute("aria-label", you.phone.weightTitle);
   const figRow = el("div", "row wfigrow");
@@ -90,7 +88,7 @@ export function openWeighIn(me: ProfileResponse, onSaved: (res: ProfileResponse)
   const parsedKg = (): number | null => {
     const text = field.value.trim();
     if (text === "") return null;
-    const kg = weightToKg(units, Number(text));
+    const kg = weightToKg(units, parseDecimalInput(lang, text));
     // The band is the server's own (`MIN_/MAX_WEIGHT_KG`): a figure outside it can only be a 422,
     // so the field that holds it simply arms no Save — the same gate the phone's `checkNumber` runs.
     return Number.isFinite(kg) && kg >= MIN_WEIGHT_KG && kg <= MAX_WEIGHT_KG ? kg : null;
@@ -164,7 +162,7 @@ export function openWeighIn(me: ProfileResponse, onSaved: (res: ProfileResponse)
       // only while the user has not typed over it.
       if (!touched) {
         const prev = prevDisplay();
-        field.value = prev === null ? "" : String(prev);
+        field.value = prev === null ? "" : decimalInputNumbers(lang)(prev);
       }
       drawMeta();
       drawPlan();
@@ -172,7 +170,7 @@ export function openWeighIn(me: ProfileResponse, onSaved: (res: ProfileResponse)
     .catch(() => { wFailed = true; drawMeta(); });
 
   const seeded = prevDisplay();
-  if (seeded !== null) field.value = String(seeded);
+  if (seeded !== null) field.value = decimalInputNumbers(lang)(seeded);
 
   field.addEventListener("input", () => { touched = true; notice.hidden = true; drawMeta(); drawPlan(); });
 
