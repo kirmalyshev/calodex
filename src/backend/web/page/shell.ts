@@ -284,7 +284,8 @@ form.offer h1 { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 /* B · try for free: the trial as a timeline, a rail between the dots. */
 /* The step is the whole screen, as \`#/pay\`'s sheet is: the timeline in the middle of the free
    height, the CTA block at the bottom (#5880). */
-body:has(.tryfree) main { padding-bottom: 12px; }
+body:has(.tryfree) main { max-width: 430px; padding-bottom: 12px; }
+.offer.tryfree h1 { font-size: 28px; font-weight: 600; }
 .offer.tryfree { display: flex; flex-direction: column; min-height: calc(100dvh - 1.25rem - 12px - var(--cbn, 0px)); }
 .offer .tl { list-style: none; margin: auto 0; padding: .5rem 0; display: flex; flex-direction: column; }
 .offer .tl li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 22px 50px; min-height: 36px; }

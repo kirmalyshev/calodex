@@ -108,6 +108,13 @@ for (const [width, height] of [[390, 844], [1440, 900]] as const) {
     await page.goto(`${SERVER}/start/offer?step=try`);
     await expect(page.locator("body")).not.toHaveClass(/cbn-on/);
 
+    // `#/pay`'s sheet: a phone-width column of 430px, centred, and its `d28` title.
+    const column = (await page.locator("main").boundingBox())!;
+    expect(column.width).toBe(Math.min(width, 430));
+    expect(column.x).toBe((width - column.width) / 2);
+    await expect(page.locator(".offer h1")).toHaveCSS("font-size", "28px");
+    await expect(page.locator(".offer h1")).toHaveCSS("font-weight", "600");
+
     const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
     const [title, list, nopay, fine] = [await box(".offer h1"), await box(".offer .tl"), await box(".offer .nopay"), await box(".offer .fine")];
     const foot = height - (fine.y + fine.height);
