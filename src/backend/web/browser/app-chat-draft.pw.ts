@@ -49,6 +49,22 @@ async function enterChatWithMeals(page: Page, subject: string, count: number): P
   return ids;
 }
 
+
+/** The outbox rows as IndexedDB holds them — the copy a reload would read, not the page's memory. */
+async function outboxRows(page: Page): Promise<{ id: string; held?: { kind: string } }[]> {
+  // A string evaluate, like every IndexedDB read in these specs: the backend tsconfig has no DOM
+  // types, and a function evaluate would typecheck browser globals as node ones.
+  return await page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open("eait", 1);
+    open.onsuccess = () => {
+      const read = open.result.transaction("outbox", "readonly").objectStore("outbox").get("entries");
+      read.onsuccess = () => resolve(read.result ?? []);
+      read.onerror = () => reject(read.error);
+    };
+    open.onerror = () => reject(open.error);
+  })`) as { id: string; held?: { kind: string } }[];
+}
+
 function hashTo(page: Page, hash: string): Promise<void> {
   return page.evaluate((h) => { Reflect.get(globalThis, "location").hash = h; }, hash);
 }
@@ -310,4 +326,96 @@ test("another account in the same browser never sees the first account's draft",
   await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
+});
+
+
+test("the outbox write lands before the draft is cleared", async ({ page }) => {
+  await page.addInitScript(`
+    window.__chatSendOps = [];
+    const ops = window.__chatSendOps;
+    const stamp = (op) => ops.push(Math.round(performance.now()) + ":" + op);
+    document.addEventListener("submit", () => stamp("SUBMIT"), true);
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "entries") stamp("put:entries");
+      if (typeof key === "string" && key.startsWith("chat-draft:")) stamp("put:draft:" + key.slice(-12));
+      return put.call(this, value, key);
+    };
+    const del = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (key) {
+      stamp("delete:" + (typeof key === "string" ? key.slice(-14) : "range"));
+      return del.call(this, key);
+    };
+  `);
+  await enterChat(page, `draft-order-${Date.now()}`);
+  await box(page).fill("how did my week go?");
+  // The draft's writes are serialized behind one another: wait until they settle, or saves queued
+  // before the click land in the measurement as noise that has nothing to do with the send.
+  await expect.poll(async () => {
+    const before = await page.evaluate("window.__chatSendOps.length") as number;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const after = await page.evaluate("window.__chatSendOps.length") as number;
+    return before > 0 && before === after;
+  }, { timeout: 10000 }).toBe(true);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
+
+  // Only what the send itself does counts: draft saves from typing settle before the click, and
+  // anything still landing after SUBMIT would be noise the ordering invariant is not about.
+  const stamped = await page.evaluate("window.__chatSendOps") as string[];
+  const ops = stamped.slice(stamped.findIndex((op) => op.endsWith("SUBMIT")) + 1).map((op) => op.replace(/^\d+:/, ""));
+  const keptAt = ops.indexOf("put:entries");
+  const clearedAt = ops.findIndex((op) => op.startsWith("delete"));
+  expect(keptAt).toBeGreaterThanOrEqual(0);
+  expect(clearedAt).toBeGreaterThan(keptAt);
+  expect(await outboxRows(page)).toEqual([]);
+});
+
+test("when the outbox write itself fails, a send with no answer leaves the draft", async ({ page }) => {
+  await page.addInitScript(`
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "entries") throw new DOMException("the store is full", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+  `);
+  let posts = 0;
+  await page.route("**/api/v1/messages", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    return route.abort("connectionreset");
+  });
+  await enterChat(page, `draft-store-fails-${Date.now()}`);
+  await box(page).fill("words the store cannot keep");
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await send.click();
+  await expect.poll(() => posts).toBe(1);
+  await expect(send).toBeEnabled();
+  await expect(box(page)).toHaveValue("words the store cannot keep");
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("words the store cannot keep");
+  expect(await outboxRows(page)).toEqual([]);
+});
+
+test("a refused send leaves one held copy and nothing in the composer", async ({ page }) => {
+  await page.route("**/api/v1/messages", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    return route.fulfill({
+      status: 402, contentType: "application/json",
+      body: JSON.stringify({ error: "subscription-required" }),
+    });
+  });
+  await enterChat(page, `draft-refusal-copy-${Date.now()}`);
+  await box(page).fill("two boiled eggs");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+
+  const mine = page.locator(".thread li.me", { hasText: "two boiled eggs" });
+  await expect(mine).toHaveCount(1);
+  await expect(mine).toContainText("Logging meals needs a subscription. Start your free trial to carry on.");
+  await expect(box(page)).toHaveValue("");
+  const rows = await outboxRows(page);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.held?.kind).toBe("subscription-required");
 });

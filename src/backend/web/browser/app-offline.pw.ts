@@ -41,6 +41,80 @@ async function say(page: Page, words: string) {
 // still-queued kind only.
 const waiting = (page: Page) => page.locator(".thread li.me.pending");
 
+/** Hold the first POST of one route before it reaches the server, then kill it after a reload. */
+async function holdFirstPost(page: Page, path: string): Promise<{ requested: Promise<void>; release: () => void }> {
+  let release!: () => void;
+  let seen!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  let posts = 0;
+  await page.route(`**/api/v1/${path}`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (posts > 1) return route.fallback();
+    seen();
+    await gate;
+    await route.abort("connectionreset").catch(() => {});
+  });
+  return { requested, release };
+}
+
+test("a text send already on the wire survives a reload, without a second bubble or a kept notice", async ({ inWebApp: page }) => {
+  const held = await holdFirstPost(page, "messages");
+  await say(page, "how did my week go?");
+  await held.requested;
+  // The live draw is her ONE busy bubble; nothing is already drawn as a second, queued copy.
+  await expect(page.locator(".thread li.me", { hasText: "how did my week go?" })).toHaveCount(1);
+  await expect(page.locator(".notice", { hasText: KEPT })).toHaveCount(0);
+
+  await page.reload();
+  held.release();
+  await expect.poll(() => userLines(page)).toEqual(["text:how did my week go?"]);
+  await expect(page.locator(".thread li.me", { hasText: "how did my week go?" })).toHaveCount(1);
+  await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toHaveCount(1);
+  await expect(page.locator(".compose .box")).toHaveValue("");
+});
+
+test("a new photo send already on the wire survives a reload", async ({ inWebApp: page }) => {
+  const held = await holdFirstPost(page, "meals/photo");
+  await photo(page, "lunch through a reload");
+  await held.requested;
+  await expect(page.locator(".thread li.me", { hasText: "lunch through a reload" })).toHaveCount(1);
+
+  await page.reload();
+  held.release();
+  await expect.poll(async () => (await server<DayResponse>(page, "/diary/day")).meals.length).toBe(1);
+  expect(await userLines(page)).toEqual(["photo:lunch through a reload"]);
+  await expect(page.locator(".thread li.me", { hasText: "lunch through a reload" })).toHaveCount(1);
+});
+
+test("a reload after the server already took the photo id still leaves one meal and one thread turn", async ({ inWebApp: page }) => {
+  // The server cannot tell WHICH request first carried an id. This first upload is the turn it
+  // already took; the browser's in-flight send below is the same turn, interrupted by the reload.
+  const id = crypto.randomUUID();
+  await page.evaluate((fixed) => { crypto.randomUUID = () => fixed as ReturnType<Crypto["randomUUID"]>; }, id);
+  const first = await page.request.post("/api/v1/meals/photo", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    multipart: {
+      photo: { name: "m.png", mimeType: "image/png", buffer: readFileSync(FIXTURE) },
+      caption: "lunch the server already took", clientId: id, capturedAt: new Date().toISOString(),
+    },
+  });
+  expect(first.status()).toBe(200);
+
+  const held = await holdFirstPost(page, "meals/photo");
+  await photo(page, "lunch the server already took");
+  await held.requested;
+  await page.reload();
+  held.release();
+
+  await expect.poll(() => userLines(page)).toEqual(["photo:lunch the server already took"]);
+  expect((await server<DayResponse>(page, "/diary/day")).meals).toHaveLength(1);
+  await expect(page.locator(".thread li.me", { hasText: "lunch the server already took" })).toHaveCount(1);
+  // A photo's answer is its meal card inside HER one bubble, not a separate coach line.
+  await expect(page.locator(".thread li.me", { hasText: "lunch the server already took" }).locator(".card")).toHaveCount(1);
+});
+
 test("a photo and a message sent offline wait in the thread, and go once, in order, when the connection is back", async ({ inWebApp: page }) => {
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await page.context().setOffline(true);
