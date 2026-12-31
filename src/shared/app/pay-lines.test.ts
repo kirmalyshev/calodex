@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setSystemTime } from "bun:test";
 import { LANGS_READY } from "../lang.ts";
 import { LANGS } from "../types.ts";
 import { WELCOME_PLATES } from "../onboarding.ts";
@@ -63,7 +63,14 @@ describe("welcomePlateAlt", () => {
 describe("trialBillLine", () => {
   const now = new Date("2026-11-24T10:00:00Z");
   it("names the renewal price and the day the trial ends", () => {
-    expect(trialBillLine(PAY_COPY.en, "en", "UTC", now, 3, "€39.99 a year")).toBe("Then €39.99 a year from 27 Nov");
+    // dayMonthAt joins the year only when the instant's year is not the real current one, so the
+    // clock stands still at the trial's start for the literal to stay exact in every year.
+    setSystemTime(now);
+    try {
+      expect(trialBillLine(PAY_COPY.en, "en", "UTC", now, 3, "€39.99 a year")).toBe("Then €39.99 a year from 27 Nov");
+    } finally {
+      setSystemTime();
+    }
   });
   it("leaves no placeholder in any language", () => {
     for (const lang of LANGS_READY) {

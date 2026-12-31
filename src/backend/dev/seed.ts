@@ -72,6 +72,14 @@ export function seedDeviceId(key: string): string {
   return `5eed${digest.slice(4)}`;
 }
 
+/**
+ * A persona holds a fixed AGE, not a fixed birth year: the seed is reproducible on any day it
+ * runs, and a literal year ages every persona one a year — the targets Mifflin-St Jeor answers
+ * move under the boards' literals and every shot the age is drawn in. UTC's year, the clock the
+ * birth-year check and the targets subtract from.
+ */
+const SEED_YEAR = new Date().getUTCFullYear();
+
 export interface SeedPersona {
   /** Stable name. What `--persona` takes and what the generated env files refer to. */
   key: string;
@@ -345,7 +353,7 @@ export const SEED_PERSONAS: readonly SeedPersona[] = [
     profile: {
       goal: "lose",
       sex: "female",
-      birth_year: 1994,
+      birth_year: SEED_YEAR - 32,
       height_cm: 172,
       weight_kg: 74,
       target_weight_kg: 68,
@@ -366,7 +374,7 @@ export const SEED_PERSONAS: readonly SeedPersona[] = [
     profile: {
       goal: "lose",
       sex: "male",
-      birth_year: 1990,
+      birth_year: SEED_YEAR - 36,
       height_cm: 180,
       weight_kg: 93,
       target_weight_kg: 85,
@@ -399,7 +407,7 @@ export const SEED_PERSONAS: readonly SeedPersona[] = [
       lang: "ru",
       goal: "lose",
       sex: "female",
-      birth_year: 1992,
+      birth_year: SEED_YEAR - 34,
       height_cm: 168,
       weight_kg: 74,
       target_weight_kg: 68,
@@ -424,7 +432,7 @@ export const SEED_PERSONAS: readonly SeedPersona[] = [
     profile: {
       goal: "lose",
       sex: "male",
-      birth_year: 1990,
+      birth_year: SEED_YEAR - 36,
       height_cm: 183,
       weight_kg: 93,
       target_weight_kg: 88,
@@ -452,7 +460,7 @@ export const SEED_PERSONAS: readonly SeedPersona[] = [
     profile: {
       goal: "maintain",
       sex: "female",
-      birth_year: 1988,
+      birth_year: SEED_YEAR - 38,
       height_cm: 168,
       weight_kg: 62,
       target_weight_kg: 62,
