@@ -522,21 +522,22 @@ for (const scheme of ["light", "dark"] as const) {
       await page.setViewportSize({ width, height: 844 });
       await selling(page, `paywall-fade-${scheme}-${width}`, NEWYEAR);
       await expect(page.locator(".pay .hero img")).toBeVisible();
-      await page.locator(".pay .hero img").evaluate((img: HTMLImageElement) => img.decode());
+      await page.locator(".pay .hero img").evaluate("(img) => img.decode()");
       const hero = (await page.locator(".pay .hero").boundingBox())!;
       const foot = Math.floor(hero.y + hero.height) - 1;
       // The sheet's margin, left of the title and the plan rows.
       const colour = async (y: number): Promise<number[]> => {
         const png = await page.screenshot({ clip: { x: hero.x + 4, y, width: 1, height: 1 }, scale: "css" });
         const reader = await page.context().newPage();
-        const rgb = await reader.evaluate(async (src) => {
+        // A string: the backend's tsconfig carries no DOM types.
+        const rgb = await reader.evaluate<number[]>(`(async () => {
           const img = new Image();
-          img.src = src;
+          img.src = "data:image/png;base64,${png.toString("base64")}";
           await img.decode();
-          const ctx = document.createElement("canvas").getContext("2d")!;
+          const ctx = document.createElement("canvas").getContext("2d");
           ctx.drawImage(img, 0, 0);
           return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
-        }, `data:image/png;base64,${png.toString("base64")}`);
+        })()`);
         await reader.close();
         return rgb;
       };
