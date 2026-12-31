@@ -1846,7 +1846,7 @@
     "/v1/meals/{id}/photos": {
       "post": {
         "operationId": "post_mealPhotos",
-        "summary": "Another angle of a logged meal. Stored, not analyzed, not charged.",
+        "summary": "Another angle of a logged meal. Stored, not analyzed, not charged. `clientId` is optional: carried, the turn is answered once per key.",
         "parameters": [
           {
             "name": "id",
@@ -1870,6 +1870,9 @@
                       "type": "string",
                       "format": "binary"
                     }
+                  },
+                  "clientId": {
+                    "type": "string"
                   },
                   "compression": {
                     "type": "string"
