@@ -597,6 +597,42 @@ describe("photo", () => {
     }))).status).toBe(200);
   });
 
+  it("answers the attach once per repeat key: the same key twice stores the photos once (#5893)", async () => {
+    const token = await session();
+    const logged = await (await handle(photoRequest(token))).json() as { mealId: string };
+    const at = url(ROUTES.mealPhotos(logged.mealId));
+    const key = crypto.randomUUID();
+    const post = (headers: Record<string, string>) => {
+      const f = new FormData();
+      f.append("photo", new File([jpegBytes(7)], "second.jpg", { type: "image/jpeg" }));
+      return handle(new Request(at, {
+        method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH, ...headers }, body: f,
+      }));
+    };
+
+    // The header first, as the other two routes read it.
+    const first = await post({ "idempotency-key": key });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ mealId: logged.mealId, photos: 2 });
+    // The answer lost on the wire: the same key again is the SAME answer, and the meal gains nothing.
+    const replay = await post({ "idempotency-key": key });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ mealId: logged.mealId, photos: 2 });
+    expect(await store.getPhotos((await store.userIdForToken(token))!, logged.mealId)).toHaveLength(2);
+
+    // The form field reads the same; a new key is a new turn and lands once more.
+    const field = new FormData();
+    field.append("photo", new File([jpegBytes(9)], "third.jpg", { type: "image/jpeg" }));
+    field.append("clientId", crypto.randomUUID());
+    const third = await handle(new Request(at, {
+      method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: field,
+    }));
+    expect(await third.json()).toEqual({ mealId: logged.mealId, photos: 3 });
+    // And a keyless send behaves as it always has.
+    const plain = await post({});
+    expect(await plain.json()).toEqual({ mealId: logged.mealId, photos: 4 });
+  });
+
   it("guards the attach like the upload it is: length, size, a part, and the meal's owner", async () => {
     const token = await session();
     const logged = await (await handle(photoRequest(token))).json() as { mealId: string };

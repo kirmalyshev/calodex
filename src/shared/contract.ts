@@ -602,6 +602,11 @@ export const ROUTES = {
    * numbers do not move. Making them move is `mealReanalyze`, which is charged and is the user's
    * own deliberate tap. Same path as `mealPhoto` one segment shorter — that reads a photo by
    * position, this adds to the collection.
+   *
+   * `clientId` is OPTIONAL (the `idempotency-key` header or the field, kirmalyshev-org/calodex_app#5893):
+   * the answer is only the count, so losing it is indistinguishable from a failure, and a client
+   * that keeps one can send again without landing the same photos twice. Carried, the turn is
+   * answered once per key, refusals included; absent, the request behaves as it always has.
    */
   mealPhotos: (id: string) => `/v1/meals/${encodeURIComponent(id)}/photos`,
   /** Run the analyzer again over the stored photos. Charged like a photo. */
