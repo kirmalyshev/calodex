@@ -196,10 +196,15 @@ describe("numbers and dates", () => {
   });
 
   it("formats an instant's day in the ACCOUNT's zone — a boundary instant lands on different days", () => {
-    // 01 Jan 2027 01:00 UTC is still 31 Dec 2026 in Honolulu and already 1 Jan in Auckland.
-    const at = new Date("2027-01-01T01:00:00Z");
-    expect(dayMonthAt("en", "Pacific/Auckland", at)).toMatch(/1 Jan 2027/);
-    expect(dayMonthAt("en", "Pacific/Honolulu", at)).toMatch(/31 Dec/);
+    // New Year's 01:00 UTC is still 31 Dec in Honolulu and already 1 Jan in Auckland. The year is
+    // worked out, never written: TWO past the current one, so no zone's clock — at most a day
+    // apart anywhere — can be in it or the one before it, and `dayMonthAt` joins the year in both
+    // halves whatever year the suite runs in. A literal 2027 here went red on New Year's Eve 2026,
+    // the day Auckland's year became the year the instant was written in.
+    const year = new Date().getUTCFullYear() + 2;
+    const at = new Date(`${year}-01-01T01:00:00Z`);
+    expect(dayMonthAt("en", "Pacific/Auckland", at)).toMatch(new RegExp(`1 Jan ${year}`));
+    expect(dayMonthAt("en", "Pacific/Honolulu", at)).toMatch(new RegExp(`31 Dec ${year - 1}`));
   });
 
   it("joins the year only when it is not this one", () => {
