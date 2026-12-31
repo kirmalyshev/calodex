@@ -267,6 +267,10 @@ test("a draft is cleared on sign-out", async ({ page }) => {
   await box(page).fill("draft that must leave with me");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  // Durable BEFORE the sign-out, or the clear below has nothing to clear and the test proves
+  // nothing (#1476): the save is a promise the composer's own wiring does not await.
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "draft that must leave with me"), { timeout: 10000 }).toBe(true);
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
   await page.goto("/#/you/settings");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/start$/);
@@ -507,4 +511,34 @@ test("after a sign-in following sign-out the draft keeps words again (#1476)", a
   await page.reload();
   await expectChatOpen(page);
   await expect(box(page)).toHaveValue("typed after signing back in");
+});
+
+test("a second tab clearing the draft does not cost this tab its photos row (#1476)", async ({ page, context }) => {
+  await enterChat(page, `draft-twotab-${Date.now()}`);
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // Tab B, same browser, same account: it reads the same draft and drops the attachment — a
+  // deliberate empty, which clears both rows as it should.
+  const other = await context.newPage();
+  await other.goto("/#/chat");
+  await expect(other.locator("h1", { hasText: "Chat" })).toBeVisible();
+  await expect(other.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await other.locator(".chips .chip button").click();
+  await expect(other.locator(".chips .chip")).toHaveCount(0);
+  await expect.poll(async () => (await chatDraftRows(page)).length, { timeout: 10000 }).toBe(0);
+
+  // Tab A still holds the photo in ITS composer — and its next keystroke must put the photos row
+  // back rather than write the words row alone over a gap.
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await box(page).fill("h");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "h"), { timeout: 10000 }).toBe(true);
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("h");
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await other.close();
 });
