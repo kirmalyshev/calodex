@@ -620,14 +620,22 @@ describe("photo", () => {
     expect(await replay.json()).toEqual({ mealId: logged.mealId, photos: 2 });
     expect(await store.getPhotos((await store.userIdForToken(token))!, logged.mealId)).toHaveLength(2);
 
-    // The form field reads the same; a new key is a new turn and lands once more.
-    const field = new FormData();
-    field.append("photo", new File([jpegBytes(9)], "third.jpg", { type: "image/jpeg" }));
-    field.append("clientId", crypto.randomUUID());
-    const third = await handle(new Request(at, {
-      method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: field,
-    }));
+    // The form field reads the same — and is REPEATED, or dropping it from the route would pass
+    // for a keyless send that simply lands. The same field key twice stores the photos once.
+    const fieldKey = crypto.randomUUID();
+    const fieldPost = () => {
+      const f = new FormData();
+      f.append("photo", new File([jpegBytes(9)], "third.jpg", { type: "image/jpeg" }));
+      f.append("clientId", fieldKey);
+      return handle(new Request(at, {
+        method: "POST", headers: { authorization: `Bearer ${token}`, "content-length": DECLARED_LENGTH }, body: f,
+      }));
+    };
+    const third = await fieldPost();
     expect(await third.json()).toEqual({ mealId: logged.mealId, photos: 3 });
+    const thirdReplay = await fieldPost();
+    expect(await thirdReplay.json()).toEqual({ mealId: logged.mealId, photos: 3 });
+    expect(await store.getPhotos((await store.userIdForToken(token))!, logged.mealId)).toHaveLength(3);
     // And a keyless send behaves as it always has.
     const plain = await post({});
     expect(await plain.json()).toEqual({ mealId: logged.mealId, photos: 4 });

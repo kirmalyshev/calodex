@@ -129,12 +129,31 @@ function attachReplayContract(name: string, make: () => Promise<Store>) {
     });
 
     it("a send with no key behaves as today: no claim, no replay, photos land", async () => {
-      const s = await open();
+      const base = await open();
+      let claims = 0;
+      const s = new Proxy(base, {
+        get(target, prop) {
+          const fn = Reflect.get(target, prop);
+          if (prop !== "claimTurn" || typeof fn !== "function") return fn;
+          return async (...args: unknown[]) => {
+            claims += 1;
+            return (fn as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+          };
+        },
+      });
       const userId = await onboard(s);
       const mealId = await mealWithOnePhoto(s, userId);
+      claims = 0;
+
+      // A keyed send claims once — the counter is live, or the keyless assertion below is noise.
+      await attachPhotos(depsFor(s), userId, mealId, [jpeg(9)], undefined, undefined, crypto.randomUUID());
+      expect(claims).toBe(1);
+
+      // A keyless one must never reach the turns table: shipped iPhones send none, and a claim
+      // here would be a row nobody can ever replay, one per attach.
       expect(await attachPhotos(depsFor(s), userId, mealId, [jpeg(9)]))
-        .toEqual({ kind: "attached", mealId, photos: 2 });
-      expect(await s.getTurn(userId, "anything")).toBe(null);
+        .toEqual({ kind: "attached", mealId, photos: 3 });
+      expect(claims).toBe(1);
     });
   });
 }
