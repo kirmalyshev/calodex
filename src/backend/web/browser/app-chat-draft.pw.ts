@@ -453,3 +453,58 @@ test("a failed draft read leaves the stored rows alone: typing loses no photo (#
   // opening arm() deletes both rows outright, and the first keystroke writes photos: [] over it.
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
 });
+
+test("a send that fails after sign-out does not write the draft back (#1476)", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-signout-send-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The upload hangs on the wire; the sign-out's own network call hangs too, so the moment the
+  // upload fails is AFTER the draft rows were cleared but while the page is still alive.
+  let releaseSend!: () => void;
+  let releaseSignout!: () => void;
+  const sendGate = new Promise<void>((r) => { releaseSend = r; });
+  const signoutGate = new Promise<void>((r) => { releaseSignout = r; });
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await sendGate;
+    return route.abort("connectionreset").catch(() => {});
+  });
+  await page.route("**/start/session/signout", async (route) => {
+    await signoutGate;
+    return route.fallback();
+  });
+
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  // The teardown clears every draft row, then hangs inside the sign-out call.
+  await expect.poll(async () => (await chatDraftRows(page)).length, { timeout: 10000 }).toBe(0);
+
+  // NOW the upload fails: its catch re-arms the composer — and without a guard, saves the rows back.
+  releaseSend();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect((await chatDraftRows(page)).length).toBe(0);
+  releaseSignout();
+});
+
+test("after a sign-in following sign-out the draft keeps words again (#1476)", async ({ page }) => {
+  const subject = `draft-resignin-${Date.now()}`;
+  await enterChat(page, subject);
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/start$/);
+
+  await signInAgain(page, subject);
+  await page.goto("/#/chat");
+  await expectChatOpen(page);
+  await box(page).fill("typed after signing back in");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "typed after signing back in"), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("typed after signing back in");
+});

@@ -85,9 +85,18 @@ const isPhotos = (row: DraftRow): row is PhotosRow => Array.isArray((row as Phot
 const rowIs = (row: DraftRow, userId: string, place: ChatDraftPlace): boolean =>
   row.userId === userId && row.place === place;
 
+// Sign-out closes writes BEFORE it clears (#1476): a send that was out when it began can still
+// throw into its catch afterwards, and that catch re-arms the composer — a save then would write
+// the draft back under the rows the teardown just removed. The latch reopens when a composer
+// loads for a signed-in account, which no path of the teardown or the failed send ever calls.
+let writesClosed = false;
+
 /** An object, so a test without IndexedDB can stand in for it. */
 export const chatDrafts = {
+  /** The sign-out's first step: no save lands after this until a signed-in composer loads again. */
+  closeWrites: (): void => { writesClosed = true; },
   load: (userId: string, place: ChatDraftPlace): Promise<KeptChatDraft | null> => serialized(async () => {
+    writesClosed = false;
     const rows = (await draftRows.all(placeRange(userId, place))).filter((row) => rowIs(row, userId, place));
     const words = rows.find(isWords);
     const photoRow = rows.find(isPhotos);
@@ -105,6 +114,7 @@ export const chatDrafts = {
   /** Bind the repeat key to exactly this list, durably, BEFORE the upload that uses it. The row is
       rewritten whole — the photos with it — so a read never finds a key beside the wrong list. */
   sealKey: (userId: string, place: ChatDraftPlace, photos: File[], key: string): Promise<void> => serialized(async () => {
+    if (writesClosed) return;
     await draftRows.put(photosKey(userId, place), { userId, place, photos, key, updatedAt: new Date().toISOString() });
     writtenPhotos.set(cacheKey(userId, place), [...photos]);
   }),
@@ -113,6 +123,7 @@ export const chatDrafts = {
       stored photos row is left exactly as it is until the person changes the attachments or sends
       (#1476 — one refused IndexedDB read must not cost the kept photos). */
   save: (userId: string, place: ChatDraftPlace, text: string, photos: File[] | null): Promise<void> => serialized(async () => {
+    if (writesClosed) return;
     const key = cacheKey(userId, place);
     if (photos === null) {
       if (text === "") await draftRows.deleteRange(IDBKeyRange.only(wordsKey(userId, place)));

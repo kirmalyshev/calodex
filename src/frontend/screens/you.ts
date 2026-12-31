@@ -423,6 +423,9 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       must not keep the person signed in. Deletion lands here too — the account is already gone
       on the server, and what is left is the local teardown. */
   const leave = async (): Promise<void> => {
+    // FIRST: a send still out when this begins may throw into its catch after the rows are gone,
+    // and its re-arm must not write them back.
+    chatDrafts.closeWrites();
     await outbox.clear().catch(() => {});
     await clearQueue();
     await chatDrafts.clear().catch(() => {});
