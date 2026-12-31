@@ -452,7 +452,9 @@ describe("held unpaid messages", () => {
     const typed = "2026-12-01T13:25:00.000Z";
     const clientId = crypto.randomUUID();
     expect((await note(rig, token, "rice with chicken", clientId, { holdUnpaid: true, capturedAt: typed })).status).toBe(202);
-    await grantAccess(rig, userId, new Date("2027-01-03T10:00:00.000Z").toISOString());
+    // Access for a day from NOW, not a fixed date — a fixed expiry is already past when the
+    // year turns, and the release rightly holds for an account whose access has ended.
+    await grantAccess(rig, userId);
     await releaseHeldMessages(rig, userId);
     startJobs(rig.deps);
     const settled = await settledFor(rig, userId, clientId);
@@ -798,7 +800,9 @@ describe("held unpaid messages", () => {
 
       // Released the same day where the thread is what is asked: we only ever say a line about a meal of today.
       setSystemTime(new Date(released).getTime());
-      await grantAccess(rig, userId, new Date("2027-01-03T10:00:00.000Z").toISOString());
+      // Access for a day from NOW, not a fixed date — a fixed expiry is already past when the
+    // year turns, and the release rightly holds for an account whose access has ended.
+    await grantAccess(rig, userId);
       await releaseHeldMessages(rig, userId);
       startJobs(rig.deps);
       const settled = await settledFor(rig, userId, clientId);
