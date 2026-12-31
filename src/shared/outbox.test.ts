@@ -170,6 +170,28 @@ describe("the outbox", () => {
     expect(h.box.entries).toEqual([]);
   });
 
+  it("holds a waiting entry in place rather than adding a second copy", async () => {
+    const h = harness([text("a", "two eggs")]);
+    await h.box.ready;
+    const held = await h.box.hold("a", { kind: OUTCOME_UNKNOWN });
+    expect(held).toMatchObject({ id: "a", held: { kind: OUTCOME_UNKNOWN } });
+    expect(h.disk().map((e) => e.id)).toEqual(["a"]);
+    expect(h.disk()[0]?.held).toEqual({ kind: OUTCOME_UNKNOWN });
+    expect(h.events.at(-1)).toMatchObject({ kind: "held", entry: { id: "a" } });
+    // A server-said unknown is not open: her explicit resend is a new turn id, never the spent one.
+    await h.box.resend("a", "u1");
+    expect(h.disk()[0]?.id).toBe("new-1");
+  });
+
+  it("an open hold keeps its id for the one manual retry that may be the first answer", async () => {
+    const h = harness([text("a", "two eggs")]);
+    await h.box.ready;
+    await h.box.hold("a", { kind: "internal" });
+    expect(h.disk()[0]?.open).toBe(true);
+    await h.box.resend("a", "u1");
+    expect(h.disk()[0]?.id).toBe("a");
+  });
+
   it("discards a turn and its photos", async () => {
     const h = harness([photo("a"), photo("b")]);
     await h.box.ready;

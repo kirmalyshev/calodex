@@ -210,6 +210,12 @@ export interface Outbox<Photo> {
   subscribe(listener: (event?: OutboxEvent<Photo>) => void): () => void;
   /** Throws when it could not be kept, and then nothing of it is. */
   add(entry: Queued<Photo>): Promise<void>;
+  /**
+   * Move a WAITING entry to held, in place, with the reason a live send met. Nothing is added and
+   * nothing is reordered; an entry already held, or absent, is left alone. `open` says the same
+   * thing the drain's open hold does: nothing answered the attempt, so a manual resend keeps the id.
+   */
+  hold(id: string, failure: RefusedTurn, open?: boolean): Promise<Queued<Photo> | undefined>;
   /** Send `userId`'s unheld entries in order until one cannot get through; a held one is skipped. One drain at a time. */
   drain(userId: string): Promise<void>;
   /**
@@ -349,6 +355,19 @@ export function createOutbox<Photo>(ports: OutboxPorts<Photo>): Outbox<Photo> {
       } : entry], out: undefined,
     })),
     drain,
+    hold: (id, failure, open = failure.kind === "internal") => change((prev) => {
+      const now = prev.find((e) => e.id === id);
+      if (now === undefined || now.held !== undefined) return { next: prev, out: undefined };
+      const { open: _wasOpen, ...base } = now;
+      const held = {
+        ...base, held: failure, heldAt: new Date().toISOString(),
+        ...(open ? { open: true as const } : {}),
+      };
+      return {
+        next: prev.map((e) => (e.id === id ? held : e)), out: held,
+        event: { kind: "held", entry: held } as const,
+      };
+    }),
     async resend(id, userId) {
       const uid = ports.uid();
       await change((prev) => ({

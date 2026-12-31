@@ -7,7 +7,9 @@
 // answered with what the first one settled, or waits for it while it is still running. Nothing a
 // replay does calls a model, charges an analysis or writes a meal.
 
-import { OUTCOME_UNKNOWN } from "@eait/shared";
+import { OUTCOME_UNKNOWN, TURN_OUTCOME_TTL_MS } from "@eait/shared";
+
+export { TURN_OUTCOME_TTL_MS };
 import type { LlmPorts } from "../llm/port.ts";
 import { storeDeadline, type StoreDeadline } from "../store.ts";
 import type { EngineDeps } from "./deps.ts";
@@ -23,13 +25,6 @@ const REPLAY_POLL_MS = 250;
  * `claimedAt`, so its own answer — real or unknown — always lands inside the wait it has.
  */
 const TURN_WORK_MARGIN_MS = 10_000;
-/**
- * How long a turn's answer is kept for a replay. A lost answer is asked for again the next time the
- * phone has a connection — minutes, at worst hours. The answer is a copy of a result (a meal's
- * numbers, a coach's sentence) that also outlives a deleted meal, so it is not kept longer than
- * that need. The claim itself is kept: a replay after this is an unknown, never a second run.
- */
-export const TURN_OUTCOME_TTL_MS = 24 * 60 * 60 * 1000;
 /** A capture this close to now IS now: a phone clock a minute slow must not move a live meal across midnight. */
 const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
 /** Older than this, a capture time is a broken clock rather than a meal kept that long. */

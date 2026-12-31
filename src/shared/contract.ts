@@ -2369,6 +2369,13 @@ export const NDJSON = "application/x-ndjson";
 export const SERVER_LLM_TIMEOUT_MS = 90_000;
 
 /**
+ * How long the server keeps a turn's outcome for a replay under the same client id. The CLAIM is
+ * kept beyond it, so a late replay is the unknown rather than a second run; the client side of the
+ * outbox reads the same number instead of carrying a second copy of it.
+ */
+export const TURN_OUTCOME_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
  * The least a per-model-call budget can be and still describe a real call.
  *
  * ZERO IS THE ONE THAT GETS THROUGH. `int()` in `config.ts` accepts any non-negative integer, so
