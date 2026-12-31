@@ -27,7 +27,7 @@ import { countText, spellUnit, wholeNumbers, kcalNumbers, UNIT_KCAL, LANG_TAG } 
 import type { IconName } from "../../shared/ui/icons.ts";
 import type { CoachFocus, MealProposed, MealRecord } from "@eait/shared";
 import type {
-  ChatHistoryResponse, DayResponse,
+  DayResponse,
   AttachPhotosResponse, MessageResponse, PendingMealsResponse, PhotoLast, ProfileResponse,
 } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
@@ -38,9 +38,9 @@ import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
-  COPY, MESSAGE, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, clear, composerRow, el, flush,
-  dropKept, failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
-  MEAL_PHOTOS, proposalCard, profile, refusalWords, keepHeld, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, noteHeldOffers, type Frame,
+  COPY, MESSAGE, cachedProfile, dayPickerButton, PENDING, Said, clear, composerRow, el, flush,
+  dropKept, failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn, readThread,
+  MEAL_PHOTOS, proposalCard, profile, refusalWords, keepHeld, sendOrKeep, setHeldProposal, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, noteHeldOffers, type Frame,
 } from "../shell.ts";
 import {
   PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall,
@@ -131,9 +131,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   // THE CONTRACT TYPE, IMPORTED — never a structural type written here.
   let heldPoll: ReturnType<typeof setTimeout> | null = null;
-  // Reads can answer out of order: an older answer is never put over a newer one.
+  // Reads can answer out of order: an older paint is never put over a newer one.
   let issued = 0;
-  let applied = 0;
   /** What the thread on screen was drawn from, so a poll that found nothing new leaves it alone. */
   let drawn = "";
   /** The offers held messages made: each stands under its own line. Kept when a read fails. */
@@ -146,8 +145,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (!poll) drawn = "";
     const mine = ++issued;
     try {
-      const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`);
-      if (mine > applied) { applied = mine; setLastThread(page.entries); }
+      // The memory write is ordered inside readThread, across every reader of the thread — this
+      // screen's own counter orders only what it PAINTS.
+      await readThread();
     } catch (err) {
       if (err instanceof Unauthenticated) throw err;
       unread = err;

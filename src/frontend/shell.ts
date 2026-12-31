@@ -325,6 +325,44 @@ let lastThread: ChatEntry[] = [];
 export const lastThreadEntries = (): ChatEntry[] => lastThread;
 export const setLastThread = (entries: ChatEntry[]): void => { lastThread = entries; };
 
+/** A few seconds, and a thread read is the failed read it would become: never a lock on anything. */
+const THREAD_READ_MS = 5_000;
+let threadIssued = 0;
+let threadApplied = 0;
+/**
+ * The server's thread, read into memory IN ORDER. Chat's draw, the tail behind an answered send and
+ * the drain's sent event all read it here: a page applies only over reads that started EARLIER, so a
+ * slow old page landing late never takes a newer line out of what Chat remembers. It THROWS what the
+ * read threw — remembering nothing is each caller's own decision.
+ */
+export const readThread = async (signal?: AbortSignal): Promise<ChatHistoryResponse> => {
+  const mine = ++threadIssued;
+  const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`, signal === undefined ? {} : { signal });
+  if (mine > threadApplied) { threadApplied = mine; setLastThread(page.entries); }
+  return page;
+};
+
+/**
+ * The tail an answered send does NOT wait for. The turn must be in the thread Chat remembers before
+ * its kept copy goes — an offline Chat opens from that memory alone — but nothing the user is looking
+ * at may wait on it: BOUNDED, because a read that never settles is the #327 defect one door down.
+ * The live mark lasts until the tail ends on EVERY exit, so nothing draws the turn twice and no drain
+ * takes the copy meanwhile; a read that failed leaves the copy WAITING and asks for a flush — the
+ * replay carries the same id, answers for free, and ends by discarding it — or it would lie there as
+ * a kept line until something else drained it.
+ */
+const rememberAnswered = async (entry: WebQueued): Promise<void> => {
+  const page = await readThread(AbortSignal.timeout(THREAD_READ_MS)).catch(() => null);
+  try {
+    // A failed discard is not a second meal — the replay carries this same id — but it may draw
+    // once more until its drain replays the answer.
+    if (page !== null) await outbox.discard(entry.id).catch((err: unknown) => console.warn("[outbox] answered keep not discarded:", err));
+  } finally {
+    finishLiveSend(entry.id);
+  }
+  if (page === null) void flush();
+};
+
 /**
  * The turn still out, and what it said if its screen was gone by the time it answered (#529).
  *
@@ -1010,6 +1048,7 @@ export async function sendOrKeep(
   // live attempt with the draft still in the composer until an answer or a later keep makes it safe.
   const marked = entry.userId !== "";
   if (marked) noteLiveSend(entry.id);
+  let tailOwnsLive = false;
   let prekept = false;
   let safeTold = false;
   const safe = async (): Promise<void> => {
@@ -1056,26 +1095,14 @@ export async function sendOrKeep(
         } finally {
           outboxOrder.setComposerInFlight(false);
         }
-        // THE THREAD REMEMBERS THE TURN BEFORE ITS KEPT COPY GOES. The screen that re-reads the
-        // server thread into memory may be gone — the answer can land while another screen is up —
-        // and an offline Chat opens from that memory alone, so it is refreshed here, in parallel
-        // with the answer's own drawing, and the copy is discarded only once the memory has the
-        // turn. A refresh that fails keeps the copy WAITING instead: the thread line it draws is
-        // the turn's one presence until its drain replays the answer and discards it. Best-effort
-        // only — a read that never answers is no reason to call the send undone.
-        const threadRead = entry.userId !== ""
-          ? api<ChatHistoryResponse>(`${MESSAGES}?limit=30`).catch(() => null)
-          : Promise.resolve(null);
         await safe();
         answered(r);
-        if (prekept) {
-          const page = await threadRead;
-          if (page !== null) {
-            setLastThread(page.entries);
-            // A failed discard is not a second meal — the replay carries this same id — but it may
-            // draw once more until its drain replays the answer.
-            await outbox.discard(entry.id).catch((err: unknown) => console.warn("[outbox] answered keep not discarded:", err));
-          }
+        // THE THREAD REMEMBERS THE TURN BEFORE ITS KEPT COPY GOES — in the tail, which this send
+        // does NOT wait for: the answer is already the user's, and the memory-and-copy bookkeeping
+        // runs behind it. The tail owns the live mark until it ends.
+        if (marked) {
+          tailOwnsLive = true;
+          void rememberAnswered(entry);
         }
         const kind: string = r.kind;
         if (kind === "logged") {
@@ -1143,7 +1170,7 @@ export async function sendOrKeep(
     void flush();
     return kept();
   } finally {
-    if (marked) finishLiveSend(entry.id);
+    if (marked && !tailOwnsLive) finishLiveSend(entry.id);
   }
 }
 
@@ -1306,7 +1333,7 @@ export function start(): Promise<void> {
       // of the composer's own send cannot reach inside the shared drain, which the phone runs
       // unchanged; a failed read here is the pre-fix state, never worse, and the next online draw
       // of Chat repairs it.
-      void api<ChatHistoryResponse>(`${MESSAGES}?limit=30`).then((page) => setLastThread(page.entries)).catch(() => {});
+      void readThread().catch(() => {});
     }
     if (event === undefined) return;
     // A refusal for no subscription makes the cached profile stale: the bubble and the dock read a fresh one.

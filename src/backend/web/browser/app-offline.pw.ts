@@ -395,6 +395,79 @@ test("an answer the drain replays while another screen is up is in the thread Ch
   await expect(page.locator(".thread")).toContainText("a slice of rye bread");
 });
 
+test("a thread read that never answers does not hold the answer back", async ({ inWebApp: page }) => {
+  // The read behind an answered send is a TAIL, not a part of the send: hung, it must not hold the
+  // result screen, the controls or the next send (#327's shape, one door down). Only the FIRST read
+  // after arming hangs — a draw's later read must still answer, or nothing after this is measured.
+  await expect(page.locator(".compose .box")).toBeVisible();
+  let hung = false;
+  await page.route((url) => url.pathname === "/api/v1/messages", async (route) => {
+    if (route.request().method() !== "GET" || hung) return route.fallback();
+    hung = true;
+    await new Promise<void>(() => {});
+  });
+  await page.goto("/#/log");
+  await expect(page.getByRole("heading", { name: "A photo of the meal" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  // The result is the proof the send returned without waiting for the read: hung, it draws anyway.
+  await expect(page.locator(".card")).toContainText("kcal", { timeout: 10000 });
+  expect(page.url()).toContain("#/log");
+  // And the composer answers again: a typed turn in Chat goes out while the read still hangs.
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await say(page, "still listening?");
+  await expect.poll(() => userLines(page)).toContain("text:still listening?");
+});
+
+test("a thread page that lands late does not remove a newer line", async ({ inWebApp: page }) => {
+  // Two reads of the thread answer out of order: the older one's page is STALE — fetched before
+  // the second turn landed — and applying it over the newer one would take the turn out of the
+  // thread Chat remembers. A photo on #/log is the first turn: the tail behind its answer is then
+  // the ONLY thread read on the wire, so the held one is never a draw a composer waits for. Its
+  // content is fetched at once (before the second turn exists) and fulfilled LATE.
+  await expect(page.locator(".compose .box")).toBeVisible();
+  type Held = { fulfill: () => Promise<void>; fetched: Promise<void> };
+  let held: Held | null = null;
+  let capturing = false;
+  await page.route((url) => url.pathname === "/api/v1/messages", async (route) => {
+    if (route.request().method() !== "GET" || capturing) return route.fallback();
+    capturing = true;
+    const response = await route.fetch();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let fetched!: () => void;
+    const isFetched = new Promise<void>((resolve) => { fetched = resolve; });
+    held = { fetched: isFetched, fulfill: async () => { release(); } };
+    fetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+  await page.goto("/#/log");
+  await expect(page.getByRole("heading", { name: "A photo of the meal" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await expect(page.locator(".card")).toContainText("kcal", { timeout: 10000 });
+  await held!.fetched;
+  // The second turn, in Chat: its own reads answer fresh, and one of them MUST apply before the
+  // stale page lands — the inversion is what the order inside readThread refuses.
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  const fresh = page.waitForResponse((r) => r.url().includes("/api/v1/messages") && r.request().method() === "GET" && r.status() === 200);
+  await say(page, "beta after alpha");
+  await expect.poll(() => userLines(page)).toContain("text:beta after alpha");
+  await fresh;
+  await page.waitForTimeout(250);
+  await held!.fulfill();
+  await page.waitForTimeout(150);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator(".thread")).toContainText("beta after alpha");
+});
+
 test("the chat opens offline, from another tab, with what it last had and a composer that keeps", async ({ inWebApp: page }) => {
   // Round 1 of #708's review: the first draw rethrew its failed read, so Chat was an error screen
   // offline unless it was already open.
