@@ -930,29 +930,45 @@ export async function attachPhotos(
   compression?: number,
   /** The longest edge the angles were resized to (ieat-app#3421); the row's `photo_max_edge` moves to it. */
   maxEdge?: number,
+  /**
+   * The repeat key (kirmalyshev-org/calodex_app#5893): the upload's answer is the count, nothing
+   * more — losing it looks exactly like a failure, and a client that sends again must not land the
+   * same photos twice. OPTIONAL, unlike the billed routes': shipped builds carry none, and a turn
+   * without one behaves exactly as before. Through `once` with no model calls, like the food log:
+   * nothing here is charged, but a replay re-answering the settled count never re-runs the write —
+   * or the limit, which a second execution would now fail.
+   */
+  clientId?: string,
 ): Promise<
   | { kind: "attached"; mealId: string; photos: number }
   | { kind: "too-many"; limit: number }
   | TargetGone
   | { kind: "unsupported-image" }
 > {
-  // Scoped, like every other read: another account's meal id resolves to null, never to their row.
-  const existing = await deps.store.getMeal(userId, mealId);
-  if (!existing) return { kind: "target-gone", on: "correction" };
-  if (images.length === 0) return { kind: "attached", mealId, photos: existing.photos ?? 0 };
+  const work = async (d: EngineDeps) => {
+    // Scoped, like every other read: another account's meal id resolves to null, never to their row.
+    const existing = await d.store.getMeal(userId, mealId);
+    if (!existing) return { kind: "target-gone", on: "correction" } as const;
+    if (images.length === 0) return { kind: "attached", mealId, photos: existing.photos ?? 0 } as const;
 
-  const typed = images.map((bytes) => ({ mime: imageMime(bytes), bytes }));
-  if (typed.some((p) => p.mime === null) || (await Promise.all(images.map(overPixelCeiling))).includes(true)) return { kind: "unsupported-image" };
+    const typed = images.map((bytes) => ({ mime: imageMime(bytes), bytes }));
+    if (typed.some((p) => p.mime === null) || (await Promise.all(images.map(overPixelCeiling))).includes(true)) return { kind: "unsupported-image" } as const;
 
-  const limit = deps.config.maxPhotosPerMeal;
-  const held = existing.photos ?? 0;
-  if (held + images.length > limit) return { kind: "too-many", limit };
+    const limit = d.config.maxPhotosPerMeal;
+    const held = existing.photos ?? 0;
+    if (held + images.length > limit) return { kind: "too-many", limit } as const;
 
-  const photos = await deps.store.appendPhotos(userId, mealId, typed.map((p) => ({ mime: p.mime!, bytes: p.bytes })), compression, maxEdge);
-  // 0 means the meal stopped being the caller's between the read above and the write — deleted, in
-  // practice. Answered as the delete race it is, not as a successful attach of nothing.
-  if (photos === 0) return { kind: "target-gone", on: "correction" };
-  return { kind: "attached", mealId, photos };
+    const photos = await d.store.appendPhotos(userId, mealId, typed.map((p) => ({ mime: p.mime!, bytes: p.bytes })), compression, maxEdge);
+    // 0 means the meal stopped being the caller's between the read above and the write — deleted, in
+    // practice. Answered as the delete race it is, not as a successful attach of nothing.
+    if (photos === 0) return { kind: "target-gone", on: "correction" } as const;
+    return { kind: "attached", mealId, photos } as const;
+  };
+  // Keyless is the shipped iPhone build, and for it nothing may move: `once` arms a clock that
+  // abandons the write at the margin, which is not what those builds get today — so the body runs
+  // on the deps directly, with no clock and no claim. A key is what buys the bound.
+  if (clientId === undefined) return work(deps);
+  return once(deps, userId, clientId, 0, work);
 }
 
 /**
