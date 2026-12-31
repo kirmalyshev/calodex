@@ -5,7 +5,14 @@ export function bindDecimalInput(input: HTMLInputElement, lang: Lang): void {
   input.type = "text";
   input.inputMode = "decimal";
   input.addEventListener("input", () => {
-    const clean = cleanDecimalInput(lang, input.value);
-    if (input.value !== clean) input.value = clean;
+    const raw = input.value;
+    const clean = cleanDecimalInput(lang, raw);
+    if (raw === clean) return;
+    const caret = input.selectionStart;
+    input.value = clean;
+    if (caret !== null) {
+      const next = cleanDecimalInput(lang, raw.slice(0, caret)).length;
+      input.setSelectionRange(next, next);
+    }
   });
 }

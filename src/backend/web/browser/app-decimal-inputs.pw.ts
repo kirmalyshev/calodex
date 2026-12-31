@@ -100,3 +100,20 @@ for (const c of CASES) {
     expect(numberPosts[0]?.protein_g).toBe(30);
   });
 }
+
+test("ru keeps the caret when a decimal mark is typed in the middle", async ({ inWebApp: page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setLang(page, "ru");
+  await page.reload();
+  await page.goto("/#/progress");
+  await expect(page.locator(".prog .plink").first()).toBeVisible();
+  await page.locator(".prog .plink").first().click();
+  const weight = page.locator(".scrim").last().locator("input.wbig");
+  await weight.fill("");
+  await weight.pressSequentially("655");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press(".");
+  await expect(weight).toHaveValue("65,5");
+  await page.keyboard.press("0");
+  await expect(weight).toHaveValue("65,05");
+});

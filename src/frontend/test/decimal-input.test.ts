@@ -8,13 +8,26 @@ import { bindDecimalInput } from "../decimal-input.ts";
 type Listener = () => void;
 const fakeInput = (): HTMLInputElement => {
   const listeners = new Map<string, Listener[]>();
-  return {
-    value: "",
+  let stored = "";
+  const input = {
+    get value() { return stored; },
+    set value(v: string) {
+      stored = v;
+      input.selectionStart = stored.length;
+      input.selectionEnd = stored.length;
+    },
     type: "",
     inputMode: "",
+    selectionStart: 0,
+    selectionEnd: 0,
     addEventListener: (kind: string, fn: Listener) => listeners.set(kind, [...(listeners.get(kind) ?? []), fn]),
     fire: (kind: string) => { for (const fn of listeners.get(kind) ?? []) fn(); },
-  } as unknown as HTMLInputElement & { fire(kind: string): void };
+  };
+  (input as { setSelectionRange?: (start: number, end: number) => void }).setSelectionRange = (start, end) => {
+    input.selectionStart = start;
+    input.selectionEnd = end;
+  };
+  return input as unknown as HTMLInputElement & { fire(kind: string): void };
 };
 
 describe("bindDecimalInput", () => {
@@ -39,6 +52,30 @@ describe("bindDecimalInput", () => {
     input.value = "6a5,,5";
     input.fire("input");
     expect(input.value).toBe("65,5");
+  });
+
+  test("a letter dropped in the middle keeps the caret where the dropped letter was", () => {
+    const input = fakeInput() as HTMLInputElement & { fire(kind: string): void };
+    bindDecimalInput(input, "ru");
+    input.value = "65a5";
+    input.selectionStart = 3;
+    input.selectionEnd = 3;
+    input.fire("input");
+    expect(input.value).toBe("655");
+    expect(input.selectionStart).toBe(2);
+    expect(input.selectionEnd).toBe(2);
+  });
+
+  test("a second mark dropped before the first keeps the caret after the mark typed", () => {
+    const input = fakeInput() as HTMLInputElement & { fire(kind: string): void };
+    bindDecimalInput(input, "ru");
+    input.value = "65.,5";
+    input.selectionStart = 3;
+    input.selectionEnd = 3;
+    input.fire("input");
+    expect(input.value).toBe("65,5");
+    expect(input.selectionStart).toBe(3);
+    expect(input.selectionEnd).toBe(3);
   });
 });
 
