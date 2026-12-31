@@ -774,7 +774,43 @@ test("a photo turn's answered send removes only the photos it sent (#1488)", asy
   await expect(page.locator(".chips .chip")).toHaveCount(1, { timeout: 15000 });
   await expect(page.locator(".thread li.me")).toHaveCount(1, { timeout: 15000 });
 
+  // The row must hold the kept photo BEFORE the reload, or the reload races its save (#1498).
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
   await page.reload();
+  await expectChatOpen(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+});
+
+test("a photo picked during a photo turn's shrink survives a reload before the answer (#1498)", async ({ page }) => {
+  await shrinkGate(page);
+  await enterChat(page, `draft-turnshrink-${Date.now()}`);
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+
+  // The POST is held before the shrink lets go: the answer cannot arrive ahead of the reload.
+  let postSeen!: () => void;
+  const requested = new Promise<void>((r) => { postSeen = r; });
+  let releaseSend!: () => void;
+  const sendGate = new Promise<void>((r) => { releaseSend = r; });
+  await page.route("**/api/v1/meals/photo", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    postSeen();
+    await sendGate;
+    return route.fallback();
+  });
+
+  // The shrink is held: the Send is pressed, and the second pick lands inside the shrink window.
+  await page.evaluate("window.__shrinkHold = true");
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await page.evaluate("window.__shrinkRelease && window.__shrinkRelease()");
+
+  // The POST on the wire means the turn is safe and clearForSend has run: the window is open —
+  // the draft was cleared whole, and the row with the picked photo comes back only with the answer.
+  await requested;
+  await page.reload();
+  releaseSend();
   await expectChatOpen(page);
   await expect(page.locator(".chips .chip")).toHaveCount(1);
 });
