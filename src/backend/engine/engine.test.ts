@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import { OUTCOME_UNKNOWN } from "../../shared/contract.ts";
 import { DEFAULT_ONBOARDING_CONTENT, MAX_APPEND_LINES_PER_BATCH, MAX_PROFILE_TEXT, MAX_USER_LINE, RESTRICTION_TAGS, isMeal, onboardingContentFor, proposalLive, scriptedLine, threadCopyFor, type ActivityLevel, type FoodRef, type MealAnalysis, type MealLogged, type MealUpdated, type PhotoEvent } from "@eait/shared";
@@ -258,16 +258,31 @@ describe("onboarding", () => {
   // the same `ageFrom` Mifflin-St Jeor feeds on, on the server's clock. A client doing the year
   // subtraction itself is off by one for the one hour a year the zones disagree.
   it("sends the account's age on the profile, and no invented number without a birth year", async () => {
-    const userId = await onboard({ birth_year: new Date().getUTCFullYear() - 32 });
-    expect((await profileView(deps, userId))!.age).toBe(32);
-    // The band is the engine's own: what Mifflin-St Jeor refuses is not an age the card may print.
-    const young = await onboard({ birth_year: new Date().getUTCFullYear() - 16 });
-    expect((await profileView(deps, young))!.age).toBe(16);
-    // Cleared is not "unknown age 0": the field goes null and the surface prints nothing.
-    const cleared = await patchProfile(deps, userId, { birth_year: null });
-    expect(cleared?.ok).toBe(true);
-    if (cleared?.ok) expect(cleared.view.age).toBeNull();
-    expect((await profileView(deps, userId))!.age).toBeNull();
+    // The birth-year CHECK subtracts from UTC's year while the shown age counts the server
+    // zone's — the two part for the hour a year the zones disagree (calodex#1503). The clock is
+    // pinned mid-year, where both years agree, and the birth years derive from UTC's, the clock
+    // the check uses.
+    setSystemTime(new Date("2026-06-15T12:00:00Z"));
+    try {
+      const utcYear = new Date().getUTCFullYear();
+      const userId = await onboard({ birth_year: utcYear - 32 });
+      expect((await profileView(deps, userId))!.age).toBe(32);
+      // The band is the engine's own: what Mifflin-St Jeor refuses is not an age the card may print.
+      const young = await onboard({ birth_year: utcYear - 16 });
+      expect((await profileView(deps, young))!.age).toBe(16);
+      // One year under the minimum is refused, not clamped — both sides of the edge.
+      const { userId: kid } = await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+      const under = await patchProfile(deps, kid, { birth_year: utcYear - 15 });
+      expect(under!.ok).toBe(false);
+      if (!under!.ok) expect(under!.rejected.reason).toBe("age-below-minimum");
+      // Cleared is not "unknown age 0": the field goes null and the surface prints nothing.
+      const cleared = await patchProfile(deps, userId, { birth_year: null });
+      expect(cleared?.ok).toBe(true);
+      if (cleared?.ok) expect(cleared.view.age).toBeNull();
+      expect((await profileView(deps, userId))!.age).toBeNull();
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("reports the server's zone year, not UTC's, when the two disagree", async () => {
