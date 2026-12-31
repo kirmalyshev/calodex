@@ -33,7 +33,7 @@ import type {
 import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { blobSrc, eaitIconEl, fitHero, gramMacsEl, optionRowEl, verdictListEl } from "../kit.ts";
-import { failureOf, liveSend, outbox } from "../outbox.ts";
+import { failureOf, liveSend, noAnswer, outbox } from "../outbox.ts";
 import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
@@ -810,7 +810,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (me !== null && files.length > 0) {
       const { maxPhotosPerMeal } = me.limits;
       const stored = focusMeal?.photos ?? 0;
-      if (stored + files.length > maxPhotosPerMeal) { tell(fill(COPY.photosMax, { n: wholeNumbers(lang)(maxPhotosPerMeal) })); return; }
+      // A list that carries its sent key is the repeat of an upload, not a new try: its photos may
+      // already BE in the stored count, so adding them again here refuses the only send that could
+      // answer — and removing one then sends a new key, doubling one. The server decides it.
+      if (attachKey === undefined && stored + files.length > maxPhotosPerMeal) { tell(fill(COPY.photosMax, { n: wholeNumbers(lang)(maxPhotosPerMeal) })); return; }
     }
     turn(async () => {
       liveAnswer = null;
@@ -834,12 +837,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // the draft only when the server answered 'attached'.
         attachKey ??= crypto.randomUUID();
         const key = attachKey;
-        // Durable BEFORE the POST, like the outbox write: a store that refused sends keyless, as today.
-        const sealed = uid === null ? false : await chatDrafts.sealKey(uid, draftPlace, files, key).then(() => true, (err: unknown) => {
-          console.warn("chat draft: key seal failed", err);
-          return false;
-        });
-        if (sealed) form.append("clientId", key);
+        // Durable BEFORE the POST, like the outbox write — but the key goes either way: the seal only
+        // carries it across a reload, and a keyless send that lands with its answer lost is one no
+        // later key can ever take back.
+        form.append("clientId", key);
+        if (uid !== null) await chatDrafts.sealKey(uid, draftPlace, files, key).catch((err: unknown) => console.warn("chat draft: key seal failed", err));
         try {
           await arm();
           await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
@@ -849,12 +851,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           return;
         } catch (e) {
           await arm();
-          if (e instanceof ApiError) {
+          if (e instanceof ApiError && !noAnswer(e)) {
             // The server ANSWERED: the turn is settled under this key and a repeat of it only replays
             // the stored answer — 'too-many' included, which the person may have removed a photo over.
             // The next try is a new turn even for the very same list. A failure with NO answer keeps
-            // the key: nobody knows whether the server took the photos, and the same key is what makes
-            // the repeat cost nothing. The unknown keeps today's words either way.
+            // the key — an offline fetch, and an edge 5xx with no body of ours alike: nobody knows
+            // whether the server took the photos, and the same key is what makes the repeat cost
+            // nothing. The unknown keeps today's words either way.
             attachKey = crypto.randomUUID();
             if (uid !== null) void chatDrafts.sealKey(uid, draftPlace, files, attachKey).catch((err: unknown) => console.warn("chat draft: key rotation failed", err));
           }

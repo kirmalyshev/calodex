@@ -175,3 +175,66 @@ test("too-many answered, one removed, Send goes through under a NEW key", async 
   expect(clientIdOf(posts[1]!)).not.toBeNull();
   expect(clientIdOf(posts[1]!)).not.toBe(clientIdOf(posts[0]!));
 });
+
+test("landed, answer lost, reload, Send crosses the pre-check limit and still lands once", async ({ inWebApp: page }) => {
+  const id = await mealId(page);
+  // One photo on the meal of a limit of four; two more land, and the answer dies on the wire.
+  expect(await photoCount(page, id)).toBe(1);
+
+  const posts: (string | null)[] = [];
+  await page.route(`**/api/v1/meals/${id}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts.push(route.request().postData());
+    if (posts.length > 1) return route.fallback();
+    await route.fetch();
+    return route.abort("connectionreset").catch(() => {});
+  });
+
+  await page.goto(`/#/chat?focus=${id}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles([FIXTURE, FIXTURE]);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect.poll(() => photoCount(page, id), { timeout: 10000 }).toBe(3);
+
+  // The reload reads the count WITH the landed two: the composer's pre-check sees 3 + 2 over the
+  // limit of 4 and would refuse to send at all — but this list is the keyed repeat, not a new try.
+  await page.reload();
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect.poll(() => posts.length, { timeout: 10000 }).toBe(2);
+  // once() replays the stored 'attached': the count does not move and the composer clears.
+  await expect(page.locator(".chips .chip")).toHaveCount(0, { timeout: 10000 });
+  expect(await photoCount(page, id)).toBe(3);
+  expect(clientIdOf(posts[1]!)).not.toBeNull();
+  expect(clientIdOf(posts[1]!)).toBe(clientIdOf(posts[0]!));
+});
+
+test("a bare 502 after the photos landed is no answer: Send repeats under the same key", async ({ inWebApp: page }) => {
+  const id = await mealId(page);
+  const before = await photoCount(page, id);
+
+  // The edge, not the server: a 502 with no body of ours says nothing about whether the upload landed.
+  const posts: (string | null)[] = [];
+  await page.route(`**/api/v1/meals/${id}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts.push(route.request().postData());
+    if (posts.length > 1) return route.fallback();
+    await route.fetch();
+    return route.fulfill({ status: 502, contentType: "text/plain", body: "Bad Gateway" });
+  });
+
+  await focusedWithPhoto(page, id);
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect.poll(() => photoCount(page, id), { timeout: 10000 }).toBe(before + 1);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect.poll(() => posts.length, { timeout: 10000 }).toBe(2);
+  // Nobody answered, so the key must not rotate: the repeat replays 'attached' and lands nothing twice.
+  await expect(page.locator(".chips .chip")).toHaveCount(0, { timeout: 10000 });
+  expect(await photoCount(page, id)).toBe(before + 1);
+  expect(clientIdOf(posts[1]!)).toBe(clientIdOf(posts[0]!));
+});
