@@ -722,9 +722,19 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     sendingPhotos.length === 0 ? [...attached] : attached.filter((photo) => !sendingPhotos.includes(photo));
   /** Persist the composer's unfinished state under this account alone. Best-effort: a full or
       refused store must not break the composer, and the error never carries what she typed. */
+  // Nothing is written until the person changes something (#1476): the opening arm() only draws,
+  // or a composer whose read FAILED would delete the rows it could not read. `photosUnknown` is
+  // that failed read exactly: typing then writes the words row alone, and the stored photos row
+  // is left in place until she picks or removes an attachment, or sends.
+  let draftDirty = false;
+  let photosUnknown = false;
   const saveDraft = (): Promise<void> => {
-    if (uid === null) return Promise.resolve();
-    return chatDrafts.save(uid, draftPlace, words.value, draftPhotos()).catch((err: unknown) => console.warn("chat draft: save failed", err));
+    if (uid === null || !draftDirty) return Promise.resolve();
+    // The key rides along so a cross-tab rewrite of the photos row keeps it when the list is the
+    // one it was sealed for (#1476) — never when a send holds photos out, since the saved list is
+    // then a part of what the key was bound to.
+    const keyParam = sendingPhotos.length === 0 ? attachKey : undefined;
+    return chatDrafts.save(uid, draftPlace, words.value, photosUnknown ? null : draftPhotos(), keyParam).catch((err: unknown) => console.warn("chat draft: save failed", err));
   };
   const clearDraft = async (): Promise<void> => {
     if (uid === null) return;
@@ -750,7 +760,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       x.disabled = lockedSend();
       x.setAttribute("aria-label", fill(shellCopyFor(lang).removeFile, { name: f.name }));
       x.append(el("i", "ico i-x"));
-      x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); attachKey = undefined; arm(); });
+      x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); attachKey = undefined; draftDirty = true; arm(); });
       chip.append(el("i", "ico i-file"), label, x);
       return chip;
     }));
@@ -770,7 +780,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     ? attachMic({
       form: comp.form, field: cfield, words, send, add: comp.add,
       armed: () => attached.length > 0 || words.value.trim() !== "",
-      onChange: () => arm(),
+      onChange: () => { draftDirty = true; arm(); },
       placeholder: composerPlaceholder,
       enabled: () => !lockedSend(),
     })
@@ -779,6 +789,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // an empty composer, never somebody else's words: the store key and the row both name the user.
   const keptDraft = uid === null ? null : await chatDrafts.load(uid, draftPlace).catch((err: unknown) => {
     console.warn("chat draft: read failed", err);
+    photosUnknown = true;
     return null;
   });
   if (keptDraft !== null) {
@@ -789,10 +800,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const attach = (files: File[]): void => {
     attached = [...attached, ...files];
     attachKey = undefined;
+    draftDirty = true;
+    photosUnknown = false;
     arm();
   };
   picker.addEventListener("change", () => { attach([...(picker.files ?? [])]); picker.value = ""; });
-  words.addEventListener("input", arm);
+  words.addEventListener("input", () => { draftDirty = true; arm(); });
   words.addEventListener("paste", (e) => {
     const images = [...(e as ClipboardEvent).clipboardData?.files ?? []].filter((f) => f.type.startsWith("image/"));
     if (images.length === 0) return;
@@ -847,6 +860,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
           attached = [];
           attachKey = undefined;
+          // The answered send IS a change: the photos left the composer, and after a reload that
+          // restored the draft untouched the gate would otherwise hold this arm() back — the row
+          // would stay, key and all, and the chip would be back at the next draw (#1476).
+          draftDirty = true;
           arm();
           return;
         } catch (e) {
@@ -882,7 +899,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           attached = [];
           arm();
           return saved;
-        } catch (e) { sendingPhotos = []; words.value = text; await arm(); throw e; }
+        } catch (e) { sendingPhotos = []; words.value = text; draftDirty = true; await arm(); throw e; }
         finally { sendingPhotos = []; }
       }
       try {
@@ -891,7 +908,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           capturedAt: new Date().toISOString(),
           ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
         }, false, clearForSend);
-      } catch (e) { words.value = text; await arm(); throw e; }
+      } catch (e) { words.value = text; draftDirty = true; await arm(); throw e; }
     }, false);
   });
   arm();
