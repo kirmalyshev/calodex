@@ -82,12 +82,18 @@ test("a send with no answer is tried twice in all — the live attempt and one d
     posts += 1;
     return route.abort("connectionreset");
   });
+  // Counted AT THE NETWORK LAYER and only from the press: the load's own reads are over by then.
+  let profiles = 0;
+  page.on("request", (r) => { if (r.method() === "GET" && /\/api\/v1\/profile$/.test(r.url())) profiles += 1; });
   await say(page, "how did my week go?");
   // Live attempt, then the kept turn's one drain. A flush provoked by the send's own end would
   // queue a second drain behind the first and post a third time (#1486).
   await expect.poll(() => posts, { timeout: 10000 }).toBe(2);
   await page.waitForTimeout(3000);
   expect(posts).toBe(2);
+  // One /profile read in all: the send's own tail flush, the one drain that must run. A flush the
+  // lift listener provokes while every entry is still a live send returns before its read (#1486).
+  expect(profiles).toBe(1);
 });
 
 test("a send on another screen goes live beside one still on the wire, not into its queue", async ({ inWebApp: page }) => {
