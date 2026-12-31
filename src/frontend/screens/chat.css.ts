@@ -91,8 +91,14 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .failmenu:popover-open { display: flex; }
 .failmenu .cta.bad { color: var(--bad); }
 
-/* focus mode: her meal, with the × that leaves it */
-.focus-meal .fx { position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; background: none; box-shadow: none; }
+/* focus mode: her meal, with the × that leaves it. The × has a column of its own, centred on the
+   card, and the figure stands under the name, so neither is ever under the other (chat-focus). The
+   bubble is wider by that column; the .thread > li.me rule sets the display this overrides. */
+.thread > li.me.focus-meal { display: grid; grid-template-columns: minmax(0, 1fr) 44px; column-gap: 4px;
+  width: calc(min(80%, 360px) + 48px); max-width: 100%; }
+.focus-meal > * { grid-column: 1; }
+.focus-meal .card .row.between { flex-direction: column; align-items: flex-start; }
+.focus-meal .fx { grid-column: 2; grid-row: 1; align-self: center; width: 44px; height: 44px; background: none; box-shadow: none; }
 
 /* The composer sits ON the ground (the boards' pinned row): .comp's own --bg cover is the
    page's, not the chat's. */
