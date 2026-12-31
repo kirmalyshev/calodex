@@ -50,7 +50,7 @@ test("a weigh-in typed on Progress lands on the chart", async ({ inWebApp: page 
   // opens the inline field, Save writes the weigh-in — `PATCH /v1/profile` under it either way —
   // and the card redraws with it (ieat-app#1518: weight lives on Progress only).
   await page.getByRole("button", { name: "Log weight" }).click();
-  await page.getByRole("spinbutton", { name: "Weight" }).fill("80");
+  await page.getByRole("textbox", { name: "Weight" }).fill("80");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".prog .wnum .d28").first()).toHaveText("80");
   await expect(page.locator(".pgraph.wl circle")).toHaveCount(0);
@@ -70,13 +70,13 @@ test("an account whose log is empty draws the empty card — a dash, not a phant
   await expect(page.locator(".pgraph.wl")).toBeVisible();
   await expect(page.locator(".pgraph.wl circle")).toHaveCount(0);
   await page.getByRole("button", { name: "Log a weight to see your trend" }).click();
-  await expect(page.getByRole("spinbutton", { name: "Weight" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Weight" })).toBeVisible();
   // The weigh-in is a scrim panel since #474 — Esc closes it before the BMI card's door opens it.
   await page.keyboard.press("Escape");
   await expect(page.locator(".scrim")).toHaveCount(0);
   // The BMI card's own empty half reads the same invitation.
   await page.getByRole("button", { name: "Log a weight to see your BMI" }).click();
-  await expect(page.getByRole("spinbutton", { name: "Weight" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Weight" })).toBeVisible();
 });
 
 test("a fresh account draws the one-dot card — no invented trend", async ({ inWebApp: page }) => {
@@ -87,7 +87,7 @@ test("a fresh account draws the one-dot card — no invented trend", async ({ in
   await expect(page.locator(".pgraph.wl circle")).toHaveCount(1);
   await expect(page.locator(".pgraph.wl path")).toHaveCount(0);
   await page.getByRole("button", { name: "Log another weight to see your trend" }).click();
-  await expect(page.getByRole("spinbutton", { name: "Weight" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Weight" })).toBeVisible();
 });
 
 test("a week with nothing logged says so, and invites no photo on a card that cannot be tapped", async ({ inWebApp: page }) => {

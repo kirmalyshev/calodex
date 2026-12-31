@@ -8,11 +8,12 @@
 import { NUMBERS_MAX_GRAMS, NUMBERS_MAX_KCAL, NUMBERS_MAX_SODIUM_MG, NUMBERS_NAME_MAX } from "../../shared/contract.ts";
 import { foodSearchCopyFor } from "../../shared/app/food-search-copy.ts";
 import { numbersCopyFor } from "../../shared/app/numbers-copy.ts";
-import { UNIT_KCAL, spellUnit, kcalNumbers } from "../../shared/lang.ts";
+import { UNIT_KCAL, parseDecimalInput, spellUnit, kcalNumbers } from "../../shared/lang.ts";
 import type { Lang } from "../../shared/types.ts";
 import { ApiError, api } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { COPY, el } from "../shell.ts";
+import { bindDecimalInput } from "../decimal-input.ts";
 
 export interface NumbersOpts {
   lang: Lang;
@@ -31,11 +32,10 @@ const MAX: Record<Key, number> = {
   satfat_g: NUMBERS_MAX_GRAMS, fiber_g: NUMBERS_MAX_GRAMS, sugar_g: NUMBERS_MAX_GRAMS, sodium_mg: NUMBERS_MAX_SODIUM_MG,
 };
 
-/** Typed text → a number; null when empty (not zero), NaN when it is not a non-negative number. A comma is a point. */
-const parse = (v: string): number | null => {
-  const t = v.trim().replace(",", ".");
-  if (t === "") return null;
-  const n = Number(t);
+/** Typed text → a number; null when empty (not zero), NaN when it is not a non-negative number. */
+const parse = (lang: Lang, v: string): number | null => {
+  if (v.trim() === "") return null;
+  const n = parseDecimalInput(lang, v);
   return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
 };
 
@@ -69,8 +69,7 @@ export function numbersSheet(o: NumbersOpts): HTMLElement {
     for (const [k, label, unit] of rows) {
       const row = el("label", "nf-row");
       const input = el("input", "nf-num") as HTMLInputElement;
-      input.type = "text";
-      input.inputMode = "decimal";
+      bindDecimalInput(input, o.lang);
       input.placeholder = "—";
       input.setAttribute("aria-label", label);
       inputs[k] = input;
@@ -98,7 +97,7 @@ export function numbersSheet(o: NumbersOpts): HTMLElement {
   const say = (text: string): void => { note.textContent = text; note.hidden = text === ""; };
   log.addEventListener("click", async () => {
     if (busy) return;
-    const v = (k: Key): number | null => parse(inputs[k].value);
+    const v = (k: Key): number | null => parse(o.lang, inputs[k].value);
     const kcal = v("kcal"), protein_g = v("protein_g"), carbs_g = v("carbs_g"), fat_g = v("fat_g");
     const bad = (Object.keys(MAX) as Key[]).some((k) => { const x = v(k); return x !== null && (Number.isNaN(x) || x > MAX[k]); });
     const nm = name.value.trim();

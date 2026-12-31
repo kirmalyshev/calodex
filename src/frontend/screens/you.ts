@@ -16,7 +16,7 @@ import { subscriptionSourceNote } from "../subscription-source.ts";
 import { localDate } from "../../shared/dates.ts";
 import { subscriptionState, TRIAL_DAYS } from "../../shared/entitlement.ts";
 import { PROVIDER_NAME, signsIn } from "../../shared/contract.ts";
-import { countText, dayMonthAt, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers, listConjunction, numbers, spellUnit, weekdayDayMonthAt, wholeNumbers } from "../../shared/lang.ts";
+import { countText, dayMonthAt, decimalInputNumbers, LANG_LABEL, LANGS_READY, UNIT_KCAL, kcalNumbers, listConjunction, numbers, parseDecimalInput, spellUnit, weekdayDayMonthAt, wholeNumbers } from "../../shared/lang.ts";
 import {
   countryLabel, countryMatches, countryOptions, medicalOptionValues, screenOptions, screenOptionValues,
 } from "../../shared/onboarding.ts";
@@ -66,6 +66,7 @@ import {
 } from "../shell.ts";
 import { profileBar } from "../shell.ts";
 import { goalPrefsCard } from "./goal.ts";
+import { bindDecimalInput } from "../decimal-input.ts";
 
 /** How long Settings waits for the assistants card before it draws its rows without it. */
 const ASSISTANTS_WAIT_MS = 1000;
@@ -532,9 +533,10 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
     // becomes a back chevron, and there is one Save at a time (the board: Profile › Nutrition goals).
     let goalsPage = false;
     const backToRows = (): void => { goalsPage = false; setPage(you.phone.profileTitle, null); drawRows(); };
+    const targetText = (kg: number | null): string => kg === null ? "" : decimalInputNumbers(lang)(weightDisplayValue(kg, units()));
     const draft: Draft = {
       goal: p.goal,
-      target: p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "",
+      target: targetText(p.target_weight_kg),
       activity: p.activity,
       country: p.country,
       diet: dietsOf(p.restrictions),
@@ -590,11 +592,13 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       }
     };
 
+    const targetValid = (): boolean => draft.target === "" || Number.isFinite(parseDecimalInput(lang, draft.target));
+
     const dirty = (): boolean =>
       draft.goal !== p.goal ||
       draft.activity !== p.activity ||
       draft.country !== p.country ||
-      draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "") ||
+      draft.target !== targetText(p.target_weight_kg) ||
       draft.diet.join(",") !== dietsOf(p.restrictions).join(",") ||
       draft.medical.join(",") !== medicalOptionsOf(p.restrictions).join(",");
 
@@ -734,14 +738,11 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
       tbox.append(thead);
       if (open === "target") {
         const field = document.createElement("input");
-        field.type = "number";
-        field.step = "0.1";
-        field.min = "0";
-        field.inputMode = "decimal";
+        bindDecimalInput(field, lang);
         field.className = "pfield";
         field.setAttribute("aria-label", you.phone.targetLabel);
         field.value = draft.target;
-        field.addEventListener("input", () => { draft.target = field.value; save.disabled = !dirty() || saving; });
+        field.addEventListener("input", () => { draft.target = field.value; save.disabled = !dirty() || saving || !targetValid(); });
         const frow = el("div", "pfieldrow");
         frow.append(field, el("span", "m", spellUnit(lang, imperial ? "lb" : "kg")));
         tbox.append(frow);
@@ -790,20 +791,20 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         };
       })));
 
-      save.disabled = !dirty() || saving;
+      save.disabled = !dirty() || saving || !targetValid();
       body.append(notice, save);
     }
 
     save.addEventListener("click", async () => {
-      if (!dirty() || saving) return;
+      if (!dirty() || saving || !targetValid()) return;
       saving = true;
       save.disabled = true;
       const patchBody: Record<string, unknown> = {};
       if (draft.goal !== p.goal) patchBody.goal = draft.goal;
       if (draft.activity !== p.activity) patchBody.activity = draft.activity;
       if (draft.country !== p.country) patchBody.country = draft.country;
-      if (draft.target !== (p.target_weight_kg !== null ? String(weightDisplayValue(p.target_weight_kg, units())) : "")) {
-        patchBody.target_weight_kg = draft.target === "" ? null : weightToKg(units(), Number(draft.target));
+      if (draft.target !== targetText(p.target_weight_kg)) {
+        patchBody.target_weight_kg = draft.target === "" ? null : weightToKg(units(), parseDecimalInput(lang, draft.target));
       }
       if (draft.diet.join(",") !== dietsOf(p.restrictions).join(",")) patchBody.diet = [...draft.diet];
       const medNow = medicalOptionsOf(p.restrictions);
@@ -839,14 +840,14 @@ export async function youScreen(frame: Frame, mode: "profile" | "settings" = "pr
         const words = r?.reason === "target-weight-below-healthy-bmi" && r.minHealthyKg !== undefined
           ? fill(you.web.belowHealthy, { kg: n(r.minHealthyKg) })
           : (r?.reason === "target-against-goal" && draft.goal !== null && p.weight_kg !== null
-            ? checkDirection(draft.goal, p.weight_kg, weightToKg(units(), Number(draft.target)), lang,
+            ? checkDirection(draft.goal, p.weight_kg, weightToKg(units(), parseDecimalInput(lang, draft.target)), lang,
               (content ?? onboardingContentFor(lang)).refusals, units())?.line : undefined)
           ?? keptWords(err, you.web.saveFailedBody);
         notice.replaceChildren(el("b", "", you.web.saveFailedTitle), el("span", "t13 m", words));
         notice.hidden = false;
       } finally {
         saving = false;
-        save.disabled = !dirty();
+        save.disabled = !dirty() || !targetValid();
       }
     });
 
