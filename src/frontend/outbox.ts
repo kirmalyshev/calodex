@@ -11,7 +11,8 @@
 
 import { createOutbox, createOutboxOrder, type Outbox, type Queued } from "../shared/outbox.ts";
 import {
-  PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS, clientModelTimeoutMs, uploadAllowanceMs,
+  PHOTO_MODEL_CALLS, SERVER_LLM_TIMEOUT_MS, TEXT_MODEL_CALLS,
+  clientModelTimeoutMs, uploadAllowanceMs,
 } from "../shared/contract.ts";
 import { isRefusal, type RefusedTurn } from "../shared/results.ts";
 import type { IDEMPOTENCY_KEY, MessageLast, MessageRequest, MessageResponse, OUTCOME_UNKNOWN, PhotoLast, ROUTES } from "@eait/shared/contract";
@@ -150,12 +151,25 @@ export const holdWhileUpdating = (is: (mealId: string) => boolean, reread: () =>
 export const outboxOrder = createOutboxOrder();
 
 /**
+ * The ids this tab is sending LIVE from entries it has already kept. Volatile on purpose: a reload
+ * ends the live send, and the loaded entry is then the ordinary waiting turn that must drain.
+ */
+const liveSends = new Set<string>();
+export const noteLiveSend = (id: string): void => { liveSends.add(id); };
+export const finishLiveSend = (id: string): void => { liveSends.delete(id); };
+/** Whether the entry is the one its own tab is sending now — drawn by the busy turn, not as a second kept bubble. */
+export const liveSend = (id: string): boolean => liveSends.has(id);
+
+/**
  * The web outbox's one drain predicate, exported so the behavioural test exercises IT rather than
  * the source text (#4650): typed turns wait behind either live typed shape; a kept correction also
  * waits while its own meal is being updated (calodex_app#4361). Every Resend and drain asks here.
+ * The entry a LIVE send owns waits too. Age alone holds nothing: the server never forgets a turn's
+ * id — only the answer is swept — so a replay is always safe, however late it leaves.
  */
-export const outboxWaits = (entry: Pick<WebQueued, "kind" | "capturedAt" | "focusMealId">): boolean =>
-  outboxOrder.waits(entry) || (entry.focusMealId !== undefined && mealBusy(entry.focusMealId));
+export const outboxWaits = (entry: Pick<WebQueued, "id" | "kind" | "capturedAt" | "focusMealId">): boolean =>
+  liveSends.has(entry.id)
+  || outboxOrder.waits(entry) || (entry.focusMealId !== undefined && mealBusy(entry.focusMealId));
 
 export const outbox: Outbox<File> = createOutbox<File>({
   load: async () => (await idb<WebQueued[] | undefined>("readonly", (s) => s.get(KEY))) ?? [],

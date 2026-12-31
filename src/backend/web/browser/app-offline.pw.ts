@@ -41,6 +41,111 @@ async function say(page: Page, words: string) {
 // still-queued kind only.
 const waiting = (page: Page) => page.locator(".thread li.me.pending");
 
+/** Hold the first POST of one route before it reaches the server, then kill it after a reload. */
+async function holdFirstPost(page: Page, path: string): Promise<{ requested: Promise<void>; release: () => void }> {
+  let release!: () => void;
+  let seen!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  let posts = 0;
+  await page.route(`**/api/v1/${path}`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (posts > 1) return route.fallback();
+    seen();
+    await gate;
+    await route.abort("connectionreset").catch(() => {});
+  });
+  return { requested, release };
+}
+
+test("a text send already on the wire survives a reload, without a second bubble or a kept notice", async ({ inWebApp: page }) => {
+  const held = await holdFirstPost(page, "messages");
+  await say(page, "how did my week go?");
+  await held.requested;
+  // The live draw is her ONE busy bubble; nothing is already drawn as a second, queued copy.
+  await expect(page.locator(".thread li.me", { hasText: "how did my week go?" })).toHaveCount(1);
+  await expect(page.locator(".notice", { hasText: KEPT })).toHaveCount(0);
+
+  await page.reload();
+  held.release();
+  await expect.poll(() => userLines(page)).toEqual(["text:how did my week go?"]);
+  await expect(page.locator(".thread li.me", { hasText: "how did my week go?" })).toHaveCount(1);
+  await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toHaveCount(1);
+  await expect(page.locator(".compose .box")).toHaveValue("");
+});
+
+test("a send with no answer is tried twice in all — the live attempt and one drain, not more", async ({ inWebApp: page }) => {
+  let posts = 0;
+  await page.route("**/api/v1/messages", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    return route.abort("connectionreset");
+  });
+  await say(page, "how did my week go?");
+  // Live attempt, then the kept turn's one drain. A flush provoked by the send's own end would
+  // queue a second drain behind the first and post a third time (#1486).
+  await expect.poll(() => posts, { timeout: 10000 }).toBe(2);
+  await page.waitForTimeout(3000);
+  expect(posts).toBe(2);
+});
+
+test("a send on another screen goes live beside one still on the wire, not into its queue", async ({ inWebApp: page }) => {
+  const held = await holdFirstPost(page, "messages");
+  await say(page, "how did my week go?");
+  await held.requested;
+
+  // The chat turn is still out when the log's photo send starts: it is its OWN live send, with the
+  // result screen its answer draws — not a kept turn joining the queue behind the chat's.
+  await page.goto("/#/log");
+  await expect(page.getByRole("heading", { name: "A photo of the meal" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await expect(page.locator(".card")).toContainText("kcal", { timeout: 10000 });
+  expect(page.url()).toContain("#/log");
+  held.release();
+});
+
+test("a new photo send already on the wire survives a reload", async ({ inWebApp: page }) => {
+  const held = await holdFirstPost(page, "meals/photo");
+  await photo(page, "lunch through a reload");
+  await held.requested;
+  await expect(page.locator(".thread li.me", { hasText: "lunch through a reload" })).toHaveCount(1);
+
+  await page.reload();
+  held.release();
+  await expect.poll(async () => (await server<DayResponse>(page, "/diary/day")).meals.length).toBe(1);
+  expect(await userLines(page)).toEqual(["photo:lunch through a reload"]);
+  await expect(page.locator(".thread li.me", { hasText: "lunch through a reload" })).toHaveCount(1);
+});
+
+test("a reload after the server already took the photo id still leaves one meal and one thread turn", async ({ inWebApp: page }) => {
+  // The server cannot tell WHICH request first carried an id. This first upload is the turn it
+  // already took; the browser's in-flight send below is the same turn, interrupted by the reload.
+  const id = crypto.randomUUID();
+  await page.evaluate((fixed) => { crypto.randomUUID = () => fixed as ReturnType<Crypto["randomUUID"]>; }, id);
+  const first = await page.request.post("/api/v1/meals/photo", {
+    headers: { authorization: `Bearer ${await sessionToken(page)}` },
+    multipart: {
+      photo: { name: "m.png", mimeType: "image/png", buffer: readFileSync(FIXTURE) },
+      caption: "lunch the server already took", clientId: id, capturedAt: new Date().toISOString(),
+    },
+  });
+  expect(first.status()).toBe(200);
+
+  const held = await holdFirstPost(page, "meals/photo");
+  await photo(page, "lunch the server already took");
+  await held.requested;
+  await page.reload();
+  held.release();
+
+  await expect.poll(() => userLines(page)).toEqual(["photo:lunch the server already took"]);
+  expect((await server<DayResponse>(page, "/diary/day")).meals).toHaveLength(1);
+  await expect(page.locator(".thread li.me", { hasText: "lunch the server already took" })).toHaveCount(1);
+  // A photo's answer is its meal card inside HER one bubble, not a separate coach line.
+  await expect(page.locator(".thread li.me", { hasText: "lunch the server already took" }).locator(".card")).toHaveCount(1);
+});
+
 test("a photo and a message sent offline wait in the thread, and go once, in order, when the connection is back", async ({ inWebApp: page }) => {
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
   await page.context().setOffline(true);
@@ -220,6 +325,147 @@ test("signing out takes the kept turns with it", async ({ inWebApp: page }) => {
     };
   })`);
   expect(kept).toBe(0);
+});
+
+test("an answer that lands while another screen is up is in the thread Chat opens offline", async ({ inWebApp: page }) => {
+  // Forced shape of the flaky "chat opens offline" red: the send's round trip is held until Home
+  // is up, so the answer and the discard of the kept copy both happen with Chat unmounted.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let seen!: () => void;
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  let posts = 0;
+  await page.route("**/api/v1/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (posts > 1) return route.fallback();
+    seen();
+    await gate;
+    return route.fallback();
+  });
+  await logMeal(page);
+  await page.reload();
+  await expect(page.locator(".thread li").first()).toBeVisible();
+  await say(page, "how did my week go?");
+  await requested;
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  // The refresh the answer triggers IS the fix: the turn is in the remembered thread before its
+  // kept copy goes. Waiting for it is not test timing — offline before it lands measures nothing.
+  const refreshed = page.waitForResponse((r) => r.url().includes("/api/v1/messages") && r.request().method() === "GET" && r.status() === 200);
+  release();
+  await expect.poll(() => userLines(page)).toContain("text:how did my week go?");
+  await refreshed;
+  // And its one copy is gone: the turn is in the thread once, never both there and held. Polled:
+  // the refresh's response landing and the discard behind it are not one moment.
+  await expect.poll(async () => page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open("eait", 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const req = open.result.transaction("outbox").objectStore("outbox").get("entries");
+      req.onsuccess = () => resolve((req.result || []).length);
+      req.onerror = () => reject(req.error);
+    };
+  })`)).toBe(0);
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator(".thread")).toContainText("how did my week go?");
+});
+
+test("an answer the drain replays while another screen is up is in the thread Chat opens offline", async ({ inWebApp: page }) => {
+  // The drain's shape of the same gap: the turn is KEPT offline, the connection comes back while
+  // Home is up, and the replay's answer lands with Chat unmounted — its kept copy already gone.
+  await logMeal(page);
+  await page.reload();
+  await expect(page.locator(".thread li").first()).toBeVisible();
+  await page.context().setOffline(true);
+  await say(page, "a slice of rye bread");
+  await expect(waiting(page)).toHaveCount(1);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  // Back online the drain replays it; the refresh the answer triggers IS the fix, so wait for it.
+  const refreshed = page.waitForResponse((r) => r.url().includes("/api/v1/messages") && r.request().method() === "GET" && r.status() === 200);
+  await page.context().setOffline(false);
+  await expect.poll(() => userLines(page)).toContain("text:a slice of rye bread");
+  await refreshed;
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator(".thread")).toContainText("a slice of rye bread");
+});
+
+test("a thread read that never answers does not hold the answer back", async ({ inWebApp: page }) => {
+  // The read behind an answered send is a TAIL, not a part of the send: hung, it must not hold the
+  // result screen, the controls or the next send (#327's shape, one door down). Only the FIRST read
+  // after arming hangs — a draw's later read must still answer, or nothing after this is measured.
+  await expect(page.locator(".compose .box")).toBeVisible();
+  let hung = false;
+  await page.route((url) => url.pathname === "/api/v1/messages", async (route) => {
+    if (route.request().method() !== "GET" || hung) return route.fallback();
+    hung = true;
+    await new Promise<void>(() => {});
+  });
+  await page.goto("/#/log");
+  await expect(page.getByRole("heading", { name: "A photo of the meal" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  // The result is the proof the send returned without waiting for the read: hung, it draws anyway.
+  await expect(page.locator(".card")).toContainText("kcal", { timeout: 10000 });
+  expect(page.url()).toContain("#/log");
+  // And the composer answers again: a typed turn in Chat goes out while the read still hangs.
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await say(page, "still listening?");
+  await expect.poll(() => userLines(page)).toContain("text:still listening?");
+});
+
+test("a thread page that lands late does not remove a newer line", async ({ inWebApp: page }) => {
+  // Two reads of the thread answer out of order: the older one's page is STALE — fetched before
+  // the second turn landed — and applying it over the newer one would take the turn out of the
+  // thread Chat remembers. A photo on #/log is the first turn: the tail behind its answer is then
+  // the ONLY thread read on the wire, so the held one is never a draw a composer waits for. Its
+  // content is fetched at once (before the second turn exists) and fulfilled LATE.
+  await expect(page.locator(".compose .box")).toBeVisible();
+  type Held = { fulfill: () => Promise<void>; fetched: Promise<void> };
+  let held: Held | null = null;
+  let capturing = false;
+  await page.route((url) => url.pathname === "/api/v1/messages", async (route) => {
+    if (route.request().method() !== "GET" || capturing) return route.fallback();
+    capturing = true;
+    const response = await route.fetch();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let fetched!: () => void;
+    const isFetched = new Promise<void>((resolve) => { fetched = resolve; });
+    held = { fetched: isFetched, fulfill: async () => { release(); } };
+    fetched();
+    await gate;
+    await route.fulfill({ response });
+  });
+  await page.goto("/#/log");
+  await expect(page.getByRole("heading", { name: "A photo of the meal" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await expect(page.locator(".card")).toContainText("kcal", { timeout: 10000 });
+  await held!.fetched;
+  // The second turn, in Chat: its own reads answer fresh, and one of them MUST apply before the
+  // stale page lands — the inversion is what the order inside readThread refuses.
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  const fresh = page.waitForResponse((r) => r.url().includes("/api/v1/messages") && r.request().method() === "GET" && r.status() === 200);
+  await say(page, "beta after alpha");
+  await expect.poll(() => userLines(page)).toContain("text:beta after alpha");
+  await fresh;
+  await page.waitForTimeout(250);
+  await held!.fulfill();
+  await page.waitForTimeout(150);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator(".thread")).toContainText("beta after alpha");
 });
 
 test("the chat opens offline, from another tab, with what it last had and a composer that keeps", async ({ inWebApp: page }) => {

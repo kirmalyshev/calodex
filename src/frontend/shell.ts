@@ -39,13 +39,13 @@ import type { Lang } from "../shared/types.ts";
 import type { MealAnalysis, MealProposed, MealRecord } from "@eait/shared";
 import { currentBrand } from "../shared/brand.ts";
 import type {
-  ChatEntry, MessageResponse, OUTCOME_UNKNOWN, PendingResponse, PhotoLast,
+  ChatEntry, ChatHistoryResponse, MessageResponse, OUTCOME_UNKNOWN, PendingResponse, PhotoLast,
   DayResponse, DaysResponse, ProfileResponse, ROUTES,
 } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
 import { blobSrc, ctaEl, eaitMarkEl, fitHero, gramMacsEl, kitEl, verdictListEl } from "./kit.ts";
 import { fillCopy as fill, webCopyFor, type WebCopy } from "./copy.ts";
-import { rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
+import { finishLiveSend, liveSend, noteLiveSend, rereadUpdating, failureOf, noAnswer, outbox, outboxOrder, sendDeadlineMs, sendTurn, setModelCallTimeout, type WebQueued } from "./outbox.ts";
 import { routeBase } from "./route.ts";
 import { markPostAnalysisPaywall, postAnalysisPaywallDue, webDockBlocked, webSells } from "./free-analyses.ts";
 import * as analytics from "./analytics.ts";
@@ -324,6 +324,44 @@ export const setHeldProposal = (p: MealProposed | null): void => { held = p; };
 let lastThread: ChatEntry[] = [];
 export const lastThreadEntries = (): ChatEntry[] => lastThread;
 export const setLastThread = (entries: ChatEntry[]): void => { lastThread = entries; };
+
+/** A few seconds, and a thread read is the failed read it would become: never a lock on anything. */
+const THREAD_READ_MS = 5_000;
+let threadIssued = 0;
+let threadApplied = 0;
+/**
+ * The server's thread, read into memory IN ORDER. Chat's draw, the tail behind an answered send and
+ * the drain's sent event all read it here: a page applies only over reads that started EARLIER, so a
+ * slow old page landing late never takes a newer line out of what Chat remembers. It THROWS what the
+ * read threw — remembering nothing is each caller's own decision.
+ */
+export const readThread = async (signal?: AbortSignal): Promise<ChatHistoryResponse> => {
+  const mine = ++threadIssued;
+  const page = await api<ChatHistoryResponse>(`${MESSAGES}?limit=30`, signal === undefined ? {} : { signal });
+  if (mine > threadApplied) { threadApplied = mine; setLastThread(page.entries); }
+  return page;
+};
+
+/**
+ * The tail an answered send does NOT wait for. The turn must be in the thread Chat remembers before
+ * its kept copy goes — an offline Chat opens from that memory alone — but nothing the user is looking
+ * at may wait on it: BOUNDED, because a read that never settles is the #327 defect one door down.
+ * The live mark lasts until the tail ends on EVERY exit, so nothing draws the turn twice and no drain
+ * takes the copy meanwhile; a read that failed leaves the copy WAITING and asks for a flush — the
+ * replay carries the same id, answers for free, and ends by discarding it — or it would lie there as
+ * a kept line until something else drained it.
+ */
+const rememberAnswered = async (entry: WebQueued): Promise<void> => {
+  const page = await readThread(AbortSignal.timeout(THREAD_READ_MS)).catch(() => null);
+  try {
+    // A failed discard is not a second meal — the replay carries this same id — but it may draw
+    // once more until its drain replays the answer.
+    if (page !== null) await outbox.discard(entry.id).catch((err: unknown) => console.warn("[outbox] answered keep not discarded:", err));
+  } finally {
+    finishLiveSend(entry.id);
+  }
+  if (page === null) void flush();
+};
 
 /**
  * The turn still out, and what it said if its screen was gone by the time it answered (#529).
@@ -918,7 +956,8 @@ export const kept = (): string => COPY.kept;
 export const notSaved = (): string => COPY.notSaved;
 
 /** Whether anything of `uid`'s is still waiting to go on its own. */
-export const waitingFor = (uid: string | null): boolean => uid !== null && joinsQueue(outbox.entries, uid);
+export const waitingFor = (uid: string | null): boolean =>
+  uid !== null && joinsQueue(outbox.entries.filter((e) => !liveSend(e.id)), uid);
 
 /**
  * A kept turn's notice, from the queue AS IT IS NOW — never the moment the turn was kept: nothing
@@ -971,6 +1010,14 @@ export function answered(r: { kind: string }): void {
   held = p;
 }
 
+
+/** Keep a server-answered turn HELD as one copy: in place when the live send's reload copy is still
+ * there, appended only when it was already discarded. */
+export const keepHeld = async (entry: WebQueued, failure: Parameters<typeof outbox.hold>[1]): Promise<void> => {
+  if (outbox.entries.some((e) => e.id === entry.id)) await outbox.hold(entry.id, failure);
+  else await outbox.add({ ...entry, held: failure });
+};
+
 /**
  * Send a turn, or KEEP it when it got no answer (#708): offline, a reset connection, an edge with
  * nothing in its 5xx. Kept, it goes out under the SAME id, so a first attempt that did reach the
@@ -982,75 +1029,149 @@ export function answered(r: { kind: string }): void {
  */
 export async function sendOrKeep(
   entry: WebQueued,
-  hooks?: { onLine?: (line: unknown) => void; onResult?: (r: MessageResponse | PhotoLast) => void; retry?: boolean },
+  hooks?: {
+    onLine?: (line: unknown) => void;
+    onResult?: (r: MessageResponse | PhotoLast) => void;
+    retry?: boolean;
+    /** The turn is safe — durable in the outbox, or answered by the server. The composer may clear its draft. */
+    onSafe?: () => void | Promise<void>;
+  },
 ): Promise<string | void> {
   // Read before the send: a meal logged by it flips `hasLoggedMeal` on the next profile.
   const first = profileCache?.hasLoggedMeal === false;
   if (entry.kind === "photo") analytics.capture("meal_photo_queued", { is_first_meal: first, has_caption: (entry.text ?? "") !== "" });
   else analytics.capture("chat_message_sent", { has_focus_meal: entry.focusMealId != null, is_retry: hooks?.retry === true });
-  // OLDER KEPT TURNS GO FIRST: with anything of this account's still waiting, this one joins the end
-  // rather than reaching the server ahead of turns said before it (`joinsQueue`).
-  const attempted = entry.userId === "" || !joinsQueue(outbox.entries, entry.userId);
-  if (attempted) {
-    // BOUNDED like the drain's send (#327): a request that never settles used to hold every
-    // control until reload. Its deadline aborts the fetch, `failureOf` reads that as the unknown
-    // it is, and the entry is kept HELD below — the server may still be running it.
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), sendDeadlineMs(entry));
+
+  // DURABLE BEFORE THE COMPOSER'S DRAFT GOES. The live send below is then a retry of a turn already
+  // kept, and a reload in the middle of it leaves the outbox — not memory — owning what happens next.
+  // A store that refuses the write (private mode, quota) is not a failed send: fall back to the old
+  // live attempt with the draft still in the composer until an answer or a later keep makes it safe.
+  const marked = entry.userId !== "";
+  if (marked) noteLiveSend(entry.id);
+  let tailOwnsLive = false;
+  let prekept = false;
+  let safeTold = false;
+  const safe = async (): Promise<void> => {
+    if (safeTold) return;
+    safeTold = true;
     try {
-      // The composer send's LIVE typed-turn input (#4650) ends where the round trip does — before a
-      // no-answer turn is kept and its own first drain starts. Marking the whole `takeTurn` as well
-      // kept it up through that drain's kickoff, and the lift's listener queued a second drain
-      // behind the first: every kept turn was retried twice at once.
-      outboxOrder.setComposerInFlight(true);
-      let r: MessageResponse | PhotoLast;
-      try {
-        r = await sendTurn(entry, hooks?.onLine, abort.signal);
-      } finally {
-        outboxOrder.setComposerInFlight(false);
-      }
-      answered(r);
-      const kind: string = r.kind;
-      if (kind === "logged") {
-        const cur = profileCache;
-        const fresh = cur && !cur.entitlement.active ? await refreshProfile().catch(() => cur) : cur;
-        analytics.capture("meal_logged", {
-          requires_follow_up: Boolean((r as { question?: unknown }).question),
-          is_first_meal: first,
-          free_analyses_left: fresh && !fresh.entitlement.active ? fresh.limits.freeAnalysesLeft : null,
-        });
-      }
-      else if (entry.kind === "photo" && (kind === "not-food" || kind === "analysis-failed")) analytics.capture("meal_photo_failed", { result: kind === "not-food" ? "refused" : kind });
-      // The first-meal flow needs the result itself — a logged meal IS its next screen, and a
-      // proposal is confirmed on the spot rather than left as a card nobody is looking at.
-      hooks?.onResult?.(r);
-      return;
+      await hooks?.onSafe?.();
     } catch (err) {
-      if (entry.userId === "") throw err;
-      // An answer that arrived but could not be read — an unparseable 200, a 500 `internal`, the
-      // stream's own `outcome-unknown` — means the turn may have run to the end. Kept HELD, the way
-      // a drain that fails on one holds it (`attemptOf`): the kept bubble says so and offers its
-      // ways out, and a resend mints a new id rather than replaying one that may be spent.
-      const failure = failureOf(err);
-      if (entry.kind === "photo") analytics.capture("meal_photo_failed", { result: failure.kind });
-      if (outcomeUnknown(failure.kind)) entry = { ...entry, held: failure };
-      else if (!noAnswer(err)) throw err;
-    } finally {
-      clearTimeout(timer);
+      console.warn("[outbox] send-safe cleanup failed:", err);
     }
-  }
+  };
   try {
-    await outbox.add(entry);
-  } catch (err) {
-    // Tried and lost: it may have gone through, and the words for that are the caller's. Never tried:
-    // nothing went anywhere, and "check before sending it again" would be the wrong advice.
-    if (!attempted) throw new Said(notSaved());
-    throw err;
+    if (marked) {
+      try {
+        await outbox.add(entry);
+        prekept = true;
+        await safe();
+      } catch (err) {
+        console.warn("[outbox] live keep failed; sending without it:", err);
+      }
+    }
+
+    // OLDER KEPT TURNS GO FIRST: with anything of this account's still waiting, this one joins the end
+    // rather than reaching the server ahead of turns said before it (`joinsQueue`). Neither the entry
+    // just written for THIS send nor one another screen is sending LIVE is such an older turn: the
+    // live ones are out already, and queueing behind their memory of a wait would send nothing here.
+    const queued = outbox.entries.filter((e) => e.id !== entry.id && !liveSend(e.id));
+    const attempted = entry.userId === "" || !joinsQueue(queued, entry.userId);
+    if (attempted) {
+      // BOUNDED like the drain's send (#327): a request that never settles used to hold every
+      // control until reload. Its deadline aborts the fetch, `failureOf` reads that as the unknown
+      // it is, and the entry is kept HELD below — the server may still be running it.
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), sendDeadlineMs(entry));
+      try {
+        // The composer send's LIVE typed-turn input (#4650) ends where the round trip does — before a
+        // no-answer turn is kept and its own first drain starts. Marking the whole `takeTurn` as well
+        // kept it up through that drain's kickoff, and the lift's listener queued a second drain
+        // behind the first: every kept turn was retried twice at once.
+        outboxOrder.setComposerInFlight(true);
+        let r: MessageResponse | PhotoLast;
+        try {
+          r = await sendTurn(entry, hooks?.onLine, abort.signal);
+        } finally {
+          outboxOrder.setComposerInFlight(false);
+        }
+        await safe();
+        answered(r);
+        // THE THREAD REMEMBERS THE TURN BEFORE ITS KEPT COPY GOES — in the tail, which this send
+        // does NOT wait for: the answer is already the user's, and the memory-and-copy bookkeeping
+        // runs behind it. The tail owns the live mark until it ends.
+        if (marked) {
+          tailOwnsLive = true;
+          void rememberAnswered(entry);
+        }
+        const kind: string = r.kind;
+        if (kind === "logged") {
+          const cur = profileCache;
+          const fresh = cur && !cur.entitlement.active ? await refreshProfile().catch(() => cur) : cur;
+          analytics.capture("meal_logged", {
+            requires_follow_up: Boolean((r as { question?: unknown }).question),
+            is_first_meal: first,
+            free_analyses_left: fresh && !fresh.entitlement.active ? fresh.limits.freeAnalysesLeft : null,
+          });
+        }
+        else if (entry.kind === "photo" && (kind === "not-food" || kind === "analysis-failed")) analytics.capture("meal_photo_failed", { result: kind === "not-food" ? "refused" : kind });
+        // The first-meal flow needs the result itself — a logged meal IS its next screen, and a
+        // proposal is confirmed on the spot rather than left as a card nobody is looking at.
+        hooks?.onResult?.(r);
+        return;
+      } catch (err) {
+        if (entry.userId === "") throw err;
+        // An answer that arrived but could not be read — an unparseable 200, a 500 `internal`, the
+        // stream's own `outcome-unknown` — means the turn may have run to the end. Kept HELD, the way
+        // a drain that fails on one holds it (`attemptOf`): the kept bubble says so and offers its
+        // ways out, and a resend mints a new id rather than replaying one that may be spent.
+        const failure = failureOf(err);
+        if (entry.kind === "photo") analytics.capture("meal_photo_failed", { result: failure.kind });
+        if (outcomeUnknown(failure.kind)) {
+          if (prekept) {
+            const held = await outbox.hold(entry.id, failure).catch((holdErr: unknown) => {
+              console.warn("[outbox] live unknown not held:", holdErr);
+              return undefined;
+            });
+            if (held === undefined && !outbox.entries.some((e) => e.id === entry.id)) {
+              await outbox.add({ ...entry, held: failure }).catch((addErr: unknown) => console.warn("[outbox] live unknown not kept:", addErr));
+            }
+          } else {
+            entry = { ...entry, held: failure };
+          }
+        } else if (!noAnswer(err)) {
+          // A server-said refusal keeps the caller's old live-refusal behaviour: the durable copy
+          // against a reload is not also a second, queued copy. The caller that keeps refusals puts
+          // one held copy back; the caller that words it locally keeps none.
+          if (prekept) await outbox.discard(entry.id).catch((discardErr: unknown) => console.warn("[outbox] refused keep not discarded:", discardErr));
+          await safe();
+          throw err;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (!prekept) {
+      try {
+        await outbox.add(entry);
+      } catch (err) {
+        // Tried and lost: it may have gone through, and the words for that are the caller's. Never tried:
+        // nothing went anywhere, and "check before sending it again" would be the wrong advice.
+        if (!attempted) throw new Said(notSaved());
+        throw err;
+      }
+      await safe();
+    }
+    // At once, and NOT awaited: `turn()` holds every control until its write settles, and a drain can
+    // be minutes of other turns. The live mark ends first: it is what lets a flush provoked mid-send
+    // pass this one by, and this drain is the one that must run.
+    finishLiveSend(entry.id);
+    void flush();
+    return kept();
+  } finally {
+    if (marked && !tailOwnsLive) finishLiveSend(entry.id);
   }
-  // At once, and NOT awaited: `turn()` holds every control until its write settles, and a drain can
-  // be minutes of other turns.
-  void flush();
-  return kept();
 }
 
 /**
@@ -1059,6 +1180,11 @@ export async function sendOrKeep(
  */
 export async function flush(): Promise<void> {
   if (!signedIn() || outbox.entries.length === 0) return;
+  // Nothing to do while every kept turn is one THIS TAB is sending live: the drain cannot take
+  // any of them, so the read below and the drain behind it would be pure cost — and a drain
+  // provoked by a send's own end would queue a second pass behind the one the send itself asks
+  // for, retrying every no-answer turn twice in a row (#1486).
+  if (outbox.entries.every((e) => liveSend(e.id))) return;
   // WHOSE BEARER THIS IS NOW, asked rather than remembered: a 401 re-mints from whatever session the
   // browser holds, and a sign-in in another tab changes that — this page's profile would still name
   // the old account, and the drain would send its turns under the new one.
@@ -1199,7 +1325,16 @@ export async function render(): Promise<void> {
  */
 export function start(): Promise<void> {
   outbox.subscribe((event) => {
-    if (event?.kind === "sent") answered(event.result);
+    if (event?.kind === "sent") {
+      answered(event.result);
+      // A DRAINED turn is answered the same as a live one: its lines are the server's now, and its
+      // kept copy is already gone — the drain's one write removes it. The remembered thread takes
+      // them here, or an offline Chat opens without the turn. The strict before-the-copy ordering
+      // of the composer's own send cannot reach inside the shared drain, which the phone runs
+      // unchanged; a failed read here is the pre-fix state, never worse, and the next online draw
+      // of Chat repairs it.
+      void readThread().catch(() => {});
+    }
     if (event === undefined) return;
     // A refusal for no subscription makes the cached profile stale: the bubble and the dock read a fresh one.
     const stale = event.kind === "held" && event.entry.held?.kind === "subscription-required";

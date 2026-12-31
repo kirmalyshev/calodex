@@ -30,7 +30,7 @@ import type {
 import { ApiError, api } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import {
-  COPY, DAYS, clear, dayPickerButton, el, firstMealDue, lang, names, refreshProfile, refusalWords, sendOrKeep,
+  COPY, DAYS, clear, dayPickerButton, el, firstMealDue, keepHeld, lang, names, refreshProfile, refusalWords, sendOrKeep,
 } from "../shell.ts";
 import {
   PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, postAnalysisPaywallDue, webSells,
@@ -524,7 +524,7 @@ export function logScreen(frame: Frame): HTMLElement {
         // resend mints a new client id once the server answered this one (`outbox.resend`): replaying
         // the id would answer the stored failure (#708) without calling the model.
         try {
-          await outbox.add({ ...entry, held: { kind } });
+          await keepHeld(entry, { kind });
           location.hash = "#/chat";
         } catch {
           // The keep itself failed — say so, rather than promise a photo that went nowhere.
