@@ -883,6 +883,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
             attachKey = crypto.randomUUID();
             if (uid !== null) void chatDrafts.sealKey(uid, draftPlace, files, attachKey).catch((err: unknown) => console.warn("chat draft: key rotation failed", err));
           }
+          // KNOWN LIMIT (#1488): the server keeps a turn's answer for TURN_OUTCOME_TTL_MS (24 h). A
+          // repeat of THIS list after that reads a settled refusal, rotates, and lands the photos a
+          // second time — one extra photo on the meal, visible and removable, nothing billed. Left
+          // as it is on purpose: the exact fix is a client_id column on the meal's photos, and the
+          // window (answer lost AND the same untouched draft sent a day later) costs less than that.
           throw e;
         }
       }
