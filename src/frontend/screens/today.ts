@@ -37,10 +37,10 @@ import { firstMealScreen } from "./first-meal.ts";
 import { openStreakAsk, streakDue } from "./streak-ask.ts";
 import { isHome } from "../route.ts";
 import { blobSrc, ctaEl, kitEl, mealRowEl } from "../kit.ts";
-import { failureOf, outbox } from "../outbox.ts";
+import { failureOf, liveSend, outbox } from "../outbox.ts";
 import {
   DAYS, PENDING, cachedProfile, clear, composerRow, dayPickerButton, dayText, el, firstMealDue, flush, heldProposal, kcal, kept,
-  dropKept, keptLineEl, keptNotice, lang, noteHeldOffers, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
+  dropKept, keepHeld, keptLineEl, keptNotice, lang, noteHeldOffers, names, profile, proposalCard, refreshProfile, refusalWords, sendOrKeep, setHeldProposal,
   setRedraw, timeFmt,
   sourcesRow, takeCarried, takeTurn, type Frame,
 } from "../shell.ts";
@@ -899,7 +899,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
       return await sendOrKeep(entry, { onResult: (r) => { if (r.kind === "held") location.hash = "#/chat"; } });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      await outbox.add({ ...entry, held: failureOf(err) });
+      await keepHeld(entry, failureOf(err));
       // The kept line inside her bubble is the saying — announced, never a second line.
       announce(refusalWords(err));
       return;
@@ -1135,7 +1135,7 @@ async function diaryScreen(frame: Frame, firstMeal: ProfileResponse | null = nul
         // KEPT FOR LATER, above the composer in the order they go — what happened to her send drawn
         // ON her line (the red ! and Resend on a failed one), never back in the field (#1546,
         // `web-today-composer-failed`). The outbox's events redraw this box on their own.
-        const keptLines = outbox.entries.filter((e) => e.userId === uid);
+        const keptLines = outbox.entries.filter((e) => e.userId === uid && !liveSend(e.id));
         if (keptLines.length > 0) {
           const box = el("div", "hkept");
           for (const e of keptLines) {

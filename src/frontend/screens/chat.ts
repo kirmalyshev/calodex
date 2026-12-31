@@ -33,14 +33,14 @@ import type {
 import { ApiError, Unauthenticated, api, apiBlob } from "../api.ts";
 import { fillCopy as fill } from "../copy.ts";
 import { blobSrc, eaitIconEl, fitHero, gramMacsEl, optionRowEl, verdictListEl } from "../kit.ts";
-import { failureOf, outbox } from "../outbox.ts";
+import { failureOf, liveSend, outbox } from "../outbox.ts";
 import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
 import { updateFor } from "../queue.ts";
 import {
   COPY, MESSAGE, MESSAGES, cachedProfile, dayPickerButton, PENDING, Said, clear, composerRow, el, flush,
   dropKept, failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn,
-  MEAL_PHOTOS, proposalCard, profile, refusalWords, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, noteHeldOffers, type Frame,
+  MEAL_PHOTOS, proposalCard, profile, refusalWords, keepHeld, sendOrKeep, setHeldProposal, setLastThread, setRedraw, smallCta, takeCarried, takeTurn, timeFmt, names, noteHeldOffers, type Frame,
 } from "../shell.ts";
 import {
   PAYWALL_AFTER_ANALYSIS_HASH, POST_ANALYSIS_DELAY_MS, clearPostAnalysisPaywall,
@@ -159,7 +159,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (mine !== issued) return;
     if (offers !== null) { noteHeldOffers(offers.proposals); heldOffers = offers.proposals.filter((p) => p.held === true); }
     const entries = lastThreadEntries();
-    const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid);
+    const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid && !liveSend(e.id));
     /** A line that proposed a meal and has neither a card nor an answer under it, offers unread: not timed out. */
     const last = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
     const proposing = entries[last];
@@ -672,14 +672,17 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
   /** Send her turn. A refusal stays HER bubble (#1520): kept held, the reason drawn on it with
       Delete, and her words never go back to the field. */
-  const sendHers = async (entry: Parameters<typeof sendOrKeep>[0], retry = false): Promise<string | void> => {
+  const sendHers = async (
+    entry: Parameters<typeof sendOrKeep>[0], retry = false,
+    onSafe?: () => void | Promise<void>,
+  ): Promise<string | void> => {
     readerUp = null; // her own send lands her on the newest line (Telegram's rule)
     const unbusy = showBusy(entry);
     try {
-      return await sendOrKeep(entry, { onResult: rememberLive, retry });
+      return await sendOrKeep(entry, { onResult: rememberLive, retry, ...(onSafe ? { onSafe } : {}) });
     } catch (err) {
       if (!(err instanceof ApiError) || uid === null) throw err;
-      await outbox.add({ ...entry, held: failureOf(err) });
+      await keepHeld(entry, failureOf(err));
       // The kept line inside her bubble is the saying (`chat-held`) — announced, never a second
       // reason line under the thread.
       announce(refusalWords(err));
@@ -835,31 +838,33 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           sendingPhotos = [];
         }
       }
-      // The field gives the words up NOW — her bubble already carries them ("web-chat-busy", #70) —
-      // and takes them back only when the send throws before the turn ever took the line.
+      // The field gives the words up once the turn is SAFE — durable in the outbox first, or answered
+      // by the server when that store refused — her bubble already carries them ("web-chat-busy", #70).
+      // It takes them back only when the send throws before the turn ever took the line.
+      const clearForSend = async (): Promise<void> => {
+        words.value = ""; voice?.sent();
+        await arm();
+        await clearDraft();
+      };
       if (files.length > 0) {
         sendingPhotos = files;
-        words.value = ""; voice?.sent(); arm();
-        await clearDraft();
         try {
           const saved = await sendHers({
             id: crypto.randomUUID(), userId: uid ?? "", kind: "photo", text: text === "" ? null : text, photos: shrunk, compress, maxEdge,
             capturedAt: new Date().toISOString(),
-          });
+          }, false, clearForSend);
           attached = [];
           arm();
           return saved;
         } catch (e) { sendingPhotos = []; words.value = text; await arm(); throw e; }
         finally { sendingPhotos = []; }
       }
-      words.value = ""; voice?.sent(); arm();
-      await clearDraft();
       try {
         return await sendHers({
           id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
           capturedAt: new Date().toISOString(),
           ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
-        });
+        }, false, clearForSend);
       } catch (e) { words.value = text; await arm(); throw e; }
     }, false);
   });
