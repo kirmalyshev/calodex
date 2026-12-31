@@ -571,3 +571,62 @@ test("an answered photo send after a reload leaves no photos row behind (#1476)"
   await expect(page.locator(".chips .chip")).toHaveCount(0);
   await expect(box(page)).toHaveValue("it was only half the portion");
 });
+
+/** The draft rows with whether the photos row carries a repeat key. */
+async function chatDraftRowsWithKeys(page: Page): Promise<{ key: boolean; photos: number }[]> {
+  return await page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open("eait", 1);
+    open.onsuccess = () => {
+      const range = IDBKeyRange.bound("chat-draft:", "chat-draft:" + String.fromCharCode(0xffff));
+      const rows = [];
+      const cursorReq = open.result.transaction("outbox", "readonly").objectStore("outbox").openCursor(range);
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor === null) { resolve(rows); return; }
+        const row = cursor.value;
+        rows.push({ key: typeof row.key === "string", photos: Array.isArray(row.photos) ? row.photos.length : 0 });
+        cursor.continue();
+      };
+      cursorReq.onerror = () => reject(cursorReq.error);
+    };
+    open.onerror = () => reject(open.error);
+  })`);
+}
+
+test("a photo picked while the upload is out survives its answered failure (#1488)", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-midupload-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The upload hangs; a second photo is picked while it is out.
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await uploadGate;
+    return route.fulfill({
+      status: 500, contentType: "application/json",
+      body: JSON.stringify({ error: "internal" }),
+    });
+  });
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 2), { timeout: 10000 }).toBe(true);
+
+  // The server ANSWERS a failure. The list is no longer the one that was sent, so no key exists
+  // for it: the rotation must not mint one, and the row must never fall back to the send-time list.
+  releaseUpload();
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const rows = await chatDraftRowsWithKeys(page);
+  const photosRow = rows.find((r) => r.photos > 0);
+  expect(photosRow?.photos).toBe(2);
+  expect(photosRow?.key).toBe(false);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+});

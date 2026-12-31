@@ -868,7 +868,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           return;
         } catch (e) {
           await arm();
-          if (e instanceof ApiError && !noAnswer(e)) {
+          // The rotation is only for the list that was SENT: a photo picked while the upload was
+          // out already invalidated the key, and sealing the send-time list here would write it
+          // over the draft's row — the new photo gone at a reload, and a key the composer's list
+          // does not match (#1488). A changed list carries no key at all; the next Send mints one.
+          const listUnchanged = attached.length === files.length && attached.every((f, i) => f === files[i]);
+          if (e instanceof ApiError && !noAnswer(e) && listUnchanged) {
             // The server ANSWERED: the turn is settled under this key and a repeat of it only replays
             // the stored answer — 'too-many' included, which the person may have removed a photo over.
             // The next try is a new turn even for the very same list. A failure with NO answer keeps
