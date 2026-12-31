@@ -894,7 +894,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           }
           // KNOWN LIMIT (#1488): the server keeps a turn's answer for TURN_OUTCOME_TTL_MS (24 h). A
           // repeat of THIS list after that reads a settled refusal, rotates, and lands the photos a
-          // second time — one extra photo on the meal, visible and removable, nothing billed. Left
+          // second time — the whole sent list again on the meal, visible and removable, nothing billed. Left
           // as it is on purpose: the exact fix is a client_id column on the meal's photos, and the
           // window (answer lost AND the same untouched draft sent a day later) costs less than that.
           throw e;
@@ -906,7 +906,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       const clearForSend = async (): Promise<void> => {
         words.value = ""; voice?.sent();
         await arm();
-        await clearDraft();
+        // Cleared whole only when the composer truly holds nothing: a photo picked while this send
+        // was shrinking or on the wire is still hers, the arm() above just wrote ITS row, and wiping
+        // draft rows here would cost it to a reload before the answer (#1498).
+        if (draftPhotos().length === 0) await clearDraft();
       };
       if (files.length > 0) {
         sendingPhotos = files;
