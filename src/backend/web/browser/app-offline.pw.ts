@@ -327,6 +327,74 @@ test("signing out takes the kept turns with it", async ({ inWebApp: page }) => {
   expect(kept).toBe(0);
 });
 
+test("an answer that lands while another screen is up is in the thread Chat opens offline", async ({ inWebApp: page }) => {
+  // Forced shape of the flaky "chat opens offline" red: the send's round trip is held until Home
+  // is up, so the answer and the discard of the kept copy both happen with Chat unmounted.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let seen!: () => void;
+  const requested = new Promise<void>((resolve) => { seen = resolve; });
+  let posts = 0;
+  await page.route("**/api/v1/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (posts > 1) return route.fallback();
+    seen();
+    await gate;
+    return route.fallback();
+  });
+  await logMeal(page);
+  await page.reload();
+  await expect(page.locator(".thread li").first()).toBeVisible();
+  await say(page, "how did my week go?");
+  await requested;
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  // The refresh the answer triggers IS the fix: the turn is in the remembered thread before its
+  // kept copy goes. Waiting for it is not test timing — offline before it lands measures nothing.
+  const refreshed = page.waitForResponse((r) => r.url().includes("/api/v1/messages") && r.request().method() === "GET" && r.status() === 200);
+  release();
+  await expect.poll(() => userLines(page)).toContain("text:how did my week go?");
+  await refreshed;
+  // And its one copy is gone: the turn is in the thread once, never both there and held. Polled:
+  // the refresh's response landing and the discard behind it are not one moment.
+  await expect.poll(async () => page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open("eait", 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const req = open.result.transaction("outbox").objectStore("outbox").get("entries");
+      req.onsuccess = () => resolve((req.result || []).length);
+      req.onerror = () => reject(req.error);
+    };
+  })`)).toBe(0);
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator(".thread")).toContainText("how did my week go?");
+});
+
+test("an answer the drain replays while another screen is up is in the thread Chat opens offline", async ({ inWebApp: page }) => {
+  // The drain's shape of the same gap: the turn is KEPT offline, the connection comes back while
+  // Home is up, and the replay's answer lands with Chat unmounted — its kept copy already gone.
+  await logMeal(page);
+  await page.reload();
+  await expect(page.locator(".thread li").first()).toBeVisible();
+  await page.context().setOffline(true);
+  await say(page, "a slice of rye bread");
+  await expect(waiting(page)).toHaveCount(1);
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeAttached();
+  // Back online the drain replays it; the refresh the answer triggers IS the fix, so wait for it.
+  const refreshed = page.waitForResponse((r) => r.url().includes("/api/v1/messages") && r.request().method() === "GET" && r.status() === 200);
+  await page.context().setOffline(false);
+  await expect.poll(() => userLines(page)).toContain("text:a slice of rye bread");
+  await refreshed;
+  await page.context().setOffline(true);
+  await page.getByRole("link", { name: "Chat" }).click();
+  await expect(page.locator(".compose .box")).toBeVisible();
+  await expect(page.locator(".thread")).toContainText("a slice of rye bread");
+});
+
 test("the chat opens offline, from another tab, with what it last had and a composer that keeps", async ({ inWebApp: page }) => {
   // Round 1 of #708's review: the first draw rethrew its failed read, so Chat was an error screen
   // offline unless it was already open.

@@ -39,7 +39,7 @@ import type { Lang } from "../shared/types.ts";
 import type { MealAnalysis, MealProposed, MealRecord } from "@eait/shared";
 import { currentBrand } from "../shared/brand.ts";
 import type {
-  ChatEntry, MessageResponse, OUTCOME_UNKNOWN, PendingResponse, PhotoLast,
+  ChatEntry, ChatHistoryResponse, MessageResponse, OUTCOME_UNKNOWN, PendingResponse, PhotoLast,
   DayResponse, DaysResponse, ProfileResponse, ROUTES,
 } from "@eait/shared/contract";
 import { ApiError, Unauthenticated, api, signIn, signedIn } from "./api.ts";
@@ -1056,12 +1056,27 @@ export async function sendOrKeep(
         } finally {
           outboxOrder.setComposerInFlight(false);
         }
-        // The live attempt answered: the copy kept against a reload has done its work. A failed
-        // discard is not a second meal — the replay carries this same id — but it may draw once more
-        // until its drain replays the answer.
-        if (prekept) await outbox.discard(entry.id).catch((err: unknown) => console.warn("[outbox] answered keep not discarded:", err));
+        // THE THREAD REMEMBERS THE TURN BEFORE ITS KEPT COPY GOES. The screen that re-reads the
+        // server thread into memory may be gone — the answer can land while another screen is up —
+        // and an offline Chat opens from that memory alone, so it is refreshed here, in parallel
+        // with the answer's own drawing, and the copy is discarded only once the memory has the
+        // turn. A refresh that fails keeps the copy WAITING instead: the thread line it draws is
+        // the turn's one presence until its drain replays the answer and discards it. Best-effort
+        // only — a read that never answers is no reason to call the send undone.
+        const threadRead = entry.userId !== ""
+          ? api<ChatHistoryResponse>(`${MESSAGES}?limit=30`).catch(() => null)
+          : Promise.resolve(null);
         await safe();
         answered(r);
+        if (prekept) {
+          const page = await threadRead;
+          if (page !== null) {
+            setLastThread(page.entries);
+            // A failed discard is not a second meal — the replay carries this same id — but it may
+            // draw once more until its drain replays the answer.
+            await outbox.discard(entry.id).catch((err: unknown) => console.warn("[outbox] answered keep not discarded:", err));
+          }
+        }
         const kind: string = r.kind;
         if (kind === "logged") {
           const cur = profileCache;
@@ -1283,7 +1298,16 @@ export async function render(): Promise<void> {
  */
 export function start(): Promise<void> {
   outbox.subscribe((event) => {
-    if (event?.kind === "sent") answered(event.result);
+    if (event?.kind === "sent") {
+      answered(event.result);
+      // A DRAINED turn is answered the same as a live one: its lines are the server's now, and its
+      // kept copy is already gone — the drain's one write removes it. The remembered thread takes
+      // them here, or an offline Chat opens without the turn. The strict before-the-copy ordering
+      // of the composer's own send cannot reach inside the shared drain, which the phone runs
+      // unchanged; a failed read here is the pre-fix state, never worse, and the next online draw
+      // of Chat repairs it.
+      void api<ChatHistoryResponse>(`${MESSAGES}?limit=30`).then((page) => setLastThread(page.entries)).catch(() => {});
+    }
     if (event === undefined) return;
     // A refusal for no subscription makes the cached profile stale: the bubble and the dock read a fresh one.
     const stale = event.kind === "held" && event.entry.held?.kind === "subscription-required";
