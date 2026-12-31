@@ -860,6 +860,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
           attached = [];
           attachKey = undefined;
+          // The answered send IS a change: the photos left the composer, and after a reload that
+          // restored the draft untouched the gate would otherwise hold this arm() back — the row
+          // would stay, key and all, and the chip would be back at the next draw (#1476).
+          draftDirty = true;
           arm();
           return;
         } catch (e) {

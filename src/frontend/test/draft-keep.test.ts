@@ -173,6 +173,22 @@ it("a load of rows without any stamp behaves as before and joins the scheme on w
   const kept = await chatDrafts.load(user, "plain");
   expect(kept?.text).toBe("legacy");
   expect(kept?.photos.map((f) => f.name)).toEqual(["a.jpg"]);
+
+  // The first write under this build JOINS the scheme: the unchanged list is rewritten once with
+  // a stamp, or a second tab's clear would never read as foreign — neither row carries a stamp
+  // for the comparison to bite on (#1476, legacy rows).
+  writes.length = 0;
   await chatDrafts.save(user, "plain", "legacy+", [photo]);
-  expect(rows.has(`chat-draft:${user}:plain:photos`)).toBe(true);
+  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:plain:photos`);
+  const stamp = (rows.get(`chat-draft:${user}:plain:photos`) as { stamp?: string }).stamp;
+  expect(typeof stamp).toBe("string");
+
+  // The two-tab case across the join: another tab clears the pair and types words alone (no stamp
+  // on its row), then this tab types — its photos row must come back.
+  rows.delete(`chat-draft:${user}:plain:photos`);
+  rows.set(`chat-draft:${user}:plain:words`, { userId: user, place: "plain", text: "the other tab", updatedAt: "y" });
+  writes.length = 0;
+  await chatDrafts.save(user, "plain", "legacy++", [photo]);
+  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:plain:photos`);
+  expect((rows.get(`chat-draft:${user}:plain:photos`) as { photos: unknown[] }).photos).toHaveLength(1);
 });

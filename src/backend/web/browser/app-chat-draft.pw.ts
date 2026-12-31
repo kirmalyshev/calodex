@@ -542,3 +542,32 @@ test("a second tab clearing the draft does not cost this tab its photos row (#14
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await other.close();
 });
+
+test("an answered photo send after a reload leaves no photos row behind (#1476)", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-sentphotos-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await box(page).fill("it was only half the portion");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The reload restores the draft UNTOUCHED: nothing typed or picked since the load.
+  await page.reload();
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(box(page)).toHaveValue("it was only half the portion");
+
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  // The server answers 'attached': the chip leaves the composer — and the row must leave with it.
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect.poll(async () => {
+    const rows = await chatDraftRows(page);
+    return rows.every((r) => r.photos === 0 || r.photos === undefined || r.text !== undefined);
+  }, { timeout: 10000 }).toBe(true);
+  expect((await chatDraftRows(page)).some((r) => (r.photos ?? 0) > 0)).toBe(false);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(box(page)).toHaveValue("it was only half the portion");
+});

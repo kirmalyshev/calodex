@@ -179,8 +179,11 @@ export const chatDrafts = {
       // stamp at all (today's build) reads as undefined and simply joins the scheme on this write.
       const foreign = storedWords === undefined || storedWords.photosStamp !== memoryStamp;
       // An empty unchanged list needs no rewrite: the row is absent or empty either way. A changed
-      // one always writes, so a removal never leaves the dropped photo behind in the row.
-      const writePhotos = photosChanged || (foreign && photos.length > 0);
+      // one always writes, so a removal never leaves the dropped photo behind in the row. And a
+      // list this tab has never stamped — rows today's build wrote carry none — is rewritten once
+      // WITH one: the comparison can only bite once the pair carries a stamp at all, so the first
+      // write under this build joins the scheme or a second tab's clear stays invisible (#1476).
+      const writePhotos = photosChanged || (foreign && photos.length > 0) || (memoryStamp === undefined && photos.length > 0);
       let stamp = memoryStamp;
       if (writePhotos && (photosChanged || stamp === undefined)) stamp = newStamp();
       finalStamp = writePhotos ? stamp : memoryStamp;
