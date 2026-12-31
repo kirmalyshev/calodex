@@ -9,6 +9,7 @@
 // account is a device account written through the real API — the session cookie IS a session
 // token (`fixtures.ts` says why) — because sign-in is not the thing under test here.
 
+import { iconSvg } from "@eait/shared/ui/icons";
 import { expect, test } from "./fixtures.ts";
 
 const SERVER = process.env.EAIT_PROMO_E2E_SERVER;
@@ -86,3 +87,41 @@ test("an expired trial code falls back to the plain link and draws no trial step
   await page.goto(`${SERVER}/start/offer?code=OLDTRIAL`);
   await expect(page.getByText("Day 90")).toHaveCount(0);
 });
+
+// calodex_app#5880, boards pay-cal-b and `#/pay`: the same icons, the timeline in the middle of the
+// free height and the CTA block at the bottom of the screen.
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  test(`the trial step draws its icons and keeps the button at the bottom at ${width} (#5880)`, async ({ page }) => {
+    const { token } = await account(page);
+    await page.context().addCookies([{ name: "eait_web", value: token, url: SERVER! }]);
+    await page.setViewportSize({ width, height });
+    const res = await page.goto(`${SERVER}/start/offer?step=try`);
+    const markup = await res!.text();
+    const drawn = ["check", "clock", "card"].map((name) => markup.indexOf(`<i class="td">${iconSvg(name as "check", { size: 18 })}</i>`));
+    expect(drawn.every((at) => at >= 0), `timeline icons ${drawn}`).toBe(true);
+    expect(drawn).toEqual([...drawn].sort((a, b) => a - b));
+    expect(markup).toContain(`<p class="nopay">${iconSvg("check", { size: 16 })}`);
+    for (const icon of await page.locator(".offer .tl .td svg, .offer .nopay svg").all()) await expect(icon).toBeVisible();
+
+    // The cookie banner reserves the screen's foot while it is up; measure the step without it.
+    await page.getByRole("button", { name: "Decline", exact: true }).click();
+    await page.goto(`${SERVER}/start/offer?step=try`);
+    await expect(page.locator("body")).not.toHaveClass(/cbn-on/);
+
+    // `#/pay`'s sheet: a phone-width column of 430px, centred, and its `d28` title.
+    const column = (await page.locator("main").boundingBox())!;
+    expect(column.width).toBe(Math.min(width, 430));
+    expect(column.x).toBe((width - column.width) / 2);
+    await expect(page.locator(".offer h1")).toHaveCSS("font-size", "28px");
+    await expect(page.locator(".offer h1")).toHaveCSS("font-weight", "600");
+
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    const [title, list, nopay, fine] = [await box(".offer h1"), await box(".offer .tl"), await box(".offer .nopay"), await box(".offer .fine")];
+    const foot = height - (fine.y + fine.height);
+    expect(foot).toBeGreaterThanOrEqual(0);
+    expect(foot).toBeLessThanOrEqual(24);
+    const above = list.y - (title.y + title.height);
+    const below = nopay.y - (list.y + list.height);
+    expect(Math.abs(above - below), `${above} above, ${below} below`).toBeLessThanOrEqual(24);
+  });
+}

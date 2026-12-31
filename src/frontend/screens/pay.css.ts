@@ -11,7 +11,8 @@ body:has(.pay) .wtop { display: none; }
 .pay .sheet { min-height: 100%; max-width: 430px; margin: 0 auto; display: flex;
   flex-direction: column; position: relative; }
 .pay .x { position: absolute; left: 12px; top: 12px; z-index: 2; }
-.pay .hero { flex: 1; min-height: 96px; position: relative; }
+/* No ground of its own: the kit's .hero beige would show through the mask as an edge (#5879). */
+.pay .hero { flex: 1; min-height: 96px; position: relative; background: none; }
 .pay .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
   display: block; mask-image: linear-gradient(to bottom, #000 35%, transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent); }

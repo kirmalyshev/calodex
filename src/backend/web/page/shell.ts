@@ -282,17 +282,22 @@ form.offer h1 { font-size: ${PAYWALL_PLAN_TYPE.titleSize}px; }
 .plan2 .billed s { color: var(--muted); font-weight: 400; }
 .plan2 .billed b { font-weight: 500; font-size: 15px; color: var(--ink); }
 /* B · try for free: the trial as a timeline, a rail between the dots. */
-.offer .tl { list-style: none; margin: .5rem 0; padding: 0; display: flex; flex-direction: column; }
+/* The step is the whole screen, as \`#/pay\`'s sheet is: the timeline in the middle of the free
+   height, the CTA block at the bottom (#5880). */
+body:has(.tryfree) main { max-width: 430px; padding-bottom: 12px; }
+.offer.tryfree h1 { font-size: 28px; font-weight: 600; }
+.offer.tryfree { display: flex; flex-direction: column; min-height: calc(100dvh - 1.25rem - 12px - var(--cbn, 0px)); }
+.offer .tl { list-style: none; margin: auto 0; padding: .5rem 0; display: flex; flex-direction: column; }
 .offer .tl li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 22px 50px; min-height: 36px; }
 .offer .tl li span { color: var(--muted); font-size: .8125rem; }
 /* 3.1.2(c): the billed amount and its date at the weight of the zero CTA below. */
 .offer .tl li.bill span { color: var(--ink); font-size: 1rem; font-weight: 600; }
-.offer .tl li::before { content: ""; position: absolute; left: 0; top: 0; width: 36px; height: 36px;
-  border-radius: 50%; background: var(--accent); }
+.offer .tl li .td { position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; }
 .offer .tl li:not(:last-child)::after { content: ""; position: absolute; left: 16px; top: 36px; bottom: 0;
   width: 4px; background: var(--accent); }
 .offer .tl li:nth-child(2)::after { background: var(--hair); }
-.offer .nopay { margin: 0 0 .5rem; text-align: center; font-weight: 600; }
+.offer .nopay { margin: 0 0 .5rem; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; }
 .offer a.button { display: block; text-align: center; text-decoration: none; margin-bottom: .6rem; }
 
 /* The renews line under the CTA — the phone's t12 m / role="micro" note (#3465). */

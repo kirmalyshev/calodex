@@ -1,5 +1,6 @@
 import { billedAround, fill, payCopyFor, paywallPercent, trialBillLine, welcomePlateAlt, ROUTES, WELCOME_PLATES, WELCOME_IMAGE_FILES, zeroLike, type WelcomeImageKey, type WelcomePlateAsset } from "@eait/shared";
 import type { ExitOffer, Lang, PayCopy, WebPaywall } from "@eait/shared";
+import { iconSvg, type IconName } from "@eait/shared/ui/icons";
 import { pageCopyFor } from "../copy.ts";
 import { IMG_URL_DIR } from "./board.ts";
 import { escape, shell } from "./shell.ts";
@@ -53,7 +54,7 @@ export function offer(v: OfferView): string {
   const cta = (href: string, words: string): string =>
     `<a class="button primary" href="${escape(href)}">${escape(words)}</a>`;
   const page = (inner: string): string => shell(PAGE_COPY.titleOffer, `
-<div class="offer">
+<div class="offer tryfree">
 ${x}
 ${inner}
 ${fine}
@@ -64,14 +65,14 @@ ${fine}
     const days = v.trialDays ?? w.yearly.trialDays;
     const renewal = fill(pay.pricePerYear, { price: w.yearly.price });
     const zero = zeroLike(w.yearly.price);
-    const li = (when: string, what: string, cls = ""): string => `<li${cls === "" ? "" : ` class="${cls}"`}><b>${escape(when)}</b><span>${escape(what)}</span></li>`;
+    const li = (icon: IconName, when: string, what: string, cls = ""): string => `<li${cls === "" ? "" : ` class="${cls}"`}><i class="td">${iconSvg(icon, { size: 18 })}</i><b>${escape(when)}</b><span>${escape(what)}</span></li>`;
     return page(`<h1>${escape(fill(pay.tryTitle, {}))}</h1>
 <ol class="tl">
-${li(pay.tryToday, pay.benefitPlan)}
-${li(fill(pay.tryDay, { day: String(Math.max(1, days - 1)) }), pay.tryRemind)}
-${li(fill(pay.tryDay, { day: String(days) }), trialBillLine(pay, v.lang, v.timezone, v.now, days, renewal), "bill")}
+${li("check", pay.tryToday, pay.benefitPlan)}
+${li("clock", fill(pay.tryDay, { day: String(Math.max(1, days - 1)) }), pay.tryRemind)}
+${li("card", fill(pay.tryDay, { day: String(days) }), trialBillLine(pay, v.lang, v.timezone, v.now, days, renewal), "bill")}
 </ol>
-<p class="nopay">${escape(pay.noPaymentDue)}</p>
+<p class="nopay">${iconSvg("check", { size: 16 })}${escape(pay.noPaymentDue)}</p>
 ${cta(v.tryCtaHref ?? withCode(`${v.checkoutUrl}?plan=yearly`), zero === null ? pay.continueCta : fill(pay.tryCta, { price: zero }))}
 <p class="note">${escape(pay.renewsPlain)}</p>`);
   }

@@ -2774,7 +2774,7 @@ describe("the soft offer after the plan", () => {
       expect(b).toContain("We want you to try");
       expect(b).toContain("No payment due now");
       // 3.1.2(c): the billed price and the day billing starts, at the weight of the zero CTA.
-      expect(b).toMatch(/<li class="bill"><b>[^<]*<\/b><span>Then [^<]*39\.99[^<]* from [^<]+<\/span><\/li>/);
+      expect(b).toMatch(/<li class="bill"><i class="td"><svg.*?<\/svg><\/i><b>[^<]*<\/b><span>Then [^<]*39\.99[^<]* from [^<]+<\/span><\/li>/);
       // Once per screen: the billed amount appears in the step and nowhere else on the page.
       expectSimple(b, "39.99");
       expect(b).toContain("Try for €0.00");
