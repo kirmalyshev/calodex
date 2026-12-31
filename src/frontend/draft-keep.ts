@@ -30,6 +30,12 @@ interface WordsRow {
   userId: string;
   place: ChatDraftPlace;
   text: string;
+  /** A copy of the stamp the photos row carried when this row was written (#1476). Two tabs share
+      the rows but not their memory: a save compares this stamp with the one THIS tab last wrote,
+      in the same transaction as its puts, and a missing row or a different stamp means another tab
+      rewrote or cleared the pair — the photos row is written again rather than left a gap. Rows
+      today's build wrote have no stamp; they load exactly as before. */
+  photosStamp?: string;
   updatedAt: string;
 }
 
@@ -40,6 +46,8 @@ interface PhotosRow {
   /** The repeat key this exact list is sent under. Written durably BEFORE the upload and dropped
       with the row's next rewrite, so the key never outlives the list it was bound to. */
   key?: string;
+  /** This write of the row's name. Same list re-sealed keeps it; a changed list mints a new one. */
+  stamp?: string;
   updatedAt: string;
 }
 
@@ -60,11 +68,29 @@ export const draftRows = {
   all: (range: IDBKeyRange): Promise<DraftRow[]> => idb<DraftRow[]>("readonly", (s) => s.getAll(range)),
   put: async (key: string, row: DraftRow): Promise<void> => { await idb("readwrite", (s) => s.put(row, key)); },
   deleteRange: async (range: IDBKeyRange): Promise<void> => { await idb("readwrite", (s) => s.delete(range)); },
+  /** Read the words row and write the rows `decide` picks — in ONE readwrite transaction, so no
+      other tab's write can land between the stamp's comparison and the puts it decided (#1476).
+      The photos row itself is never read here: a keystroke must not load every attached File. */
+  saveTx: async (userId: string, place: ChatDraftPlace,
+    decide: (storedWords: WordsRow | undefined) => { words: WordsRow; photos: PhotosRow | null }): Promise<void> => {
+    await idb("readwrite", (s) => {
+      const get = s.get(wordsKey(userId, place));
+      get.onsuccess = () => {
+        const { words, photos } = decide(get.result as WordsRow | undefined);
+        s.put(words, wordsKey(userId, place));
+        if (photos !== null) s.put(photos, photosKey(userId, place));
+      };
+      return get;
+    });
+  },
 };
 
-/** The photos last written for each account+place IN THIS TAB. Files are immutable, so identity is
-    the change test: typing hands the same File objects back, while a pick or removal does not. */
-const writtenPhotos = new Map<string, File[]>();
+/** The photos last written for each account+place IN THIS TAB, with the stamp the photos row was
+    left carrying. Files are immutable, so identity is the change test: typing hands the same File
+    objects back, while a pick or removal does not. The stamp is the CROSS-TAB test (#1476): what
+    this tab cannot see in its own memory it reads off the words row, in the save's transaction. */
+const writtenPhotos = new Map<string, { list: File[]; stamp: string | undefined }>();
+const newStamp = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 const cacheKey = (userId: string, place: ChatDraftPlace): string => `${userId}\u001f${place}`;
 const accountCachePrefix = (userId: string): string => `${userId}\u001f`;
 const samePhotos = (a: readonly File[], b: readonly File[]): boolean =>
@@ -101,7 +127,7 @@ export const chatDrafts = {
     const words = rows.find(isWords);
     const photoRow = rows.find(isPhotos);
     const photos = photoRow?.photos ?? [];
-    writtenPhotos.set(cacheKey(userId, place), [...photos]);
+    writtenPhotos.set(cacheKey(userId, place), { list: [...photos], stamp: photoRow?.stamp });
     if (words === undefined && photoRow === undefined) return null;
     return {
       userId,
@@ -115,16 +141,23 @@ export const chatDrafts = {
       rewritten whole — the photos with it — so a read never finds a key beside the wrong list. */
   sealKey: (userId: string, place: ChatDraftPlace, photos: File[], key: string): Promise<void> => serialized(async () => {
     if (writesClosed) return;
-    await draftRows.put(photosKey(userId, place), { userId, place, photos, key, updatedAt: new Date().toISOString() });
-    writtenPhotos.set(cacheKey(userId, place), [...photos]);
+    const cache = cacheKey(userId, place);
+    const stamp = writtenPhotos.get(cache)?.stamp;
+    await draftRows.put(photosKey(userId, place), {
+      userId, place, photos, key, updatedAt: new Date().toISOString(),
+      // Sealing binds a key to the list it already is — the stamp stays, so the words row's copy
+      // of it still matches and no keystroke reads a foreign write into this.
+      ...(stamp !== undefined ? { stamp } : {}),
+    });
+    writtenPhotos.set(cache, { list: [...photos], stamp });
   }),
   /** The composer's state. `photos: null` says the attachment list is UNKNOWN — the read of it
       failed and the composer opened empty: the words row alone follows the field then, and the
       stored photos row is left exactly as it is until the person changes the attachments or sends
       (#1476 — one refused IndexedDB read must not cost the kept photos). */
-  save: (userId: string, place: ChatDraftPlace, text: string, photos: File[] | null): Promise<void> => serialized(async () => {
+  save: (userId: string, place: ChatDraftPlace, text: string, photos: File[] | null, photoKey?: string): Promise<void> => serialized(async () => {
     if (writesClosed) return;
-    const key = cacheKey(userId, place);
+    const cache = cacheKey(userId, place);
     if (photos === null) {
       if (text === "") await draftRows.deleteRange(IDBKeyRange.only(wordsKey(userId, place)));
       else await draftRows.put(wordsKey(userId, place), { userId, place, text, updatedAt: new Date().toISOString() });
@@ -132,15 +165,38 @@ export const chatDrafts = {
     }
     if (text === "" && photos.length === 0) {
       await draftRows.deleteRange(placeRange(userId, place));
-      writtenPhotos.set(key, []);
+      writtenPhotos.set(cache, { list: [], stamp: undefined });
       return;
     }
-    const prior = writtenPhotos.get(key);
-    const photosChanged = prior === undefined || !samePhotos(prior, photos);
+    const prior = writtenPhotos.get(cache);
+    const photosChanged = prior === undefined || !samePhotos(prior.list, photos);
+    const memoryStamp = prior?.stamp;
     const updatedAt = new Date().toISOString();
-    await draftRows.put(wordsKey(userId, place), { userId, place, text, updatedAt });
-    if (photosChanged) await draftRows.put(photosKey(userId, place), { userId, place, photos, updatedAt });
-    writtenPhotos.set(key, [...photos]);
+    let finalStamp: string | undefined = memoryStamp;
+    await draftRows.saveTx(userId, place, (storedWords) => {
+      // Missing or different: another tab rewrote or cleared the pair since this tab wrote last,
+      // and its photos row cannot be trusted to be there — write it again. A words row with no
+      // stamp at all (today's build) reads as undefined and simply joins the scheme on this write.
+      const foreign = storedWords === undefined || storedWords.photosStamp !== memoryStamp;
+      // An empty unchanged list needs no rewrite: the row is absent or empty either way. A changed
+      // one always writes, so a removal never leaves the dropped photo behind in the row.
+      const writePhotos = photosChanged || (foreign && photos.length > 0);
+      let stamp = memoryStamp;
+      if (writePhotos && (photosChanged || stamp === undefined)) stamp = newStamp();
+      finalStamp = writePhotos ? stamp : memoryStamp;
+      return {
+        words: { userId, place, text, updatedAt, ...(finalStamp !== undefined ? { photosStamp: finalStamp } : {}) },
+        photos: writePhotos ? {
+          userId, place, photos, updatedAt,
+          // The rewrite keeps the repeat key exactly when the caller still holds it for THIS list
+          // (#5893): a key the list outgrew never arrives here, because a pick or a removal
+          // invalidates it before the save.
+          ...(photoKey !== undefined ? { key: photoKey } : {}),
+          ...(stamp !== undefined ? { stamp } : {}),
+        } : null,
+      };
+    });
+    writtenPhotos.set(cache, { list: [...photos], stamp: finalStamp });
   }),
   clear: (userId?: string, place?: ChatDraftPlace): Promise<void> => serialized(async () => {
     await draftRows.deleteRange(

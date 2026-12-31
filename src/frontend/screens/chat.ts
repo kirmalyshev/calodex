@@ -730,7 +730,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   let photosUnknown = false;
   const saveDraft = (): Promise<void> => {
     if (uid === null || !draftDirty) return Promise.resolve();
-    return chatDrafts.save(uid, draftPlace, words.value, photosUnknown ? null : draftPhotos()).catch((err: unknown) => console.warn("chat draft: save failed", err));
+    // The key rides along so a cross-tab rewrite of the photos row keeps it when the list is the
+    // one it was sealed for (#1476) — never when a send holds photos out, since the saved list is
+    // then a part of what the key was bound to.
+    const keyParam = sendingPhotos.length === 0 ? attachKey : undefined;
+    return chatDrafts.save(uid, draftPlace, words.value, photosUnknown ? null : draftPhotos(), keyParam).catch((err: unknown) => console.warn("chat draft: save failed", err));
   };
   const clearDraft = async (): Promise<void> => {
     if (uid === null) return;
