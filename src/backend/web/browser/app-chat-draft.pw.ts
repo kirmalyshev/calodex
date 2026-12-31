@@ -388,3 +388,68 @@ test("a refused send leaves one held copy and nothing in the composer", async ({
   expect(rows).toHaveLength(1);
   expect(rows[0]?.held?.kind).toBe("subscription-required");
 });
+
+/** The chat-draft rows as IndexedDB holds them — the copy a reload would read. */
+async function chatDraftRows(page: Page): Promise<{ key: string; photos: number; text?: string }[]> {
+  return await page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open("eait", 1);
+    open.onsuccess = () => {
+      const range = IDBKeyRange.bound("chat-draft:", "chat-draft:" + String.fromCharCode(0xffff));
+      const rows = [];
+      const cursorReq = open.result.transaction("outbox", "readonly").objectStore("outbox").openCursor(range);
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor) {
+          rows.push({
+            key: String(cursor.key),
+            photos: Array.isArray(cursor.value.photos) ? cursor.value.photos.length : -1,
+            text: typeof cursor.value.text === "string" ? cursor.value.text : undefined,
+          });
+          cursor.continue();
+          return;
+        }
+        resolve(rows);
+      };
+      cursorReq.onerror = () => reject(cursorReq.error);
+    };
+    open.onerror = () => reject(open.error);
+  })`) as { key: string; photos: number; text?: string }[];
+}
+
+test("a failed draft read leaves the stored rows alone: typing loses no photo (#1476)", async ({ page }) => {
+  await enterChat(page, `draft-readfail-${Date.now()}`);
+  await box(page).fill("words with their photo");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  // Both rows durable before the sabotage.
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The next reload's chat-draft read fails once — a private-mode or quota-flavoured IndexedDB
+  // refusal — then storage works again.
+  await page.addInitScript(`
+    const realGetAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (query) {
+      const lower = query && typeof query === "object" && "lower" in query ? query.lower : null;
+      if (typeof lower === "string" && lower.startsWith("chat-draft:") && !sessionStorage.getItem("draftSabotageDone")) {
+        sessionStorage.setItem("draftSabotageDone", "1");
+        throw new DOMException("the read is refused", "UnknownError");
+      }
+      return realGetAll.call(this, query);
+    };
+  `);
+  await page.reload();
+  // The composer opens EMPTY — the read failed — but the rows underneath must not be touched.
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+
+  await box(page).pressSequentially("x");
+  // Let the keystroke's save settle.
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "x"), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  // THE photos row survived: the photo is back in the composer. Red in two ways today — the
+  // opening arm() deletes both rows outright, and the first keystroke writes photos: [] over it.
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+});

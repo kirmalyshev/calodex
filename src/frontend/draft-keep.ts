@@ -108,8 +108,17 @@ export const chatDrafts = {
     await draftRows.put(photosKey(userId, place), { userId, place, photos, key, updatedAt: new Date().toISOString() });
     writtenPhotos.set(cacheKey(userId, place), [...photos]);
   }),
-  save: (userId: string, place: ChatDraftPlace, text: string, photos: File[]): Promise<void> => serialized(async () => {
+  /** The composer's state. `photos: null` says the attachment list is UNKNOWN — the read of it
+      failed and the composer opened empty: the words row alone follows the field then, and the
+      stored photos row is left exactly as it is until the person changes the attachments or sends
+      (#1476 — one refused IndexedDB read must not cost the kept photos). */
+  save: (userId: string, place: ChatDraftPlace, text: string, photos: File[] | null): Promise<void> => serialized(async () => {
     const key = cacheKey(userId, place);
+    if (photos === null) {
+      if (text === "") await draftRows.deleteRange(IDBKeyRange.only(wordsKey(userId, place)));
+      else await draftRows.put(wordsKey(userId, place), { userId, place, text, updatedAt: new Date().toISOString() });
+      return;
+    }
     if (text === "" && photos.length === 0) {
       await draftRows.deleteRange(placeRange(userId, place));
       writtenPhotos.set(key, []);
