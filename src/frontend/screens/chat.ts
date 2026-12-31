@@ -828,6 +828,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // answer — and removing one then sends a new key, doubling one. The server decides it.
       if (attachKey === undefined && stored + files.length > maxPhotosPerMeal) { tell(fill(COPY.photosMax, { n: wholeNumbers(lang)(maxPhotosPerMeal) })); return; }
     }
+    // The list AND its key are taken together HERE, at the press, before the first await (#1488):
+    // a photo picked during the shrink invalidates attachKey, and minting after that await would
+    // bind the new key to the old list — or lose a restored key the repeat should go out under.
+    // `key` is what the upload uses; attachKey and the row's seal follow it only while the
+    // composer's list is still the one that was sent.
+    const uploadKey = files.length > 0 && focusMeal !== null ? (attachKey ??= crypto.randomUUID()) : undefined;
     turn(async () => {
       liveAnswer = null;
       // What goes up is the resized frame — the byte cap weighs it, not what was picked.
@@ -848,17 +854,21 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // STAY in the draft while the upload is out: no answer or a reload hands them back to the
         // composer, and the repeat goes under the SAME key, so the meal gains them once. They leave
         // the draft only when the server answered 'attached'.
-        attachKey ??= crypto.randomUUID();
-        const key = attachKey;
+        const key = uploadKey!;
         // Durable BEFORE the POST, like the outbox write — but the key goes either way: the seal only
         // carries it across a reload, and a keyless send that lands with its answer lost is one no
-        // later key can ever take back.
+        // later key can ever take back. Sealed only while the composer's list is still the sent one:
+        // a pick during the shrink has the row holding MORE than this list already, and writing the
+        // sent list over it would cost the picked photo its row.
         form.append("clientId", key);
-        if (uid !== null) await chatDrafts.sealKey(uid, draftPlace, files, key).catch((err: unknown) => console.warn("chat draft: key seal failed", err));
+        const stillSentList = (): boolean => attached.length === files.length && attached.every((f, i) => f === files[i]);
+        if (uid !== null && stillSentList()) await chatDrafts.sealKey(uid, draftPlace, files, key).catch((err: unknown) => console.warn("chat draft: key seal failed", err));
         try {
           await arm();
           await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
-          attached = [];
+          // Only the SENT files leave: a photo picked while the upload was out was never the
+          // server's, and emptying the composer would drop it without a word (#1488).
+          attached = attached.filter((f) => !files.includes(f));
           attachKey = undefined;
           // The answered send IS a change: the photos left the composer, and after a reload that
           // restored the draft untouched the gate would otherwise hold this arm() back — the row
@@ -872,8 +882,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           // out already invalidated the key, and sealing the send-time list here would write it
           // over the draft's row — the new photo gone at a reload, and a key the composer's list
           // does not match (#1488). A changed list carries no key at all; the next Send mints one.
-          const listUnchanged = attached.length === files.length && attached.every((f, i) => f === files[i]);
-          if (e instanceof ApiError && !noAnswer(e) && listUnchanged) {
+          if (e instanceof ApiError && !noAnswer(e) && stillSentList()) {
             // The server ANSWERED: the turn is settled under this key and a repeat of it only replays
             // the stored answer — 'too-many' included, which the person may have removed a photo over.
             // The next try is a new turn even for the very same list. A failure with NO answer keeps
@@ -906,7 +915,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
             id: crypto.randomUUID(), userId: uid ?? "", kind: "photo", text: text === "" ? null : text, photos: shrunk, compress, maxEdge,
             capturedAt: new Date().toISOString(),
           }, false, clearForSend);
-          attached = [];
+          // Same rule as the focused upload: a pick during this send is hers to keep (#1488).
+          attached = attached.filter((f) => !files.includes(f));
           arm();
           return saved;
         } catch (e) { sendingPhotos = []; words.value = text; draftDirty = true; await arm(); throw e; }

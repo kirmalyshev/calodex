@@ -620,7 +620,7 @@ test("a photo picked while the upload is out survives its answered failure (#148
   // The server ANSWERS a failure. The list is no longer the one that was sent, so no key exists
   // for it: the rotation must not mint one, and the row must never fall back to the send-time list.
   releaseUpload();
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await expect(page.locator(".notice")).toBeVisible();
   const rows = await chatDraftRowsWithKeys(page);
   const photosRow = rows.find((r) => r.photos > 0);
   expect(photosRow?.photos).toBe(2);
@@ -629,4 +629,152 @@ test("a photo picked while the upload is out survives its answered failure (#148
   await page.reload();
   await expectChatOpen(page);
   await expect(page.locator(".chips .chip")).toHaveCount(2);
+});
+
+/** The clientId a multipart POST carried, read off the raw body; null when none was sent. */
+function clientIdOf(body: string | null): string | null {
+  if (body === null) return null;
+  const match = /name="clientId"\r\n\r\n([0-9a-f-]{36})/.exec(body);
+  return match?.[1] ?? null;
+}
+
+/** Hold the shrink deterministically: the bundle's createImageBitmap waits on a page-level gate,
+    so a pick can be made to land inside the shrink window rather than near it (#1488). */
+async function shrinkGate(page: Page): Promise<void> {
+  await page.addInitScript(`(() => {
+    const real = window.createImageBitmap.bind(window);
+    window.__shrinkHold = false;
+    window.__shrinkRelease = null;
+    window.createImageBitmap = async (...args) => {
+      if (window.__shrinkHold) await new Promise((r) => { window.__shrinkRelease = r; });
+      return real(...args);
+    };
+  })()`);
+}
+
+test("a photo picked during the shrink gets no key minted over it (#1488)", async ({ page }) => {
+  await shrinkGate(page);
+  const [mealId] = await enterChatWithMeals(page, `draft-shrinkpick-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+
+  // The shrink is held: the Send is pressed, and the pick lands BEFORE the key is taken.
+  await page.evaluate("window.__shrinkHold = true");
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await uploadGate;
+    return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal" }) });
+  });
+  await page.evaluate("window.__shrinkRelease && window.__shrinkRelease()");
+  releaseUpload();
+
+  await expect(page.locator(".notice")).toBeVisible();
+  const rows = await chatDraftRowsWithKeys(page);
+  const photosRow = rows.find((r) => r.photos > 0);
+  expect(photosRow?.photos).toBe(2);
+  expect(photosRow?.key).toBe(false);
+});
+
+test("a restored key survives a photo picked during the shrink (#1488)", async ({ page }) => {
+  await shrinkGate(page);
+  const [mealId] = await enterChatWithMeals(page, `draft-shrinkkey-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+
+  // The first upload dies with NO answer: the key stays. Read it off the wire.
+  const keys: (string | null)[] = [];
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((r) => { releaseFirst = r; });
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    keys.push(clientIdOf(route.request().postData()));
+    await firstGate;
+    return route.abort("connectionreset").catch(() => {});
+  });
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect.poll(() => keys.length, { timeout: 10000 }).toBe(1);
+  releaseFirst();
+  await expect(page.locator(".notice")).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+
+  // Second Send, a pick during the shrink: the repeat must still go under the SAME key.
+  await page.evaluate("window.__shrinkHold = true");
+  const secondPosts: (string | null)[] = [];
+  await page.unroute(`**/api/v1/meals/${mealId}/photos`);
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    secondPosts.push(clientIdOf(route.request().postData()));
+    return route.abort("connectionreset").catch(() => {});
+  });
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await page.evaluate("window.__shrinkRelease && window.__shrinkRelease()");
+  await expect.poll(() => secondPosts.length, { timeout: 10000 }).toBe(1);
+  expect(secondPosts[0]).toBe(keys[0]);
+});
+
+test("an answered upload removes only the photos it sent, not one picked mid-upload (#1488)", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-keepsent-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+
+  let releaseUpload!: () => void;
+  const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await uploadGate;
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  // The server answers attached: the SENT photo leaves, the picked one stays, composer and row.
+  releaseUpload();
+  await expect(page.locator(".chips .chip")).toHaveCount(1, { timeout: 15000 });
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+});
+
+test("a photo turn's answered send removes only the photos it sent (#1488)", async ({ page }) => {
+  await enterChat(page, `draft-turnkeep-${Date.now()}`);
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
+
+  let releaseSend!: () => void;
+  const sendGate = new Promise<void>((r) => { releaseSend = r; });
+  await page.route("**/api/v1/meals/photo", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await sendGate;
+    return route.fallback();
+  });
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toHaveCount(2);
+
+  releaseSend();
+  await expect(page.locator(".chips .chip")).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator(".thread li.me")).toHaveCount(1, { timeout: 15000 });
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(1);
 });
