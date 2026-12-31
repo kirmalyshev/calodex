@@ -1264,7 +1264,13 @@ export function createRouter(
         const images = await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())));
         const { compression } = compressionField(form.get("compression"), form.get("maxEdge"));
         const { maxEdge } = maxEdgeField(form.get("maxEdge"));
-        const result = await attachPhotos(own, userId, decodeURIComponent(attachMatch[1]!), images, compression, maxEdge);
+        // The repeat key is OPTIONAL here, unlike the queue routes': shipped iPhone builds send
+        // none and behave as today. A client that carries one (the header or the field, as on the
+        // other two) is answered once per key — the upload's answer is the count, and losing it is
+        // indistinguishable from a failure (#5893).
+        const key = turnKey(req) ?? form.get("clientId");
+        const result = await attachPhotos(own, userId, decodeURIComponent(attachMatch[1]!), images, compression, maxEdge,
+          typeof key === "string" && key !== "" && key.length <= MAX_CLIENT_ID ? key : undefined);
         if (result.kind === "target-gone") return json({ error: "target-gone", on: result.on }, 409);
         // Not a refusal kind: nothing was refused about the ACCOUNT, and the app knows the limit
         // (`limits.maxPhotosPerMeal`) and the meal's own count, so it should never reach this.
