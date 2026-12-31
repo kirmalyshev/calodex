@@ -1033,9 +1033,10 @@ export async function sendOrKeep(
     }
 
     // OLDER KEPT TURNS GO FIRST: with anything of this account's still waiting, this one joins the end
-    // rather than reaching the server ahead of turns said before it (`joinsQueue`). The entry just
-    // written for THIS send is not such an older turn.
-    const queued = prekept ? outbox.entries.filter((e) => e.id !== entry.id) : outbox.entries;
+    // rather than reaching the server ahead of turns said before it (`joinsQueue`). Neither the entry
+    // just written for THIS send nor one another screen is sending LIVE is such an older turn: the
+    // live ones are out already, and queueing behind their memory of a wait would send nothing here.
+    const queued = outbox.entries.filter((e) => e.id !== entry.id && !liveSend(e.id));
     const attempted = entry.userId === "" || !joinsQueue(queued, entry.userId);
     if (attempted) {
       // BOUNDED like the drain's send (#327): a request that never settles used to hold every
@@ -1121,7 +1122,9 @@ export async function sendOrKeep(
       await safe();
     }
     // At once, and NOT awaited: `turn()` holds every control until its write settles, and a drain can
-    // be minutes of other turns.
+    // be minutes of other turns. The live mark ends first: it is what lets a flush provoked mid-send
+    // pass this one by, and this drain is the one that must run.
+    finishLiveSend(entry.id);
     void flush();
     return kept();
   } finally {
@@ -1135,6 +1138,11 @@ export async function sendOrKeep(
  */
 export async function flush(): Promise<void> {
   if (!signedIn() || outbox.entries.length === 0) return;
+  // Nothing to do while every kept turn is one THIS TAB is sending live: the drain cannot take
+  // any of them, so the read below and the drain behind it would be pure cost — and a drain
+  // provoked by a send's own end would queue a second pass behind the one the send itself asks
+  // for, retrying every no-answer turn twice in a row (#1486).
+  if (outbox.entries.every((e) => liveSend(e.id))) return;
   // WHOSE BEARER THIS IS NOW, asked rather than remembered: a 401 re-mints from whatever session the
   // browser holds, and a sign-in in another tab changes that — this page's profile would still name
   // the old account, and the drain would send its turns under the new one.

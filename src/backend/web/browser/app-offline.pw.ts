@@ -75,6 +75,37 @@ test("a text send already on the wire survives a reload, without a second bubble
   await expect(page.locator(".compose .box")).toHaveValue("");
 });
 
+test("a send with no answer is tried twice in all — the live attempt and one drain, not more", async ({ inWebApp: page }) => {
+  let posts = 0;
+  await page.route("**/api/v1/messages", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    return route.abort("connectionreset");
+  });
+  await say(page, "how did my week go?");
+  // Live attempt, then the kept turn's one drain. A flush provoked by the send's own end would
+  // queue a second drain behind the first and post a third time (#1486).
+  await expect.poll(() => posts, { timeout: 10000 }).toBe(2);
+  await page.waitForTimeout(3000);
+  expect(posts).toBe(2);
+});
+
+test("a send on another screen goes live beside one still on the wire, not into its queue", async ({ inWebApp: page }) => {
+  const held = await holdFirstPost(page, "messages");
+  await say(page, "how did my week go?");
+  await held.requested;
+
+  // The chat turn is still out when the log's photo send starts: it is its OWN live send, with the
+  // result screen its answer draws — not a kept turn joining the queue behind the chat's.
+  await page.goto("/#/log");
+  await expect(page.getByRole("heading", { name: "A photo of the meal" })).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Analyse" }).click();
+  await expect(page.locator(".card")).toContainText("kcal", { timeout: 10000 });
+  expect(page.url()).toContain("#/log");
+  held.release();
+});
+
 test("a new photo send already on the wire survives a reload", async ({ inWebApp: page }) => {
   const held = await holdFirstPost(page, "meals/photo");
   await photo(page, "lunch through a reload");
