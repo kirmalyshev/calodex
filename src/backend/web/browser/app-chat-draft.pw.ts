@@ -267,6 +267,10 @@ test("a draft is cleared on sign-out", async ({ page }) => {
   await box(page).fill("draft that must leave with me");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  // Durable BEFORE the sign-out, or the clear below has nothing to clear and the test proves
+  // nothing (#1476): the save is a promise the composer's own wiring does not await.
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "draft that must leave with me"), { timeout: 10000 }).toBe(true);
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
   await page.goto("/#/you/settings");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/start$/);
@@ -387,4 +391,183 @@ test("a refused send leaves one held copy and nothing in the composer", async ({
   const rows = await outboxRows(page);
   expect(rows).toHaveLength(1);
   expect(rows[0]?.held?.kind).toBe("subscription-required");
+});
+
+/** The chat-draft rows as IndexedDB holds them — the copy a reload would read. */
+async function chatDraftRows(page: Page): Promise<{ key: string; photos: number; text?: string }[]> {
+  return await page.evaluate(`new Promise((resolve, reject) => {
+    const open = indexedDB.open("eait", 1);
+    open.onsuccess = () => {
+      const range = IDBKeyRange.bound("chat-draft:", "chat-draft:" + String.fromCharCode(0xffff));
+      const rows = [];
+      const cursorReq = open.result.transaction("outbox", "readonly").objectStore("outbox").openCursor(range);
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor) {
+          rows.push({
+            key: String(cursor.key),
+            photos: Array.isArray(cursor.value.photos) ? cursor.value.photos.length : -1,
+            text: typeof cursor.value.text === "string" ? cursor.value.text : undefined,
+          });
+          cursor.continue();
+          return;
+        }
+        resolve(rows);
+      };
+      cursorReq.onerror = () => reject(cursorReq.error);
+    };
+    open.onerror = () => reject(open.error);
+  })`) as { key: string; photos: number; text?: string }[];
+}
+
+test("a failed draft read leaves the stored rows alone: typing loses no photo (#1476)", async ({ page }) => {
+  await enterChat(page, `draft-readfail-${Date.now()}`);
+  await box(page).fill("words with their photo");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  // Both rows durable before the sabotage.
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The next reload's chat-draft read fails once — a private-mode or quota-flavoured IndexedDB
+  // refusal — then storage works again.
+  await page.addInitScript(`
+    const realGetAll = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (query) {
+      const lower = query && typeof query === "object" && "lower" in query ? query.lower : null;
+      if (typeof lower === "string" && lower.startsWith("chat-draft:") && !sessionStorage.getItem("draftSabotageDone")) {
+        sessionStorage.setItem("draftSabotageDone", "1");
+        throw new DOMException("the read is refused", "UnknownError");
+      }
+      return realGetAll.call(this, query);
+    };
+  `);
+  await page.reload();
+  // The composer opens EMPTY — the read failed — but the rows underneath must not be touched.
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("");
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+
+  await box(page).pressSequentially("x");
+  // Let the keystroke's save settle.
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "x"), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  // THE photos row survived: the photo is back in the composer. Red in two ways today — the
+  // opening arm() deletes both rows outright, and the first keystroke writes photos: [] over it.
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+});
+
+test("a send that fails after sign-out does not write the draft back (#1476)", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-signout-send-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The upload hangs on the wire; the sign-out's own network call hangs too, so the moment the
+  // upload fails is AFTER the draft rows were cleared but while the page is still alive.
+  let releaseSend!: () => void;
+  let releaseSignout!: () => void;
+  const sendGate = new Promise<void>((r) => { releaseSend = r; });
+  const signoutGate = new Promise<void>((r) => { releaseSignout = r; });
+  await page.route(`**/api/v1/meals/${mealId}/photos`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await sendGate;
+    return route.abort("connectionreset").catch(() => {});
+  });
+  await page.route("**/start/session/signout", async (route) => {
+    await signoutGate;
+    return route.fallback();
+  });
+
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  // The teardown clears every draft row, then hangs inside the sign-out call.
+  await expect.poll(async () => (await chatDraftRows(page)).length, { timeout: 10000 }).toBe(0);
+
+  // NOW the upload fails: its catch re-arms the composer — and without a guard, saves the rows back.
+  releaseSend();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  expect((await chatDraftRows(page)).length).toBe(0);
+  releaseSignout();
+});
+
+test("after a sign-in following sign-out the draft keeps words again (#1476)", async ({ page }) => {
+  const subject = `draft-resignin-${Date.now()}`;
+  await enterChat(page, subject);
+  await page.goto("/#/you/settings");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/start$/);
+
+  await signInAgain(page, subject);
+  await page.goto("/#/chat");
+  await expectChatOpen(page);
+  await box(page).fill("typed after signing back in");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "typed after signing back in"), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("typed after signing back in");
+});
+
+test("a second tab clearing the draft does not cost this tab its photos row (#1476)", async ({ page, context }) => {
+  await enterChat(page, `draft-twotab-${Date.now()}`);
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // Tab B, same browser, same account: it reads the same draft and drops the attachment — a
+  // deliberate empty, which clears both rows as it should.
+  const other = await context.newPage();
+  await other.goto("/#/chat");
+  await expect(other.locator("h1", { hasText: "Chat" })).toBeVisible();
+  await expect(other.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await other.locator(".chips .chip button").click();
+  await expect(other.locator(".chips .chip")).toHaveCount(0);
+  await expect.poll(async () => (await chatDraftRows(page)).length, { timeout: 10000 }).toBe(0);
+
+  // Tab A still holds the photo in ITS composer — and its next keystroke must put the photos row
+  // back rather than write the words row alone over a gap.
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await box(page).fill("h");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "h"), { timeout: 10000 }).toBe(true);
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(box(page)).toHaveValue("h");
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await other.close();
+});
+
+test("an answered photo send after a reload leaves no photos row behind (#1476)", async ({ page }) => {
+  const [mealId] = await enterChatWithMeals(page, `draft-sentphotos-${Date.now()}`, 1);
+  await hashTo(page, `#/chat?focus=${mealId}`);
+  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await box(page).fill("it was only half the portion");
+  await page.locator('input[type="file"]').setInputFiles(FIXTURE);
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
+
+  // The reload restores the draft UNTOUCHED: nothing typed or picked since the load.
+  await page.reload();
+  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(box(page)).toHaveValue("it was only half the portion");
+
+  await page.getByRole("button", { name: "Send the photo" }).click();
+  // The server answers 'attached': the chip leaves the composer — and the row must leave with it.
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect.poll(async () => {
+    const rows = await chatDraftRows(page);
+    return rows.every((r) => r.photos === 0 || r.photos === undefined || r.text !== undefined);
+  }, { timeout: 10000 }).toBe(true);
+  expect((await chatDraftRows(page)).some((r) => (r.photos ?? 0) > 0)).toBe(false);
+
+  await page.reload();
+  await expectChatOpen(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(box(page)).toHaveValue("it was only half the portion");
 });

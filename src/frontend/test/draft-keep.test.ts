@@ -19,6 +19,15 @@ Object.assign(draftRows, {
   deleteRange: async (range: unknown) => {
     for (const key of [...rows.keys()]) if (key.startsWith(lowerOf(range))) rows.delete(key);
   },
+  saveTx: async (userId: string, place: unknown,
+    decide: (storedWords: Record<string, unknown> | undefined) => { words: Record<string, unknown>; photos: Record<string, unknown> | null }) => {
+    const wordsKey = `chat-draft:${userId}:${place}:words`;
+    const photosKey = `chat-draft:${userId}:${place}:photos`;
+    const { words, photos } = decide(rows.get(wordsKey));
+    writes.push({ key: wordsKey, row: words });
+    rows.set(wordsKey, words);
+    if (photos !== null) { writes.push({ key: photosKey, row: photos }); rows.set(photosKey, photos); }
+  },
 });
 
 afterAll(() => {
@@ -113,4 +122,73 @@ it("a rotation rewrites the key under the same list", async () => {
   await chatDrafts.sealKey(user, "meal:m2", [photo], "key-new");
   expect((await chatDrafts.load(user, "meal:m2"))?.photoKey).toBe("key-new");
   expect((await chatDrafts.load(user, "meal:m2"))?.photos.map((f) => f.name)).toEqual(["a.jpg"]);
+});
+
+it("a foreign rewrite of the pair puts the photos row back, and a matching stamp writes words alone", async () => {
+  const user = "draft-unit-stamp";
+  const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "plain", "", [photo]);
+  const photosRowKey = `chat-draft:${user}:plain:photos`;
+  const stamp = (rows.get(photosRowKey) as { stamp?: string }).stamp;
+  expect(typeof stamp).toBe("string");
+
+  // Same tab typing: the stamps match, the words row alone is written.
+  writes.length = 0;
+  await chatDrafts.save(user, "plain", "h", [photo]);
+  expect(writes.map((w) => w.key)).toEqual([`chat-draft:${user}:plain:words`]);
+
+  // Another tab clears the pair, then this tab types: the photos row comes back with the words.
+  rows.delete(photosRowKey);
+  rows.delete(`chat-draft:${user}:plain:words`);
+  writes.length = 0;
+  await chatDrafts.save(user, "plain", "hi", [photo]);
+  expect(writes.map((w) => w.key)).toContain(photosRowKey);
+  expect((rows.get(photosRowKey) as { photos: unknown[] }).photos).toHaveLength(1);
+});
+
+it("a rewrite keeps the key the caller passes and drops none into a changed list", async () => {
+  const user = "draft-unit-stamp-key";
+  const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "plain", "", [photo]);
+  await chatDrafts.sealKey(user, "plain", [photo], "key-1");
+  expect((rows.get(`chat-draft:${user}:plain:photos`) as { key?: string }).key).toBe("key-1");
+
+  // A foreign clear, then a keystroke with the key still held: the rewritten row carries it.
+  rows.delete(`chat-draft:${user}:plain:photos`);
+  rows.delete(`chat-draft:${user}:plain:words`);
+  await chatDrafts.save(user, "plain", "h", [photo], "key-1");
+  expect((rows.get(`chat-draft:${user}:plain:photos`) as { key?: string }).key).toBe("key-1");
+
+  // The list changes: the key must not outlive it.
+  const other = new File(["y"], "b.jpg", { type: "image/jpeg" });
+  await chatDrafts.save(user, "plain", "h", [photo, other]);
+  expect((rows.get(`chat-draft:${user}:plain:photos`) as { key?: string }).key).toBeUndefined();
+});
+
+it("a load of rows without any stamp behaves as before and joins the scheme on write", async () => {
+  const user = "draft-unit-legacy";
+  const photo = new File(["x"], "a.jpg", { type: "image/jpeg" });
+  rows.set(`chat-draft:${user}:plain:words`, { userId: user, place: "plain", text: "legacy", updatedAt: "x" });
+  rows.set(`chat-draft:${user}:plain:photos`, { userId: user, place: "plain", photos: [photo], updatedAt: "x" });
+  const kept = await chatDrafts.load(user, "plain");
+  expect(kept?.text).toBe("legacy");
+  expect(kept?.photos.map((f) => f.name)).toEqual(["a.jpg"]);
+
+  // The first write under this build JOINS the scheme: the unchanged list is rewritten once with
+  // a stamp, or a second tab's clear would never read as foreign — neither row carries a stamp
+  // for the comparison to bite on (#1476, legacy rows).
+  writes.length = 0;
+  await chatDrafts.save(user, "plain", "legacy+", [photo]);
+  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:plain:photos`);
+  const stamp = (rows.get(`chat-draft:${user}:plain:photos`) as { stamp?: string }).stamp;
+  expect(typeof stamp).toBe("string");
+
+  // The two-tab case across the join: another tab clears the pair and types words alone (no stamp
+  // on its row), then this tab types — its photos row must come back.
+  rows.delete(`chat-draft:${user}:plain:photos`);
+  rows.set(`chat-draft:${user}:plain:words`, { userId: user, place: "plain", text: "the other tab", updatedAt: "y" });
+  writes.length = 0;
+  await chatDrafts.save(user, "plain", "legacy++", [photo]);
+  expect(writes.map((w) => w.key)).toContain(`chat-draft:${user}:plain:photos`);
+  expect((rows.get(`chat-draft:${user}:plain:photos`) as { photos: unknown[] }).photos).toHaveLength(1);
 });
