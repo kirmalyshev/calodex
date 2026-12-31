@@ -107,24 +107,53 @@ function attachReplayContract(name: string, make: () => Promise<Store>) {
       const userId = await onboard(s);
       const mealId = await mealWithOnePhoto(s, userId);
       const limit = CONFIG.maxPhotosPerMeal;
-      const first = crypto.randomUUID();
+      const refused = crypto.randomUUID();
 
-      // Fill to the limit under one key, then a different key's over-limit try is still too-many…
-      await attachPhotos(depsFor(s), userId, mealId, Array.from({ length: limit - 1 }, (_, i) => jpeg(30 + i)), undefined, undefined, first);
-      const over = await attachPhotos(depsFor(s), userId, mealId, [jpeg(60)], undefined, undefined, crypto.randomUUID());
+      // The meal holds limit-1, so two more do not fit: the try is refused, and nothing is stored.
+      await attachPhotos(depsFor(s), userId, mealId, Array.from({ length: limit - 2 }, (_, i) => jpeg(30 + i)), undefined, undefined, crypto.randomUUID());
+      const over = await attachPhotos(depsFor(s), userId, mealId, [jpeg(60), jpeg(61)], undefined, undefined, refused);
       expect(over).toEqual({ kind: "too-many", limit });
-      // …and a replay of that refusal answers the refusal without storing anything more.
-      // (The client mints a new key for a changed list — that half is the client's.)
+      expect(await s.getPhotos(userId, mealId)).toHaveLength(limit - 1);
+
+      // A replay of the refused key answers the REFUSAL again — it does not run, and a run here
+      // would be the same refusal either way; what must not move is the store.
+      const replayed = await attachPhotos(depsFor(s), userId, mealId, [jpeg(60), jpeg(61)], undefined, undefined, refused);
+      expect(replayed).toEqual({ kind: "too-many", limit });
+      expect(await s.getPhotos(userId, mealId)).toHaveLength(limit - 1);
+
+      // The person removes a photo and the client mints a NEW key: the turn runs again, because
+      // nothing about the refused one may hold it back. One more fits, and lands.
+      const fresh = await attachPhotos(depsFor(s), userId, mealId, [jpeg(60)], undefined, undefined, crypto.randomUUID());
+      expect(fresh).toEqual({ kind: "attached", mealId, photos: limit });
       expect(await s.getPhotos(userId, mealId)).toHaveLength(limit);
     });
 
     it("a send with no key behaves as today: no claim, no replay, photos land", async () => {
-      const s = await open();
+      const base = await open();
+      let claims = 0;
+      const s = new Proxy(base, {
+        get(target, prop) {
+          const fn = Reflect.get(target, prop);
+          if (prop !== "claimTurn" || typeof fn !== "function") return fn;
+          return async (...args: unknown[]) => {
+            claims += 1;
+            return (fn as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+          };
+        },
+      });
       const userId = await onboard(s);
       const mealId = await mealWithOnePhoto(s, userId);
+      claims = 0;
+
+      // A keyed send claims once — the counter is live, or the keyless assertion below is noise.
+      await attachPhotos(depsFor(s), userId, mealId, [jpeg(9)], undefined, undefined, crypto.randomUUID());
+      expect(claims).toBe(1);
+
+      // A keyless one must never reach the turns table: shipped iPhones send none, and a claim
+      // here would be a row nobody can ever replay, one per attach.
       expect(await attachPhotos(depsFor(s), userId, mealId, [jpeg(9)]))
-        .toEqual({ kind: "attached", mealId, photos: 2 });
-      expect(await s.getTurn(userId, "anything")).toBe(null);
+        .toEqual({ kind: "attached", mealId, photos: 3 });
+      expect(claims).toBe(1);
     });
   });
 }
@@ -137,3 +166,59 @@ if (PG_URL) {
     it.skip("SKIPPED: set TEST_DATABASE_URL to run against real Postgres", () => {});
   });
 }
+
+// The keyless half of the lead's contract: a send with no clientId behaves EXACTLY as before this
+// route ever heard of once() — and once() arms a clock (calls budgets plus a margin) that abandons
+// the turn's store calls when it fires. A slow write under a key is cut off at the bound; the same
+// write with no key must run to its own end, because that is what shipped iPhones do today.
+// Memory only: the bound is wall-clock, and one eleven-second proof is already the price of it.
+import { it as standaloneIt } from "bun:test";
+
+standaloneIt("a keyless attach is not touched by the turn's bound, a keyed one is", async () => {
+  const base = await memoryStore();
+  try {
+    // appendPhotos that answers eleven seconds in — past the ten-second margin every turn gets here.
+    const stall = new Proxy(base, {
+      get(target, prop) {
+        const fn = Reflect.get(target, prop);
+        if (prop !== "appendPhotos" || typeof fn !== "function") return fn;
+        return async (...args: unknown[]) => {
+          await new Promise((r) => setTimeout(r, 11_000));
+          return (fn as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+        };
+      },
+    });
+    const deps = (s: Store): EngineDeps => ({
+      store: s, config: CONFIG, llm: demoPorts(), push: fakePush(), mail: logMail(),
+    });
+    const onboardOne = async (s: Store): Promise<string> => {
+      const { userId } = await s.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en");
+      const out = await patchProfile(deps(s), userId, {
+        goal: "lose", sex: "female", birth_year: 1990, height_cm: 165, weight_kg: 70,
+        target_weight_kg: 65, activity: "some", pace: "steady", country: "de",
+        restrictions: [], complete_onboarding: true,
+      });
+      if (!out || !out.ok) throw new Error("onboarding failed");
+      await s.putEntitlement(userId, {
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(), productId: "yearly", eventAt: new Date().toISOString(),
+      });
+      return userId;
+    };
+    const userA = await onboardOne(stall);
+    const mealA = await logPhotoMeal(deps(stall), userA, { images: [async () => jpeg(8)] });
+    if (mealA.kind !== "logged") throw new Error("expected logged");
+
+    // Keyed: the bound fires mid-write and the request settles the overrun.
+    const keyed = attachPhotos(deps(stall), userA, mealA.mealId, [jpeg(9)], undefined, undefined, crypto.randomUUID());
+    await expect(keyed).rejects.toThrow(/outran|unknown/i);
+
+    // Keyless: the same stalled write runs to its own end, as it always has — no clock owns it.
+    const userB = await onboardOne(stall);
+    const mealB = await logPhotoMeal(deps(stall), userB, { images: [async () => jpeg(8)] });
+    if (mealB.kind !== "logged") throw new Error("expected logged");
+    const keyless = await attachPhotos(deps(stall), userB, mealB.mealId, [jpeg(9)]);
+    expect(keyless).toEqual({ kind: "attached", mealId: mealB.mealId, photos: 2 });
+  } finally {
+    await base.close();
+  }
+}, 30_000);

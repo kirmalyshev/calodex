@@ -945,7 +945,7 @@ export async function attachPhotos(
   | TargetGone
   | { kind: "unsupported-image" }
 > {
-  return once(deps, userId, clientId, 0, async (d) => {
+  const work = async (d: EngineDeps) => {
     // Scoped, like every other read: another account's meal id resolves to null, never to their row.
     const existing = await d.store.getMeal(userId, mealId);
     if (!existing) return { kind: "target-gone", on: "correction" } as const;
@@ -963,7 +963,12 @@ export async function attachPhotos(
     // practice. Answered as the delete race it is, not as a successful attach of nothing.
     if (photos === 0) return { kind: "target-gone", on: "correction" } as const;
     return { kind: "attached", mealId, photos } as const;
-  });
+  };
+  // Keyless is the shipped iPhone build, and for it nothing may move: `once` arms a clock that
+  // abandons the write at the margin, which is not what those builds get today — so the body runs
+  // on the deps directly, with no clock and no claim. A key is what buys the bound.
+  if (clientId === undefined) return work(deps);
+  return once(deps, userId, clientId, 0, work);
 }
 
 /**
