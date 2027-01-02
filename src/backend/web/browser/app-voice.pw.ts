@@ -3,7 +3,7 @@
 // the profile) and `SpeechRecognition.available({ processLocally: true })` answering "available".
 // Anything else (no API, "downloadable", "unavailable") is today's composer, no button.
 // With a stubbed recognizer a result lands in the field and is NOT sent.
-import { expect, logMeal, sessionToken, test } from "./fixtures.ts";
+import { expect, logMeal, sessionToken, test, resendFailed } from "./fixtures.ts";
 
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
@@ -704,8 +704,8 @@ test.describe("the flag on", () => {
     const box = page.locator(".cfield textarea.box");
     await box.fill("half the rice");
     await page.getByRole("button", { name: "Send", exact: true }).click();
-    const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
-    await expect(resend).toBeVisible();
+    const failed = page.locator(".thread li.me.failed");
+    await expect(failed.first().locator(".bang")).toBeVisible();
     // The failed line can be drawn while its own first turn is still settling, and that turn is
     // itself a composer lock. Wait for the live mic, so the assertion below reads THIS Resend's
     // draw rather than the first send's.
@@ -722,7 +722,7 @@ test.describe("the flag on", () => {
     hold = true;
     try {
       // Not forced: the click waits until the row has finished sliding to its place.
-      await resend.click();
+      await resendFailed(failed);
       const send = page.getByRole("button", { name: "Send", exact: true });
       await expect(send).toBeVisible();
       await expect(send).toBeDisabled();

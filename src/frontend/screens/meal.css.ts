@@ -86,11 +86,6 @@ export const mealCss = `
   margin:0;display:flex;flex-direction:column}
 .mscore .mnote{margin:6px 0 10px}
 .mscore .cta{margin-top:16px}
-.mdel{width:380px;padding:24px;text-align:center;margin:0}
-.mdel p{margin:8px 0 18px}
-.mdel .mrow{gap:10px}
-.mdel .cta.danger{background:var(--bad);color:var(--accent-ink);white-space:nowrap}
-.mdel .cta.danger:hover{filter:none}
 
 /* The share-card preview (#3876) — the boards' phone sheet, centred on the web: title/close,
    the format switch, the server-rendered image, one Share button. */

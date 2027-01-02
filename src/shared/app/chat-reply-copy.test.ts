@@ -38,4 +38,9 @@ describe("the chat's words for a reply and for one photo too many", () => {
     expect([en.reply, countText("en")(en.photoLimit, 4), en.pickSmaller])
       .toEqual(["Reply", "Only 4 photos at a time. Send these first.", "Pick a smaller one."]);
   });
+
+  test("a quote of the person's own line is headed You, never the weight log's 'typed by hand'", () => {
+    for (const lang of LANGS_READY) expect([lang, t(lang)(CHAT_SCREEN_COPY).quoteYou.length > 0]).toEqual([lang, true]);
+    expect([t("en")(CHAT_SCREEN_COPY).quoteYou, t("ru")(CHAT_SCREEN_COPY).quoteYou]).toEqual(["You", "Ты"]);
+  });
 });

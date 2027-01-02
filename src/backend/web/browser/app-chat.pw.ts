@@ -13,7 +13,7 @@
 // there is what the page does with the answer, not the cap behind it.
 import type { Page, Route } from "@playwright/test";
 import type { DayResponse, ProfileResponse } from "@eait/shared/contract";
-import { REAL_MODEL, expect, logMeal, sessionToken, test } from "./fixtures.ts";
+import { REAL_MODEL, expect, logMeal, sessionToken, test, resendFailed } from "./fixtures.ts";
 
 const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 /** The empty thread's prompt — `composerAsk`; a populated one reads `composerThread`. */
@@ -261,7 +261,7 @@ test("a failed question stays on screen, held with its reason, and offers Resend
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const held = page.locator(".thread li.me.failed", { hasText: "is butter ok?" });
   await expect(held).toBeVisible();
-  await expect(held.getByRole("button", { name: "Resend", exact: true })).toBeVisible();
+  await expect(held.locator(".bang")).toBeVisible();
   // And her field is free — the words live on the held line, not back in the box.
   await expect(words).toHaveValue("");
 });
@@ -415,26 +415,25 @@ test("a Log it after the session ended reaches the front door's sign-in, not 'pr
   await expect(page.getByRole("link", { name: /already have an account/i })).toBeVisible();
 });
 
-test("#/chat?focus= opens the meal's correction — its card, her opener, the words as the answer", async ({ inWebApp: page }) => {
-  // W5's logged card and W6's "…" both hand a mealId here (`web/meal-edit.html` is the board).
+test("#/chat?focus= pins the meal over the field, and the words sent from there correct it", async ({ inWebApp: page }) => {
+  // W5's logged card and W6's "…" both hand a mealId here.
   await logMeal(page);
   const day = await page.request.get("/api/v1/diary/day", {
     headers: { authorization: `Bearer ${await sessionToken(page)}` },
   });
   const mealId = ((await day.json()) as DayResponse).meals[0]!.id;
   await page.goto(`/#/chat?focus=${mealId}`);
-  // The meal's card first — thumb, name, kcal, dots — then Calodex naming what he read.
-  const card = page.locator(".thread li.focus-meal .card");
-  await expect(card).toBeVisible();
-  await expect(card).toContainText("kcal");
-  await expect(page.locator(".thread")).toContainText("Tell me what I got wrong.");
+  const pin = page.locator(".chat .pin");
+  await expect(pin).toContainText("kcal");
   await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
-  // A send is a CORRECTION — the body names the meal it corrects, and the thread gets the update.
+  // A send is a CORRECTION — the body names the meal it corrects, and the pin goes with the words.
   const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
   await page.getByPlaceholder("Say what was wrong").fill("half that");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   expect((await sent).postDataJSON()).toMatchObject({ focusMealId: mealId });
   await expect(page.locator(".thread li.me", { hasText: "half that" })).toBeVisible();
+  await expect(pin).toBeHidden();
+  await expect(page).toHaveURL(/#\/chat$/);
 });
 
 test("focused correction stays locked across Enter, starter, and search", async ({ inWebApp: page }) => {
@@ -521,6 +520,10 @@ async function keepCorrection(page: Page) {
   return { mealId, net };
 }
 
+/** The meal pinned again, to read its lock: a correction's send takes the pin with it. */
+const pinAgain = (page: Page, mealId: string) =>
+  page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
+
 /** Starts "Re-read the photo" from the meal's page, then returns to the focused chat. */
 async function reread(page: Page, mealId: string) {
   await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/meal/${id}`; }, mealId);
@@ -551,8 +554,8 @@ test("a kept correction waits while its meal updates, then goes", async ({ inWeb
   await page.goto(`/#/chat?focus=${mealId}`);
   await page.getByPlaceholder("Say what was wrong").fill("half that");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
-  await expect(resend).toBeVisible();
+  const failed = page.locator(".thread li.me.failed");
+  await expect(failed.first().locator(".bang")).toBeVisible();
 
   let releaseUpdate!: () => void;
   const heldUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve; });
@@ -569,7 +572,7 @@ test("a kept correction waits while its meal updates, then goes", async ({ inWeb
     await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
     await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
 
-    await resend.click();
+    await resendFailed(failed);
     await page.evaluate("dispatchEvent(new Event(\"online\"))");
     // Kept and waiting — the line, not the clock, proves the drain ran and held back.
     await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
@@ -627,7 +630,7 @@ test("Resend of a timed-out proposal waits while its meal updates, and keeps the
     page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posts++; });
     const offer = page.getByRole("button", { name: "Resend · Delete" });
     await expect(offer).toBeVisible();
-    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click();
+    await resendFailed(page.locator(".thread li.me.failed"));
     // The update ends and draws the thread again. Not a re-entry: that reads the proposal back from
     // the server and would hide a dropped one. Still held, so the line still offers Delete.
     releaseUpdate();
@@ -651,6 +654,7 @@ test("back online, a kept correction waits for an update this tab did not start"
   await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
   net.offline = false;
   await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await pinAgain(page, mealId);
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(net.posted).toEqual([]);
@@ -697,6 +701,7 @@ test("a reload reads the running jobs before it sends a kept correction", async 
     });
   });
   await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
+  await pinAgain(page, mealId);
   net.offline = false;
   await page.reload();
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
@@ -754,10 +759,11 @@ test("Resend of a held line reads the running jobs first", async ({ inWebApp: pa
   }), { times: 1 });
   net.offline = false;
   await page.evaluate("dispatchEvent(new Event(\"online\"))");
-  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
-  await expect(resend).toBeVisible();
+  const failed = page.locator(".thread li.me.failed");
+  await expect(failed.first().locator(".bang")).toBeVisible();
   await runningElsewhere(page, mealId, () => "j1");
-  await resend.click();
+  await resendFailed(failed);
+  await pinAgain(page, mealId);
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(net.posted).toEqual([]);
@@ -822,8 +828,8 @@ async function redrawnMidTurn(page: Page) {
   const field = page.locator(".comp textarea, .comp input[type=text]").first();
   await page.getByPlaceholder(ASK).fill("half a banana");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
-  await expect(resend).toBeVisible();
+  const failed = page.locator(".thread li.me.failed");
+  await expect(failed.first().locator(".bang")).toBeVisible();
   offline = false;
   await field.fill("two boiled eggs");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -851,12 +857,15 @@ async function redrawnMidTurn(page: Page) {
   })`);
   await page.evaluate("dispatchEvent(new Event(\"online\"))");
   await expect.poll(() => photoPosts).toBe(1);
-  return { posted, resend, release };
+  const resend = failed.first().locator(".failmenu button", { hasText: "Resend" });
+  return { posted, failed, resend, release };
 }
 
 test("a send control drawn again mid-turn is drawn disabled", async ({ inWebApp: page }) => {
-  const { posted, resend, release } = await redrawnMidTurn(page);
+  const { posted, failed, resend, release } = await redrawnMidTurn(page);
   try {
+    await failed.first().locator(".bang").click();
+    await expect(resend).toBeVisible();
     await expect(resend).toBeDisabled();
     expect(posted).not.toContain("half a banana");
   } finally {
@@ -910,6 +919,37 @@ test("Ask in Chat leaves attached photos where they are", async ({ inWebApp: pag
   expect((await sent).url()).toMatch(/\/messages$/);
   await expect(page.locator(".prop .card")).toBeVisible();
   await expect(page.locator(".chip")).toHaveCount(1);
+});
+
+/** Her reply whose offer is gone: no card and no answer under it, so it reads as a failed send. */
+const unanswered = (page: Page) => page.route("**/api/v1/messages?*", (r) => r.fulfill({
+  json: { entries: [{
+    id: "u1", seq: 1, ts: new Date().toISOString(), role: "user", kind: "text", text: "a banana", clientId: null, pendingId: "p1",
+    quote: { lineId: "coach-1", role: "assistant", text: "Was it cooked in oil?" },
+  }], before: null },
+}));
+const resentBody = async (page: Page) => {
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+  await resendFailed(page.locator(".thread li.me.failed"));
+  return (await sent).postDataJSON() as unknown;
+};
+
+test("Resend of a reply whose offer is gone keeps the quote", async ({ inWebApp: page }) => {
+  await unanswered(page);
+  await page.reload();
+  expect(await resentBody(page)).toMatchObject({ text: "a banana", replyToLineId: "coach-1" });
+});
+
+test("Resend of a reply whose offer timed out keeps the quote", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: [{
+    kind: "proposed", pendingId: "p1", date: "2026-09-27", expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    analysis: { isFood: true, kcal: 214, protein_g: 9, carbs_g: 34, fat_g: 5, satfat_g: 3, fiber_g: 2, sugar_g: 12, sodium_mg: 80,
+      items: [{ name: "banana", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+    verdictLabels: [], verdictInline: "",
+  }] } }));
+  await unanswered(page);
+  await page.reload();
+  expect(await resentBody(page)).toMatchObject({ text: "a banana", replyToLineId: "coach-1" });
 });
 
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
@@ -972,7 +1012,8 @@ const heldLine = (held: "waiting" | "failed") => ({
 });
 
 test("a held message that got no answer is a failed send; Resend is one send that names it", async ({ inWebApp: page }) => {
-  const line = { ...heldLine("failed"), capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true };
+  const quote = { lineId: "coach-1", role: "assistant", text: "Was it cooked in oil?" };
+  const line = { ...heldLine("failed"), capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, quote };
   const bodies: unknown[] = [];
   let deletes = 0;
   await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: bodies.length === 0 ? [line] : [], before: null } }));
@@ -985,7 +1026,7 @@ test("a held message that got no answer is a failed send; Resend is one send tha
   });
   await page.reload();
   await resendHeld(page);
-  await expect.poll(() => bodies).toEqual([{ text: "two boiled eggs", clientId: "held-1", replacesLineId: "held-1", capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, holdUnpaid: true }]);
+  await expect.poll(() => bodies).toEqual([{ text: "two boiled eggs", clientId: "held-1", replacesLineId: "held-1", capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, replyToLineId: "coach-1", holdUnpaid: true }]);
   expect(deletes).toBe(0);
 });
 
@@ -1146,7 +1187,7 @@ test("two held messages, an offer and then not food: the offer stands under its 
   await page.reload();
   const lines = page.locator(".thread li.me");
   await expect(lines.filter({ hasText: "half that" })).toHaveClass(/failed/, { timeout: 15_000 });
-  await expect(lines.filter({ hasText: "half that" }).getByRole("button", { name: "Resend", exact: true })).toBeVisible();
+  await expect(lines.filter({ hasText: "half that" }).locator(".bang")).toBeVisible();
   const underFirst = async () => {
     await expect(lines.filter({ hasText: "two boiled eggs" }).getByRole("button", { name: "Log it" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(1);
@@ -1156,7 +1197,7 @@ test("two held messages, an offer and then not food: the offer stands under its 
   await underFirst();
 });
 
-const resendHeld = (page: Page) => page.locator(".thread li.me.failed").getByRole("button", { name: "Resend", exact: true }).first().click();
+const resendHeld = (page: Page) => resendFailed(page.locator(".thread li.me.failed"));
 
 test("Resend with no profile read deletes nothing", async ({ inWebApp: page }) => {
   let deletes = 0;

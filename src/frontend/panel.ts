@@ -8,7 +8,7 @@
 // open and back to whatever opened it on close — a keyboard path ends where it started.
 
 import { COPY, el } from "./shell.ts";
-import { kitEl } from "./kit.ts";
+import { ctaEl, kitEl } from "./kit.ts";
 import { ico } from "../shared/ui/kit.ts";
 
 interface OpenPanel {
@@ -117,6 +117,23 @@ export function openDialog(label: string): { card: HTMLElement; close: () => voi
   card.setAttribute("aria-label", label);
   card.tabIndex = -1;
   return { card, ...present(card, card) };
+}
+
+/**
+ * The one confirm before a delete, Chat's and the meal screen's: the question, what happens, and the
+ * way out beside the red button. Focus starts on the way out.
+ */
+export function confirmDelete(words: { title: string; body: string; keep: string; go: string }, go: () => void): void {
+  const { card, close } = openDialog(words.title);
+  const keep = ctaEl({ text: words.keep, kind: "s" }) as HTMLButtonElement;
+  const yes = ctaEl({ text: words.go, kind: "s" }) as HTMLButtonElement;
+  yes.classList.add("bad");
+  keep.addEventListener("click", close);
+  yes.addEventListener("click", () => { close(); go(); });
+  const buttons = el("div", "row dlgbtns");
+  buttons.append(keep, yes);
+  card.append(el("div", "d d22", words.title), el("p", "t13 m", words.body), buttons);
+  keep.focus();
 }
 
 export { toast } from "./shell.ts";

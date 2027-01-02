@@ -233,7 +233,7 @@ test("a failed analysis keeps the photo and hands it to Chat", async ({ inWebApp
   await expect(page).toHaveURL(/#\/chat/);
   await expect(page.locator(".thread")).toContainText("a lunch that fails");
   await expect(page.locator(".thread li.me.failed")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Resend", exact: true })).toBeVisible();
+  await expect(page.locator(".thread li.me.failed .bang")).toBeVisible();
   await shot(page, "log-failed-kept");
   // What the mocked stream CAN prove is the keep: the turn is in the outbox, held, its failure
   // marked. "Nothing logged" is the server's word — the real-refusal spec above reads it.
@@ -311,7 +311,7 @@ test("an outcome the server does not name is kept, not dropped", async ({ inWebA
   await expect(page).toHaveURL(/#\/chat/);
   await expect(page.locator(".thread")).toContainText("a lunch that may have gone");
   await expect(page.locator(".thread li.me.failed")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Resend", exact: true })).toBeVisible();
+  await expect(page.locator(".thread li.me.failed .bang")).toBeVisible();
 });
 
 test("a refused photo is not kept — the cap and the unreadable image are words, not drafts", async ({ inWebApp: page }) => {

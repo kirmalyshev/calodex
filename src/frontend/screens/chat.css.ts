@@ -123,9 +123,46 @@ const threadCss = `
 /* her failed send: the red "!" beside the bubble */
 .thread .bangw { left: calc(0px - var(--bang-size) - var(--bang-gap) - 11px); }
 
-.thread > li.me.focus-meal { width: calc(var(--meal-width) + 48px); max-width: 100%; }
 /* the starter and suggestion cards stand on the ground, not in a bubble */
 .thread > li:is(.opts, .sug) { align-self: flex-start; width: 100%; max-width: 560px; margin-left: 0; }
+
+/* the quoted line inside a bubble: it widens the bubble up to the bubble's own limit, then ends in an ellipsis.
+   An auto width keeps its words in that sizing; the two percentages fill the bubble and stop at its edge. */
+.thread .quote { display: block; width: auto; min-width: 100%; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; cursor: pointer;
+  border-left: var(--quote-bar) solid var(--accent); border-radius: var(--quote-radius); background: var(--quote-own);
+  font: inherit; font-size: var(--quote-size); line-height: var(--quote-line); color: inherit; text-align: left; overflow: hidden; }
+.thread .bub .quote { background: var(--quote-coach); }
+.thread .quote b, .thread .quote span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread .quote b { color: var(--quote-name); }
+.thread > li.found { animation: found 1.2s var(--ease); }
+@keyframes found { 30% { filter: brightness(.9) drop-shadow(0 1px 1px rgba(0, 0, 0, .22)); } }
+
+/* a swipe pulls the bubble, the page still scrolls under a finger */
+.thread > li[tabindex] { touch-action: pan-y; }
+/* the arrow beside a bubble under a mouse: its box touches the bubble, so reaching it does not lose it */
+.thread .quick { position: absolute; top: 50%; translate: 0 -50%; width: 52px; height: 44px; border: 0; padding: 0; background: none;
+  cursor: pointer; color: var(--accent); }
+.thread .quick::before { content: ""; position: absolute; inset: 8px 12px; border-radius: 50%; background: var(--surface);
+  box-shadow: 0 1px 3px rgba(23, 25, 28, .24); }
+.thread .quick .ico { position: relative; width: 16px; height: 16px; }
+.thread > li.me > .quick { right: 100%; }
+.thread .bub > .quick { left: 100%; }
+
+/* the arrow a swipe uncovers */
+.thread .pulled { position: absolute; top: 50%; right: 0; z-index: -1; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.thread .pulled .ico { width: 16px; height: 16px; }
+
+/* what the next words answer: the line, the meal, or the line being edited */
+.chat .pin { display: flex; align-items: center; gap: 8px; padding: 8px var(--list-inset) 0; }
+.chat .pin[hidden] { display: none; }
+.chat .pin .rule { flex: none; width: var(--quote-bar); height: var(--pin-thumb); border-radius: 2px; background: var(--accent); }
+.chat .pin img { flex: none; width: var(--pin-thumb); height: var(--pin-thumb); object-fit: cover; border-radius: 5px; background: var(--hair); }
+.chat .pin div { flex: 1; min-width: 0; font-size: 13px; line-height: 17px; }
+.chat .pin b, .chat .pin div span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat .pin b { color: var(--quote-name); }
+.chat .pin div span { color: var(--muted); }
+.chat .pin .ib { flex: none; width: var(--tap-size); height: var(--tap-size); background: none; box-shadow: none; }
 
 /* the field strip */
 .chat .comp { margin: 0; padding: 4px 8px 8px; }
@@ -180,12 +217,10 @@ export const chatCss = `
 .chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .thread-holder { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
-/* #1520 — Telegram's bubbles on the kit's tokens. Both sides are bubbles: hers on the accent tint at
-   the right, Calodex's on --chat-bubble at the left, radius 17. A run of one side's lines is a group:
-   2 px apart (8 when the side changes), inner corners 6, the tail and the app icon on the run's
-   LAST line only — drawn from the siblings, so a row never needs to know its neighbours. The time
-   sits inside, bottom-right, sharing the last line when it fits. Starter and suggestion cards are
-   not bubbles and do not break his run's mark. */
+/* #1520 — Telegram's bubbles on the kit's tokens: hers on the accent tint at the right, Calodex's at
+   the left. The thread's own values and the shape of a run are threadCss above, off the classes
+   the screen's group sets. The time sits inside, bottom-right, sharing the last line when it fits.
+   These rules are also Home's kept lines. */
 .me { align-self: flex-end; max-width: min(78%, 480px); background: var(--accent-tint); color: var(--ink);
   border-radius: 17px; padding: 6px 12px 7px; font-weight: 500; position: relative; --muted: var(--me-muted);
   box-shadow: 0 1px 1px rgba(23, 25, 28, .10); }
@@ -237,15 +272,6 @@ export const chatCss = `
   display: none; gap: 8px; flex-direction: column; min-width: 220px; }
 .failmenu:popover-open { display: flex; }
 .failmenu .cta.bad { color: var(--bad); }
-
-/* focus mode: her meal, with the × that leaves it. The × has a column of its own, centred on the
-   card, and the figure stands under the name, so neither is ever under the other (chat-focus). The
-   bubble is wider by that column; the .thread > li.me rule sets the display this overrides. */
-.thread > li.me.focus-meal { display: grid; grid-template-columns: minmax(0, 1fr) 44px; column-gap: 4px;
-  width: calc(min(80%, 360px) + 48px); max-width: 100%; }
-.focus-meal > * { grid-column: 1; }
-.focus-meal .card .row.between { flex-direction: column; align-items: flex-start; }
-.focus-meal .fx { grid-column: 2; grid-row: 1; align-self: center; width: 44px; height: 44px; background: none; box-shadow: none; }
 
 /* The composer sits ON the ground (the boards' pinned row): .comp's own --bg cover is the
    page's, not the chat's. */
@@ -391,12 +417,6 @@ export const chatCss = `
 .cta.s.sm { width: auto; display: inline-flex; min-height: 44px; padding: 0 16px; font-size: 14px;
   margin-top: 10px; gap: 6px; }
 .cta.s.sm .ico { width: 16px; height: 16px; }
-
-/* The focus sheet's card thumbnail (web/meal-edit.html): the meal's own photo at 52px. */
-.f-thumb { width: 52px; height: 52px; flex: 0 0 52px; border-radius: var(--r-thumb); object-fit: cover;
-  background: var(--hair); margin-right: 4px; }
-.frow { display: flex; gap: 10px; align-items: flex-start; }
-.fcol { flex: 1; min-width: 0; }
 
 /* The load failure ("states-chat-failed"): the coach's line centred in the column's room. */
 .chatfail { flex: 1; display: flex; align-items: center; justify-content: center; }
