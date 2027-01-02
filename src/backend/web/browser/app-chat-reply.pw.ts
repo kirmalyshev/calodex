@@ -1,5 +1,6 @@
 // The chat as a messenger (#1511, part 2): reply with a quote, edit of her own words, each bubble's
 // menu by pointer, finger and keyboard, and the one place a failed send is sent again.
+import { readFileSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
@@ -307,4 +308,49 @@ test("a line that corrected a meal offers no Edit", async ({ inWebApp: page }) =
   await page.reload();
   await mine(page, "half of that").click({ button: "right" });
   await expect(items(page)).toHaveText(["Reply", "Delete"]);
+});
+
+const photo = { name: "plate.png", mimeType: "image/png", buffer: readFileSync("src/backend/web/browser/fixture-meal.png") };
+const correctLastMeal = (page: Page) => pick(page.locator(".thread li.mealb").last(), page, "Correct");
+const close = (page: Page) => page.getByRole("button", { name: "Close", exact: true }).click();
+
+test("a photo picked while a line is edited waits in the composer after a meal is corrected", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  await asked(page, "is butter ok?");
+  await pick(mine(page, "is butter ok?"), page, "Edit");
+  await page.locator('input[type="file"]').setInputFiles(photo);
+  await expect(page.locator(".chips .chip")).toContainText("plate.png");
+  await correctLastMeal(page);
+  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await close(page);
+  await expect(page.locator(".chips .chip")).toContainText("plate.png");
+});
+
+test("words that could not be stored stay in the field when the pin moves", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  await page.reload();
+  await expect(page.locator(".thread li.mealb").last()).toBeVisible();
+  // A full store, as the browser answers it.
+  await page.evaluate(() => {
+    const store = Reflect.get(globalThis, "IDBObjectStore").prototype;
+    store.put = () => { throw new Error("QuotaExceededError"); };
+  });
+  await field(page).fill("keep these words");
+  await correctLastMeal(page);
+  await expect(pin(page)).toBeVisible();
+  await expect(field(page)).toHaveValue("keep these words");
+});
+
+test("a send right after the pin is closed does not answer the closed line", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  await pick(mine(page, "is butter ok?"), page, "Reply");
+  await field(page).fill("why so?");
+  const sent = posted(page);
+  // Both in one task: the send arrives while the pin is still moving.
+  await page.evaluate(() => {
+    const doc = Reflect.get(globalThis, "document");
+    doc.querySelector(".chat .pin button").click();
+    doc.querySelector(".compose").closest("form").requestSubmit();
+  });
+  expect((await sent).postDataJSON()).not.toHaveProperty("replyToLineId");
 });
