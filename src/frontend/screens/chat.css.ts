@@ -67,6 +67,8 @@ const threadCss = `
 .thread > li.me > .ts, .thread .bub > .ts { float: right; margin-left: 8px; }
 .thread .tick { fill: none; stroke: var(--tick); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .thread > li.me .dl { margin-top: 6px; }
+/* A card over an answer keeps its gap to the words. */
+.thread .bub > .mb { margin-bottom: 8px; }
 .thread > li.me.pending .said { display: block; }
 .thread > li.me.pending .dl { float: left; margin: 9px 0 -2px; font-size: var(--meta-size); font-weight: 500; }
 
@@ -266,7 +268,7 @@ export const chatCss = `
 .ts { font-size: 11px; color: var(--muted); font-weight: 500; float: right; line-height: 20px;
   margin: 0 -2px 0 10px; position: relative; top: 5px; }
 .me .ts { color: var(--accent); }
-.me.mealb .ts, .me.failed .ts, .me.refused .ts, .me.pending .ts, .them .mb + .say-p + .ts { float: none; top: 0; margin: 4px 0 0; text-align: right; }
+.me.mealb .ts, .me.failed .ts, .me.refused .ts, .me.pending .ts { float: none; top: 0; margin: 4px 0 0; text-align: right; }
 
 /* what happened to her send, on her bubble: pending is a clock, refused the reason inside, failed
    the red ! beside it (a 44 px button, 22 px face) whose popover is Resend / Delete */
