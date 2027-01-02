@@ -101,10 +101,11 @@ describe("reply with a quote", () => {
     const userId = await onboard();
     for (const replyToLineId of [theirs.id, crypto.randomUUID(), "not-an-id"]) {
       const text = `${REPLY} ${replyToLineId.slice(0, 4)}`;
-      const result = await handleText(deps, userId, { text, replyToLineId });
+      const result = await handleText(deps, userId, { text: `how did ${text}`, replyToLineId });
       expect(result.kind).toBe("answered");
-      expect("quote" in (await mine(userId, text))).toBe(false);
+      expect("quote" in (await mine(userId, `how did ${text}`))).toBe(false);
       expect("quoted" in routed.at(-1)!).toBe(false);
+      expect("quoted" in coached.at(-1)!).toBe(false);
     }
   });
 
