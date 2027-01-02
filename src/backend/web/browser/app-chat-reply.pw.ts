@@ -90,6 +90,11 @@ test("the keyboard opens a bubble's menu, walks it, and gets the focus back", as
 test("a swipe replies when it passes the mark, and not before it", async ({ inWebApp: page }) => {
   await asked(page, "is butter ok?");
   const bubble = mine(page, "is butter ok?");
+  await bubble.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7, clientX: 300, clientY: 200 });
+  await bubble.dispatchEvent("pointermove", { pointerType: "touch", pointerId: 7, clientX: 260, clientY: 200 });
+  await expect(bubble.locator(".pulled")).toBeVisible();
+  await bubble.dispatchEvent("pointercancel", { pointerType: "touch", pointerId: 7, clientX: 260, clientY: 200 });
+  await expect(bubble.locator(".pulled")).toHaveCount(0);
   await swipe(bubble, 30);
   await expect(pin(page)).toBeHidden();
   await swipe(bubble, 90);

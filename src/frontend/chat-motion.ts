@@ -158,6 +158,13 @@ export function onMenu(node: HTMLElement, open: (x: number, y: number) => void):
 export function onSwipe(node: HTMLElement, take: () => void): void {
   let from: { x: number; y: number; id: number } | null = null;
   let dx = 0;
+  // The arrow stays where the bubble stood and comes into view as the bubble leaves it.
+  const arrow = document.createElement("span");
+  arrow.className = "pulled";
+  arrow.setAttribute("aria-hidden", "true");
+  const icon = document.createElement("i");
+  icon.className = "ico i-reply";
+  arrow.append(icon);
   node.addEventListener("pointerdown", (e) => {
     dx = 0;
     from = e.pointerType !== "touch" || (e.target as Element).closest("button, a") ? null : { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -169,12 +176,16 @@ export function onSwipe(node: HTMLElement, take: () => void): void {
     if (dx === 0 && (x > -8 || Math.abs(x) < Math.abs(e.clientY - from.y))) return;
     dx = Math.max(Math.min(x, -1), -M.swipeDistance - 16);
     node.style.transform = `translateX(${dx}px)`;
+    if (!arrow.isConnected) node.append(arrow);
+    arrow.style.translate = `${-dx}px -50%`;
+    arrow.style.opacity = String(Math.min(1, -dx / M.swipeDistance));
   });
   const end = (e: PointerEvent): void => {
     if (from === null || e.pointerId !== from.id) return;
     from = null;
     if (dx === 0) return;
     node.style.transform = "";
+    arrow.remove();
     if (!still()) node.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: M.swipeReturnMs, easing: EASE });
     if (e.type === "pointerup" && dx <= -M.swipeDistance) take();
   };

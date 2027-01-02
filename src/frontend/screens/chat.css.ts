@@ -147,6 +147,11 @@ const threadCss = `
 .thread > li.me > .quick { right: 100%; }
 .thread .bub > .quick { left: 100%; }
 
+/* the arrow a swipe uncovers */
+.thread .pulled { position: absolute; top: 50%; right: 0; z-index: -1; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.thread .pulled .ico { width: 16px; height: 16px; }
+
 /* what the next words answer: the line, the meal, or the line being edited */
 .chat .pin { display: flex; align-items: center; gap: 8px; padding: 8px var(--list-inset) 0; }
 .chat .pin[hidden] { display: none; }
