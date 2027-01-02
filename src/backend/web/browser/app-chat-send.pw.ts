@@ -32,7 +32,7 @@ async function flight(page: Page, words: string) {
     requestAnimationFrame(frame);
   })()`);
   await page.locator(".compose .box").press("Enter");
-  await page.waitForFunction("window.__landed === true");
+  await page.waitForFunction(() => Reflect.get(globalThis, "__landed") === true);
   return { field, frames: await page.evaluate<number[]>("window.__flight") };
 }
 
