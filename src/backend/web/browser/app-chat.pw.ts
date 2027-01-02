@@ -517,11 +517,12 @@ async function keepCorrection(page: Page) {
   await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
   // A kept turn goes again on its own at once: let that drain be refused too, or it lands later.
   await expect.poll(() => net.refused).toBe(2);
-  await expect(page).toHaveURL(/#\/chat$/);
-  await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
-  await expect(page.locator(".chat .pin")).toBeVisible();
   return { mealId, net };
 }
+
+/** The meal pinned again, to read its lock: a correction's send takes the pin with it. */
+const pinAgain = (page: Page, mealId: string) =>
+  page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
 
 /** Starts "Re-read the photo" from the meal's page, then returns to the focused chat. */
 async function reread(page: Page, mealId: string) {
@@ -653,6 +654,7 @@ test("back online, a kept correction waits for an update this tab did not start"
   await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
   net.offline = false;
   await page.evaluate("dispatchEvent(new Event(\"online\"))");
+  await pinAgain(page, mealId);
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(net.posted).toEqual([]);
@@ -699,6 +701,7 @@ test("a reload reads the running jobs before it sends a kept correction", async 
     });
   });
   await page.route("**/api/v1/meals/photo/queue/j1", () => {}); // never answers: still running
+  await pinAgain(page, mealId);
   net.offline = false;
   await page.reload();
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
@@ -760,6 +763,7 @@ test("Resend of a held line reads the running jobs first", async ({ inWebApp: pa
   await expect(failed.first().locator(".bang")).toBeVisible();
   await runningElsewhere(page, mealId, () => "j1");
   await resendFailed(failed);
+  await pinAgain(page, mealId);
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(net.posted).toEqual([]);
