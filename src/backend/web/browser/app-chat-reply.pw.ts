@@ -65,9 +65,10 @@ test("Reply quotes the line over the field and in the bubble, and a tap on the q
 test("a long quote widens a short reply up to the bubble's limit, and then ends in an ellipsis", async ({ inWebApp: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const long = "how much water should I drink on a day when I train twice and the weather outside is very warm?";
-  await asked(page, "ok", long);
+  // Both end in "?": the demo model takes other words for a meal.
+  await asked(page, "ok?", long);
   await pick(mine(page, long), page, "Reply");
-  await field(page).fill("ok");
+  await field(page).fill("ok?");
   await send(page);
   // The answer is in: the thread is drawn for the last time.
   await expect(page.locator(".thread li.them[data-line]")).toHaveCount(3);
@@ -76,11 +77,11 @@ test("a long quote widens a short reply up to the bubble's limit, and then ends 
   const widths = await page.evaluate<{ alone: number; replied: number; limit: number; cut: boolean }>(`(() => {
     const lines = [...document.querySelectorAll(".thread li.me")];
     const width = (li) => li.getBoundingClientRect().width;
-    const said = (li) => li.querySelector(".said").textContent;
+    const said = (li) => li.querySelector(".said")?.textContent;
     const replied = lines.find((li) => li.querySelector(".quote"));
     const words = replied.querySelector(".quote span");
     return {
-      alone: width(lines.find((li) => li !== replied && said(li) === "ok")),
+      alone: width(lines.find((li) => li !== replied && said(li) === "ok?")),
       replied: width(replied),
       // The long question itself wraps, so its bubble stands at the limit.
       limit: width(lines.find((li) => said(li) === ${JSON.stringify(long)})),
