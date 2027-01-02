@@ -1975,3 +1975,21 @@ describe("the quoted line in what is sent", () => {
     for (const body of bodies) expect(messagesOf(body).at(-1)!.content).toContain(LINE);
   });
 });
+
+// Both places the router builds a correction prompt forward the quoted line (calodex#1513).
+describe("the quoted line in a correction", () => {
+  const quoted = { role: "assistant" as const, text: "Try skyr." };
+  const correctionOf = async (over: Record<string, unknown>) => {
+    const { llm, bodies } = ports([{ intent: "correction" }, ANALYSIS]);
+    // The speculation is fired beside the router, so the payloads are handed out by what is asked.
+    await llm.routeText({ ...ROUTE_INPUT, text: "half that", focusMeal: ANALYSIS, quoted, ...over } as never).catch(() => {});
+    return bodies.map((b) => JSON.stringify(b)).filter((b) => b.includes("text_correction") || b.includes("removed_item_indexes"));
+  };
+  for (const [name, over] of [["fired beside the router", {}], ["fired after it", { mayCorrect: false }]] as const) {
+    test(name, async () => {
+      const sent = await correctionOf(over);
+      expect(sent.length).toBeGreaterThan(0);
+      for (const body of sent) expect(body).toContain("replies to this earlier line");
+    });
+  }
+});
