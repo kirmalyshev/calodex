@@ -2939,6 +2939,29 @@ describe("the text turn, streamed (#508)", () => {
     expect((JSON.parse(raw.filter(Boolean).at(-1)!) as { kind: string }).kind).toBe("answered");
   });
 
+  // A proxy holds the headers until the first byte (Caddy does), and a client's two ticks are that
+  // answer: the first byte goes out before the turn has done anything.
+  it("writes an empty line on open, before the turn has answered", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const blocked: LlmPorts = {
+      ...demoPorts(),
+      routeText: async (...args) => { await held; return demoPorts().routeText(...args); },
+    };
+    const deps: EngineDeps = { store, config: CONFIG, llm: blocked, push: fakePush(), mail: logMail() };
+    const h = createRouter(deps, store, testVerifier, { streamKeepaliveMs: 60_000 });
+    const res = await h(new Request(url(ROUTES.messages), {
+      method: "POST",
+      headers: { authorization: `Bearer ${await session()}`, "content-type": "application/json", accept: NDJSON },
+      body: JSON.stringify({ text: "how did my week go?" }),
+    }));
+    const reader = res.body!.getReader();
+    const first = await Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), 500))]);
+    release();
+    expect(first === null ? null : new TextDecoder().decode(first.value)).toBe("\n");
+    while (!(await reader.read()).done);
+  });
+
   it("refuses in-band once the stream has begun, and with a status before it", async () => {
     // A fresh device account has no profile, and the ENGINE is what says so, after the 200 went out.
     const minted = await post(ROUTES.authDevice, { deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en-GB" });

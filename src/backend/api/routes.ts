@@ -307,9 +307,13 @@ export function createRouter(
         const line = (e: unknown) => {
           try { ctrl.enqueue(encoder.encode(JSON.stringify(e) + "\n")); } catch { /* reader gone */ }
         };
-        const keepalive = setInterval(() => {
+        const blank = () => {
           try { ctrl.enqueue(encoder.encode("\n")); } catch { /* reader gone */ }
-        }, keepaliveMs);
+        };
+        // AT ONCE: a proxy holds the headers until the first byte (Caddy does), and those headers are
+        // the client's word that the server has the turn. Every client's splitter skips a blank line.
+        blank();
+        const keepalive = setInterval(blank, keepaliveMs);
         try {
           line(await run(line));
         } catch (e) {
