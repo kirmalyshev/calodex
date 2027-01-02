@@ -641,4 +641,20 @@ describe("a live offer's place after a page", () => {
     const page = fromHistory([userLine("two eggs", { pendingId: "p1" }), said("Anything else?"), card(meal("p1", 300))]);
     expect(chatRows(page)[0]).toMatchObject({ kind: "me", state: "ok", outcome: null });
   });
+
+  // calodex#1519: the offer can be on screen before the send fails, or arrive after the notice.
+  it("earns no 'unanswered' notice while its offer is live, whichever came first", () => {
+    const page = fromHistory([userLine("two eggs", { clientId: "c1", pendingId: "p1" })]);
+    const first = mergeThread(page, [offer("a1", "p1")], new Set());
+    expect(unansweredFor(first, "c1")).toBeNull();
+    expect(withUnanswered(first, "c1")).toBe(first);
+    const notice = withUnanswered(page, "c1");
+    expect(ids(mergeThread(notice, [offer("a1", "p1")], new Set()))).toEqual([page[0]!.id, "a1"]);
+  });
+
+  it("gets no notice from a page that reads a failed send whose offer is already on screen", () => {
+    const failed: ThreadEntry = { id: "c1", role: "user", text: "two eggs", failed: true };
+    const { next } = reconcilePage([userLine("two eggs", { clientId: "c1", pendingId: "p1" })], [failed, offer("a1", "p1")], new Set(["c1"]), false);
+    expect(next.map((e) => e.role)).toEqual(["user", "assistant"]);
+  });
 });
