@@ -74,3 +74,61 @@ for (const count of [1, 3]) {
     });
   }
 }
+
+test("two photo sends: older rows never move out or fade, and a flying photo is never stretched", async ({ inWebApp: page }) => {
+  const headers = { authorization: `Bearer ${await sessionToken(page)}` };
+  const res = await page.request.post("/api/v1/messages", {
+    headers, data: { text: "is rice fine?", clientId: crypto.randomUUID(), capturedAt: new Date().toISOString() },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  await page.reload();
+  await expect(page.locator(".thread li.them")).toHaveCount(1);
+  // Every frame of every flight: the copy is cropped to its box, never scaled more one way than the other.
+  await page.evaluate(`(() => {
+    window.__flown = 0;
+    window.__squashed = 0;
+    const frame = () => {
+      for (const img of document.querySelectorAll("img.flying")) {
+        const style = getComputedStyle(img);
+        const m = new DOMMatrix(style.transform === "none" ? undefined : style.transform);
+        window.__flown++;
+        if (style.objectFit !== "cover" || Math.abs(m.a - m.d) > 0.01) window.__squashed++;
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  })()`);
+  const cards = page.locator(".thread li.me.pic .card .d22");
+  const send = async (count: number) => {
+    await page.locator('input[type="file"]').setInputFiles(Array(count).fill(FIXTURE));
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: "Send the photo" }).click();
+  };
+  await send(1);
+  await expect(cards).toHaveCount(1);
+  await page.waitForTimeout(1200);
+  // The first meal may bring an award over the composer.
+  while (await page.locator(".scrim").count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
+  await page.evaluate(`(() => {
+    window.__lost = [];
+    const rows = () => [...document.querySelectorAll(".thread li.me[data-key], .thread li.them[data-line]")];
+    const old = rows().map((li) => [li.dataset.key, li.getBoundingClientRect().height]);
+    const frame = () => {
+      const now = new Map(rows().map((li) => [li.dataset.key, li]));
+      for (const [key, height] of old) {
+        const li = now.get(key);
+        const bub = li?.querySelector(":scope > .say > .bub");
+        const opacity = li ? Math.min(getComputedStyle(li).opacity, bub ? getComputedStyle(bub).opacity : 1) : 0;
+        if (opacity < 0.99 || Math.abs(li.getBoundingClientRect().height - height) > 1) window.__lost.push(key);
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  })()`);
+  await send(3);
+  await expect(cards).toHaveCount(2);
+  await page.waitForTimeout(800);
+  expect(await page.evaluate<number>("window.__flown")).toBeGreaterThan(0);
+  expect(await page.evaluate<number>("window.__squashed")).toBe(0);
+  expect(await page.evaluate<string[]>("[...new Set(window.__lost)]")).toEqual([]);
+});
