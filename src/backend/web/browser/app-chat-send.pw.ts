@@ -73,3 +73,50 @@ test("a send answering a pinned line flies the same way", async ({ inWebApp: pag
   await expect(page.locator(".chat .pin")).toBeVisible();
   expectRise(await flight(page, "and why so?"));
 });
+
+// A reload between the server storing her line and the page dropping its kept copy.
+test("a line the server has stored is not drawn a second time from the outbox", async ({ inWebApp: page }) => {
+  const posted: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posted.push((r.postDataJSON() as { clientId: string }).clientId); });
+  // Held: first the read that follows the answer, so the copy is not dropped; then the replay, so the
+  // copy is still kept while the screen is read. A held request dies with the reload.
+  let holdRead = true, holdSend = false;
+  await page.route("**/api/v1/messages?*", (r) => holdRead ? new Promise<void>(() => {}) : r.fallback());
+  await page.route("**/api/v1/messages", (r) => holdSend && r.request().method() === "POST" ? new Promise<void>(() => {}) : r.fallback());
+  const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/messages"));
+  await page.locator(".compose .box").fill("why so?");
+  await page.locator(".compose .box").press("Enter");
+  await (await answered).finished();
+  holdRead = false;
+  holdSend = true;
+  await page.reload();
+  const mine = page.locator(".thread li.me", { hasText: "why so?" });
+  await expect(page.locator(".thread li.them")).toHaveCount(1);
+  await expect.poll(() => posted.length).toBe(2);
+  await expect(mine).toHaveCount(1);
+  // Let through, it is the same turn: one line, one answer.
+  holdSend = false;
+  await page.reload();
+  await expect.poll(() => posted.length).toBe(3);
+  expect(new Set(posted).size).toBe(1);
+  await expect(mine).toHaveCount(1);
+  await expect(page.locator(".thread li.them")).toHaveCount(1);
+});
+
+// An answer with a card over its words: the nutrient bar, the one card an answer carries.
+for (const width of [390, 1280]) {
+  test(`an answer with a nutrient bar keeps its time at the bottom right, at ${width}px`, async ({ inWebApp: page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator(".compose .box").fill("how is my protein today?");
+    await page.locator(".compose .box").press("Enter");
+    const bubble = page.locator(".thread li.them .bub", { has: page.locator(".mb") });
+    await expect(bubble.locator(".say-p")).toBeVisible();
+    await page.waitForTimeout(500);
+    const box = async (of: string) => (await bubble.locator(of).boundingBox())!;
+    const [all, card, words, time] = [(await bubble.boundingBox())!, await box(".mb"), await box(".say-p"), await box(".ts")];
+    expect(words.y - (card.y + card.height)).toBeGreaterThanOrEqual(6);
+    expect(all.x + all.width - (time.x + time.width)).toBeLessThan(16);
+    // In the last line of the words, or under them where it does not fit: never a gap of a line.
+    expect(time.y).toBeLessThan(words.y + words.height + 6);
+  });
+}
