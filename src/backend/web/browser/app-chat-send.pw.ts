@@ -15,10 +15,10 @@ async function longThread(page: Page) {
   await expect(page.locator(".thread li.them")).toHaveCount(12);
 }
 
-/** Sends `words` with the answer held back, and reads the sent bubble's bottom at every frame of its
-    flight. Strings: this file is typechecked without the DOM. */
+/** Sends `words` and reads the sent bubble's bottom at every frame of its first 600 ms, the answer
+    let through: the dots that follow delivery go to the thread's end too. Strings: this file is
+    typechecked without the DOM. */
 async function flight(page: Page, words: string) {
-  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? new Promise<void>(() => {}) : r.fallback());
   await page.locator(".compose .box").fill(words);
   const field = await page.evaluate<number>(`document.querySelector(".compose .box").getBoundingClientRect().bottom`);
   await page.evaluate(`(() => {
@@ -63,4 +63,13 @@ test("a send right after the jump button flies the same way", async ({ inWebApp:
   await scrollTo(page, "0");
   await jump(page).click();
   expectRise(await flight(page, "and this one?"));
+});
+
+test("a send answering a pinned line flies the same way", async ({ inWebApp: page }) => {
+  await longThread(page);
+  await scrollTo(page, "0");
+  await page.locator(".thread li.me").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+  await expect(page.locator(".chat .pin")).toBeVisible();
+  expectRise(await flight(page, "and why so?"));
 });
