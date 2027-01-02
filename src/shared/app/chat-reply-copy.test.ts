@@ -41,6 +41,6 @@ describe("the chat's words for a reply and for one photo too many", () => {
 
   test("a quote of the person's own line is headed You, never the weight log's 'typed by hand'", () => {
     for (const lang of LANGS_READY) expect([lang, t(lang)(CHAT_SCREEN_COPY).quoteYou.length > 0]).toEqual([lang, true]);
-    expect([t("en")(CHAT_SCREEN_COPY).quoteYou, t("ru")(CHAT_SCREEN_COPY).quoteYou]).toEqual(["You", "Вы"]);
+    expect([t("en")(CHAT_SCREEN_COPY).quoteYou, t("ru")(CHAT_SCREEN_COPY).quoteYou]).toEqual(["You", "Ты"]);
   });
 });
