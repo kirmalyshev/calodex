@@ -10,7 +10,7 @@ import { demoPorts } from "../llm/demo.ts";
 import type { CoachInput, LlmPorts, TextInput } from "../llm/port.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { chatHistory, deleteLine, drainJobs, handleText, holdUnpaidText, patchProfile, photoJob, releaseHeldMessagesAfterAccess, queueMealUpdate, startJobs, type EngineDeps } from "./index.ts";
+import { chatHistory, confirmPendingMeal, deleteLine, drainJobs, handleText, holdUnpaidText, patchProfile, photoJob, releaseHeldMessagesAfterAccess, queueMealUpdate, startJobs, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = { ...configDefaults(), port: 0, databaseUrl: "memory://test", llmProvider: "demo", llmModel: "demo", llmApiKey: "unused" };
 
@@ -54,6 +54,22 @@ const answer = async (userId: string) => (await thread(userId)).filter((e) => e.
 
 const QUESTION = "how did my week go?";
 const REPLY = "and how much protein was that?";
+
+describe("a line that corrected a meal", () => {
+  // The app offers Edit on a line with no meal and no offer: a correction has to say which it was.
+  it("names that meal, and an ordinary line names none", async () => {
+    const userId = await onboard();
+    const meal = await handleText(deps, userId, { text: "porridge with a banana" });
+    if (meal.kind !== "proposed") throw new Error(meal.kind);
+    const logged = await confirmPendingMeal(deps, userId, meal.pendingId);
+    if (!logged || !("mealId" in logged)) throw new Error("not logged");
+    expect((await handleText(deps, userId, { text: "half of that", focusMealId: logged.mealId })).kind).toBe("updated");
+    await handleText(deps, userId, { text: QUESTION });
+
+    expect((await mine(userId, "half of that")).mealId).toBe(logged.mealId);
+    expect("mealId" in (await mine(userId, QUESTION))).toBe(false);
+  });
+});
 
 describe("reply with a quote", () => {
   it("keeps the quoted line, gives it back and hands it to the router and the coach", async () => {

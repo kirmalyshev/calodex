@@ -1434,6 +1434,8 @@ export type ChatEntry =
   | {
     id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string;
     clientId: string | null; pendingId: string | null; held?: "waiting" | "failed"; quote?: ChatQuote;
+    /** The meal these words corrected or moved to another day; absent on any other line. */
+    mealId?: string;
     /** On a held line waiting or failed: when the words were typed, and the meal they named. */
     capturedAt?: string; focusMealId?: string; focusMealNote?: true;
   }

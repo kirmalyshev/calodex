@@ -313,6 +313,7 @@ function toEntry(m: ChatMessage, meals: Map<string, MealRecord>, lang: Lang): Ch
     return {
       ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId,
       ...(m.quote ? { quote: { ...m.quote, text: quoteText(m.quote.text) } } : {}),
+      ...(m.mealId ? { mealId: m.mealId } : {}),
       ...(held === undefined ? {} : {
         held,
         // The send context a Resend must reproduce. A held send that omitted capturedAt fell back
