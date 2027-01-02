@@ -368,6 +368,7 @@ input:disabled, button:disabled { opacity: .5; cursor: default; }
 .panel.dlg p { margin: 0; }
 .panel.dlg .dlgbtns { gap: 10px; margin-top: 8px; }
 .panel.dlg .dlgbtns .cta { flex: 1; margin: 0; }
+.panel.dlg .dlgbtns button.cta.bad { background: var(--bad); color: var(--accent-ink); }
 /* The weigh-in's big field — the board's 48px figure that is an input, the unit beside it. */
 .wfigrow { gap: 8px; align-items: baseline; }
 .wbig { font: inherit; font-size: 48px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1;

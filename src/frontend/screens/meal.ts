@@ -58,7 +58,7 @@ import {
 } from "../shell.ts";
 import * as analytics from "../analytics.ts";
 import { portionsSession } from "../portions-session.ts";
-import { toast } from "../panel.ts";
+import { confirmDelete, toast } from "../panel.ts";
 
 // The screen the meal was opened from — Update closes back to it, where the row carries the progress.
 let cameFrom = "#/";
@@ -256,31 +256,12 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
     return scrim;
   };
 
-  const deleteDialog = (meal: MealRecord): HTMLElement => {
-    const scrim = el("div", "mscrim hard");
-    scrim.addEventListener("click", (e) => { if (e.target === scrim) closeOverlay(); });
-    const dlg = el("div", "card rise mdel");
-    dlg.setAttribute("role", "dialog");
-    dlg.setAttribute("aria-modal", "true");
-    dlg.setAttribute("aria-label", mc.deleteTitle);
-    dlg.append(el("div", "d d22", mc.deleteTitle), el("p", "t13 m", mc.deleteBody));
-    const buttons = kitEl(`<div class="row mrow">` +
-      `<button type="button" class="cta s">${esc(mc.cancelCta)}</button>` +
-      `<button type="button" class="cta danger">${esc(mc.deleteCta)}</button></div>`);
-    const [cancel, del] = [...buttons.querySelectorAll("button")] as HTMLButtonElement[];
-    cancel!.addEventListener("click", closeOverlay);
-    del!.addEventListener("click", () => {
-      closeOverlay();
-      turn(async () => {
-        await api(`${MEAL(meal.id)}`, { method: "DELETE" });
-        analytics.capture("meal_deleted", { result: "deleted" });
-        closeToDiary();
-      });
-    });
-    dlg.append(buttons);
-    scrim.append(dlg);
-    return scrim;
-  };
+  const askDelete = (meal: MealRecord): void =>
+    confirmDelete({ title: mc.deleteTitle, body: mc.deleteBody, keep: mc.cancelCta, go: mc.deleteCta }, () => turn(async () => {
+      await api(`${MEAL(meal.id)}`, { method: "DELETE" });
+      analytics.capture("meal_deleted", { result: "deleted" });
+      closeToDiary();
+    }));
 
   /**
    * `web/meal-fix.html` (#188): X, the sparkle and "Correct this meal", the meal named beside its
@@ -784,7 +765,7 @@ export async function mealScreen(frame: Frame): Promise<HTMLElement> {
       return b;
     };
     const reread = item("retry", mc.phoneMenuReread, () => enqueueUpdate(meal, { kind: "reread" }));
-    const del = item("trash", mc.deleteCta, () => openOverlay(deleteDialog(meal)));
+    const del = item("trash", mc.deleteCta, () => { btn.focus(); askDelete(meal); });
     del.classList.add("bad");
     // While the meal updates the one action left is Delete, which stops it (#1347).
     if (updateFor(meal.id) !== undefined) popup.append(del, el("div", "mnote", updateCopyFor(lang).deleteStops));

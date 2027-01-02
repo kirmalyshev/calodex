@@ -49,7 +49,7 @@ function hashTo(page: Page, hash: string): Promise<void> {
 /** Chat in focus mode on the meal, one photo attached, everything drawn. */
 async function focusedWithPhoto(page: Page, id: string, count = 1): Promise<void> {
   await hashTo(page, `#/chat?focus=${id}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   const files = Array.from({ length: count }, () => FIXTURE);
   await page.locator('input[type="file"]').setInputFiles(files);
   await expect(page.locator(".chips .chip")).toHaveCount(count);
@@ -93,7 +93,7 @@ test("a reload mid-upload then Send lands the photos once, under the same key", 
 
   await page.reload();
   // The photos are back in the composer: nothing was taken out of the draft for the upload.
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   watch.release();
 
@@ -151,7 +151,7 @@ test("too-many answered, one removed, Send goes through under a NEW key", async 
   });
 
   await hashTo(page, `#/chat?focus=${id}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   // Now the meal secretly fills to 3, behind the composer's back.
   await seedPhotos(page, id, 2);
 
@@ -191,7 +191,7 @@ test("landed, answer lost, reload, Send crosses the pre-check limit and still la
   });
 
   await page.goto(`/#/chat?focus=${id}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles([FIXTURE, FIXTURE]);
   await expect(page.locator(".chips .chip")).toHaveCount(2);
   await page.getByRole("button", { name: "Send the photo" }).click();
@@ -200,7 +200,7 @@ test("landed, answer lost, reload, Send crosses the pre-check limit and still la
   // The reload reads the count WITH the landed two: the composer's pre-check sees 3 + 2 over the
   // limit of 4 and would refuse to send at all — but this list is the keyed repeat, not a new try.
   await page.reload();
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await expect(page.locator(".chips .chip")).toHaveCount(2);
 
   await page.getByRole("button", { name: "Send the photo" }).click();

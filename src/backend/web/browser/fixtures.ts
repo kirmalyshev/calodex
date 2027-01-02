@@ -8,7 +8,7 @@
 // but loopback.
 
 import { readFileSync } from "node:fs";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Page, type Locator } from "@playwright/test";
 
 export const REAL_MODEL = process.env.EAIT_WEB_E2E_LLM === "real";
 
@@ -218,3 +218,9 @@ export const test = base.extend<{ signedIn: Page; inWebApp: Page }>({
 });
 
 export { expect };
+
+/** A failed line's one place for Resend: the red "!" and its menu (#1511). */
+export async function resendFailed(line: Locator): Promise<void> {
+  await line.first().locator(".bang").click();
+  await line.first().locator(".failmenu").getByRole("button", { name: "Resend" }).click();
+}

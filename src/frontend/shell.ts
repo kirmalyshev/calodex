@@ -705,9 +705,14 @@ export function keptLineEl(
     dl.append(el("i", "ico i-clock"), copy.waitingToSend);
     li.append(dl, ts);
   } else if (state === "failed") {
-    const row = el("div", "act");
-    row.append(smallCta(copy.resend, act.resend), ts);
-    li.append(row, failBadge(e.id, act.resend, act.drop));
+    // In the thread the red "!" is the one place for Resend (#1511); Home's bubble keeps its button.
+    if (tag === "li") li.append(ts);
+    else {
+      const row = el("div", "act");
+      row.append(smallCta(copy.resend, act.resend), ts);
+      li.append(row);
+    }
+    li.append(failBadge(e.id, act.resend, act.drop));
   } else {
     const waits = e.kind === "photo" && e.held!.kind === "subscription-required"
       ? heldPhotoWords(payCopyFor(lang), { blocked: webDockBlocked(profileCache), paid: false })

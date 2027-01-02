@@ -92,12 +92,27 @@ export function placeMenu(menu: HTMLElement, x: number, y: number): void {
 export function dismissable(menu: HTMLElement): void {
   let open: AbortController | null = null;
   menu.setAttribute("popover", "manual");
-  menu.addEventListener("toggle", (e) => {
+  const items = (): HTMLButtonElement[] => [...menu.querySelectorAll("button")].filter((b) => b.getClientRects().length > 0);
+  // `beforetoggle` runs with the press itself, `toggle` some time later: a quick Escape would miss the
+  // listeners, or a menu already closed would still take it.
+  menu.addEventListener("beforetoggle", (e) => {
     open?.abort();
     open = null;
     if ((e as ToggleEvent).newState !== "open") return;
     open = new AbortController();
     const { signal } = open;
+    // Keyboard: the menu takes focus, the arrows move in it, and closing gives focus back.
+    const back = document.activeElement as HTMLElement | null;
+    signal.addEventListener("abort", () => {
+      if (menu.contains(document.activeElement) || document.activeElement === document.body) back?.focus();
+    });
+    menu.addEventListener("keydown", (key) => {
+      if (key.key !== "ArrowDown" && key.key !== "ArrowUp") return;
+      key.preventDefault();
+      const all = items();
+      const at = all.indexOf(document.activeElement as HTMLButtonElement);
+      all[(at + (key.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+    }, { signal });
     document.addEventListener("pointerdown", (press) => {
       // By place, not by target: a press on the sheet's backdrop reports the menu itself.
       const box = menu.getBoundingClientRect();
@@ -105,9 +120,11 @@ export function dismissable(menu: HTMLElement): void {
       // The "!" toggles it by itself.
       if (!inside && !(press.target as Element).closest(".bang")) menu.hidePopover();
     }, { signal, capture: true });
-    document.addEventListener("keydown", (key) => { if (key.key === "Escape") menu.hidePopover(); }, { signal });
+    document.addEventListener("keydown", (key) => { if (key.key === "Escape") { key.preventDefault(); menu.hidePopover(); } }, { signal });
     addEventListener("hashchange", () => menu.hidePopover(), { signal });
   });
+  // The first item can take the focus only once the menu is drawn.
+  menu.addEventListener("toggle", (e) => { if ((e as ToggleEvent).newState === "open") items()[0]?.focus(); });
 }
 
 const HOLD_MS = 450;
@@ -117,6 +134,7 @@ export function onMenu(node: HTMLElement, open: (x: number, y: number) => void):
   let held: ReturnType<typeof setTimeout> | undefined;
   const drop = (): void => { clearTimeout(held); held = undefined; };
   let opened = 0;
+  let from = { x: 0, y: 0 };
   const once = (x: number, y: number): void => {
     // Android raises `contextmenu` for the same held finger the timer counts.
     if (performance.now() - opened < HOLD_MS) return;
@@ -128,8 +146,49 @@ export function onMenu(node: HTMLElement, open: (x: number, y: number) => void):
     opened = 0; // a new press is a new ask: only the second event of one press is dropped
     if (e.pointerType !== "touch" || (e.target as Element).closest("button, a")) return;
     const { clientX, clientY } = e;
+    from = { x: clientX, y: clientY };
     held = setTimeout(() => once(clientX, clientY), HOLD_MS);
   });
   for (const over of ["pointerup", "pointercancel", "pointerleave"]) node.addEventListener(over, drop);
-  node.addEventListener("pointermove", (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) drop(); });
+  // From where the finger came down: a slow drag moves little at each step and is still a drag.
+  node.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > 6) drop(); });
+}
+
+/** A finger pulls a bubble left; let go past the mark and it is taken. */
+export function onSwipe(node: HTMLElement, take: () => void): void {
+  let from: { x: number; y: number; id: number } | null = null;
+  let dx = 0;
+  // The arrow stays where the bubble stood and comes into view as the bubble leaves it.
+  const arrow = document.createElement("span");
+  arrow.className = "pulled";
+  arrow.setAttribute("aria-hidden", "true");
+  const icon = document.createElement("i");
+  icon.className = "ico i-reply";
+  arrow.append(icon);
+  node.addEventListener("pointerdown", (e) => {
+    dx = 0;
+    from = e.pointerType !== "touch" || (e.target as Element).closest("button, a") ? null : { x: e.clientX, y: e.clientY, id: e.pointerId };
+  });
+  node.addEventListener("pointermove", (e) => {
+    if (from === null || e.pointerId !== from.id) return;
+    const x = e.clientX - from.x;
+    // Sideways before anything else, or it is the list being scrolled.
+    if (dx === 0 && (x > -8 || Math.abs(x) < Math.abs(e.clientY - from.y))) return;
+    dx = Math.max(Math.min(x, -1), -M.swipeDistance - 16);
+    node.style.transform = `translateX(${dx}px)`;
+    if (!arrow.isConnected) node.append(arrow);
+    arrow.style.translate = `${-dx}px -50%`;
+    arrow.style.opacity = String(Math.min(1, -dx / M.swipeDistance));
+  });
+  const end = (e: PointerEvent): void => {
+    if (from === null || e.pointerId !== from.id) return;
+    from = null;
+    if (dx === 0) return;
+    node.style.transform = "";
+    arrow.remove();
+    if (!still()) node.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: M.swipeReturnMs, easing: EASE });
+    if (e.type === "pointerup" && dx <= -M.swipeDistance) take();
+  };
+  node.addEventListener("pointerup", end);
+  node.addEventListener("pointercancel", end);
 }
