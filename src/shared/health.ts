@@ -447,6 +447,11 @@ export type MealMirrorRow = MealFingerprintInput & {
   version: number;
 };
 
+export interface MealFingerprint {
+  id: string;
+  h: string;
+}
+
 export function mealFingerprint(meal: MealFingerprintInput): string {
   const payload = JSON.stringify([
     meal.version ?? 0,

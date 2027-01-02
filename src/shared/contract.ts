@@ -17,7 +17,7 @@ import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";
 import type { TargetBasis } from "./targets.ts";
 import type { ChatSpeaker, ConfirmMealResult, HandleTextResult, LogPhotoResult, MealChanged, MealProposed, MealRedated, MealUpdated, Refusal, TargetGone } from "./results.ts";
-import type { HealthDay, HealthWorkoutDay } from "./health.ts";
+import type { HealthDay, HealthWorkoutDay, MealFingerprint } from "./health.ts";
 import type { BmiRange } from "./scores.ts";
 import { WEIGHT_RANGES, type ChartDay, type WeightRange } from "./ui/charts.ts";
 import type { Entitlement } from "./entitlement.ts";
@@ -653,6 +653,12 @@ export const ROUTES = {
    * Answers {@link DaysResponse}.
    */
   days: "/v1/diary/days",
+  /**
+   * GET — the caller's meal fingerprints over the eight calendar days ending on the server's
+   * account-zoned today. Every day is an explicit key, empty days included. Answers
+   * {@link DiaryFingerprintsResponse}.
+   */
+  diaryFingerprints: "/v1/diary/fingerprints",
   /**
    * GET `?week=0..3` — the Monday-to-Sunday week that many weeks back (0 = this one): the daily
    * average over the days that have meals, those days' macros, and Apple Health's burned beside
@@ -2254,6 +2260,14 @@ export interface DaysResponse {
    * Unlocked. Always empty while milestones are switched off.
    */
   unseenBadges: string[];
+}
+
+/** `GET /v1/diary/fingerprints` — eight explicit account-zoned days of meal fingerprints. */
+export interface DiaryFingerprintsResponse {
+  /** The server's today in the account's zone, also the newest key in `days`. */
+  today: string;
+  /** `YYYY-MM-DD` → that day's meals, oldest day first from `today - 7` through `today`. */
+  days: Record<string, MealFingerprint[]>;
 }
 
 /** `GET /v1/milestones` — the wall. `badges` is every badge, in wall order. */
