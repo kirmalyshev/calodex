@@ -24,7 +24,7 @@ import {
   type HealthDaysRequest, type HealthDaysResponse, type HealthResponse, type HealthWorkoutsResponse, type LivenessResponse,
   HEALTH_RETENTION_DAYS, MAX_HEALTH_DAYS_PER_BATCH, isPushConsentRequest, isAttributionRequest, ATTRIBUTION_STATUS, type AttributionResponse, isPushDeliveredRequest, isPushOpenRequest, isPushTokenRequest, pushTokenFrom, isTimezone, type PushTokenResponse,
   type PairCodeResponse, type PendingMealsResponse,
-  AVERAGE_WEEKS_BACK, type AverageResponse, DIARY_RANGE_MAX_DAYS, isAcceptableWeightKg, isWeightRange, WEIGHT_RANGES, type DaysResponse, type WeightEditRequest, type WeightsResponse, type MilestonesResponse, type MilestonesSeenRequest,
+  AVERAGE_WEEKS_BACK, type AverageResponse, DIARY_RANGE_MAX_DAYS, isAcceptableWeightKg, isWeightRange, WEIGHT_RANGES, type DaysResponse, type DiaryFingerprintsResponse, type WeightEditRequest, type WeightsResponse, type MilestonesResponse, type MilestonesSeenRequest,
   MAX_FOOD_QUERY, FOOD_LOG_MAX_GRAMS, normalizeBarcode, type FoodSearchResponse, type ProductResponse,
   type PromoRedeemRequest, type ReferralRedeemRequest, type ReferralSharedRequest,
 } from "@eait/shared";
@@ -39,7 +39,7 @@ import {
   forAccount,
   MAX_WINDOW_DAYS, appendLines, cancelPendingMeal, connections, disconnect, mcpEnabledFor, logFoodMeal, logNumbersMeal, chatHistory, confirmPendingMeal, day, days, average, deleteLine, deleteMealById, editLine,
   editMeal, handleText, holdUnpaidText,
-  healthTrend, healthWorkouts, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor,
+  healthTrend, healthWorkouts, identitiesFor, logPhotoMeal, mintPairingCode, serveOnboarding, servedExample, templateAsset, patchProfile, pendingMeals, profileView, welcomeHeroFor, diaryFingerprints,
   sendEmailCode, unlinkIdentity, verifyEmailCode,
   EMAIL_ADDRESS, normalizeEmail,
   changeWeighIn, recordHealthDays, recordOnboardingEvents, signInWithProvider, week, weights, milestones, markSeen, type EngineDeps,
@@ -1543,6 +1543,11 @@ export function createRouter(
         }
         const out = await days(own, userId, from, to);
         return out ? json(out satisfies DaysResponse) : json({ error: "not-onboarded" }, 403);
+      }
+
+      if (req.method === "GET" && pathname === ROUTES.diaryFingerprints) {
+        const out = await diaryFingerprints(own, userId);
+        return out ? json(out satisfies DiaryFingerprintsResponse) : json({ error: "not-onboarded" }, 403);
       }
 
       if (req.method === "GET" && pathname === ROUTES.average) {

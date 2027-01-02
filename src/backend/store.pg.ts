@@ -16,7 +16,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { PgBoss, fromBunSql } from "pg-boss";
 import type { FunnelDimension, FunnelDimensions, FunnelFilters, MealReminders, PushKind, SavedMeal, SendKind, SendLogState } from "@eait/shared";
 import type {
-  DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealPortions, MealQuestion, StoredHealthWorkout,
+  DayTotals, FoodNutrient, FoodPortion, FoodRef, HealthDay, Lang, MealFocus, MealItem, MealLabel, MealMirrorRow, MealPortions, MealQuestion, StoredHealthWorkout,
   ExampleTable, MealRecord, MealVerdicts, NotificationCopySet, OffProduct,
   Barrier, CountedBefore, OnboardingContentSet, Profile, Provider, PushTemplateRow, Situation, Struggle, StreakGoal,
 } from "@eait/shared";
@@ -2638,6 +2638,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   restoreDeletedMeal: 0,
   pruneMealUndo: "unscoped",
   mealsForDate: 0,
+  mealMirrorRows: 0,
   mealsSince: 0,
   putPhotos: 0,
   appendPhotos: 0,
@@ -6204,6 +6205,29 @@ export async function postgresStore(
         select * from meals where user_id = ${userId} and date = ${date} order by ts asc`;
       const restrictions = await restrictionsOf(userId);
       return rows.map((r: MealRow) => ({ ...toMeal(r, restrictions), version: Number(r.version) }));
+    },
+
+    async mealMirrorRows(userId, from, to) {
+      const rows = await sql`
+        select id, date, version, ts, logged_zone, kcal, protein_g, carbs_g, fat_g,
+               satfat_g, fiber_g, sugar_g, sodium_mg
+        from meals where user_id = ${userId} and date >= ${from} and date <= ${to}
+        order by date, id`;
+      return rows.map((r: Record<string, unknown>): MealMirrorRow => ({
+        id: String(r.id),
+        version: num(r.version),
+        ts: new Date(r.ts as string).toISOString(),
+        date: String(r.date),
+        logged_zone: (r.logged_zone ?? null) as string | null,
+        kcal: num(r.kcal),
+        protein_g: num(r.protein_g),
+        carbs_g: num(r.carbs_g),
+        fat_g: num(r.fat_g),
+        satfat_g: num(r.satfat_g),
+        fiber_g: num(r.fiber_g),
+        sugar_g: num(r.sugar_g),
+        sodium_mg: num(r.sodium_mg),
+      }));
     },
 
     async mealsSince(userId, from, to, limit) {

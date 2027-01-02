@@ -4133,6 +4133,49 @@
         ]
       }
     },
+    "/v1/diary/fingerprints": {
+      "get": {
+        "operationId": "get_diaryFingerprints",
+        "summary": "The caller's meal fingerprints for the eight account-zoned days ending today, every day explicit.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiaryFingerprintsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not onboarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/diary/average": {
       "get": {
         "operationId": "get_average",
@@ -6118,6 +6161,11 @@
               "quote": {
                 "$ref": "#/components/schemas/ChatQuote"
               },
+              "editable": {
+                "type": "boolean",
+                "const": true,
+                "description": "This line changed nothing: no meal, no offer made, none corrected or moved. A client offers Edit only with it; a line the server cannot tell about has none."
+              },
               "capturedAt": {
                 "type": "string",
                 "description": "On a held line waiting or failed: when the words were typed, and the meal they named."
@@ -6865,6 +6913,31 @@
         ],
         "additionalProperties": false,
         "description": "One calendar day of the range read — `ChartDay` (`ui/charts.ts`), so a row a client receives goes straight into `dayTone`/`dayRing` with nothing re-derived.\n\n`when` is computed by the server in the account's timezone at request time: \"past\" day, the \"today\" the strip raises, or a \"future\" day — which is why no client ever compares a row's date with today. Future rows are EMPTY: `logged` false and every figure null, because a day that has not happened is not a zero — nothing has been eaten yet, not nothing measured. A past day with nothing logged is `logged` false with the figures at zero: it happened, and that is a fact about it rather than an unknown."
+      },
+      "DiaryFingerprintsResponse": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "description": "The server's today in the account's zone, also the newest key in `days`."
+          },
+          "days": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/MealFingerprint"
+              }
+            },
+            "description": "`YYYY-MM-DD` → that day's meals, oldest day first from `today - 7` through `today`."
+          }
+        },
+        "required": [
+          "today",
+          "days"
+        ],
+        "additionalProperties": false,
+        "description": "`GET /v1/diary/fingerprints` — eight explicit account-zoned days of meal fingerprints."
       },
       "Diet": {
         "type": "string",
@@ -8607,6 +8680,10 @@
           "maxPhotosPerMeal": {
             "type": "number"
           },
+          "maxTextChars": {
+            "type": "number",
+            "description": "The longest typed message or caption this server takes, as `text.length` counts it (UTF-16 code units); longer is a 400. Absent from an older server: the client then checks nothing before a send and shows the refusal."
+          },
           "dailyPhotoCap": {
             "type": "number",
             "description": "Photos an ENTITLED account may have analyzed today; zero means no daily cap on this server. Without an entitlement the number is moot — `subscriptionRequired` is the whole story — and it is sent unconditionally because the app must never work it out: the server decides the tier."
@@ -8837,6 +8914,22 @@
         ],
         "additionalProperties": false,
         "description": "A write refused because the meal's numbers changed under it (ieat-app#2695). A member of `Refusal`: its status comes from `REFUSAL_STATUS` (409) and `streamEnd`/`isRefusal` carry it with no special case."
+      },
+      "MealFingerprint": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "h": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "h"
+        ],
+        "additionalProperties": false
       },
       "MealFocus": {
         "type": "object",

@@ -3,9 +3,9 @@
 
 import { evaluateClosedDayBadgesOnce, unseenBadges } from "./milestones.ts";
 import { workoutDayMinutes,
-  dateMinus, dayHealthScore, weekAverage, weekStart, forgivingStreak, DIARY_WINDOW_DAYS, explainTargets, localDate, localTime, microGoals, verdictInlineText,
+  dateMinus, dayHealthScore, mealFingerprint, mealHasNutrition, weekAverage, weekStart, forgivingStreak, DIARY_WINDOW_DAYS, explainTargets, localDate, localTime, microGoals, verdictInlineText,
   verdictLabels, windowStart,
-  type AverageResponse, type DayResponse, type DiaryDay, type DaysResponse, type IntakeDay,
+  type AverageResponse, type DayResponse, type DiaryDay, type DiaryFingerprintsResponse, type DaysResponse, type IntakeDay, type MealFingerprint,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { sumTotals } from "./meals.ts";
@@ -156,6 +156,19 @@ export async function days(
     days: out, targetKcal, streak: read.streak, streakLongest: read.longest, streakState: read.state, streakEndedAt: read.endedAt, floorKcal: floor,
     unseenBadges: await unseenBadges(deps, userId),
   };
+}
+
+export async function diaryFingerprints(deps: EngineDeps, userId: string): Promise<DiaryFingerprintsResponse | null> {
+  const profile = await deps.store.getProfile(userId);
+  if (!profile) return null;
+  const today = localDate(deps.config.timezone);
+  const oldest = dateMinus(today, 7);
+  const days: Record<string, MealFingerprint[]> = {};
+  for (let back = 7; back >= 0; back--) days[dateMinus(today, back)] = [];
+  for (const row of await deps.store.mealMirrorRows(userId, oldest, today)) {
+    if (mealHasNutrition(row)) days[row.date]?.push({ id: row.id, h: mealFingerprint(row) });
+  }
+  return { today, days };
 }
 
 /**

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
-  APP_HEADER, DEFAULT_MEAL_REMINDERS, ROUTES, TIMEZONE_HEADER, type DayResponse, type DaysResponse, type MilestonesResponse, type ProfileResponse,
+  APP_HEADER, DEFAULT_MEAL_REMINDERS, ROUTES, TIMEZONE_HEADER, dateMinus, type DayResponse, type DaysResponse, type DiaryFingerprintsResponse, type MilestonesResponse, type ProfileResponse,
 } from "@eait/shared";
 import { configDefaults, type Config } from "../config.ts";
 import { grantEveryAccount } from "../dev/grant.ts";
@@ -143,6 +143,36 @@ describe("streaks and badges at the boundary", () => {
     const after = await earned({ zone: TOKYO });
     expect(after.filter((id) => false_.includes(id))).toEqual(before.filter((id) => false_.includes(id)));
     expect(after).not.toContain("31-time-traveler");
+  });
+});
+
+describe("diary fingerprints at the boundary", () => {
+  const fingerprints = (d: Device) => call<DiaryFingerprintsResponse>(ROUTES.diaryFingerprints, d);
+  const windowOf = (out: DiaryFingerprintsResponse) =>
+    Array.from({ length: 8 }, (_, i) => dateMinus(out.today, 7 - i));
+
+  it("uses the phone's day on both sides of midnight in a zone behind the server", async () => {
+    at("2026-08-21T03:59:00Z"); // 23:59 on the 20th in New York, already the 21st in Berlin
+    const before = await fingerprints({ zone: NY });
+    expect(before.today).toBe("2026-08-20");
+    expect(Object.keys(before.days)).toEqual(windowOf(before));
+
+    at("2026-08-21T04:01:00Z"); // 00:01 on the 21st in New York
+    const after = await fingerprints({ zone: NY });
+    expect(after.today).toBe("2026-08-21");
+    expect(Object.keys(after.days)).toEqual(windowOf(after));
+  });
+
+  it("uses the phone's day on both sides of midnight in a zone ahead of the server", async () => {
+    at("2026-08-20T14:59:00Z"); // 23:59 on the 20th in Tokyo, the evening of the 20th in Berlin
+    const before = await fingerprints({ zone: TOKYO });
+    expect(before.today).toBe("2026-08-20");
+    expect(Object.keys(before.days)).toEqual(windowOf(before));
+
+    at("2026-08-20T15:01:00Z"); // 00:01 on the 21st in Tokyo, still the 20th in Berlin
+    const after = await fingerprints({ zone: TOKYO });
+    expect(after.today).toBe("2026-08-21");
+    expect(Object.keys(after.days)).toEqual(windowOf(after));
   });
 });
 

@@ -17,7 +17,7 @@ import type { ExampleTable, ServedExample } from "./onboarding-example.ts";
 import type { AnalyticsServerContext } from "./analytics.ts";
 import type { TargetBasis } from "./targets.ts";
 import type { ChatSpeaker, ConfirmMealResult, HandleTextResult, LogPhotoResult, MealChanged, MealProposed, MealRedated, MealUpdated, Refusal, TargetGone } from "./results.ts";
-import type { HealthDay, HealthWorkoutDay } from "./health.ts";
+import type { HealthDay, HealthWorkoutDay, MealFingerprint } from "./health.ts";
 import type { BmiRange } from "./scores.ts";
 import { WEIGHT_RANGES, type ChartDay, type WeightRange } from "./ui/charts.ts";
 import type { Entitlement } from "./entitlement.ts";
@@ -165,6 +165,12 @@ export type OutcomeUnknown = { kind: typeof OUTCOME_UNKNOWN; why?: FailWhy; text
 export interface Limits {
   maxUploadBytes: number;
   maxPhotosPerMeal: number;
+  /**
+   * The longest typed message or caption this server takes, as `text.length` counts it (UTF-16
+   * code units); longer is a 400. Absent from an older server: the client then checks nothing
+   * before a send and shows the refusal.
+   */
+  maxTextChars?: number;
   /**
    * Photos an ENTITLED account may have analyzed today; zero means no daily cap on this server.
    * Without an entitlement the number is moot — `subscriptionRequired` is the whole story — and it is sent
@@ -653,6 +659,12 @@ export const ROUTES = {
    * Answers {@link DaysResponse}.
    */
   days: "/v1/diary/days",
+  /**
+   * GET — the caller's meal fingerprints over the eight calendar days ending on the server's
+   * account-zoned today. Every day is an explicit key, empty days included. Answers
+   * {@link DiaryFingerprintsResponse}.
+   */
+  diaryFingerprints: "/v1/diary/fingerprints",
   /**
    * GET `?week=0..3` — the Monday-to-Sunday week that many weeks back (0 = this one): the daily
    * average over the days that have meals, those days' macros, and Apple Health's burned beside
@@ -1422,6 +1434,9 @@ export type ChatEntry =
   | {
     id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string;
     clientId: string | null; pendingId: string | null; held?: "waiting" | "failed"; quote?: ChatQuote;
+    /** This line changed nothing: no meal, no offer made, none corrected or moved. A client offers
+        Edit only with it; a line the server cannot tell about has none. */
+    editable?: true;
     /** On a held line waiting or failed: when the words were typed, and the meal they named. */
     capturedAt?: string; focusMealId?: string; focusMealNote?: true;
   }
@@ -2254,6 +2269,14 @@ export interface DaysResponse {
    * Unlocked. Always empty while milestones are switched off.
    */
   unseenBadges: string[];
+}
+
+/** `GET /v1/diary/fingerprints` — eight explicit account-zoned days of meal fingerprints. */
+export interface DiaryFingerprintsResponse {
+  /** The server's today in the account's zone, also the newest key in `days`. */
+  today: string;
+  /** `YYYY-MM-DD` → that day's meals, oldest day first from `today - 7` through `today`. */
+  days: Record<string, MealFingerprint[]>;
 }
 
 /** `GET /v1/milestones` — the wall. `badges` is every badge, in wall order. */
