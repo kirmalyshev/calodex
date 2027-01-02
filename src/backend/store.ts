@@ -2660,6 +2660,13 @@ export interface Store {
   /** The scalar fields a health mirror fingerprints, within `[from, to]`, ordered by date and id. */
   mealMirrorRows(userId: string, from: string, to: string): Promise<MealMirrorRow[]>;
   /**
+   * The day each asked meal sits on, as `{id, date}` pairs (#1543) — scoped exactly like
+   * `getMeals`: ids that are not this user's (or no meal's) are simply absent, and the caller
+   * writes the `null`, never the store. Compared in lower case, as the uuid column does; ids that
+   * are not uuids at all are dropped rather than matched. Any order.
+   */
+  mealDates(userId: string, mealIds: string[]): Promise<{ id: string; date: string }[]>;
+  /**
    * The meals dated within `[from, to]`, both inclusive, NEWEST first, at most `limit`.
    *
    * The coach's window onto what was actually eaten — dishes, not sums — for "what did I have

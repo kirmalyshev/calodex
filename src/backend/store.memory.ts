@@ -2892,6 +2892,16 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         }));
     },
 
+    async mealDates(userId, mealIds) {
+      // Lower-cased like the uuid column compares, and UUIDs only — Postgres's `::uuid[]` cast
+      // drops nothing but would ERROR on a malformed id, so both stores filter it away instead.
+      const want = new Set(mealIds.filter((id) => UUID.test(id)).map((id) => id.toLowerCase()));
+      return [...meals.values()]
+        .filter((m) => m.user_id === userId && want.has(m.id.toLowerCase()))
+        // A uuid column normalises on write, so Postgres's id is always lower case; match that.
+        .map((m) => ({ id: m.id.toLowerCase(), date: m.date }));
+    },
+
     async mealsSince(userId, from, to, limit) {
       return [...meals.values()]
         .filter((m) => m.user_id === userId && m.date >= from && m.date <= to)
