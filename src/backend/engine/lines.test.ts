@@ -8,7 +8,7 @@ import { memoryStore } from "../store.memory.ts";
 import type { Store } from "../store.ts";
 import { fakePush } from "../push/fake.ts";
 import { logMail } from "../mail/log.ts";
-import { chatHistory, confirmPendingMeal, deleteLine, deleteMealById, editLine, handleText, logPhotoMeal, patchProfile, sumTotals, type EngineDeps } from "./index.ts";
+import { chatHistory, confirmPendingMeal, deleteLine, deleteMealById, editLine, handleText, logPhotoMeal, patchProfile, cancelPendingMeal, sumTotals, type EngineDeps } from "./index.ts";
 
 const CONFIG: Config = {
   ...configDefaults(),
@@ -270,5 +270,27 @@ describe("editLine", () => {
     const { mealId, lineId } = await loggedPhoto(deps, userId);
     await store.deleteMeal(userId, mealId);
     expect((await editLine(deps, userId, lineId, { text: "x", images: [] })).kind).toBe("target-gone");
+  });
+});
+
+// A page that starts on "Dropped it." draws it alone: the line it folds under is on the older page (ieat-app#5962).
+describe("a page never starts between a typed line and the answer about its meal", () => {
+  it("takes the line along, and the next page goes on from there", async () => {
+    const userId = await onboard();
+    await saidText(deps, userId, "what is a good breakfast?");
+    const offer = await handleText(deps, userId, { text: "a bowl of porridge" });
+    if (offer.kind !== "proposed") throw new Error(offer.kind);
+    await cancelPendingMeal(deps, userId, offer.pendingId);
+    const all = await thread(deps, userId);
+    const first = await chatHistory(deps, userId, { limit: 1 });
+    expect(first.entries).toEqual(all.slice(-2));
+    // Nothing behind the line taken along: no empty "Earlier messages".
+    const fresh = await onboard();
+    const only = await handleText(deps, fresh, { text: "a bowl of porridge" });
+    if (only.kind !== "proposed") throw new Error(only.kind);
+    await cancelPendingMeal(deps, fresh, only.pendingId);
+    expect((await chatHistory(deps, fresh, { limit: 1 })).before).toBeNull();
+    const older = await chatHistory(deps, userId, { before: first.before });
+    expect([...older.entries, ...first.entries]).toEqual(all);
   });
 });
