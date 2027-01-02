@@ -89,3 +89,19 @@ describe("typed words without access are held by the server", () => {
     expect(sent.holdUnpaid).toBe(true);
   });
 });
+
+describe("a kept reply", () => {
+  it("is sent again with the line it quotes", async () => {
+    mint();
+    await signIn();
+    let sent: Record<string, unknown> = {};
+    answer = () => ndjson({ kind: "answered", text: "yes" });
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: string, init: RequestInit = {}) => {
+      if (typeof init.body === "string") sent = JSON.parse(init.body);
+      return stub(input, init);
+    }) as unknown as typeof fetch;
+    await sendTurn({ ...ENTRY, replyToLineId: "line-1" });
+    expect(sent.replyToLineId).toBe("line-1");
+  });
+});
