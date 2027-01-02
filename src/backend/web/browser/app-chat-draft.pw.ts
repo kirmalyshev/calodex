@@ -96,12 +96,12 @@ test("a plain draft with a photo does not open in a meal correction", async ({ p
   const [mealId] = await enterChatWithMeals(page, `draft-place-photo-${Date.now()}`, 1);
   await box(page).fill("plain chat words with their photo");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
 
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
   await expect(box(page)).toHaveValue("");
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send the photo" })).toHaveCount(0);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
 });
@@ -158,7 +158,7 @@ test("photos handed to a send are not saved again while it is out", async ({ pag
     { name: "first-meal.png", mimeType: "image/png", buffer: bytes },
     { name: "second-meal.png", mimeType: "image/png", buffer: bytes },
   ]);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -172,13 +172,13 @@ test("photos handed to a send are not saved again while it is out", async ({ pag
   try {
     await page.getByRole("button", { name: "Send the photo" }).click();
     await requested;
-    const removes = page.locator(".chips .chip button");
+    const removes = page.locator(".tray .thumb .x");
     await expect(removes.first()).toBeDisabled();
     await expect(removes.nth(1)).toBeDisabled();
 
     await page.reload();
     await expectChatOpen(page);
-    await expect(page.locator(".chips .chip")).toHaveCount(0);
+    await expect(page.locator(".tray .thumb")).toHaveCount(0);
   } finally {
     release();
   }
@@ -231,12 +231,12 @@ test("a half-written text draft survives a reload", async ({ page }) => {
 test("a chosen photo survives a tab switch and a reload, and still sends", async ({ page }) => {
   await enterChat(page, `draft-photo-${Date.now()}`);
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await homeThenChat(page);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await page.reload();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect(page.locator(".thread")).toContainText("kcal");
 });
@@ -251,13 +251,13 @@ test("a sent draft is cleared and does not come back on reload", async ({ page }
   await expect(box(page)).toHaveValue("");
 
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect(page.locator(".thread")).toContainText("kcal");
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
   await page.reload();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
 });
 
 test("a draft is cleared on sign-out", async ({ page }) => {
@@ -265,7 +265,7 @@ test("a draft is cleared on sign-out", async ({ page }) => {
   await enterChat(page, subject);
   await box(page).fill("draft that must leave with me");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   // Durable BEFORE the sign-out, or the clear below has nothing to clear and the test proves
   // nothing (#1476): the save is a promise the composer's own wiring does not await.
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "draft that must leave with me"), { timeout: 10000 }).toBe(true);
@@ -278,7 +278,7 @@ test("a draft is cleared on sign-out", async ({ page }) => {
   await page.goto("/#/chat");
   await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
 });
 
 test("another account in the same browser never sees the first account's draft", async ({ page }) => {
@@ -287,7 +287,7 @@ test("another account in the same browser never sees the first account's draft",
   await enterChat(page, first);
   await box(page).fill("the first account's unfinished words");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
 
   // The session disappears without the sign-out path running: the local draft survives, but only
   // for the account whose id is on it.
@@ -297,7 +297,7 @@ test("another account in the same browser never sees the first account's draft",
   await page.goto("/#/chat");
   await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
 });
 
 
@@ -423,7 +423,7 @@ test("a failed draft read leaves the stored rows alone: typing loses no photo (#
   await enterChat(page, `draft-readfail-${Date.now()}`);
   await box(page).fill("words with their photo");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   // Both rows durable before the sabotage.
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
 
@@ -444,7 +444,7 @@ test("a failed draft read leaves the stored rows alone: typing loses no photo (#
   // The composer opens EMPTY — the read failed — but the rows underneath must not be touched.
   await expectChatOpen(page);
   await expect(box(page)).toHaveValue("");
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
 
   await box(page).pressSequentially("x");
   // Let the keystroke's save settle.
@@ -454,7 +454,7 @@ test("a failed draft read leaves the stored rows alone: typing loses no photo (#
   await expectChatOpen(page);
   // THE photos row survived: the photo is back in the composer. Red in two ways today — the
   // opening arm() deletes both rows outright, and the first keystroke writes photos: [] over it.
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
 });
 
 test("a send that fails after sign-out does not write the draft back (#1476)", async ({ page }) => {
@@ -462,7 +462,7 @@ test("a send that fails after sign-out does not write the draft back (#1476)", a
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
 
   // The upload hangs on the wire; the sign-out's own network call hangs too, so the moment the
@@ -515,7 +515,7 @@ test("after a sign-in following sign-out the draft keeps words again (#1476)", a
 test("a second tab clearing the draft does not cost this tab its photos row (#1476)", async ({ page, context }) => {
   await enterChat(page, `draft-twotab-${Date.now()}`);
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
 
   // Tab B, same browser, same account: it reads the same draft and drops the attachment — a
@@ -523,14 +523,14 @@ test("a second tab clearing the draft does not cost this tab its photos row (#14
   const other = await context.newPage();
   await other.goto("/#/chat");
   await expect(other.locator("h1", { hasText: "Chat" })).toBeVisible();
-  await expect(other.locator(".chips .chip")).toContainText("fixture-meal.png");
-  await other.locator(".chips .chip button").click();
-  await expect(other.locator(".chips .chip")).toHaveCount(0);
+  await expect(other.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
+  await other.locator(".tray .thumb .x").click();
+  await expect(other.locator(".tray .thumb")).toHaveCount(0);
   await expect.poll(async () => (await chatDraftRows(page)).length, { timeout: 10000 }).toBe(0);
 
   // Tab A still holds the photo in ITS composer — and its next keystroke must put the photos row
   // back rather than write the words row alone over a gap.
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await box(page).fill("h");
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.text === "h"), { timeout: 10000 }).toBe(true);
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
@@ -538,7 +538,7 @@ test("a second tab clearing the draft does not cost this tab its photos row (#14
   await page.reload();
   await expectChatOpen(page);
   await expect(box(page)).toHaveValue("h");
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await other.close();
 });
 
@@ -548,17 +548,17 @@ test("an answered photo send after a reload leaves no photos row behind (#1476)"
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await box(page).fill("it was only half the portion");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
 
   // The reload restores the draft UNTOUCHED: nothing typed or picked since the load.
   await page.reload();
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   await expect(box(page)).toHaveValue("it was only half the portion");
 
   await page.getByRole("button", { name: "Send the photo" }).click();
   // The server answers 'attached': the chip leaves the composer — and the row must leave with it.
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
   await expect.poll(async () => {
     const rows = await chatDraftRows(page);
     return rows.every((r) => r.photos === 0 || r.photos === undefined || r.text !== undefined);
@@ -567,7 +567,7 @@ test("an answered photo send after a reload leaves no photos row behind (#1476)"
 
   await page.reload();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
   await expect(box(page)).toHaveValue("it was only half the portion");
 });
 
@@ -597,7 +597,7 @@ test("a photo picked while the upload is out survives its answered failure (#148
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
 
   // The upload hangs; a second photo is picked while it is out.
@@ -613,7 +613,7 @@ test("a photo picked while the upload is out survives its answered failure (#148
   });
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 2), { timeout: 10000 }).toBe(true);
 
   // The server ANSWERS a failure. The list is no longer the one that was sent, so no key exists
@@ -627,7 +627,7 @@ test("a photo picked while the upload is out survives its answered failure (#148
 
   await page.reload();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 });
 
 /** The clientId a multipart POST carried, read off the raw body; null when none was sent. */
@@ -657,13 +657,13 @@ test("a photo picked during the shrink gets no key minted over it (#1488)", asyn
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   // The shrink is held: the Send is pressed, and the pick lands BEFORE the key is taken.
   await page.evaluate("window.__shrinkHold = true");
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 
   let releaseUpload!: () => void;
   const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
@@ -688,7 +688,7 @@ test("a restored key survives a photo picked during the shrink (#1488)", async (
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   // The first upload dies with NO answer: the key stays. Read it off the wire.
   const keys: (string | null)[] = [];
@@ -706,7 +706,7 @@ test("a restored key survives a photo picked during the shrink (#1488)", async (
   await expect(page.locator(".notice")).toBeVisible();
 
   await page.reload();
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   // Second Send, a pick during the shrink: the repeat must still go under the SAME key.
   await page.evaluate("window.__shrinkHold = true");
@@ -719,7 +719,7 @@ test("a restored key survives a photo picked during the shrink (#1488)", async (
   });
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
   await page.evaluate("window.__shrinkRelease && window.__shrinkRelease()");
   await expect.poll(() => secondPosts.length, { timeout: 10000 }).toBe(1);
   expect(secondPosts[0]).toBe(keys[0]);
@@ -730,7 +730,7 @@ test("an answered upload removes only the photos it sent, not one picked mid-upl
   await hashTo(page, `#/chat?focus=${mealId}`);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   let releaseUpload!: () => void;
   const uploadGate = new Promise<void>((r) => { releaseUpload = r; });
@@ -741,22 +741,22 @@ test("an answered upload removes only the photos it sent, not one picked mid-upl
   });
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 
   // The server answers attached: the SENT photo leaves, the picked one stays, composer and row.
   releaseUpload();
-  await expect(page.locator(".chips .chip")).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator(".tray .thumb")).toHaveCount(1, { timeout: 15000 });
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
 
   await page.reload();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 });
 
 test("a photo turn's answered send removes only the photos it sent (#1488)", async ({ page }) => {
   await enterChat(page, `draft-turnkeep-${Date.now()}`);
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   let releaseSend!: () => void;
   const sendGate = new Promise<void>((r) => { releaseSend = r; });
@@ -767,24 +767,24 @@ test("a photo turn's answered send removes only the photos it sent (#1488)", asy
   });
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 
   releaseSend();
-  await expect(page.locator(".chips .chip")).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator(".tray .thumb")).toHaveCount(1, { timeout: 15000 });
   await expect(page.locator(".thread li.me")).toHaveCount(1, { timeout: 15000 });
 
   // The row must hold the kept photo BEFORE the reload, or the reload races its save (#1498).
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
   await page.reload();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 });
 
 test("a photo picked during a photo turn's shrink survives a reload before the answer (#1498)", async ({ page }) => {
   await shrinkGate(page);
   await enterChat(page, `draft-turnshrink-${Date.now()}`);
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   // The POST is held before the shrink lets go: the answer cannot arrive ahead of the reload.
   let postSeen!: () => void;
@@ -802,7 +802,7 @@ test("a photo picked during a photo turn's shrink survives a reload before the a
   await page.evaluate("window.__shrinkHold = true");
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
   await page.evaluate("window.__shrinkRelease && window.__shrinkRelease()");
 
   // The POST on the wire means the turn is safe and clearForSend has run: the window is open —
@@ -811,5 +811,5 @@ test("a photo picked during a photo turn's shrink survives a reload before the a
   await page.reload();
   releaseSend();
   await expectChatOpen(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 });

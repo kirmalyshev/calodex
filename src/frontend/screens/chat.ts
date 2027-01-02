@@ -12,13 +12,14 @@ import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
 import { moveDelivery, tickOfLine, type Delivery, type Tick } from "../../shared/ticks.ts";
-import { arrive, atPointer, dismissable, onMenu, onSwipe, placeMenu, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
+import { arrive, atPointer, dismissable, fly, onMenu, onSwipe, placeMenu, pop, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
 import { NO_PIN, movePin, type Pin, type PinMove } from "../chat-pin.ts";
 import { confirmDelete } from "../panel.ts";
 import * as analytics from "../analytics.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
 import { queuedTurnAt } from "../../shared/outbox.ts";
 import { keepsALine } from "../../shared/results.ts";
+import { sortPicked } from "../attach.ts";
 import { orderThread } from "../../shared/thread-order.ts";
 import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
@@ -898,6 +899,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     ts.append(tickMark(delivery.state));
     mine.append(ts);
     const line = { key, photo, done: false, rows: [mine] };
+    // Read before the tray empties: the photos fly from there into their cells.
+    const tiles = photo ? [...chips.querySelectorAll<HTMLImageElement>(".thumb:not(.bad) img")].map((img) => ({ img, from: img.getBoundingClientRect() })) : [];
     if (list !== null) {
       busy = line;
       // To the end first: rows sliding the whole way a reader was up stretch the scroll height, and the
@@ -910,7 +913,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         const top = tops.get(li.dataset.key!);
         if (top !== undefined) slide(li, top);
       }
-      arrive(mine, from);
+      if (tiles.length > 0) fly(tiles, [...mine.querySelectorAll(":scope > .album > img, :scope > .hero")]);
+      else arrive(mine, from);
     }
     const move = (to: Tick): void => {
       const next = moveDelivery(delivery, { to, attempt: entry.id });
@@ -1015,33 +1019,58 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (uid === null) return;
     await chatDrafts.clear(uid, draftPlace).catch((err: unknown) => console.warn("chat draft: clear failed", err));
   };
-  const typeLabel = (f: File): string => (f.type.split("/")[1] ?? "file").toUpperCase().replace("JPEG", "JPG");
-  const sizeLabel = (n: number): string => {
-    const nf = new Intl.NumberFormat(LANG_TAG[lang], { maximumFractionDigits: 1 });
-    return n >= 1024 * 1024 ? `${nf.format(n / 1024 / 1024)} MB` : `${nf.format(Math.max(1, Math.round(n / 1024)))} KB`;
-  };
   /** The composer as the mode says: the chips, the send's colour, and its NAME for what this press sends. */
   const armTell = (): void => {
     for (const b of wrap.querySelectorAll<HTMLButtonElement>(".fs-tell")) b.disabled = lockedSend();
     for (const x of chips.querySelectorAll<HTMLButtonElement>("button")) x.disabled = lockedSend();
   };
+  /** What was picked and will not go, each said by name until it is removed or the next send. */
+  let refused: { file: File; why: string }[] = [];
+  const whys = el("div", "whys");
+  comp.form.insertBefore(whys, chips.nextSibling);
+  // One node a file for as long as it is listed: a redraw at every keystroke would reload its picture.
+  const thumbs = new WeakMap<File, HTMLElement>();
+  const thumb = (f: File, bad: boolean): HTMLElement => {
+    let node = thumbs.get(f);
+    if (node !== undefined && node.classList.contains("bad") === bad) return node;
+    node = el("span", bad ? "thumb bad" : "thumb");
+    node.title = f.name;
+    if (bad) node.append((f.name.includes(".") ? f.name.split(".").pop()! : "?").toUpperCase().slice(0, 4));
+    else {
+      const img = el("img", "") as HTMLImageElement;
+      img.alt = f.name;
+      void blobSrc(f).then((src) => { img.src = src; });
+      node.append(img);
+    }
+    const x = el("button", "x") as HTMLButtonElement;
+    x.type = "button";
+    x.setAttribute("aria-label", fill(shellCopyFor(lang).removeFile, { name: f.name }));
+    x.append(el("i", "ico i-x"));
+    x.addEventListener("click", () => {
+      if (bad) refused = refused.filter((r) => r.file !== f);
+      else { attached = attached.filter((a) => a !== f); attachKey = undefined; draftDirty = true; }
+      arm();
+    });
+    node.append(x);
+    thumbs.set(f, node);
+    pop(node);
+    return node;
+  };
+  /** Over the server's limit for typed words; an older server sends none, and nothing is judged. */
+  const tooLong = (): boolean => words.value.trim().length > (me?.limits.maxTextChars ?? Infinity);
   const arm = (): Promise<void> => {
-    chips.replaceChildren(...attached.map((f) => {
-      const chip = el("span", "chip");
-      const label = el("span", "");
-      label.append(el("b", "", f.name), el("em", "", `${typeLabel(f)} · ${sizeLabel(f.size)}`));
-      const x = el("button", "") as HTMLButtonElement;
-      x.type = "button";
-      x.disabled = lockedSend();
-      x.setAttribute("aria-label", fill(shellCopyFor(lang).removeFile, { name: f.name }));
-      x.append(el("i", "ico i-x"));
-      x.addEventListener("click", () => { attached = attached.filter((a) => a !== f); attachKey = undefined; draftDirty = true; arm(); });
-      chip.append(el("i", "ico i-file"), label, x);
-      return chip;
-    }));
-    chips.hidden = attached.length === 0;
+    const listed = [...attached.map((f) => thumb(f, false)), ...refused.map((r) => thumb(r.file, true))];
+    if (listed.length !== chips.children.length || listed.some((n, i) => chips.children[i] !== n)) chips.replaceChildren(...listed);
+    for (const x of chips.querySelectorAll<HTMLButtonElement>(".x")) x.disabled = lockedSend();
+    chips.hidden = listed.length === 0;
+    const said = refused.map((r) => `${r.file.name}: ${r.why}`);
+    if (tooLong()) said.push(copy().phone.refusals.longTextTitle);
+    // Rebuilt only when it changes, or the alert is read out at every keystroke.
+    if (said.join("\n") !== [...whys.children].map((n) => n.textContent).join("\n")) {
+      whys.replaceChildren(...said.map((line) => { const p = el("p", "why", line); p.setAttribute("role", "alert"); return p; }));
+    }
     cfield.classList.toggle("on", attached.length > 0 || words.value.trim() !== "");
-    send.disabled = lockedSend();
+    send.disabled = lockedSend() || tooLong();
     armTell();
     // Send's NAME says what this press does — words, or the photos that are attached — because
     // the arrow does not.
@@ -1145,20 +1174,43 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     attached = [...keptDraft.photos];
     attachKey = keptDraft.photoKey;
   }
+  /** The one way a file gets in, from the chooser, a drop or a paste. */
   const attach = (files: File[]): void => {
-    attached = [...attached, ...files];
-    attachKey = undefined;
-    draftDirty = true;
-    photosUnknown = false;
+    const max = me?.limits.maxPhotosPerMeal ?? Infinity;
+    const stored = focusMeal()?.photos ?? 0;
+    const { take, refused: no } = sortPicked(files, max - stored - attached.length);
+    // A meal that already holds photos is full sooner than one send is: the count is the meal's then.
+    const full = max === Infinity ? "" : stored > 0 ? fill(COPY.photosMax, { n: wholeNumbers(lang)(max) }) : countText(lang)(copy().photoLimit, max);
+    refused = [...refused, ...no.map((r) => ({ file: r.file, why: r.why === "kind" ? COPY.refusals["unsupported-image"]! : full }))];
+    if (take.length > 0) {
+      attached = [...attached, ...take];
+      attachKey = undefined;
+      draftDirty = true;
+      photosUnknown = false;
+    }
     arm();
   };
+  // A file over the chat lands in the tray; without this the browser opens it over the page.
+  const layer = el("div", "droplayer");
+  layer.hidden = true;
+  layer.append(el("i", "ico i-upload"), el("b", "", COPY.dropPhotoHere), el("small", "", COPY.dropPhotoKinds));
+  wrap.append(layer);
+  const dragsFiles = (e: Event): boolean => (e as DragEvent).dataTransfer?.types.includes("Files") === true;
+  wrap.addEventListener("dragover", (e) => { if (dragsFiles(e)) { e.preventDefault(); layer.hidden = false; } });
+  wrap.addEventListener("dragleave", (e) => { if (!wrap.contains((e as DragEvent).relatedTarget as Node | null)) layer.hidden = true; });
+  wrap.addEventListener("drop", (e) => {
+    if (!dragsFiles(e)) return;
+    e.preventDefault();
+    layer.hidden = true;
+    attach([...(e as DragEvent).dataTransfer!.files]);
+  });
   picker.addEventListener("change", () => { attach([...(picker.files ?? [])]); picker.value = ""; });
   words.addEventListener("input", () => { draftDirty = true; arm(); });
   words.addEventListener("paste", (e) => {
-    const images = [...(e as ClipboardEvent).clipboardData?.files ?? []].filter((f) => f.type.startsWith("image/"));
-    if (images.length === 0) return;
+    const files = [...(e as ClipboardEvent).clipboardData?.files ?? []];
+    if (files.length === 0) return;
     e.preventDefault();
-    attach(images);
+    attach(files);
   });
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1169,7 +1221,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const files = sent.state === "edit" ? [] : attached;
     const meal = focusMeal();
     const text = words.value.trim();
-    if (files.length === 0 && text === "") return;
+    if ((files.length === 0 && text === "") || tooLong()) return;
+    // A send starts clean: what was refused has been said.
+    refused = [];
     // THE SERVER'S NUMBERS, off the profile, never compiled in: they differ between environments,
     // and a person should hear "too many" before the upload rather than after it.
     if (me !== null && files.length > 0) {
@@ -1194,7 +1248,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       const shrunk = await shrinkPhotos(files, quality, edge, me?.limits.maxUploadBytes ?? MAX_UPLOAD_BYTES);
       const compress = appliedAt(files, shrunk, quality);
       const maxEdge = appliedAt(files, shrunk, edge);
-      if (me !== null && shrunk.reduce((n, f) => n + f.size, 0) > me.limits.maxUploadBytes) throw new Said(COPY.photoTooLarge);
+      if (me !== null && shrunk.reduce((n, f) => n + f.size, 0) > me.limits.maxUploadBytes) {
+        // The heaviest one is named and set aside; the rest and the words wait for the next press.
+        const heavy = files[shrunk.indexOf(shrunk.reduce((a, b) => (b.size > a.size ? b : a)))]!;
+        attached = attached.filter((f) => f !== heavy);
+        attachKey = undefined;
+        draftDirty = true;
+        refused = [{ file: heavy, why: COPY.photoTooLarge }];
+        await arm();
+        return;
+      }
       // Several files are ANGLES OF ONE MEAL, `photo` fields like the app's.
       const form = new FormData();
       for (const f of shrunk) form.append("photo", f);

@@ -20,14 +20,19 @@ export function slide(li: HTMLElement, from: number): void {
   if (d !== 0 && !still()) li.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], SLIDE);
 }
 
+/** When what is now in flight lands: what arrives before then waits for it. */
+let landsAt = 0;
+
 /** A row that was not there a moment ago: her words out of the field, anything else from just below. */
 export function arrive(li: HTMLElement, from?: DOMRect): void {
   if (still()) { li.animate([{ opacity: 0 }, { opacity: 1 }], M.reducedMs); return; }
   const bubble = li.querySelector<HTMLElement>(":scope > .say > .bub") ?? li;
   if (from === undefined) {
-    bubble.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], SLIDE);
+    bubble.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }],
+      { ...SLIDE, delay: Math.max(0, landsAt - performance.now()), fill: "backwards" });
     return;
   }
+  landsAt = performance.now() + M.send.ms;
   const to = bubble.getBoundingClientRect();
   const sx = Math.min(from.width / to.width, M.send.startScaleMax);
   const sy = Math.min(from.height / to.height, 1);
@@ -35,6 +40,33 @@ export function arrive(li: HTMLElement, from?: DOMRect): void {
     { opacity: M.send.startOpacity, transformOrigin: "100% 100%", transform: `translate(${from.right - to.right}px,${from.bottom - to.bottom}px) scale(${sx},${sy})` },
     { opacity: 1, transformOrigin: "100% 100%", transform: "none" },
   ], SLIDE);
+}
+
+/** The tray's photos fly into the bubble's cells, one after another; each cell shows as its own lands. */
+export function fly(tiles: readonly { img: HTMLImageElement; from: DOMRect }[], cells: readonly Element[]): void {
+  if (still()) return;
+  tiles.forEach(({ img, from }, i) => {
+    const cell = cells[i];
+    if (cell === undefined) return;
+    const to = cell.getBoundingClientRect();
+    const timing = { duration: M.thumbMs, delay: i * M.thumbStaggerMs };
+    const ghost = img.cloneNode() as HTMLImageElement;
+    ghost.alt = "";
+    ghost.className = "flying";
+    Object.assign(ghost.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
+    document.body.append(ghost);
+    cell.animate([{ opacity: 0 }, { opacity: 0 }], timing.delay + timing.duration);
+    landsAt = Math.max(landsAt, performance.now() + timing.delay + timing.duration);
+    void ghost.animate([
+      { transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${from.height / to.height})` },
+      { transform: "none" },
+    ], { ...timing, easing: EASE, fill: "backwards" }).finished.finally(() => ghost.remove());
+  });
+}
+
+/** A thumbnail comes into the tray. */
+export function pop(node: Element): void {
+  if (!still()) node.animate([{ transform: "scale(.6)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: M.thumbMs, easing: EASE });
 }
 
 /** A meal's figures rise into its bubble, one line after another. */

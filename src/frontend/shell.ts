@@ -877,7 +877,7 @@ export function composerRow(placeholder: string, opts?: { camera?: boolean; mult
   cancel.hidden = true;
   const note = el("div", "comp-note");
   note.append(count, cancel);
-  const chips = el("div", "chips");
+  const chips = el("div", "tray");
   chips.hidden = true;
   form.append(picker, chips, row, note);
   return { form, chips, picker, add, words, send, count, cancel };
