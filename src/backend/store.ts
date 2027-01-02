@@ -497,8 +497,10 @@ export interface PushToken {
 export type ChatIntent = RouteResult["intent"];
 
 export type ChatAppend =
-  /** `mealId` on a text line: the meal it is about (a correction and its change line), so deleting the meal takes it too (#1227). */
-  /** `replyTo`: the id of the quoted line, already checked to be this account's. */
+  /**
+   * `mealId` on a text line: the meal it is about (a correction and its change line), so deleting the meal takes it too (#1227).
+   * `replyTo`: the id of the quoted line, already checked to be this account's.
+   */
   | { role: "user"; kind: "text"; text: string; replyTo?: string | null; clientId?: string | null; pendingId?: string | null; intent?: ChatIntent | null; analysisId?: string | null; mealId?: string | null }
   /** No bytes, ever. `text` is the caption, if there was one; `mealId` the meal it logged, so the bubble can show it. */
   | { role: "user"; kind: "photo"; text: string | null; mealId?: string | null; analysisId?: string | null }
