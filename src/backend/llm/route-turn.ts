@@ -72,7 +72,10 @@ export async function routeTurn(
   const specDelta = input.onDelta === undefined ? undefined
     : (d: string) => { if (specConfirmed) input.onDelta!(d); else specBuffered.push(d); };
   const routing = ask({ name: "route", prompt: "route", user: text, images: [], schema: RouteSchema, deadline, signal: input.signal });
-  const mealText = buildTextMealText({ text: input.text, profile: input.profile, targets: input.targets, todayMeals: input.todayMeals });
+  const mealText = buildTextMealText({
+    text: input.text, profile: input.profile, targets: input.targets, todayMeals: input.todayMeals,
+    ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
+  });
   const meal = { name: "text-meal", prompt: "text_meal", images: [] as Uint8Array[], schema: MealAnalysisSchema, deadline } as const;
   const spec = input.focusMeal === undefined
     ? ask({

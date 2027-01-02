@@ -1,4 +1,3 @@
-import { quoteText, type ChatQuote } from "@eait/shared";
 // The thread: the conversation as the server kept it.
 //
 // Written by the engine functions that produce a turn — `handleText`, `logPhotoMeal`,
@@ -7,6 +6,7 @@ import { quoteText, type ChatQuote } from "@eait/shared";
 // `chatHistory`. The Chat tab is this thread's continuation, so nothing the app shows in it is
 // something the server does not have. A refused turn writes nothing: there was no turn.
 
+import { quoteText, type ChatQuote } from "@eait/shared";
 import {
   type AppendLine, type AppendLinesResponse, type ChatEntry, type ChatHistoryResponse, type Lang, type MealRecord, type Profile,
   type DailyTotals, type FoodTargets, MAX_APPEND_LINES_PER_BATCH, MAX_USER_LINE, askLines, capVerdictLines,

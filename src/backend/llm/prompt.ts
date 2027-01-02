@@ -496,6 +496,7 @@ export function buildTextMealText(input: {
   profile: Profile;
   targets: FoodTargets;
   todayMeals: RecentMeal[];
+  quoted?: Quoted | undefined;
 }): string {
   const lines = [
     buildUserText(input.profile, input.targets, { message: input.text }),
@@ -508,6 +509,7 @@ export function buildTextMealText(input: {
     );
   }
   lines.push(`The user said they ate: ${input.text}`);
+  if (input.quoted) lines.push(quoteLine(input.quoted));
   return lines.join("\n");
 }
 
@@ -1011,6 +1013,7 @@ export function buildCoachContext(c: CoachContext, message?: string, quoted?: Qu
   if (profile.product_limitations) lines.push(`Products the user avoids: "${normalizePromptText(profile.product_limitations)}"`);
   const country = foodCountry(profile);
   if (country) lines.push(countryLine(country));
+  if (quoted) lines.push(quoteLine(quoted));
   return lines.join("\n");
 }
 

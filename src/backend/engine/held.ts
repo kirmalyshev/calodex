@@ -1,6 +1,6 @@
-import { quoteOf } from "./chat.ts";
 // Typed words accepted before access. Holding is a store write only: no turn, no charge, no model.
 
+import { quoteOf } from "./chat.ts";
 import type { EngineDeps } from "./deps.ts";
 import { unpaidRefused } from "./caps.ts";
 import { entitlementFor } from "./entitlement.ts";
