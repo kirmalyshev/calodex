@@ -64,10 +64,26 @@ describe("a line that corrected a meal", () => {
     const logged = await confirmPendingMeal(deps, userId, meal.pendingId);
     if (!logged || !("mealId" in logged)) throw new Error("not logged");
     expect((await handleText(deps, userId, { text: "half of that", focusMealId: logged.mealId })).kind).toBe("updated");
+    expect((await handleText(deps, userId, { text: "that was yesterday", focusMealId: logged.mealId })).kind).toBe("redated");
     await handleText(deps, userId, { text: QUESTION });
 
     expect((await mine(userId, "half of that")).mealId).toBe(logged.mealId);
+    expect((await mine(userId, "that was yesterday")).mealId).toBe(logged.mealId);
     expect("mealId" in (await mine(userId, QUESTION))).toBe(false);
+  });
+});
+
+describe("a line that corrected an offer not yet confirmed", () => {
+  // It carries neither a meal nor an offer of its own, and still must not be edited as plain words.
+  it("is marked as a correction, and the line that made the offer is not", async () => {
+    const userId = await onboard();
+    const meal = await handleText(deps, userId, { text: "porridge with a banana" });
+    expect(meal.kind).toBe("proposed");
+    expect((await handleText(deps, userId, { text: "half of that" })).kind).toBe("proposed");
+
+    const fix = await mine(userId, "half of that");
+    expect({ corrected: fix.corrected, pendingId: fix.pendingId, mealId: fix.mealId }).toEqual({ corrected: true, pendingId: null, mealId: undefined });
+    expect("corrected" in (await mine(userId, "porridge with a banana"))).toBe(false);
   });
 });
 

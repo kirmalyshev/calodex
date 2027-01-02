@@ -6165,6 +6165,11 @@
                 "type": "string",
                 "description": "The meal these words corrected or moved to another day; absent on any other line."
               },
+              "corrected": {
+                "type": "boolean",
+                "const": true,
+                "description": "These words corrected something or moved it to another day, a meal or an offer still standing. A client offers Edit only on a line without it, without `mealId` and `pendingId`."
+              },
               "capturedAt": {
                 "type": "string",
                 "description": "On a held line waiting or failed: when the words were typed, and the meal they named."
