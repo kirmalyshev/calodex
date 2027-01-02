@@ -676,7 +676,7 @@ describe("two held lines answered after a purchase: an offer, then not food", ()
     expect(drawn(core)).toEqual([...want, "a banana | - | ok"]);
   });
 
-  it("leaves an ordinary offer corrected in Chat under the correction after a read", async () => {
+  it("stands an ordinary offer corrected in Chat under the words that made it after a read", async () => {
     const { held: _, ...plain } = offer;
     const fixed: MealProposed = { ...plain, analysis: { ...plain.analysis, kcal: 246 } };
     const before = () => page([line("1", 1, "two eggs and toast", "p-eggs")]);
@@ -689,7 +689,38 @@ describe("two held lines answered after a purchase: an offer, then not food", ()
     });
     await core.send("half that");
     await again(core);
-    expect(drawn(core)).toEqual(["two eggs and toast | - | ok", "half that | proposed | ok"]);
+    expect(drawn(core)).toEqual(["two eggs and toast | proposed | ok", "half that | - | ok"]);
+  });
+
+  it("drops the unanswered notice once the offer it missed is read back", async () => {
+    const landed = { ...line("1", 1, "two eggs and toast", "p-eggs"), clientId: "c1" };
+    let proposals: MealProposed[] = [];
+    const { core } = harness({
+      pages: [page([landed])], pendings: async () => ({ proposals }),
+      send: () => { proposals = [offer]; return Promise.reject(offline); },
+    });
+    await core.send("two eggs and toast");
+    core.refresh(); await settle();
+    expect(errors(core)).toEqual([]);
+    expect(drawn(core)).toEqual(["two eggs and toast | proposed | ok"]);
+  });
+
+  // A restart starts with an empty list: the page comes first, the offer after it, and every
+  // later read merges the two again.
+  it("stands a live offer in its words' row after a restart, whatever the page holds after them", async () => {
+    const after = () => page([line("1", 1, "two eggs and toast", "p-eggs"), { id: "2", seq: 2, ts: ts(2), role: "assistant", kind: "text", text: "Anything else?", speaker: null }]);
+    const { core } = await open({ pages: [after(), after(), after()], pendings: async () => ({ proposals: [offer] }) });
+    expect(drawn(core)).toEqual(["two eggs and toast | proposed | ok"]);
+    await again(core, 2);
+    expect(drawn(core)).toEqual(["two eggs and toast | proposed | ok"]);
+  });
+
+  it("seats a job-sent turn's offer, landed before any page had its line", async () => {
+    const words = () => page([line("1", 1, "two eggs and toast", "p-eggs"), line("2", 2, "half that", null, "failed")]);
+    const { core } = harness({ pages: [page([]), words()], pendings: async () => ({ proposals: [offer] }) });
+    await core.landed(offer, { id: "c-1", text: "two eggs and toast" });
+    await again(core);
+    expect(drawn(core)).toEqual(want);
   });
 
   for (const action of ["confirm", "cancel"] as const) {
