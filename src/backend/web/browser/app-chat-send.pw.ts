@@ -81,12 +81,16 @@ test("a line the server has stored is not drawn a second time from the outbox", 
   // Held: first the read that follows the answer, so the copy is not dropped; then the replay, so the
   // copy is still kept while the screen is read. A held request dies with the reload.
   let holdRead = true, holdSend = false;
-  await page.route("**/api/v1/messages?*", (r) => holdRead ? new Promise<void>(() => {}) : r.fallback());
+  let held = (): void => {};
+  const readHeld = new Promise<void>((done) => { held = done; });
+  await page.route("**/api/v1/messages?*", (r) => holdRead ? (held(), new Promise<void>(() => {})) : r.fallback());
   await page.route("**/api/v1/messages", (r) => holdSend && r.request().method() === "POST" ? new Promise<void>(() => {}) : r.fallback());
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/messages"));
   await page.locator(".compose .box").fill("why so?");
   await page.locator(".compose .box").press("Enter");
   await (await answered).finished();
+  // The page asks for that read a moment after the answer: lifted sooner, it drops the copy.
+  await readHeld;
   holdRead = false;
   holdSend = true;
   await page.reload();

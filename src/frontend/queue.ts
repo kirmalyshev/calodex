@@ -768,15 +768,24 @@ export function queueEl(): HTMLElement {
   return box;
 }
 
+/** The chat on screen takes a drop into its composer: nothing is logged before Send (#1511). */
+let composer: { layer: HTMLElement; take: (files: File[]) => void } | null = null;
+export function dropsInto(layer: HTMLElement, take: (files: File[]) => void): void {
+  composer = { layer, take };
+}
+
 /** A photo dropped anywhere on the page joins the queue (#1318); the overlay says it will. */
 export function acceptDrops(): void {
   const Q = () => homeCopyFor(lang).queue;
   let overlay: HTMLElement | null = null;
-  const hide = () => { overlay?.remove(); overlay = null; };
+  const hide = () => { overlay?.remove(); overlay = null; if (composer !== null) composer.layer.hidden = true; };
+  const chat = () => composer?.layer.isConnected === true ? composer : null;
   const hasFiles = (e: DragEvent) => [...e.dataTransfer?.types ?? []].includes("Files");
   addEventListener("dragover", (e) => {
     if (!hasFiles(e) || document.querySelector(".drop")) return;
     e.preventDefault();
+    const into = chat();
+    if (into !== null) { into.layer.hidden = false; return; }
     if (overlay !== null) return;
     overlay = el("div", "qdrop");
     const inner = el("div", "");
@@ -786,9 +795,11 @@ export function acceptDrops(): void {
   });
   addEventListener("dragleave", (e) => { if (e.relatedTarget === null) hide(); });
   addEventListener("drop", (e) => {
-    if (overlay === null) return;
+    const into = hasFiles(e) ? chat() : null;
+    if (overlay === null && into === null) return;
     e.preventDefault();
     hide();
+    if (into !== null) { into.take([...e.dataTransfer!.files]); return; }
     const files = [...e.dataTransfer?.files ?? []];
     if (files.length === 0) return;
     void enqueue(files, { x: e.clientX, y: e.clientY, w: 0, h: 0 });
