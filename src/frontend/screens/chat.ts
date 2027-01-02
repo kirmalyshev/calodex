@@ -133,19 +133,22 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }
     return read;
   };
-  /** The frame a send left on screen, by meal: every redraw takes it as it is, so it never blinks. */
-  const sentFrames = new Map<string, Element>();
+  /** What a send left on screen, by meal. Every redraw takes the frame as it is, so it never blinks,
+      and the row's key, so it stays that row and is not drawn in as a new one. */
+  const sentFrames = new Map<string, { key: string; frame: Element }>();
   /** Moves each kept frame into the bubble drawn for it. Only once the rows on screen are measured:
       the frame comes out of the bubble that is still there. */
   const takeSent = (list: HTMLElement): void => {
     for (const li of list.querySelectorAll<HTMLElement>(":scope > li.me.pic[data-meal]")) {
       const sent = sentFrames.get(li.dataset.meal!);
-      if (sent !== undefined) li.querySelector(":scope > .hero, :scope > .album")?.replaceWith(sent);
+      if (sent === undefined) continue;
+      li.dataset.key = sent.key;
+      li.querySelector(":scope > .hero, :scope > .album")?.replaceWith(sent.frame);
     }
   };
   /** Each picture in it gives way to the stored one once that has decoded; one that fails stays. */
-  const keepSent = (mealId: string, frame: Element): void => {
-    sentFrames.set(mealId, frame);
+  const keepSent = (mealId: string, key: string, frame: Element): void => {
+    sentFrames.set(mealId, { key, frame });
     frame.querySelectorAll<HTMLImageElement>("img").forEach((shown, n) => {
       void photoSrc(mealId, n).then(async (src) => {
         const img = el("img", "") as HTMLImageElement;
@@ -515,7 +518,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         const sent = busy.rows[0]!.querySelector(media);
         const mealId = picture.dataset.meal;
         if (sent !== null && mealId !== undefined) {
-          keepSent(mealId, sent);
+          keepSent(mealId, busy.key, sent);
         }
       }
       if (stored || busy.done || keptLines.some((e) => `c:${e.id}` === busy!.key)) busy = null;

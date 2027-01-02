@@ -194,7 +194,7 @@ const threadCss = `
   animation: drop-in var(--drop-duration) ease-out; }
 .chat .droplayer[hidden] { display: none; }
 .chat .droplayer .ico { width: 32px; height: 32px; color: var(--accent); }
-.flying { position: fixed; z-index: 20; object-fit: cover; border-radius: 9px; transform-origin: 0 0; pointer-events: none; }
+.flying { position: fixed; z-index: 20; object-fit: cover; border-radius: 9px; pointer-events: none; }
 @keyframes drop-in { from { opacity: 0; } }
 .chat .compose .cfield textarea.box:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat .compose .cfield .ib.p, .chat .compose .cfield .ib.vmic { width: var(--tap-size); height: var(--tap-size); right: -4px; bottom: -4px; }
