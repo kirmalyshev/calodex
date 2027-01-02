@@ -96,6 +96,16 @@ test("a swipe replies when it passes the mark, and not before it", async ({ inWe
   await expect(pin(page)).toContainText("is butter ok?");
 });
 
+test("a finger dragging a bubble slowly never opens its menu", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  const bubble = mine(page, "is butter ok?");
+  const at = { pointerType: "touch", pointerId: 7, clientY: 200 };
+  await bubble.dispatchEvent("pointerdown", { ...at, clientX: 300 });
+  for (let x = 297; x >= 270; x -= 3) await bubble.dispatchEvent("pointermove", { ...at, clientX: x });
+  await page.waitForTimeout(700);
+  await expect(items(page)).toHaveCount(0);
+});
+
 test("a mouse over a bubble shows the reply arrow beside it", async ({ inWebApp: page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await asked(page, "is butter ok?");

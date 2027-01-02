@@ -134,6 +134,7 @@ export function onMenu(node: HTMLElement, open: (x: number, y: number) => void):
   let held: ReturnType<typeof setTimeout> | undefined;
   const drop = (): void => { clearTimeout(held); held = undefined; };
   let opened = 0;
+  let from = { x: 0, y: 0 };
   const once = (x: number, y: number): void => {
     // Android raises `contextmenu` for the same held finger the timer counts.
     if (performance.now() - opened < HOLD_MS) return;
@@ -145,10 +146,12 @@ export function onMenu(node: HTMLElement, open: (x: number, y: number) => void):
     opened = 0; // a new press is a new ask: only the second event of one press is dropped
     if (e.pointerType !== "touch" || (e.target as Element).closest("button, a")) return;
     const { clientX, clientY } = e;
+    from = { x: clientX, y: clientY };
     held = setTimeout(() => once(clientX, clientY), HOLD_MS);
   });
   for (const over of ["pointerup", "pointercancel", "pointerleave"]) node.addEventListener(over, drop);
-  node.addEventListener("pointermove", (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) drop(); });
+  // From where the finger came down: a slow drag moves little at each step and is still a drag.
+  node.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > 6) drop(); });
 }
 
 /** A finger pulls a bubble left; let go past the mark and it is taken. */
