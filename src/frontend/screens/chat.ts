@@ -900,6 +900,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const line = { key, photo, done: false, rows: [mine] };
     if (list !== null) {
       busy = line;
+      // To the end first: rows sliding the whole way a reader was up stretch the scroll height, and the
+      // next jump to the end (the answer's dots) lands past it, with her bubble flying down from the top.
+      list.scrollTop = list.scrollHeight;
       const tops = rowTops(list);
       list.append(mine);
       list.scrollTop = list.scrollHeight;
