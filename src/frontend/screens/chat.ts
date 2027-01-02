@@ -41,7 +41,7 @@ import { blobSrc, ctaEl, eaitIconEl, gramMacsEl, optionRowEl, verdictListEl } fr
 import { failureOf, liveSend, noAnswer, outbox } from "../outbox.ts";
 import { chatDraftPlace, chatDrafts } from "../draft-keep.ts";
 import { appliedAt, shrinkPhotos } from "../photo.ts";
-import { updateFor } from "../queue.ts";
+import { dropsInto, updateFor } from "../queue.ts";
 import {
   COPY, MEAL, MESSAGE, albumEl, cachedProfile, dayPickerButton, PENDING, Said, clear, composerRow, el, flush,
   dropKept, failBadge, heldProposal, kept, keptLineEl, keptNotice, lang, lastThreadEntries, findMeal, mealLine, outstandingTurn, readThread,
@@ -1190,22 +1190,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }
     arm();
   };
-  // A file over the chat lands in the tray; without this the browser opens it over the page.
+  // A file dropped on this screen lands in the tray.
   const layer = el("div", "droplayer");
   layer.hidden = true;
   layer.append(el("i", "ico i-upload"), el("b", "", COPY.dropPhotoHere), el("small", "", COPY.dropPhotoKinds));
   wrap.append(layer);
-  const dragsFiles = (e: Event): boolean => (e as DragEvent).dataTransfer?.types.includes("Files") === true;
-  wrap.addEventListener("dragover", (e) => { if (dragsFiles(e)) { e.preventDefault(); layer.hidden = false; } });
-  wrap.addEventListener("dragleave", (e) => { if (!wrap.contains((e as DragEvent).relatedTarget as Node | null)) layer.hidden = true; });
-  wrap.addEventListener("drop", (e) => {
-    if (!dragsFiles(e)) return;
-    e.preventDefault();
-    layer.hidden = true;
-    attach([...(e as DragEvent).dataTransfer!.files]);
-  });
-  picker.addEventListener("change", () => { attach([...(picker.files ?? [])]); picker.value = ""; });
-  words.addEventListener("input", () => { draftDirty = true; arm(); });
+  dropsInto(layer, attach);
   words.addEventListener("paste", (e) => {
     const files = [...(e as ClipboardEvent).clipboardData?.files ?? []];
     if (files.length === 0) return;

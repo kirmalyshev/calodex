@@ -41,6 +41,9 @@ test("dropped and pasted files join the chosen ones, and a wrong one is named am
   await expect(page.locator(".droplayer")).toContainText("Drop a photo here");
   await carry(page, ".chat", "drop", ["second.png", "menu.pdf"]);
   await expect(page.locator(".droplayer")).toBeHidden();
+  // Into the tray alone: nothing is logged, and the screen stays.
+  await expect(page).toHaveURL(/#\/chat$/);
+  await expect(page.locator(".thread li.me")).toHaveCount(0);
   await carry(page, ".compose .box", "paste", ["third.png"]);
   await expect(good(page).locator("img")).toHaveCount(3);
   await expect(page.getByRole("alert")).toHaveText("menu.pdf: That file is not a photo this can read. JPEG, PNG or WebP.");
