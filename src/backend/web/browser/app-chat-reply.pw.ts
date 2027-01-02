@@ -319,11 +319,11 @@ test("a photo picked while a line is edited waits in the composer after a meal i
   await asked(page, "is butter ok?");
   await pick(mine(page, "is butter ok?"), page, "Edit");
   await page.locator('input[type="file"]').setInputFiles(photo);
-  await expect(page.locator(".chips .chip")).toContainText("plate.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "plate.png");
   await correctLastMeal(page);
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
   await close(page);
-  await expect(page.locator(".chips .chip")).toContainText("plate.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "plate.png");
 });
 
 test("words that could not be stored stay in the field when the pin moves", async ({ inWebApp: page }) => {

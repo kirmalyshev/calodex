@@ -168,12 +168,34 @@ const threadCss = `
 
 /* the field strip */
 .chat .comp { margin: 0; padding: 4px 8px 8px; }
-.chat .chips, .chat .notice { padding-inline: 8px; }
+.chat .notice { padding-inline: 8px; }
 @media (min-width: ${CHAT.layouts.mid.from}px) { .chat .comp { padding: 8px var(--list-inset) 12px; } }
 .chat .compose .ib:first-child { width: var(--send-size); height: var(--field-height); flex-basis: var(--send-size); }
 .chat .compose .cfield { padding-right: calc(var(--send-size) + 8px); }
 .chat .compose .cfield textarea.box { min-height: var(--field-height); padding: 6px 11px; line-height: var(--field-line, ${CHAT.field.lineHeight}px);
   font-size: var(--field-size); border: 1px solid var(--hair); box-shadow: none; border-radius: var(--field-radius); }
+.chat .compose .cfield textarea.box { max-height: calc(var(--field-lines) * var(--field-line, ${CHAT.field.lineHeight}px) + 14px); }
+/* A milestone's chip: the look it took from the composer's old file chips. */
+.chip { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px 0 10px; border-radius: 16px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--hair); font-size: 13px; min-width: 0; }
+/* What will go with the words, over the field; what will not, in red and by name. */
+.chat .tray { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 8px 8px; }
+.chat .tray[hidden] { display: none; }
+.chat .thumb { position: relative; width: var(--thumb-size); height: var(--thumb-size); border-radius: 10px; flex: none; }
+.chat .thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.chat .thumb.bad { display: flex; align-items: center; justify-content: center; border: 1.5px solid var(--bad); color: var(--bad); font-size: 12px; font-weight: 700; }
+.chat .thumb .x { position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: var(--ink); color: var(--surface); cursor: pointer; }
+.chat .thumb .x::after { content: ""; position: absolute; inset: -11px; }
+.chat .thumb .x .ico { width: 12px; height: 12px; }
+.chat .why { margin: 0; padding: 4px 8px 0; font-size: var(--quote-size); font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
+.chat .droplayer { position: absolute; inset: 8px; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--surface) 92%, transparent); pointer-events: none;
+  animation: drop-in var(--drop-duration) ease-out; }
+.chat .droplayer[hidden] { display: none; }
+.chat .droplayer .ico { width: 32px; height: 32px; color: var(--accent); }
+.flying { position: fixed; z-index: 20; object-fit: cover; border-radius: 9px; transform-origin: 0 0; pointer-events: none; }
+@keyframes drop-in { from { opacity: 0; } }
 .chat .compose .cfield textarea.box:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat .compose .cfield .ib.p, .chat .compose .cfield .ib.vmic { width: var(--tap-size); height: var(--tap-size); right: -4px; bottom: -4px; }
 /* ✕ stands where the paperclip stood: its 44px target centred on the 36px column */
@@ -216,7 +238,7 @@ export const chatCss = `
 @media (min-width: ${CHAT.layouts.mid.from}px) { .chat { ${vars("mid")} } }
 @media (min-width: ${CHAT.layouts.wide.from}px) { .chat { ${vars("wide")} } }
 
-.chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.chat { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .thread-holder { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* #1520 — Telegram's bubbles on the kit's tokens: hers on the accent tint at the right, Calodex's at
@@ -280,7 +302,7 @@ export const chatCss = `
 .chat .comp { background: var(--chat-ground); }
 /* the composer, option A (ieat-app#1633): a bare paperclip left of ONE field at radius 17 with the
    round send INSIDE its right end — grey while empty, the accent once there are words or files — and
-   the attached files as chips above (name, type · size, × with a 44 tap area). */
+   the attached photos as thumbnails above (× with a 44 tap area). */
 .chat .compose { gap: 8px; }
 .chat .compose .ib:first-child { background: none; box-shadow: none; }
 .chat .compose .ib:first-child .ico { background: var(--ink); }
@@ -330,17 +352,6 @@ export const chatCss = `
 .chat .vmic-note { padding: 6px 52px 0; }
 /* Placeholders wrap inside the field-sizing textarea on both Home and Chat (calodex_app#4350):
    nowrap on textarea::placeholder clips mid-word in Chrome without drawing an ellipsis. */
-.chips { display: flex; gap: 8px; padding: 0 0 8px; overflow: hidden; }
-.chips[hidden] { display: none; }
-.chip { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 4px 0 10px; border-radius: 16px;
-  background: var(--surface); box-shadow: 0 0 0 1px var(--hair); font-size: 13px; min-width: 0; }
-.chip > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.chip b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chip em { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.chip .ico { width: 16px; height: 16px; color: var(--muted); flex: none; }
-.chip button { border: 0; background: none; color: var(--muted); cursor: pointer; min-width: 44px; height: 44px; margin: -2px 0;
-  display: flex; align-items: center; justify-content: center; padding: 0; }
-.chip button .ico { width: 14px; height: 14px; }
 
 /* "+ Log" (the boards' cp-log) and its chooser: the phone's tiles centred over a frosted veil that
    covers the column under the bar; the button turns ink and reads Close, above it. */

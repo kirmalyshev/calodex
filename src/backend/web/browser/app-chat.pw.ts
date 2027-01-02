@@ -201,9 +201,10 @@ test("a file that is not a JPEG, PNG or WebP is refused in words, out loud", asy
   await page.locator('input[type="file"]').setInputFiles({
     name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: Buffer.from("not a jpeg, png or webp"),
   });
-  await page.getByRole("button", { name: "Send the photo" }).click();
+  // Said at the pick, by name; there is nothing to send.
   // An alert, so a screen reader says it: a refusal only the sighted can see is silence to the rest.
-  await expect(page.getByRole("alert")).toHaveText("That file is not a photo this can read. JPEG, PNG or WebP.");
+  await expect(page.getByRole("alert")).toHaveText("IMG_0001.HEIC: That file is not a photo this can read. JPEG, PNG or WebP.");
+  await expect(page.locator(".tray .thumb.bad")).toHaveText("HEIC");
 });
 
 test("more photos than one meal takes are refused before anything is sent", async ({ inWebApp: page }) => {
@@ -215,8 +216,9 @@ test("more photos than one meal takes are refused before anything is sent", asyn
   let posted = 0;
   page.on("request", (r) => { if (r.url().endsWith("/meals/photo")) posted++; });
   await page.locator('input[type="file"]').setInputFiles(Array(limits.maxPhotosPerMeal + 1).fill(FIXTURE));
-  await page.getByRole("button", { name: "Send the photo" }).click();
-  await expect(page.locator(".notice")).toHaveText(`One meal takes up to ${limits.maxPhotosPerMeal} photos.`);
+  // The photos that fit wait in the tray; the one over is named at the pick.
+  await expect(page.getByRole("alert")).toHaveText(`fixture-meal.png: Only ${limits.maxPhotosPerMeal} photos at a time. Send these first.`);
+  await expect(page.locator(".tray .thumb:not(.bad)")).toHaveCount(limits.maxPhotosPerMeal);
   expect(posted).toBe(0);
 });
 
@@ -913,12 +915,12 @@ test("Ask in Chat comes back when the turn ends, with the sheet still open", asy
 
 test("Ask in Chat leaves attached photos where they are", async ({ inWebApp: page }) => {
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
   const sent = page.waitForRequest((r) => r.method() === "POST" && /\/(messages|meals\/photo)$/.test(r.url()));
   await (await searchFor(page, "half a bowl")).press("Enter");
   expect((await sent).url()).toMatch(/\/messages$/);
   await expect(page.locator(".prop .card")).toBeVisible();
-  await expect(page.locator(".chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 });
 
 /** Her reply whose offer is gone: no card and no answer under it, so it reads as a failed send. */

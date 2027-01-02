@@ -654,7 +654,7 @@ test.describe("the flag on", () => {
     const mic = page.locator(".vmic");
     await expect(mic).toBeVisible();
     await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-    const cancel = page.locator(".chips .chip button").first();
+    const cancel = page.locator(".tray .thumb .x").first();
     await expect(cancel).toBeEnabled();
     try {
       await page.locator(".opts .opt").first().click();

@@ -52,7 +52,7 @@ async function focusedWithPhoto(page: Page, id: string, count = 1): Promise<void
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   const files = Array.from({ length: count }, () => FIXTURE);
   await page.locator('input[type="file"]').setInputFiles(files);
-  await expect(page.locator(".chips .chip")).toHaveCount(count);
+  await expect(page.locator(".tray .thumb")).toHaveCount(count);
 }
 
 /** The clientId a multipart POST carried, read off the raw body; null when none was sent. */
@@ -94,7 +94,7 @@ test("a reload mid-upload then Send lands the photos once, under the same key", 
   await page.reload();
   // The photos are back in the composer: nothing was taken out of the draft for the upload.
   await expect(page.locator(".chat .pin")).toContainText("kcal");
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
   watch.release();
 
   await page.getByRole("button", { name: "Send the photo" }).click();
@@ -104,7 +104,7 @@ test("a reload mid-upload then Send lands the photos once, under the same key", 
   expect(clientIdOf(first!.body)).not.toBeNull();
   expect(clientIdOf(second!.body)).toBe(clientIdOf(first!.body));
   // The answer reached the server once: the composer is empty of them.
-  await expect(page.locator(".chips .chip")).toHaveCount(0);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
 });
 
 test("an answer lost after the photos landed then Send lands them once", async ({ inWebApp: page }) => {
@@ -125,13 +125,13 @@ test("an answer lost after the photos landed then Send lands them once", async (
   await page.getByRole("button", { name: "Send the photo" }).click();
   // The server took them; the page only saw a failure, so the photos are still in the composer.
   await expect.poll(() => photoCount(page, id), { timeout: 10000 }).toBe(before + 1);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
 
   await page.getByRole("button", { name: "Send the photo" }).click();
   // The repeat goes under the SAME key: the count does not move again, and the composer clears —
   // once() replays the stored 'attached'.
   await expect.poll(() => posts.length, { timeout: 10000 }).toBe(2);
-  await expect(page.locator(".chips .chip")).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(".tray .thumb")).toHaveCount(0, { timeout: 10000 });
   expect(await photoCount(page, id)).toBe(before + 1);
   expect(clientIdOf(posts[0]!)).not.toBeNull();
   expect(clientIdOf(posts[1]!)).toBe(clientIdOf(posts[0]!));
@@ -157,16 +157,16 @@ test("too-many answered, one removed, Send goes through under a NEW key", async 
 
   // Two photos picked: the composer thinks 1+2 fits in 4 and sends; the server knows 3+2 does not.
   await page.locator('input[type="file"]').setInputFiles([FIXTURE, FIXTURE]);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => posts.length, { timeout: 10000 }).toBe(1);
   expect(await photoCount(page, id)).toBe(3);
   // The refusal was told, the photos stayed in the composer.
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 
   // The person removes one — the list changed — and sends again: 3+1 fits.
-  await page.locator(".chips .chip button").first().click();
-  await expect(page.locator(".chips .chip")).toHaveCount(1);
+  await page.locator(".tray .thumb .x").first().click();
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => posts.length, { timeout: 10000 }).toBe(2);
   await expect.poll(() => photoCount(page, id), { timeout: 10000 }).toBe(4);
@@ -193,7 +193,7 @@ test("landed, answer lost, reload, Send crosses the pre-check limit and still la
   await page.goto(`/#/chat?focus=${id}`);
   await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles([FIXTURE, FIXTURE]);
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => photoCount(page, id), { timeout: 10000 }).toBe(3);
 
@@ -201,12 +201,12 @@ test("landed, answer lost, reload, Send crosses the pre-check limit and still la
   // limit of 4 and would refuse to send at all — but this list is the keyed repeat, not a new try.
   await page.reload();
   await expect(page.locator(".chat .pin")).toContainText("kcal");
-  await expect(page.locator(".chips .chip")).toHaveCount(2);
+  await expect(page.locator(".tray .thumb")).toHaveCount(2);
 
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => posts.length, { timeout: 10000 }).toBe(2);
   // once() replays the stored 'attached': the count does not move and the composer clears.
-  await expect(page.locator(".chips .chip")).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(".tray .thumb")).toHaveCount(0, { timeout: 10000 });
   expect(await photoCount(page, id)).toBe(3);
   expect(clientIdOf(posts[1]!)).not.toBeNull();
   expect(clientIdOf(posts[1]!)).toBe(clientIdOf(posts[0]!));
@@ -229,12 +229,12 @@ test("a bare 502 after the photos landed is no answer: Send repeats under the sa
   await focusedWithPhoto(page, id);
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => photoCount(page, id), { timeout: 10000 }).toBe(before + 1);
-  await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
+  await expect(page.locator(".tray .thumb")).toHaveAttribute("title", "fixture-meal.png");
 
   await page.getByRole("button", { name: "Send the photo" }).click();
   await expect.poll(() => posts.length, { timeout: 10000 }).toBe(2);
   // Nobody answered, so the key must not rotate: the repeat replays 'attached' and lands nothing twice.
-  await expect(page.locator(".chips .chip")).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(".tray .thumb")).toHaveCount(0, { timeout: 10000 });
   expect(await photoCount(page, id)).toBe(before + 1);
   expect(clientIdOf(posts[1]!)).toBe(clientIdOf(posts[0]!));
 });
