@@ -3210,6 +3210,13 @@ function contract(name: string, make: () => Promise<Store>) {
         { id: m2.id, date: "2026-08-02" },
       ].sort((x, y) => x.id.localeCompare(y.id)));
       expect(await s.mealDates(a, [])).toEqual([]);
+
+      // The route's mid-read 403 rests on this: merged away, the account has NO profile, and the
+      // meals — which asked the question — now answer to the survivor.
+      expect(typeof (await s.mergeUsers(a, b))).toBe("number");
+      expect(await s.getProfile(a)).toBeNull();
+      expect(await s.mealDates(a, [m1.id])).toEqual([]);
+      expect((await s.mealDates(b, [m1.id])).map((r) => r.id)).toEqual([m1.id]);
     });
 
     it("moves the chat with an anonymous → real merge", async () => {

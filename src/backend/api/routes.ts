@@ -1556,8 +1556,10 @@ export function createRouter(
 
       if (req.method === "GET" && pathname === ROUTES.mealDates) {
         // Every asked id is validated, never dropped: a malformed one would come back `null`,
-        // which reads as "deleted" — the one answer a typo must never produce (#1543).
-        const ids = url.searchParams.get("ids")?.split(",") ?? [];
+        // which reads as "deleted" — the one answer a typo must never produce (#1543). A second
+        // `ids=` parameter is refused outright: silently taking the first loses the rest.
+        const params = url.searchParams.getAll("ids");
+        const ids = params.length === 1 ? params[0]!.split(",") : [];
         if (ids.length === 0 || ids.length > MEAL_DATES_MAX_IDS || ids.some((id) => !UUID.test(id))) {
           return json({ error: `ids must be a comma-separated list of 1 to ${MEAL_DATES_MAX_IDS} uuids` }, 400);
         }

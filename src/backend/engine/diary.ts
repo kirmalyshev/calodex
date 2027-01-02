@@ -182,9 +182,11 @@ export async function diaryFingerprints(deps: EngineDeps, userId: string): Promi
  * asked — an upper-case id arrives and leaves as its own key.
  */
 export async function mealDates(deps: EngineDeps, userId: string, ids: string[]): Promise<MealDatesResponse | null> {
+  // Meals BEFORE the profile: a sign-in merge landing between the reads then answers 403 rather
+  // than 200 with `null` for meals that moved to the surviving account.
+  const found = new Map((await deps.store.mealDates(userId, ids)).map((row) => [row.id, row.date]));
   const profile = await deps.store.getProfile(userId);
   if (!profile) return null;
-  const found = new Map((await deps.store.mealDates(userId, ids)).map((row) => [row.id, row.date]));
   const dates: Record<string, string | null> = {};
   for (const id of ids) dates[id] = found.get(id.toLowerCase()) ?? null;
   return { dates };

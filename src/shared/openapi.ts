@@ -257,7 +257,7 @@ export const API: readonly Endpoint[] = [
     responses: { 200: "DiaryFingerprintsResponse", 403: ERROR } },
   { route: "mealDates", method: "GET", path: "/v1/diary/meal-dates", auth: "bearer",
     summary: "Which day each asked meal id sits on now, `null` where the caller holds no such meal — a mirror's moved-vs-deleted answer.",
-    query: { ids: "Comma-separated uuids, at most 50; every id answered as an explicit key." },
+    query: { ids: "required: comma-separated uuids, at most 50; every id answered as an explicit key." },
     responses: { 200: "MealDatesResponse", 400: ERROR, 403: ERROR } },
   { route: "average", method: "GET", path: "/v1/diary/average", auth: "bearer",
     summary: "One week's daily average over the days that have meals, their macros, and burned beside eaten.",

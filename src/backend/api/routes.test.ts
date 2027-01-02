@@ -1277,6 +1277,9 @@ describe("the meal-dates read", () => {
     // One bad id poisons the whole list: dropping it would answer "deleted" for a typo.
     expect((await get(`${ROUTES.mealDates}?ids=${m.id},not-a-uuid`, token)).status).toBe(400);
     expect((await get(`${ROUTES.mealDates}?ids=${m.id},${m.id.slice(0, -1)}`, token)).status).toBe(400);
+    // A second `ids=` parameter is refused rather than silently cut: answering half a list is a
+    // quiet lie about the other half.
+    expect((await get(`${ROUTES.mealDates}?ids=${m.id}&ids=${m.id}`, token)).status).toBe(400);
     const tooMany = Array.from({ length: MEAL_DATES_MAX_IDS + 1 }, () => crypto.randomUUID()).join(",");
     expect((await get(`${ROUTES.mealDates}?ids=${tooMany}`, token)).status).toBe(400);
     const justEnough = Array.from({ length: MEAL_DATES_MAX_IDS }, () => crypto.randomUUID()).join(",");
@@ -1288,6 +1291,32 @@ describe("the meal-dates read", () => {
     expect(await res.json() as MealDatesResponse).toEqual({
       dates: { [m.id]: m.date, [m.id.toUpperCase()]: m.date },
     });
+  });
+
+  it("answers not-onboarded, never stale nulls, when a sign-in merge lands mid-read", async () => {
+    // The asking account must be ANONYMOUS — only those merge away. A device token, a meal held.
+    const { token } = await (await post(ROUTES.authDevice, {
+      deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en",
+    })).json() as { token: string };
+    const anon = (await store.userIdForToken(token))!;
+    const m = aMeal(anon, TODAY(), 500);
+    await store.insertMeal(m);
+    const real = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+
+    // A store whose merge commits as the meals are asked for. Whichever order the engine's two
+    // reads run in, the merge lands inside the gap between them: profile read first keeps a live
+    // profile over a meal read that sees the move — 200 with `null` for meals that live on under
+    // the survivor — which is the answer this test refuses.
+    const merging = new Proxy(store, {
+      get: (t, prop, recv) => prop === "mealDates"
+        ? async (userId: string, ids: string[]) => { await store.mergeUsers(userId, real); return store.mealDates(userId, ids); }
+        : Reflect.get(t, prop, recv),
+    });
+    const deps: EngineDeps = { store: merging, config: CONFIG, llm: demoPorts(), push: fakePush(), mail: logMail() };
+    const res = await createRouter(deps, merging, testVerifier)(
+      new Request(url(`${ROUTES.mealDates}?ids=${m.id}`), { headers: { authorization: `Bearer ${token}` } }),
+    );
+    expect(res.status).toBe(403);
   });
 
   it("answers a fresh account explicit nulls, and no token 401", async () => {

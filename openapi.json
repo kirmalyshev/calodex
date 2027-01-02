@@ -4184,8 +4184,8 @@
           {
             "name": "ids",
             "in": "query",
-            "required": false,
-            "description": "Comma-separated uuids, at most 50; every id answered as an explicit key.",
+            "required": true,
+            "description": "comma-separated uuids, at most 50; every id answered as an explicit key.",
             "schema": {
               "type": "string"
             }
