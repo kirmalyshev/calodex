@@ -125,6 +125,7 @@ export function onMenu(node: HTMLElement, open: (x: number, y: number) => void):
   };
   node.addEventListener("contextmenu", (e) => { e.preventDefault(); drop(); once(e.clientX, e.clientY); });
   node.addEventListener("pointerdown", (e) => {
+    opened = 0; // a new press is a new ask: only the second event of one press is dropped
     if (e.pointerType !== "touch" || (e.target as Element).closest("button, a")) return;
     const { clientX, clientY } = e;
     held = setTimeout(() => once(clientX, clientY), HOLD_MS);
