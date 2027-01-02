@@ -133,6 +133,32 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }
     return read;
   };
+  /** What a send left on screen, by meal. Every redraw takes the frame as it is, so it never blinks,
+      and the row's key, so it stays that row and is not drawn in as a new one. */
+  const sentFrames = new Map<string, { key: string; frame: Element }>();
+  /** Moves each kept frame into the bubble drawn for it. Only once the rows on screen are measured:
+      the frame comes out of the bubble that is still there. */
+  const takeSent = (list: HTMLElement): void => {
+    for (const li of list.querySelectorAll<HTMLElement>(":scope > li.me.pic[data-meal]")) {
+      const sent = sentFrames.get(li.dataset.meal!);
+      if (sent === undefined) continue;
+      li.dataset.key = sent.key;
+      li.querySelector(":scope > .hero, :scope > .album")?.replaceWith(sent.frame);
+    }
+  };
+  /** Each picture in it gives way to the stored one once that has decoded; one that fails stays. */
+  const keepSent = (mealId: string, key: string, frame: Element): void => {
+    sentFrames.set(mealId, { key, frame });
+    frame.querySelectorAll<HTMLImageElement>("img").forEach((shown, n) => {
+      void photoSrc(mealId, n).then(async (src) => {
+        const img = el("img", "") as HTMLImageElement;
+        img.alt = "";
+        img.src = src;
+        await img.decode();
+        shown.replaceWith(img);
+      }).catch(() => {});
+    });
+  };
   let postPayTimer: ReturnType<typeof setTimeout> | null = null;
 
   // The composer's state is LIVE, not a draw-time snapshot (#4336): the mic reads both through
@@ -262,6 +288,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // A card written later does not move the bubble's time.
         const at = meal !== null && meal === next ? meal : entry;
         if (entry.kind === "photo") {
+          if (entry.mealId !== null) li.dataset.meal = entry.mealId;
           li.append(photoFrame(entry.mealId, meal?.meal?.photos ?? 1));
           if (entry.text !== null) li.append(el("p", "cap", entry.text));
         } else {
@@ -485,7 +512,15 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       const stored = entries.some((e) => e.role === "user" && e.kind === "text" && e.clientId !== null && `c:${e.clientId}` === busy!.key);
       // A stored photo names no send: the newest one is the one this screen just made.
       const picture = busy.photo && busy.done ? [...list.querySelectorAll<HTMLElement>(":scope > li.me.pic")].at(-1) : undefined;
-      if (picture !== undefined) picture.dataset.key = busy.key;
+      if (picture !== undefined) {
+        picture.dataset.key = busy.key;
+        const media = ":scope > .hero, :scope > .album";
+        const sent = busy.rows[0]!.querySelector(media);
+        const mealId = picture.dataset.meal;
+        if (sent !== null && mealId !== undefined) {
+          keepSent(mealId, busy.key, sent);
+        }
+      }
       if (stored || busy.done || keptLines.some((e) => `c:${e.id}` === busy!.key)) busy = null;
       else list.append(...busy.rows);
     }
@@ -495,6 +530,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const tops = rowTops(old);
     const had = new Map([...old?.querySelectorAll<HTMLElement>(":scope > li[data-key]") ?? []]
       .map((li) => [li.dataset.key!, { card: li.querySelector(".card") !== null, tick: li.querySelector<SVGElement>(".tick")?.dataset.tick }]));
+    takeSent(list);
     const count = el("b", "n");
     const jump = el("button", "jump") as HTMLButtonElement;
     jump.type = "button";

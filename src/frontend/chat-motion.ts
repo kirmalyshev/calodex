@@ -52,17 +52,16 @@ export function fly(tiles: readonly { img: HTMLImageElement; from: DOMRect }[], 
     if (cell === undefined) return;
     const to = cell.getBoundingClientRect();
     const timing = { duration: M.thumbMs, delay: i * M.thumbStaggerMs };
+    // The box itself changes shape and the picture is cropped to it: a scale would stretch the photo.
+    const box = (r: DOMRect) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     const ghost = img.cloneNode() as HTMLImageElement;
     ghost.alt = "";
     ghost.className = "flying";
-    Object.assign(ghost.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px` });
+    Object.assign(ghost.style, box(to));
     document.body.append(ghost);
     cell.animate([{ opacity: 0 }, { opacity: 0 }], timing.delay + timing.duration);
     landsAt = Math.max(landsAt, performance.now() + timing.delay + timing.duration);
-    void ghost.animate([
-      { transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${from.width / to.width},${from.height / to.height})` },
-      { transform: "none" },
-    ], { ...timing, easing: EASE, fill: "backwards" }).finished.finally(() => ghost.remove());
+    void ghost.animate([box(from), box(to)], { ...timing, easing: EASE, fill: "backwards" }).finished.finally(() => ghost.remove());
   });
 }
 
