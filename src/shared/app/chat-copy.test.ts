@@ -24,12 +24,14 @@ const flatten = (node: unknown, at = "", out: Record<string, string> = {}): Reco
 
 describe("CHAT_SCREEN_COPY", () => {
   it("has every key in every language", () => {
-    const enKeys = Object.keys(flatten(CHAT_SCREEN_COPY.en)).sort();
+    // Which plural forms a language has is its own: `chat-reply-copy.test.ts` holds them.
+    const keys = (flat: Record<string, string>) => [...new Set(Object.keys(flat).map((k) => k.replace(/^photoLimit\..*/, "photoLimit")))].sort();
+    const enKeys = keys(flatten(CHAT_SCREEN_COPY.en));
     for (const lang of LANGS_READY) {
       const copy = CHAT_SCREEN_COPY[lang];
       expect(copy, lang).toBeDefined();
       const flat = flatten(copy);
-      expect(Object.keys(flat).sort(), lang).toEqual(enKeys);
+      expect(keys(flat), lang).toEqual(enKeys);
       for (const [k, v] of Object.entries(flat)) {
         expect(v.length, `${lang}.${k}`).toBeGreaterThan(0);
       }
