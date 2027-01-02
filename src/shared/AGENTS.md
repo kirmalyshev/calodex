@@ -24,6 +24,7 @@ a third implementation instead of the agreement between two.
 | `personal-road.ts`, `personal-road-copy.ts` | the screen after payment: which answers become stops, the road's weights and dates, and its words. |
 | `entitlement.ts`, `chat.ts`, `thread.ts`, `projection.ts`, `claims.ts`, `notifications.ts` | same rule: one definition, two consumers. |
 | `outbox.ts` | the turns a client could not send (#708): the order, the holds, and what is retried under the same id. The phone and the browser persist it; this decides it. |
+| `ui/chat.ts`, `ticks.ts` | the chat's values (ported from the approved design; `chatCssVars` emits them under the design's own names) and the one table of a message's ticks. |
 | `palette.ts`, `design.ts`, `assets/fonts/` | the Register P design tokens (#78): both palettes and the macro tones, the type ramp, radii, spacing, the motion vocabulary and its generated CSS, and the one typeface's files. `fontFaces()`/`motionCss()` emit the CSS so no surface retypes a value. |
 
 Everything is exported through `index.ts` (`export *`), so a new export needs no wiring — except a surface-scoped module whose whole point is to stay out of the shared import graph. `ui/paywall-typography.ts` is that exception (#4445): import it as `@eait/shared/ui/paywall-typography`, never re-export it from `index.ts` or `design.ts`, so a Paywall A type edit cannot fan out to every screen through the design tokens. `meal-portions-edit.ts` is the same shape for the meal surface's client-side edit session (#4531): import it as `@eait/shared/meal-portions-edit`, never re-export it from `index.ts`, so a stepper-session edit cannot fan out to every web capture through the barrel.
@@ -245,7 +246,8 @@ gets its meal names in that language.
 
   *Chat:* `threadCopyFor` (incl. `coach.name`), `scriptedLine`, `capVerdictLines`,
   `startersFor`, `speakerOf`, `oneLiveProposal`, `verdictPillLabel`,
-  `pendingLine` / `pendingSteps`.
+  `pendingLine` / `pendingSteps`. The look and the ticks: `CHAT`, `chatColors`, `moveDelivery`, `tickOfQueued`,
+  `tickOfLine`, `quoteText`.
 
   *Health:* `healthLabel`, `correlationWords`, `trendPeriods`, `trendBuckets`, `trendSummary`,
   `compareSeriesLabels`, `formatHealthValue`. **This whole surface has zero non-test consumers in
