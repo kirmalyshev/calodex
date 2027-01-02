@@ -1,6 +1,6 @@
 // What the composer points at, over its field: nothing, the line being replied to, the meal being
 // corrected, or her own line being edited. One value and one table; the screen acts after a move.
-import type { MealRecord } from "@eait/shared";
+import type { MealRecord } from "./types.ts";
 
 export type Pin =
   | { state: "none" }
