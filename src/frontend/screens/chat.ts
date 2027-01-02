@@ -12,7 +12,7 @@ import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
 import { moveDelivery, tickOfLine, type Delivery, type Tick } from "../../shared/ticks.ts";
-import { arrive, atPointer, onMenu, placeMenu, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
+import { arrive, dismissable, onMenu, placeMenu, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
 import { queuedTurnAt } from "../../shared/outbox.ts";
 import { orderThread } from "../../shared/thread-order.ts";
@@ -363,7 +363,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       } else {
         const li = el("li", "me mealb");
         li.dataset.key = `prop:${held.pendingId}`;
-        li.append(card, stamp(timeFmt(new Date())));
+        const ts = stamp(timeFmt(new Date()));
+        ts.append(tickMark("delivered"));
+        li.append(card, ts);
         addReply(held.pendingId, li);
       }
     }
@@ -373,7 +375,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       if (placed.has(p.pendingId) || entries.some((e) => e.role === "user" && e.kind === "text" && e.pendingId === p.pendingId)) continue;
       const li = el("li", "me mealb");
       li.dataset.key = `prop:${p.pendingId}`;
-      li.append(offerCard(p), stamp(timeFmt(new Date())));
+      const ts = stamp(timeFmt(new Date()));
+      ts.append(tickMark("delivered"));
+      li.append(offerCard(p), ts);
       addReply(p.pendingId, li);
     }
 
@@ -654,6 +658,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     cancel.classList.add("cancel");
     cancel.addEventListener("click", () => menu.hidePopover());
     menu.append(cancel);
+    dismissable(menu);
     bang.addEventListener("click", (e) => {
       const { right, bottom } = bang.getBoundingClientRect();
       // A key press carries no pointer: the menu stands by the "!" itself.
@@ -695,7 +700,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const mealMenu = (li: HTMLElement, mealId: string): void => onMenu(li, (x, y) => {
     if (outstandingTurn() !== null) return;
     const menu = el("div", "failmenu");
-    menu.setAttribute("popover", "");
+    dismissable(menu);
     menu.setAttribute("role", "menu");
     const item = (label: string, kind: string, go: () => void): void => {
       const b = ctaEl({ text: label, kind: "s" }) as HTMLButtonElement;
@@ -711,7 +716,6 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     wrap.append(menu);
     menu.showPopover();
     placeMenu(menu, x, y);
-    if (atPointer()) menu.querySelector<HTMLElement>("button")?.focus();
   });
 
   /** A meal's thread card (`chat.html`): name, kcal at d22, the gram chips, the verdict dots.

@@ -109,8 +109,9 @@ const threadCss = `
 .thread .prop > :is(.pl-actions, .pl-expired) { order: 3; }
 .thread .prop .pl-actions { display: flex; gap: 8px; margin: 6px 0 4px; }
 .thread .prop .pl-actions .cta { flex: 1; width: auto; margin: 0; min-height: var(--action-height); font-size: var(--action-size); }
-.thread > li.me .said + .prop .pl-name { display: none; }
+.thread > li.me .said + .prop .card > .row.between > .pl-name { display: none; }
 .thread .prop .i-kcal { display: none; }
+.thread .prop .pl-macs { margin-top: 0; }
 
 /* her failed send: the red "!" beside the bubble */
 .thread .bangw { left: calc(0px - var(--bang-size) - var(--bang-gap) - 11px); }
@@ -245,7 +246,7 @@ export const chatCss = `
    the attached files as chips above (name, type · size, × with a 44 tap area). */
 .chat .compose { gap: 8px; }
 .chat .compose .ib:first-child { background: none; box-shadow: none; }
-.chat .compose .ib:first-child .ico { background: var(--muted); }
+.chat .compose .ib:first-child .ico { background: var(--ink); }
 .compose .cfield { flex: 1; min-width: 0; position: relative; display: flex; }
 .compose .cfield textarea.box { flex: 1; min-height: 44px; border-radius: 17px; padding: 11px 52px 11px 16px; }
 /* the board's 34 round disc inside a 44 tap box (the a11y gate measures the box) */

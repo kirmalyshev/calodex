@@ -85,6 +85,31 @@ export function placeMenu(menu: HTMLElement, x: number, y: number): void {
   menu.style.top = `${Math.max(room, Math.min(y, innerHeight - menu.offsetHeight - room))}px`;
 }
 
+/**
+ * Close a bubble's menu on a press outside it or on Escape. The menu is a `manual` popover: an `auto`
+ * one is closed by the release of the very press that opened it.
+ */
+export function dismissable(menu: HTMLElement): void {
+  let open: AbortController | null = null;
+  menu.setAttribute("popover", "manual");
+  menu.addEventListener("toggle", (e) => {
+    open?.abort();
+    open = null;
+    if ((e as ToggleEvent).newState !== "open") return;
+    open = new AbortController();
+    const { signal } = open;
+    document.addEventListener("pointerdown", (press) => {
+      // By place, not by target: a press on the sheet's backdrop reports the menu itself.
+      const box = menu.getBoundingClientRect();
+      const inside = press.clientX >= box.left && press.clientX <= box.right && press.clientY >= box.top && press.clientY <= box.bottom;
+      // The "!" toggles it by itself.
+      if (!inside && !(press.target as Element).closest(".bang")) menu.hidePopover();
+    }, { signal, capture: true });
+    document.addEventListener("keydown", (key) => { if (key.key === "Escape") menu.hidePopover(); }, { signal });
+    addEventListener("hashchange", () => menu.hidePopover(), { signal });
+  });
+}
+
 const HOLD_MS = 450;
 
 /** A right click, or a finger held still, where the browser would have opened its own menu. */
