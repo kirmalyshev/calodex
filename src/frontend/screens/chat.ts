@@ -135,6 +135,14 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   };
   /** The frame a send left on screen, by meal: every redraw takes it as it is, so it never blinks. */
   const sentFrames = new Map<string, Element>();
+  /** Moves each kept frame into the bubble drawn for it. Only once the rows on screen are measured:
+      the frame comes out of the bubble that is still there. */
+  const takeSent = (list: HTMLElement): void => {
+    for (const li of list.querySelectorAll<HTMLElement>(":scope > li.me.pic[data-meal]")) {
+      const sent = sentFrames.get(li.dataset.meal!);
+      if (sent !== undefined) li.querySelector(":scope > .hero, :scope > .album")?.replaceWith(sent);
+    }
+  };
   /** Each picture in it gives way to the stored one once that has decoded; one that fails stays. */
   const keepSent = (mealId: string, frame: Element): void => {
     sentFrames.set(mealId, frame);
@@ -505,10 +513,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         picture.dataset.key = busy.key;
         const media = ":scope > .hero, :scope > .album";
         const sent = busy.rows[0]!.querySelector(media);
-        const fresh = picture.querySelector(media);
         const mealId = picture.dataset.meal;
-        if (sent !== null && fresh !== null && mealId !== undefined) {
-          fresh.replaceWith(sent);
+        if (sent !== null && mealId !== undefined) {
           keepSent(mealId, sent);
         }
       }
@@ -521,6 +527,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const tops = rowTops(old);
     const had = new Map([...old?.querySelectorAll<HTMLElement>(":scope > li[data-key]") ?? []]
       .map((li) => [li.dataset.key!, { card: li.querySelector(".card") !== null, tick: li.querySelector<SVGElement>(".tick")?.dataset.tick }]));
+    takeSent(list);
     const count = el("b", "n");
     const jump = el("button", "jump") as HTMLButtonElement;
     jump.type = "button";
@@ -671,9 +678,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   };
 
   /** The photos a meal was sent with, in one frame. */
-  const photoFrame = (mealId: string | null, count: number): Element => {
-    const sent = mealId === null ? undefined : sentFrames.get(mealId);
-    if (sent !== undefined) return sent;
+  const photoFrame = (mealId: string | null, count: number): HTMLElement => {
     if (mealId !== null && count > 1) return albumEl(Array.from({ length: count }, (_, i) => photoSrc(mealId, i)));
     const hero = el("div", "hero");
     if (mealId !== null) {
