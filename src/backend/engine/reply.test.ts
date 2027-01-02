@@ -55,35 +55,47 @@ const answer = async (userId: string) => (await thread(userId)).filter((e) => e.
 const QUESTION = "how did my week go?";
 const REPLY = "and how much protein was that?";
 
-describe("a line that corrected a meal", () => {
-  // The app offers Edit on a line with no meal and no offer: a correction has to say which it was.
-  it("names that meal, and an ordinary line names none", async () => {
+describe("the mark that a line of one's own may be edited", () => {
+  // Only a line that changed nothing carries it: a client offers Edit with the mark and not without.
+  const marked = async (userId: string, text: string) => {
+    const lines = (await thread(userId)).filter((e): e is UserText => e.role === "user" && e.kind === "text" && e.text === text);
+    expect(lines.length).toBeGreaterThan(0);
+    return lines.some((e) => e.editable === true);
+  };
+
+  it("stands on a question, and on nothing that made, corrected or moved anything", async () => {
     const userId = await onboard();
-    const meal = await handleText(deps, userId, { text: "porridge with a banana" });
-    if (meal.kind !== "proposed") throw new Error(meal.kind);
-    const logged = await confirmPendingMeal(deps, userId, meal.pendingId);
+    const say = (text: string, more?: { focusMealId: string }) => handleText(deps, userId, { text, ...more });
+    const offer = await say("porridge with a banana");
+    if (offer.kind !== "proposed") throw new Error(offer.kind);
+    expect((await say("half of that")).kind).toBe("proposed");
+    const logged = await confirmPendingMeal(deps, userId, offer.pendingId);
     if (!logged || !("mealId" in logged)) throw new Error("not logged");
-    expect((await handleText(deps, userId, { text: "half of that", focusMealId: logged.mealId })).kind).toBe("updated");
-    expect((await handleText(deps, userId, { text: "that was yesterday", focusMealId: logged.mealId })).kind).toBe("redated");
-    await handleText(deps, userId, { text: QUESTION });
+    expect((await say("half of that", { focusMealId: logged.mealId })).kind).toBe("updated");
+    expect((await say("that was yesterday", { focusMealId: logged.mealId })).kind).toBe("redated");
+    await say(QUESTION);
 
-    expect((await mine(userId, "half of that")).mealId).toBe(logged.mealId);
-    expect((await mine(userId, "that was yesterday")).mealId).toBe(logged.mealId);
-    expect("mealId" in (await mine(userId, QUESTION))).toBe(false);
+    for (const text of ["porridge with a banana", "half of that", "that was yesterday"]) {
+      expect([text, await marked(userId, text)]).toEqual([text, false]);
+    }
+    expect(await marked(userId, QUESTION)).toBe(true);
   });
-});
 
-describe("a line that corrected an offer not yet confirmed", () => {
-  // It carries neither a meal nor an offer of its own, and still must not be edited as plain words.
-  it("is marked as a correction, and the line that made the offer is not", async () => {
+  it("is absent on a standing offer moved to another day", async () => {
     const userId = await onboard();
-    const meal = await handleText(deps, userId, { text: "porridge with a banana" });
-    expect(meal.kind).toBe("proposed");
-    expect((await handleText(deps, userId, { text: "half of that" })).kind).toBe("proposed");
+    const offer = await handleText(deps, userId, { text: "porridge with a banana" });
+    if (offer.kind !== "proposed") throw new Error(offer.kind);
+    expect((await handleText(deps, userId, { text: "that was yesterday", focusMealId: offer.pendingId })).kind).toBe("proposed");
+    expect(await marked(userId, "that was yesterday")).toBe(false);
+  });
 
-    const fix = await mine(userId, "half of that");
-    expect({ corrected: fix.corrected, pendingId: fix.pendingId, mealId: fix.mealId }).toEqual({ corrected: true, pendingId: null, mealId: undefined });
-    expect("corrected" in (await mine(userId, "porridge with a banana"))).toBe(false);
+  it("is absent on a held line, and on a line with no stored intent", async () => {
+    const userId = await onboard();
+    await store.setFreeAnalyses(userId, null);
+    expect(await holdUnpaidText(deps, userId, { text: QUESTION, clientId: crypto.randomUUID() })).toMatchObject({ kind: "held" });
+    await store.appendChat(userId, [{ role: "user", kind: "text", text: "an old line" }]);
+    expect(await marked(userId, QUESTION)).toBe(false);
+    expect(await marked(userId, "an old line")).toBe(false);
   });
 });
 

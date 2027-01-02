@@ -1434,11 +1434,9 @@ export type ChatEntry =
   | {
     id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string;
     clientId: string | null; pendingId: string | null; held?: "waiting" | "failed"; quote?: ChatQuote;
-    /** The meal these words corrected or moved to another day; absent on any other line. */
-    mealId?: string;
-    /** These words corrected something or moved it to another day, a meal or an offer still
-        standing. A client offers Edit only on a line without it, without `mealId` and `pendingId`. */
-    corrected?: true;
+    /** This line changed nothing: no meal, no offer made, none corrected or moved. A client offers
+        Edit only with it; a line the server cannot tell about has none. */
+    editable?: true;
     /** On a held line waiting or failed: when the words were typed, and the meal they named. */
     capturedAt?: string; focusMealId?: string; focusMealNote?: true;
   }
