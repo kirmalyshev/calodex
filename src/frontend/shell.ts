@@ -697,9 +697,9 @@ export function keptLineEl(
   }
   const ts = el("div", "ts", timeFmt(new Date(e.capturedAt)));
   if (state === "pending" && tag === "li") {
-    // In the thread it is the clock beside the time; the words are for a reader who cannot see it.
+    // In the thread the words are grey under hers, and the clock stands beside the time.
     ts.append(tickEl(tickOfQueued(e, outbox.sending) === "sent" ? "sent" : "sending"));
-    li.append(ts, el("span", "visually-hidden", copy.waitingToSend));
+    li.append(el("div", "dl", copy.waitingToSend), ts);
   } else if (state === "pending") {
     const dl = el("div", "dl");
     dl.append(el("i", "ico i-clock"), copy.waitingToSend);

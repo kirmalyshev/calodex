@@ -15,7 +15,8 @@ const vars = (layout: ChatLayoutName): string =>
 // with the same \`.me\` classes, and keeps its look.
 const threadCss = `
 #app:has(.chat:not(.ph)), .wmain:has(.chat:not(.ph)) { background: var(--chat-ground); }
-#app:has(.chat:not(.ph)) .wtop { background: var(--chat-ground); }
+/* the header shares the thread's ground on a phone's width; from the middle one up it stays white */
+@media (max-width: ${CHAT.layouts.mid.from - 1}px) { #app:has(.chat:not(.ph)) .wtop { background: var(--chat-ground); } }
 .wmain.one:has(.chat:not(.ph)) { max-width: none; padding: 0; overflow: hidden; }
 .wmain:has(.chat:not(.ph)) > .wcol { gap: 0; overflow: hidden; min-height: 0; }
 
@@ -62,6 +63,8 @@ const threadCss = `
 .thread > li.me > .ts, .thread .bub > .ts { float: right; margin-left: 8px; }
 .thread .tick { fill: none; stroke: var(--tick); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .thread > li.me .dl { margin-top: 6px; }
+.thread > li.me.pending .said { display: block; }
+.thread > li.me.pending .dl { float: left; margin: 9px 0 -2px; font-size: var(--meta-size); font-weight: 500; }
 
 /* a meal is her own bubble: the photos, her words or the dish, the figures, the verdicts */
 .thread > li.me:is(.mealb, .pic) { width: var(--meal-width); max-width: 100%; }

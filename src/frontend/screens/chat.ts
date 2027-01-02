@@ -96,7 +96,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const notice = el("p", "");
   notice.setAttribute("role", "alert");
   notice.hidden = true;
-  const tell = (words: string | null, silent = false): void => {
+  const tell = (words: string | null, quiet = false): void => {
+    // A waiting turn says so inside its own bubble, and red is for a message that failed.
+    const silent = quiet || (words !== null && (words === kept() || words === keptNotice(uid)));
     notice.textContent = words ?? "";
     notice.hidden = words === null;
     notice.classList.toggle("notice", words !== null);
@@ -214,6 +216,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const lastProposing = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
     // The rows are the phone's own (`threadRows`): her bubble and what became of it, or a line of his.
     const stored = new Map(entries.map((e) => [e.id, e]));
+    // The card and the offer of a typed meal stand in the bubble of the words that asked for it, also
+    // when other lines came in between.
+    const askedBy = new Map(entries.flatMap((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null ? [[e.pendingId, e.id] as const] : []));
+    const cards = new Map(entries.flatMap((e) => e.role === "assistant" && e.kind === "meal" && e.mealId !== null ? [[e.mealId, e] as const] : []));
+    const lines = new Map<string, HTMLElement>();
     // A failed line that a kept turn stands in for is drawn once, as that turn.
     const replaced = new Set(keptLines.flatMap((e) => e.replacesLineId ?? []));
     const offered = (pendingId: string | null) => heldOffers.find((p) => p.pendingId === pendingId);
@@ -236,7 +243,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         const next = row.kind === "me" && row.outcome !== null ? stored.get(row.outcome.id) : undefined;
         const li = el("li", `me${entry.kind === "photo" ? " pic" : ""}`);
         // The meal her send logged rides IN her bubble, its time the bubble's time.
-        const meal = next?.role === "assistant" && next.kind === "meal" ? next : null;
+        const adjacent = next?.role === "assistant" && next.kind === "meal" && (next.mealId === null || !askedBy.has(next.mealId)) ? next : null;
+        const own = entry.kind === "text" && entry.pendingId !== null && askedBy.get(entry.pendingId) === entry.id ? cards.get(entry.pendingId) : undefined;
+        const meal = own ?? adjacent;
+        // A card written later does not move the bubble's time.
+        const at = meal !== null && meal === next ? meal : entry;
         if (entry.kind === "photo") {
           li.append(photoFrame(entry.mealId, meal?.meal?.photos ?? 1));
           if (entry.text !== null) li.append(el("p", "cap", entry.text));
@@ -256,7 +267,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           dl.append(el("i", "ico i-alert-circle"), copy().phone.notLogged);
           li.append(dl);
         }
-        const ts = stamp(timeFmt(new Date((meal ?? entry).ts), meal?.meal?.logged_zone));
+        const ts = stamp(timeFmt(new Date(at.ts), meal?.meal?.logged_zone));
         // The red "!" stands where the ticks were.
         const sentTick = (): void => { ts.append(tickMark(tickOfLine(entry.kind === "text" ? entry : {}))); };
         // Its proposal is gone with nothing answering it (no card, no reply, not held): it timed
@@ -306,8 +317,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // No action row on a thread line (#173): an edit is the meal detail's Correct, a delete its
         // ⋯ menu's.
         add(li);
+        if (entry.kind === "text" && entry.pendingId !== null) lines.set(entry.pendingId, li);
         lastMe = li;
       } else if (entry.kind === "meal") {
+        if (entry.mealId !== null && askedBy.has(entry.mealId)) continue;
         // A card with no line of hers above is still hers.
         const li = el("li", "me mealb");
         if (entry.meal !== null) { li.append(mealCard(entry.meal, false, true)); mealMenu(li, entry.meal.id); }
@@ -338,28 +351,31 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // The proposal a live turn is holding is HER bubble too: under the words that made it, or on
     // its own when those words are not on this page.
     const lastLine = entries.at(-1);
-    if (held !== null && heldTimedOut && lastMe !== null && lastLine?.role === "user" && lastLine.kind === "text") {
+    // The words that made the offer; a turn whose line is not on this page has the newest of hers.
+    const asked = held === null ? undefined : lines.get(held.pendingId)
+      ?? (lastMe !== null && lastLine?.role === "user" && lastLine.kind === "text" ? lastMe : undefined);
+    const askedWords = asked?.querySelector(":scope > .said")?.textContent;
+    if (held !== null && heldTimedOut && asked !== undefined && askedWords !== undefined && askedWords !== null) {
       // Past its clock the offer is a failed send, never a card under a dead question: her words,
       // the red ! and Resend (`states-not-sent`), the same turn as the phone's.
-      const words = lastLine.text;
+      const words = askedWords;
       const resend = (): void => { if (lockedSend()) return; setHeldProposal(null); sendText(words, true); };
       const drop = (): void => { setHeldProposal(null); void draw(); };
       const act = el("div", "act");
       act.append(smallCta(copy().resend, resend));
-      const ts = lastMe.querySelector(":scope > .ts");
+      const ts = asked.querySelector(":scope > .ts");
       if (ts !== null) act.append(ts);
-      lastMe.classList.add("failed");
-      lastMe.querySelector(".tick")?.remove();
-      lastMe.append(act, aimed(lastMe, failBadge(held.pendingId, resend, drop)));
+      asked.classList.add("failed");
+      asked.querySelector(".tick")?.remove();
+      asked.append(act, aimed(asked, failBadge(held.pendingId, resend, drop)));
     } else if (held !== null) {
       const card = proposalCard(held, turn, {
         lead: offerLead(held.date), accept: copy().proposalAccept, decline: copy().proposalDecline,
         ...(heldTimedOut ? { expired: copy().expired } : {}),
       });
-      const last = entries.at(-1);
-      if (lastMe !== null && last !== undefined && last.role === "user") {
-        lastMe.classList.add("mealb");
-        lastMe.querySelector(":scope > .ts")?.before(card);
+      if (asked !== undefined) {
+        asked.classList.add("mealb");
+        asked.querySelector(":scope > .ts")?.before(card);
       } else {
         const li = el("li", "me mealb");
         li.dataset.key = `prop:${held.pendingId}`;
