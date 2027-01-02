@@ -102,3 +102,21 @@ test("a line the server has stored is not drawn a second time from the outbox", 
   await expect(mine).toHaveCount(1);
   await expect(page.locator(".thread li.them")).toHaveCount(1);
 });
+
+// An answer with a card over its words: the nutrient bar, the one card an answer carries.
+for (const width of [390, 1280]) {
+  test(`an answer with a nutrient bar keeps its time at the bottom right, at ${width}px`, async ({ inWebApp: page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.locator(".compose .box").fill("how is my protein today?");
+    await page.locator(".compose .box").press("Enter");
+    const bubble = page.locator(".thread li.them .bub", { has: page.locator(".mb") });
+    await expect(bubble.locator(".say-p")).toBeVisible();
+    await page.waitForTimeout(500);
+    const box = async (of: string) => (await bubble.locator(of).boundingBox())!;
+    const [all, card, words, time] = [(await bubble.boundingBox())!, await box(".mb"), await box(".say-p"), await box(".ts")];
+    expect(words.y - (card.y + card.height)).toBeGreaterThanOrEqual(6);
+    expect(all.x + all.width - (time.x + time.width)).toBeLessThan(16);
+    // In the last line of the words, or under them where it does not fit: never a gap of a line.
+    expect(time.y).toBeLessThan(words.y + words.height + 6);
+  });
+}
