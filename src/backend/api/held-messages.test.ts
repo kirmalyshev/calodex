@@ -115,6 +115,17 @@ async function stop(rig: Rig) {
 }
 
 describe("held unpaid messages", () => {
+  it("keeps the quoted line of a reply held through the queue (calodex#1513)", async () => {
+    const rig = setup();
+    const { token } = await onboard(rig);
+    await note(rig, token, "rice with chicken", crypto.randomUUID(), { holdUnpaid: true });
+    const [first] = (await thread(rig, token)).entries.filter((e) => e.role === "user" && e.kind === "text");
+    expect((await note(rig, token, "half of that", crypto.randomUUID(), { holdUnpaid: true, replyToLineId: first!.id })).status).toBe(202);
+    const reply = (await thread(rig, token)).entries.find((e) => e.role === "user" && e.kind === "text" && e.text === "half of that");
+    expect(reply).toMatchObject({ held: "waiting", quote: { lineId: first!.id, role: "user", text: "rice with chicken" } });
+    await stop(rig);
+  });
+
   it("holds without a model call, charge or analysis row, writes the line once, and does not count its replay again", async () => {
     const rig = setup({ analysisRateLimitPerDay: 1 });
     const { token, userId } = await onboard(rig);
