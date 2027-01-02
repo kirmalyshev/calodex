@@ -6161,6 +6161,10 @@
               "quote": {
                 "$ref": "#/components/schemas/ChatQuote"
               },
+              "mealId": {
+                "type": "string",
+                "description": "The meal these words corrected or moved to another day; absent on any other line."
+              },
               "capturedAt": {
                 "type": "string",
                 "description": "On a held line waiting or failed: when the words were typed, and the meal they named."
@@ -8674,6 +8678,10 @@
           },
           "maxPhotosPerMeal": {
             "type": "number"
+          },
+          "maxTextChars": {
+            "type": "number",
+            "description": "The longest typed message or caption this server takes, as `text.length` counts it (UTF-16 code units); longer is a 400. Absent from an older server: the client then checks nothing before a send and shows the refusal."
           },
           "dailyPhotoCap": {
             "type": "number",
