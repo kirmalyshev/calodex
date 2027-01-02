@@ -278,8 +278,8 @@ test("a refusal that comes back when the queue drains is worded against the kept
   await expect(banana.getByRole("button", { name: "Resend" })).toBeEnabled();
 
   refused = false;
-  // force: the kept line is still rising, and the outbox's redraw swaps the node under the click.
-  await banana.getByRole("button", { name: "Resend" }).click({ force: true });
+  // Not forced: rows slide to their new places, and the click waits until the button stands still.
+  await banana.getByRole("button", { name: "Resend" }).click();
   await expect(waiting(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Resend" })).toHaveCount(0);
   // The held banana stepped aside, so its resend lands after the turns that went on without it.

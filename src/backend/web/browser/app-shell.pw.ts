@@ -17,7 +17,7 @@ test("the chat asks its one question, and the photo input lives behind a labelle
   expect(box!.height).toBeLessThanOrEqual(1);
 });
 
-test("the coach's mark sits beside his newest line only, and mine are right-side lines", async ({ inWebApp: page }) => {
+test("the coach's lines carry no face or name, and mine are right-side lines", async ({ inWebApp: page }) => {
   const words = page.locator(".compose .box");
   await page.goto("/#/chat");
   await words.fill("how did my week go?");
@@ -27,12 +27,7 @@ test("the coach's mark sits beside his newest line only, and mine are right-side
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".thread li.them .say-p")).toHaveCount(2);
 
-  // One icon, on the LAST of her lines — the older one keeps her column's spacer in its place.
-  // #1520: his face on the last of each RUN — her line between his two answers ends the first run.
-  await expect(page.locator(".thread .eait")).toHaveCount(2);
-  await expect(page.locator(".thread li.them:has(.say)").last().locator(".eait")).toHaveCount(1);
-  await expect(page.locator(".thread .saygap")).toHaveCount(0);
-  // And her name above the FIRST of them — the boards' rule (design-pro, #94).
+  await expect(page.locator(".thread .eait")).toHaveCount(0);
   await expect(page.locator(".thread .gname")).toHaveCount(0);
   // Mine are right-side lines in the accent tint, not full-width blocks.
   const mine = page.locator(".thread li.me").first();
@@ -41,7 +36,8 @@ test("the coach's mark sits beside his newest line only, and mine are right-side
     const r = n.getBoundingClientRect();
     return { right: r.right, colRight: n.closest("ul")!.getBoundingClientRect().right };
   });
-  expect(Math.abs(row.right - row.colRight)).toBeLessThan(22);
+  // The list's inset from the window's edge at this width.
+  expect(Math.abs(row.right - row.colRight)).toBeLessThanOrEqual(24);
 });
 
 // A thread line carries no action row since #173 — an edit is the meal detail's Correct, a

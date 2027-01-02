@@ -20,10 +20,10 @@ const FIXTURE = "src/backend/web/browser/fixture-meal.png";
 const ASK = "What did you eat?";
 
 test("first open draws Calodex's greeting and the three starters, in the struggles' order", async ({ inWebApp: page }) => {
-  // An empty stored thread is the boards' `chat-empty`: the greeting is her first AND newest line.
+  // An empty stored thread is the boards' `chat-empty`: the greeting, with no name and no face.
   await expect(page.locator(".thread .gname")).toHaveCount(0);
   await expect(page.locator(".thread")).toContainText("Tell me what you ate, or ask me anything.");
-  await expect(page.locator(".thread .eait")).toHaveCount(1);
+  await expect(page.locator(".thread .eait")).toHaveCount(0);
   const starters = page.locator(".opts .opt .ot");
   await expect(starters).toHaveText([
     "How's my week going?", "What's a lighter swap for dinner?", "Am I getting enough protein?",
@@ -124,14 +124,13 @@ test("a proposal's No resolves the card and logs nothing", async ({ inWebApp: pa
   expect(((await day.json()) as DayResponse).meals).toHaveLength(0);
 });
 
-test("a question is answered by Calodex, with the app icon on the newest line", async ({ inWebApp: page }) => {
+test("a question is answered by Calodex, in a bubble with no face", async ({ inWebApp: page }) => {
   await page.getByPlaceholder(ASK).fill("how did my week go?");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const answer = page.locator(".thread li.them", { hasText: "Demo answer" });
   await expect(answer).toBeVisible();
   await expect(answer.locator(".say")).toBeVisible();
-  // The mark sits beside her newest line — the one just answered; her name was on the first.
-  await expect(answer.locator(".eait")).toHaveCount(1);
+  await expect(answer.locator(".eait")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(0);
 });
 
@@ -570,7 +569,7 @@ test("a kept correction waits while its meal updates, then goes", async ({ inWeb
     await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
     await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
 
-    await resend.click({ force: true });
+    await resend.click();
     await page.evaluate("dispatchEvent(new Event(\"online\"))");
     // Kept and waiting — the line, not the clock, proves the drain ran and held back.
     await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
@@ -628,7 +627,7 @@ test("Resend of a timed-out proposal waits while its meal updates, and keeps the
     page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posts++; });
     const offer = page.getByRole("button", { name: "Resend · Delete" });
     await expect(offer).toBeVisible();
-    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click({ force: true });
+    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click();
     // The update ends and draws the thread again. Not a re-entry: that reads the proposal back from
     // the server and would hide a dropped one. Still held, so the line still offers Delete.
     releaseUpdate();
@@ -758,7 +757,7 @@ test("Resend of a held line reads the running jobs first", async ({ inWebApp: pa
   const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
   await expect(resend).toBeVisible();
   await runningElsewhere(page, mealId, () => "j1");
-  await resend.click({ force: true });
+  await resend.click();
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(net.posted).toEqual([]);
@@ -956,12 +955,11 @@ test("reduced motion: the thread arrives at its end state, nothing still animati
   await page.getByPlaceholder(ASK).fill("two boiled eggs");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".prop .card")).toBeVisible();
-  // With reduce on, rise/grow run to the end instantly — nothing is left mid-flight and every line
-  // is fully drawn: no running or pending animation, and the new lines are already opaque.
+  // With reduce on nothing flies: a new line only fades, shortly, and then every line is fully
+  // drawn — no running or pending animation, and the new lines are opaque.
   // Strings, because this file is typechecked without the DOM: the browser is where it runs.
-  const animating = await page.evaluate<number>(
-    `document.getAnimations().filter((a) => a.playState !== "finished").length`);
-  expect(animating).toBe(0);
+  await expect.poll(() => page.evaluate<number>(
+    `document.getAnimations().filter((a) => a.playState !== "finished").length`)).toBe(0);
   const opacity = await page.evaluate<string>(
     `getComputedStyle(document.querySelector(".thread li.me")).opacity`);
   expect(opacity).toBe("1");
@@ -1367,11 +1365,12 @@ test("a failed question stays above the next question and its answer", async ({ 
   await expect(page.locator(".thread li.failed")).toBeVisible();
   await page.locator(".compose .box").fill("how did my week go?");
   await send.click();
-  await expect(page.locator(".thread > li:not(.sug)")).toHaveText([/is butter ok\?/, /how did my week go\?/, /\S+/]);
-  await expect(page.locator(".thread > li:nth-child(3) .say")).toBeVisible();
+  const rows = page.locator(".thread > li:not(.sug, .day)");
+  await expect(rows).toHaveText([/is butter ok\?/, /how did my week go\?/, /\S+/]);
+  await expect(rows.nth(2).locator(".say")).toBeVisible();
 });
 
-test("a kept question stands between standalone meal cards without an entrance delay", async ({ inWebApp: page }) => {
+test("a kept question stands between standalone meal cards", async ({ inWebApp: page }) => {
   await page.route("**/api/v1/messages", (route) => route.fulfill({
     contentType: "application/x-ndjson", body: '\n{"kind":"analysis-failed"}\n',
   }), { times: 1 });
@@ -1385,6 +1384,36 @@ test("a kept question stands between standalone meal cards without an entrance d
   }));
   await page.route("**/api/v1/messages?**", (route) => route.fulfill({ json: { entries, before: null } }));
   await page.reload();
-  await expect(page.locator(".thread > li")).toHaveClass([/mealb/, /failed/, /mealb/, /mealb/]);
-  await expect(page.locator(".thread li.failed")).not.toHaveClass(/dly-[1-9]/);
+  await expect(page.locator(".thread > li:not(.day)")).toHaveClass([/mealb/, /failed/, /mealb/, /mealb/]);
+});
+
+test("an offer stands under the words that asked for it: after a question, after a reload, and logged", async ({ inWebApp: page }) => {
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  await page.getByPlaceholder(ASK).fill("two boiled eggs");
+  await send.click();
+  const meal = page.locator(".thread > li.me", { hasText: "two boiled eggs" });
+  await expect(meal.getByRole("button", { name: "Log it" })).toBeVisible();
+
+  await page.locator(".compose .box").fill("how did my week go?");
+  await send.click();
+  await expect(page.locator(".thread li.them", { hasText: "Demo answer" })).toBeVisible();
+  const seated = async () => {
+    await expect(meal.getByRole("button", { name: "Log it" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(1);
+    await expect(page.locator(".thread > li:not(.sug, .day)").first()).toContainText("two boiled eggs");
+  };
+  await seated();
+  await page.reload();
+  await seated();
+
+  // Logged from there, the meal's card takes the offer's place.
+  await meal.getByRole("button", { name: "Log it" }).click();
+  await expect(meal.locator(".card")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log it" })).toHaveCount(0);
+  await expect(page.locator(".thread .card")).toHaveCount(1);
+  await page.reload();
+  await expect(meal.locator(".card")).toBeVisible();
+  await expect(page.locator(".thread .card")).toHaveCount(1);
+  // A coach line between the words and their card is not a "No".
+  await expect(meal).not.toHaveClass(/refused/);
 });
