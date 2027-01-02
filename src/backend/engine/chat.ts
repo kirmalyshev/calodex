@@ -1,3 +1,4 @@
+import { quoteText, type ChatQuote } from "@eait/shared";
 // The thread: the conversation as the server kept it.
 //
 // Written by the engine functions that produce a turn — `handleText`, `logPhotoMeal`,
@@ -287,6 +288,22 @@ async function chatPage(deps: EngineDeps, userId: string, opts: { before?: numbe
   return { page, meals, lang, before: more && page.length > 0 ? page[0]!.seq : null };
 }
 
+/**
+ * The line a reply may quote: a text line of this account with words in it. Anything else, another
+ * account's id included, is null, and the turn runs as a plain one.
+ */
+export async function quoteOf(deps: EngineDeps, userId: string, lineId: string): Promise<ChatQuote | null> {
+  const line = await deps.store.getLine(userId, lineId);
+  if (line === null || line.kind !== "text" || !line.text?.trim()) return null;
+  return { lineId: line.id, role: line.role, text: quoteText(line.text) };
+}
+
+/** The quote a held line was stored with, read back when its release finally asks a model. */
+export async function heldQuote(deps: EngineDeps, userId: string, lineSeq: number): Promise<ChatQuote | null> {
+  const [line] = await deps.store.chatBefore(userId, lineSeq + 1, 1);
+  return line?.seq === lineSeq && line.quote ? { ...line.quote, text: quoteText(line.quote.text) } : null;
+}
+
 function toEntry(m: ChatMessage, meals: Map<string, MealRecord>, lang: Lang): ChatEntry {
   const base = { id: m.id, seq: m.seq, ts: m.ts };
   if (m.role === "user") {
@@ -295,6 +312,7 @@ function toEntry(m: ChatMessage, meals: Map<string, MealRecord>, lang: Lang): Ch
       : m.heldState === "failed" ? "failed" as const : undefined;
     return {
       ...base, role: "user", kind: "text", text: m.text ?? "", clientId: m.clientId, pendingId: m.pendingId,
+      ...(m.quote ? { quote: { ...m.quote, text: quoteText(m.quote.text) } } : {}),
       ...(held === undefined ? {} : {
         held,
         // The send context a Resend must reproduce. A held send that omitted capturedAt fell back

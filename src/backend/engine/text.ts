@@ -24,7 +24,7 @@ import { groundWhenOn } from "./ground.ts";
 import { charge, checkCaps, refundGatewayRefusal, refusedOutcome, type JobCharge } from "./caps.ts";
 import { applyCorrection, changeLine, dropOtherPendings, redateMeal, sumTotals, toAnalysis } from "./meals.ts";
 import { dayLedger, gatedVerdicts, judged } from "./day-ledger.ts";
-import { afterCorrection, remember } from "./chat.ts";
+import { heldQuote, quoteOf, afterCorrection, remember } from "./chat.ts";
 import { COACH_HISTORY_LINES, ROUTER_RECENT_LINES, coachTurn, recentLines } from "./coach.ts";
 import { eatenAt, once } from "./turns.ts";
 
@@ -84,6 +84,8 @@ export interface HandleTextInput {
    * nothing of the person's health or chat, because the assistant reads its answer.
    */
   newMealOnly?: boolean;
+  /** The thread line these words reply to; ignored unless it is a text line of this account. */
+  replyToLineId?: string;
   /** The phone's id for this turn, stored on the user line: a second request carrying it is answered from the first (#708). */
   clientId?: string;
   /** When the words were sent. A queued turn reads "yesterday" against the day it was typed. */
@@ -239,11 +241,15 @@ export async function textTurn(
     onEvent({ kind: "item", index, item, line: weighing });
   });
 
+  // A held turn's quote is on the line its acceptance wrote.
+  const quoted = input.held !== undefined ? await heldQuote(deps, userId, input.held.lineSeq)
+    : input.replyToLineId !== undefined ? await quoteOf(deps, userId, input.replyToLineId) : null;
   let routed: Awaited<ReturnType<typeof deps.llm.routeText>>;
   try {
     clock.calledAt = Date.now();
     routed = await deps.llm.routeText({
       text: input.text, calories,
+      ...(quoted ? { quoted: { role: quoted.role, text: quoted.text } } : {}),
       ...(input.newMealOnly === true ? withoutHealth(profile, targets) : { profile, targets }),
       todayMeals: todayRows.map((m) => ({
         mealId: m.id, items: m.items, kcal: m.kcal, protein_g: m.protein_g,
@@ -323,7 +329,7 @@ export async function textTurn(
       }]);
     }
   }
-  await keep(deps, userId, input.text, result, input.clientId ?? null, { intent: routed.intent, model: answeredBy, analysisId }, focus, focusPending, profile, input.held, input.replacesLineId);
+  await keep(deps, userId, input.text, result, input.clientId ?? null, { intent: routed.intent, model: answeredBy, analysisId }, focus, focusPending, profile, input.held, input.replacesLineId, quoted?.lineId);
   return result;
 
   async function route(): Promise<HandleTextResult> {
@@ -337,7 +343,7 @@ export async function textTurn(
           const discussed = focus !== null || (focusPending !== null && focusPending.id === input.focusMealId)
             ? focusAnalysis
             : threadDiscussed;
-          const answered = await coachTurn(deps, userId, { text: input.text, profile, discussed, todayRows, week, history, today, onCost, onCall });
+          const answered = await coachTurn(deps, userId, { text: input.text, ...(quoted ? { quoted: { role: quoted.role, text: quoted.text } } : {}), profile, discussed, todayRows, week, history, today, onCost, onCall });
           answeredBy = deps.config.llmChatModel;
           return answered;
         } catch (e) {
@@ -546,7 +552,7 @@ async function keep(
   // the turn amended (so its line does not steal the offer's carrier line), and the profile for
   // its language and declared restrictions.
   before: MealRecord | null, amended: PendingMeal | null, profile: Profile,
-  held?: HeldMessage, replacesLineId?: string,
+  held?: HeldMessage, replacesLineId?: string, replyTo?: string,
 ): Promise<void> {
   const patch = {
     pendingId: result.kind === "proposed" && result.pendingId !== amended?.id ? result.pendingId : null,
@@ -560,6 +566,7 @@ async function keep(
     let supersede: string | undefined;
     const userLine: ChatAppend = {
       role: "user", kind: "text", text, clientId, intent: how.intent, analysisId: how.analysisId,
+      ...(replyTo !== undefined ? { replyTo } : {}),
       // A proposal's line names its proposal; the meal takes that id when confirmed. An AMENDED
       // proposal's line names nothing — the id already has its carrier line, and a second one
       // would hand the correction's words to the meal screen as the meal's caption.

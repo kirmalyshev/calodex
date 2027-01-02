@@ -2830,6 +2830,19 @@ describe("the streamed photo route", () => {
     for (const e of events) if (e.kind === "item") expect(typeof e.line).toBe("string");
   });
 
+  it("carries a reply's quoted line, and ignores an id it cannot quote", async () => {
+    const token = await session();
+    type Thread = { entries: { id: string; role: string; kind: string; text: string; quote?: unknown }[] };
+    const thread = async () => (await (await handle(new Request(url(ROUTES.messages), { headers: { authorization: `Bearer ${token}` } }))).json() as Thread).entries;
+    await post(ROUTES.messages, { text: "how did my week go?" }, token);
+    const coach = (await thread()).at(-1)!;
+    expect((await post(ROUTES.messages, { text: "and the protein?", replyToLineId: coach.id }, token)).status).toBe(200);
+    // A client that sends something else gets the turn it would have had without the field.
+    expect((await post(ROUTES.messages, { text: "and the fat?", replyToLineId: 42 }, token)).status).toBe(200);
+    const mine = (await thread()).filter((e) => e.role === "user");
+    expect(mine.map((e) => e.quote)).toEqual([undefined, { lineId: coach.id, role: "assistant", text: coach.text }, undefined]);
+  });
+
   it("answers JSON, as before, without the accept header", async () => {
     const token = await session();
     const res = await handle(photoRequest(token));

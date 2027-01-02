@@ -35,6 +35,7 @@ export async function routeTurn(
     ...(input.focusMeal !== undefined ? { focusMeal: input.focusMeal } : {}),
     ...(input.focusMealNote === true ? { focusMealNote: true } : {}),
     ...(input.question !== undefined ? { question: input.question } : {}),
+    ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
     ...(input.recent !== undefined ? { recent: input.recent } : {}),
   });
   // THE WHOLE TURN SHARES ONE DEADLINE, as `coach` does (#153): the routing call and the focused
@@ -122,6 +123,7 @@ export async function routeTurn(
         text: input.text, profile: input.profile, targets: input.targets,
         focusMeal: target.analysis,
         ...(input.question !== undefined ? { question: input.question } : {}),
+        ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
         ...(images.length ? { photos: images.length } : {}),
       });
       const analysis = await ask({
@@ -229,6 +231,7 @@ export async function routeTurn(
       text: input.text, profile: input.profile, targets: input.targets,
       focusMeal: correctionFocus,
       ...(input.question !== undefined ? { question: input.question } : {}),
+      ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
       ...(images.length ? { photos: images.length } : {}),
     });
     const step = {

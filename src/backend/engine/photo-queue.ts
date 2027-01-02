@@ -168,6 +168,7 @@ const HANDLERS: Record<JobKind, JobHandler> = {
             job: charge, held,
           } : {
             text: input.text, ...(boundId !== undefined ? { focusMealId: boundId, focusMealNote: true } : {}), clientId,
+            ...(typeof input.replyToLineId === "string" ? { replyToLineId: input.replyToLineId } : {}),
             ...(input.capturedAt ? { capturedAt: input.capturedAt } : {}), job: charge,
           };
           result = await textTurn({

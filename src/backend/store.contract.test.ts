@@ -2459,6 +2459,25 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.chatBefore(a, null, 1))[0]!.text).toBeNull();
     });
 
+    describe("a reply's quoted line (calodex#1510)", () => {
+      it("is read back with the reply, and never across accounts", async () => {
+        const s = await open();
+        const user = async () => (await s.upsertDeviceUser(device(), "en")).userId;
+        const [u, other] = [await user(), await user()];
+        await s.appendChat(u, [{ role: "assistant", kind: "text", text: "Try skyr." }]);
+        const quoted = (await s.chatBefore(u, null, 1))[0]!;
+        await s.appendChat(u, [{ role: "user", kind: "text", text: "how much?", replyTo: quoted.id }]);
+        expect((await s.chatBefore(u, null, 1))[0]!.quote).toEqual({ lineId: quoted.id, role: "assistant", text: "Try skyr." });
+
+        // Even a row that names another account's line reads as a plain one.
+        await s.appendChat(other, [{ role: "user", kind: "text", text: "peek", replyTo: quoted.id }]);
+        expect((await s.chatBefore(other, null, 1))[0]!.quote).toBeUndefined();
+
+        await s.deleteLine(u, quoted.id);
+        expect((await s.chatBefore(u, null, 1))[0]!.quote).toBeUndefined();
+      });
+    });
+
     describe("held messages", () => {
       const user = async () => (await (await open()).upsertDeviceUser(device(), "en")).userId;
       const hold = (clientId: string, over: Record<string, unknown> = {}) => ({

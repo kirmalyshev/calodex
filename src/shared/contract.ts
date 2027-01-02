@@ -1414,13 +1414,14 @@ export type ChatEvent = "logged" | "updated" | "redated";
  */
 export type ChatEntry =
   /**
+   * `quote`: on a reply, the line it replies to; absent once that line is deleted.
    * `pendingId`: set when this turn proposed a meal; the confirmed meal carries the same id, so "was it logged" is "is there a card with it".
    * `held`: present only while the line is or was held without access — `waiting` until its answer
    * lands, `failed` when its turn ended without one. Absent on every ordinary message and once answered.
    */
   | {
     id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string;
-    clientId: string | null; pendingId: string | null; held?: "waiting" | "failed";
+    clientId: string | null; pendingId: string | null; held?: "waiting" | "failed"; quote?: ChatQuote;
     /** On a held line waiting or failed: when the words were typed, and the meal they named. */
     capturedAt?: string; focusMealId?: string; focusMealNote?: true;
   }
@@ -1472,6 +1473,18 @@ export interface AppendLinesResponse {
   reason?: "bad-line" | "thread-full";
 }
 
+/** The most of a quoted line a client and the model are given, in characters. */
+export const MAX_QUOTE = 200;
+
+/** A quoted line, cut at a character boundary. */
+export function quoteText(text: string): string {
+  const chars = [...text];
+  return chars.length > MAX_QUOTE ? `${chars.slice(0, MAX_QUOTE - 1).join("")}…` : text;
+}
+
+/** What a reply shows of the line it replies to. */
+export interface ChatQuote { lineId: string; role: "user" | "assistant"; text: string }
+
 /** A client id on a turn: ≤ `MAX_CLIENT_ID` chars, echoed on the stored user line so the phone can tell its own bubble from a repeat of the same words. */
 export const MAX_CLIENT_ID = 64;
 
@@ -1517,6 +1530,13 @@ export interface MessageRequest {
    * write that keeps this send's own words; a turn that keeps no line deletes nothing.
    */
   replacesLineId?: string;
+  /**
+   * The thread line these words reply to: a TEXT line of this account, the person's or the coach's.
+   * The server keeps it with the line, gives it back as {@link ChatQuote} and hands it to the model.
+   * An id it cannot quote (unknown, another account's, deleted, a photo, a meal card) is ignored and
+   * the turn runs as a plain one. A reply to a meal is `focusMealId`, never this.
+   */
+  replyToLineId?: string;
   /**
    * Ask the server to hold the words when the account has no access, and answer them once it has.
    * Absent is the shipped behaviour: the same refusal as before, with nothing held.
@@ -2492,7 +2512,8 @@ export const MEAL_UPDATE_STEPS: Record<MealUpdateKind, number> = { ingredients: 
 /** `POST /v1/meals/update/queue` (ieat-app#1347). `edit` is the same body `PATCH /v1/meals/:id` takes. */
 export type MealUpdateBody =
   | { kind: "ingredients"; edit: EditMealRequest }
-  | { kind: "note"; text: string }
+  /** `replyToLineId`: as on {@link MessageRequest}; a chat send goes this way too. */
+  | { kind: "note"; text: string; replyToLineId?: string }
   | { kind: "reread" };
 /**
  * A note with no `mealId` is a CHAT SEND (#1347): the job runs the same router `/v1/messages` does,
@@ -2503,11 +2524,11 @@ export type MealUpdateBody =
 export type MealUpdateRequest =
   | ({ mealId: string; clientId: string; capturedAt?: string } & (
     | { kind: "ingredients"; edit: EditMealRequest }
-    | { kind: "note"; text: string; holdUnpaid?: boolean }
+    | { kind: "note"; text: string; holdUnpaid?: boolean; replyToLineId?: string }
     | { kind: "reread" }
   ))
   | {
-    kind: "note"; text: string; clientId: string; capturedAt?: string;
+    kind: "note"; text: string; replyToLineId?: string; clientId: string; capturedAt?: string;
     /**
      * Ask the server to hold the words when the account has no access, and answer them once it has.
      * Absent is the shipped behaviour: the same refusal as before, with nothing held.

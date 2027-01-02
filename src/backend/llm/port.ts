@@ -437,6 +437,8 @@ export interface RecentMeal {
 
 export interface TextInput {
   text: string;
+  /** The earlier line these words reply to, already cut to `MAX_QUOTE`. */
+  quoted?: Quoted;
   profile: Profile;
   /** Today's targets, and today's calories against them. */
   targets: FoodTargets;
@@ -508,6 +510,9 @@ export interface TextInput {
   signal?: AbortSignal | undefined;
 }
 
+/** A line the person replied to, and who wrote it. */
+export interface Quoted { role: "user" | "assistant"; text: string }
+
 export type RouteText = (input: TextInput) => Promise<RouteResult>;
 
 // ── The coach ────────────────────────────────────────────────────────────────────────────────
@@ -546,6 +551,8 @@ export interface CoachHistoryLine {
 
 export interface CoachInput {
   text: string;
+  /** As on {@link TextInput}. */
+  quoted?: Quoted | undefined;
   context: CoachContext;
   /** Oldest first, and never including the message itself. */
   history: CoachHistoryLine[];

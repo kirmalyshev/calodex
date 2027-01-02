@@ -1076,6 +1076,7 @@ export function createRouter(
             text: body.text, clientId: fields.clientId,
             ...(fields.capturedAt !== undefined ? { capturedAt: fields.capturedAt } : {}),
             ...("mealId" in body ? { focusMealId: body.mealId, focusMealNote: true } : {}),
+            ...(typeof body.replyToLineId === "string" ? { replyToLineId: body.replyToLineId } : {}),
           }, body.holdUnpaid === true);
           if (held !== null) return held.kind === "held" ? json(held, 202) : refusal(held);
         }
@@ -1216,6 +1217,7 @@ export function createRouter(
           ...(typeof body.focusMealId === "string" ? { focusMealId: body.focusMealId } : {}),
           ...(typeof body.focusMealId === "string" && body.focusMealNote === true ? { focusMealNote: true as const } : {}),
           ...(typeof body.replacesLineId === "string" ? { replacesLineId: body.replacesLineId } : {}),
+          ...(typeof body.replyToLineId === "string" ? { replyToLineId: body.replyToLineId } : {}),
           ...turnFields(turnKey(req) ?? body.clientId, body.capturedAt),
         };
         const held = await holdUnpaidText(own, userId, input, body.holdUnpaid === true);
