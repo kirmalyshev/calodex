@@ -813,3 +813,18 @@ test("a photo picked during a photo turn's shrink survives a reload before the a
   await expectChatOpen(page);
   await expect(page.locator(".tray .thumb")).toHaveCount(1);
 });
+
+test("Chat opened while the sign-in is still slow stays open", async ({ page }) => {
+  await enterChat(page, `draft-slow-signin-${Date.now()}`);
+  let release = (): void => {};
+  const held = new Promise<void>((done) => { release = done; });
+  let asked = false;
+  await page.route("**/start/session/token", async (r) => { asked = true; await held; await r.fallback(); });
+  await page.goto("about:blank");
+  await page.goto("/");
+  await expect.poll(() => asked).toBe(true);
+  await hashTo(page, "#/chat");
+  release();
+  await expectChatOpen(page);
+  expect(new URL(page.url()).hash).toBe("#/chat");
+});

@@ -1384,11 +1384,13 @@ export function start(): Promise<void> {
   });
   setInterval(() => { if (outbox.entries.length > 0) void flush(); }, 30_000);
 
-  addEventListener("hashchange", () => { void render(); });
-
   // The session cookie is HttpOnly, so "am I signed in" is a question only the server can answer.
-  // Asking once at boot is what turns a page load into a session.
-  return signIn().catch(() => {}).finally(() => { void render(); });
+  // Asking once at boot is what turns a page load into a session. Routes are listened for only once
+  // it has answered: a draw before that reads "signed out" and leaves for /start (#1551).
+  return signIn().catch(() => {}).finally(() => {
+    addEventListener("hashchange", () => { void render(); });
+    void render();
+  });
 }
 
 /** The row that opens "How we calculate" (calodex_app#4013/#4185) — meal, score overlay, first meal, and the scoped plan surfaces. */
