@@ -998,15 +998,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // is left in place until she picks or removes an attachment, or sends.
   let draftDirty = false;
   let photosUnknown = false;
-  const saveDraft = (): Promise<void> => {
+  const writeDraft = (): Promise<void> => {
     // While a line is edited the field holds that line: the stored draft stays the one she left.
     if (uid === null || !draftDirty || pin.state === "edit") return Promise.resolve();
     // The key rides along so a cross-tab rewrite of the photos row keeps it when the list is the
     // one it was sealed for (#1476) — never when a send holds photos out, since the saved list is
     // then a part of what the key was bound to.
     const keyParam = sendingPhotos.length === 0 ? attachKey : undefined;
-    return chatDrafts.save(uid, draftPlace, words.value, photosUnknown ? null : draftPhotos(), keyParam).catch((err: unknown) => console.warn("chat draft: save failed", err));
+    return chatDrafts.save(uid, draftPlace, words.value, photosUnknown ? null : draftPhotos(), keyParam);
   };
+  const saveDraft = (): Promise<void> => writeDraft().catch((err: unknown) => console.warn("chat draft: save failed", err));
   const clearDraft = async (): Promise<void> => {
     if (uid === null) return;
     await chatDrafts.clear(uid, draftPlace).catch((err: unknown) => console.warn("chat draft: clear failed", err));
@@ -1072,14 +1073,14 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     }
     pinBox.append(said, close);
   };
-  /** What is typed stays with the composer; an empty one takes up the draft kept for the new place. */
   /** Each place keeps its own draft. The field's is stored where it was typed, and the new place's
       comes into the field, words and photos; nothing is carried over what a place already holds. */
   const movePlace = async (to: ReturnType<typeof chatDraftPlace>): Promise<void> => {
     if (to === draftPlace) return;
     if (uid === null) { draftPlace = to; attachKey = undefined; return; }
     try {
-      await saveDraft();
+      // Words that could not be stored stay in the field.
+      await writeDraft();
       const kept = await chatDrafts.load(uid, to);
       draftPlace = to;
       words.value = kept?.text ?? "";
@@ -1092,11 +1093,20 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       console.warn("chat draft: move failed", err);
     }
   };
-  /** The one writer of the pin; what follows a move is done here, after it. */
-  const setPin = async (move: PinMove): Promise<void> => {
+  /** The one writer of the pin; what follows a move is done here, after it. Moves run one at a time,
+      and a send waits for them: it answers the pin she sees, not the one being left. */
+  let pinning = 0;
+  let pinned = Promise.resolve();
+  const setPin = (move: PinMove): Promise<void> => {
+    pinning++;
+    pinned = pinned.then(() => changePin(move)).catch((err: unknown) => console.warn("chat pin: move failed", err)).finally(() => { pinning--; });
+    return pinned;
+  };
+  const changePin = async (move: PinMove): Promise<void> => {
     const prev = pin;
     if (movePin(prev, move) === prev) return;
-    if (prev.state === "edit") words.value = prev.stash;
+    // Out of the edit first, so photos picked during it are stored before the place changes.
+    if (prev.state === "edit") { words.value = prev.stash; pin = NO_PIN; }
     await movePlace(chatDraftPlace(move.to === "correct" ? move.meal.id : null));
     pin = movePin(prev, move.to === "edit" ? { ...move, draft: words.value } : move);
     if (pin.state === "edit") words.value = pin.text;
@@ -1149,6 +1159,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   });
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (pinning > 0) { void pinned.then(() => comp.form.requestSubmit()); return; }
     if (lockedSend()) return;
     const sent = pin;
     // An edit is words alone: photos picked meanwhile wait in the composer.

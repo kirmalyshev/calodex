@@ -350,7 +350,7 @@ test("a send right after the pin is closed does not answer the closed line", asy
   await page.evaluate(() => {
     const doc = Reflect.get(globalThis, "document");
     doc.querySelector(".chat .pin button").click();
-    doc.querySelector(".compose").requestSubmit();
+    doc.querySelector(".compose").closest("form").requestSubmit();
   });
   expect((await sent).postDataJSON()).not.toHaveProperty("replyToLineId");
 });
