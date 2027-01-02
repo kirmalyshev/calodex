@@ -27,7 +27,7 @@ import { attemptOf } from "./outbox.ts";
 import { keepsALine } from "./results.ts";
 import type { ConfirmMealResult, HandleTextResult, MealLogged, MealProposed, RefusedTurn, TargetGone } from "./results.ts";
 import {
-  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, unansweredFor, livePendings, retirablePendings,
+  fromHistory, keepsItsWords, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, unansweredFor, livePendings, retirablePendings,
   threadReducer, type ThreadEntry,
 } from "./thread.ts";
 

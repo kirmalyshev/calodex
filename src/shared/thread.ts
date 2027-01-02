@@ -77,7 +77,7 @@ export function mergeThread(page: ThreadEntry[], prev: ThreadEntry[], inflight: 
  * a card with the proposal's id exists (the meal takes that id when confirmed); anything else —
  * adjacency, any assistant line after it — could be another turn's. No card: the meal is not
  * logged, and a sentence rendered as delivered would hide that, so an `unanswered` notice is put
- * under it. The notice is a moment, like every error bubble: it is derived from the bubble it
+ * under it, and there is no notice while the offer is still live in the list. The notice is a moment, like every error bubble: it is derived from the bubble it
  * supersedes and goes with the next page, when the line reads as delivered again — the design's
  * "reached me, but the answer didn't" is said once, at the refresh that found out.
  * `linesChanged` is whether the LINES differ from `prev` — what decides a scroll. `changed` is
@@ -163,7 +163,8 @@ export function landedLine(entries: ThreadEntry[], clientId: string): (ThreadEnt
  * The notice a landed turn earns: it proposed a meal and no card carries the proposal's id (the
  * meal takes that id when confirmed), so the meal is not logged and a sentence rendered as
  * delivered would hide that. One rule, read by the reconcile and by a send that failed after its
- * line landed. Null when the turn proposed nothing, or its card is there.
+ * line landed. Null when the turn proposed nothing, its card is there, or its offer is still live
+ * in the list.
  */
 export function unansweredFor(entries: ThreadEntry[], clientId: string): ThreadEntry | null {
   const line = landedLine(entries, clientId);
