@@ -78,6 +78,8 @@ test("a send answering a pinned line flies the same way", async ({ inWebApp: pag
 test("a line the server has stored is not drawn a second time from the outbox", async ({ inWebApp: page }) => {
   const posted: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posted.push((r.postDataJSON() as { clientId: string }).clientId); });
+  // The screen's own first read is over before anything is held: held, the composer never comes.
+  await expect(page.locator(".compose .box")).toBeVisible();
   // Held: first the read that follows the answer, so the copy is not dropped; then the replay, so the
   // copy is still kept while the screen is read. A held request dies with the reload.
   let holdRead = true, holdSend = false;
