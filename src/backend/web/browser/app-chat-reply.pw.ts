@@ -64,20 +64,32 @@ test("Reply quotes the line over the field and in the bubble, and a tap on the q
 // On a wide window the menu has no Cancel: a press outside or Escape closes it.
 test("a long quote widens a short reply up to the bubble's limit, and then ends in an ellipsis", async ({ inWebApp: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const long = "is it fine to have two slices of rye bread with butter and cheese late in the evening after training?";
+  const long = "how much water should I drink on a day when I train twice and the weather outside is very warm?";
   await asked(page, "ok", long);
   await pick(mine(page, long), page, "Reply");
   await field(page).fill("ok");
   await send(page);
-  const replied = page.locator(".thread li.me", { has: page.locator(".quote") });
-  const width = async (l: Locator) => (await l.boundingBox())!.width;
-  const alone = await width(page.locator(".thread li.me").first());
-  // The long question itself wraps, so its bubble stands at the limit.
-  const limit = await width(mine(page, long).first());
-  expect(await width(replied)).toBeGreaterThan(alone * 2);
-  expect(await width(replied)).toBeLessThanOrEqual(limit + 1);
-  // Cut inside the quote, not spilled past it. A string: this file is typechecked without the DOM.
-  expect(await page.evaluate(`(() => { const s = document.querySelector(".thread .quote span"); return s.scrollWidth > s.clientWidth; })()`)).toBe(true);
+  // The answer is in: the thread is drawn for the last time.
+  await expect(page.locator(".thread li.them[data-line]")).toHaveCount(3);
+  await expect(page.locator(".thread li.me .quote")).toBeVisible();
+  // One read of all of them. A string: this file is typechecked without the DOM.
+  const widths = await page.evaluate<{ alone: number; replied: number; limit: number; cut: boolean }>(`(() => {
+    const lines = [...document.querySelectorAll(".thread li.me")];
+    const width = (li) => li.getBoundingClientRect().width;
+    const said = (li) => li.querySelector(".said").textContent;
+    const replied = lines.find((li) => li.querySelector(".quote"));
+    const words = replied.querySelector(".quote span");
+    return {
+      alone: width(lines.find((li) => li !== replied && said(li) === "ok")),
+      replied: width(replied),
+      // The long question itself wraps, so its bubble stands at the limit.
+      limit: width(lines.find((li) => said(li) === ${JSON.stringify(long)})),
+      cut: words.scrollWidth > words.clientWidth,
+    };
+  })()`);
+  expect(widths.replied).toBeGreaterThan(widths.alone * 2);
+  expect(widths.replied).toBeLessThanOrEqual(widths.limit + 1);
+  expect(widths.cut).toBe(true);
 });
 
 test("the coach's line offers Reply alone, her own words Reply, Edit and Delete", async ({ inWebApp: page }) => {
