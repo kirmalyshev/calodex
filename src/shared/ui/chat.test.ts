@@ -38,6 +38,8 @@ describe("chat values", () => {
   test("the custom properties carry the same numbers the object does", () => {
     const phone = chatCssVars("light");
     expect(phone["--bubble-radius"]).toBe(`${CHAT.bubble.radius}px`);
+    expect(phone["--meta-size"]).toBe("12px");
+    expect(CHAT.meal.albumGap).toBe(2);
     expect(phone["--bubble-max-share"]).toBe("80%");
     expect(phone["--send-curve"]).toBe("cubic-bezier(0.25,0.1,0.25,1)");
     expect(phone["--bubble-own"]).toBe(chatColors("light").own);

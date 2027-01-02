@@ -30,11 +30,12 @@ export const CHAT = {
     /** A drop shadow of black at this opacity; it follows the tail. */
     shadow: { y: 1, blur: 1, opacity: 0.22 },
   },
-  meal: { width: 288, photoHeight: 200, photoInset: 3, photoRadius: 9 },
+  /** `albumGap`: between the photos of a meal that has several, which share `photoHeight`. */
+  meal: { width: 288, photoHeight: 200, photoInset: 3, photoRadius: 9, albumGap: 2 },
   gap: { group: 4, turn: 12, listInset: 16 },
   type: {
     bubble: { size: 17, line: 22 },
-    meta: { size: 11, line: 13 },
+    meta: { size: 12, line: 13 },
     name: 17, kcal: 24, macro: 14, verdict: 13,
     quote: { size: 14, line: 18 },
     day: 13, field: 16,
