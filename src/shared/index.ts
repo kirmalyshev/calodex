@@ -110,3 +110,4 @@ export * from "./voice.ts";
 export * from "./attempt.ts";
 export * from "./photo-queue.ts";
 export * from "./ui/chat.ts";
+export * from "./ticks.ts";
