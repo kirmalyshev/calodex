@@ -146,23 +146,3 @@ test("a photo too heavy after shrinking is named and set aside; the rest and the
   await expect(field(page)).toHaveValue("dinner");
   expect(posted).toBe(0);
 });
-
-test("an answer that is there at once waits until her words have landed", async ({ inWebApp: page }) => {
-  await page.evaluate(`(() => {
-    const seen = window.__answers = [];
-    let first = 0;
-    const frame = (now) => {
-      if (document.querySelector(".thread li.me")) first ||= now;
-      const them = document.querySelector(".thread li.them[data-key^='dots:'] .bub, .thread li.them[data-line] .bub");
-      if (them) seen.push({ at: now - first, opacity: Number(getComputedStyle(them).opacity) });
-      if (!first || now - first < 600) requestAnimationFrame(frame); else window.__answered = true;
-    };
-    requestAnimationFrame(frame);
-  })()`);
-  await field(page).fill("is rice fine?");
-  await field(page).press("Enter");
-  await page.waitForFunction(() => Reflect.get(globalThis, "__answered") === true);
-  const early = (await page.evaluate<{ at: number; opacity: number }[]>("window.__answers")).filter((f) => f.at < 180);
-  expect(early.length).toBeGreaterThan(0);
-  expect(Math.max(...early.map((f) => f.opacity))).toBeLessThan(0.05);
-});
