@@ -318,7 +318,7 @@ test("a photo picked while a line is edited waits in the composer after a meal i
   await logMeal(page);
   await asked(page, "is butter ok?");
   await pick(mine(page, "is butter ok?"), page, "Edit");
-  await page.locator(".compose input[type=file]").setInputFiles(photo);
+  await page.locator('input[type="file"]').setInputFiles(photo);
   await expect(page.locator(".chips .chip")).toContainText("plate.png");
   await correctLastMeal(page);
   await expect(page.locator(".chips .chip")).toHaveCount(0);
