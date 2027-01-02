@@ -78,22 +78,24 @@ test("a send answering a pinned line flies the same way", async ({ inWebApp: pag
 test("a line the server has stored is not drawn a second time from the outbox", async ({ inWebApp: page }) => {
   const posted: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posted.push((r.postDataJSON() as { clientId: string }).clientId); });
-  // The read that follows the answer never lands, so the copy is not dropped.
-  await page.route("**/api/v1/messages?*", () => new Promise<void>(() => {}));
+  // Held: first the read that follows the answer, so the copy is not dropped; then the replay, so the
+  // copy is still kept while the screen is read. A held request dies with the reload.
+  let holdRead = true, holdSend = false;
+  await page.route("**/api/v1/messages?*", (r) => holdRead ? new Promise<void>(() => {}) : r.fallback());
+  await page.route("**/api/v1/messages", (r) => holdSend && r.request().method() === "POST" ? new Promise<void>(() => {}) : r.fallback());
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/messages"));
   await page.locator(".compose .box").fill("why so?");
   await page.locator(".compose .box").press("Enter");
   await (await answered).finished();
-  await page.unrouteAll();
-  // The replay is held, so the copy is still kept while the screen is read.
-  await page.route("**/api/v1/messages", (r) => r.request().method() === "POST" ? new Promise<void>(() => {}) : r.fallback());
+  holdRead = false;
+  holdSend = true;
   await page.reload();
   const mine = page.locator(".thread li.me", { hasText: "why so?" });
   await expect(page.locator(".thread li.them")).toHaveCount(1);
   await expect.poll(() => posted.length).toBe(2);
   await expect(mine).toHaveCount(1);
   // Let through, it is the same turn: one line, one answer.
-  await page.unrouteAll();
+  holdSend = false;
   await page.reload();
   await expect.poll(() => posted.length).toBe(3);
   expect(new Set(posted).size).toBe(1);
