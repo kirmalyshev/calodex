@@ -6115,6 +6115,9 @@
                   "failed"
                 ]
               },
+              "quote": {
+                "$ref": "#/components/schemas/ChatQuote"
+              },
               "capturedAt": {
                 "type": "string",
                 "description": "On a held line waiting or failed: when the words were typed, and the meal they named."
@@ -6356,6 +6359,31 @@
           "streak_goal_days"
         ],
         "description": "Everything Calodex asks or shows, in the DEFAULT order (`ONBOARDING_PLACES`); `promptsFor` applies an arm's.\n\nA prompt with a `field` fills a profile column and its answer survives the app being killed. A prompt without one is conversation: asked while the run is live, skipped on a resume that has already passed it (see `resumeAt`)."
+      },
+      "ChatQuote": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lineId",
+          "role",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "What a reply shows of the line it replies to."
       },
       "ChatSpeaker": {
         "type": "string",
@@ -9375,6 +9403,9 @@
               "holdUnpaid": {
                 "type": "boolean"
               },
+              "replyToLineId": {
+                "type": "string"
+              },
               "mealId": {
                 "type": "string"
               },
@@ -9424,6 +9455,9 @@
                 "const": "note"
               },
               "text": {
+                "type": "string"
+              },
+              "replyToLineId": {
                 "type": "string"
               },
               "clientId": {
@@ -9571,6 +9605,10 @@
           "replacesLineId": {
             "type": "string",
             "description": "The failed held line this send stands in for. The server deletes that line only in the same write that keeps this send's own words; a turn that keeps no line deletes nothing."
+          },
+          "replyToLineId": {
+            "type": "string",
+            "description": "The thread line these words reply to: a TEXT line of this account, the person's or the coach's. The server keeps it with the line, gives it back as  {@link  ChatQuote }  and hands it to the model. An id it cannot quote (unknown, another account's, deleted, a photo, a meal card) is ignored and the turn runs as a plain one. A reply to a meal is `focusMealId`, never this."
           },
           "holdUnpaid": {
             "type": "boolean",

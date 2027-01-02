@@ -1,5 +1,6 @@
 // Typed words accepted before access. Holding is a store write only: no turn, no charge, no model.
 
+import { quoteOf } from "./chat.ts";
 import type { EngineDeps } from "./deps.ts";
 import { unpaidRefused } from "./caps.ts";
 import { entitlementFor } from "./entitlement.ts";
@@ -11,6 +12,7 @@ export interface HoldTextInput {
   focusMealId?: string;
   focusMealNote?: boolean;
   replacesLineId?: string;
+  replyToLineId?: string;
 }
 
 /** `null` means the normal turn path; `subscription-required` is the unchanged refusal when the backlog is full. */
@@ -31,7 +33,9 @@ export async function holdUnpaidText(deps: EngineDeps, userId: string, input: Ho
   if (!requested) return null;
   if ((await entitlementFor(deps, userId)).active) return null;
   if (!deps.config.paywall || !(await unpaidRefused(deps, userId))) return null;
+  const quoted = input.replyToLineId !== undefined ? await quoteOf(deps, userId, input.replyToLineId) : null;
   const row = await deps.store.holdMessage(userId, {
+    ...(quoted ? { replyTo: quoted.lineId } : {}),
     clientId: input.clientId,
     text: input.text,
     focusMealId: input.focusMealId ?? null,

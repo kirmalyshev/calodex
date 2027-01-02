@@ -307,9 +307,13 @@ export function createRouter(
         const line = (e: unknown) => {
           try { ctrl.enqueue(encoder.encode(JSON.stringify(e) + "\n")); } catch { /* reader gone */ }
         };
-        const keepalive = setInterval(() => {
+        const blank = () => {
           try { ctrl.enqueue(encoder.encode("\n")); } catch { /* reader gone */ }
-        }, keepaliveMs);
+        };
+        // AT ONCE: a proxy holds the headers until the first byte (Caddy does), and those headers are
+        // the client's word that the server has the turn. Every client's splitter skips a blank line.
+        blank();
+        const keepalive = setInterval(blank, keepaliveMs);
         try {
           line(await run(line));
         } catch (e) {
@@ -1072,6 +1076,7 @@ export function createRouter(
             text: body.text, clientId: fields.clientId,
             ...(fields.capturedAt !== undefined ? { capturedAt: fields.capturedAt } : {}),
             ...("mealId" in body ? { focusMealId: body.mealId, focusMealNote: true } : {}),
+            ...(typeof body.replyToLineId === "string" ? { replyToLineId: body.replyToLineId } : {}),
           }, body.holdUnpaid === true);
           if (held !== null) return held.kind === "held" ? json(held, 202) : refusal(held);
         }
@@ -1212,6 +1217,7 @@ export function createRouter(
           ...(typeof body.focusMealId === "string" ? { focusMealId: body.focusMealId } : {}),
           ...(typeof body.focusMealId === "string" && body.focusMealNote === true ? { focusMealNote: true as const } : {}),
           ...(typeof body.replacesLineId === "string" ? { replacesLineId: body.replacesLineId } : {}),
+          ...(typeof body.replyToLineId === "string" ? { replyToLineId: body.replyToLineId } : {}),
           ...turnFields(turnKey(req) ?? body.clientId, body.capturedAt),
         };
         const held = await holdUnpaidText(own, userId, input, body.holdUnpaid === true);

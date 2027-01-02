@@ -1588,6 +1588,9 @@ alter table chat_messages add column if not exists model text;
 -- meal_id: if that row goes the line keeps naming it, and the admin reads "analysis gone" rather
 -- than a turn that cost nothing.
 alter table chat_messages add column if not exists analysis_id bigint;
+-- The line a reply quotes. No foreign key: the quoted line may be deleted, and the reply then reads
+-- as a plain one.
+alter table chat_messages add column if not exists reply_to uuid;
 create index if not exists chat_messages_user_seq_idx on chat_messages(user_id, seq desc);
 
 -- A typed message accepted before access: the user's line is already in chat_messages,
@@ -2222,6 +2225,7 @@ function toChat(r: Record<string, unknown>): ChatMessage {
     mealId: (r.meal_id as string | null) ?? null,
     event: (r.event as ChatMessage["event"]) ?? null,
     clientId: (r.client_id as string | null) ?? null,
+    replyTo: (r.reply_to as string | null) ?? null,
     pendingId: (r.pending_id as string | null) ?? null,
     speaker: (r.speaker as ChatMessage["speaker"]) ?? null,
     intent: (r.intent as ChatMessage["intent"]) ?? null,
@@ -2232,6 +2236,9 @@ function toChat(r: Record<string, unknown>): ChatMessage {
       heldCapturedAt: r.held_captured_at === null || r.held_captured_at === undefined ? null : new Date(r.held_captured_at as string | Date).toISOString(),
       heldFocusMealId: (r.held_focus_meal_id as string | null) ?? null,
       heldFocusMealNote: r.held_focus_note === true,
+    }),
+    ...(r.quote_id === null || r.quote_id === undefined ? {} : {
+      quote: { lineId: String(r.quote_id), role: r.quote_role as ChatMessage["role"], text: (r.quote_text as string | null) ?? "" },
     }),
   };
 }
@@ -3025,7 +3032,7 @@ export async function postgresStore(
   ): Promise<number> => {
     const row = seq === null
       ? await tx`
-        insert into chat_messages (id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
+        insert into chat_messages (id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id, reply_to)
         values (${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
                 ${"text" in line ? line.text : null},
                 ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
@@ -3035,10 +3042,11 @@ export async function postgresStore(
                 ${line.role === "assistant" ? line.speaker ?? null : null},
                 ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
                 ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
-                ${line.role === "user" ? line.analysisId ?? null : null})
+                ${line.role === "user" ? line.analysisId ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.replyTo ?? null : null})
         returning seq`
       : await tx`
-        insert into chat_messages (seq, id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id)
+        insert into chat_messages (seq, id, user_id, ts, role, kind, text, meal_id, event, client_id, pending_id, speaker, intent, model, analysis_id, reply_to)
         values (${seq}, ${crypto.randomUUID()}, ${userId}, ${new Date(now())}, ${line.role}, ${line.kind},
                 ${"text" in line ? line.text : null},
                 ${line.kind === "meal" ? line.mealId : line.mealId ?? null},
@@ -3048,7 +3056,8 @@ export async function postgresStore(
                 ${line.role === "assistant" ? line.speaker ?? null : null},
                 ${line.role === "user" && line.kind === "text" ? line.intent ?? null : null},
                 ${line.role === "assistant" && line.kind === "text" ? line.model ?? null : null},
-                ${line.role === "user" ? line.analysisId ?? null : null})
+                ${line.role === "user" ? line.analysisId ?? null : null},
+                ${line.role === "user" && line.kind === "text" ? line.replyTo ?? null : null})
         returning seq`;
     return num(row[0].seq);
   };
@@ -7080,15 +7089,19 @@ export async function postgresStore(
       const rows = before === null
         ? await sql`
             select c.*, h.state as held_state, h.captured_at as held_captured_at,
-                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note,
+                   q.id as quote_id, q.role as quote_role, q.text as quote_text
               from chat_messages c
             left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            left join chat_messages q on q.id = c.reply_to and q.user_id = c.user_id
             where c.user_id = ${userId} order by c.seq desc limit ${limit}`
         : await sql`
             select c.*, h.state as held_state, h.captured_at as held_captured_at,
-                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note
+                   h.focus_meal_id as held_focus_meal_id, h.focus_note as held_focus_note,
+                   q.id as quote_id, q.role as quote_role, q.text as quote_text
               from chat_messages c
             left join held_messages h on h.user_id = c.user_id and h.line_seq = c.seq
+            left join chat_messages q on q.id = c.reply_to and q.user_id = c.user_id
             where c.user_id = ${userId} and c.seq < ${before} order by c.seq desc limit ${limit}`;
       return (rows as Record<string, unknown>[]).map(toChat);
     },
@@ -7131,7 +7144,7 @@ export async function postgresStore(
           where user_id = ${userId} and state in ('held','released')`;
         if (num(count[0].n) >= input.maxActive) return "cap" as const;
         const lineSeq = await insertChatLine(tx, userId, {
-          role: "user", kind: "text", text: input.text, clientId: input.clientId,
+          role: "user", kind: "text", text: input.text, clientId: input.clientId, replyTo: input.replyTo ?? null,
         }, null);
         const answerSeqs: number[] = [];
         for (let i = 0; i < HELD_ANSWER_SEQ_RESERVE; i++) {

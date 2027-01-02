@@ -73,6 +73,7 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
     ...(entry.focusMealId ? { focusMealId: entry.focusMealId } : {}),
     ...(entry.focusMealNote ? { focusMealNote: true as const } : {}),
     ...(entry.replacesLineId ? { replacesLineId: entry.replacesLineId } : {}),
+    ...(entry.replyToLineId ? { replyToLineId: entry.replyToLineId } : {}),
   };
   // Streamed like the photo send: a routed turn can be silent for tens of seconds (#70), the
   // server's keepalives hold it open, and its progress lines reach `onLine` as they arrive.

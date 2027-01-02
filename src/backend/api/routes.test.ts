@@ -2830,6 +2830,19 @@ describe("the streamed photo route", () => {
     for (const e of events) if (e.kind === "item") expect(typeof e.line).toBe("string");
   });
 
+  it("carries a reply's quoted line, and ignores an id it cannot quote", async () => {
+    const token = await session();
+    type Thread = { entries: { id: string; role: string; kind: string; text: string; quote?: unknown }[] };
+    const thread = async () => (await (await handle(new Request(url(ROUTES.messages), { headers: { authorization: `Bearer ${token}` } }))).json() as Thread).entries;
+    await post(ROUTES.messages, { text: "how did my week go?" }, token);
+    const coach = (await thread()).at(-1)!;
+    expect((await post(ROUTES.messages, { text: "and the protein?", replyToLineId: coach.id }, token)).status).toBe(200);
+    // A client that sends something else gets the turn it would have had without the field.
+    expect((await post(ROUTES.messages, { text: "and the fat?", replyToLineId: 42 }, token)).status).toBe(200);
+    const mine = (await thread()).filter((e) => e.role === "user");
+    expect(mine.map((e) => e.quote)).toEqual([undefined, { lineId: coach.id, role: "assistant", text: coach.text }, undefined]);
+  });
+
   it("answers JSON, as before, without the accept header", async () => {
     const token = await session();
     const res = await handle(photoRequest(token));
@@ -2937,6 +2950,29 @@ describe("the text turn, streamed (#508)", () => {
     const raw = (await res.text()).split("\n");
     expect(raw.filter((l) => l === "").length).toBeGreaterThanOrEqual(3);
     expect((JSON.parse(raw.filter(Boolean).at(-1)!) as { kind: string }).kind).toBe("answered");
+  });
+
+  // A proxy holds the headers until the first byte (Caddy does), and a client's two ticks are that
+  // answer: the first byte goes out before the turn has done anything.
+  it("writes an empty line on open, before the turn has answered", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const blocked: LlmPorts = {
+      ...demoPorts(),
+      routeText: async (...args) => { await held; return demoPorts().routeText(...args); },
+    };
+    const deps: EngineDeps = { store, config: CONFIG, llm: blocked, push: fakePush(), mail: logMail() };
+    const h = createRouter(deps, store, testVerifier, { streamKeepaliveMs: 60_000 });
+    const res = await h(new Request(url(ROUTES.messages), {
+      method: "POST",
+      headers: { authorization: `Bearer ${await session()}`, "content-type": "application/json", accept: NDJSON },
+      body: JSON.stringify({ text: "how did my week go?" }),
+    }));
+    const reader = res.body!.getReader();
+    const first = await Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), 500))]);
+    release();
+    expect(first === null ? null : new TextDecoder().decode(first.value)).toBe("\n");
+    while (!(await reader.read()).done);
   });
 
   it("refuses in-band once the stream has begun, and with a status before it", async () => {

@@ -801,6 +801,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       clientId: line.role === "user" && line.kind === "text" ? line.clientId ?? null : null,
       pendingId: line.role === "user" && line.kind === "text" ? line.pendingId ?? null : null,
       speaker: line.role === "assistant" ? line.speaker ?? null : null,
+      replyTo: line.role === "user" && line.kind === "text" ? line.replyTo ?? null : null,
       intent: line.role === "user" && line.kind === "text" ? line.intent ?? null : null,
       model: line.role === "assistant" && line.kind === "text" ? line.model ?? null : null,
       analysisId: line.role === "user" ? line.analysisId ?? null : null,
@@ -3285,6 +3286,8 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .slice(0, limit)
         .map((m) => {
           const copy = clone(m);
+          const quoted = m.replyTo ? chat.find((q) => q.userId === userId && q.id === m.replyTo) : undefined;
+          if (quoted !== undefined) copy.quote = { lineId: quoted.id, role: quoted.role, text: quoted.text ?? "" };
           const held = [...heldMessages.values()].find((h) => h.userId === userId && h.lineSeq === m.seq);
           if (held !== undefined) {
             copy.heldState = held.state;
@@ -3335,7 +3338,7 @@ export function memoryStore(opts: StoreOptions = {}): Store {
       if (active.length >= input.maxActive) return "cap" as const;
       const ts = new Date(now()).toISOString();
       const lineSeq = ++chatSeq;
-      pushChatLine(userId, { role: "user", kind: "text", text: input.text, clientId: input.clientId }, lineSeq, ts);
+      pushChatLine(userId, { role: "user", kind: "text", text: input.text, clientId: input.clientId, replyTo: input.replyTo ?? null }, lineSeq, ts);
       const answerSeqs = Array.from({ length: HELD_ANSWER_SEQ_RESERVE }, () => ++chatSeq);
       const row: HeldMessage = {
         userId, clientId: input.clientId, text: input.text,

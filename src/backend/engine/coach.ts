@@ -13,7 +13,7 @@ import {
   type MealAnalysis, type MealRecord, type Profile, type StoredHealthWorkout,
 } from "@eait/shared";
 import type { ChatMessage } from "../store.ts";
-import type { CoachContext, CoachHistoryLine, CoachTools, OnCall, OnCost } from "../llm/port.ts";
+import type { Quoted, CoachContext, CoachHistoryLine, CoachTools, OnCall, OnCost } from "../llm/port.ts";
 import { COACH_HEALTH_DAYS, COACH_MEALS_LIMIT, COACH_MEALS_WINDOW_DAYS } from "../llm/port.ts";
 import type { EngineDeps } from "./deps.ts";
 import { dayGoal, dayLedger, judged } from "./day-ledger.ts";
@@ -24,6 +24,8 @@ export const COACH_HISTORY_LINES = 20;
 export const ROUTER_RECENT_LINES = 6;
 
 export interface CoachTurnInput {
+  /** The line the words reply to. */
+  quoted?: Quoted;
   text: string;
   profile: Profile;
   /**
@@ -142,7 +144,7 @@ export async function coachTurn(deps: EngineDeps, userId: string, input: CoachTu
       : `around ${projectionMonth(new Date(), projected.weeks, input.profile.lang)}`,
   };
   const out = await deps.llm.coach(
-    { text: input.text, context, history: input.history, onCost: input.onCost, onCall: input.onCall },
+    { text: input.text, ...(input.quoted ? { quoted: input.quoted } : {}), context, history: input.history, onCost: input.onCost, onCall: input.onCall },
     coachTools(deps, userId, today),
   );
   // The bar's subject is the model's; its FIGURES are the day's totals and targets,

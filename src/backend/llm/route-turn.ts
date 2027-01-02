@@ -35,6 +35,7 @@ export async function routeTurn(
     ...(input.focusMeal !== undefined ? { focusMeal: input.focusMeal } : {}),
     ...(input.focusMealNote === true ? { focusMealNote: true } : {}),
     ...(input.question !== undefined ? { question: input.question } : {}),
+    ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
     ...(input.recent !== undefined ? { recent: input.recent } : {}),
   });
   // THE WHOLE TURN SHARES ONE DEADLINE, as `coach` does (#153): the routing call and the focused
@@ -71,7 +72,10 @@ export async function routeTurn(
   const specDelta = input.onDelta === undefined ? undefined
     : (d: string) => { if (specConfirmed) input.onDelta!(d); else specBuffered.push(d); };
   const routing = ask({ name: "route", prompt: "route", user: text, images: [], schema: RouteSchema, deadline, signal: input.signal });
-  const mealText = buildTextMealText({ text: input.text, profile: input.profile, targets: input.targets, todayMeals: input.todayMeals });
+  const mealText = buildTextMealText({
+    text: input.text, profile: input.profile, targets: input.targets, todayMeals: input.todayMeals,
+    ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
+  });
   const meal = { name: "text-meal", prompt: "text_meal", images: [] as Uint8Array[], schema: MealAnalysisSchema, deadline } as const;
   const spec = input.focusMeal === undefined
     ? ask({
@@ -122,6 +126,7 @@ export async function routeTurn(
         text: input.text, profile: input.profile, targets: input.targets,
         focusMeal: target.analysis,
         ...(input.question !== undefined ? { question: input.question } : {}),
+        ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
         ...(images.length ? { photos: images.length } : {}),
       });
       const analysis = await ask({
@@ -229,6 +234,7 @@ export async function routeTurn(
       text: input.text, profile: input.profile, targets: input.targets,
       focusMeal: correctionFocus,
       ...(input.question !== undefined ? { question: input.question } : {}),
+      ...(input.quoted !== undefined ? { quoted: input.quoted } : {}),
       ...(images.length ? { photos: images.length } : {}),
     });
     const step = {

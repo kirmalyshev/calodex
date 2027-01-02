@@ -12,7 +12,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
-import type { AppId, DistributionChannel, PushPlatform, CampaignStatus, CampaignTemplateKey, PushKind, Segment, PushOpenAction, SendKind, SendLogState } from "@eait/shared";
+import type { ChatQuote, AppId, DistributionChannel, PushPlatform, CampaignStatus, CampaignTemplateKey, PushKind, Segment, PushOpenAction, SendKind, SendLogState } from "@eait/shared";
 import type { PromptSource } from "./llm/prompt.ts";
 import type {
   DayTotals, ExampleTable, HealthDay, HealthWorkoutDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
@@ -498,7 +498,8 @@ export type ChatIntent = RouteResult["intent"];
 
 export type ChatAppend =
   /** `mealId` on a text line: the meal it is about (a correction and its change line), so deleting the meal takes it too (#1227). */
-  | { role: "user"; kind: "text"; text: string; clientId?: string | null; pendingId?: string | null; intent?: ChatIntent | null; analysisId?: string | null; mealId?: string | null }
+  /** `replyTo`: the id of the quoted line, already checked to be this account's. */
+  | { role: "user"; kind: "text"; text: string; replyTo?: string | null; clientId?: string | null; pendingId?: string | null; intent?: ChatIntent | null; analysisId?: string | null; mealId?: string | null }
   /** No bytes, ever. `text` is the caption, if there was one; `mealId` the meal it logged, so the bubble can show it. */
   | { role: "user"; kind: "photo"; text: string | null; mealId?: string | null; analysisId?: string | null }
   | { role: "assistant"; kind: "text"; text: string; speaker?: ChatSpeaker | null; model?: string | null; mealId?: string | null }
@@ -517,6 +518,8 @@ export interface ChatMessage {
   event: ChatEvent | null;
   /** The phone's id for the turn, on a user text line; null otherwise. */
   clientId: string | null;
+  /** On a reply: the id of the quoted line, which may since have gone. */
+  replyTo?: string | null;
   /** On the user line of a proposal: the proposal's id, which is the meal's id once confirmed. */
   pendingId: string | null;
   /** On an assistant text line: who said it. Null is the app's own voice — every line from before the coach existed. */
@@ -536,6 +539,8 @@ export interface ChatMessage {
   heldCapturedAt?: string | null;
   heldFocusMealId?: string | null;
   heldFocusMealNote?: boolean;
+  /** On a reply: the quoted line as it reads now. Filled by `chatBefore` alone; absent once that line is gone. */
+  quote?: ChatQuote;
 }
 
 /** Positions reserved behind a held user line for the answer its release writes. Covers every answer shape the text turn writes today, with headroom. */
@@ -584,6 +589,8 @@ export interface NewHeldMessage {
   maxActive: number;
   /** A failed held line this new line replaces, deleted in the same write when the row is inserted. */
   replacesLineId?: string;
+  /** As on `ChatAppend`: kept on the user line this hold writes. */
+  replyTo?: string | null;
 }
 
 /** The fields a completed turn writes back onto the user line it already stored. */
