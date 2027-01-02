@@ -133,7 +133,9 @@ export function reconcilePage(
     const p = prev[i]!;
     return (e.role === "card" && p.role === "card" && JSON.stringify(e.meal) !== JSON.stringify(p.meal))
       // An edited caption (#608), or a held line that was answered: the same line, new content.
-      || (e.role === "user" && p.role === "user" && (e.text !== p.text || e.held !== p.held || e.failed !== p.failed || e.pendingId !== p.pendingId));
+      || (e.role === "user" && p.role === "user" && (e.text !== p.text || e.held !== p.held || e.failed !== p.failed || e.pendingId !== p.pendingId
+        // The quoted line was deleted: the reply must stop showing its words.
+        || e.quote?.lineId !== p.quote?.lineId));
   });
   return { next, linesChanged, changed: linesChanged || recordsChanged, superseded: superseded.map((e) => e.id) };
 }
