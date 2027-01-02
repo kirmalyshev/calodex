@@ -52,9 +52,17 @@ test("dropped and pasted files join the chosen ones, and a wrong one is named am
   await expect(good(page)).toHaveCount(3);
 });
 
-test("several photos go as one bubble that shows them all", async ({ inWebApp: page }) => {
+test("several photos leave the tray for one bubble that shows them all", async ({ inWebApp: page }) => {
+  // Held: the tray is empty from the press, not from the answer.
+  let hold = true;
+  await page.route("**/api/v1/meals/photo", (r) => hold ? new Promise<void>(() => {}) : r.fallback());
   await pick(page, "a.png", "b.png", "c.png");
   await page.getByRole("button", { name: "Send the photo" }).click();
+  await expect(page.locator(".thread li.me .album.n3 img")).toHaveCount(3);
+  await expect(page.locator(".tray .thumb")).toHaveCount(0);
+  await expect(page.locator(".flying")).toHaveCount(0);
+  hold = false;
+  await page.reload();
   await expect(page.locator(".thread li.me .album.n3 img")).toHaveCount(3);
   await expect(page.locator(".tray .thumb")).toHaveCount(0);
   await expect(page.locator(".flying")).toHaveCount(0);

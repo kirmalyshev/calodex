@@ -1062,7 +1062,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   /** Over the server's limit for typed words; an older server sends none, and nothing is judged. */
   const tooLong = (): boolean => words.value.trim().length > (me?.limits.maxTextChars ?? Infinity);
   const arm = (): Promise<void> => {
-    const listed = [...attached.map((f) => thumb(f, false)), ...refused.map((r) => thumb(r.file, true))];
+    // Photos on the wire are in her bubble; a failed send lists them again.
+    const listed = [...attached.filter((f) => !sendingPhotos.includes(f)).map((f) => thumb(f, false)), ...refused.map((r) => thumb(r.file, true))];
     if (listed.length !== chips.children.length || listed.some((n, i) => chips.children[i] !== n)) chips.replaceChildren(...listed);
     for (const x of chips.querySelectorAll<HTMLButtonElement>(".x")) x.disabled = lockedSend();
     chips.hidden = listed.length === 0;

@@ -172,9 +172,8 @@ test("photos handed to a send are not saved again while it is out", async ({ pag
   try {
     await page.getByRole("button", { name: "Send the photo" }).click();
     await requested;
-    const removes = page.locator(".tray .thumb .x");
-    await expect(removes.first()).toBeDisabled();
-    await expect(removes.nth(1)).toBeDisabled();
+    // They left the tray for her bubble.
+    await expect(page.locator(".tray .thumb")).toHaveCount(0);
 
     await page.reload();
     await expectChatOpen(page);
