@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
   CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, TIMEZONE_HEADER, emptyHealthDay,
-  dateMinus, localDate, NDJSON, OUTCOME_UNKNOWN, type ChatHistoryResponse, type PairCodeResponse, type PhotoEvent, type MealLogged, type PhotoJob,
+  dateMinus, localDate, mealFingerprint, NDJSON, OUTCOME_UNKNOWN, type ChatHistoryResponse, type PairCodeResponse, type PhotoEvent, type MealLogged, type PhotoJob,
   type DaysResponse, type DiaryFingerprintsResponse, type MealRecord, type ProfileResponse, type PromoRedeemResponse, type MealProposed, type PendingMealsResponse,
   type ChatEntry, type WeightsResponse,
 } from "@eait/shared";
@@ -1191,6 +1191,7 @@ describe("the days read", () => {
     expect(out.days[oldest]!.map((m) => m.id)).toEqual([older.id]);
     expect(out.days[yesterday]).toEqual([]);
     for (const row of [...out.days[today]!, ...out.days[oldest]!]) expect(row.h).toMatch(/^[0-9a-f]{8}$/);
+    expect(out.days[today]!.find((row) => row.id === first.id)?.h).toBe(mealFingerprint(first));
     expect(out.days[dateMinus(today, 8)]).toBeUndefined();
   });
 
