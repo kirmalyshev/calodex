@@ -3429,3 +3429,48 @@ describe("meal-changed over HTTP (ieat-app#2695)", () => {
     expect(await res.json()).toEqual({ error: "meal-changed" });
   });
 });
+
+// calodex#1516: a client seats a live offer under its words by this id, after any restart.
+describe("the typed line names the offer it made", () => {
+  const words = "two boiled eggs and a slice of rye bread";
+  let deps: EngineDeps;
+  beforeEach(() => {
+    store = memoryStore();
+    deps = { store, config: CONFIG, llm: demoPorts(), push: fakePush(), mail: logMail() };
+    handle = createRouter(deps, store, testVerifier);
+  });
+
+  /** `session()` with the one grant an unpaid account needs to be offered a meal. */
+  async function paying(): Promise<string> {
+    const token = await session();
+    await store.setFreeAnalyses((await store.userIdForToken(token))!, 10);
+    return token;
+  }
+
+  async function lineAndOffer(token: string) {
+    const { entries } = await (await get(ROUTES.messages, token)).json() as ChatHistoryResponse;
+    const { proposals } = await (await get(ROUTES.pending, token)).json() as PendingMealsResponse;
+    return { line: entries.find((e) => e.role === "user" && e.text === words), offers: proposals.map((p) => p.pendingId) };
+  }
+
+  it("on a plain send", async () => {
+    const token = await paying();
+    expect((await post(ROUTES.messages, { text: words }, token)).status).toBe(200);
+    const { line, offers } = await lineAndOffer(token);
+    expect(offers).toHaveLength(1);
+    expect(line).toMatchObject({ pendingId: offers[0] });
+  });
+
+  it("on a send that ran as a job", async () => {
+    const token = await paying();
+    startJobs(deps);
+    const clientId = crypto.randomUUID();
+    await post(ROUTES.mealUpdateQueue, { kind: "note", text: words, clientId }, token);
+    const userId = (await store.userIdForToken(token))!;
+    for (let i = 0; i < 100 && (await photoJob(deps, userId, clientId))?.kind !== "settled"; i++) await Bun.sleep(20);
+    await drainJobs(deps, 2000);
+    const { line, offers } = await lineAndOffer(token);
+    expect(offers).toHaveLength(1);
+    expect(line).toMatchObject({ pendingId: offers[0] });
+  });
+});
