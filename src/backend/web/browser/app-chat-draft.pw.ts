@@ -766,11 +766,12 @@ test("a photo turn's answered send removes only the photos it sent (#1488)", asy
   });
   await page.getByRole("button", { name: "Send the photo" }).click();
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".tray .thumb")).toHaveCount(2);
+  // The sent one left for her bubble; the tray holds the new pick alone.
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   releaseSend();
-  await expect(page.locator(".tray .thumb")).toHaveCount(1, { timeout: 15000 });
   await expect(page.locator(".thread li.me")).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 
   // The row must hold the kept photo BEFORE the reload, or the reload races its save (#1498).
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
