@@ -329,7 +329,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
    * back.
    *
    * `oneLiveProposal` retires every older offer to the words the "No" button writes, and those are
-   * cancelled for real — the same rule `send` and `landed` keep: the server never expires a
+   * cancelled for real — the same rule `seat` keeps: the server never expires a
    * proposal early, so the retiree this side drew would stay confirmable on another.
    */
   const restorePendings = async (isLive: () => boolean): Promise<void> => {
@@ -469,6 +469,32 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
     });
   };
 
+  /**
+   * A proposal's answer joins the thread, at most one live estimate (#360). Only what
+   * `oneLiveProposal` drops is cancelled: answers land late and pages restore offers ahead of them,
+   * so the one that landed last need not be the newest asked for (#1526).
+   */
+  const seat = (result: MealProposed): void => {
+    // Already cancelled or confirmed here: the thread shows what became of it, without buttons.
+    if (settledPendings.has(result.pendingId)) return;
+    const retired: string[] = [];
+    edit((prev) => {
+      // The restored copy of this same offer is removed, not retired — one card.
+      const next: ThreadEntry[] = [...prev.filter((e) => pendingIdOf(e) !== result.pendingId), { id: uid(), role: "assistant", result }];
+      const collapsed = oneLiveProposal(next, lang());
+      // A held message's offer cancels nothing.
+      if (result.held !== true) {
+        const kept = new Set(livePendings(collapsed));
+        retired.push(...retirablePendings(next).filter((id) => !kept.has(id)));
+      }
+      return collapsed;
+    });
+    for (const id of retired) {
+      settledPendings.add(id);
+      void deps.client().cancelPending(id).catch(() => {});
+    }
+  };
+
   const send = (text: string): Promise<void> | undefined => {
     const body = text.trim();
     // calodex_app#4630: a turn already in flight used to refuse the words silently — the prod
@@ -525,26 +551,8 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
         // Today's meal, or nothing: a re-date to yesterday must not leave yesterday in focus.
         if ("mealId" in result) focusMealId = result.date === deps.today() ? result.mealId : null;
         if (stillLive || result.kind === "proposed") {
-          // AND AT MOST ONE LIVE ESTIMATE (#360). The rule and its reasoning are `oneLiveProposal`;
-          // a proposed turn fetches no page, so live offers enter the list here and in
-          // `restorePendings` — which can have restored THIS result while the turn was out. Its own
-          // id is never stale: cancelling it would leave the card below offering a pending the
-          // server just dropped, beside a "Dropped it." line for that very offer.
-          //
-          // A new estimate cancels every older one for real; a question leaves them alone.
-          if (result.kind === "proposed" && result.held !== true) {
-            for (const stale of retirablePendings(state.entries)) {
-              if (stale === result.pendingId) continue;
-              settledPendings.add(stale);
-              void deps.client().cancelPending(stale).catch(() => {});
-            }
-          }
-          const entry: ThreadEntry = { id: uid(), role: "assistant", result };
-          edit((prev) => oneLiveProposal([
-            // The restored copy of this same offer is removed, not retired — one card.
-            ...(result.kind === "proposed" ? prev.filter((e) => pendingIdOf(e) !== result.pendingId) : prev),
-            entry,
-          ], lang()));
+          if (result.kind === "proposed") seat(result);
+          else edit((prev) => oneLiveProposal([...prev, { id: uid(), role: "assistant", result }], lang()));
           deps.onAnswer?.();
           // The server wrote Calodex's line after the card ("Updated — …"); only a page shows it.
           // Awaited, so the composer stays busy until it lands and nothing typed meanwhile is dropped.
@@ -739,19 +747,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
     result = marked(result);
     if ("mealId" in result) focusMealId = result.date === deps.today() ? result.mealId : null;
     if (result.kind === "proposed") {
-      // The same rule as a live proposal (#360): one live estimate, and the older ones cancelled for
-      // real. A kept turn cannot land after a newer live one — a turn said while kept ones wait joins
-      // their end (`waiting`) — so the newest to land is the newest asked for, a Send again included.
-      // The result's OWN id is skipped the way `send`'s is: a refresh may have restored it already.
-      for (const stale of result.held === true ? [] : retirablePendings(state.entries)) {
-        if (stale === result.pendingId) continue;
-        settledPendings.add(stale);
-        void deps.client().cancelPending(stale).catch(() => {});
-      }
-      edit((prev) => oneLiveProposal([
-        ...prev.filter((e) => pendingIdOf(e) !== result.pendingId),
-        { id: uid(), role: "assistant", result },
-      ], lang()));
+      seat(result);
     } else if (result.kind === "target-gone") {
       // The server keeps no line for it, so no page would say it — and a page would drop a live
       // notice: the notice a live turn gets, and no reload behind it.
