@@ -354,7 +354,11 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
             || mealIdOf(e) === proposal.pendingId)) continue;
         const entry: ThreadEntry = { id: uid(), role: "assistant", result: proposal };
         const at = next.findIndex((e) => e.role === "user" && e.pendingId === proposal.pendingId);
-        next = at < 0 ? [...next, entry] : [...next.slice(0, at + 1), entry, ...next.slice(at + 1)];
+        if (at < 0) { next = [...next, entry]; continue; }
+        // The offer IS the answer a failed send missed, so its notice goes with its arrival.
+        const line = next[at]!;
+        const notice = line.role === "user" ? `unanswered:${line.clientId}` : "";
+        next = [...next.slice(0, at + 1), entry, ...next.slice(at + 1).filter((e) => e.id !== notice)];
       }
       if (next !== prev) {
         const collapsed = oneLiveProposal(next, lang());

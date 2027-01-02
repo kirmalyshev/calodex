@@ -51,12 +51,13 @@ export function mergeThread(page: ThreadEntry[], prev: ThreadEntry[], inflight: 
     || (e.role === "user" && inflight.has(e.id))
     || (e.role === "error" && e.for !== undefined && inflight.has(e.for))
   ));
-  // A held message's offer can be older than later lines, so the end of the thread is not its place:
-  // it goes under the line that carries its id, whenever a page shows that line.
+  // An offer goes under the line that carries its id, with that line's time, whenever a page shows
+  // it: the end of the thread is not its place, and the next line there would read as its answer.
   const thread = [...older, ...page];
   const below: ThreadEntry[] = [];
   for (const e of live) {
-    const at = heldOffer(e) ? thread.findLastIndex((l) => l.role === "user" && l.pendingId === pendingIdOf(e)) : -1;
+    const id = pendingIdOf(e);
+    const at = id === null ? -1 : thread.findLastIndex((l) => l.role === "user" && l.pendingId === id);
     if (at < 0) below.push(e);
     else thread.splice(at + 1, 0, e);
   }

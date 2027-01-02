@@ -120,13 +120,13 @@ const REFUSED_RESULTS: ReadonlySet<string> = new Set([
   "target-gone", "not-onboarded", "identity-required", "cap-exceeded", "subscription-required", "analysis-failed", "provider-down",
 ]);
 
-/** "No", stored: her line made a proposal and his next line is text, not the meal's card (web reads the same shape). */
-const declinedStored = (entry: UserEntry, next: ThreadEntry | undefined): boolean =>
-  !!entry.pendingId && next?.role === "assistant" && next.result.kind === "answered";
+/** "No", stored: her line made a proposal and his next line is text, with no card of that meal anywhere. */
+const declinedStored = (entry: UserEntry, next: ThreadEntry | undefined, logged: ReadonlySet<string>): boolean =>
+  !!entry.pendingId && !logged.has(entry.pendingId) && next?.role === "assistant" && next.result.kind === "answered";
 
-const absorbs = (entry: UserEntry, next: ThreadEntry | undefined, isDropped: Dropped): boolean =>
+const absorbs = (entry: UserEntry, next: ThreadEntry | undefined, isDropped: Dropped, logged: ReadonlySet<string>): boolean =>
   next !== undefined && (
-    next.role === "card" || next.role === "error" || isDropped(next) || declinedStored(entry, next) ||
+    next.role === "card" || next.role === "error" || isDropped(next) || declinedStored(entry, next, logged) ||
     (next.role === "assistant" && ABSORBED_RESULTS.has(next.result.kind)));
 
 function sendState(entry: UserEntry, outcome: ThreadEntry | null, now: number | undefined, isDropped: Dropped): SendState {
@@ -158,11 +158,12 @@ function sendState(entry: UserEntry, outcome: ThreadEntry | null, now: number | 
  */
 export function threadRows(visible: readonly ThreadEntry[], now?: number, isDropped: Dropped = () => false): ChatRow[] {
   const rows: ChatRow[] = [];
+  const logged = new Set(visible.flatMap((e) => (e.role === "card" && e.mealId ? [e.mealId] : [])));
   for (let i = 0; i < visible.length; i++) {
     const entry = visible[i]!;
     if (entry.role === "user") {
       const next = visible[i + 1];
-      const outcome = absorbs(entry, next, isDropped) ? next! : null;
+      const outcome = absorbs(entry, next, isDropped, logged) ? next! : null;
       if (outcome !== null) i++;
       rows.push({ kind: "me", entry, outcome, state: sendState(entry, outcome, now, isDropped) });
     } else {

@@ -3,7 +3,7 @@ import type { ChatEntry } from "./contract.ts";
 import type { ChatSpeaker } from "./results.ts";
 import type { MealRecord } from "./types.ts";
 import { scriptedLine } from "./chat.ts";
-import { fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, retirablePendings, unreplacedLines, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
+import { chatRows, fromHistory, hasLiveSuggestions, queuedEntries, keepsItsWords, landedLine, lastMealId, lineIsMeal, mergeThread, moodFor, oneCardPerMeal, oneLiveProposal, pendingIdOf, proposalLive, reconcilePage, livePendings, retirablePendings, unreplacedLines, speakerOf, threadReducer, unansweredFor, visibleEntries, withUnanswered, type ChatResult, type ThreadEntry } from "./thread.ts";
 
 // The Chat screen's reconciliation of three sources of truth — the fetched page, what is on screen,
 // and the turns still in flight. Pure, so every rule the design notes record as hard-won is pinned
@@ -603,4 +603,42 @@ describe("a kept turn that stands in for a held line", () => {
   });
 
   it("gives the line back when it is gone", () => expect(unreplacedLines(stored, [])).toEqual(stored));
+});
+
+// calodex#1516: a live offer stands under the words that made it, wherever the thread is re-read.
+describe("a live offer's place after a page", () => {
+  const offer = (id: string, pendingId: string): ThreadEntry => ({
+    id, role: "assistant",
+    result: { kind: "proposed", pendingId, analysis: meal(pendingId, 300), date: "2026-08-25", expiresAt: LIVE, verdictInline: "", verdictLabels: [] },
+  });
+  const ids = (entries: ThreadEntry[]) => entries.map((e) => e.id);
+
+  it("goes under its own line, not to the end, when later messages are on the page", () => {
+    const page = fromHistory([userLine("two eggs", { pendingId: "p1" }), userLine("how much protein is left?"), said("Plenty.")]);
+    const next = mergeThread(page, [offer("a1", "p1")], new Set());
+    expect(ids(next)).toEqual([page[0]!.id, "a1", page[1]!.id, page[2]!.id]);
+    expect(ids(mergeThread(page, next, new Set()))).toEqual(ids(next));
+  });
+
+  it("stands each of two offers under its own words", () => {
+    const page = fromHistory([userLine("two eggs", { pendingId: "p1" }), userLine("a toast", { pendingId: "p2" })]);
+    const next = mergeThread(page, [offer("a2", "p2"), offer("a1", "p1")], new Set());
+    expect(ids(next)).toEqual([page[0]!.id, "a1", page[1]!.id, "a2"]);
+  });
+
+  it("keeps its words from reading as answered by the line after them", () => {
+    const page = fromHistory([userLine("two eggs", { pendingId: "p1" }), said("Anything else?")]);
+    const next = mergeThread(page, [offer("a1", "p1")], new Set());
+    expect(chatRows(next)[0]).toMatchObject({ kind: "me", state: "ok", outcome: { id: "a1" } });
+  });
+
+  it("reads a line that names no offer as before: the offer stands last", () => {
+    const page = fromHistory([userLine("two eggs"), said("Anything else?")]);
+    expect(ids(mergeThread(page, [offer("a1", "p1")], new Set()))).toEqual([page[0]!.id, page[1]!.id, "a1"]);
+  });
+
+  it("never reads a logged meal's words as 'No' for a line that came before its card", () => {
+    const page = fromHistory([userLine("two eggs", { pendingId: "p1" }), said("Anything else?"), card(meal("p1", 300))]);
+    expect(chatRows(page)[0]).toMatchObject({ kind: "me", state: "ok", outcome: null });
+  });
 });
