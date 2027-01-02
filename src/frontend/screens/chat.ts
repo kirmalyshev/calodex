@@ -1196,6 +1196,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   layer.append(el("i", "ico i-upload"), el("b", "", COPY.dropPhotoHere), el("small", "", COPY.dropPhotoKinds));
   wrap.append(layer);
   dropsInto(layer, attach);
+  picker.addEventListener("change", () => { attach([...(picker.files ?? [])]); picker.value = ""; });
+  words.addEventListener("input", () => { draftDirty = true; arm(); });
   words.addEventListener("paste", (e) => {
     const files = [...(e as ClipboardEvent).clipboardData?.files ?? []];
     if (files.length === 0) return;
