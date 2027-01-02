@@ -61,14 +61,15 @@ test("Reply quotes the line over the field and in the bubble, and a tap on the q
   await expect(first).toBeInViewport();
 });
 
+// On a wide window the menu has no Cancel: a press outside or Escape closes it.
 test("the coach's line offers Reply alone, her own words Reply, Edit and Delete", async ({ inWebApp: page }) => {
   await asked(page, "is butter ok?");
   await theirs(page).click({ button: "right" });
-  await expect(items(page)).toHaveText(["Reply", "Cancel"]);
+  await expect(items(page)).toHaveText(["Reply"]);
   await page.keyboard.press("Escape");
   await expect(items(page)).toHaveCount(0);
   await mine(page, "is butter ok?").click({ button: "right" });
-  await expect(items(page)).toHaveText(["Reply", "Edit", "Delete", "Cancel"]);
+  await expect(items(page)).toHaveText(["Reply", "Edit", "Delete"]);
 });
 
 test("the keyboard opens a bubble's menu, walks it, and gets the focus back", async ({ inWebApp: page }) => {
@@ -180,7 +181,7 @@ test("a meal's line offers no Reply and no Edit: Correct is the reply to a meal"
   await page.reload();
   const meal = page.locator(".thread li.me.mealb");
   await meal.click({ button: "right" });
-  await expect(items(page)).toHaveText(["Correct", "Delete", "Cancel"]);
+  await expect(items(page)).toHaveText(["Correct", "Delete"]);
   await page.keyboard.press("Escape");
   await swipe(meal, 90);
   await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();

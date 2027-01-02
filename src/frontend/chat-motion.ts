@@ -92,7 +92,10 @@ export function placeMenu(menu: HTMLElement, x: number, y: number): void {
 export function dismissable(menu: HTMLElement): void {
   let open: AbortController | null = null;
   menu.setAttribute("popover", "manual");
-  menu.addEventListener("toggle", (e) => {
+  const items = (): HTMLButtonElement[] => [...menu.querySelectorAll("button")].filter((b) => b.getClientRects().length > 0);
+  // `beforetoggle` runs with the press itself, `toggle` some time later: a quick Escape would miss the
+  // listeners, or a menu already closed would still take it.
+  menu.addEventListener("beforetoggle", (e) => {
     open?.abort();
     open = null;
     if ((e as ToggleEvent).newState !== "open") return;
@@ -100,8 +103,6 @@ export function dismissable(menu: HTMLElement): void {
     const { signal } = open;
     // Keyboard: the menu takes focus, the arrows move in it, and closing gives focus back.
     const back = document.activeElement as HTMLElement | null;
-    const items = (): HTMLButtonElement[] => [...menu.querySelectorAll("button")].filter((b) => b.getClientRects().length > 0);
-    items()[0]?.focus();
     signal.addEventListener("abort", () => {
       if (menu.contains(document.activeElement) || document.activeElement === document.body) back?.focus();
     });
@@ -122,6 +123,8 @@ export function dismissable(menu: HTMLElement): void {
     document.addEventListener("keydown", (key) => { if (key.key === "Escape") { key.preventDefault(); menu.hidePopover(); } }, { signal });
     addEventListener("hashchange", () => menu.hidePopover(), { signal });
   });
+  // The first item can take the focus only once the menu is drawn.
+  menu.addEventListener("toggle", (e) => { if ((e as ToggleEvent).newState === "open") items()[0]?.focus(); });
 }
 
 const HOLD_MS = 450;

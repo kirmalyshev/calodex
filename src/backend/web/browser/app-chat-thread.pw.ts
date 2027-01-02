@@ -45,7 +45,7 @@ test("a meal's menu corrects it: the meal is pinned over the field and the threa
   await readAbove(page);
 
   await page.locator(".thread li.me.mealb").first().click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveText(["Correct", "Delete", "Cancel"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Correct", "Delete"]);
   await page.getByRole("menuitem", { name: "Correct" }).click();
   await expect(page).toHaveURL(/#\/chat\?focus=/);
   await expect(page.locator(".chat .pin")).toContainText("kcal");

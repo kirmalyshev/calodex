@@ -501,7 +501,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       count.textContent = String(unseen);
       count.hidden = unseen === 0;
     };
+    // A redraw gives the focus back to the bubble that had it: a menu or a dialog returns there.
+    const focused = old?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
     clear(thread).append(list, jump);
+    if (focused !== undefined) list.querySelector<HTMLElement>(`:scope > li[data-key="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     arrow();
     let lastTop = 0;
     jump.addEventListener("click", () => { readerUp = null; bottom(); arrow(); });
