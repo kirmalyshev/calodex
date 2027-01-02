@@ -126,8 +126,9 @@ const threadCss = `
 /* the starter and suggestion cards stand on the ground, not in a bubble */
 .thread > li:is(.opts, .sug) { align-self: flex-start; width: 100%; max-width: 560px; margin-left: 0; }
 
-/* the quoted line inside a bubble; it never widens the bubble */
-.thread .quote { display: block; width: 0; min-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; cursor: pointer;
+/* the quoted line inside a bubble: it widens the bubble up to the bubble's own limit, then ends in an ellipsis.
+   `width: auto` keeps its words in that sizing; the two percentages fill the bubble and stop at its edge. */
+.thread .quote { display: block; width: auto; min-width: 100%; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; cursor: pointer;
   border-left: var(--quote-bar) solid var(--accent); border-radius: var(--quote-radius); background: var(--quote-own);
   font: inherit; font-size: var(--quote-size); line-height: var(--quote-line); color: inherit; text-align: left; overflow: hidden; }
 .thread .bub .quote { background: var(--quote-coach); }

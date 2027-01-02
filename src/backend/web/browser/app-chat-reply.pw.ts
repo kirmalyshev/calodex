@@ -62,6 +62,24 @@ test("Reply quotes the line over the field and in the bubble, and a tap on the q
 });
 
 // On a wide window the menu has no Cancel: a press outside or Escape closes it.
+test("a long quote widens a short reply up to the bubble's limit, and then ends in an ellipsis", async ({ inWebApp: page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const long = "is it fine to have two slices of rye bread with butter and cheese late in the evening after training?";
+  await asked(page, "ok", long);
+  await pick(mine(page, long), page, "Reply");
+  await field(page).fill("ok");
+  await send(page);
+  const replied = page.locator(".thread li.me", { has: page.locator(".quote") });
+  const width = async (l: Locator) => (await l.boundingBox())!.width;
+  const alone = await width(page.locator(".thread li.me").first());
+  // The long question itself wraps, so its bubble stands at the limit.
+  const limit = await width(mine(page, long).first());
+  expect(await width(replied)).toBeGreaterThan(alone * 2);
+  expect(await width(replied)).toBeLessThanOrEqual(limit + 1);
+  // Cut inside the quote, not spilled past it. A string: this file is typechecked without the DOM.
+  expect(await page.evaluate(`(() => { const s = document.querySelector(".thread .quote span"); return s.scrollWidth > s.clientWidth; })()`)).toBe(true);
+});
+
 test("the coach's line offers Reply alone, her own words Reply, Edit and Delete", async ({ inWebApp: page }) => {
   await asked(page, "is butter ok?");
   await theirs(page).click({ button: "right" });
