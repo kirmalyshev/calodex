@@ -3192,6 +3192,33 @@ function contract(name: string, make: () => Promise<Store>) {
       expect(await s.getMeals(a, [])).toEqual([]);
     });
 
+    it("answers the day each asked meal sits on, scoped and case-insensitive (#1543)", async () => {
+      const s = await open();
+      const a = (await s.upsertDeviceUser(device(), "en")).userId;
+      const b = (await s.upsertDeviceUser(device(), "en")).userId;
+      const m1 = meal(a, { date: "2026-07-30" });
+      const m2 = meal(a, { date: "2026-08-01" });
+      const theirs = meal(b);
+      await s.insertMeal(m1); await s.insertMeal(m2); await s.insertMeal(theirs);
+      await s.updateMeal(a, m2.id, { date: "2026-08-02" });
+
+      // Asks for its own (one upper-cased), somebody else's, an absent id and a malformed one —
+      // which must not break the query rather than read as "deleted".
+      const got = await s.mealDates(a, [m1.id, m2.id.toUpperCase(), theirs.id, crypto.randomUUID(), "not-a-uuid"]);
+      expect(got.sort((x, y) => x.id.localeCompare(y.id))).toEqual([
+        { id: m1.id, date: "2026-07-30" },
+        { id: m2.id, date: "2026-08-02" },
+      ].sort((x, y) => x.id.localeCompare(y.id)));
+      expect(await s.mealDates(a, [])).toEqual([]);
+
+      // The route's mid-read 403 rests on this: merged away, the account has NO profile, and the
+      // meals — which asked the question — now answer to the survivor.
+      expect(typeof (await s.mergeUsers(a, b))).toBe("number");
+      expect(await s.getProfile(a)).toBeNull();
+      expect(await s.mealDates(a, [m1.id])).toEqual([]);
+      expect((await s.mealDates(b, [m1.id])).map((r) => r.id)).toEqual([m1.id]);
+    });
+
     it("moves the chat with an anonymous → real merge", async () => {
       const s = await open();
       const anon = (await s.upsertDeviceUser(device(), "en")).userId;

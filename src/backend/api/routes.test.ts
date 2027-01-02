@@ -3,9 +3,9 @@ import { inflateSync } from "node:zlib";
 import { beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { grantEveryAccount } from "../dev/grant.ts";
 import {
-  CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, ROUTES, TIMEZONE_HEADER, emptyHealthDay,
+  CHANNEL_HEADER, HEALTH_RETENTION_DAYS, IDEMPOTENCY_KEY, MAX_CLIENT_ID, MAX_USER_LINE, MAX_HEALTH_DAYS_PER_BATCH, MEAL_DATES_MAX_IDS, ROUTES, TIMEZONE_HEADER, emptyHealthDay,
   dateMinus, localDate, mealFingerprint, NDJSON, OUTCOME_UNKNOWN, type ChatHistoryResponse, type PairCodeResponse, type PhotoEvent, type MealLogged, type PhotoJob,
-  type DaysResponse, type DiaryFingerprintsResponse, type MealRecord, type ProfileResponse, type PromoRedeemResponse, type MealProposed, type PendingMealsResponse,
+  type DaysResponse, type DiaryFingerprintsResponse, type MealDatesResponse, type MealRecord, type ProfileResponse, type PromoRedeemResponse, type MealProposed, type PendingMealsResponse,
   type ChatEntry, type WeightsResponse,
 } from "@eait/shared";
 import { DEFAULT_MEAL_REMINDERS } from "@eait/shared";
@@ -1227,6 +1227,107 @@ describe("the days read", () => {
     expect(await blank.json() as DaysResponse).toMatchObject({
       days: [{ date: today, logged: false, when: "today" }], streak: 0,
     });
+  });
+});
+
+// `GET /v1/diary/meal-dates` answers the question the fingerprint window cannot (#1543): a meal a
+// mirror once saw is either still there — on whichever day it NOW sits, a move included — or it is
+// not, and `null` says that without the eight days having to cover it.
+describe("the meal-dates read", () => {
+  it("answers the day each asked meal sits on — existing, moved, deleted and somebody else's", async () => {
+    const token = await session();
+    const uid = (await store.userIdForToken(token))!;
+    const today = TODAY();
+    const kept = aMeal(uid, dateMinus(today, 3), 600);
+    const moved = aMeal(uid, today, 700);
+    const gone = aMeal(uid, today, 800);
+    const other = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+    const foreign = aMeal(other, today, 900);
+    await store.insertMeal(kept);
+    await store.insertMeal(moved);
+    await store.insertMeal(gone);
+    await store.insertMeal(foreign);
+    await store.updateMeal(uid, moved.id, { date: dateMinus(today, 1) });
+    await store.deleteMeal(uid, gone.id);
+    const unknown = crypto.randomUUID();
+
+    const asked = [kept.id, moved.id, gone.id, foreign.id, unknown];
+    const res = await get(`${ROUTES.mealDates}?ids=${asked.join(",")}`, token);
+    expect(res.status).toBe(200);
+    const out = await res.json() as MealDatesResponse;
+    // Every asked id is a key: the day for what is held, an explicit null for what is not —
+    // deleted and never-mine read identically, which is the scoping rule and not a loss.
+    expect(out.dates).toEqual({
+      [kept.id]: dateMinus(today, 3),
+      [moved.id]: dateMinus(today, 1),
+      [gone.id]: null,
+      [foreign.id]: null,
+      [unknown]: null,
+    });
+  });
+
+  it("400s a missing, empty, malformed or over-long list — never a silent null", async () => {
+    const token = await session();
+    const uid = (await store.userIdForToken(token))!;
+    const m = aMeal(uid, TODAY(), 500);
+    await store.insertMeal(m);
+
+    expect((await get(ROUTES.mealDates, token)).status).toBe(400);
+    expect((await get(`${ROUTES.mealDates}?ids=`, token)).status).toBe(400);
+    // One bad id poisons the whole list: dropping it would answer "deleted" for a typo.
+    expect((await get(`${ROUTES.mealDates}?ids=${m.id},not-a-uuid`, token)).status).toBe(400);
+    expect((await get(`${ROUTES.mealDates}?ids=${m.id},${m.id.slice(0, -1)}`, token)).status).toBe(400);
+    // A second `ids=` parameter is refused rather than silently cut: answering half a list is a
+    // quiet lie about the other half.
+    expect((await get(`${ROUTES.mealDates}?ids=${m.id}&ids=${m.id}`, token)).status).toBe(400);
+    const tooMany = Array.from({ length: MEAL_DATES_MAX_IDS + 1 }, () => crypto.randomUUID()).join(",");
+    expect((await get(`${ROUTES.mealDates}?ids=${tooMany}`, token)).status).toBe(400);
+    const justEnough = Array.from({ length: MEAL_DATES_MAX_IDS }, () => crypto.randomUUID()).join(",");
+    expect((await get(`${ROUTES.mealDates}?ids=${justEnough}`, token)).status).toBe(200);
+
+    // Duplicates are one key; ids compare in lower case and are answered exactly as asked.
+    const res = await get(`${ROUTES.mealDates}?ids=${m.id},${m.id},${m.id.toUpperCase()}`, token);
+    expect(res.status).toBe(200);
+    expect(await res.json() as MealDatesResponse).toEqual({
+      dates: { [m.id]: m.date, [m.id.toUpperCase()]: m.date },
+    });
+  });
+
+  it("answers not-onboarded, never stale nulls, when a sign-in merge lands mid-read", async () => {
+    // The asking account must be ANONYMOUS — only those merge away. A device token, a meal held.
+    const { token } = await (await post(ROUTES.authDevice, {
+      deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en",
+    })).json() as { token: string };
+    const anon = (await store.userIdForToken(token))!;
+    const m = aMeal(anon, TODAY(), 500);
+    await store.insertMeal(m);
+    const real = (await store.upsertDeviceUser(crypto.randomUUID() + crypto.randomUUID(), "en")).userId;
+
+    // A store whose merge commits as the meals are asked for. Whichever order the engine's two
+    // reads run in, the merge lands inside the gap between them: profile read first keeps a live
+    // profile over a meal read that sees the move — 200 with `null` for meals that live on under
+    // the survivor — which is the answer this test refuses.
+    const merging = new Proxy(store, {
+      get: (t, prop, recv) => prop === "mealDates"
+        ? async (userId: string, ids: string[]) => { await store.mergeUsers(userId, real); return store.mealDates(userId, ids); }
+        : Reflect.get(t, prop, recv),
+    });
+    const deps: EngineDeps = { store: merging, config: CONFIG, llm: demoPorts(), push: fakePush(), mail: logMail() };
+    const res = await createRouter(deps, merging, testVerifier)(
+      new Request(url(`${ROUTES.mealDates}?ids=${m.id}`), { headers: { authorization: `Bearer ${token}` } }),
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("answers a fresh account explicit nulls, and no token 401", async () => {
+    const { token } = await (await post(ROUTES.authDevice, {
+      deviceId: crypto.randomUUID() + crypto.randomUUID(), locale: "en",
+    })).json() as { token: string };
+    const id = crypto.randomUUID();
+    const res = await get(`${ROUTES.mealDates}?ids=${id}`, token);
+    expect(res.status).toBe(200);
+    expect(await res.json() as MealDatesResponse).toEqual({ dates: { [id]: null } });
+    expect((await get(`${ROUTES.mealDates}?ids=${id}`)).status).toBe(401);
   });
 });
 
