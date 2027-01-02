@@ -216,10 +216,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const lastProposing = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
     // The rows are the phone's own (`threadRows`): her bubble and what became of it, or a line of his.
     const stored = new Map(entries.map((e) => [e.id, e]));
-    // The card and the offer of a typed meal stand in the bubble of the words that asked for it, also
-    // when other lines came in between.
+    // One rule for a typed meal: its offer, and the card it was logged as, stand under the line that
+    // carries their `pendingId`, whatever came in between. A later update keeps its own place.
     const askedBy = new Map(entries.flatMap((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null ? [[e.pendingId, e.id] as const] : []));
-    const cards = new Map(entries.flatMap((e) => e.role === "assistant" && e.kind === "meal" && e.mealId !== null ? [[e.mealId, e] as const] : []));
+    const cards = new Map(entries.flatMap((e) => e.role === "assistant" && e.kind === "meal" && e.event === "logged" && e.mealId !== null ? [[e.mealId, e] as const] : []));
     const lines = new Map<string, HTMLElement>();
     // A failed line that a kept turn stands in for is drawn once, as that turn.
     const replaced = new Set(keptLines.flatMap((e) => e.replacesLineId ?? []));
@@ -243,7 +243,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         const next = row.kind === "me" && row.outcome !== null ? stored.get(row.outcome.id) : undefined;
         const li = el("li", `me${entry.kind === "photo" ? " pic" : ""}`);
         // The meal her send logged rides IN her bubble, its time the bubble's time.
-        const adjacent = next?.role === "assistant" && next.kind === "meal" && (next.mealId === null || !askedBy.has(next.mealId)) ? next : null;
+        const adjacent = next?.role === "assistant" && next.kind === "meal" && (next.mealId === null || !askedBy.has(next.mealId) || cards.get(next.mealId) !== next) ? next : null;
         const own = entry.kind === "text" && entry.pendingId !== null && askedBy.get(entry.pendingId) === entry.id ? cards.get(entry.pendingId) : undefined;
         const meal = own ?? adjacent;
         // A card written later does not move the bubble's time.
@@ -320,7 +320,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         if (entry.kind === "text" && entry.pendingId !== null) lines.set(entry.pendingId, li);
         lastMe = li;
       } else if (entry.kind === "meal") {
-        if (entry.mealId !== null && askedBy.has(entry.mealId)) continue;
+        if (entry.mealId !== null && askedBy.has(entry.mealId) && cards.get(entry.mealId) === entry) continue;
         // A card with no line of hers above is still hers.
         const li = el("li", "me mealb");
         if (entry.meal !== null) { li.append(mealCard(entry.meal, false, true)); mealMenu(li, entry.meal.id); }

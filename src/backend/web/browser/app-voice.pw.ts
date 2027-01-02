@@ -98,7 +98,8 @@ test.describe("the flag off", () => {
     })()`) as { fieldH: number; fieldBottom: number; clipBottom: number; sendBottom: number };
     expect(m.fieldH).toBeGreaterThan(60);
     expect(m.clipBottom).toBeCloseTo(m.fieldBottom, 0);
-    expect(m.sendBottom).toBeCloseTo(m.fieldBottom, 0);
+    // The 44px tap target reaches 4px past the field, so its 36px disc ends on the field's line.
+    expect(m.sendBottom).toBeCloseTo(m.fieldBottom + 4, 0);
   });
 
   // calodex_app#4350 (review of calodex#1115): Home's longer placeholder must wrap whole at 390
@@ -852,8 +853,9 @@ test.describe("the flag on", () => {
     })()`) as { fieldH: number; fieldBottom: number; clipBottom: number; clipX: number; clipY: number; micBottom: number; sendBottom: number };
     expect(typed.fieldH).toBeGreaterThan(60);
     expect(typed.clipBottom).toBeCloseTo(typed.fieldBottom, 0);
-    expect(typed.micBottom).toBeCloseTo(typed.fieldBottom, 0);
-    expect(typed.sendBottom).toBeCloseTo(typed.fieldBottom, 0);
+    // The 44px tap targets reach 4px past the field, so their 36px discs end on the field's line.
+    expect(typed.micBottom).toBeCloseTo(typed.fieldBottom + 4, 0);
+    expect(typed.sendBottom).toBeCloseTo(typed.fieldBottom + 4, 0);
     await page.getByRole("button", { name: "Speak instead of typing" }).click();
     await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
     const listening = await page.evaluate(`(() => {
@@ -866,8 +868,8 @@ test.describe("the flag on", () => {
     })()`) as { fieldTop: number; fieldBottom: number; xBottom: number; xX: number; xY: number; checkBottom: number; waveTop: number };
     expect(listening.xX).toBeCloseTo(typed.clipX, 0);
     expect(listening.xY).toBeCloseTo(typed.clipY, 0);
-    expect(listening.xBottom).toBeCloseTo(listening.fieldBottom, 0);
-    expect(listening.checkBottom).toBeCloseTo(listening.fieldBottom, 0);
+    expect(listening.xBottom).toBeCloseTo(listening.fieldBottom + 4, 0);
+    expect(listening.checkBottom).toBeCloseTo(listening.fieldBottom + 4, 0);
     expect(listening.waveTop - listening.fieldTop).toBeCloseTo(12, 0);
     // Home's multiline composer uses the same rule: mic, Send, ✕ and ✓ anchor to the bottom, waveform to the top.
     await page.getByRole("button", { name: "Cancel" }).click();

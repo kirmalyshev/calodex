@@ -16,7 +16,11 @@ const vars = (layout: ChatLayoutName): string =>
 const threadCss = `
 #app:has(.chat:not(.ph)), .wmain:has(.chat:not(.ph)) { background: var(--chat-ground); }
 /* the header shares the thread's ground on a phone's width; from the middle one up it stays white */
-@media (max-width: ${CHAT.layouts.mid.from - 1}px) { #app:has(.chat:not(.ph)) .wtop { background: var(--chat-ground); } }
+@media (max-width: ${CHAT.layouts.mid.from - 1}px) {
+  #app:has(.chat:not(.ph)) .wtop { background: var(--chat-ground); }
+  /* the resting tabs one step darker there: plain muted is under 4.5:1 on that ground */
+  #app:has(.chat:not(.ph)) .wnav a:not(.on) { color: var(--me-muted); }
+}
 .wmain.one:has(.chat:not(.ph)) { max-width: none; padding: 0; overflow: hidden; }
 .wmain:has(.chat:not(.ph)) > .wcol { gap: 0; overflow: hidden; min-height: 0; }
 
@@ -133,6 +137,8 @@ const threadCss = `
   font-size: var(--field-size); border: 1px solid var(--hair); box-shadow: none; border-radius: var(--field-radius); }
 .chat .compose .cfield textarea.box:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat .compose .cfield .ib.p, .chat .compose .cfield .ib.vmic { width: var(--tap-size); height: var(--tap-size); right: -4px; bottom: -4px; }
+/* ✕ stands where the paperclip stood: its 44px target centred on the 36px column */
+.chat .compose .ib.vmic-x { margin: 0 0 -4px -4px; }
 .chat .compose .cfield .ib.p { --disc: var(--accent); background: radial-gradient(circle, var(--disc) 18px, transparent 18.5px); }
 .chat .compose .cfield .ib.p .ico { background: var(--accent-ink); }
 .chat .compose .cfield:not(.on) .ib.p:not(.vhidden) { opacity: var(--send-idle); }
