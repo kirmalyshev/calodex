@@ -103,7 +103,7 @@ test("a plain draft with a photo does not open in a meal correction", async ({ p
   await expect(box(page)).toHaveValue("");
   await expect(page.locator(".chips .chip")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send the photo" })).toHaveCount(0);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
 });
 
 test("plain and two meal corrections keep their own drafts across hash changes", async ({ page }) => {
@@ -135,9 +135,8 @@ test("send clears only the place it was made in", async ({ page }) => {
   await box(page).fill("correction to send");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator(".thread li.me", { hasText: "correction to send" })).toBeVisible();
-  await expect(box(page)).toHaveValue("");
-
-  await hashTo(page, "#/chat");
+  // The pin went with the words: the field is plain chat's again, with its own draft.
+  await expect(page).toHaveURL(/#\/chat$/);
   await expect(box(page)).toHaveValue("how did my week go?");
 
   await hashTo(page, `#/chat?focus=${mealId}`);
@@ -461,7 +460,7 @@ test("a failed draft read leaves the stored rows alone: typing loses no photo (#
 test("a send that fails after sign-out does not write the draft back (#1476)", async ({ page }) => {
   const [mealId] = await enterChatWithMeals(page, `draft-signout-send-${Date.now()}`, 1);
   await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
@@ -546,7 +545,7 @@ test("a second tab clearing the draft does not cost this tab its photos row (#14
 test("an answered photo send after a reload leaves no photos row behind (#1476)", async ({ page }) => {
   const [mealId] = await enterChatWithMeals(page, `draft-sentphotos-${Date.now()}`, 1);
   await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await box(page).fill("it was only half the portion");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toContainText("fixture-meal.png");
@@ -596,7 +595,7 @@ async function chatDraftRowsWithKeys(page: Page): Promise<{ key: boolean; photos
 test("a photo picked while the upload is out survives its answered failure (#1488)", async ({ page }) => {
   const [mealId] = await enterChatWithMeals(page, `draft-midupload-${Date.now()}`, 1);
   await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toHaveCount(1);
   await expect.poll(async () => (await chatDraftRows(page)).some((r) => r.photos === 1), { timeout: 10000 }).toBe(true);
@@ -656,7 +655,7 @@ test("a photo picked during the shrink gets no key minted over it (#1488)", asyn
   await shrinkGate(page);
   const [mealId] = await enterChatWithMeals(page, `draft-shrinkpick-${Date.now()}`, 1);
   await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toHaveCount(1);
 
@@ -687,7 +686,7 @@ test("a restored key survives a photo picked during the shrink (#1488)", async (
   await shrinkGate(page);
   const [mealId] = await enterChatWithMeals(page, `draft-shrinkkey-${Date.now()}`, 1);
   await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toHaveCount(1);
 
@@ -729,7 +728,7 @@ test("a restored key survives a photo picked during the shrink (#1488)", async (
 test("an answered upload removes only the photos it sent, not one picked mid-upload (#1488)", async ({ page }) => {
   const [mealId] = await enterChatWithMeals(page, `draft-keepsent-${Date.now()}`, 1);
   await hashTo(page, `#/chat?focus=${mealId}`);
-  await expect(page.locator(".thread li.focus-meal .card")).toContainText("kcal");
+  await expect(page.locator(".chat .pin")).toContainText("kcal");
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
   await expect(page.locator(".chips .chip")).toHaveCount(1);
 

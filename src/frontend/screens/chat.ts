@@ -12,7 +12,10 @@ import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
 import { moveDelivery, tickOfLine, type Delivery, type Tick } from "../../shared/ticks.ts";
-import { arrive, dismissable, onMenu, placeMenu, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
+import { arrive, atPointer, dismissable, onMenu, onSwipe, placeMenu, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
+import { NO_PIN, movePin, type Pin, type PinMove } from "../chat-pin.ts";
+import { confirmDelete } from "../panel.ts";
+import * as analytics from "../analytics.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
 import { queuedTurnAt } from "../../shared/outbox.ts";
 import { orderThread } from "../../shared/thread-order.ts";
@@ -82,17 +85,18 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const offerLead = (date: string): string =>
     proposalLead(lang, date, me?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const wrap = el("section", "chat");
-  // `#/chat?focus=<mealId>` — the meal-edit entry W5's logged card and W6's "…" both take
-  // (`meal-edit.html`): the meal's own card leads, the coach names what he read, and the composer
-  // corrects it — every send carries `focusMealId` so the turn is a correction, not a new meal.
+  // `#/chat?focus=<mealId>` — the meal-edit entry W5's logged card and W6's "…" both take: the
+  // meal is pinned over the field, as "Correct" pins it from the thread, and the next send carries
+  // `focusMealId` so the turn is a correction, not a new meal.
   const focusId = new URLSearchParams(location.hash.split("?")[1] ?? "").get("focus");
-  const focusMeal = focusId === null || me === null ? null
+  const opened = focusId === null || me === null ? null
     : (await findMeal(focusId, me.timezone).catch(() => null))?.meal ?? null;
-  // A meal opened for correcting stands at the end of the thread, wherever she was reading.
-  if (focusMeal !== null) readerUp = null;
+  /** What stands over the field. Only `setPin` writes it. */
+  let pin: Pin = opened === null ? NO_PIN : movePin(NO_PIN, { to: "correct", meal: opened });
+  const focusMeal = (): MealRecord | null => pin.state === "correct" ? pin.meal : null;
   // Where this composer sends is where its unfinished state belongs: plain chat, or this one meal.
   // An unfound focus falls back to plain exactly as the send below does.
-  const draftPlace = chatDraftPlace(focusMeal?.id ?? null);
+  let draftPlace = chatDraftPlace(focusMeal()?.id ?? null);
   const thread = el("div", "thread-holder");
   // Announced, not only shown: a refusal only the sighted can see is silence to everybody else.
   const notice = el("p", "");
@@ -134,15 +138,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   // The lock is the iOS filter (chat.tsx): only a job still READING or WAITING owns the box —
   // a failed, refused or answered one is over, and the composer answers again (v-rv1106).
   const mealUpdating = (): boolean => {
-    if (focusMeal === null) return false;
-    const job = updateFor(focusMeal.id);
+    const meal = focusMeal();
+    if (meal === null) return false;
+    const job = updateFor(meal.id);
     return job !== undefined && (job.state === "reading" || job.state === "waiting");
   };
   // ONE lock expression for the composer: a focused meal still reading, or this composer's own
   // turn still out. draw() and arm() both assign it, and the mic reads the same answer.
   const lockedSend = (): boolean => mealUpdating() || outstandingTurn() !== null;
   const composerPlaceholder = (): string => mealUpdating() ? updateCopyFor(lang).mealUpdating
-    : focusMeal !== null ? mealCopyFor(lang).composeHint
+    : pin.state === "correct" ? mealCopyFor(lang).composeHint
     : lastThreadEntries().length === 0 || coachName() === null ? copy().composerAsk
     : copy().composerThread;
 
@@ -209,9 +214,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
 
     const list = el("ul", "thread");
     // #1520, Telegram's thread: HER bubble carries what happened to her send — the meal it logged,
-    // the proposal it made, the refusal or failure it met — and Calodex's lines are his bubbles. The
-    // grouping (2/8 px, inner corners, the icon and the tail on a run's last line) is the CSS's,
-    // off the siblings; this loop only decides what each bubble holds.
+    // the proposal it made, the refusal or failure it met — and Calodex's lines are his bubbles. This
+    // loop decides what each bubble holds; `group` then marks who stands with whom.
     let lastMe: HTMLElement | null = null;
     // The newest line that proposed a meal: the only one whose proposal can have timed out
     // unanswered rather than been retired by a newer one (the phone's `lastTyped`, #282).
@@ -223,6 +227,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const askedBy = new Map(entries.flatMap((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null ? [[e.pendingId, e.id] as const] : []));
     const cards = new Map(entries.flatMap((e) => e.role === "assistant" && e.kind === "meal" && e.event === "logged" && e.mealId !== null ? [[e.mealId, e] as const] : []));
     const lines = new Map<string, HTMLElement>();
+    /** The bubbles with a menu of their own; a failed one has only the red "!". */
+    const menus: { li: HTMLElement; actions: Actions }[] = [];
     // A failed line that a kept turn stands in for is drawn once, as that turn.
     const replaced = new Set(keptLines.flatMap((e) => e.replacesLineId ?? []));
     const offered = (pendingId: string | null) => heldOffers.find((p) => p.pendingId === pendingId);
@@ -254,12 +260,16 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           li.append(photoFrame(entry.mealId, meal?.meal?.photos ?? 1));
           if (entry.text !== null) li.append(el("p", "cap", entry.text));
         } else {
+          li.dataset.line = entry.id;
+          if (entry.quote !== undefined) li.append(quoteEl(entry.quote.role, entry.quote.text, entry.quote.lineId));
           li.append(el("p", "said", entry.text));
         }
         if (meal !== null) {
           li.classList.add("mealb");
-          if (meal.meal !== null) { li.append(mealCard(meal.meal, false, entry.kind === "photo")); mealMenu(li, meal.meal.id); }
+          if (meal.meal !== null) { li.append(mealCard(meal.meal, entry.kind === "photo")); menus.push({ li, actions: mealActions(meal.meal) }); }
           else li.append(el("p", "dl m", mealLine(null)));
+        } else if (entry.kind === "text") {
+          menus.push({ li, actions: ownActions(entry.id, entry.text, entry.pendingId === null && entry.held === undefined) });
         }
         // "No" on her proposal (`chat-proposal-no`): his scripted "Dropped it." is HER bubble's
         // refused "Not logged" — her words stay, the results went, nothing reached the diary.
@@ -284,12 +294,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         } else if (entry === entries[lastProposing] && entry.id !== offerUnread && entry.kind === "text" && entry.pendingId !== held?.pendingId
           && next === undefined
           && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === entry.pendingId)) {
-          const words = entry.text;
-          const resend = (): void => sendText(words, true);
-          const act = el("div", "act");
-          act.append(smallCta(copy().resend, resend), ts);
+          const { id, text } = entry;
           li.classList.add("failed");
-          li.append(act, aimed(li, failBadge(entry.id, resend)));
+          li.append(ts, aimed(li, failBadge(id, () => sendText(text, true), () => deleteLine(id))));
         } else if (entry.kind === "text" && entry.held === "failed") {
           // Held without access and its turn ended with no answer: her failed send. Resend is ONE
           // send that names this line; the server drops the line in the write that keeps the words.
@@ -308,10 +315,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
             }
             void flush();
           }, false);
-          const act = el("div", "act");
-          act.append(smallCta(copy().resend, resend), ts);
           li.classList.add("failed");
-          li.append(act, aimed(li, failBadge(entry.id, resend, (): void => turn(async () => { await api(MESSAGE(line.id), { method: "DELETE" }); }, false))));
+          li.append(ts, aimed(li, failBadge(entry.id, resend, () => deleteLine(line.id))));
         } else {
           sentTick();
           li.append(ts);
@@ -325,7 +330,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         if (entry.mealId !== null && askedBy.has(entry.mealId) && cards.get(entry.mealId) === entry) continue;
         // A card with no line of hers above is still hers.
         const li = el("li", "me mealb");
-        if (entry.meal !== null) { li.append(mealCard(entry.meal, false, true)); mealMenu(li, entry.meal.id); }
+        if (entry.meal !== null) { li.append(mealCard(entry.meal)); menus.push({ li, actions: mealActions(entry.meal) }); }
         else li.append(el("p", "dl m", mealLine(null)));
         const ts = stamp(timeFmt(new Date(entry.ts), entry.meal?.logged_zone));
         ts.append(tickMark("delivered"));
@@ -343,6 +348,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           if (live !== null && live.focus !== null) col.append(focusBar(live.focus));
           col.append(el("p", "say-p", entry.text), stamp(timeFmt(new Date(entry.ts))));
         }));
+        li.dataset.line = entry.id;
+        menus.push({ li, actions: replyActions(entry.id, "assistant", entry.text) });
         add(li);
       }
     }
@@ -362,14 +369,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // the red ! and Resend (`states-not-sent`), the same turn as the phone's.
       const words = askedWords;
       const resend = (): void => { if (lockedSend()) return; setHeldProposal(null); sendText(words, true); };
-      const drop = (): void => { setHeldProposal(null); void draw(); };
-      const act = el("div", "act");
-      act.append(smallCta(copy().resend, resend));
-      const ts = asked.querySelector(":scope > .ts");
-      if (ts !== null) act.append(ts);
+      const line = asked.dataset.line;
+      const drop = (): void => { setHeldProposal(null); if (line === undefined) void draw(); else deleteLine(line); };
       asked.classList.add("failed");
       asked.querySelector(".tick")?.remove();
-      asked.append(act, aimed(asked, failBadge(held.pendingId, resend, drop)));
+      asked.append(aimed(asked, failBadge(held.pendingId, resend, drop)));
     } else if (held !== null) {
       const card = proposalCard(held, turn, {
         lead: offerLead(held.date), accept: copy().proposalAccept, decline: copy().proposalDecline,
@@ -422,6 +426,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       const drop = (): void => turn(async () => { await dropKept(e); void flush(); }, false);
       const li = keptLineEl(e, "li", { resend, drop });
       li.dataset.key = `c:${e.id}`;
+      const quoted = e.replyToLineId === undefined ? undefined : stored.get(e.replyToLineId);
+      if (quoted !== undefined && quoted.kind === "text") li.prepend(quoteEl(quoted.role, quoted.text, quoted.id));
       if (li.classList.contains("failed")) {
         const badge = li.querySelector<HTMLElement>(":scope > .bangw");
         if (badge !== null) aimed(li, badge);
@@ -452,32 +458,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       list.append(hi, card);
     }
 
-    // The meal-edit head (`web/meal-edit.html`): the meal's card with its photo thumb, then her
-    // opener — the items and grams she read, and the ask. Live lines, like the greeting: the
-    // stored thread is untouched.
-    if (focusMeal !== null) {
-      // Her meal, as hers, with the × that leaves the correction for the plain thread.
-      const li = el("li", "me mealb focus-meal");
-      li.dataset.key = `focus:${focusMeal.id}`;
-      const leave = el("a", "ib fx") as HTMLAnchorElement;
-      leave.href = "#/chat";
-      leave.setAttribute("aria-label", logCopyFor(lang).close);
-      leave.append(el("i", "ico i-x"));
-      li.append(leave, mealCard(focusMeal, true), stamp(timeFmt(new Date(focusMeal.ts), focusMeal.logged_zone)));
-      const say = el("li", "them");
-      say.dataset.key = `focus-say:${focusMeal.id}`;
-      say.append(sayBlock((col) => {
-        // Her weakest guess, named as the board names it: the two biggest reads. The join word
-        // is CLDR's own conjunction for the language, not a literal.
-        const items = new Intl.ListFormat(LANG_TAG[lang], { type: "conjunction" }).format(
-          [...focusMeal.items].sort((a, b) => b.grams - a.grams).slice(0, 2)
-            .map((i) => i.typed ? i.name : fill(mealCopyFor(lang).itemAmount, {
-              amount: `${wholeNumbers(lang)(i.grams)}${spellUnit(lang, "g")}`, item: i.name,
-            })));
-        col.append(el("p", "say-p", fill(mealCopyFor(lang).correctOpener, { items })));
-      }));
-      list.append(li, say);
-    }
+    for (const { li, actions } of menus) if (!li.classList.contains("failed")) wireActions(li, actions);
 
     // The whole column could not be read and nothing is held: the boards' centred failed state.
     if (unread !== null && entries.length === 0 && keptLines.length === 0) {
@@ -690,55 +671,113 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     return badge;
   };
 
+  /** The meal goes with its line and its numbers; asked first. */
   const askDelete = (mealId: string): void => {
     const mc = mealCopyFor(lang);
-    const scrim = el("div", "scrim");
-    const dlg = el("div", "card panel dlg");
-    dlg.setAttribute("role", "dialog");
-    dlg.setAttribute("aria-modal", "true");
-    dlg.setAttribute("aria-label", mc.deleteTitle);
-    const cancel = ctaEl({ text: mc.cancelCta, kind: "s" }) as HTMLButtonElement;
-    const del = ctaEl({ text: mc.deleteCta, kind: "s" }) as HTMLButtonElement;
-    del.classList.add("bad");
-    cancel.addEventListener("click", () => scrim.remove());
-    del.addEventListener("click", () => {
-      scrim.remove();
-      turn(async () => { await api(MEAL(mealId), { method: "DELETE" }); }, true);
-    });
-    scrim.addEventListener("click", (e) => { if (e.target === scrim) scrim.remove(); });
-    const buttons = el("div", "row dlgbtns");
-    buttons.append(cancel, del);
-    dlg.append(el("div", "d d22", mc.deleteTitle), el("p", "t13 m", mc.deleteBody), buttons);
-    scrim.append(dlg);
-    wrap.append(scrim);
-    cancel.focus();
+    confirmDelete({ title: mc.deleteTitle, body: mc.deleteBody, keep: mc.cancelCta, go: mc.deleteCta }, () => turn(async () => {
+      await api(MEAL(mealId), { method: "DELETE" });
+      analytics.capture("meal_deleted", { result: "deleted" });
+      if (focusMeal()?.id === mealId) await setPin({ to: "none" });
+    }, true));
+  };
+  const deleteLine = (id: string): void => turn(async () => {
+    await api(MESSAGE(id), { method: "DELETE" });
+    if ((pin.state === "reply" || pin.state === "edit") && pin.lineId === id) await setPin({ to: "none" });
+  }, false);
+  const askDeleteLine = (id: string): void => {
+    const words = copy().phone;
+    confirmDelete({ title: words.deleteLineQ, body: words.deleteLineNote, keep: words.cancel, go: words.remove }, () => deleteLine(id));
   };
 
-  /** A logged meal's menu: Correct and Delete, at the pointer or from the bottom. */
-  const mealMenu = (li: HTMLElement, mealId: string): void => onMenu(li, (x, y) => {
-    if (outstandingTurn() !== null) return;
+  type Item = { label: string; go: () => void; bad?: boolean };
+  /** What a bubble offers: its menu, and what a swipe or the arrow beside it does. */
+  type Actions = { menu: () => Item[]; quick: { label: string; go: () => void } };
+  const who = (role: "user" | "assistant"): string => role === "user" ? copy().quoteYou : coachName() ?? "Calodex";
+
+  const replyActions = (lineId: string, role: "user" | "assistant", text: string): Actions => {
+    const quick = { label: copy().reply, go: () => { void setPin({ to: "reply", lineId, role, text }); words.focus(); } };
+    return { quick, menu: () => [quick] };
+  };
+  /** Her own words. `editable`: nothing was made of them, so they may be typed again. */
+  const ownActions = (lineId: string, text: string, editable: boolean): Actions => {
+    const reply = replyActions(lineId, "user", text);
+    return {
+      quick: reply.quick,
+      menu: () => [reply.quick, ...(outstandingTurn() !== null ? [] : [
+        ...(editable ? [{ label: mealCopyFor(lang).phoneEdit, go: () => { void setPin({ to: "edit", lineId, text, draft: words.value }); words.focus(); } }] : []),
+        { label: copy().phone.delete, bad: true, go: () => askDeleteLine(lineId) },
+      ])],
+    };
+  };
+  /** A logged meal: Correct is the reply to a meal. */
+  const mealActions = (meal: MealRecord): Actions => {
+    const quick = { label: mealCopyFor(lang).phoneCorrect, go: () => { void setPin({ to: "correct", meal }); words.focus(); } };
+    return {
+      quick,
+      menu: () => [quick, ...(outstandingTurn() !== null ? [] : [{ label: copy().phone.delete, bad: true, go: () => askDelete(meal.id) }])],
+    };
+  };
+
+  const openMenu = (items: Item[], x: number, y: number): void => {
     const menu = el("div", "failmenu");
     dismissable(menu);
     menu.setAttribute("role", "menu");
-    const item = (label: string, kind: string, go: () => void): void => {
-      const b = ctaEl({ text: label, kind: "s" }) as HTMLButtonElement;
-      if (kind !== "") b.classList.add(kind);
+    for (const it of [...items, { label: COPY.cancel, go: () => {} }]) {
+      const b = ctaEl({ text: it.label, kind: "s" }) as HTMLButtonElement;
+      if ("bad" in it && it.bad === true) b.classList.add("bad");
+      if (it.label === COPY.cancel) b.classList.add("cancel");
       b.setAttribute("role", "menuitem");
-      b.addEventListener("click", () => { menu.hidePopover(); go(); });
+      b.addEventListener("click", () => { menu.hidePopover(); it.go(); });
       menu.append(b);
-    };
-    item(mealCopyFor(lang).phoneCorrect, "", () => { location.hash = `#/chat?focus=${encodeURIComponent(mealId)}`; });
-    item(copy().phone.delete, "bad", () => askDelete(mealId));
-    item(COPY.cancel, "cancel", () => {});
+    }
     menu.addEventListener("toggle", (e) => { if ((e as ToggleEvent).newState === "closed") menu.remove(); });
     wrap.append(menu);
     menu.showPopover();
     placeMenu(menu, x, y);
-  });
+  };
 
-  /** A meal's thread card (`chat.html`): name, kcal at d22, the gram chips, the verdict dots.
-      `thumb` is the meal-edit sheet's form — its photo at 52px beside the name (`meal-edit.html`). */
-  const mealCard = (meal: MealRecord, thumb = false, named = true): HTMLElement => {
+  const wireActions = (li: HTMLElement, actions: Actions): void => {
+    li.tabIndex = 0;
+    onMenu(li, (x, y) => openMenu(actions.menu(), x, y));
+    li.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.target !== li) return;
+      e.preventDefault();
+      const box = li.getBoundingClientRect();
+      openMenu(actions.menu(), box.left + 12, box.top + 12);
+    });
+    onSwipe(li, actions.quick.go);
+    // A mouse over a bubble: the arrow stands beside it until the pointer leaves the line.
+    li.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse" || !atPointer() || li.querySelector(".quick") !== null) return;
+      const arrow = el("button", "quick") as HTMLButtonElement;
+      arrow.type = "button";
+      arrow.tabIndex = -1; // the keyboard has the menu
+      arrow.setAttribute("aria-label", actions.quick.label);
+      arrow.append(el("i", "ico i-reply"));
+      arrow.addEventListener("click", () => { arrow.remove(); actions.quick.go(); });
+      (li.querySelector(":scope > .say > .bub") ?? li).append(arrow);
+    });
+    li.addEventListener("pointerleave", () => li.querySelector(".quick")?.remove());
+  };
+
+  /** The quoted line inside a bubble; a tap goes to it, when it is on the page. */
+  const quoteEl = (role: "user" | "assistant", text: string, lineId: string): HTMLElement => {
+    const quote = el("button", "quote") as HTMLButtonElement;
+    quote.type = "button";
+    quote.append(el("b", "", who(role)), el("span", "", text));
+    quote.addEventListener("click", () => {
+      const target = wrap.querySelector<HTMLElement>(`.thread > li[data-line="${CSS.escape(lineId)}"]`);
+      if (target === null) return;
+      target.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      target.classList.remove("found");
+      void target.offsetWidth;
+      target.classList.add("found");
+    });
+    return quote;
+  };
+
+  /** A meal's thread card (`chat.html`): name, kcal at d22, the gram chips, the verdict dots. */
+  const mealCard = (meal: MealRecord, named = true): HTMLElement => {
     const card = el("div", "card");
     const head = el("div", "row between");
     // A typed meal's bubble already says it in her words; the name is drawn under a photo only.
@@ -746,28 +785,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     const num = el("span", "num");
     num.append(el("b", "d d22", kcalNumbers(lang)(meal.kcal)), el("span", "m t12", `${UNIT_KCAL[lang]}`));
     head.append(num);
-    // The focus sheet draws the meal's photo at 52px in a row beside the name-and-macs block;
-    // the dots run full-width under it (meal-edit.html).
-    const headWrap = thumb && (meal.photos ?? 0) > 0 ? el("div", "row frow") : null;
-    const col = headWrap !== null ? el("div", "fcol") : null;
-    if (headWrap !== null) {
-      const img = el("img", "f-thumb") as HTMLImageElement;
-      img.alt = "";
-      headWrap.append(img, col!);
-      card.append(headWrap);
-      void apiBlob(`/meals/${encodeURIComponent(meal.id)}/photos/0`).then(async (blob) => {
-        if (!img.isConnected) return;
-        img.src = await blobSrc(blob);
-      }).catch(() => {});
-    } else {
-      card.append(head);
-    }
+    card.append(head);
     // The chips' figures come from the kit's `gramChips` — "34g" spelled by the kit's own unit
     // table, not a retyped template here.
     const grams = gramMacsEl({ protein: meal.protein_g, carbs: meal.carbs_g, fat: meal.fat_g });
     const macs = el("div", "pl-macs");
     macs.append(grams);
-    if (col !== null) col.append(head, macs); else card.append(macs);
+    card.append(macs);
     if (meal.label) card.append(el("div", "muted", COPY.labelRead));
     // The dots' words are the payload's own `verdictLabels` — this bundle holds no catalog (#145).
     const vs = verdictListEl((meal.verdictLabels ?? []).map((v) => ({ tone: v.tone, words: v.label })));
@@ -814,11 +838,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   /** A starter or a suggestion is just the words — the same send the composer performs. */
   const sendText = (text: string, retry = false): void => {
     if (mealUpdating()) return;
+    const meal = focusMeal();
     turn(async () => {
       const saved = await sendHers({
         id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
         capturedAt: new Date().toISOString(),
-        ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
+        ...(meal !== null ? { focusMealId: meal.id } : {}),
       }, retry);
       return saved;
     }, false);
@@ -857,6 +882,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       reading.append(dots());
       mine.append(reading);
     } else {
+      const quoted = lastThreadEntries().find((e) => e.id === entry.replyToLineId);
+      if (quoted !== undefined && quoted.kind === "text") mine.append(quoteEl(quoted.role, quoted.text, quoted.id));
       mine.append(el("p", "said", entry.text ?? ""));
     }
     let delivery: Delivery = { state: "sending", attempt: entry.id };
@@ -907,13 +934,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       Delete, and her words never go back to the field. */
   const sendHers = async (
     entry: Parameters<typeof sendOrKeep>[0], retry = false,
-    onSafe?: () => void | Promise<void>,
+    onSafe?: () => void | Promise<void>, accepted?: () => void,
   ): Promise<string | void> => {
     readerUp = null; // her own send lands her on the newest line
     const line = showBusy(entry);
     try {
       const said = await sendOrKeep(entry, {
-        onResult: rememberLive, onSent: line.sent, onDelivered: line.delivered, retry, ...(onSafe ? { onSafe } : {}),
+        onResult: (r) => { rememberLive(r); accepted?.(); }, onSent: line.sent, onDelivered: line.delivered, retry, ...(onSafe ? { onSafe } : {}),
       });
       line.done();
       return said;
@@ -965,7 +992,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   let draftDirty = false;
   let photosUnknown = false;
   const saveDraft = (): Promise<void> => {
-    if (uid === null || !draftDirty) return Promise.resolve();
+    // While a line is edited the field holds that line: the stored draft stays the one she left.
+    if (uid === null || !draftDirty || pin.state === "edit") return Promise.resolve();
     // The key rides along so a cross-tab rewrite of the photos row keeps it when the list is the
     // one it was sealed for (#1476) — never when a send holds photos out, since the saved list is
     // then a part of what the key was bound to.
@@ -1010,6 +1038,72 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     voice?.sync();
     return saveDraft();
   };
+  // THE PIN: what the next words answer, over the field. A meal being corrected has a draft of its own.
+  const pinBox = el("div", "pin");
+  const drawPin = (): void => {
+    clear(pinBox);
+    pinBox.hidden = pin.state === "none";
+    if (pin.state === "none") return;
+    const close = el("button", "ib") as HTMLButtonElement;
+    close.type = "button";
+    close.setAttribute("aria-label", logCopyFor(lang).close);
+    close.append(el("i", "ico i-x"));
+    close.addEventListener("click", () => { void setPin({ to: "none" }); words.focus(); });
+    const meal = focusMeal();
+    const [title, line] = pin.state === "correct"
+      ? [names(pin.meal.items),
+        `${kcalNumbers(lang)(pin.meal.kcal)} ${UNIT_KCAL[lang]} · ${timeFmt(new Date(pin.meal.ts), pin.meal.logged_zone)}`]
+      : [pin.state === "edit" ? mealCopyFor(lang).phoneEdit : who(pin.role), pin.text];
+    const said = el("div", "");
+    said.append(el("b", "", title), el("span", "", line));
+    pinBox.append(el("i", "rule"));
+    if (meal !== null && (meal.photos ?? 0) > 0) {
+      const img = el("img", "") as HTMLImageElement;
+      img.alt = "";
+      pinBox.append(img);
+      void photoSrc(meal.id, 0).then((src) => { img.src = src; }).catch(() => { /* the pin still names the meal */ });
+    }
+    pinBox.append(said, close);
+  };
+  /** What is typed stays with the composer; an empty one takes up the draft kept for the new place. */
+  const movePlace = async (to: ReturnType<typeof chatDraftPlace>): Promise<void> => {
+    if (to === draftPlace) return;
+    const from = draftPlace;
+    draftPlace = to;
+    attachKey = undefined;
+    if (uid === null) return;
+    try {
+      if (words.value.trim() !== "" || attached.length > 0) {
+        await chatDrafts.save(uid, to, words.value, photosUnknown ? null : draftPhotos());
+        await chatDrafts.clear(uid, from);
+        return;
+      }
+      const kept = await chatDrafts.load(uid, to);
+      if (kept === null || draftPlace !== to || words.value !== "" || attached.length > 0) return;
+      words.value = kept.text;
+      attached = [...kept.photos];
+      attachKey = kept.photoKey;
+    } catch (err) {
+      console.warn("chat draft: move failed", err);
+    }
+  };
+  /** The one writer of the pin; what follows a move is done here, after it. */
+  const setPin = async (move: PinMove): Promise<void> => {
+    const prev = pin;
+    if (movePin(prev, move) === prev) return;
+    if (prev.state === "edit") words.value = prev.stash;
+    await movePlace(chatDraftPlace(move.to === "correct" ? move.meal.id : null));
+    pin = movePin(prev, move.to === "edit" ? { ...move, draft: words.value } : move);
+    if (pin.state === "edit") words.value = pin.text;
+    // A reload keeps a correction; no route change, so the thread stays where it is.
+    const meal = focusMeal();
+    const hash = meal === null ? "#/chat" : `#/chat?focus=${encodeURIComponent(meal.id)}`;
+    if (wrap.isConnected && location.hash.startsWith("#/chat") && location.hash !== hash) history.replaceState(history.state, "", hash);
+    drawPin();
+    words.placeholder = composerPlaceholder();
+    words.setAttribute("aria-label", words.placeholder);
+    await arm();
+  };
   // The mic (#570, on-device only since calodex_app#4105): takes Send's slot while there is nothing
   // to send, sits left of it otherwise — and only once the server's `voice.input` switch is on.
   const voice = me?.voiceInputOnDevice === true
@@ -1051,14 +1145,17 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   comp.form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (lockedSend()) return;
-    const files = attached;
+    const sent = pin;
+    // An edit is words alone: photos picked meanwhile wait in the composer.
+    const files = sent.state === "edit" ? [] : attached;
+    const meal = focusMeal();
     const text = words.value.trim();
     if (files.length === 0 && text === "") return;
     // THE SERVER'S NUMBERS, off the profile, never compiled in: they differ between environments,
     // and a person should hear "too many" before the upload rather than after it.
     if (me !== null && files.length > 0) {
       const { maxPhotosPerMeal } = me.limits;
-      const stored = focusMeal?.photos ?? 0;
+      const stored = meal?.photos ?? 0;
       // A list that carries its sent key is the repeat of an upload, not a new try: its photos may
       // already BE in the stored count, so adding them again here refuses the only send that could
       // answer — and removing one then sends a new key, doubling one. The server decides it.
@@ -1069,7 +1166,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     // bind the new key to the old list — or lose a restored key the repeat should go out under.
     // `key` is what the upload uses; attachKey and the row's seal follow it only while the
     // composer's list is still the one that was sent.
-    const uploadKey = files.length > 0 && focusMeal !== null ? (attachKey ??= crypto.randomUUID()) : undefined;
+    const uploadKey = files.length > 0 && meal !== null ? (attachKey ??= crypto.randomUUID()) : undefined;
     turn(async () => {
       liveAnswer = null;
       // What goes up is the resized frame — the byte cap weighs it, not what was picked.
@@ -1084,7 +1181,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       for (const f of shrunk) form.append("photo", f);
       if (compress !== undefined) form.append("compression", String(compress));
       if (maxEdge !== undefined) form.append("maxEdge", String(maxEdge));
-      if (files.length > 0 && focusMeal !== null) {
+      if (files.length > 0 && meal !== null) {
         // ANGLES ON THE FOCUSED MEAL, not a new turn: the sheet's upload posts to the meal's own
         // collection — the words in the box stay for the correction turn that reads them. The photos
         // STAY in the draft while the upload is out: no answer or a reload hands them back to the
@@ -1101,7 +1198,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         if (uid !== null && stillSentList()) await chatDrafts.sealKey(uid, draftPlace, files, key).catch((err: unknown) => console.warn("chat draft: key seal failed", err));
         try {
           await arm();
-          await api<AttachPhotosResponse>(MEAL_PHOTOS(focusMeal.id), { method: "POST", body: form });
+          await api<AttachPhotosResponse>(MEAL_PHOTOS(meal.id), { method: "POST", body: form });
           // Only the SENT files leave: a photo picked while the upload was out was never the
           // server's, and emptying the composer would drop it without a word (#1488).
           attached = attached.filter((f) => !files.includes(f));
@@ -1139,13 +1236,28 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // The field gives the words up once the turn is SAFE — durable in the outbox first, or answered
       // by the server when that store refused — her bubble already carries them ("web-chat-busy", #70).
       // It takes them back only when the send throws before the turn ever took the line.
+      // A send of words takes the pin with it; photos alone leave a reply pinned.
+      const consumed = sent.state !== "none" && (files.length === 0 || sent.state === "correct");
+      let cleared = false;
       const clearForSend = async (): Promise<void> => {
+        cleared = true;
         words.value = ""; voice?.sent();
         await arm();
         // Cleared whole only when the composer truly holds nothing: a photo picked while this send
         // was shrinking or on the wire is still hers, the arm() above just wrote ITS row, and wiping
-        // draft rows here would cost it to a reload before the answer (#1498).
-        if (draftPhotos().length === 0) await clearDraft();
+        // draft rows here would cost it to a reload before the answer (#1498). An edit wrote nothing,
+        // so the draft it set aside stays.
+        if (draftPhotos().length === 0 && sent.state !== "edit") await clearDraft();
+        if (consumed) await setPin({ to: "none" });
+      };
+      /** The send threw: the words go back, and the pin they were sent under. */
+      const giveBack = async (): Promise<void> => {
+        if (cleared && consumed) {
+          await setPin(sent.state === "edit" ? { to: "edit", lineId: sent.lineId, text, draft: words.value }
+            : sent.state === "reply" ? { to: "reply", lineId: sent.lineId, role: sent.role, text: sent.text }
+            : { to: "correct", meal: (sent as Extract<Pin, { state: "correct" }>).meal });
+        }
+        words.value = text; draftDirty = true; await arm();
       };
       if (files.length > 0) {
         sendingPhotos = files;
@@ -1158,18 +1270,26 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           attached = attached.filter((f) => !files.includes(f));
           arm();
           return saved;
-        } catch (e) { sendingPhotos = []; words.value = text; draftDirty = true; await arm(); throw e; }
+        } catch (e) { sendingPhotos = []; await giveBack(); throw e; }
         finally { sendingPhotos = []; }
       }
+      let accepted = false;
       try {
-        return await sendHers({
+        const saved = await sendHers({
           id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
           capturedAt: new Date().toISOString(),
-          ...(focusMeal !== null ? { focusMealId: focusMeal.id } : {}),
-        }, false, clearForSend);
-      } catch (e) { words.value = text; draftDirty = true; await arm(); throw e; }
+          ...(meal !== null ? { focusMealId: meal.id } : {}),
+          ...(sent.state === "reply" ? { replyToLineId: sent.lineId } : {}),
+        }, false, clearForSend, () => { accepted = true; });
+        // The edited line goes only once the server has the new words; a failed delete keeps it.
+        if (sent.state === "edit" && accepted) {
+          await api(MESSAGE(sent.lineId), { method: "DELETE" }).catch((err: unknown) => console.warn("chat edit: the old line stays", err));
+        }
+        return saved;
+      } catch (e) { await giveBack(); throw e; }
     }, false);
   });
+  drawPin();
   arm();
 
   // A PROPOSAL OUTLIVES THE PAGE (#530). `held` is page memory, so a reload, a sign-in round trip or
@@ -1208,7 +1328,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const closeLog = (): void => { veil?.remove(); veil = null; logFace(false); };
   const onKey = (e: KeyboardEvent): void => {
     if (!wrap.isConnected) { removeEventListener("keydown", onKey); return; }
-    if (e.key === "Escape" && veil !== null) closeLog();
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (veil !== null) closeLog();
+    // The pin goes, what is typed stays. A sheet or a dialog over the chat takes its own Escape.
+    else if (pin.state !== "none" && wrap.querySelector('[role="dialog"]') === null) void setPin({ to: "none" });
   };
   addEventListener("keydown", onKey);
   const tile = (icon: IconName, label: string, go: () => void): HTMLElement => {
@@ -1231,7 +1354,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // taken along or written over: beside one, the question goes on its own.
       canTell: () => !lockedSend(),
       onTell: (q) => {
-        if (words.value.trim() !== "" || attached.length > 0) { sendText(q); return; }
+        if (pin.state === "edit" || words.value.trim() !== "" || attached.length > 0) { sendText(q); return; }
         words.value = q;
         arm();
         comp.form.requestSubmit();
@@ -1287,7 +1410,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     frame.bar.append(cal.button, cal.input);
   }
   // One h1 per page, and the boards draw no centred title on web — clipped, for the landmark.
-  wrap.append(el("h1", "visually-hidden", shellCopyFor(lang).navChat), thread, notice, comp.form);
+  wrap.append(el("h1", "visually-hidden", shellCopyFor(lang).navChat), thread, notice, pinBox, comp.form);
   // What the turn that was out said, if it answered after its own screen was gone.
   const carried = takeCarried();
   if (carried !== null) tell(carried === kept() ? keptNotice(uid) : carried);

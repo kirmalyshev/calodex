@@ -1,0 +1,216 @@
+// The chat as a messenger (#1511, part 2): reply with a quote, edit of her own words, each bubble's
+// menu by pointer, finger and keyboard, and the one place a failed send is sent again.
+import type { Locator, Page } from "@playwright/test";
+import { expect, logMeal, sessionToken, test } from "./fixtures.ts";
+
+const bearer = async (page: Page) => ({ authorization: `Bearer ${await sessionToken(page)}` });
+
+/** A question and its answer, stored without touching the screen, then the screen read again. */
+async function asked(page: Page, ...texts: string[]) {
+  for (const text of texts) {
+    const res = await page.request.post("/api/v1/messages", {
+      headers: await bearer(page), data: { text, clientId: crypto.randomUUID(), capturedAt: new Date().toISOString() },
+    });
+    expect(res.status(), await res.text()).toBe(200);
+  }
+  await page.reload();
+  await expect(page.locator(".thread li.them").first()).toBeAttached();
+}
+
+const mine = (page: Page, text: string) => page.locator(".thread li.me", { has: page.locator(".said", { hasText: text }) });
+const theirs = (page: Page) => page.locator(".thread li.them[data-line]").first();
+const pin = (page: Page) => page.locator(".chat .pin");
+const field = (page: Page) => page.locator(".compose .box");
+const send = (page: Page) => page.getByRole("button", { name: "Send", exact: true }).click();
+const items = (page: Page) => page.getByRole("menuitem");
+const posted = (page: Page) => page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+
+async function pick(bubble: Locator, page: Page, name: string) {
+  await bubble.click({ button: "right" });
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** A finger pulling `bubble` left by `by` pixels. */
+async function swipe(bubble: Locator, by: number) {
+  const at = { pointerType: "touch", pointerId: 7, clientY: 200 };
+  await bubble.dispatchEvent("pointerdown", { ...at, clientX: 300 });
+  await bubble.dispatchEvent("pointermove", { ...at, clientX: 300 - by });
+  await bubble.dispatchEvent("pointerup", { ...at, clientX: 300 - by });
+}
+
+test("Reply quotes the line over the field and in the bubble, and a tap on the quote goes to it", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?", "and olive oil?", "and ghee?", "and lard?", "and margarine?", "and tallow?");
+  const first = mine(page, "is butter ok?");
+  const id = await first.getAttribute("data-line");
+  await pick(first, page, "Reply");
+  await expect(pin(page)).toContainText("You");
+  await expect(pin(page)).toContainText("is butter ok?");
+
+  await field(page).fill("why so?");
+  const sent = posted(page);
+  await send(page);
+  expect((await sent).postDataJSON()).toMatchObject({ text: "why so?", replyToLineId: id });
+  await expect(pin(page)).toBeHidden();
+  const quote = mine(page, "why so?").locator(".quote");
+  await expect(quote).toContainText("is butter ok?");
+  await page.reload();
+  await expect(quote).toContainText("is butter ok?");
+
+  await expect(first).not.toBeInViewport();
+  await quote.click();
+  await expect(first).toBeInViewport();
+});
+
+test("the coach's line offers Reply alone, her own words Reply, Edit and Delete", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  await theirs(page).click({ button: "right" });
+  await expect(items(page)).toHaveText(["Reply", "Cancel"]);
+  await page.keyboard.press("Escape");
+  await expect(items(page)).toHaveCount(0);
+  await mine(page, "is butter ok?").click({ button: "right" });
+  await expect(items(page)).toHaveText(["Reply", "Edit", "Delete", "Cancel"]);
+});
+
+test("the keyboard opens a bubble's menu, walks it, and gets the focus back", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  const bubble = mine(page, "is butter ok?");
+  await bubble.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Reply" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Edit" })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("menuitem", { name: "Reply" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(items(page)).toHaveCount(0);
+  await expect(bubble).toBeFocused();
+});
+
+test("a swipe replies when it passes the mark, and not before it", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  const bubble = mine(page, "is butter ok?");
+  await swipe(bubble, 30);
+  await expect(pin(page)).toBeHidden();
+  await swipe(bubble, 90);
+  await expect(pin(page)).toContainText("is butter ok?");
+});
+
+test("a mouse over a bubble shows the reply arrow beside it", async ({ inWebApp: page }) => {
+  await page.setViewportSize({ width: 900, height: 800 });
+  await asked(page, "is butter ok?");
+  await theirs(page).hover();
+  await theirs(page).getByRole("button", { name: "Reply" }).click();
+  await expect(pin(page)).toBeVisible();
+});
+
+test("the pin closes by its × and by Escape, and what is typed stays", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  for (const close of [() => pin(page).getByRole("button").click(), () => page.keyboard.press("Escape")]) {
+    await pick(theirs(page), page, "Reply");
+    await field(page).fill("half a thought");
+    await close();
+    await expect(pin(page)).toBeHidden();
+    await expect(field(page)).toHaveValue("half a thought");
+  }
+});
+
+test("Edit puts her words in the field; the old line goes once the new one is accepted, and her draft comes back", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  await field(page).fill("a draft to keep");
+  await pick(mine(page, "is butter ok?"), page, "Edit");
+  await expect(field(page)).toHaveValue("is butter ok?");
+  await expect(pin(page)).toContainText("Edit");
+
+  await field(page).fill("is ghee ok?");
+  await send(page);
+  await expect(mine(page, "is ghee ok?")).toBeVisible();
+  await expect(mine(page, "is butter ok?")).toHaveCount(0);
+  await expect(field(page)).toHaveValue("a draft to keep");
+  // The old answer stays beside the new one.
+  await expect(page.locator(".thread li.them[data-line]")).toHaveCount(2);
+});
+
+test("a cancelled Edit gives the draft back and deletes nothing, also over a reload", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  await field(page).fill("a draft to keep");
+  await pick(mine(page, "is butter ok?"), page, "Edit");
+  await field(page).fill("half changed");
+  await page.keyboard.press("Escape");
+  await expect(field(page)).toHaveValue("a draft to keep");
+  await pick(mine(page, "is butter ok?"), page, "Edit");
+  await field(page).fill("half changed again");
+  await page.reload();
+  await expect(field(page)).toHaveValue("a draft to keep");
+  await expect(mine(page, "is butter ok?")).toHaveCount(1);
+});
+
+test("an Edit whose send fails keeps the old line", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  let deletes = 0;
+  page.on("request", (r) => { if (r.method() === "DELETE") deletes++; });
+  await page.route("**/api/v1/messages", (r) => r.request().method() !== "POST" ? r.fallback()
+    : r.fulfill({ contentType: "application/x-ndjson", body: '\n{"kind":"analysis-failed"}\n' }));
+  await pick(mine(page, "is butter ok?"), page, "Edit");
+  await field(page).fill("is ghee ok?");
+  await send(page);
+  await expect(page.locator(".thread li.me.failed", { hasText: "is ghee ok?" })).toBeVisible();
+  await expect(mine(page, "is butter ok?")).toHaveCount(1);
+  expect(deletes).toBe(0);
+});
+
+test("Delete of her own words asks first, Escape leaves them and returns the focus", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  const bubble = mine(page, "is butter ok?");
+  const dialog = page.getByRole("dialog", { name: "Remove this message?" });
+  await bubble.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Delete" }).press("Enter");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(bubble).toBeFocused();
+
+  await pick(bubble, page, "Delete");
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(bubble).toHaveCount(0);
+});
+
+test("a meal's line offers no Reply and no Edit: Correct is the reply to a meal", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  await page.reload();
+  const meal = page.locator(".thread li.me.mealb");
+  await meal.click({ button: "right" });
+  await expect(items(page)).toHaveText(["Correct", "Delete", "Cancel"]);
+  await page.keyboard.press("Escape");
+  await swipe(meal, 90);
+  await expect(page.getByPlaceholder("Say what was wrong")).toBeVisible();
+  await expect(pin(page)).toContainText("kcal");
+});
+
+test("a failed send has the red ! and no button in the bubble", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/messages", (r) => r.request().method() !== "POST" ? r.fallback()
+    : r.fulfill({ contentType: "application/x-ndjson", body: '\n{"kind":"analysis-failed"}\n' }), { times: 1 });
+  await field(page).fill("is butter ok?");
+  await send(page);
+  const line = page.locator(".thread li.me.failed");
+  await expect(line.locator(".bang")).toBeVisible();
+  await expect(line.locator(".act")).toHaveCount(0);
+  await line.locator(".bang").press("Enter");
+  await expect(line.locator(".failmenu button:visible")).toHaveText(["Resend", "Delete"]);
+  await expect(line.locator(".failmenu").getByRole("button", { name: "Resend" })).toBeFocused();
+});
+
+test("a plain question on its way never says that a meal is updating", async ({ inWebApp: page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/messages", async (r) => { if (r.request().method() === "POST") await held; await r.fallback(); });
+  try {
+    await field(page).fill("how much protein do I need?");
+    await send(page);
+    await expect(mine(page, "how much protein do I need?")).toBeVisible();
+    await expect(page.locator(".chat")).not.toContainText("updating");
+    await expect(field(page)).not.toHaveAttribute("placeholder", "This meal is updating");
+  } finally {
+    release();
+  }
+});

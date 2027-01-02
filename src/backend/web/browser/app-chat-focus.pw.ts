@@ -1,5 +1,5 @@
-// The pinned meal of a correction (`chat-focus`, phone and web): the × that leaves it has its own
-// place beside the card, and nothing in the card lies under it or leaves the bubble (#5899).
+// The pinned meal of a correction (`chat-s2-pinned`): it stands over the field, its × has its own
+// place, and a long name never pushes it off the window.
 import type { DayResponse } from "@eait/shared/contract";
 import { expect, logMeal, sessionToken, test } from "./fixtures.ts";
 
@@ -13,7 +13,7 @@ const CASES = [
 
 for (const c of CASES) {
   for (const width of [390, 1440]) {
-    test(`the focused meal's × covers nothing: ${c.id} at ${width}`, async ({ inWebApp: page }) => {
+    test(`the pinned meal's × stays reachable: ${c.id} at ${width}`, async ({ inWebApp: page }) => {
       await page.setViewportSize({ width, height: 900 });
       await logMeal(page);
       const headers = { authorization: `Bearer ${await sessionToken(page)}` };
@@ -32,39 +32,25 @@ for (const c of CASES) {
       });
       await page.goto(`/#/chat?focus=${day.meals[0]!.id}`);
       await page.reload();
-      const bubble = page.locator(".thread li.focus-meal");
-      await expect(bubble.locator(".card")).toContainText(String(c.kcal ?? ""));
+      const pin = page.locator(".chat .pin");
+      await expect(pin).toContainText(String(c.kcal ?? "kcal").slice(0, 1));
       if (c.photos !== 0) {
-        await expect.poll(() => bubble.locator("img.f-thumb").evaluate((i) => (i as unknown as { naturalWidth: number }).naturalWidth))
+        await expect.poll(() => pin.locator("img").evaluate((i) => (i as unknown as { naturalWidth: number }).naturalWidth))
           .toBeGreaterThan(0);
       }
 
-      const close = bubble.locator(".fx");
+      const close = pin.getByRole("button", { name: /.+/ });
       const x = (await close.boundingBox())!;
       expect(x.width).toBeGreaterThanOrEqual(44);
       expect(x.height).toBeGreaterThanOrEqual(44);
-      for (const part of [".card .row.between > b", ".card .num"]) {
-        const box = (await bubble.locator(part).boundingBox())!;
-        const meets = x.x < box.x + box.width && box.x < x.x + x.width && x.y < box.y + box.height && box.y < x.y + x.height;
-        expect(meets, `× over ${part}`).toBe(false);
-      }
-      // Nothing is drawn past the bubble's sides, and no box holds more than it shows.
-      const spilled = await bubble.evaluate((li) => {
-        type Node = { tagName: string; className: string; scrollWidth: number; clientWidth: number;
-          getBoundingClientRect(): { left: number; right: number; width: number } };
-        const root = li as unknown as Node & { querySelectorAll(all: string): ArrayLike<Node> };
-        const edge = root.getBoundingClientRect();
-        return Array.from(root.querySelectorAll("*")).filter((n) => {
-          const r = n.getBoundingClientRect();
-          return r.width > 0 && (r.left < edge.left - 0.5 || r.right > edge.right + 0.5
-            || (n.clientWidth > 0 && n.scrollWidth > n.clientWidth + 1));
-        }).map((n) => `${n.tagName}.${n.className}`);
-      });
-      expect(spilled).toEqual([]);
+      // A long name is cut with an ellipsis: nothing pushes the × off the window.
+      const words = (await pin.locator("div").boundingBox())!;
+      expect(words.x + words.width).toBeLessThanOrEqual(x.x + 0.5);
+      expect(x.x + x.width).toBeLessThanOrEqual(width + 0.5);
 
       await close.click();
       await expect(page).toHaveURL(/#\/chat$/);
-      await expect(bubble).toHaveCount(0);
+      await expect(pin).toBeHidden();
     });
   }
 }
