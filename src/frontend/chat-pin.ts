@@ -6,14 +6,15 @@ export type Pin =
   | { state: "none" }
   | { state: "reply"; lineId: string; role: "user" | "assistant"; text: string }
   | { state: "correct"; meal: MealRecord }
-  /** `stash`: the draft that was in the field, given back when the edit ends. */
-  | { state: "edit"; lineId: string; text: string; stash: string };
+  /** `stash`: the draft that was in the field, given back when the edit ends. `quoted`: the line
+      the edited one replies to, which its new send replies to as well. */
+  | { state: "edit"; lineId: string; text: string; stash: string; quoted?: string };
 
 export type PinMove =
   | { to: "none" }
   | { to: "reply"; lineId: string; role: "user" | "assistant"; text: string }
   | { to: "correct"; meal: MealRecord }
-  | { to: "edit"; lineId: string; text: string; draft: string };
+  | { to: "edit"; lineId: string; text: string; draft: string; quoted?: string };
 
 const MOVES: Record<Pin["state"], readonly PinMove["to"][]> = {
   none: ["reply", "correct", "edit"],
@@ -31,6 +32,6 @@ export function movePin(pin: Pin, move: PinMove): Pin {
     case "none": return NO_PIN;
     case "reply": return { state: "reply", lineId: move.lineId, role: move.role, text: move.text };
     case "correct": return { state: "correct", meal: move.meal };
-    case "edit": return { state: "edit", lineId: move.lineId, text: move.text, stash: pin.state === "edit" ? pin.stash : move.draft };
+    case "edit": return { state: "edit", lineId: move.lineId, text: move.text, stash: pin.state === "edit" ? pin.stash : move.draft, ...(move.quoted !== undefined ? { quoted: move.quoted } : {}) };
   }
 }

@@ -18,6 +18,7 @@ import { confirmDelete } from "../panel.ts";
 import * as analytics from "../analytics.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
 import { queuedTurnAt } from "../../shared/outbox.ts";
+import { keepsALine } from "../../shared/results.ts";
 import { orderThread } from "../../shared/thread-order.ts";
 import { fromHistory, proposalLive, threadRows } from "../../shared/thread-rows.ts";
 import { logCopyFor } from "../../shared/app/log-copy.ts";
@@ -269,7 +270,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           if (meal.meal !== null) { li.append(mealCard(meal.meal, entry.kind === "photo")); menus.push({ li, actions: mealActions(meal.meal) }); }
           else li.append(el("p", "dl m", mealLine(null)));
         } else if (entry.kind === "text") {
-          menus.push({ li, actions: ownActions(entry.id, entry.text, entry.pendingId === null && entry.held === undefined) });
+          menus.push({ li, actions: ownActions(entry.id, entry.text, entry.pendingId === null && entry.held === undefined, entry.quote?.lineId) });
         }
         // "No" on her proposal (`chat-proposal-no`): his scripted "Dropped it." is HER bubble's
         // refused "Not logged" — her words stay, the results went, nothing reached the diary.
@@ -294,9 +295,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         } else if (entry === entries[lastProposing] && entry.id !== offerUnread && entry.kind === "text" && entry.pendingId !== held?.pendingId
           && next === undefined
           && !entries.some((e) => e.role === "assistant" && e.kind === "meal" && e.mealId === entry.pendingId)) {
-          const { id, text } = entry;
+          const { id, text, quote } = entry;
           li.classList.add("failed");
-          li.append(ts, aimed(li, failBadge(id, () => sendText(text, true), () => deleteLine(id))));
+          li.append(ts, aimed(li, failBadge(id, () => sendText(text, true, quote?.lineId), () => deleteLine(id))));
         } else if (entry.kind === "text" && entry.held === "failed") {
           // Held without access and its turn ended with no answer: her failed send. Resend is ONE
           // send that names this line; the server drops the line in the write that keeps the words.
@@ -311,6 +312,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
                 capturedAt: line.capturedAt ?? line.ts,
                 ...(line.focusMealId ? { focusMealId: line.focusMealId } : {}),
                 ...(line.focusMealNote ? { focusMealNote: true as const } : {}),
+                ...(line.quote ? { replyToLineId: line.quote.lineId } : {}),
               });
             }
             void flush();
@@ -368,8 +370,9 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       // Past its clock the offer is a failed send, never a card under a dead question: her words,
       // the red ! and Resend (`states-not-sent`), the same turn as the phone's.
       const words = askedWords;
-      const resend = (): void => { if (lockedSend()) return; setHeldProposal(null); sendText(words, true); };
       const line = asked.dataset.line;
+      const quoted = entries.flatMap((e) => (e.id === line && e.role === "user" && e.kind === "text" && e.quote ? [e.quote.lineId] : []))[0];
+      const resend = (): void => { if (lockedSend()) return; setHeldProposal(null); sendText(words, true, quoted); };
       const drop = (): void => { setHeldProposal(null); if (line === undefined) void draw(); else deleteLine(line); };
       asked.classList.add("failed");
       asked.querySelector(".tick")?.remove();
@@ -702,12 +705,12 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     return { quick, menu: () => [quick] };
   };
   /** Her own words. `editable`: nothing was made of them, so they may be typed again. */
-  const ownActions = (lineId: string, text: string, editable: boolean): Actions => {
+  const ownActions = (lineId: string, text: string, editable: boolean, quoted?: string): Actions => {
     const reply = replyActions(lineId, "user", text);
     return {
       quick: reply.quick,
       menu: () => [reply.quick, ...(outstandingTurn() !== null ? [] : [
-        ...(editable ? [{ label: mealCopyFor(lang).phoneEdit, go: () => { void setPin({ to: "edit", lineId, text, draft: words.value }); words.focus(); } }] : []),
+        ...(editable ? [{ label: mealCopyFor(lang).phoneEdit, go: () => { void setPin({ to: "edit", lineId, text, draft: words.value, ...(quoted !== undefined ? { quoted } : {}) }); words.focus(); } }] : []),
         { label: copy().phone.delete, bad: true, go: () => askDeleteLine(lineId) },
       ])],
     };
@@ -839,7 +842,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   };
 
   /** A starter or a suggestion is just the words — the same send the composer performs. */
-  const sendText = (text: string, retry = false): void => {
+  const sendText = (text: string, retry = false, replyToLineId?: string): void => {
     if (mealUpdating()) return;
     const meal = focusMeal();
     turn(async () => {
@@ -847,6 +850,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
         capturedAt: new Date().toISOString(),
         ...(meal !== null ? { focusMealId: meal.id } : {}),
+        ...(replyToLineId !== undefined ? { replyToLineId } : {}),
       }, retry);
       return saved;
     }, false);
@@ -937,13 +941,13 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       Delete, and her words never go back to the field. */
   const sendHers = async (
     entry: Parameters<typeof sendOrKeep>[0], retry = false,
-    onSafe?: () => void | Promise<void>, accepted?: () => void,
+    onSafe?: () => void | Promise<void>, accepted?: (r: MessageResponse | PhotoLast) => void,
   ): Promise<string | void> => {
     readerUp = null; // her own send lands her on the newest line
     const line = showBusy(entry);
     try {
       const said = await sendOrKeep(entry, {
-        onResult: (r) => { rememberLive(r); accepted?.(); }, onSent: line.sent, onDelivered: line.delivered, retry, ...(onSafe ? { onSafe } : {}),
+        onResult: (r) => { rememberLive(r); accepted?.(r); }, onSent: line.sent, onDelivered: line.delivered, retry, ...(onSafe ? { onSafe } : {}),
       });
       line.done();
       return said;
@@ -1037,7 +1041,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     armTell();
     // Send's NAME says what this press does — words, or the photos that are attached — because
     // the arrow does not.
-    send.setAttribute("aria-label", attached.length > 0 ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
+    send.setAttribute("aria-label", attached.length > 0 && pin.state !== "edit" ? COPY.sendPhoto : shellCopyFor(lang).composerSend);
     voice?.sync();
     return saveDraft();
   };
@@ -1069,23 +1073,21 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     pinBox.append(said, close);
   };
   /** What is typed stays with the composer; an empty one takes up the draft kept for the new place. */
+  /** Each place keeps its own draft. The field's is stored where it was typed, and the new place's
+      comes into the field, words and photos; nothing is carried over what a place already holds. */
   const movePlace = async (to: ReturnType<typeof chatDraftPlace>): Promise<void> => {
     if (to === draftPlace) return;
-    const from = draftPlace;
-    draftPlace = to;
-    attachKey = undefined;
-    if (uid === null) return;
+    if (uid === null) { draftPlace = to; attachKey = undefined; return; }
     try {
-      if (words.value.trim() !== "" || attached.length > 0) {
-        await chatDrafts.save(uid, to, words.value, photosUnknown ? null : draftPhotos());
-        await chatDrafts.clear(uid, from);
-        return;
-      }
+      await saveDraft();
       const kept = await chatDrafts.load(uid, to);
-      if (kept === null || draftPlace !== to || words.value !== "" || attached.length > 0) return;
-      words.value = kept.text;
-      attached = [...kept.photos];
-      attachKey = kept.photoKey;
+      draftPlace = to;
+      words.value = kept?.text ?? "";
+      // Photos on the wire stay listed: a send that fails hands them back.
+      attached = [...sendingPhotos, ...(kept?.photos ?? [])];
+      attachKey = kept?.photoKey;
+      draftDirty = false;
+      photosUnknown = false;
     } catch (err) {
       console.warn("chat draft: move failed", err);
     }
@@ -1191,6 +1193,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         // composer, and the repeat goes under the SAME key, so the meal gains them once. They leave
         // the draft only when the server answered 'attached'.
         const key = uploadKey!;
+        const sentPlace = draftPlace;
         // Durable BEFORE the POST, like the outbox write — but the key goes either way: the seal only
         // carries it across a reload, and a keyless send that lands with its answer lost is one no
         // later key can ever take back. Sealed only while the composer's list is still the sent one:
@@ -1206,6 +1209,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           // server's, and emptying the composer would drop it without a word (#1488).
           attached = attached.filter((f) => !files.includes(f));
           attachKey = undefined;
+          // The pin moved while it was out: the sent photos leave the draft they were stored in.
+          if (uid !== null && draftPlace !== sentPlace) {
+            const left = await chatDrafts.load(uid, sentPlace);
+            if (left !== null) await chatDrafts.save(uid, sentPlace, left.text, left.photos.filter((p) => !files.some((f) => f.name === p.name && f.size === p.size)));
+          }
           // The answered send IS a change: the photos left the composer, and after a reload that
           // restored the draft untouched the gate would otherwise hold this arm() back — the row
           // would stay, key and all, and the chip would be back at the next draw (#1476).
@@ -1256,7 +1264,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
       /** The send threw: the words go back, and the pin they were sent under. */
       const giveBack = async (): Promise<void> => {
         if (cleared && consumed) {
-          await setPin(sent.state === "edit" ? { to: "edit", lineId: sent.lineId, text, draft: words.value }
+          await setPin(sent.state === "edit" ? { ...sent, to: "edit", text, draft: words.value }
             : sent.state === "reply" ? { to: "reply", lineId: sent.lineId, role: sent.role, text: sent.text }
             : { to: "correct", meal: (sent as Extract<Pin, { state: "correct" }>).meal });
         }
@@ -1282,9 +1290,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           id: crypto.randomUUID(), userId: uid ?? "", kind: "text", text, photos: [],
           capturedAt: new Date().toISOString(),
           ...(meal !== null ? { focusMealId: meal.id } : {}),
-          ...(sent.state === "reply" ? { replyToLineId: sent.lineId } : {}),
-        }, false, clearForSend, () => { accepted = true; });
-        // The edited line goes only once the server has the new words; a failed delete keeps it.
+          ...(sent.state === "reply" ? { replyToLineId: sent.lineId }
+            : sent.state === "edit" && sent.quoted !== undefined ? { replyToLineId: sent.quoted } : {}),
+        }, false, clearForSend, (r) => { accepted = keepsALine(r); });
+        // The edited line goes only once the server keeps the new words; a failed delete keeps it.
         if (sent.state === "edit" && accepted) {
           await api(MESSAGE(sent.lineId), { method: "DELETE" }).catch((err: unknown) => console.warn("chat edit: the old line stays", err));
         }

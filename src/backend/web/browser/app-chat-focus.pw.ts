@@ -33,7 +33,8 @@ for (const c of CASES) {
       await page.goto(`/#/chat?focus=${day.meals[0]!.id}`);
       await page.reload();
       const pin = page.locator(".chat .pin");
-      await expect(pin).toContainText(String(c.kcal ?? "kcal").slice(0, 1));
+      // The whole figure, with whatever the language puts between its thousands.
+      await expect(pin).toContainText(c.kcal === undefined ? /kcal/ : new RegExp(String(c.kcal).split("").join("\\D?")));
       if (c.photos !== 0) {
         await expect.poll(() => pin.locator("img").evaluate((i) => (i as unknown as { naturalWidth: number }).naturalWidth))
           .toBeGreaterThan(0);

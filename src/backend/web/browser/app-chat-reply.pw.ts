@@ -61,7 +61,6 @@ test("Reply quotes the line over the field and in the bubble, and a tap on the q
   await expect(first).toBeInViewport();
 });
 
-// On a wide window the menu has no Cancel: a press outside or Escape closes it.
 test("a long quote widens a short reply up to the bubble's limit, and then ends in an ellipsis", async ({ inWebApp: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const long = "how much water should I drink on a day when I train twice and the weather outside is very warm?";
@@ -93,6 +92,7 @@ test("a long quote widens a short reply up to the bubble's limit, and then ends 
   expect(widths.cut).toBe(true);
 });
 
+// On a wide window the menu has no Cancel: a press outside or Escape closes it.
 test("the coach's line offers Reply alone, her own words Reply, Edit and Delete", async ({ inWebApp: page }) => {
   await asked(page, "is butter ok?");
   await theirs(page).click({ button: "right" });
@@ -260,4 +260,38 @@ test("a plain question on its way never says that a meal is updating", async ({ 
   } finally {
     release();
   }
+});
+
+test("each place keeps its own draft: pinning a meal and closing the pin overwrites neither", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", { headers: await bearer(page) });
+  const { meals } = (await day.json()) as { meals: { id: string }[] };
+  const go = (hash: string) => page.evaluate((h) => { Reflect.get(globalThis, "location").hash = h; }, hash);
+  await go("#/chat");
+  await field(page).fill("plain words");
+  await go(`#/chat?focus=${meals[0]!.id}`);
+  await expect(pin(page)).toBeVisible();
+  await expect(field(page)).toHaveValue("");
+  await field(page).fill("no rice");
+  await page.keyboard.press("Escape");
+  await expect(pin(page)).toBeHidden();
+  await expect(field(page)).toHaveValue("plain words");
+  await pick(page.locator(".thread li.mealb").last(), page, "Correct");
+  await expect(field(page)).toHaveValue("no rice");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(field(page)).toHaveValue("plain words");
+});
+
+test("an edited reply goes out replying to the same line", async ({ inWebApp: page }) => {
+  await asked(page, "is butter ok?");
+  const first = mine(page, "is butter ok?");
+  const id = await first.getAttribute("data-line");
+  await pick(first, page, "Reply");
+  await field(page).fill("why so?");
+  await send(page);
+  await pick(mine(page, "why so?"), page, "Edit");
+  await field(page).fill("why so much?");
+  const sent = posted(page);
+  await send(page);
+  expect((await sent).postDataJSON()).toMatchObject({ text: "why so much?", replyToLineId: id });
 });

@@ -921,6 +921,37 @@ test("Ask in Chat leaves attached photos where they are", async ({ inWebApp: pag
   await expect(page.locator(".chip")).toHaveCount(1);
 });
 
+/** Her reply whose offer is gone: no card and no answer under it, so it reads as a failed send. */
+const unanswered = (page: Page) => page.route("**/api/v1/messages?*", (r) => r.fulfill({
+  json: { entries: [{
+    id: "u1", seq: 1, ts: new Date().toISOString(), role: "user", kind: "text", text: "a banana", clientId: null, pendingId: "p1",
+    quote: { lineId: "coach-1", role: "assistant", text: "Was it cooked in oil?" },
+  }], before: null },
+}));
+const resentBody = async (page: Page) => {
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/messages"));
+  await resendFailed(page.locator(".thread li.me.failed"));
+  return (await sent).postDataJSON() as unknown;
+};
+
+test("Resend of a reply whose offer is gone keeps the quote", async ({ inWebApp: page }) => {
+  await unanswered(page);
+  await page.reload();
+  expect(await resentBody(page)).toMatchObject({ text: "a banana", replyToLineId: "coach-1" });
+});
+
+test("Resend of a reply whose offer timed out keeps the quote", async ({ inWebApp: page }) => {
+  await page.route("**/api/v1/meals/pending", (r) => r.fulfill({ json: { proposals: [{
+    kind: "proposed", pendingId: "p1", date: "2026-09-27", expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    analysis: { isFood: true, kcal: 214, protein_g: 9, carbs_g: 34, fat_g: 5, satfat_g: 3, fiber_g: 2, sugar_g: 12, sodium_mg: 80,
+      items: [{ name: "banana", grams: 100, confidence: "high" }], verdicts: {}, score: null },
+    verdictLabels: [], verdictInline: "",
+  }] } }));
+  await unanswered(page);
+  await page.reload();
+  expect(await resentBody(page)).toMatchObject({ text: "a banana", replyToLineId: "coach-1" });
+});
+
 test("a proposal past its clock stands with the timed-out line and no offers", async ({ inWebApp: page }) => {
   // `chat-expired`'s draw: the card stays, its buttons are gone, the line says why. The read-back
   // is stubbed to a proposal already past its expiresAt — what the server would answer a reload.
@@ -981,7 +1012,8 @@ const heldLine = (held: "waiting" | "failed") => ({
 });
 
 test("a held message that got no answer is a failed send; Resend is one send that names it", async ({ inWebApp: page }) => {
-  const line = { ...heldLine("failed"), capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true };
+  const quote = { lineId: "coach-1", role: "assistant", text: "Was it cooked in oil?" };
+  const line = { ...heldLine("failed"), capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, quote };
   const bodies: unknown[] = [];
   let deletes = 0;
   await page.route("**/api/v1/messages?**", (r) => r.fulfill({ json: { entries: bodies.length === 0 ? [line] : [], before: null } }));
@@ -994,7 +1026,7 @@ test("a held message that got no answer is a failed send; Resend is one send tha
   });
   await page.reload();
   await resendHeld(page);
-  await expect.poll(() => bodies).toEqual([{ text: "two boiled eggs", clientId: "held-1", replacesLineId: "held-1", capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, holdUnpaid: true }]);
+  await expect.poll(() => bodies).toEqual([{ text: "two boiled eggs", clientId: "held-1", replacesLineId: "held-1", capturedAt: WRITTEN, focusMealId: "meal-1", focusMealNote: true, replyToLineId: "coach-1", holdUnpaid: true }]);
   expect(deletes).toBe(0);
 });
 
