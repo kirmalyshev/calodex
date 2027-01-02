@@ -569,7 +569,7 @@ test("a kept correction waits while its meal updates, then goes", async ({ inWeb
     await page.evaluate((id) => { Reflect.get(globalThis, "location").hash = `#/chat?focus=${id}`; }, mealId);
     await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
 
-    await resend.click({ force: true });
+    await resend.click();
     await page.evaluate("dispatchEvent(new Event(\"online\"))");
     // Kept and waiting — the line, not the clock, proves the drain ran and held back.
     await expect(page.locator(".thread li.me.pending", { hasText: "half that" })).toBeVisible();
@@ -627,7 +627,7 @@ test("Resend of a timed-out proposal waits while its meal updates, and keeps the
     page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/messages")) posts++; });
     const offer = page.getByRole("button", { name: "Resend · Delete" });
     await expect(offer).toBeVisible();
-    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click({ force: true });
+    await page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first().click();
     // The update ends and draws the thread again. Not a re-entry: that reads the proposal back from
     // the server and would hide a dropped one. Still held, so the line still offers Delete.
     releaseUpdate();
@@ -757,7 +757,7 @@ test("Resend of a held line reads the running jobs first", async ({ inWebApp: pa
   const resend = page.locator(".thread li.me").getByRole("button", { name: "Resend", exact: true }).first();
   await expect(resend).toBeVisible();
   await runningElsewhere(page, mealId, () => "j1");
-  await resend.click({ force: true });
+  await resend.click();
   await expect(page.getByPlaceholder("This meal is updating")).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(net.posted).toEqual([]);
@@ -1414,4 +1414,6 @@ test("an offer stands under the words that asked for it: after a question, after
   await page.reload();
   await expect(meal.locator(".card")).toBeVisible();
   await expect(page.locator(".thread .card")).toHaveCount(1);
+  // A coach line between the words and their card is not a "No".
+  await expect(meal).not.toHaveClass(/refused/);
 });
