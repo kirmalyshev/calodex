@@ -3461,6 +3461,20 @@ describe("the typed line names the offer it made", () => {
     expect(line).toMatchObject({ pendingId: offers[0] });
   });
 
+  it("on a streamed send", async () => {
+    const token = await paying();
+    const res = await handle(new Request(url(ROUTES.messages), {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: NDJSON, authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text: words }),
+    }));
+    expect(res.headers.get("content-type")).toContain(NDJSON);
+    await res.text();
+    const { line, offers } = await lineAndOffer(token);
+    expect(offers).toHaveLength(1);
+    expect(line).toMatchObject({ pendingId: offers[0] });
+  });
+
   it("on a send that ran as a job", async () => {
     const token = await paying();
     startJobs(deps);
