@@ -3094,13 +3094,14 @@ function contract(name: string, make: () => Promise<Store>) {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
       const other = (await s.upsertDeviceUser(device(), "en")).userId;
+      const ids = [crypto.randomUUID(), crypto.randomUUID()].sort();
       const first = meal(u, {
-        id: "00000000-0000-4000-8000-000000000001", date: "2026-08-02", ts: "2026-08-02T08:00:00.000Z", logged_zone: "Europe/Berlin",
+        id: ids[0]!, date: "2026-08-02", ts: "2026-08-02T08:00:00.000Z", logged_zone: "Europe/Berlin",
       });
       const second = meal(u, {
-        id: "00000000-0000-4000-8000-000000000002", date: "2026-08-02", ts: "2026-08-02T09:00:00.000Z", logged_zone: "Europe/Berlin",
+        id: ids[1]!, date: "2026-08-02", ts: "2026-08-02T09:00:00.000Z", logged_zone: "Europe/Berlin",
       });
-      const oldest = meal(u, { id: "00000000-0000-4000-8000-000000000003", date: "2026-08-01", ts: "2026-08-01T09:00:00.000Z" });
+      const oldest = meal(u, { date: "2026-08-01", ts: "2026-08-01T09:00:00.000Z" });
       await s.insertMeal(second);
       await s.insertMeal(first);
       await s.insertMeal(oldest);
