@@ -182,7 +182,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (mine !== issued) return;
     if (offers !== null) { noteHeldOffers(offers.proposals); heldOffers = offers.proposals.filter((p) => p.held === true); }
     const entries = lastThreadEntries();
-    const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid && !liveSend(e.id));
+    // A turn the thread already holds is drawn from the thread alone: a reload can land between the
+    // server storing the line and this page dropping its copy, which the next drain does.
+    const storedSends = new Set(entries.flatMap((e) => e.role === "user" && e.kind === "text" && e.clientId !== null ? [e.clientId] : []));
+    const keptLines = uid === null ? [] : outbox.entries.filter((e) => e.userId === uid && !liveSend(e.id) && (e.held !== undefined || !storedSends.has(e.id)));
     /** A line that proposed a meal and has neither a card nor an answer under it, offers unread: not timed out. */
     const last = entries.findLastIndex((e) => e.role === "user" && e.kind === "text" && e.pendingId !== null);
     const proposing = entries[last];
