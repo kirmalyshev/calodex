@@ -295,3 +295,16 @@ test("an edited reply goes out replying to the same line", async ({ inWebApp: pa
   await send(page);
   expect((await sent).postDataJSON()).toMatchObject({ text: "why so much?", replyToLineId: id });
 });
+
+test("a line that corrected a meal offers no Edit", async ({ inWebApp: page }) => {
+  await logMeal(page);
+  const day = await page.request.get("/api/v1/diary/day", { headers: await bearer(page) });
+  const { meals } = (await day.json()) as { meals: { id: string }[] };
+  const res = await page.request.post("/api/v1/messages", {
+    headers: await bearer(page), data: { text: "half of that", focusMealId: meals[0]!.id, clientId: crypto.randomUUID(), capturedAt: new Date().toISOString() },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  await page.reload();
+  await mine(page, "half of that").click({ button: "right" });
+  await expect(items(page)).toHaveText(["Reply", "Delete"]);
+});

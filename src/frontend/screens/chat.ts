@@ -270,7 +270,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
           if (meal.meal !== null) { li.append(mealCard(meal.meal, entry.kind === "photo")); menus.push({ li, actions: mealActions(meal.meal) }); }
           else li.append(el("p", "dl m", mealLine(null)));
         } else if (entry.kind === "text") {
-          menus.push({ li, actions: ownActions(entry.id, entry.text, entry.pendingId === null && entry.held === undefined, entry.quote?.lineId) });
+          menus.push({ li, actions: ownActions(entry.id, entry.text, entry.editable === true, entry.quote?.lineId) });
         }
         // "No" on her proposal (`chat-proposal-no`): his scripted "Dropped it." is HER bubble's
         // refused "Not logged" — her words stay, the results went, nothing reached the diary.
