@@ -27,7 +27,7 @@ import { attemptOf } from "./outbox.ts";
 import { keepsALine } from "./results.ts";
 import type { ConfirmMealResult, HandleTextResult, MealLogged, MealProposed, RefusedTurn, TargetGone } from "./results.ts";
 import {
-  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, livePendings, retirablePendings,
+  fromHistory, keepsItsWords, landedLine, lastMealId, mealIdOf, oneLiveProposal, pendingIdOf, reconcilePage, unansweredFor, livePendings, retirablePendings,
   threadReducer, type ThreadEntry,
 } from "./thread.ts";
 
@@ -564,7 +564,7 @@ export function createChatCore(deps: ChatCoreDeps): ChatCore {
         if (!inflightIds.has(asked)) {
           // Only a landed PROPOSAL earns a notice; a question or an answered turn has nothing to
           // say, and no profile round trip to pay while the composer waits on `end()`.
-          if (landedLine(state.entries, asked)?.pendingId) {
+          if (unansweredFor(state.entries, asked) !== null) {
             edit((prev) => threadReducer(prev, { kind: "unanswered", clientId: asked }));
             deps.restore?.(body, asked);
           }

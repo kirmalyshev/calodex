@@ -43,6 +43,7 @@ function harness(o: {
   waiting?: () => boolean;
   inflight?: (active: boolean) => void;
   profileFn?: () => ProfileResponse | null;
+  restore?: (words: string) => void;
 } = {}) {
   const fake = { pages: o.pages ?? [], refreshes: 0, cancelled: [] as string[] };
   const client: ChatClient = {
@@ -65,6 +66,7 @@ function harness(o: {
     cache: { putChat: () => {}, putMeals: () => {} },
     seed: null,
     uid: () => `c${++n}`,
+    ...(o.restore ? { restore: o.restore } : {}),
     ...(o.enqueue ? { enqueue: o.enqueue } : {}),
     ...(o.waiting ? { waiting: o.waiting } : {}),
     ...(o.inflight ? { onInflight: o.inflight } : {}),
@@ -721,6 +723,21 @@ describe("two held lines answered after a purchase: an offer, then not food", ()
     await core.landed(offer, { id: "c-1", text: "two eggs and toast" });
     await again(core);
     expect(drawn(core)).toEqual(want);
+  });
+
+  it("keeps the words out of the box when a send fails after its offer is on screen", async () => {
+    const landed = { ...line("1", 1, "two eggs and toast", "p-eggs"), clientId: "c1" };
+    const restored: string[] = [];
+    const sent = deferred<HandleTextResult>();
+    const { core } = harness({
+      pages: [page([landed])], pendings: async () => ({ proposals: [offer] }),
+      send: () => sent.promise, restore: (words) => restored.push(words),
+    });
+    const sending = core.send("two eggs and toast");
+    core.refresh(); await settle();
+    sent.reject(offline); await sending;
+    expect(errors(core)).toEqual([]);
+    expect(restored).toEqual([]);
   });
 
   for (const action of ["confirm", "cancel"] as const) {

@@ -58,8 +58,12 @@ export function mergeThread(page: ThreadEntry[], prev: ThreadEntry[], inflight: 
   for (const e of live) {
     const id = pendingIdOf(e);
     const at = id === null ? -1 : thread.findLastIndex((l) => l.role === "user" && l.pendingId === id);
-    if (at < 0) below.push(e);
-    else thread.splice(at + 1, 0, e);
+    if (at < 0) { below.push(e); continue; }
+    thread.splice(at + 1, 0, e);
+    // The offer is the answer a failed send missed, so a notice about that line goes.
+    const line = thread[at]!;
+    const notice = line.role === "user" ? thread.findIndex((l) => l.id === `unanswered:${line.clientId}`) : -1;
+    if (notice >= 0) thread.splice(notice, 1);
   }
   return [...thread, ...below];
 }
@@ -165,7 +169,8 @@ export function unansweredFor(entries: ThreadEntry[], clientId: string): ThreadE
   const line = landedLine(entries, clientId);
   const proposed = line?.pendingId;
   if (!proposed) return null;
-  if (entries.some((e) => e.role === "card" && e.mealId === proposed)) return null;
+  // Logged, or still offered under the words: either way the send was answered.
+  if (entries.some((e) => (e.role === "card" && e.mealId === proposed) || pendingIdOf(e) === proposed)) return null;
   return { id: `unanswered:${clientId}`, role: "error", kind: "unanswered" };
 }
 
