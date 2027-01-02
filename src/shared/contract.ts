@@ -166,6 +166,12 @@ export interface Limits {
   maxUploadBytes: number;
   maxPhotosPerMeal: number;
   /**
+   * The longest typed message or caption this server takes, as `text.length` counts it (UTF-16
+   * code units); longer is a 400. Absent from an older server: the client then checks nothing
+   * before a send and shows the refusal.
+   */
+  maxTextChars?: number;
+  /**
    * Photos an ENTITLED account may have analyzed today; zero means no daily cap on this server.
    * Without an entitlement the number is moot — `subscriptionRequired` is the whole story — and it is sent
    * unconditionally because the app must never work it out: the server decides the tier.
@@ -1428,6 +1434,9 @@ export type ChatEntry =
   | {
     id: string; seq: number; ts: string; role: "user"; kind: "text"; text: string;
     clientId: string | null; pendingId: string | null; held?: "waiting" | "failed"; quote?: ChatQuote;
+    /** This line changed nothing: no meal, no offer made, none corrected or moved. A client offers
+        Edit only with it; a line the server cannot tell about has none. */
+    editable?: true;
     /** On a held line waiting or failed: when the words were typed, and the meal they named. */
     capturedAt?: string; focusMealId?: string; focusMealNote?: true;
   }

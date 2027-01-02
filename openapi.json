@@ -6161,6 +6161,11 @@
               "quote": {
                 "$ref": "#/components/schemas/ChatQuote"
               },
+              "editable": {
+                "type": "boolean",
+                "const": true,
+                "description": "This line changed nothing: no meal, no offer made, none corrected or moved. A client offers Edit only with it; a line the server cannot tell about has none."
+              },
               "capturedAt": {
                 "type": "string",
                 "description": "On a held line waiting or failed: when the words were typed, and the meal they named."
@@ -8674,6 +8679,10 @@
           },
           "maxPhotosPerMeal": {
             "type": "number"
+          },
+          "maxTextChars": {
+            "type": "number",
+            "description": "The longest typed message or caption this server takes, as `text.length` counts it (UTF-16 code units); longer is a 400. Absent from an older server: the client then checks nothing before a send and shows the refusal."
           },
           "dailyPhotoCap": {
             "type": "number",

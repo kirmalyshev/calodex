@@ -207,6 +207,8 @@ describe("onboarding", () => {
     const userId = await onboard();
     const view = (await profileView(deps, userId))!;
     expect(view.limits.maxPhotosPerMeal).toBe(CONFIG.maxPhotosPerMeal);
+    // The bound the message and caption routes refuse over, so a client can say it before a send.
+    expect(view.limits.maxTextChars).toBe(MAX_USER_LINE);
     expect(view.limits.maxUploadBytes).toBe(CONFIG.maxUploadBytes);
 
     // And it tracks the config rather than a constant that happens to match today.

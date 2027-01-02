@@ -6,7 +6,7 @@
 // re-ask, and the target-weight one is a safety guard — a client that decided to skip it would
 // simply be told no.
 
-import { MAX_PROFILE_TEXT,
+import { MAX_USER_LINE, MAX_PROFILE_TEXT,
   BARRIERS, COUNTED_BEFORE, DIETS, LANGS, MEDICAL_TAGS, PACES, RESTRICTION_TAGS, SEXES, SITUATIONS, STREAK_GOALS, STRUGGLES, UNITS,
   againstGoal, checkTargetWeight, explainTargets,
   ageFrom, isAcceptableWeightKg, isDietTag, isMedicalTag, dateMinus, localDate, migrateActivityLevel, offerMath,
@@ -46,6 +46,8 @@ async function limitsOf(deps: EngineDeps, userId: string, entitled: boolean): Pr
   return {
     maxUploadBytes: deps.config.maxUploadBytes,
     maxPhotosPerMeal: deps.config.maxPhotosPerMeal,
+    // The constant the routes refuse with (`text too long`, `caption too long`).
+    maxTextChars: MAX_USER_LINE,
     // The SAME function and the SAME count `checkCaps` refuses with. Anything else here is the
     // app promising an allowance the server will not honour.
     dailyPhotoCap: dailyPhotoCap(deps.config),
