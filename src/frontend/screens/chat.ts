@@ -88,6 +88,8 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const focusId = new URLSearchParams(location.hash.split("?")[1] ?? "").get("focus");
   const focusMeal = focusId === null || me === null ? null
     : (await findMeal(focusId, me.timezone).catch(() => null))?.meal ?? null;
+  // A meal opened for correcting stands at the end of the thread, wherever she was reading.
+  if (focusMeal !== null) readerUp = null;
   // Where this composer sends is where its unfinished state belongs: plain chat, or this one meal.
   // An unfound focus falls back to plain exactly as the send below does.
   const draftPlace = chatDraftPlace(focusMeal?.id ?? null);
