@@ -915,12 +915,12 @@ test("Ask in Chat comes back when the turn ends, with the sheet still open", asy
 
 test("Ask in Chat leaves attached photos where they are", async ({ inWebApp: page }) => {
   await page.locator('input[type="file"]').setInputFiles(FIXTURE);
-  await expect(page.locator(".chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
   const sent = page.waitForRequest((r) => r.method() === "POST" && /\/(messages|meals\/photo)$/.test(r.url()));
   await (await searchFor(page, "half a bowl")).press("Enter");
   expect((await sent).url()).toMatch(/\/messages$/);
   await expect(page.locator(".prop .card")).toBeVisible();
-  await expect(page.locator(".chip")).toHaveCount(1);
+  await expect(page.locator(".tray .thumb")).toHaveCount(1);
 });
 
 /** Her reply whose offer is gone: no card and no answer under it, so it reads as a failed send. */

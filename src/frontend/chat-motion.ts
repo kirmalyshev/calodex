@@ -28,8 +28,10 @@ export function arrive(li: HTMLElement, from?: DOMRect): void {
   if (still()) { li.animate([{ opacity: 0 }, { opacity: 1 }], M.reducedMs); return; }
   const bubble = li.querySelector<HTMLElement>(":scope > .say > .bub") ?? li;
   if (from === undefined) {
-    bubble.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }],
-      { ...SLIDE, delay: Math.max(0, landsAt - performance.now()), fill: "backwards" });
+    // One that waits only fades: an offset held below the last row would stretch the scroll height.
+    const delay = Math.max(0, landsAt - performance.now());
+    bubble.animate([{ opacity: 0, transform: delay > 0 ? "none" : "translateY(16px)" }, { opacity: 1, transform: "none" }],
+      { ...SLIDE, delay, fill: "backwards" });
     return;
   }
   landsAt = performance.now() + M.send.ms;

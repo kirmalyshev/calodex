@@ -37,9 +37,9 @@ test("the field grows with the words up to its limit of lines, then scrolls", as
 
 test("dropped and pasted files join the chosen ones, and a wrong one is named among them", async ({ inWebApp: page }) => {
   await pick(page, "first.png");
-  await carry(page, ".thread", "dragover", ["second.png"]);
+  await carry(page, ".chat", "dragover", ["second.png"]);
   await expect(page.locator(".droplayer")).toContainText("Drop a photo here");
-  await carry(page, ".thread", "drop", ["second.png", "menu.pdf"]);
+  await carry(page, ".chat", "drop", ["second.png", "menu.pdf"]);
   await expect(page.locator(".droplayer")).toBeHidden();
   await carry(page, ".compose .box", "paste", ["third.png"]);
   await expect(good(page).locator("img")).toHaveCount(3);
