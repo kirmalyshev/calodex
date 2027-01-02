@@ -276,10 +276,13 @@ function mealWithWords(m: MealRecord | undefined, lang: Lang): MealRecord | null
 
 async function chatPage(deps: EngineDeps, userId: string, opts: { before?: number | null; limit?: number }) {
   const limit = Math.min(PAGE_MAX, Math.max(1, opts.limit ?? PAGE_DEFAULT));
-  // One more than asked, to know whether an older page exists without a second query.
-  const rows = await deps.store.chatBefore(userId, opts.before ?? null, limit + 1);
-  const more = rows.length > limit;
-  const page = rows.slice(0, limit).reverse();
+  // Two more than asked: the line a page may take along, and whether an older page exists behind it.
+  const rows = await deps.store.chatBefore(userId, opts.before ?? null, limit + 2);
+  // A typed line's meal and the answer about it are one row on screen, so a page keeps them together.
+  const [oldest, older] = [rows[limit - 1], rows[limit]];
+  const take = oldest?.role === "assistant" && oldest.kind === "text" && older?.role === "user" && older.pendingId ? limit + 1 : limit;
+  const more = rows.length > take;
+  const page = rows.slice(0, take).reverse();
   const ids = [...new Set(page.flatMap((m) => (m.kind === "meal" && m.mealId ? [m.mealId] : [])))];
   const meals = new Map((await judged(deps, userId, await deps.store.getMeals(userId, ids))).map((m) => [m.id, m]));
   // The meal arm's verdict words are composed here — the account's language — because the bundle
