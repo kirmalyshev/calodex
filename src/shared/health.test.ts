@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   HEALTH_FIELDS, HEALTH_GROUPS, MEAL_NUTRIENTS, aggregateDays, emptyHealthDay, fieldsWithData,
-  healthDayIsEmpty, healthField, mealHasNutrition, metricTrend, sanitizeHealthDay,
+  healthDayIsEmpty, healthField, mealFingerprint, mealHasNutrition, metricTrend, sanitizeHealthDay,
   type HealthSample,
 } from "./health.ts";
 import { formatHealthValue } from "./health-copy.ts";
@@ -403,5 +403,63 @@ describe("formatHealthValue", () => {
     expect(formatHealthValue(healthField("weight_kg")!, 93.75, "ru")).toBe("93,8кг");
     expect(formatHealthValue(healthField("exercise_minutes")!, 90, "ru")).toBe("1ч 30мин");
     expect(formatHealthValue(healthField("vo2max")!, 42.1, "en")).toBe("42.1ml/kg/min");
+  });
+});
+
+
+describe("mealFingerprint", () => {
+  const base = {
+    version: 2,
+    ts: "2026-08-01T12:34:56.000Z",
+    date: "2026-08-01",
+    logged_zone: "Europe/Berlin",
+    kcal: 500,
+    protein_g: 40,
+    carbs_g: 56,
+    fat_g: 8,
+    satfat_g: 2,
+    fiber_g: 1,
+    sugar_g: 0.1,
+    sodium_mg: 400,
+  };
+  const fingerprint = (meal: Record<string, unknown>) => mealFingerprint(meal as never);
+
+  test("is deterministic, short, and fixed across runtimes", () => {
+    expect(mealFingerprint(base)).toBe("55243f57");
+    expect(mealFingerprint({ ...base })).toBe("55243f57");
+  });
+
+  test("changes with the sample instant, day, zone, version, and each mirrored nutrient", () => {
+    const changes: [string, Record<string, unknown>][] = [
+      ["version", { version: 3 }],
+      ["ts", { ts: "2026-08-01T12:34:57.000Z" }],
+      ["date", { date: "2026-07-31" }],
+      ["logged_zone", { logged_zone: "America/New_York" }],
+      ["kcal", { kcal: 501 }],
+      ["protein_g", { protein_g: 41 }],
+      ["carbs_g", { carbs_g: 57 }],
+      ["fat_g", { fat_g: 9 }],
+      ["satfat_g", { satfat_g: 3 }],
+      ["fiber_g", { fiber_g: 2 }],
+      ["sugar_g", { sugar_g: 0.2 }],
+      ["sodium_mg", { sodium_mg: 401 }],
+    ];
+    for (const [field, patch] of changes) {
+      expect(fingerprint({ ...base, ...patch })).not.toBe(mealFingerprint(base));
+    }
+  });
+
+  test("ignores verdicts, focus, the open question, and photo metadata", () => {
+    const ignored: [string, Record<string, unknown>][] = [
+      ["verdicts", { verdicts: { weight: "bad", sodium: "warn" } }],
+      ["focus", { focus: { minutes: 20, completed: true } }],
+      ["question", { question: { text: "Was this half?", options: ["Yes", "No"] } }],
+      ["photo count", { photos: 3 }],
+      ["photo compression", { photo_compression: 0.7 }],
+      ["photo edge", { photo_max_edge: 1200 }],
+    ];
+    for (const [field, patch] of ignored) {
+      expect(fingerprint({ ...base, ...patch }), field).toBe(mealFingerprint(base));
+    }
   });
 });

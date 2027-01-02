@@ -434,3 +434,38 @@ export type MealNutrition = { [K in MealNutrientSpec["key"]]: number };
 export function mealHasNutrition(meal: MealNutrition): boolean {
   return MEAL_NUTRIENTS.some((n) => (Number(meal[n.key]) || 0) > 0);
 }
+
+export type MealFingerprintInput = MealNutrition & {
+  ts: string;
+  date: string;
+  version?: number | null;
+  logged_zone?: string | null;
+};
+
+export type MealMirrorRow = MealFingerprintInput & {
+  id: string;
+  version: number;
+};
+
+export function mealFingerprint(meal: MealFingerprintInput): string {
+  const payload = JSON.stringify([
+    meal.version ?? 0,
+    meal.ts,
+    meal.date,
+    meal.logged_zone ?? "",
+    meal.kcal,
+    meal.protein_g,
+    meal.carbs_g,
+    meal.fat_g,
+    meal.satfat_g,
+    meal.fiber_g,
+    meal.sugar_g,
+    meal.sodium_mg,
+  ]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < payload.length; i++) {
+    h ^= payload.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
