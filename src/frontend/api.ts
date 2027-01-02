@@ -258,8 +258,10 @@ const STREAM: typeof NDJSON = "application/x-ndjson";
  * which the phone has drawn since #508 and this page now draws under the composer. Read with the
  * body's reader rather than `text()`, or nothing arrives until everything has.
  */
-export async function apiStream<T>(path: string, init: RequestInit = {}, onLine?: (line: unknown) => void): Promise<T> {
+export async function apiStream<T>(path: string, init: RequestInit = {}, onLine?: (line: unknown) => void, onOpen?: () => void): Promise<T> {
   const res = await call(path, { ...init, headers: { ...init.headers, accept: STREAM } });
+  // The response headers are the server's word that it has the turn: a stream writes a line on open.
+  onOpen?.();
   const reader = res.body?.getReader();
   if (!reader) throw new Error(`${init.method ?? "GET"} ${path}: no body`);
   const decoder = new TextDecoder();

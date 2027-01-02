@@ -29,6 +29,7 @@ const WEB_MODULES = new Set([
   "design.ts",
   "types.ts",
   "dates.ts",
+  "ticks.ts",            // a message's ticks — one table, no imports
   "health.ts",           // the field table and workout sums (#4960) — pure, on dates
   "health-copy.ts",      // the Health words the workout lines read — pure, on lang and health
   "workout-kinds.ts",

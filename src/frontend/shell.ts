@@ -31,6 +31,8 @@ import { heldPhotoWords, payCopyFor } from "../shared/app/pay-copy.ts";
 import { ico, tagx } from "../shared/ui/kit.ts";
 import { joinsQueue } from "../shared/outbox.ts";
 import { keptState, outcomeUnknown } from "../shared/results.ts";
+import { tickOfQueued } from "../shared/ticks.ts";
+import { tickEl } from "./chat-motion.ts";
 import { LANG_TAG, UNIT_KCAL, kcalNumbers, narrowLang, numbers, wholeNumbers } from "../shared/lang.ts";
 import { DIARY_RANGE_MAX_DAYS, mealCardQuery, type MealCardOptions } from "../shared/contract.ts";
 import { dateMinus, localDate, weekStart, windowStart } from "../shared/dates.ts";
@@ -678,11 +680,15 @@ export function keptLineEl(
   const copy = chatScreenCopyFor(lang);
   const state = keptState(e.held);
   const li = el(tag, `me ${state}${e.kind === "photo" ? " pic" : ""}`);
-  if (e.kind === "photo" && e.photos.length > 0) {
+  if (tag === "li" && e.kind === "photo" && e.photos.length > 1) {
+    li.append(albumEl(e.photos.map((photo) => blobSrc(photo))));
+    if (e.text !== null) li.append(el("p", "cap", e.text));
+  } else if (e.kind === "photo" && e.photos.length > 0) {
     const hero = el("div", "hero");
     const img = el("img", "") as HTMLImageElement;
     img.alt = "";
-    void blobSrc(e.photos[0]!).then((src) => { img.src = src; fitHero(hero, img, 4 / 3); });
+    // The thread's frame is the chat's fixed one; Home's follows the photo.
+    void blobSrc(e.photos[0]!).then((src) => { img.src = src; if (tag === "div") fitHero(hero, img, 4 / 3); });
     hero.append(img);
     li.append(hero);
     if (e.text !== null) li.append(el("p", "cap", e.text));
@@ -690,7 +696,11 @@ export function keptLineEl(
     li.append(el("p", "said", e.text ?? ""));
   }
   const ts = el("div", "ts", timeFmt(new Date(e.capturedAt)));
-  if (state === "pending") {
+  if (state === "pending" && tag === "li") {
+    // In the thread the words are grey under hers, and the clock stands beside the time.
+    ts.append(tickEl(tickOfQueued(e, outbox.sending) === "sent" ? "sent" : "sending"));
+    li.append(el("div", "dl", copy.waitingToSend), ts);
+  } else if (state === "pending") {
     const dl = el("div", "dl");
     dl.append(el("i", "ico i-clock"), copy.waitingToSend);
     li.append(dl, ts);
@@ -723,6 +733,18 @@ export function keptLineEl(
     li.append(dl, row);
   }
   return li;
+}
+
+/** A meal sent with several photos shows all of them, in one frame. */
+export function albumEl(sources: readonly Promise<string>[]): HTMLElement {
+  const album = el("div", `album ${sources.length > 4 ? "many" : `n${sources.length}`}`);
+  for (const source of sources) {
+    const img = el("img", "") as HTMLImageElement;
+    img.alt = "";
+    album.append(img);
+    void source.then((src) => { img.src = src; }).catch(() => { /* its cell draws the frame's paper */ });
+  }
+  return album;
 }
 
 /** A line's "13:05", in the ACCOUNT's zone, on Home and in Chat alike: the zone its meals are dated in. */
@@ -1031,6 +1053,9 @@ export async function sendOrKeep(
   entry: WebQueued,
   hooks?: {
     onLine?: (line: unknown) => void;
+    /** The request is going out, and then the server has it: the ticks of the line on screen. */
+    onSent?: () => void;
+    onDelivered?: () => void;
     onResult?: (r: MessageResponse | PhotoLast) => void;
     retry?: boolean;
     /** The turn is safe — durable in the outbox, or answered by the server. The composer may clear its draft. */
@@ -1091,7 +1116,8 @@ export async function sendOrKeep(
         outboxOrder.setComposerInFlight(true);
         let r: MessageResponse | PhotoLast;
         try {
-          r = await sendTurn(entry, hooks?.onLine, abort.signal);
+          hooks?.onSent?.();
+          r = await sendTurn(entry, hooks?.onLine, abort.signal, hooks?.onDelivered);
         } finally {
           outboxOrder.setComposerInFlight(false);
         }

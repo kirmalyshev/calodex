@@ -38,8 +38,8 @@ describe("the voice composer's sheet", () => {
     expect(shellCss).toMatch(/\.compose \{ display: flex; gap: 8px/);
   });
 
-  it("the paperclip mask is painted muted, not ink", () => {
-    expect(chatCss).toMatch(/\.chat \.compose \.ib:first-child \.ico \{[^}]*background: var\(--muted\)/);
+  it("the paperclip mask is painted ink, as the chat design draws it", () => {
+    expect(chatCss).toMatch(/\.chat \.compose \.ib:first-child \.ico \{[^}]*background: var\(--ink\)/);
   });
 
   it("the idle mic ring is 34px and the listening check glyph 18px", () => {
