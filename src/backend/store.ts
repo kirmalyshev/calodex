@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import type { ChatQuote, AppId, DistributionChannel, PushPlatform, CampaignStatus, CampaignTemplateKey, PushKind, Segment, PushOpenAction, SendKind, SendLogState } from "@eait/shared";
 import type { PromptSource } from "./llm/prompt.ts";
 import type {
-  DayTotals, ExampleTable, HealthDay, HealthWorkoutDay, Lang, MealAnalysis, MealRecord, NotificationCopy, NotificationCopySet,
+  DayTotals, ExampleTable, HealthDay, HealthWorkoutDay, Lang, MealAnalysis, MealMirrorRow, MealRecord, NotificationCopy, NotificationCopySet,
   StoredHealthWorkout,
   OnboardingContent, OnboardingContentSet,
   OnboardingEvent, OnboardingEventContext, OnboardingPlace, FirstVerdictArm, Profile, Provider, ChatEvent, ChatSpeaker, PushTemplateRow } from "@eait/shared";
@@ -2657,6 +2657,8 @@ export interface Store {
   deleteMeal(userId: string, mealId: string): Promise<boolean>;
   /** With each meal's `version`: the phone's mirror into Apple Health orders two copies by it. */
   mealsForDate(userId: string, date: string): Promise<VersionedMeal[]>;
+  /** The scalar fields a health mirror fingerprints, within `[from, to]`, ordered by date and id. */
+  mealMirrorRows(userId: string, from: string, to: string): Promise<MealMirrorRow[]>;
   /**
    * The meals dated within `[from, to]`, both inclusive, NEWEST first, at most `limit`.
    *

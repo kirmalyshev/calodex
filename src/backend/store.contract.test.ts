@@ -3090,6 +3090,40 @@ function contract(name: string, make: () => Promise<Store>) {
       expect((await s.getPending(other, m.id))?.id).toBe(m.id);
     });
 
+    it("reads meal mirror rows scoped, inclusive, and in date and id order", async () => {
+      const s = await open();
+      const u = (await s.upsertDeviceUser(device(), "en")).userId;
+      const other = (await s.upsertDeviceUser(device(), "en")).userId;
+      const first = meal(u, {
+        id: "00000000-0000-4000-8000-000000000001", date: "2026-08-02", ts: "2026-08-02T08:00:00.000Z", logged_zone: "Europe/Berlin",
+      });
+      const second = meal(u, {
+        id: "00000000-0000-4000-8000-000000000002", date: "2026-08-02", ts: "2026-08-02T09:00:00.000Z", logged_zone: "Europe/Berlin",
+      });
+      const oldest = meal(u, { id: "00000000-0000-4000-8000-000000000003", date: "2026-08-01", ts: "2026-08-01T09:00:00.000Z" });
+      await s.insertMeal(second);
+      await s.insertMeal(first);
+      await s.insertMeal(oldest);
+      await s.insertMeal(meal(u, { date: "2026-07-31" }));
+      await s.insertMeal(meal(u, { date: "2026-08-03" }));
+      await s.insertMeal(meal(other, { date: "2026-08-02" }));
+
+      const rows = await s.mealMirrorRows(u, "2026-08-01", "2026-08-02");
+      expect(rows.map((r) => [r.date, r.id])).toEqual([
+        ["2026-08-01", oldest.id],
+        ["2026-08-02", first.id],
+        ["2026-08-02", second.id],
+      ]);
+      expect(Object.keys(rows[1]!).sort()).toEqual([
+        "carbs_g", "date", "fat_g", "fiber_g", "id", "kcal", "logged_zone", "protein_g", "satfat_g", "sodium_mg", "sugar_g", "ts", "version",
+      ].sort());
+      expect(rows[1]).toMatchObject({
+        version: 0, ts: first.ts, logged_zone: "Europe/Berlin", kcal: first.kcal, protein_g: first.protein_g,
+        carbs_g: first.carbs_g, fat_g: first.fat_g, satfat_g: first.satfat_g, fiber_g: first.fiber_g,
+        sugar_g: first.sugar_g, sodium_mg: first.sodium_mg,
+      });
+    });
+
     it("moves a meal's version only on a write that changes the numbers (#2695)", async () => {
       const s = await open();
       const u = (await s.upsertDeviceUser(device(), "en")).userId;
@@ -3099,6 +3133,7 @@ function contract(name: string, make: () => Promise<Store>) {
       await s.updateMeal(u, m.id, { date: "2026-07-01" });
       await s.updateMeal(u, m.id, { question: null });
       expect((await s.getMealVersioned(u, m.id))!.version).toBe(v0);
+      expect((await s.mealMirrorRows(u, "2026-07-01", "2026-07-01")).find((r) => r.id === m.id)).toMatchObject({ date: "2026-07-01", version: v0 });
       expect(await s.updateMealIfVersion(u, m.id, { kcal: 5 }, v0)).toMatchObject({ kcal: 5 });
       expect((await s.getMealVersioned(u, m.id))!.version).toBe(v0 + 1);
     });
@@ -6791,6 +6826,7 @@ function mcpCredentials(name: string, make: (opts: StoreOptions) => Promise<Stor
       expect((await s.mealUndo(userId, connectionId, t.id))!).toMatchObject({ afterVersion: null, before: { id: m.id, kcal: 300 } });
       expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toEqual(was);
       expect((await s.getMealVersioned(userId, m.id))!.version).toBe(2);
+      expect((await s.mealMirrorRows(userId, m.date, m.date)).find((r) => r.id === m.id)?.version).toBe(2);
       const [p] = await s.getPhotos(userId, m.id);
       expect([...p!.bytes]).toEqual([...PHOTO.bytes]);
       expect(await s.restoreDeletedMeal(userId, connectionId, t.id, m.verdicts)).toBeNull();

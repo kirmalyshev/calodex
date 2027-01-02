@@ -7,7 +7,7 @@
 import type { AppId, DistributionChannel, MealReminders, ScreenTemplateDraft } from "@eait/shared";
 import { FOOD_SOURCE_IDS, FUNNEL_DIMENSIONS, ONBOARDING_PLACES, TRANSLATED_FOOD_LANGS, effectiveAcqSource, REFERRAL_ALPHABET, REFERRAL_CODE_LENGTH, dateMinus, emptyHealthDay, entitlementLive, foldSearchMarks, referralBonusEnd, healthScore, localDate, mealIsGuessed, migrateActivityLevel, pushSenderOf, signsIn } from "@eait/shared";
 import type {
-  DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
+  DayTotals, ExampleTable, FoodRef, HealthDay, Lang, MealMirrorRow, MealRecord, NotificationCopySet, OffProduct, StoredHealthWorkout,
   FunnelDimensions, FunnelFilters, OnboardingContentSet, OnboardingEvent,
   Profile, Provider, PushKind, PushTemplateRow, SavedMeal,
 } from "@eait/shared";
@@ -2869,6 +2869,27 @@ export function memoryStore(opts: StoreOptions = {}): Store {
         .filter((m) => m.user_id === userId && m.date === date)
         .sort((a, b) => a.ts.localeCompare(b.ts))
         .map((m) => ({ ...scored(clone(m)), version: versions.get(m.id) ?? 0 }));
+    },
+
+    async mealMirrorRows(userId, from, to): Promise<MealMirrorRow[]> {
+      return [...meals.values()]
+        .filter((m) => m.user_id === userId && m.date >= from && m.date <= to)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+        .map((m) => ({
+          id: m.id,
+          version: versions.get(m.id) ?? 0,
+          ts: new Date(m.ts).toISOString(),
+          date: m.date,
+          logged_zone: m.logged_zone ?? null,
+          kcal: m.kcal,
+          protein_g: m.protein_g,
+          carbs_g: m.carbs_g,
+          fat_g: m.fat_g,
+          satfat_g: m.satfat_g,
+          fiber_g: m.fiber_g,
+          sugar_g: m.sugar_g,
+          sodium_mg: m.sodium_mg,
+        }));
     },
 
     async mealsSince(userId, from, to, limit) {
