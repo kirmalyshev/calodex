@@ -449,9 +449,10 @@ describe("mealFingerprint", () => {
     }
   });
 
-  test("ignores verdicts, focus, the open question, and photo metadata", () => {
+  test("ignores verdicts and their targets, focus, the open question, and photo metadata", () => {
     const ignored: [string, Record<string, unknown>][] = [
       ["verdicts", { verdicts: { weight: "bad", sodium: "warn" } }],
+      ["targets behind the verdicts", { targets: { kcal: 1200 } }],
       ["focus", { focus: { minutes: 20, completed: true } }],
       ["question", { question: { text: "Was this half?", options: ["Yes", "No"] } }],
       ["photo count", { photos: 3 }],
