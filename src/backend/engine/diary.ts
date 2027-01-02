@@ -5,7 +5,7 @@ import { evaluateClosedDayBadgesOnce, unseenBadges } from "./milestones.ts";
 import { workoutDayMinutes,
   dateMinus, dayHealthScore, mealFingerprint, mealHasNutrition, weekAverage, weekStart, forgivingStreak, DIARY_WINDOW_DAYS, explainTargets, localDate, localTime, microGoals, verdictInlineText,
   verdictLabels, windowStart,
-  type AverageResponse, type DayResponse, type DiaryDay, type DiaryFingerprintsResponse, type DaysResponse, type IntakeDay, type MealFingerprint,
+  type AverageResponse, type DayResponse, type DiaryDay, type DiaryFingerprintsResponse, type DaysResponse, type IntakeDay, type MealDatesResponse, type MealFingerprint,
 } from "@eait/shared";
 import type { EngineDeps } from "./deps.ts";
 import { sumTotals } from "./meals.ts";
@@ -169,6 +169,25 @@ export async function diaryFingerprints(deps: EngineDeps, userId: string): Promi
     if (mealHasNutrition(row)) days[row.date]?.push({ id: row.id, h: mealFingerprint(row) });
   }
   return { today, days };
+}
+
+/**
+ * Which day each asked meal sits on NOW, by id (#1543) — the reconciliation question
+ * `diaryFingerprints`' eight days cannot answer: a meal moved between devices lands outside any
+ * fixed window, so "absent from the window" never meant "deleted". Every asked id is a key and
+ * `null` is the answer for one the caller does not hold — deleted and never-mine read identically,
+ * which is the scoping rule and not a loss.
+ *
+ * Read only: no badges, no writes, nothing billed. Ids are compared in lower case and answered as
+ * asked — an upper-case id arrives and leaves as its own key.
+ */
+export async function mealDates(deps: EngineDeps, userId: string, ids: string[]): Promise<MealDatesResponse | null> {
+  const profile = await deps.store.getProfile(userId);
+  if (!profile) return null;
+  const found = new Map((await deps.store.mealDates(userId, ids)).map((row) => [row.id, row.date]));
+  const dates: Record<string, string | null> = {};
+  for (const id of ids) dates[id] = found.get(id.toLowerCase()) ?? null;
+  return { dates };
 }
 
 /**

@@ -327,6 +327,13 @@ export const DIARY_WINDOW_DAYS = HEALTH_RETENTION_DAYS;
 export const DIARY_RANGE_MAX_DAYS = 31;
 
 /**
+ * The most meal ids `GET /v1/diary/meal-dates` answers in one call — a mirror's reconciliation
+ * batch (#1543). A contract constant like {@link DIARY_RANGE_MAX_DAYS}: not env-configured, so the
+ * shared package is already the single authority on both sides.
+ */
+export const MEAL_DATES_MAX_IDS = 50;
+
+/**
  * What the liveness probe answers.
  *
  * DECLARED HERE BECAUSE A SHELL SCRIPT PARSES IT. `scripts/screenshots.sh` reads `demo` to decide
@@ -665,6 +672,13 @@ export const ROUTES = {
    * {@link DiaryFingerprintsResponse}.
    */
   diaryFingerprints: "/v1/diary/fingerprints",
+  /**
+   * GET `?ids=<uuid>,<uuid>,…` — which day each asked meal sits on NOW, for a mirror reconciling
+   * its copy (#1543): {@link DiaryFingerprintsResponse}'s eight days cannot tell a moved meal from
+   * a deleted one, and this can. `dates` carries every asked id as an explicit key, `null` for one
+   * the caller does not hold. At most {@link MEAL_DATES_MAX_IDS} ids. Answers {@link MealDatesResponse}.
+   */
+  mealDates: "/v1/diary/meal-dates",
   /**
    * GET `?week=0..3` — the Monday-to-Sunday week that many weeks back (0 = this one): the daily
    * average over the days that have meals, those days' macros, and Apple Health's burned beside
@@ -2277,6 +2291,17 @@ export interface DiaryFingerprintsResponse {
   today: string;
   /** `YYYY-MM-DD` → that day's meals, oldest day first from `today - 7` through `today`. */
   days: Record<string, MealFingerprint[]>;
+}
+
+/**
+ * `GET /v1/diary/meal-dates` — every asked id is an explicit key, spelled exactly as it was sent
+ * (case included; the comparison lower-cases). `null` is "the caller holds no such meal": deleted,
+ * or never this account's — the two are deliberately indistinguishable, as they are wherever meals
+ * are scoped.
+ */
+export interface MealDatesResponse {
+  /** Asked id → the meal's current `YYYY-MM-DD`, or `null`. */
+  dates: Record<string, string | null>;
 }
 
 /** `GET /v1/milestones` — the wall. `badges` is every badge, in wall order. */

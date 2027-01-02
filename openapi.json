@@ -4176,6 +4176,70 @@
         ]
       }
     },
+    "/v1/diary/meal-dates": {
+      "get": {
+        "operationId": "get_mealDates",
+        "summary": "Which day each asked meal id sits on now, `null` where the caller holds no such meal — a mirror's moved-vs-deleted answer.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "description": "Comma-separated uuids, at most 50; every id answered as an explicit key.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MealDatesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not onboarded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/v1/diary/average": {
       "get": {
         "operationId": "get_average",
@@ -8914,6 +8978,26 @@
         ],
         "additionalProperties": false,
         "description": "A write refused because the meal's numbers changed under it (ieat-app#2695). A member of `Refusal`: its status comes from `REFUSAL_STATUS` (409) and `streamEnd`/`isRefusal` carry it with no special case."
+      },
+      "MealDatesResponse": {
+        "type": "object",
+        "properties": {
+          "dates": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Asked id → the meal's current `YYYY-MM-DD`, or `null`."
+          }
+        },
+        "required": [
+          "dates"
+        ],
+        "additionalProperties": false,
+        "description": "`GET /v1/diary/meal-dates` — every asked id is an explicit key, spelled exactly as it was sent (case included; the comparison lower-cases). `null` is \"the caller holds no such meal\": deleted, or never this account's — the two are deliberately indistinguishable, as they are wherever meals are scoped."
       },
       "MealFingerprint": {
         "type": "object",

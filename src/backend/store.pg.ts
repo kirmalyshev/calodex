@@ -2639,6 +2639,7 @@ export const SCOPE: Readonly<Record<string, Scoping>> = {
   pruneMealUndo: "unscoped",
   mealsForDate: 0,
   mealMirrorRows: 0,
+  mealDates: 0,
   mealsSince: 0,
   putPhotos: 0,
   appendPhotos: 0,
@@ -6228,6 +6229,16 @@ export async function postgresStore(
         sugar_g: num(r.sugar_g),
         sodium_mg: num(r.sodium_mg),
       }));
+    },
+
+    async mealDates(userId, mealIds) {
+      if (mealIds.length === 0) return [];
+      // The same hand-built literal as getMeals: only UUIDs reach the cast — a malformed id is
+      // dropped here too, because the ROUTE refusing it is what keeps a typo from reading as
+      // "deleted". The uuid cast itself is case-insensitive, which the port promises.
+      const literal = `{${mealIds.filter((id) => UUID.test(id)).join(",")}}`;
+      const rows = await sql`select id, date from meals where user_id = ${userId} and id = any(${literal}::uuid[])`;
+      return rows.map((r: Record<string, unknown>) => ({ id: String(r.id), date: String(r.date) }));
     },
 
     async mealsSince(userId, from, to, limit) {
