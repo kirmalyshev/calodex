@@ -66,6 +66,24 @@ export function fly(tiles: readonly { img: HTMLImageElement; from: DOMRect }[], 
   });
 }
 
+/** The thread's end by its layout: a row still on its way stretches `scrollHeight` past it. */
+export function toEnd(list: HTMLElement): void {
+  const last = list.lastElementChild as HTMLElement | null;
+  if (last === null) return;
+  const top = last.offsetTop - (last.offsetParent === list ? 0 : list.offsetTop);
+  const under = parseFloat(getComputedStyle(last).marginBottom) + parseFloat(getComputedStyle(list).paddingBottom);
+  list.scrollTop = top + last.offsetHeight + under - list.clientHeight;
+}
+
+/** A file that will not go rises with the others, shakes once and leaves (the board's timings). */
+export async function turnAway(node: HTMLElement): Promise<void> {
+  const out = { duration: M.thumbMs, fill: "forwards" as const };
+  await new Promise((r) => setTimeout(r, 400));
+  if (!still()) node.animate([0, -7, 6, -4, 0].map((x) => ({ transform: `translateX(${x}px)` })), M.shakeMs);
+  await new Promise((r) => setTimeout(r, 600));
+  await node.animate([{ opacity: 1 }, { opacity: 0, transform: still() ? "none" : "scale(.6)" }], out).finished.catch(() => {});
+}
+
 /** A thumbnail comes into the tray. */
 export function pop(node: Element): void {
   if (!still()) node.animate([{ transform: "scale(.6)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: M.thumbMs, easing: EASE });

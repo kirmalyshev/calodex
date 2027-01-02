@@ -188,7 +188,7 @@ const threadCss = `
   display: flex; align-items: center; justify-content: center; background: var(--ink); color: var(--surface); cursor: pointer; }
 .chat .thumb .x::after { content: ""; position: absolute; inset: -11px; }
 .chat .thumb .x .ico { width: 12px; height: 12px; }
-.chat .why { margin: 0; padding: 0 8px 6px; font-size: var(--quote-size); font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
+.chat .why { margin: 0; padding: 4px 8px 0; font-size: var(--quote-size); font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
 .chat .droplayer { position: absolute; inset: 8px; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
   border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--surface) 92%, transparent); pointer-events: none;
   animation: drop-in var(--drop-duration) ease-out; }

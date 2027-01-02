@@ -12,7 +12,7 @@ import { updateCopyFor } from "../../shared/app/update-copy.ts";
 import { homeCopyFor } from "../../shared/app/home-copy.ts";
 import { localDate } from "../../shared/dates.ts";
 import { moveDelivery, tickOfLine, type Delivery, type Tick } from "../../shared/ticks.ts";
-import { arrive, atPointer, dismissable, fly, onMenu, onSwipe, placeMenu, pop, popTick, rowTops, slide, stagger, tickEl } from "../chat-motion.ts";
+import { arrive, atPointer, dismissable, fly, onMenu, onSwipe, placeMenu, pop, popTick, rowTops, slide, stagger, tickEl, toEnd, turnAway } from "../chat-motion.ts";
 import { confirmDelete } from "../panel.ts";
 import * as analytics from "../analytics.ts";
 import { proposalLead } from "../../shared/app/proposal-lead.ts";
@@ -500,7 +500,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     jump.type = "button";
     jump.setAttribute("aria-label", copy().newest);
     jump.append(el("i", "ico i-chevron-down"), count);
-    const bottom = (): void => { list.scrollTop = list.scrollHeight; };
+    const bottom = (): void => toEnd(list);
     const news = (): string[] => [...list.querySelectorAll<HTMLElement>(":scope > li.them[data-key]:not(.opts, .sug)")].map((li) => li.dataset.key!);
     const arrow = (): void => {
       jump.hidden = readerUp === null;
@@ -902,22 +902,36 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     ts.append(tickMark(delivery.state));
     mine.append(ts);
     const line = { key, photo, done: false, rows: [mine] };
+    // The tray and its caption leave in the same step the bubble comes, so the thread moves once.
+    const composed = photo && sendingPhotos.length > 0;
     // Read before the tray empties: the photos fly from there into their cells.
-    const tiles = photo ? [...chips.querySelectorAll<HTMLImageElement>(".thumb:not(.bad) img")].map((img) => ({ img, from: img.getBoundingClientRect() })) : [];
+    const tiles = composed ? [...chips.querySelectorAll<HTMLImageElement>(".thumb:not(.bad) img")].map((img) => ({ img, from: img.getBoundingClientRect() })) : [];
     if (list !== null) {
       busy = line;
       // To the end first: rows sliding the whole way a reader was up stretch the scroll height, and the
       // next jump to the end (the answer's dots) lands past it, with her bubble flying down from the top.
-      list.scrollTop = list.scrollHeight;
+      toEnd(list);
       const tops = rowTops(list);
+      const above = list.lastElementChild as HTMLElement | null;
+      if (composed) {
+        chips.replaceChildren();
+        chips.hidden = true;
+        whys.replaceChildren();
+        if (words.value.trim() === (entry.text ?? "")) words.value = "";
+      }
       list.append(mine);
-      list.scrollTop = list.scrollHeight;
+      toEnd(list);
+      // How far the lines above have to go up: her photo bubble comes the same way, from under them.
+      const was = tops.get(above?.dataset.key ?? "");
+      const rise = composed && was !== undefined ? was - above!.getBoundingClientRect().top : 0;
       for (const li of list.querySelectorAll<HTMLElement>(":scope > li[data-key]")) {
         const top = tops.get(li.dataset.key!);
         if (top !== undefined) slide(li, top);
       }
+      // Aimed before the bubble is offset: at where its cells end up.
       if (tiles.length > 0) fly(tiles, [...mine.querySelectorAll(":scope > .album > img, :scope > .hero")]);
-      else arrive(mine, from);
+      if (rise > 0) slide(mine, mine.getBoundingClientRect().top + rise);
+      else if (tiles.length === 0) arrive(mine, from);
     }
     const move = (to: Tick): void => {
       const next = moveDelivery(delivery, { to, attempt: entry.id });
@@ -939,7 +953,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         line.rows.push(theirs);
         const current = mine.parentElement!;
         current.append(theirs);
-        if (readerUp === null) current.scrollTop = current.scrollHeight;
+        if (readerUp === null) toEnd(current);
         arrive(theirs);
       },
       done: () => { line.done = true; },
@@ -1027,10 +1041,11 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     for (const b of wrap.querySelectorAll<HTMLButtonElement>(".fs-tell")) b.disabled = lockedSend();
     for (const x of chips.querySelectorAll<HTMLButtonElement>("button")) x.disabled = lockedSend();
   };
-  /** What was picked and will not go, each said by name until it is removed or the next send. */
-  let refused: { file: File; why: string }[] = [];
+  /** What was picked and will not go: its tile shakes and leaves, its line stays until the next pick
+      or send. */
+  let refused: { file: File; why: string; left?: true }[] = [];
   const whys = el("div", "whys");
-  comp.form.insertBefore(whys, chips.nextSibling);
+  comp.form.insertBefore(whys, chips);
   // One node a file for as long as it is listed: a redraw at every keystroke would reload its picture.
   const thumbs = new WeakMap<File, HTMLElement>();
   const thumb = (f: File, bad: boolean): HTMLElement => {
@@ -1038,20 +1053,29 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
     if (node !== undefined && node.classList.contains("bad") === bad) return node;
     node = el("span", bad ? "thumb bad" : "thumb");
     node.title = f.name;
-    if (bad) node.append((f.name.includes(".") ? f.name.split(".").pop()! : "?").toUpperCase().slice(0, 4));
-    else {
+    if (bad) {
+      node.append((f.name.includes(".") ? f.name.split(".").pop()! : "?").toUpperCase().slice(0, 4));
+      void turnAway(node).then(() => {
+        for (const r of refused) if (r.file === f) r.left = true;
+        arm();
+      });
+    } else {
       const img = el("img", "") as HTMLImageElement;
       img.alt = f.name;
       void blobSrc(f).then((src) => { img.src = src; });
       node.append(img);
+    }
+    if (bad) {
+      thumbs.set(f, node);
+      pop(node);
+      return node;
     }
     const x = el("button", "x") as HTMLButtonElement;
     x.type = "button";
     x.setAttribute("aria-label", fill(shellCopyFor(lang).removeFile, { name: f.name }));
     x.append(el("i", "ico i-x"));
     x.addEventListener("click", () => {
-      if (bad) refused = refused.filter((r) => r.file !== f);
-      else { attached = attached.filter((a) => a !== f); attachKey = undefined; draftDirty = true; }
+      attached = attached.filter((a) => a !== f); attachKey = undefined; draftDirty = true;
       arm();
     });
     node.append(x);
@@ -1063,7 +1087,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const tooLong = (): boolean => words.value.trim().length > (me?.limits.maxTextChars ?? Infinity);
   const arm = (): Promise<void> => {
     // Photos on the wire are in her bubble; a failed send lists them again.
-    const listed = [...attached.filter((f) => !sendingPhotos.includes(f)).map((f) => thumb(f, false)), ...refused.map((r) => thumb(r.file, true))];
+    const listed = [...attached.filter((f) => !sendingPhotos.includes(f)).map((f) => thumb(f, false)), ...refused.filter((r) => !r.left).map((r) => thumb(r.file, true))];
     if (listed.length !== chips.children.length || listed.some((n, i) => chips.children[i] !== n)) chips.replaceChildren(...listed);
     for (const x of chips.querySelectorAll<HTMLButtonElement>(".x")) x.disabled = lockedSend();
     chips.hidden = listed.length === 0;
@@ -1182,10 +1206,10 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
   const attach = (files: File[]): void => {
     const max = me?.limits.maxPhotosPerMeal ?? Infinity;
     const stored = focusMeal()?.photos ?? 0;
-    const { take, refused: no } = sortPicked(files, max - stored - attached.length);
+    const { take, refused: no } = sortPicked(files, max - stored - draftPhotos().length);
     // A meal that already holds photos is full sooner than one send is: the count is the meal's then.
     const full = max === Infinity ? "" : stored > 0 ? fill(COPY.photosMax, { n: wholeNumbers(lang)(max) }) : countText(lang)(copy().photoLimit, max);
-    refused = [...refused, ...no.map((r) => ({ file: r.file, why: r.why === "kind" ? COPY.refusals["unsupported-image"]! : full }))];
+    refused = [...no.map((r) => ({ file: r.file, why: r.why === "kind" ? COPY.refusals["unsupported-image"]! : full }))];
     if (take.length > 0) {
       attached = [...attached, ...take];
       attachKey = undefined;
@@ -1250,7 +1274,7 @@ export async function chatScreen(frame: Frame): Promise<HTMLElement> {
         attached = attached.filter((f) => f !== heavy);
         attachKey = undefined;
         draftDirty = true;
-        refused = [{ file: heavy, why: COPY.photoTooLarge }];
+        refused = [...refused, { file: heavy, why: COPY.photoTooLarge }];
         await arm();
         return;
       }
