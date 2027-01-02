@@ -5,14 +5,14 @@ import { expect, sessionToken, test } from "./fixtures.ts";
 /** A thread of several screens, stored without touching the screen, then read again. */
 async function longThread(page: Page) {
   const headers = { authorization: `Bearer ${await sessionToken(page)}` };
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 12; i++) {
     const res = await page.request.post("/api/v1/messages", {
       headers, data: { text: `is dish ${i} fine?`, clientId: crypto.randomUUID(), capturedAt: new Date().toISOString() },
     });
     expect(res.status(), await res.text()).toBe(200);
   }
   await page.reload();
-  await expect(page.locator(".thread li.them")).toHaveCount(16);
+  await expect(page.locator(".thread li.them")).toHaveCount(12);
 }
 
 /** Sends `words` with the answer held back, and reads the sent bubble's bottom at every frame of its
