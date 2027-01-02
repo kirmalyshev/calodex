@@ -52,7 +52,7 @@ export const sendDeadlineMs = (entry: WebQueued): number =>
  * the JSON path throws, so a caller has one catch for everything that is not a result. `signal` is
  * the drain's deadline (#327): reaching the fetch is what frees the connection it bounds.
  */
-export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => void, signal?: AbortSignal): Promise<MessageResponse | PhotoLast> {
+export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => void, signal?: AbortSignal, onOpen?: () => void): Promise<MessageResponse | PhotoLast> {
   if (entry.kind === "photo") {
     const form = new FormData();
     for (const f of entry.photos) form.append("photo", f);
@@ -62,7 +62,7 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
     if (entry.maxEdge !== undefined) form.append("maxEdge", String(entry.maxEdge));
     form.append("clientId", entry.id);
     form.append("capturedAt", entry.capturedAt);
-    const r = await apiStream<PhotoLast>(PHOTO, { method: "POST", body: form, signal: signal ?? null, headers: { [IDEMPOTENCY]: entry.id } }, onLine);
+    const r = await apiStream<PhotoLast>(PHOTO, { method: "POST", body: form, signal: signal ?? null, headers: { [IDEMPOTENCY]: entry.id } }, onLine, onOpen);
     if (r.kind !== "logged") throw new ApiError(200, { error: r.kind, ...("scope" in r ? { scope: r.scope } : {}) }, `photo: ${r.kind}`);
     return r;
   }
@@ -79,7 +79,7 @@ export async function sendTurn(entry: WebQueued, onLine?: (line: unknown) => voi
   // server's keepalives hold it open, and its progress lines reach `onLine` as they arrive.
   const r = await apiStream<MessageLast>(MESSAGES, {
     method: "POST", headers: { "content-type": "application/json", [IDEMPOTENCY]: entry.id }, body: JSON.stringify(body), signal: signal ?? null,
-  }, onLine);
+  }, onLine, onOpen);
   // The photo send's rule above, which this branch lacked (calodex#1212): a refusal or the
   // stream's own unknown is thrown as the `ApiError` the JSON path would carry — one catch for
   // every caller, and the turn kept held with its reason rather than vanishing as a resolved send.

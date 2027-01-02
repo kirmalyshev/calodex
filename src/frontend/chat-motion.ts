@@ -1,0 +1,109 @@
+// Chat's motion and its two small drawings: what moved slides from where it was, her words fly out of
+// the field, the ticks, and where a bubble's menu stands. Every number is `shared/ui/chat.ts`'s.
+
+import { CHAT } from "../shared/ui/chat.ts";
+import type { Tick } from "../shared/ticks.ts";
+
+const M = CHAT.motion;
+const EASE = `cubic-bezier(${M.send.curve.join(",")})`;
+const still = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SLIDE = { duration: M.send.ms, easing: EASE };
+
+/** Where every keyed row stands now, to move it from there after the thread is redrawn. */
+export const rowTops = (list: Element | null): Map<string, number> => new Map(
+  [...list?.querySelectorAll<HTMLElement>(":scope > li[data-key]") ?? []].map((li) => [li.dataset.key!, li.getBoundingClientRect().top]),
+);
+
+/** A row that was on screen slides from where it stood. */
+export function slide(li: HTMLElement, from: number): void {
+  const d = from - li.getBoundingClientRect().top;
+  if (d !== 0 && !still()) li.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], SLIDE);
+}
+
+/** A row that was not there a moment ago: her words out of the field, anything else from just below. */
+export function arrive(li: HTMLElement, from?: DOMRect): void {
+  if (still()) { li.animate([{ opacity: 0 }, { opacity: 1 }], M.reducedMs); return; }
+  const bubble = li.querySelector<HTMLElement>(":scope > .say > .bub") ?? li;
+  if (from === undefined) {
+    bubble.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], SLIDE);
+    return;
+  }
+  const to = bubble.getBoundingClientRect();
+  const sx = Math.min(from.width / to.width, M.send.startScaleMax);
+  const sy = Math.min(from.height / to.height, 1);
+  bubble.animate([
+    { opacity: M.send.startOpacity, transformOrigin: "100% 100%", transform: `translate(${from.right - to.right}px,${from.bottom - to.bottom}px) scale(${sx},${sy})` },
+    { opacity: 1, transformOrigin: "100% 100%", transform: "none" },
+  ], SLIDE);
+}
+
+/** A meal's figures rise into its bubble, one line after another. */
+export function stagger(card: Element): void {
+  if (still()) return;
+  [...card.children].forEach((row, i) => row.animate(
+    [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+    { duration: M.cardMs, delay: i * M.cardStaggerMs, easing: EASE, fill: "backwards" },
+  ));
+}
+
+export function popTick(node: Element): void {
+  if (!still()) node.animate([{ transform: "scale(.4)", opacity: 0 }, { transform: "none", opacity: 1 }], M.tickMs);
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+const DRAWN: Record<Exclude<Tick, "failed">, { box: string; width: number; height: number; d: string }> = {
+  sending: { box: "0 0 12 12", width: 11, height: 11, d: "M6 1.2a4.8 4.8 0 1 0 .01 0zM6 3.3V6l2 1.2" },
+  sent: { box: "0 0 18 12", width: 16, height: 11, d: "M4 6.5l3.5 4L15 2" },
+  delivered: { box: "0 0 18 12", width: 16, height: 11, d: "M1 6.5l3.5 4L12 2M8.5 9l1.5 1.5L17 2" },
+};
+
+/** The clock or the ticks. `label` names it for a reader who cannot see it; without one it is decoration. */
+export function tickEl(state: Exclude<Tick, "failed">, label?: string): SVGSVGElement {
+  const drawn = DRAWN[state];
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "tick");
+  svg.setAttribute("viewBox", drawn.box);
+  svg.setAttribute("width", String(drawn.width));
+  svg.setAttribute("height", String(drawn.height));
+  svg.dataset.tick = state;
+  if (label === undefined) svg.setAttribute("aria-hidden", "true");
+  else { svg.setAttribute("role", "img"); svg.setAttribute("aria-label", label); }
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", drawn.d);
+  svg.append(path);
+  return svg;
+}
+
+/** From the middle width up a menu opens at the pointer; below it the CSS makes it a bottom sheet. */
+export const atPointer = (): boolean => matchMedia(`(min-width: ${CHAT.layouts.mid.from}px)`).matches;
+
+/** An open popover, moved to the pointer and kept inside the window. */
+export function placeMenu(menu: HTMLElement, x: number, y: number): void {
+  if (!atPointer()) { menu.style.left = ""; menu.style.top = ""; return; }
+  const room = 8;
+  menu.style.left = `${Math.max(room, Math.min(x, innerWidth - menu.offsetWidth - room))}px`;
+  menu.style.top = `${Math.max(room, Math.min(y, innerHeight - menu.offsetHeight - room))}px`;
+}
+
+const HOLD_MS = 450;
+
+/** A right click, or a finger held still, where the browser would have opened its own menu. */
+export function onMenu(node: HTMLElement, open: (x: number, y: number) => void): void {
+  let held: ReturnType<typeof setTimeout> | undefined;
+  const drop = (): void => { clearTimeout(held); held = undefined; };
+  let opened = 0;
+  const once = (x: number, y: number): void => {
+    // Android raises `contextmenu` for the same held finger the timer counts.
+    if (performance.now() - opened < HOLD_MS) return;
+    opened = performance.now();
+    open(x, y);
+  };
+  node.addEventListener("contextmenu", (e) => { e.preventDefault(); drop(); once(e.clientX, e.clientY); });
+  node.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || (e.target as Element).closest("button, a")) return;
+    const { clientX, clientY } = e;
+    held = setTimeout(() => once(clientX, clientY), HOLD_MS);
+  });
+  for (const over of ["pointerup", "pointercancel", "pointerleave"]) node.addEventListener(over, drop);
+  node.addEventListener("pointermove", (e) => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6) drop(); });
+}

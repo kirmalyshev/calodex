@@ -40,7 +40,9 @@ describe("hero frames carry no fixed height — the photo's aspect rules them", 
       // descendants (the img that fills the box, a callout dot) carry their own sizes.
       .filter((r) => {
         const last = r.slice(0, r.indexOf("{")).trim().split(/\s+/).pop()!;
-        return /hero/i.test(last) && !last.includes(".big") && !last.includes("mnoimg");
+        // The chat thread is the exception: its approved design gives a meal's photos one fixed frame,
+        // shared by one photo or several, so a redraw never moves the thread.
+        return /hero/i.test(last) && !r.startsWith(".thread ") && !last.includes(".big") && !last.includes("mnoimg");
       });
     it(`${file}: every .hero rule is a bound, not a fixed height`, () => {
       for (const rule of rules) expect(FIXED.test(rule)).toBe(false);

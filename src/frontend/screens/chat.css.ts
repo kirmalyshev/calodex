@@ -4,18 +4,171 @@
 // `.gname`, `.macs`, `.vs`, `.opt`, `.card.flat`, `.hero`, `.stamp` arrive from
 // `kitCss()`; the verbs (`rise`, `grow`) are `motionCss`'s.
 
-import { MOTION } from "../../shared/design.ts";
+import { CHAT, chatCssVars, type ChatLayoutName } from "../../shared/ui/chat.ts";
+
+// The chat's values, under the design's own names: the phone's, then the two wider layouts.
+const vars = (layout: ChatLayoutName): string =>
+  Object.entries(chatCssVars("light", layout)).map(([k, v]) => `${k}: ${v};`).join(" ");
+
+// The thread, header and field strip share ONE ground; the chat reaches both edges of the window and
+// only the list scrolls. Everything here is scoped to \`.thread\`: Home draws a kept line of its own
+// with the same \`.me\` classes, and keeps its look.
+const threadCss = `
+#app:has(.chat:not(.ph)), .wmain:has(.chat:not(.ph)) { background: var(--chat-ground); }
+#app:has(.chat:not(.ph)) .wtop { background: var(--chat-ground); }
+.wmain.one:has(.chat:not(.ph)) { max-width: none; padding: 0; overflow: hidden; }
+.wmain:has(.chat:not(.ph)) > .wcol { gap: 0; overflow: hidden; min-height: 0; }
+
+.thread { list-style: none; margin: 0; padding: 0 var(--list-inset) 8px; flex: 1; min-height: 0;
+  overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; }
+.thread > li:first-child { margin-top: auto; }
+.thread > li { flex: none; margin-top: var(--turn-gap); }
+.thread > li.grouped { margin-top: var(--group-gap); }
+.thread > li.day { align-self: center; margin-top: 12px; padding: 3px 10px; border-radius: 12px;
+  background: var(--day-fill); font-size: var(--day-size); font-weight: 600; }
+
+.thread > li.me, .thread .say > .bub { position: relative; border-radius: var(--bubble-radius);
+  padding: var(--bubble-pad-block) var(--bubble-pad-inline); font-size: var(--bubble-size);
+  line-height: var(--bubble-line); font-weight: 500; overflow-wrap: anywhere; box-shadow: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .22)); }
+.thread > li.me { display: block; align-self: flex-end; background: var(--bubble-own);
+  max-width: min(var(--bubble-max-width), var(--bubble-max-share)); }
+.thread > li.them:not(.opts, .sug) { align-self: flex-start; display: flex; min-width: 0;
+  max-width: min(var(--bubble-max-width), var(--bubble-max-share)); }
+.thread .say { display: block; min-width: 0; }
+.thread .say > .bub { background: var(--bubble-coach); }
+.thread p { margin: 0; white-space: pre-wrap; }
+.thread .say-p, .thread .say-hi, .thread .saytitle, .thread .said { display: inline; font-size: inherit; font-weight: inherit; }
+
+/* a group: the inner corners close up, and the last one carries the tail */
+.thread > li.me.grouped { border-top-right-radius: var(--group-corner); }
+.thread > li.them.grouped .bub { border-top-left-radius: var(--group-corner); }
+.thread > li.me.joined { border-bottom-right-radius: var(--group-corner); }
+.thread > li.them.joined .bub { border-bottom-left-radius: var(--group-corner); }
+.thread > li.me.tail { border-bottom-right-radius: 0; }
+.thread > li.them.tail .bub { border-bottom-left-radius: 0; }
+/* painted as the shadow of an in-bounds box: one hanging outside would widen the bubble */
+.thread > li.me.tail::after, .thread > li.them.tail .bub::after { content: ""; position: absolute; bottom: 0;
+  width: var(--tail-width); height: var(--tail-height); }
+.thread > li.me.tail::after { right: 0; box-shadow: var(--tail-width) 0 0 var(--bubble-own);
+  clip-path: path("M8 0C8 8 11 12 16 13L8 13Z"); }
+.thread > li.them.tail .bub::after { left: 0; box-shadow: calc(0px - var(--tail-width)) 0 0 var(--bubble-coach);
+  clip-path: path("M0 0C0 8 -3 12 -8 13L0 13Z"); }
+
+/* the time and the ticks, on the last line of the words when they fit */
+.thread .ts { float: right; display: flex; align-items: center; gap: 3px; margin: 11px 0 -2px 8px; top: 0;
+  font-size: var(--meta-size); line-height: var(--meta-line); color: var(--muted); font-weight: 400; white-space: nowrap; }
+.thread > li.me, .thread .say > .bub { display: flow-root; }
+.thread > li.me > .ts, .thread .bub > .ts { float: right; margin-left: 8px; }
+.thread .tick { fill: none; stroke: var(--tick); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.thread > li.me .dl { margin-top: 6px; }
+
+/* a meal is her own bubble: the photos, her words or the dish, the figures, the verdicts */
+.thread > li.me:is(.mealb, .pic) { width: var(--meal-width); max-width: 100%; }
+.thread > li.me:is(.failed, .refused) { width: min(100%, var(--meal-width)); }
+.thread > li.me:is(.mealb, .pic) .said { display: block; }
+.thread > li.me.pic { padding: var(--photo-inset) var(--photo-inset) var(--bubble-pad-block); }
+.thread > li.me.pic > :not(.hero, .album) { margin-inline: calc(var(--bubble-pad-inline) - var(--photo-inset)); }
+.thread > li.me .hero, .thread > li.me .album { display: block; height: var(--photo-height); width: auto; aspect-ratio: auto;
+  margin: 0; border-radius: var(--photo-radius); overflow: hidden; background: var(--hair); }
+.thread > li.me .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thread > li.me .album { display: grid; gap: ${CHAT.meal.albumGap}px; grid-template: minmax(0, 1fr) / 1fr 1fr; }
+.thread > li.me .album.n3 { grid-template: repeat(2, minmax(0, 1fr)) / 2fr 1fr; }
+.thread > li.me .album.n3 > img:first-child { grid-row: span 2; }
+.thread > li.me .album:is(.n4, .many) { grid-template: none / 1fr 1fr; grid-auto-rows: minmax(0, 1fr); }
+.thread > li.me .album img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.thread > li.me .cap { display: block; margin-top: 4px; font-size: var(--bubble-size); }
+.thread > li.me .card { background: none; box-shadow: none; padding: 0; margin: 0; width: auto; overflow: visible; }
+.thread > li.me.pic > .card { margin-top: 6px; margin-inline: calc(var(--bubble-pad-inline) - var(--photo-inset)); }
+.thread .card .hr { display: none; }
+.thread > li.me .card > .row.between { display: block; }
+.thread > li.me .card > .row.between > b { display: block; font-size: var(--name-size); font-weight: 700; }
+.thread > li.me .card > .row.between > b:empty { display: none; }
+.thread > li.me .card .num { display: flex; align-items: baseline; gap: 4px; margin-top: 4px; }
+.thread > li.me .card .num b { font-size: var(--kcal-size); line-height: 1.15; }
+.thread > li.me .card .num .m { font-size: var(--verdict-size); }
+.thread > li.me .card .macs { gap: 14px; font-size: var(--macro-size); }
+.thread > li.me .card .mac .ico { width: 14px; height: 14px; }
+.thread > li.me .card .mac .i-protein { background-color: var(--icon-protein); }
+.thread > li.me .card .mac .i-carbs { background-color: var(--icon-carbs); }
+.thread > li.me .card .mac .i-fat { background-color: var(--icon-fat); }
+.thread > li.me .card .vs { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.thread > li.me .card .v { font-size: var(--verdict-size); font-weight: 600; }
+.thread > li.me .card .v.good { color: var(--verdict-ok); }
+.thread > li.me .card .v.good::before { background: var(--verdict-ok); }
+.thread > li.me .card .v:is(.warn, .bad) { color: var(--verdict-high); }
+.thread > li.me .card .v:is(.warn, .bad)::before { background: var(--verdict-high); }
+.thread > li.me.mealb > .ts { margin-top: -9px; }
+.thread > li.me.mealb > .prop + .ts, .thread > li.me.pic:not(.mealb) > .ts { margin-top: 2px; }
+.thread .cx-card .dots { padding: 10px 0 2px; }
+
+/* a proposal: her words, the figures, the question, No and Log it */
+.thread .prop { display: flex; flex-direction: column; }
+.thread .prop > .card { order: 1; }
+.thread .prop > .pl-lead { order: 2; margin: 6px 0 0; font-size: var(--quote-size); line-height: var(--quote-line); font-weight: 500; color: var(--ink); }
+.thread .prop > :is(.pl-actions, .pl-expired) { order: 3; }
+.thread .prop .pl-actions { display: flex; gap: 8px; margin: 6px 0 4px; }
+.thread .prop .pl-actions .cta { flex: 1; width: auto; margin: 0; min-height: var(--action-height); font-size: var(--action-size); }
+.thread > li.me .said + .prop .pl-name { display: none; }
+.thread .prop .i-kcal { display: none; }
+
+/* her failed send: the red "!" beside the bubble */
+.thread .bangw { left: calc(0px - var(--bang-size) - var(--bang-gap) - 11px); }
+
+.thread > li.me.focus-meal { width: calc(var(--meal-width) + 48px); max-width: 100%; }
+/* the starter and suggestion cards stand on the ground, not in a bubble */
+.thread > li:is(.opts, .sug) { align-self: flex-start; width: 100%; max-width: 560px; margin-left: 0; }
+
+/* the field strip */
+.chat .comp { margin: 0; padding: 4px 8px 8px; }
+.chat .chips, .chat .notice { padding-inline: 8px; }
+@media (min-width: ${CHAT.layouts.mid.from}px) { .chat .comp { padding: 8px var(--list-inset) 12px; } }
+.chat .compose .ib:first-child { width: var(--send-size); height: var(--field-height); flex-basis: var(--send-size); }
+.chat .compose .cfield { padding-right: calc(var(--send-size) + 8px); }
+.chat .compose .cfield textarea.box { min-height: var(--field-height); padding: 6px 11px; line-height: var(--field-line, ${CHAT.field.lineHeight}px);
+  font-size: var(--field-size); border: 1px solid var(--hair); box-shadow: none; border-radius: var(--field-radius); }
+.chat .compose .cfield textarea.box:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat .compose .cfield .ib.p, .chat .compose .cfield .ib.vmic { width: var(--tap-size); height: var(--tap-size); right: -4px; bottom: -4px; }
+.chat .compose .cfield .ib.p { --disc: var(--accent); background: radial-gradient(circle, var(--disc) 18px, transparent 18.5px); }
+.chat .compose .cfield .ib.p .ico { background: var(--accent-ink); }
+.chat .compose .cfield:not(.on) .ib.p:not(.vhidden) { opacity: var(--send-idle); }
+.chat .compose .cfield.listening textarea.box { padding-left: 44px; }
+.chat .compose .cfield.beside textarea.box { padding-right: 44px; }
+.chat .compose .cfield.beside .ib.vmic { right: calc(var(--send-size) + 8px); }
+
+/* the round arrow back to the newest line, with the count of answers that came meanwhile */
+.jump { position: absolute; right: var(--list-inset); bottom: 8px; z-index: 2; width: var(--tap-size); height: var(--tap-size);
+  border: 0; padding: 0; cursor: pointer; color: var(--ink); display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle, var(--surface) 18px, transparent 18.5px);
+  filter: drop-shadow(0 1px 2px rgba(23, 25, 28, .24)); }
+.jump[hidden] { display: none; }
+.jump .ico { width: 20px; height: 20px; }
+.jump .n { position: absolute; top: -2px; right: 0; min-width: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+
+/* a bubble's menu: a sheet from the bottom on a phone, a small list at the pointer from the middle width */
+.chat .failmenu { position: fixed; inset: auto 8px 8px 8px; margin: 0; padding: 0; min-width: 0; width: auto;
+  background: var(--surface); border-radius: var(--r-card); overflow: hidden; gap: 0; }
+.chat .failmenu .cta { width: 100%; min-height: 56px; margin: 0; border: 0; border-top: 1px solid var(--hair); border-radius: 0;
+  background: var(--surface); box-shadow: none; font-size: 17px; font-weight: 500; }
+.chat .failmenu .cta:first-child { border-top: 0; }
+.chat .failmenu::backdrop { background: rgba(0, 0, 0, .35); }
+@media (min-width: ${CHAT.layouts.mid.from}px) {
+  .chat .failmenu { inset: auto; width: var(--pointer-menu); padding: 4px 0; border: 1px solid var(--line); }
+  .chat .failmenu::backdrop { background: none; }
+  .chat .failmenu .cta { min-height: 36px; justify-content: flex-start; padding: 0 14px; font-size: 14px; border-top: 0; }
+  .chat .failmenu .cta:hover { background: var(--day-fill); }
+  .chat .failmenu .cta.cancel { display: none; }
+}
+`;
 
 export const chatCss = `
-/* The column: the thread scrolls under a bottom-anchored stack — \`li:first-child\`'s margin is
-   the reliable bottom-anchor (a scrolling flex container's justify-content:flex-end strands the
-   top). The boards stagger the lines' rise by .1s; the generated classes carry the delay. */
+.chat { ${vars("phone")} }
+@media (min-width: ${CHAT.layouts.mid.from}px) { .chat { ${vars("mid")} } }
+@media (min-width: ${CHAT.layouts.wide.from}px) { .chat { ${vars("wide")} } }
+
 .chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.thread-holder { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.thread { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 12px; }
-.thread > li:first-child { margin-top: auto; }
-${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.stagger}ms; }`).join("\n")}
+.thread-holder { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* #1520 — Telegram's bubbles on the kit's tokens. Both sides are bubbles: hers on the accent tint at
    the right, Calodex's on --chat-bubble at the left, radius 17. A run of one side's lines is a group:
@@ -23,10 +176,6 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
    LAST line only — drawn from the siblings, so a row never needs to know its neighbours. The time
    sits inside, bottom-right, sharing the last line when it fits. Starter and suggestion cards are
    not bubbles and do not break his run's mark. */
-#app:has(.chat:not(.ph)), .wmain:has(.chat:not(.ph)) { background: var(--chat-ground); }
-.thread { gap: 2px; padding: 8px 12px 4px; }
-.thread > li.me + li.them, .thread > li.them + li.me { margin-top: 8px; }
-.thread > li.me { display: block; }
 .me { align-self: flex-end; max-width: min(78%, 480px); background: var(--accent-tint); color: var(--ink);
   border-radius: 17px; padding: 6px 12px 7px; font-weight: 500; position: relative; --muted: var(--me-muted);
   box-shadow: 0 1px 1px rgba(23, 25, 28, .10); }
@@ -51,18 +200,6 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
   margin: 0 -2px 0 10px; position: relative; top: 5px; }
 .me .ts { color: var(--accent); }
 .me.mealb .ts, .me.failed .ts, .me.refused .ts, .me.pending .ts, .them .mb + .say-p + .ts { float: none; top: 0; margin: 4px 0 0; text-align: right; }
-
-/* the run: inner corners, the app icon only on the last of his bubbles, the tails */
-.thread > li.me:has(+ li.me) { border-bottom-right-radius: 6px; }
-.thread > li.me + li.me { border-top-right-radius: 6px; }
-.thread > li.them:has(+ li.them:not(.opts, .sug)) .bub { border-bottom-left-radius: 6px; }
-.thread > li.them + li.them .bub { border-top-left-radius: 6px; }
-.thread > li.me:not(:has(+ li.me)) { border-bottom-right-radius: 0; }
-.thread > li.me:not(:has(+ li.me))::after { content: ""; position: absolute; right: -7px; bottom: 0; width: 8px; height: 14px;
-  background: inherit; mask: radial-gradient(8px 14px at 100% 0, transparent 98%, #000 100%); }
-.thread > li.them:not(:has(+ li.them:not(.opts, .sug))) .bub { border-bottom-left-radius: 0; }
-.thread > li.them:not(:has(+ li.them:not(.opts, .sug))) .bub::after { content: ""; position: absolute; left: -7px; bottom: 0;
-  width: 8px; height: 14px; background: inherit; mask: radial-gradient(8px 14px at 0 0, transparent 98%, #000 100%); }
 
 /* what happened to her send, on her bubble: pending is a clock, refused the reason inside, failed
    the red ! beside it (a 44 px button, 22 px face) whose popover is Resend / Delete */
@@ -254,20 +391,6 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 /* The load failure ("states-chat-failed"): the coach's line centred in the column's room. */
 .chatfail { flex: 1; display: flex; align-items: center; justify-content: center; }
 
-/* "chat-latest" (#1520): up in older lines when a row arrives — the round ↓ with the unseen count,
-   right, above the composer; a tap or reaching the bottom takes it away. */
-/* Sticky to whichever scrolls — the list (wide) or the page column (narrow) — and laid over the
-   thread's foot rather than below it (the negative top margin takes back its own height). */
-.jump { position: sticky; bottom: 12px; align-self: flex-end; margin: -56px 12px 12px auto; flex: 0 0 auto; z-index: 2;
-  width: 44px; height: 44px; border-radius: 50%; border: 0;
-  background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(23, 25, 28, .18); display: flex;
-  align-items: center; justify-content: center; cursor: pointer; }
-.jump .ico { width: 22px; height: 22px; }
-/* Narrow: the page column scrolls and the composer is pinned over its foot, so the ↓ clears it. */
-@media (max-width: 760px) { .jump { bottom: 84px; } }
-.jump .n { position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
-  background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
-
 /* The food search sheet (#909): over the chat, the field and Cancel on top, rows below. */
 /* The column is 640 wide; the shadow is the page-wide backdrop, so no composer control shows beside it. */
 .fs { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column;
@@ -318,11 +441,12 @@ ${Array.from({ length: 14 }, (_, i) => `.thread .dly-${i} { --d: ${i * MOTION.st
 .fs-retry { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; font-weight: 600; }
 .fs-source { margin: 0; padding: 8px 2px 12px; font-size: 12px; color: var(--muted); line-height: 1.4; }
 
-/* The busy row ("web-chat-busy", #70): three dots that pulse in turn while the answer is out. */
-.thread .dots { display: flex; gap: 6px; padding: 6px 2px; }
-.thread .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint);
-  animation: k-pulse 1.2s ease-in-out infinite; }
-.thread .dots i:nth-child(2) { animation-delay: .2s; }
-.thread .dots i:nth-child(3) { animation-delay: .4s; }
+/* The busy row: three dots that hop in turn while the answer is out. */
+.thread .dots { display: flex; gap: 4px; padding: 8px 2px; }
+.thread .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+  animation: chat-dot ${CHAT.motion.dotsMs}ms infinite; }
+.thread .dots i:nth-child(2) { animation-delay: .16s; }
+.thread .dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes chat-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .thread .dots i { animation: none; opacity: .6; } }
-`;
+${threadCss}`;
