@@ -721,7 +721,8 @@ test.describe("the flag on", () => {
     });
     hold = true;
     try {
-      await resend.click({ force: true });
+      // Not forced: the click waits until the row has finished sliding to its place.
+      await resend.click();
       const send = page.getByRole("button", { name: "Send", exact: true });
       await expect(send).toBeVisible();
       await expect(send).toBeDisabled();
