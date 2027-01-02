@@ -1,7 +1,7 @@
 // What the composer points at: one value, one table (docs/state-machines.md).
 import { describe, expect, test } from "bun:test";
-import type { MealRecord } from "@eait/shared";
-import { NO_PIN, movePin, type Pin } from "../chat-pin.ts";
+import { NO_PIN, movePin, type Pin } from "./chat-pin.ts";
+import type { MealRecord } from "./types.ts";
 
 const meal = { id: "m1" } as MealRecord;
 const reply = { to: "reply", lineId: "l1", role: "assistant", text: "Skyr." } as const;
